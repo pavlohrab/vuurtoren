@@ -20,7 +20,7 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
-import { bookmarkScreens, bookTicks } from "./reader/annotations/bookPlace.js";
+import { bookmarkScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
 import { useJump } from "./reader/annotations/useJump.js";
@@ -1285,7 +1285,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return takeVolumeKeys((dir) => stepRef.current(dir));
   }, [volumeOn]);
 
-  const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
+  // Kept while the tokens are the same: saving the place refetches the text, not its words.
+  const tokens = data?.tokens;
+  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   const onFlowOpen = (a: FlowAnchor) => {
     onOpen(a);
     showWords(a);
@@ -1324,29 +1326,73 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     prefs.justify,
     prefs.english,
   ].join("-");
-  // Book: a tick on the scrub bar for each screen with a bookmark, measured again after every
-  // screen report (a relayout reports too) and when a bookmark comes or goes.
-  const [ticks, setTicks] = useState<number[]>([]);
-  const measureTicks = useStableHandler(() => {
-    const stage = book ? document.querySelector<HTMLElement>(".reader-page .book") : null;
+  // Contents: a column on the left on a computer, a sheet on a phone.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  /**
+   * Book's layout as BookPages set it on the stage (column, gap, screens). A page turn leaves it;
+   * a relayout or a resize changes it.
+   */
+  const [bookLayout, setBookLayout] = useState("");
+  const readBookLayout = useStableHandler(() => {
+    const stage = pageRef.current?.querySelector<HTMLElement>(".book");
+    const v = (name: string) => stage?.style.getPropertyValue(name) ?? "";
     const next = stage
-      ? bookTicks(
-          stage,
-          annotations.bookmarks.map((a) => a.start),
-          starts,
-          charOfToken,
-          bookAt.screens,
-        )
-      : [];
-    setTicks((was) => (was.join() === next.join() ? was : next));
+      ? [v("--book-col"), v("--book-gap"), v("--book-vw"), v("--book-per")].join("/")
+      : "";
+    setBookLayout(next);
   });
-  useLayoutEffect(
-    () => measureTicks(),
-    [measureTicks, book, at, bookAt.screens, bookLayoutKey, annotations.bookmarks],
+  useEffect(() => {
+    const stage = book ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    if (!stage) return;
+    readBookLayout();
+    const mo = new MutationObserver(() => readBookLayout());
+    mo.observe(stage, { attributes: true, attributeFilter: ["style"] });
+    return () => mo.disconnect();
+  }, [book, epoch, plan, readBookLayout]);
+  // Book: the screen of each bookmark, and of each heading while Contents is open, in one sweep
+  // over the words. It is measured when they or the layout change, not on a page turn.
+  const placeChars = useMemo(
+    () =>
+      book
+        ? [
+            ...annotations.bookmarks.map((a) => a.start),
+            ...(contentsOpen ? outline.map((h) => h.char) : []),
+          ]
+        : [],
+    [book, annotations.bookmarks, contentsOpen, outline],
+  );
+  const [placed, setPlaced] = useState<{ chars: number[]; screens: number[]; marks: number }>({
+    chars: [],
+    screens: [],
+    marks: 0,
+  });
+  useLayoutEffect(() => {
+    const stage =
+      placeChars.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    const screens = stage
+      ? bookmarkScreens(stage, placeChars, starts, charOfToken, bookAt.screens)
+      : [];
+    setPlaced((was) =>
+      was.chars.join() === placeChars.join() && was.screens.join() === screens.join()
+        ? was
+        : { chars: placeChars, screens, marks: annotations.bookmarks.length },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the bookmarks come in placeChars
+  }, [placeChars, starts, charOfToken, bookAt.screens, bookLayout, bookLayoutKey]);
+  /** Book: a tick on the scrub bar for each screen with a bookmark. */
+  const ticks = useMemo(
+    () => [...new Set(placed.screens.slice(0, placed.marks))].sort((a, b) => a - b),
+    [placed],
+  );
+  /** Book: the page (from 1) of each heading and bookmark in Contents. */
+  const contentsPages = useMemo(
+    () => new Map(placed.screens.map((screen, k) => [placed.chars[k]!, screen + 1])),
+    [placed],
   );
   // Scroll: a mark in the margin beside each bookmarked paragraph.
   const bookmarkMarks = useMemo(
-    () => annotations.bookmarks.map((a) => ({ char: a.start, annId: a.annId })),
+    () => annotations.bookmarks.map((a) => ({ char: a.start, annId: a.annId, quote: a.quote })),
     [annotations.bookmarks],
   );
   const removeMark = (annId: string) =>
@@ -1354,9 +1400,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       annotations.bookmarks.filter((a) => a.annId === annId),
       "You removed the bookmark.",
     );
-  // Contents: a column on the left on a computer, a sheet on a phone.
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [contentsOpen, setContentsOpen] = useState(false);
   const toggleContents = () => {
     // On a phone the sheet takes the word sheet's place.
     if (!contentsOpen && phoneWide()) setInspectorOpen(false);
@@ -1365,32 +1408,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
   const placeChar = book && at?.first != null ? charOfToken(at.first) : ribbonAnchor?.char;
   const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
-  // Book: the page of each heading and bookmark, by the rule of the ticks, measured while
-  // Contents is open.
-  const [contentsPages, setContentsPages] = useState<ReadonlyMap<number, number>>(new Map());
-  const measurePages = useStableHandler(() => {
-    const stage =
-      book && contentsOpen ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
-    const chars = [...outline.map((h) => h.char), ...annotations.bookmarks.map((a) => a.start)];
-    const screens = stage ? bookmarkScreens(stage, chars, starts, charOfToken, bookAt.screens) : [];
-    const next = new Map(screens.map((screen, k) => [chars[k]!, screen + 1]));
-    setContentsPages((was) =>
-      was.size === next.size && [...next].every(([c, n]) => was.get(c) === n) ? was : next,
-    );
-  });
-  useLayoutEffect(
-    () => measurePages(),
-    [
-      measurePages,
-      book,
-      contentsOpen,
-      at,
-      bookAt.screens,
-      bookLayoutKey,
-      outline,
-      annotations.bookmarks,
-    ],
-  );
   const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
     charOf: charOfToken,
     screens: bookAt.screens,
@@ -2131,6 +2148,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     outline={outline}
                     bookmarks={annotations.bookmarks}
                     current={currentHeading}
+                    lang={data.text.lang}
                     {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
                     onJump={jumpFromContents}
                     onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}

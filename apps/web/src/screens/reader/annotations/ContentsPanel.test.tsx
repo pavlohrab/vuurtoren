@@ -62,6 +62,7 @@ function tab(props: Partial<React.ComponentProps<typeof ContentsTab>> = {}) {
       outline={OUTLINE}
       bookmarks={[]}
       current={null}
+      lang="nl"
       onJump={onJump}
       onRemoveBookmark={onRemoveBookmark}
       {...props}
@@ -125,12 +126,70 @@ describe("ContentsTab", () => {
     expect(within(last).getByText("Page 12")).toBeInTheDocument();
     await userEvent.click(within(last).getByText("Het station is groot"));
     expect(onJump).toHaveBeenCalledWith(110);
-    const remove = within(last).getByRole("button", { name: "Remove the bookmark" });
-    expect(remove).toHaveAttribute("aria-pressed", "true");
+    const remove = within(last).getByRole("button", {
+      name: "Remove the bookmark at Het station is groot",
+    });
+    // A plain button: it removes, it is not a toggle.
+    expect(remove).not.toHaveAttribute("aria-pressed");
     await userEvent.click(remove);
     expect(onRemoveBookmark).toHaveBeenCalledWith(expect.objectContaining({ annId: "b110" }));
     // Removing is not a jump.
     expect(onJump).toHaveBeenCalledTimes(1);
+  });
+
+  it("each remove button is named by its bookmark's first words", () => {
+    tab({
+      bookmarks: [
+        mark(70, "Op het perron staan veel mensen te wachten op de trein"),
+        mark(110, "Op het perron"),
+      ],
+    });
+    const names = within(document.querySelector<HTMLElement>(".contents-tab")!)
+      .getAllByRole("button", { name: /^Remove the bookmark/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Remove the bookmark at Op het perron staan veel mensen",
+      "Remove the bookmark at Op het perron",
+    ]);
+  });
+
+  it("headings and quotes are in the text's language", () => {
+    tab({ lang: "fr", bookmarks: [mark(70, "Sur le quai")] });
+    for (const el of document.querySelectorAll(".contents-row-text, .contents-bm-text"))
+      expect(el).toHaveAttribute("lang", "fr");
+  });
+
+  it("removing a bookmark moves the focus to the next row, else the one before", async () => {
+    const view = tab({ bookmarks: [mark(70, "Op het"), mark(110, "Het station is groot")] });
+    const [first, second] = screen.getAllByRole("button", { name: /^Remove the bookmark/ });
+    act(() => first!.focus());
+    await userEvent.keyboard("{Enter}");
+    expect(view.onRemoveBookmark).toHaveBeenCalledWith(expect.objectContaining({ annId: "b70" }));
+    // The next row after the bookmark: the heading Het station.
+    expect(screen.getByRole("button", { name: /^Het station$/ })).toHaveFocus();
+    act(() => second!.focus());
+    await userEvent.keyboard("{Enter}");
+    // The last row of all: the row before it.
+    expect(screen.getByRole("button", { name: /^Het station$/ })).toHaveFocus();
+  });
+
+  it("removing the only row moves the focus to the list", async () => {
+    const onRemoveBookmark = vi.fn();
+    render(
+      <div role="tabpanel" tabIndex={0}>
+        <ContentsTab
+          outline={[]}
+          bookmarks={[mark(5, "Het begin")]}
+          current={null}
+          lang="nl"
+          onJump={() => {}}
+          onRemoveBookmark={onRemoveBookmark}
+        />
+      </div>,
+    );
+    act(() => screen.getByRole("button", { name: /^Remove the bookmark/ }).focus());
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("tabpanel")).toHaveFocus();
   });
 
   it("no headings and no bookmarks: one line says so", () => {
@@ -485,7 +544,9 @@ describe("Contents in the reader", () => {
     await userEvent.click(within(huis).getByText(/^huis/));
     await waitFor(() => expect(pageLine()).toMatch(/^Page 2 of/));
 
-    await userEvent.click(within(huis).getByRole("button", { name: "Remove the bookmark" }));
+    await userEvent.click(
+      within(huis).getByRole("button", { name: /^Remove the bookmark at huis/ }),
+    );
     await waitFor(() => expect(bmPages()).toEqual([4, 6, 7]));
     expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
     expect((await services.annotations!(id)).map((a) => a.start)).toEqual(

@@ -154,7 +154,9 @@ for (const [name, size] of [
         // Remove it from Contents, then Undo brings it back.
         await openContents(page);
         await expect(bookmarkRows(page)).toHaveCount(1);
-        await bookmarkRows(page).getByRole("button", { name: "Remove the bookmark" }).click();
+        await bookmarkRows(page)
+          .getByRole("button", { name: /^Remove the bookmark at / })
+          .click();
         await expect(bookmarkRows(page)).toHaveCount(0);
         await expect(page.locator(".k-toast-title")).toHaveText("You removed the bookmark.");
         if (pages === "turn") await expect(ticks(page)).toHaveCount(0);

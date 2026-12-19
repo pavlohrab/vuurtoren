@@ -3,9 +3,10 @@
  */
 import { act, render, waitFor } from "@testing-library/react";
 import { createRef } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type BookHandle, type BookScreen, BookPages } from "../BookPages.js";
 import { fakeBookLayout } from "../fakeFlowLayout.js";
+import { WORD } from "../flowAnchor.js";
 import { DEFAULT_PREFS } from "../readerPrefs.js";
 import { bookTicks, bookmarkScreens, screenOfChar } from "./bookPlace.js";
 
@@ -159,6 +160,16 @@ describe("bookTicks", () => {
     stage.className = "book";
     expect(bookTicks(stage, [0], [0], charOf, 3)).toEqual([]);
     expect(bookmarkScreens(stage, [0], [0], charOf, 3)).toEqual([]);
+  });
+
+  it("bookmarkScreens with nothing to place does not sweep the words", async () => {
+    restore = fakeBookLayout();
+    const b = renderBook();
+    await waitFor(() => expect(b.last().screens).toBe(8));
+    const all = vi.spyOn(Element.prototype, "querySelectorAll");
+    expect(bookmarkScreens(b.stage, [], starts, charOf, 8)).toEqual([]);
+    expect(all.mock.calls.filter(([sel]) => sel === WORD)).toEqual([]);
+    all.mockRestore();
   });
 
   it("bookmarkScreens gives each bookmark its screen by the same rule, in the order asked", async () => {

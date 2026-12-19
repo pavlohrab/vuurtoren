@@ -2,6 +2,7 @@
  * The bookmark ribbon: outlined without a bookmark, filled with one. It stands right of ⋯ in the
  * reader bar and in the bars-down float, the size of ⋯ and on its centre line.
  */
+import type { MouseEvent } from "react";
 
 const W = 14;
 const H = 24;
@@ -13,22 +14,25 @@ export function Ribbon({
   className,
   tabIndex,
   title,
+  plain,
 }: {
   marked: boolean;
   /** "Bookmark this page" (Book) or "Bookmark this paragraph" (Scroll); pressed says marked. */
   label: string;
-  onToggle(): void;
+  onToggle(e: MouseEvent<HTMLButtonElement>): void;
   className?: string;
   tabIndex?: number;
   /** The tooltip, where the B key does not apply (a row in Contents). */
   title?: string;
+  /** A plain button that only removes (a row in Contents), not a toggle: no pressed state. */
+  plain?: boolean;
 }) {
   return (
     <button
       type="button"
       className={className ? `ribbon ${className}` : "ribbon"}
       aria-label={label}
-      aria-pressed={marked}
+      aria-pressed={plain ? undefined : marked}
       title={title ?? (marked ? "Remove the bookmark (B)" : `${label} (B)`)}
       tabIndex={tabIndex}
       onClick={onToggle}

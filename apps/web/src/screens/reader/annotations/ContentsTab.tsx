@@ -5,13 +5,14 @@
 import type { OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
 import { Fragment } from "react";
-import { headingAt } from "./places.js";
+import { headingAt, removeBookmarkLabel } from "./places.js";
 import { Ribbon } from "./Ribbon.js";
 
 export function ContentsTab({
   outline,
   bookmarks,
   current,
+  lang,
   pageOf,
   onJump,
   onRemoveBookmark,
@@ -20,6 +21,8 @@ export function ContentsTab({
   bookmarks: readonly Annotation[];
   /** The heading the reader is under. */
   current: OutlineEntry | null;
+  /** The text's language, for its headings and quotes. */
+  lang: string;
   /** Book: the page (from 1) a row goes to. Scroll has none. */
   pageOf?: (char: number) => number | null;
   onJump(char: number): void;
@@ -38,18 +41,31 @@ export function ContentsTab({
     const n = pageOf?.(char);
     return n == null ? null : <span className="contents-page">Page {n}</span>;
   };
+  // The removed row goes: the focus moves to the next row, else the one before, else the list.
+  const remove = (a: Annotation, from: HTMLElement) => {
+    const tab = from.closest(".contents-tab");
+    const rows = [
+      ...(tab?.querySelectorAll<HTMLElement>(".contents-row, .contents-bm-jump") ?? []),
+    ];
+    const own = from.parentElement?.querySelector(".contents-bm-jump");
+    const k = rows.findIndex((r) => r === own);
+    const next = rows[k + 1] ?? rows[k - 1] ?? tab?.closest<HTMLElement>("[role=tabpanel]");
+    onRemoveBookmark(a);
+    next?.focus({ preventScroll: true });
+  };
   const marks = (h: OutlineEntry | null) =>
     under.get(h)?.map((a) => (
       <div key={a.annId} className="contents-bm">
         <Ribbon
           className="contents-bm-ribbon"
           marked
-          label="Remove the bookmark"
+          plain
+          label={removeBookmarkLabel(a.quote)}
           title="Remove the bookmark"
-          onToggle={() => onRemoveBookmark(a)}
+          onToggle={(e) => remove(a, e.currentTarget)}
         />
         <button type="button" className="contents-bm-jump" onClick={() => onJump(a.start)}>
-          <span className="contents-bm-text" lang="nl">
+          <span className="contents-bm-text" lang={lang}>
             {a.quote}
           </span>
           {page(a.start)}
@@ -71,7 +87,7 @@ export function ContentsTab({
               {...(here ? { "aria-current": "location" as const } : {})}
               onClick={() => onJump(h.char)}
             >
-              <span className="contents-row-text" lang="nl">
+              <span className="contents-row-text" lang={lang}>
                 {h.text}
               </span>
               {here ? <span className="contents-here">You are here</span> : page(h.char)}

@@ -6,7 +6,9 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { useStableHandler } from "../../../useStableHandler.js";
-import { wordAtChar, wordStart } from "../flowAnchor.js";
+import { itemAtChar } from "../bookMath.js";
+import { WORD, wordStart } from "../flowAnchor.js";
+import { removeBookmarkLabel } from "./places.js";
 
 /** The mark's ribbon, phone and computer. */
 const PHONE = { w: 8, h: 14 };
@@ -29,7 +31,7 @@ export function MarginMarks({
   charOf,
 }: {
   /** The bookmarks: the start of each marked paragraph. */
-  marks: readonly { char: number; annId: string }[];
+  marks: readonly { char: number; annId: string; quote: string }[];
   /** The start of the paragraph at the top of the view. */
   topChar: number;
   /** A computer: a click removes. */
@@ -55,9 +57,12 @@ export function MarginMarks({
     const centre = removable
       ? column.right - origin.left + GAP + size.w / 2
       : (column.right + origin.right) / 2 - origin.left;
+    // The words' starts once per measure; each mark looks its word up in them.
+    const words = text.querySelectorAll<HTMLElement>(WORD);
+    const starts = Array.from(words, (el) => charOf(Number(el.dataset["i"])) ?? 0);
     const next = new Map<string, Spot>();
     for (const m of marks) {
-      const word = wordAtChar(text, m.char, charOf);
+      const word = words.length ? words[itemAtChar(starts, m.char)] : undefined;
       if (!word) continue;
       const line = wordStart(word);
       next.set(m.annId, {
@@ -98,7 +103,7 @@ export function MarginMarks({
             type="button"
             className="margin-mark"
             data-ann={m.annId}
-            aria-label="Remove the bookmark"
+            aria-label={removeBookmarkLabel(m.quote)}
             title="Remove the bookmark"
             style={style}
             onClick={() => onRemove(m.annId)}

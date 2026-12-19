@@ -529,9 +529,9 @@ describe("ScrollFlow", () => {
   describe("margin marks", () => {
     // Paragraphs start at words 0, 5 and 12 (chars 0, 50, 120); each is bookmarked.
     const marks = [
-      { char: 0, annId: "a" },
-      { char: 50, annId: "b" },
-      { char: 120, annId: "c" },
+      { char: 0, annId: "a", quote: "Het begin van de reis" },
+      { char: 50, annId: "b", quote: "Op het perron staan veel mensen te wachten" },
+      { char: 120, annId: "c", quote: "Het station" },
     ];
     const margin = (topChar: number, removable: boolean, onRemove = vi.fn()) => (
       <MarginMarks
@@ -576,7 +576,10 @@ describe("ScrollFlow", () => {
       });
       const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
       expect(b.tagName).toBe("BUTTON");
-      expect(b).toHaveAttribute("aria-label", "Remove the bookmark");
+      expect(b).toHaveAttribute(
+        "aria-label",
+        "Remove the bookmark at Op het perron staan veel mensen",
+      );
       expect(b).not.toHaveClass("margin-mark--still");
       fireEvent.click(b);
       expect(onRemove).toHaveBeenCalledWith("b");

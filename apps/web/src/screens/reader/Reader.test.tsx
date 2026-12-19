@@ -670,15 +670,17 @@ describe("bookmark marks", () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     const { services } = setup(marked(await p1()));
-    const mark = await screen.findByRole("button", { name: "Remove the bookmark" }, SLOW);
+    const mark = await screen.findByRole("button", { name: /^Remove the bookmark at / }, SLOW);
     const before = await bookmarks(services);
     expect(before).toHaveLength(1);
     await userEvent.click(mark);
     expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
     expect(await bookmarks(services)).toEqual([]);
-    expect(screen.queryByRole("button", { name: "Remove the bookmark" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove the bookmark at / })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByRole("button", { name: "Remove the bookmark" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /^Remove the bookmark at / }),
+    ).toBeInTheDocument();
     expect((await bookmarks(services)).map((a) => a.annId)).toEqual(before.map((a) => a.annId));
   });
 

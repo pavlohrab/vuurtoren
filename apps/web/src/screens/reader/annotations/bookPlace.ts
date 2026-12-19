@@ -39,6 +39,7 @@ export function bookmarkScreens(
   charOf: (i: number) => number | undefined,
   screens: number,
 ): number[] {
+  if (chars.length === 0) return [];
   const flow = stage.querySelector<HTMLElement>(":scope > .book-inner .book-flow");
   const px = (name: string) => parseFloat(stage.style.getPropertyValue(name));
   const step = px("--book-per") * (px("--book-col") + px("--book-gap"));
