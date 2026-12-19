@@ -70,6 +70,8 @@ Word states never use highlighter blocks. The accent is never a word state: it m
 
 The learner's highlights are the one colored block. Each comes in one of five colors, set per reading theme on the reading surface only; the top bar, the panel and the word card keep the app theme. A highlight sits on its own layer under the words and never takes the word's background, so word states keep their rules and the text stays ink. Inside a highlight the to-learn tint gives way and its line stays. Grammar dots stay on top, and a tapped word's square sits above the highlights next to it, so it shows whole.
 
+The five colors are `--hl-yellow`, `--hl-green`, `--hl-blue`, `--hl-pink` and `--hl-purple`. `styles.css` sets them for app light and dark, and `readingThemes.ts` sets them for Paper, Sepia and Night. On every set, ink on each color is at least 4.5:1, and the to-learn line, the learning dots and the grammar dots are at least 3:1 (`readingThemes.test.ts`). App light's green, pink and purple (`#c4e0b4`, `#f4ced8`, `#dcd3f4`) are one step greener than the mock's, which gave the to-learn line 2.998:1.
+
 ## Shape, depth, motion
 
 - Spacing: the 8px scale in **Layout & composition** below.
@@ -79,7 +81,7 @@ The learner's highlights are the one colored block. Each comes in one of five co
 
 ### Motion budget
 
-CSS by default, `transform` and `opacity` (plus the SVG ring's dash offset and the inspector column's width). The normal range is 150–300 ms, through the tokens, never raw values: `--dur-fast` 150ms, `--dur` 200ms, `--dur-slow` 300ms, `--dur-fill` 700ms (rings and bars filling once), `--dur-pair` 180ms (side by side), `--ease-out` (cubic-bezier(0.23, 1, 0.32, 1)), `--ease-fill` (cubic-bezier(0.2, 0.7, 0.2, 1), for every `--dur-fill` animation), `--ease-in-out`, `--ease-pop` and `--ease-spring` (sheets). Code that animates with WAAPI reads the same values from `MOTION` in `packages/ui/src/motion.ts`. Nothing loops; the busy spinner, the loading skeleton and a play button's pulse while its sound plays are the only exceptions.
+CSS by default, `transform` and `opacity` (plus the SVG ring's dash offset and the inspector column's width). The normal range is 150–300 ms, through the tokens, never raw values: `--dur-fast` 150ms, `--dur` 200ms, `--dur-slow` 300ms, `--dur-fill` 700ms (rings and bars filling once), `--dur-pair` 180ms (side by side), `--dur-hold` 500ms (the line under a held word), `--ease-out` (cubic-bezier(0.23, 1, 0.32, 1)), `--ease-fill` (cubic-bezier(0.2, 0.7, 0.2, 1), for every `--dur-fill` animation), `--ease-in-out`, `--ease-pop` and `--ease-spring` (sheets). Code that animates with WAAPI reads the same values from `MOTION` in `packages/ui/src/motion.ts`. Nothing loops; the busy spinner, the loading skeleton and a play button's pulse while its sound plays are the only exceptions.
 
 Two planned moments go past the range on purpose: the stamp press (0.6 s) and the weekly postcard (1,050 ms, a rise and a turn). Practice's answer feedback, the end of a lesson and the end of a text still use raw values (0.22–0.9 s). Practice's movement plays only when Settings → Your words → Practice → Movement is on.
 
