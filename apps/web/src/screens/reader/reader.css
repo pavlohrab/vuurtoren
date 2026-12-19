@@ -1731,7 +1731,6 @@ dl.card-meaning dd,
   margin-left: -1px;
   background: var(--accent);
   pointer-events: none;
-  animation: k-fade-in var(--dur-fast) var(--ease-out);
 }
 .book-scrub-bubble {
   position: absolute;
@@ -2494,9 +2493,6 @@ dl.card-meaning dd,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .book-scrub-tick {
-    animation: none;
-  }
   .ribbon-icon,
   .ribbon-line,
   .ribbon-fill,
