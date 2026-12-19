@@ -328,6 +328,32 @@ def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
     return joined, outline
 
 
+TITLE_SEPARATORS = (" - ", " | ", " \u2013 ", " \u2014 ", " \u00b7 ", " :: ")
+TITLE_TAIL_MAX_WORDS = 6
+
+
+def title_from_heading(title: str, xml: str) -> str:
+    """The page's first heading when ``title`` is that heading plus a separator and a short tail.
+
+    "Page - Site" titles carry the site after the page's own heading. Any other title, and a
+    separator with no matching first heading (a title like "Ajax - Feyenoord"), stays.
+    """
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return title
+    first = root.find(".//head")
+    if first is None:
+        return title
+    heading = " ".join(_inline(first)[0].replace(_BREAK, " ").split())
+    flat = " ".join(title.split())
+    for sep in TITLE_SEPARATORS:
+        head, found, tail = flat.partition(heading + sep)
+        if heading and found and not head and len(tail.split()) <= TITLE_TAIL_MAX_WORDS:
+            return heading
+    return title
+
+
 def _plain_text(body: bytes, final_url: str) -> str:
     """The plain-text extraction used before outlines (the fallback for unparsable XML)."""
     import trafilatura
@@ -363,6 +389,7 @@ def extract_from_url(url: str) -> dict:
         include_tables=False,
         include_links=True,  # needed to see link-only lines; the links themselves are dropped
     )
+    title = title_from_heading(title, xml) if xml else title
     outline: list[dict] | None
     try:
         text, outline = parse_article(xml, title) if xml else ("", None)

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from vuurtoren_nlp import extract_url, offsets
 from vuurtoren_nlp.app import app
-from vuurtoren_nlp.extract_url import is_public_ip, parse_article
+from vuurtoren_nlp.extract_url import is_public_ip, parse_article, title_from_heading
 
 client = TestClient(app)
 
@@ -488,6 +488,51 @@ def test_url_route_returns_the_outline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert body["outline"] == [
         {"level": 2, "text": "Het weer", "char": body["text"].index("Het weer")}
     ]
+
+
+@pytest.mark.parametrize("sep", [" - ", " | ", " \u2013 ", " \u2014 ", " \u00b7 ", " :: "])
+def test_a_site_tail_after_the_first_heading_leaves_the_title(sep: str) -> None:
+    xml = doc('<head rend="h1">Fietsen  in de regen</head>' + p("Begin"))
+    assert title_from_heading(f"Fietsen in de regen{sep}Het Fietsblad", xml) == (
+        "Fietsen in de regen"
+    )
+
+
+def test_a_title_with_a_separator_stays_when_no_heading_matches() -> None:
+    xml = doc('<head rend="h1">Uitslagen van zondag</head>' + p("Begin"))
+    assert title_from_heading("Ajax - Feyenoord", xml) == "Ajax - Feyenoord"
+    assert title_from_heading("Ajax - Feyenoord", doc(p("Begin"))) == "Ajax - Feyenoord"
+
+
+def test_a_long_tail_after_the_heading_stays() -> None:
+    xml = doc('<head rend="h1">Fietsen</head>' + p("Begin"))
+    title = "Fietsen - waarom het hele land op twee wielen naar het werk gaat"
+    assert title_from_heading(title, xml) == title
+
+
+def test_only_the_first_heading_can_replace_the_title() -> None:
+    xml = doc('<head rend="h1">Begin</head>' + p("Tekst") + '<head rend="h2">Ajax</head>')
+    assert title_from_heading("Ajax - Feyenoord", xml) == "Ajax - Feyenoord"
+
+
+def test_url_route_takes_the_heading_when_the_title_adds_the_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # trafilatura cleans a <title> against the h1 itself, but not an og:title
+    tail = "Het nieuws - De Krant"
+    page = HEADED.replace(
+        "<title>Het nieuws</title>",
+        f'<title>{tail}</title><meta property="og:title" content="{tail}">',
+    )
+    Net(
+        monkeypatch,
+        {"example.nl": PUBLIC_IP},
+        lambda _: httpx.Response(200, text=page, headers={"content-type": "text/html"}),
+    )
+    body = post("https://example.nl/nieuws").json()
+    assert body["title"] == "Het nieuws"
+    assert not body["text"].startswith("Het nieuws")
+    assert [o["text"] for o in body["outline"]] == ["Het weer"]
 
 
 def test_unparsable_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
