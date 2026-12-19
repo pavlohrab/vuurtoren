@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type BookHandle, type BookScreen, BookPages } from "../BookPages.js";
 import { fakeBookLayout } from "../fakeFlowLayout.js";
 import { DEFAULT_PREFS } from "../readerPrefs.js";
-import { bookTicks, screenOfChar } from "./bookPlace.js";
+import { bookTicks, bookmarkScreens, screenOfChar } from "./bookPlace.js";
 
 const WORDS = 30;
 const charOf = (i: number) => (i < WORDS ? i * 10 : undefined);
@@ -158,5 +158,19 @@ describe("bookTicks", () => {
     const stage = document.createElement("div");
     stage.className = "book";
     expect(bookTicks(stage, [0], [0], charOf, 3)).toEqual([]);
+    expect(bookmarkScreens(stage, [0], [0], charOf, 3)).toEqual([]);
+  });
+
+  it("bookmarkScreens gives each bookmark its screen by the same rule, in the order asked", async () => {
+    restore = fakeBookLayout();
+    const b = renderBook();
+    await waitFor(() => expect(b.last().screens).toBe(8));
+    const asked = [26, 2, 18, 0, 22, 10, 20].map((w) => charOf(w)!);
+    const screens = bookmarkScreens(b.stage, asked, starts, charOf, 8);
+    expect(screens).toEqual([7, 1, 4, 0, 6, 3, 5]);
+    // The ticks are these screens, once each and in order.
+    expect([...new Set(screens)].sort((x, y) => x - y)).toEqual(
+      bookTicks(b.stage, asked, starts, charOf, 8),
+    );
   });
 });

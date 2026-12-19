@@ -33,6 +33,11 @@ export const FADE_PX = 12;
 export interface ScrollHandle {
   /** Scroll one screen on (1) or back (-1). */
   step: (dir: 1 | -1) => void;
+  /**
+   * Jump: the first word at or after `char` to the clear top, as the flow opens on `start`. The
+   * reader moved, so the place is read again once it settles.
+   */
+  goTo: (char: number) => void;
 }
 
 interface Props {
@@ -360,7 +365,18 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     // A press during a step goes on from where that step ends.
     stepTowards(root, (stepTo.current ?? root.scrollTop) + dir * screen);
   });
-  useImperativeHandle(props.handle, () => ({ step }), [step]);
+  const goTo = useStableHandler((char: number) => {
+    const root = rootRef.current;
+    const el = root ? wordAtChar(root, char, props.charOf) : null;
+    if (!root || !el) return;
+    stepTo.current = null;
+    // The first word of the text goes to the very top, with what sits above it in view.
+    if (el === root.querySelector(WORD)) root.scrollTop = 0;
+    else root.scrollTop += below(root, wordStart(el));
+    keepWord(root, el);
+    settleSoon();
+  });
+  useImperativeHandle(props.handle, () => ({ step, goTo }), [step, goTo]);
 
   // The keys that scroll (Space, Page Down, ↓) work from the start, unless a control has the focus.
   useEffect(() => {

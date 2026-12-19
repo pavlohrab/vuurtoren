@@ -12,6 +12,7 @@ export function Ribbon({
   onToggle,
   className,
   tabIndex,
+  title,
 }: {
   marked: boolean;
   /** "Bookmark this page" (Book) or "Bookmark this paragraph" (Scroll); pressed says marked. */
@@ -19,6 +20,8 @@ export function Ribbon({
   onToggle(): void;
   className?: string;
   tabIndex?: number;
+  /** The tooltip, where the B key does not apply (a row in Contents). */
+  title?: string;
 }) {
   return (
     <button
@@ -26,7 +29,7 @@ export function Ribbon({
       className={className ? `ribbon ${className}` : "ribbon"}
       aria-label={label}
       aria-pressed={marked}
-      title={marked ? "Remove the bookmark (B)" : `${label} (B)`}
+      title={title ?? (marked ? "Remove the bookmark (B)" : `${label} (B)`)}
       tabIndex={tabIndex}
       onClick={onToggle}
     >

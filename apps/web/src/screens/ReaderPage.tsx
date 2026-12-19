@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
@@ -20,9 +20,12 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
-import { bookTicks } from "./reader/annotations/bookPlace.js";
+import { bookmarkScreens, bookTicks } from "./reader/annotations/bookPlace.js";
+import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
+import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { useJump } from "./reader/annotations/useJump.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
-import { bookmarkPlace } from "./reader/annotations/places.js";
+import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
 import {
@@ -1346,6 +1349,53 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       annotations.bookmarks.filter((a) => a.annId === annId),
       "You removed the bookmark.",
     );
+  // Contents: a column on the left on a computer, a sheet on a phone.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const toggleContents = () => {
+    // On a phone the sheet takes the word sheet's place.
+    if (!contentsOpen && phoneWide()) setInspectorOpen(false);
+    setContentsOpen((v) => !v);
+  };
+  /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
+  const placeChar = book && at?.first != null ? charOfToken(at.first) : ribbonAnchor?.char;
+  const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
+  // Book: the page of each heading and bookmark, by the rule of the ticks, measured while
+  // Contents is open.
+  const [contentsPages, setContentsPages] = useState<ReadonlyMap<number, number>>(new Map());
+  const measurePages = useStableHandler(() => {
+    const stage =
+      book && contentsOpen ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    const chars = [...outline.map((h) => h.char), ...annotations.bookmarks.map((a) => a.start)];
+    const screens = stage ? bookmarkScreens(stage, chars, starts, charOfToken, bookAt.screens) : [];
+    const next = new Map(screens.map((screen, k) => [chars[k]!, screen + 1]));
+    setContentsPages((was) =>
+      was.size === next.size && [...next].every(([c, n]) => was.get(c) === n) ? was : next,
+    );
+  });
+  useLayoutEffect(
+    () => measurePages(),
+    [
+      measurePages,
+      book,
+      contentsOpen,
+      at,
+      bookAt.screens,
+      bookLayoutKey,
+      outline,
+      annotations.bookmarks,
+    ],
+  );
+  const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
+    charOf: charOfToken,
+    screens: bookAt.screens,
+    paragraphs: starts,
+  });
+  const jumpFromContents = (char: number) => {
+    // On a phone the sheet goes, so the text shows.
+    if (phoneWide()) setContentsOpen(false);
+    jump(char);
+  };
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1623,19 +1673,39 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     </>
   );
 
+  const showContents = flow && !complete;
+  const contentsButton = (where: "desk" | "phone") => (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      className={`rbar-contents rbar-contents--${where}`}
+      aria-label="Contents"
+      title="Contents"
+      aria-expanded={contentsOpen}
+      onClick={toggleContents}
+    >
+      <TableOfContents size={16} aria-hidden />
+    </Button>
+  );
+
   return (
     <ReaderLeave.Provider value={leaveFor}>
       <div
+        ref={pageRef}
         className="reader-page"
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
         {...(helpNote ? { "data-help-note": "" } : {})}
+        {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
       >
         {toolbarEl
           ? createPortal(
               <>
+                {/* Contents: on a computer first, right after the sidebar button. */}
+                {showContents ? contentsButton("desk") : null}
                 {/* The reader on a phone has no tab bar: the way back to Read. */}
                 {flow ? (
                   <UpLink
@@ -1676,6 +1746,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   />
                 </span>
                 <ModeMenu modes={MODES} value={mode} onChange={(v) => setMode(v as ReaderMode)} />
+                {/* On a phone beside the mode menu. */}
+                {showContents ? contentsButton("phone") : null}
                 <span className="rbar-tools">
                   {/* Focus mode (full screen), easy to find. */}
                   <Button
@@ -2036,6 +2108,35 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             )
           : null}
       </div>
+      {/* Beside the page, not in it: the panel keeps the app theme, as the bar and the word card
+          do. Until the highlights come it has one tab. */}
+      {showContents ? (
+        <>
+          <ContentsPanel
+            open={contentsOpen}
+            onClose={() => setContentsOpen(false)}
+            tabs={[
+              {
+                id: "contents",
+                label: "Contents",
+                panel: (
+                  <ContentsTab
+                    outline={outline}
+                    bookmarks={annotations.bookmarks}
+                    current={currentHeading}
+                    {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
+                    onJump={jumpFromContents}
+                    onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}
+                  />
+                ),
+              },
+            ]}
+          />
+          {contentsOpen ? (
+            <div className="contents-scrim" aria-hidden onClick={() => setContentsOpen(false)} />
+          ) : null}
+        </>
+      ) : null}
     </ReaderLeave.Provider>
   );
 }

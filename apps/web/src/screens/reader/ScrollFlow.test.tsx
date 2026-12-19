@@ -57,7 +57,8 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
   const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
-  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, scroller, change, ...view };
+  const goTo = (char: number) => act(() => handle.current!.goTo(char));
+  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, goTo, scroller, change, ...view };
 }
 
 /** Scroll like a finger: several events, then the quiet that settles. */
@@ -379,6 +380,27 @@ describe("ScrollFlow", () => {
       expect(to.mock.lastCall![0]).toEqual({ top: 188, behavior: "smooth" });
       step(1);
       expect(to.mock.lastCall![0].top).toBe(188 + 168);
+    });
+  });
+
+  describe("goTo, a jump from Contents", () => {
+    it("puts the word at the clear top, as the flow opens on start, and reads it as the place", () => {
+      const { scroller, onAnchor, goTo } = setup({ start: { char: 0 } });
+      onAnchor.mockClear();
+      goTo(250);
+      // The first word at or after 250 is word 25, at 25 * 20.
+      expect(scroller.scrollTop).toBe(500);
+      act(() => void vi.advanceTimersByTime(500));
+      // The jump moved the reader: the new place is read, once.
+      expect(onAnchor).toHaveBeenCalledTimes(1);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ first: 25, i: 25, char: 250 });
+    });
+
+    it("back to the first word goes to the very top", () => {
+      const { scroller, goTo } = setup({ start: { char: 200 } });
+      expect(scroller.scrollTop).toBe(400);
+      goTo(0);
+      expect(scroller.scrollTop).toBe(0);
     });
   });
 
