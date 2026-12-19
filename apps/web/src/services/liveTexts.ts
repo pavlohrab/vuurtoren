@@ -29,6 +29,8 @@ import {
   pasteOutline,
 } from "@app/core";
 import {
+  type Annotation,
+  type AppEvent,
   type VuurtorenRepository,
   type StoredText,
   type TextSummary,
@@ -150,6 +152,22 @@ function mergeChunkTokens(chunks: { start: number; tokens: AnalyzedToken[] }[]):
     sentBase += maxSent + 1;
   }
   return out;
+}
+
+/** The AnnotationAdded event of an annotation (its fields only, without `createdAt`). */
+function annotationAdded(a: Omit<Annotation, "createdAt">): AppEvent {
+  return {
+    type: "AnnotationAdded",
+    annId: a.annId,
+    textId: a.textId,
+    kind: a.kind,
+    start: a.start,
+    end: a.end,
+    segment: a.segment,
+    quote: a.quote,
+    ...(a.color ? { color: a.color } : {}),
+    ...(a.note ? { note: a.note } : {}),
+  };
 }
 
 /** Text ids: ULIDs (`crypto.randomUUID` does not exist in insecure http contexts). */
@@ -951,6 +969,12 @@ export function createLiveTexts({
     | "finishSegment"
     | "savePlace"
     | "markNotRead"
+    | "annotations"
+    | "addAnnotation"
+    | "restoreAnnotation"
+    | "setAnnotationNote"
+    | "setAnnotationColor"
+    | "removeAnnotation"
   > = {
     async listTexts(opts?: { quick?: boolean }): Promise<TextListItem[]> {
       const texts = await repo.listTexts({ includeCoverSample: true });
@@ -1208,6 +1232,30 @@ export function createLiveTexts({
       if (cached) {
         cached.view = { ...cached.view, text: { ...cached.view.text, place: { segment, char } } };
       }
+    },
+
+    annotations: (textId) => repo.annotations(textId),
+
+    async addAnnotation(a): Promise<string> {
+      const annId = nextUlid();
+      await repo.append(annotationAdded({ ...a, annId }));
+      return annId;
+    },
+
+    async restoreAnnotation(a): Promise<void> {
+      await repo.append(annotationAdded(a));
+    },
+
+    async setAnnotationNote(annId, note): Promise<void> {
+      await repo.append({ type: "AnnotationNoteSet", annId, note });
+    },
+
+    async setAnnotationColor(annId, color): Promise<void> {
+      await repo.append({ type: "AnnotationColorSet", annId, color });
+    },
+
+    async removeAnnotation(annId): Promise<void> {
+      await repo.append({ type: "AnnotationRemoved", annId });
     },
 
     async finishSegment(textId, segment, outcome): Promise<StaircaseState> {

@@ -734,6 +734,61 @@ describe("live finishing a page", () => {
   });
 });
 
+describe("live annotations", () => {
+  it("annotations round-trip through the live services and write only annotation events", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const before = (await repo.events()).length;
+    const quote = TEXT.slice(3, 6);
+    const annId = await services.addAnnotation!({
+      textId,
+      kind: "highlight",
+      start: 3,
+      end: 6,
+      segment: 0,
+      quote,
+      color: "yellow",
+    });
+    expect(annId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    const markId = await services.addAnnotation!({
+      textId,
+      kind: "bookmark",
+      start: 51,
+      end: 51,
+      segment: 1,
+      quote: "De brug",
+    });
+    expect(markId).not.toBe(annId);
+    await services.setAnnotationNote!(annId, "a verb");
+    await services.setAnnotationColor!(annId, "green");
+    const [highlight] = await services.annotations!(textId);
+    expect(highlight).toMatchObject({
+      annId,
+      textId,
+      kind: "highlight",
+      start: 3,
+      end: 6,
+      segment: 0,
+      quote,
+      color: "green",
+      note: "a verb",
+    });
+    expect((await services.annotations!(textId)).map((a) => a.annId)).toEqual([annId, markId]);
+
+    await services.removeAnnotation!(annId);
+    expect((await services.annotations!(textId)).map((a) => a.annId)).toEqual([markId]);
+    // Undo: the same annotation comes back, with its color and note.
+    await services.restoreAnnotation!(highlight!);
+    const [back] = await services.annotations!(textId);
+    expect(back).toMatchObject({ annId, color: "green", note: "a verb", start: 3, end: 6 });
+
+    const types = (await repo.events()).slice(before).map((e) => e.event.type);
+    expect(new Set(types)).toEqual(
+      new Set(["AnnotationAdded", "AnnotationNoteSet", "AnnotationColorSet", "AnnotationRemoved"]),
+    );
+  });
+});
+
 describe("live shelves", () => {
   it("a shelf whose save failed halfway is made once when it is tried again", async () => {
     // The disk fails once, on the shelf's texts, after the shelf itself was written.

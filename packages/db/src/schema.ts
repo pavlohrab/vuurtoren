@@ -324,6 +324,22 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // Headings of an imported text as JSON (TextImported outline); NULL: none recorded.
     `ALTER TABLE texts ADD COLUMN outline TEXT`,
   ],
+  [
+    // Highlights, notes and bookmarks in a text (Annotation events). Offsets are UTF-16 units.
+    `CREATE TABLE annotations (
+       ann_id TEXT PRIMARY KEY,
+       text_id TEXT NOT NULL,
+       kind TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       segment INTEGER NOT NULL,
+       quote TEXT NOT NULL,
+       color TEXT,
+       note TEXT,
+       created_at INTEGER NOT NULL
+     )`,
+    `CREATE INDEX annotations_text ON annotations (text_id, start)`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -347,6 +363,7 @@ export const PROJECTION_TABLES = [
   "word_evidence",
   "reading_progress",
   "reading_place",
+  "annotations",
   "staircase",
   "settings",
   "language_profiles",

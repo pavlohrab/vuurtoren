@@ -9,3 +9,4 @@ export * from "./explain.js";
 export * from "./gloss.js";
 export * from "./prior.js";
 export * from "./outline.js";
+export * from "./anchor.js";

@@ -129,6 +129,9 @@ export interface GeneratedSentenceSet {
   model: string;
 }
 
+export type AnnotationKind = "highlight" | "bookmark";
+export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
+
 export type AppEvent =
   | {
       type: "TextImported";
@@ -242,6 +245,25 @@ export type AppEvent =
       type: "ReadingReset";
       textId: string;
     }
+  | {
+      /** A highlight or bookmark in a text. Offsets are UTF-16 code units, like `Token.start`;
+       *  a bookmark has `start === end` at its paragraph's first char. */
+      type: "AnnotationAdded";
+      annId: string;
+      textId: string;
+      kind: AnnotationKind;
+      start: number;
+      end: number;
+      /** The plan segment of `start`; a selection over several sentences keeps the first one. */
+      segment: number;
+      quote: string;
+      color?: HighlightColor;
+      note?: string;
+    }
+  /** "" clears the note. */
+  | { type: "AnnotationNoteSet"; annId: string; note: string }
+  | { type: "AnnotationColorSet"; annId: string; color: HighlightColor }
+  | { type: "AnnotationRemoved"; annId: string }
   | { type: "StaircaseUpdated"; lang: string; state: StaircaseState }
   | {
       /**
@@ -587,6 +609,10 @@ export const EVENT_VERSIONS = {
   ReadingProgress: 1,
   ReadingPlace: 1,
   ReadingReset: 1,
+  AnnotationAdded: 1,
+  AnnotationNoteSet: 1,
+  AnnotationColorSet: 1,
+  AnnotationRemoved: 1,
   NativeNoteMeaningSet: 1,
   StaircaseUpdated: 1,
   ExerciseAnswered: 1,
@@ -697,6 +723,20 @@ export interface TextSummary {
   credit?: string;
   /** Blob id of the saved cover image (TextCoverSet). */
   coverId?: string;
+}
+
+/** A highlight or bookmark, as projected from the Annotation events. */
+export interface Annotation {
+  annId: string;
+  textId: string;
+  kind: AnnotationKind;
+  start: number;
+  end: number;
+  segment: number;
+  quote: string;
+  color?: HighlightColor;
+  note?: string;
+  createdAt: number;
 }
 
 export interface StoredText extends TextSummary {

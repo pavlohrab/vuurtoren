@@ -42,10 +42,13 @@ import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { EVENT_VERSIONS, canApply } from "./types.js";
 import type {
+  Annotation,
+  AnnotationKind,
   AnkiWordEntry,
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  HighlightColor,
   SuggestedWord,
   PracticeLogEntry,
   ActivityEntry,
@@ -142,6 +145,8 @@ export interface VuurtorenRepository extends Repository {
   meaningWords(lang: string, lemmas: readonly string[]): Promise<WordInfo[]>;
   /** `getText` for many ids in one call; missing ids are left out, request order. */
   getTexts(ids: string[]): Promise<StoredText[]>;
+  /** Highlights and bookmarks of a text, by start, then created_at. */
+  annotations(textId: string): Promise<Annotation[]>;
   /** ConversationStarted / MessageAdded events in id order (fold with `projectConversations`). */
   conversationEvents(): Promise<StoredEvent[]>;
   /** Accepted AI example sentences of a language, one set per (key, topic) (see generated.ts). */
@@ -199,9 +204,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations.
  */
-export const PROJECTION_VERSION = 14;
+export const PROJECTION_VERSION = 15;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -661,6 +666,27 @@ export async function createRepository(
     getText: (id) => serial(async () => (await loadTexts([id]))[0] ?? null),
 
     getTexts: (ids) => serial(() => loadTexts(ids)),
+
+    annotations: (textId) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT * FROM annotations WHERE text_id = ? ORDER BY start, created_at, ann_id`,
+            [textId],
+          )
+        ).map((r): Annotation => ({
+          annId: String(r["ann_id"]),
+          textId: String(r["text_id"]),
+          kind: String(r["kind"]) as AnnotationKind,
+          start: Number(r["start"]),
+          end: Number(r["end"]),
+          segment: Number(r["segment"]),
+          quote: String(r["quote"]),
+          ...(r["color"] == null ? {} : { color: String(r["color"]) as HighlightColor }),
+          ...(r["note"] == null ? {} : { note: String(r["note"]) }),
+          createdAt: Number(r["created_at"]),
+        })),
+      ),
 
     learnerModel: (lang) =>
       serial(async () => {
@@ -1247,26 +1273,57 @@ export async function createRepository(
             await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed++;
           }
-          // Deleted texts: their analyses go, their content is emptied (the import stays).
-          const gone = (
-            await driver.exec(
-              "SELECT DISTINCT json_extract(payload, '$.textId') AS t FROM events WHERE type = 'TextDeleted'",
-            )
-          ).map((r) => String(r["t"]));
-          if (gone.length) {
-            const list = JSON.stringify(gone);
+          // Deleted texts: their analyses and annotations go, their content is emptied (the
+          // import stays). A text still deleted loses all of them. A story or news text opened
+          // again after its newest delete (replay order: hlc, id) keeps the same id, so only
+          // what came before that delete goes.
+          const deletes = new Map<string, { h: string; i: string; reopened: boolean }>();
+          for (const r of await driver.exec(
+            `SELECT id, hlc, type, json_extract(payload, '$.textId') AS t FROM events
+              WHERE type IN ('TextDeleted', 'TextImported') ORDER BY hlc, id`,
+          )) {
+            const t = String(r["t"]);
+            if (r["type"] === "TextDeleted")
+              deletes.set(t, { h: String(r["hlc"]), i: String(r["id"]), reopened: false });
+            else if (deletes.has(t)) deletes.get(t)!.reopened = true;
+          }
+          if (deletes.size) {
+            const gone = `gone AS (SELECT json_extract(value, '$[0]') AS t,
+                json_extract(value, '$[1]') AS h, json_extract(value, '$[2]') AS i,
+                json_extract(value, '$[3]') AS reopened FROM json_each(?))`;
+            const before = "(NOT g.reopened OR e.hlc < g.h OR (e.hlc = g.h AND e.id < g.i))";
+            const list = JSON.stringify(
+              [...deletes].map(([t, d]) => [t, d.h, d.i, d.reopened ? 1 : 0]),
+            );
             const heavy = await driver.exec(
-              `SELECT id FROM events WHERE type IN ('TextAnalyzed', 'TextGrammarDetected')
-                 AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?))`,
+              `WITH ${gone} SELECT e.id FROM events e
+                 JOIN gone g ON json_extract(e.payload, '$.textId') = g.t
+                WHERE e.type IN ('TextAnalyzed', 'TextGrammarDetected') AND ${before}`,
               [list],
             );
             for (const r of heavy)
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
             removed += heavy.length;
+            // Their annotations, tombstones included (the ids come from the text's adds).
+            const marksOfGone = await driver.exec(
+              `WITH ${gone} SELECT e.id FROM events e
+                 JOIN (SELECT DISTINCT json_extract(a.payload, '$.annId') AS ann, g.h, g.i,
+                              g.reopened
+                         FROM events a JOIN gone g ON json_extract(a.payload, '$.textId') = g.t
+                        WHERE a.type = 'AnnotationAdded') g
+                   ON json_extract(e.payload, '$.annId') = g.ann
+                WHERE e.type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
+                                 'AnnotationRemoved') AND ${before}`,
+              [list],
+            );
+            for (const r of marksOfGone)
+              await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+            removed += marksOfGone.length;
             const imports = await driver.exec(
-              `SELECT * FROM events WHERE type = 'TextImported'
-                 AND json_extract(payload, '$.textId') IN (SELECT value FROM json_each(?))
-                 AND json_extract(payload, '$.content') != ''`,
+              `WITH ${gone} SELECT e.* FROM events e
+                 JOIN gone g ON json_extract(e.payload, '$.textId') = g.t
+                WHERE e.type = 'TextImported' AND json_extract(e.payload, '$.content') != ''
+                  AND ${before}`,
               [list],
             );
             for (const r of imports) {
@@ -1290,6 +1347,33 @@ export async function createRepository(
               );
               emptied++;
             }
+          }
+          // Annotations: the newest add, and the newest note and color set after it, hold all an
+          // annotation is (an add carries its color and note). The newest removal after that add
+          // stays as a tombstone, so a device that has the add removes it too. When a removal is
+          // the newest event, the add, notes and colors before it go.
+          const marks = await driver.exec(
+            `SELECT id, type, json_extract(payload, '$.annId') AS ann FROM events
+              WHERE type IN ('AnnotationAdded', 'AnnotationNoteSet', 'AnnotationColorSet',
+                             'AnnotationRemoved')
+              ORDER BY hlc DESC, id DESC`,
+          );
+          // Newest first: the newest of each type stays until the annotation's newest add, or
+          // only the removal when that is its newest event; everything older goes.
+          const marked = new Map<string, { done: boolean; types: Set<string> }>();
+          for (const r of marks) {
+            const ann = String(r["ann"]);
+            const type = String(r["type"]);
+            const m = marked.get(ann) ?? { done: false, types: new Set<string>() };
+            const first = !marked.has(ann);
+            marked.set(ann, m);
+            if (!m.done && !m.types.has(type)) {
+              m.types.add(type);
+              m.done = type === "AnnotationAdded" || (first && type === "AnnotationRemoved");
+              continue;
+            }
+            await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
+            removed++;
           }
           return { removed, emptied };
         });
