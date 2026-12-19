@@ -1985,11 +1985,22 @@ dl.card-meaning dd,
 .rbar-title {
   display: none;
 }
+/* The reader's bar shows its own title, after Contents on a computer (the shell's title would
+   sit before it) and after ‹ on a phone. */
+:root[data-book] .topbar-heading {
+  display: none;
+}
+:root[data-book] .rbar-title {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+  font: 500 14px var(--font-ui);
+}
 @media (max-width: 699px), (max-height: 559px) {
-  /* ‹ then the title: the bar shows the title after its back button. */
-  :root[data-book] .topbar-heading {
-    display: none;
-  }
   /* The bar's content shrinks into the pill: the title gives way (…), the buttons stay. */
   :root[data-book] .topbar-page,
   :root[data-book] .topbar-page > div {
@@ -2001,14 +2012,18 @@ dl.card-meaning dd,
   :root[data-book] .rbar-back {
     flex: none;
   }
+  /* Up to two lines at 13 px before it gives way, so a 360 px screen still shows the title. */
   :root[data-book] .rbar-title {
-    display: block;
+    display: -webkit-box;
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font: 600 14px var(--font-ui);
+    padding-right: 2px;
+    color: var(--ink);
+    font: 600 13px/1.25 var(--font-ui);
+    white-space: normal;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 }
 
@@ -2125,27 +2140,26 @@ dl.card-meaning dd,
 :root[data-book-bare] .book-left-page {
   display: none;
 }
-.rbar-back-label {
-  display: none;
-}
 @media (max-width: 699px), (max-height: 559px) {
   /* Shown, the controls take the margin row's place at its height: a flat row, not a pill. */
   :root[data-book] .topbar {
     margin: 0;
     height: 54px;
-    padding: 0 8px 0 4px;
+    padding: 0 4px 0 0;
+    gap: 0;
     border-radius: 0;
     box-shadow: none;
   }
-  :root[data-book] .rbar-back {
-    display: flex;
-    gap: 2px;
-    width: auto;
-    padding: 0 8px 0 4px;
+  /* No gaps between the buttons: their 44 px targets space them, and the title keeps the room. */
+  :root[data-book] .topbar-page {
+    gap: 0;
   }
-  :root[data-book] .rbar-back-label {
-    display: inline;
-    font-size: 15px;
+  /* The chevron alone (its name stays "Back to library"), so the title has room. */
+  :root[data-book] .rbar-back {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
   }
   /* The phone's focus is the hidden controls: no separate Focus button. */
   :root[data-book] .rbar-focus {
@@ -2584,8 +2598,8 @@ dl.card-meaning dd,
   }
 }
 .rbar-contents[aria-expanded="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .contents-panel {
   position: absolute;
@@ -2636,9 +2650,9 @@ dl.card-meaning dd,
 .contents-head-space {
   flex: 1;
 }
-/* The tabs as the word card's: a 2 px accent line under the one in use. */
-.contents-panel .k-tabs-list,
-:root .contents-panel .k-tabs-list {
+/* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
+   site look's ruled tabs (siteLook.css) do not apply here. */
+.contents-panel .contents-tabs .k-tabs-list {
   display: flex;
   flex: none;
   width: auto;
@@ -2650,8 +2664,7 @@ dl.card-meaning dd,
   background: transparent;
   box-shadow: none;
 }
-.contents-panel .k-tabs-trigger,
-:root .contents-panel .k-tabs-trigger {
+.contents-panel .contents-tabs .k-tabs-trigger {
   flex: 1;
   min-height: 40px;
   padding: 0;
@@ -2663,14 +2676,21 @@ dl.card-meaning dd,
   font-size: 14px;
   font-weight: 500;
 }
-.contents-panel .k-tabs-trigger[data-state="active"],
-:root .contents-panel .k-tabs-trigger[data-state="active"] {
+.contents-panel .contents-tabs .k-tabs-trigger[data-state="active"] {
   background: transparent;
   box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--ink);
   font-weight: 600;
 }
-/* The tabs' panel scrolls; the head and the tabs stay. */
+/* The tabs' panel scrolls; the head and the tabs stay. The tabs' root (Radix) is a column that
+   fills what the head leaves. */
+.contents-tabs,
+.contents-tabs > * {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .contents-panel [role="tabpanel"] {
   flex: 1;
   min-height: 0;
@@ -2825,8 +2845,7 @@ dl.card-meaning dd,
   .contents-head {
     padding-top: 0;
   }
-  .contents-panel .k-tabs-trigger,
-  :root .contents-panel .k-tabs-trigger {
+  .contents-panel .contents-tabs .k-tabs-trigger {
     min-height: 44px;
   }
   .contents-row,
@@ -2856,18 +2875,23 @@ dl.card-meaning dd,
     animation: none;
   }
 }
-/* After a jump the section flashes once (useJump.ts); none under reduced motion. */
+/* After a jump the section flashes once (useJump.ts); none under reduced motion. The ring is the
+   accent itself, at least 3:1 against the paper in every theme (contents.e2e.ts), and inside the
+   paragraph (a negative offset), so the edge of a Book page does not cut it. */
 .reader-flash {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
   animation: reader-flash var(--dur-fill) var(--ease-fill);
 }
+/* An outline, not a shadow: it is drawn over the words' own marks, so it shows all the way round. */
 @keyframes reader-flash {
   0% {
     background: var(--accent-soft);
-    box-shadow: 0 0 0 6px var(--accent-soft);
+    outline-color: var(--accent);
   }
   100% {
     background: transparent;
-    box-shadow: 0 0 0 6px transparent;
+    outline-color: transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {

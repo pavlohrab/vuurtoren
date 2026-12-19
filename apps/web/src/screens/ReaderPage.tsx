@@ -1389,12 +1389,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
     charOf: charOfToken,
     screens: bookAt.screens,
+    screen: bookAt.screen,
     paragraphs: starts,
   });
   const jumpFromContents = (char: number) => {
     // On a phone the sheet goes, so the text shows.
     if (phoneWide()) setContentsOpen(false);
-    jump(char);
+    // Only pages the learner sees count: the pages a jump skips are not recorded as read.
+    session.setJumping(true);
+    if (!jump(char)) session.setJumping(false);
   };
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
@@ -1715,7 +1718,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     title="Back to library"
                   >
                     <ChevronLeft size={20} aria-hidden />
-                    <span className="rbar-back-label">Library</span>
                   </UpLink>
                 ) : null}
                 {flow ? <span className="rbar-title">{data.text.title}</span> : null}

@@ -47,12 +47,15 @@ export function ContentsPanel({
             <X size={16} aria-hidden />
           </Button>
         </div>
-        <Tabs
-          aria-label="Contents"
-          items={tabs.map((t) => ({ value: t.id, label: t.label, content: t.panel }))}
-          value={tab}
-          onValueChange={(v) => setTab(v as ContentsPanelTab["id"])}
-        />
+        {/* Fills the rest of the panel, so the tab's panel scrolls inside it. */}
+        <div className="contents-tabs">
+          <Tabs
+            aria-label="Contents"
+            items={tabs.map((t) => ({ value: t.id, label: t.label, content: t.panel }))}
+            value={tab}
+            onValueChange={(v) => setTab(v as ContentsPanelTab["id"])}
+          />
+        </div>
       </div>
     </aside>
   );

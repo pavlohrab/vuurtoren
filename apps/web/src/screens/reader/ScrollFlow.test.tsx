@@ -57,7 +57,13 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
   const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
-  const goTo = (char: number) => act(() => handle.current!.goTo(char));
+  const goTo = (char: number) => {
+    let moved = false;
+    act(() => {
+      moved = handle.current!.goTo(char);
+    });
+    return moved;
+  };
   return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, goTo, scroller, change, ...view };
 }
 
@@ -387,7 +393,7 @@ describe("ScrollFlow", () => {
     it("puts the word at the clear top, as the flow opens on start, and reads it as the place", () => {
       const { scroller, onAnchor, goTo } = setup({ start: { char: 0 } });
       onAnchor.mockClear();
-      goTo(250);
+      expect(goTo(250)).toBe(true);
       // The first word at or after 250 is word 25, at 25 * 20.
       expect(scroller.scrollTop).toBe(500);
       act(() => void vi.advanceTimersByTime(500));
@@ -401,6 +407,12 @@ describe("ScrollFlow", () => {
       expect(scroller.scrollTop).toBe(400);
       goTo(0);
       expect(scroller.scrollTop).toBe(0);
+    });
+
+    it("says when the word is already at the top, so nothing moved", () => {
+      const { goTo } = setup({ start: { char: 200 } });
+      expect(goTo(200)).toBe(false);
+      expect(goTo(999)).toBe(true);
     });
   });
 

@@ -217,7 +217,7 @@ describe("useJump", () => {
 
   function hook(mode: "book" | "scroll", paragraphs: number[]) {
     const book = { turn: vi.fn(), go: vi.fn() };
-    const scroll = { step: vi.fn(), goTo: vi.fn() };
+    const scroll = { step: vi.fn(), goTo: vi.fn((c: number) => c !== 0) };
     const bookRef = createRef<BookHandle>() as { current: BookHandle | null };
     const scrollRef = createRef<ScrollHandle>() as { current: ScrollHandle | null };
     bookRef.current = book;
@@ -225,16 +225,30 @@ describe("useJump", () => {
     const page = stage();
     const stageRef = { current: page };
     const { result } = renderHook(() =>
-      useJump(mode, bookRef, scrollRef, stageRef, { charOf, screens: 4, paragraphs }),
+      useJump(mode, bookRef, scrollRef, stageRef, { charOf, screens: 4, screen: 0, paragraphs }),
     );
     return { jump: result.current, book, scroll, page };
   }
 
   it("Book: goes to the screen that holds the word", () => {
     const { jump, book, scroll } = hook("book", [0]);
-    act(() => jump(50));
+    let moved = false;
+    act(() => {
+      moved = jump(50);
+    });
     expect(book.go).toHaveBeenCalledWith(2);
     expect(scroll.goTo).not.toHaveBeenCalled();
+    expect(moved).toBe(true);
+  });
+
+  it("Book: a jump to the screen on show does not move", () => {
+    const { jump, book } = hook("book", [0]);
+    let moved = true;
+    act(() => {
+      moved = jump(10);
+    });
+    expect(moved).toBe(false);
+    expect(book.go).not.toHaveBeenCalled();
   });
 
   it("Book: a paragraph's start goes to its bookmark page, the one its row and tick show", () => {
@@ -247,9 +261,17 @@ describe("useJump", () => {
 
   it("Scroll: the flow scrolls the word to the top", () => {
     const { jump, book, scroll } = hook("scroll", [0]);
-    act(() => jump(50));
+    let moved = false;
+    act(() => {
+      moved = jump(50);
+    });
     expect(scroll.goTo).toHaveBeenCalledWith(50);
     expect(book.go).not.toHaveBeenCalled();
+    expect(moved).toBe(true);
+    act(() => {
+      moved = jump(0);
+    });
+    expect(moved).toBe(false);
   });
 
   it("the section flashes, and not under reduced motion", () => {
@@ -458,5 +480,68 @@ describe("Contents in the reader", () => {
     expect((await services.annotations!(id)).map((a) => a.start)).toEqual(
       [2, 4, 5].map((p) => starts[p]),
     );
+  });
+
+  it("Book: a jump forward records none of the pages it skips; reading on from there records as before", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    // Short paragraphs of ten words, so the text has several pages (segments).
+    const words = ["boom", "huis", "kat", "fiets", "brood", "water", "stoel", "tafel"];
+    const content = Array.from({ length: 48 }, (_, p) =>
+      Array.from({ length: 10 }, (_, w) => words[(p + w) % words.length]).join(" "),
+    ).join("\n\n");
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Veel pagina's",
+      content,
+      ref: "story:jump",
+    });
+    const plans = (await services.getReading(id))!.plans;
+    expect(plans.length).toBeGreaterThanOrEqual(3);
+    // The heading: the last paragraph that starts in the second-to-last page.
+    const last = plans.length - 1;
+    const starts = content
+      .split("\n\n")
+      .map((_, p, all) => all.slice(0, p).reduce((n, x) => n + x.length + 2, 0));
+    const char = starts.filter((c) => c < plans[last]!.segment.charStart).at(-1)!;
+    expect(char).toBeGreaterThanOrEqual(plans[last - 1]!.segment.charStart);
+    const heading = content.slice(char, content.indexOf("\n", char));
+    const finished: number[] = [];
+    const wrapped: AppServices = {
+      ...services,
+      getReading: async (t: string) => {
+        const v = await services.getReading(t);
+        return v && { ...v, text: { ...v.text, outline: [{ level: 2, text: heading, char }] } };
+      },
+      finishSegment: async (t, segment, outcome) => {
+        finished.push(segment);
+        return services.finishSegment(t, segment, outcome);
+      },
+    };
+    render(
+      <App services={wrapped} history={createMemoryHistory({ initialEntries: [`/read/${id}`] })} />,
+    );
+    await userEvent.click(await contentsButton());
+    const pageLine = () => document.querySelector(".book-left")!.textContent!;
+    const before = pageLine();
+    await userEvent.click(row(heading.slice(0, 20)));
+    await waitFor(() => expect(pageLine()).not.toBe(before));
+    // The place is saved in that page, and nothing before it is recorded as read.
+    await waitFor(
+      async () => expect((await services.getReading(id))?.text.place?.segment).toBe(last - 1),
+      SLOW,
+    );
+    expect(finished).toEqual([]);
+    expect((await services.getReading(id))!.text.lastSegment).toBe(0);
+
+    // Reading on into the last page records the page the jump landed in, and only it.
+    act(() => document.body.focus());
+    for (let k = 0; k < 10 && finished.length === 0; k++) {
+      const was = pageLine();
+      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      await waitFor(() => expect(pageLine()).not.toBe(was));
+    }
+    await waitFor(() => expect(finished).toEqual([last - 1]));
   });
 });

@@ -21,26 +21,32 @@ export function useJump(
     charOf: (i: number) => number | undefined;
     /** Book's screens. */
     screens: number;
+    /** Book's screen on show. */
+    screen: number;
     /** The paragraphs' starts. */
     paragraphs: readonly number[];
   },
-): (char: number) => void {
-  return useStableHandler((char: number) => {
+): (char: number) => boolean {
+  /** Jump to `char`; false when the text was there already and nothing moved. */
+  return useStableHandler((char: number): boolean => {
     const page = stageRef.current;
+    let moved: boolean;
     if (mode === "book") {
       const stage = page?.querySelector<HTMLElement>(".book");
-      if (!stage) return;
-      const { charOf, screens, paragraphs } = measure;
+      if (!stage) return false;
+      const { charOf, screens, screen: shown, paragraphs } = measure;
       // A paragraph goes to its bookmark page, the page its row and its tick show.
       const screen = paragraphs.includes(char)
         ? bookmarkScreens(stage, [char], paragraphs, charOf, screens)[0]
         : screenOfChar(stage, char, charOf, screens);
-      if (screen == null) return;
-      bookRef.current?.go(screen);
+      if (screen == null) return false;
+      moved = screen !== shown;
+      if (moved) bookRef.current?.go(screen);
     } else {
-      scrollRef.current?.goTo(char);
+      moved = scrollRef.current?.goTo(char) ?? false;
     }
     if (page) flash(page, char, measure.charOf);
+    return moved;
   });
 }
 

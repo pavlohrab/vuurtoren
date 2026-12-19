@@ -492,12 +492,24 @@ export function useReadingSession(deps: SessionDeps) {
       s.onPass(false);
     }
   };
+  /**
+   * A jump from Contents is on its way: the next place only moves the page. Only pages the
+   * learner sees count, so the pages a jump skips are not recorded as read.
+   */
+  const jumping = useRef(false);
   // Which segment the screen starts in: the place moves with the reader. An effect, so a move
   // made while a pass was recording is caught up as soon as that pass is in (current changes).
   useEffect(() => {
     const plans = latest.current.data?.plans;
     if (anchorChar === undefined || !plans) return;
     const seg = segmentAtChar(plans, anchorChar);
+    if (jumping.current) {
+      // After the pass in flight, which sets the page itself.
+      if (passing.current) return;
+      jumping.current = false;
+      if (seg >= 0 && seg !== current) latest.current.setSegment(seg);
+      return;
+    }
     if (seg >= 0 && seg !== current) void Promise.resolve().then(() => passTo(seg));
     // passTo reads the latest state; this runs when the place or the segment moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,5 +561,12 @@ export function useReadingSession(deps: SessionDeps) {
     finishFlow,
     markNotRead,
     replan,
+    /**
+     * A jump moves the place (true), or it did not move after all (false): with true, the next
+     * place moves the page and records nothing.
+     */
+    setJumping: (on: boolean) => {
+      jumping.current = on;
+    },
   };
 }

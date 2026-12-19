@@ -35,9 +35,10 @@ export interface ScrollHandle {
   step: (dir: 1 | -1) => void;
   /**
    * Jump: the first word at or after `char` to the clear top, as the flow opens on `start`. The
-   * reader moved, so the place is read again once it settles.
+   * reader moved, so the place is read again once it settles. False when the word was already
+   * there and nothing moved.
    */
-  goTo: (char: number) => void;
+  goTo: (char: number) => boolean;
 }
 
 interface Props {
@@ -365,16 +366,19 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     // A press during a step goes on from where that step ends.
     stepTowards(root, (stepTo.current ?? root.scrollTop) + dir * screen);
   });
-  const goTo = useStableHandler((char: number) => {
+  const goTo = useStableHandler((char: number): boolean => {
     const root = rootRef.current;
     const el = root ? wordAtChar(root, char, props.charOf) : null;
-    if (!root || !el) return;
+    if (!root || !el) return false;
     stepTo.current = null;
+    const from = root.scrollTop;
     // The first word of the text goes to the very top, with what sits above it in view.
     if (el === root.querySelector(WORD)) root.scrollTop = 0;
     else root.scrollTop += below(root, wordStart(el));
     keepWord(root, el);
+    if (Math.abs(root.scrollTop - from) < 1) return false;
     settleSoon();
+    return true;
   });
   useImperativeHandle(props.handle, () => ({ step, goTo }), [step, goTo]);
 
