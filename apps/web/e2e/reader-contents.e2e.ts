@@ -247,3 +247,47 @@ test.describe("computer 1440px: Contents beside the word card", () => {
     });
   }
 });
+
+for (const width of [360, 412]) {
+  for (const pages of ["turn", "scroll"] as const) {
+    test.describe(`phone ${width}px, ${pages === "turn" ? "book" : "scroll"}: the focus after a jump`, () => {
+      test.use({ viewport: { width, height: 760 }, hasTouch: true, isMobile: true });
+
+      test("a jump that moves the text puts the focus in the text at the heading, never on the page", async ({
+        page,
+      }) => {
+        // Book with its page turn as a learner has it.
+        await openPasted(page, { pages }, LONG);
+        for (const n of [20, 7]) {
+          await openContents(page);
+          await page
+            .locator(".contents-row", { hasText: new RegExp(`^Hoofdstuk ${n}(?!\\d)`) })
+            .click();
+          await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+          // The focus on a word of the heading jumped to.
+          await expect
+            .poll(() =>
+              page.evaluate(() => {
+                const at = document.activeElement;
+                return at?.closest(".k-head")?.textContent?.trim() ?? at?.tagName ?? "none";
+              }),
+            )
+            .toBe(`Hoofdstuk ${n}`);
+          // Focusing it did not move the text again.
+          const where = () =>
+            page.evaluate(
+              (book) =>
+                book
+                  ? document.querySelector(".book-left")!.textContent
+                  : String(document.querySelector(".scroll-flow")!.scrollTop),
+              pages === "turn",
+            );
+          const landed = await where();
+          await page.waitForTimeout(400);
+          expect(await where()).toBe(landed);
+          await shot(page, SHOTS, `${width}-${pages}-focus-after-jump-${n}`);
+        }
+      });
+    });
+  }
+}

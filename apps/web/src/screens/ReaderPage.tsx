@@ -15,7 +15,7 @@ import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { minutesFor } from "./reader/bookMath.js";
-import type { FlowAnchor } from "./reader/flowAnchor.js";
+import { type FlowAnchor, wordAtChar } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
@@ -1449,23 +1449,53 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         ? charOfToken(at.first)
         : ribbonAnchor?.char;
   const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
+  /** Book: the last jump's target was on the screen on show. */
+  const jumpHere = useRef(false);
+  /**
+   * A phone jump that moved the text: closing gave the focus to the Contents button; if the bars
+   * went down with it, the focus goes to the word jumped to once the text has landed there.
+   */
+  const focusAfterJump = useRef<number | null>(null);
   const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
     charOf: charOfToken,
     screens: bookAt.screens,
     screen: bookAt.screen,
     paragraphs: starts,
+    onHere: () => {
+      jumpHere.current = true;
+    },
   });
   const jumpFromContents = (char: number) => {
+    const phone = phoneWide();
     // On a phone the sheet goes, so the text shows.
-    if (phoneWide()) setContentsOpen(false);
+    if (phone) setContentsOpen(false);
     // Only pages the learner sees count: the pages a jump skips are not recorded as read.
     session.setJumping(true);
     // Set first: the book may report the screen it lands on during the jump.
     setJumpedTo(book ? { char, screen: null } : null);
-    if (jump(char)) return;
+    jumpHere.current = false;
+    focusAfterJump.current = null;
+    if (jump(char)) {
+      if (phone) focusAfterJump.current = char;
+      return;
+    }
     session.setJumping(false);
-    if (book) setJumpedTo({ char, screen: bookAt.screen });
+    // Already on show: the reader is at it. Refused during a turn: not yet.
+    setJumpedTo(book && jumpHere.current ? { char, screen: bookAt.screen } : null);
   };
+  useEffect(() => {
+    const char = focusAfterJump.current;
+    if (char === null || !at || (book && jumpedTo?.screen == null)) return;
+    focusAfterJump.current = null;
+    // The bars stayed up: the Contents button has the focus (returnFocus).
+    if (!bare) return;
+    const flow = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
+    let word = flow ? wordAtChar(flow, char, charOfToken) : null;
+    // A Book jump to a paragraph can land on the page it runs on to: the screen's first word.
+    if (book && word && at.first != null && Number(word.dataset["i"]) < at.first)
+      word = flow?.querySelector<HTMLElement>(`[data-i="${at.first}"]`) ?? word;
+    word?.focus({ preventScroll: true });
+  }, [at, book, jumpedTo, charOfToken, bare]);
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">

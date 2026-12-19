@@ -25,6 +25,8 @@ export function useJump(
     screen: number;
     /** The paragraphs' starts. */
     paragraphs: readonly number[];
+    /** Book: the target is on the screen on show (not a jump the book refused). */
+    onHere?: () => void;
   },
 ): (char: number) => boolean {
   /** Jump to `char`; false when the text was there already and nothing moved. */
@@ -40,6 +42,7 @@ export function useJump(
         ? bookmarkScreens(stage, [char], paragraphs, charOf, screens)[0]
         : screenOfChar(stage, char, charOf, screens);
       if (screen == null) return false;
+      if (screen === shown) measure.onHere?.();
       // The book does not take it during a turn.
       moved = screen !== shown && (bookRef.current?.go(screen) ?? false);
     } else {

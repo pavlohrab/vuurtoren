@@ -283,10 +283,17 @@ describe("useJump", () => {
     scrollRef.current = scroll;
     const page = stage();
     const stageRef = { current: page };
+    const onHere = vi.fn();
     const { result } = renderHook(() =>
-      useJump(mode, bookRef, scrollRef, stageRef, { charOf, screens: 4, screen: 0, paragraphs }),
+      useJump(mode, bookRef, scrollRef, stageRef, {
+        charOf,
+        screens: 4,
+        screen: 0,
+        paragraphs,
+        onHere,
+      }),
     );
-    return { jump: result.current, book, scroll, page };
+    return { jump: result.current, book, scroll, page, onHere };
   }
 
   it("Book: goes to the screen that holds the word", () => {
@@ -309,6 +316,17 @@ describe("useJump", () => {
     });
     expect(book.go).toHaveBeenCalledWith(2);
     expect(moved).toBe(false);
+  });
+
+  it("Book: only a target on the screen on show is here; a refused jump is not", () => {
+    const refused = hook("book", [0]);
+    refused.book.go.mockReturnValue(false);
+    act(() => void refused.jump(50));
+    expect(refused.onHere).not.toHaveBeenCalled();
+    restore();
+    const shown = hook("book", [0]);
+    act(() => void shown.jump(10));
+    expect(shown.onHere).toHaveBeenCalledTimes(1);
   });
 
   it("Book: a jump to the screen on show does not move", () => {
@@ -710,7 +728,7 @@ describe("Contents in the reader", () => {
     await waitFor(() => expect(row("een")).toHaveAttribute("aria-current", "location"));
   });
 
-  it("on a phone the sheet is a modal dialog; a jump closes it and gives the focus back", async () => {
+  it("on a phone the sheet is a modal dialog; a jump puts the focus on the heading in the text, closing gives it back", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("max-width"),
       media: q,
@@ -735,6 +753,16 @@ describe("Contents in the reader", () => {
       expect(sheet).not.toHaveAttribute("data-open");
       expect(document.querySelector(".reader-page")).not.toHaveAttribute("inert");
       expect(document.querySelector(".topbar")).not.toHaveAttribute("inert");
+      // The jump moved the text and the bars go down with the button: the focus is on the
+      // heading jumped to, in the text.
+      await waitFor(() =>
+        expect(document.activeElement?.closest(".k-head")).toHaveTextContent(/^Het station$/),
+      );
+      // Closed without a jump, the focus goes back to the button.
+      await userEvent.click(button);
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Close contents" }),
+      );
       expect(button).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();
