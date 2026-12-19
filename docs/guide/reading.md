@@ -30,8 +30,7 @@ can read photos.
 If you added your own AI key, you can tick **Make the sentences better with AI** before you scan
 pages or add a photo. The tick shows only when the AI model you chose reads images, and for a photo
 only when the server that prepares your texts has the layout detector. Your device then sends the
-photo of each page and the text Vuurtoren read from it to your AI provider, with your key. The photo
-and the key go from your device straight to your AI provider. No Vuurtoren server sees the key or
+photo of each page and the text Vuurtoren read from it to your AI provider, with your key. No Vuurtoren server sees the key or
 passes a photo on. Without the tick, no photo goes to your AI provider.
 
 **Check the text** also shows the headings Vuurtoren found, above the text. Press **Not a heading**
