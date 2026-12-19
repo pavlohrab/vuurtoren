@@ -28,6 +28,10 @@ import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
+import { pageBounds, type Sel } from "./reader/annotations/selection.js";
+import { SelectionBar } from "./reader/annotations/SelectionBar.js";
+import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
   formLine,
   glossTargets,
@@ -48,6 +52,7 @@ import {
   Button,
   EmptyState,
   Reader,
+  readingThemeStyle,
   type ReaderMode,
   scrollBehavior,
   SideBySide,
@@ -1496,6 +1501,46 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       word = flow?.querySelector<HTMLElement>(`[data-i="${at.first}"]`) ?? word;
     word?.focus({ preventScroll: true });
   }, [at, book, jumpedTo, charOfToken, bare]);
+
+  // Press and hold a word to select it; the selection bar opens on the selection.
+  const [turnEl, setTurnEl] = useState<HTMLDivElement | null>(null);
+  const [sel, setSel] = useState<Sel | null>(null);
+  /** A selection handle is being dragged: the bar waits. */
+  const [selDragging, setSelDragging] = useState(false);
+  const tokenCount = data?.tokens.length ?? 0;
+  /**
+   * The words a selection may cover. In Book the words on screen, and none until the book has
+   * reported them, so a selection never reaches a hidden page.
+   */
+  const selBounds = useMemo(
+    () =>
+      !book
+        ? pageBounds({ first: null, i: 0, char: 0, last: null }, tokenCount, "scroll")
+        : screenWords
+          ? pageBounds({ ...screenWords, i: screenWords.first, char: 0 }, tokenCount, "book")
+          : null,
+    [book, screenWords, tokenCount],
+  );
+  const hold = useHoldSelect({
+    root: turnEl,
+    stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
+    enabled: flow && !complete,
+    bounds: selBounds,
+    onSelect: setSel,
+  });
+  const closeSel = useCallback(() => setSel(null), []);
+  /** The bar and the handles sit on the text, so they wear its reading theme. */
+  const selStyle = useMemo(
+    () => (prefs.theme !== "app" ? readingThemeStyle(prefs.theme) : undefined),
+    [prefs.theme],
+  );
+  // A page turn, a relayout or another view takes the selection away.
+  const selKey = [bookAt.screen, bookLayout, bookLayoutKey, epoch, book, mode].join("|");
+  const [selShownAt, setSelShownAt] = useState(selKey);
+  if (selShownAt !== selKey) {
+    setSelShownAt(selKey);
+    setSel(null);
+  }
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1693,7 +1738,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           Cloze hides only words you know well, and this text has none yet.
         </p>
       ) : null}
-      <div key="flow" className="reader-turn">
+      <div key="flow" ref={setTurnEl} className="reader-turn">
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -2041,6 +2086,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
           </div>
         ) : null}
+        {sel && turnEl && selBounds ? (
+          <SelectionLayer
+            root={turnEl}
+            sel={sel}
+            bounds={selBounds}
+            onChange={setSel}
+            onDrag={setSelDragging}
+            onClose={closeSel}
+            {...(selStyle ? { style: selStyle } : {})}
+          />
+        ) : null}
+        <SelectionBar
+          root={turnEl}
+          sel={hold.busy || selDragging ? null : sel}
+          onColor={closeSel}
+          onNote={closeSel}
+          onTranslate={closeSel}
+          onClose={closeSel}
+          {...(selStyle ? { style: selStyle } : {})}
+        />
         <AnchoredPopover
           anchor={openMarkData ? (openMark?.el ?? null) : null}
           onClose={() => setOpenMark(null)}

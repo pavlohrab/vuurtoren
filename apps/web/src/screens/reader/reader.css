@@ -2909,3 +2909,190 @@ dl.card-meaning dd,
     animation: none;
   }
 }
+
+/* Press and hold to select (annotations/useHoldSelect.ts). A long press is the reader's own, so
+   the phone opens no copy menu over a word. */
+.reader-turn .k-tok {
+  -webkit-touch-callout: none;
+}
+/* The hold cue: a line fills under the word over the hold, after a short wait so a tap shows
+   nothing. */
+.reader-turn .k-tok[data-pressing] {
+  position: relative;
+}
+.reader-turn .k-tok[data-pressing]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.12em;
+  height: 2.5px;
+  background: var(--accent);
+  transform-origin: left center;
+  pointer-events: none;
+  animation:
+    sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both,
+    sel-hold-show 60ms linear 80ms both;
+}
+@keyframes sel-hold-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sel-hold-show {
+  from {
+    opacity: 0;
+  }
+}
+/* The selection: the app's text selection color, on the words. */
+.reader-turn .k-tok[data-sel] {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* The handles: a 44px wide hit area around a 2px bar, with a knob above the start and below
+   the end. */
+.sel-handle {
+  position: fixed;
+  z-index: 50;
+  width: 44px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.sel-handle::before,
+.sel-handle::after {
+  content: "";
+  position: absolute;
+  background: var(--accent);
+}
+.sel-handle::before {
+  left: 21px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.sel-handle::after {
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.sel-handle[data-sel-handle="start"]::after {
+  top: -11px;
+}
+.sel-handle[data-sel-handle="end"]::after {
+  bottom: -11px;
+}
+/* The selection bar: the colors, then Note and Translate, on one row on a computer. */
+.sel-bar {
+  width: min(440px, calc(100vw - 16px));
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  overflow: hidden;
+}
+.sel-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.sel-bar-colors {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  padding: 0 var(--s-1);
+}
+.sel-swatch {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sel-swatch span {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.sel-swatch[data-c="yellow"] span {
+  background: var(--hl-yellow);
+}
+.sel-swatch[data-c="green"] span {
+  background: var(--hl-green);
+}
+.sel-swatch[data-c="blue"] span {
+  background: var(--hl-blue);
+}
+.sel-swatch[data-c="pink"] span {
+  background: var(--hl-pink);
+}
+.sel-swatch[data-c="purple"] span {
+  background: var(--hl-purple);
+}
+.sel-bar-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sel-bar-act svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sel-swatch:hover span {
+    transform: scale(1.08);
+  }
+  .sel-bar-act:hover {
+    background: var(--surface-2);
+  }
+}
+/* A phone: the five colors take the first row (44px each), Note and Translate share the
+   second. */
+@media (max-width: 699px), (max-height: 559px) {
+  .sel-bar {
+    width: min(360px, calc(100vw - 16px));
+  }
+  .sel-bar-colors {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    padding: 0 var(--s-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .sel-swatch {
+    width: 44px;
+    height: 44px;
+  }
+  .sel-swatch span {
+    width: 24px;
+    height: 24px;
+  }
+  .sel-bar-act {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .sel-bar-act:first-of-type {
+    border-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-turn .k-tok[data-pressing]::before {
+    animation: none;
+  }
+  .sel-swatch span {
+    transition: none;
+  }
+}

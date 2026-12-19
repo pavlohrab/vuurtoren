@@ -21,7 +21,12 @@ export interface SelBounds {
  * The selection with one handle moved to word `token`, kept within `bounds`. A handle dragged past
  * the other becomes the other end, so `first` is never after `last`.
  */
-export function extendSel(sel: Sel, handle: "start" | "end", token: number, bounds: SelBounds): Sel {
+export function extendSel(
+  sel: Sel,
+  handle: "start" | "end",
+  token: number,
+  bounds: SelBounds,
+): Sel {
   const t = Math.min(Math.max(token, bounds.min), bounds.max);
   const other = handle === "start" ? sel.last : sel.first;
   return { first: Math.min(t, other), last: Math.max(t, other) };

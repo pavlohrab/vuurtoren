@@ -1,7 +1,7 @@
 import * as RDialog from "@radix-ui/react-dialog";
 import * as RPopover from "@radix-ui/react-popover";
 import * as RTooltip from "@radix-ui/react-tooltip";
-import { type ReactNode, useRef } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 
 export interface DialogProps {
   open: boolean;
@@ -91,6 +91,8 @@ export interface AnchoredPopoverProps {
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   className?: string;
+  /** Custom properties for the popover (e.g. the reading theme of the text it sits on). */
+  style?: CSSProperties;
   children: ReactNode;
 }
 
@@ -106,6 +108,7 @@ export function AnchoredPopover({
   side = "right",
   align = "start",
   className,
+  style,
   children,
 }: AnchoredPopoverProps) {
   const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
@@ -129,6 +132,7 @@ export function AnchoredPopover({
           sideOffset={8}
           collisionPadding={12}
           aria-label={label}
+          {...(style ? { style } : {})}
           onEscapeKeyDown={() => {
             escaped.current = true;
           }}
