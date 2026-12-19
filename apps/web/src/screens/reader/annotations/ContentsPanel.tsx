@@ -58,7 +58,7 @@ export function ContentsPanel({
   returnFocus?: () => void;
 }) {
   const [tab, setTab] = useState(tabs[0]?.id ?? "contents");
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   /** Open as of the last commit: the effect's cleanup tells a close from leaving the reader. */
   const openRef = useRef(open);
   useLayoutEffect(() => {
@@ -125,14 +125,15 @@ export function ContentsPanel({
   }, [open, modal, close, back]);
 
   return (
-    <aside
+    // A div, so the phone's sheet may be a dialog (an aside may not); a landmark on a computer.
+    <div
       ref={ref}
       id="reader-contents"
       className="contents-panel"
       aria-label="Contents"
       inert={!open}
       aria-hidden={!open}
-      {...(modal && open ? { role: "dialog", "aria-modal": true } : {})}
+      {...(modal && open ? { role: "dialog", "aria-modal": true } : { role: "complementary" })}
       {...(open ? { "data-open": "" } : {})}
     >
       <div className="contents-in">
@@ -155,6 +156,6 @@ export function ContentsPanel({
           />
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
