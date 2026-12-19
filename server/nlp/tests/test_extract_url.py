@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from vuurtoren_nlp import extract_url, offsets
 from vuurtoren_nlp.app import app
-from vuurtoren_nlp.extract_url import is_public_ip, parse_article
+from vuurtoren_nlp.extract_url import is_public_ip, parse_article, title_from_heading
 
 client = TestClient(app)
 
@@ -349,6 +349,76 @@ def test_a_heading_left_empty_by_clutter_is_dropped() -> None:
     assert "Meer" not in text and "Lees ook" not in text
 
 
+def test_a_heading_that_ends_in_a_full_stop_is_a_paragraph() -> None:
+    # Headings take no closing full stop; a sentence set in a heading tag is a prompt
+    # (a call to action or a form label), so it stays as text and leaves the outline.
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Schrijf je in voor de brief.</head>'
+        + p("Elke week een mail")
+        + '<head rend="h2">Wordt vervolgd...</head>'
+        + p("Deel twee")
+        + '<head rend="h2">Het weer</head>'
+        + p("Over het weer")
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == ["Wordt vervolgd...", "Het weer"]
+    assert "Schrijf je in voor de brief.\n\nElke week een mail" in text
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Stap 1.",
+        "Hoofdstuk IV.",
+        "Fietsen, wandelen etc.",
+        "Kabinet valt.",
+        "Fietsen, wandelen en zwemmen enz.",
+        "Over de zee, het strand o.a.",
+        "Brieven van Jan P.",
+    ],
+)
+def test_a_full_stop_heading_that_does_not_read_as_a_sentence_stays(heading: str) -> None:
+    # Numbers, Roman numerals, initials, abbreviations and short headlines keep their heading.
+    xml = doc(
+        p("Begin")
+        + f'<head rend="h2">{heading}</head>'
+        + p("Tekst")
+        + '<head rend="h2">Het weer</head>'
+        + p("Over het weer")
+        + '<head rend="h2">De zee</head>'
+        + p("Over de zee")
+    )
+    _, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == [heading, "Het weer", "De zee"]
+
+
+def test_a_page_that_ends_its_headlines_in_full_stops_keeps_its_outline() -> None:
+    heads = [
+        "Het kabinet valt over de stikstof.",
+        "De Kamer praat er morgen over.",
+        "Het weer blijft nog lang slecht.",
+    ]
+    xml = doc(p("Begin") + "".join(f'<head rend="h2">{h}</head>' + p("Tekst") for h in heads))
+    _, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == heads
+
+
+def test_a_heading_turned_paragraph_gives_no_text_to_an_empty_heading_above() -> None:
+    # The empty heading had no text of its own on the page; the prompt under it does not count.
+    xml = doc(
+        p("Begin")
+        + '<head rend="h2">Doe mee</head>'
+        + '<head rend="h3">Wat vond je ervan?</head>'
+        + '<head rend="h3">Stuur ons een bericht.</head>'
+        + p("Je bericht komt bij de redactie")
+    )
+    text, outline = parse_article(xml, "Titel")
+    assert [o["text"] for o in outline] == ["Doe mee"]
+    assert "Wat vond je ervan?" not in text
+    assert "Doe mee\n\nStuur ons een bericht." in text
+
+
 @pytest.mark.parametrize(
     "line",
     [
@@ -458,6 +528,81 @@ def test_url_route_returns_the_outline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert body["outline"] == [
         {"level": 2, "text": "Het weer", "char": body["text"].index("Het weer")}
     ]
+
+
+@pytest.mark.parametrize("sep", [" - ", " | ", " \u2013 ", " \u2014 ", " \u00b7 ", " :: "])
+def test_a_site_tail_after_the_first_h1_leaves_the_title(sep: str) -> None:
+    xml = doc('<head rend="h1">Fietsen  in de regen</head>' + p("Begin"))
+    title = f"Fietsen in de regen{sep}Het Fietsblad"
+    assert title_from_heading(title, xml, "https://www.fietsblad.nl/a") == "Fietsen in de regen"
+
+
+def test_a_tail_equal_to_the_site_name_is_cut() -> None:
+    xml = doc('<head rend="h1">Het weer</head>' + p("Begin"))
+    title = "Het weer - De  Krant"
+    assert title_from_heading(title, xml, "https://nieuws.example.org/a", "de krant") == "Het weer"
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Hoofdstuk 3 - De zee", "Hoofdstuk 3 | Het boek over de zee"],
+)
+def test_a_tail_that_does_not_name_the_site_stays(title: str) -> None:
+    xml = doc('<head rend="h1">Hoofdstuk 3</head>' + p("Begin"))
+    assert title_from_heading(title, xml, "https://www.boekenplank.nl/a", "Boekenplank") == title
+
+
+def test_an_interview_tail_stays() -> None:
+    xml = doc('<head rend="h1">Interview</head>' + p("Begin"))
+    title = "Interview | Jan Peters over de zee"
+    assert title_from_heading(title, xml, "https://www.dekrant.nl/a") == title
+
+
+def test_a_kicker_before_the_h1_is_not_the_heading() -> None:
+    xml = doc('<head rend="h3">Binnenland</head><head rend="h1">Kabinet valt</head>' + p("Begin"))
+    title = "Binnenland - Kabinet valt"
+    assert title_from_heading(title, xml, "https://www.dekrant.nl/a") == title
+    assert title_from_heading("Binnenland - De Krant", xml, "https://www.dekrant.nl/a") == (
+        "Binnenland - De Krant"
+    )
+
+
+def test_a_title_with_a_separator_stays_when_no_heading_matches() -> None:
+    xml = doc('<head rend="h1">Uitslagen van zondag</head>' + p("Begin"))
+    url = "https://www.feyenoord.nl/a"
+    assert title_from_heading("Ajax - Feyenoord", xml, url) == "Ajax - Feyenoord"
+    assert title_from_heading("Ajax - Feyenoord", doc(p("Begin")), url) == "Ajax - Feyenoord"
+
+
+def test_a_long_tail_after_the_heading_stays() -> None:
+    xml = doc('<head rend="h1">Fietsen</head>' + p("Begin"))
+    title = "Fietsen - waarom het hele land elke dag de Fietskrant leest"
+    assert title_from_heading(title, xml, "https://fietskrant.nl/a") == title
+
+
+def test_only_the_first_h1_can_replace_the_title() -> None:
+    xml = doc('<head rend="h1">Begin</head>' + p("Tekst") + '<head rend="h1">Ajax</head>')
+    assert title_from_heading("Ajax - De Krant", xml, "https://dekrant.nl/a") == ("Ajax - De Krant")
+
+
+def test_url_route_takes_the_heading_when_the_title_adds_the_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # trafilatura cleans a <title> against the h1 itself, but not an og:title
+    tail = "Het nieuws - Krant"
+    page = HEADED.replace(
+        "<title>Het nieuws</title>",
+        f'<title>{tail}</title><meta property="og:title" content="{tail}">',
+    )
+    Net(
+        monkeypatch,
+        {"www.krant.nl": PUBLIC_IP},
+        lambda _: httpx.Response(200, text=page, headers={"content-type": "text/html"}),
+    )
+    body = post("https://www.krant.nl/nieuws").json()
+    assert body["title"] == "Het nieuws"
+    assert not body["text"].startswith("Het nieuws")
+    assert [o["text"] for o in body["outline"]] == ["Het weer"]
 
 
 def test_unparsable_xml_falls_back_to_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:

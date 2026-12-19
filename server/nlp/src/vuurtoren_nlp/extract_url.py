@@ -281,13 +281,32 @@ def _has_text_under(blocks: list[tuple[int | None, str, bool]], i: int) -> bool:
     return False
 
 
+ABBREVIATIONS = {"etc", "enz", "bijv", "ca", "nr", "e.d", "o.a"}
+
+
+def _ends_in_full_stop(text: str) -> bool:
+    return text.endswith(".") and not text.endswith("..")
+
+
+def _is_sentence(text: str) -> bool:
+    """Reads as a sentence: 4 or more words, ending in a lowercase word of 3 or more letters and
+    a full stop. Numbers, Roman numerals, initials and abbreviations ("Stap 1.", "etc.") are not."""
+    words = text.split()
+    if len(words) < 4 or not _ends_in_full_stop(text):
+        return False
+    last = words[-1][:-1]
+    return last.isalpha() and last.islower() and len(last) >= 3 and last not in ABBREVIATIONS
+
+
 def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
     """Turn trafilatura's XML into ``(text, outline)``.
 
     Headings h1 to h3 become outline entries (an h1 equal to the title is dropped); list items,
     quotes and paragraphs become blank-line paragraphs. Short link-only and "Lees ook" style
     lines are dropped, then every heading with no paragraph before the next heading of its
-    level or higher (a heading with subsections stays). ``char`` is in UTF-16.
+    level or higher (a heading with subsections stays). A heading that reads as a sentence
+    then becomes a paragraph, unless half or more of the page's headings end in a full stop
+    (that site punctuates its headlines). ``char`` is in UTF-16.
 
     Raises:
         xml.etree.ElementTree.ParseError: when ``xml`` is not well-formed.
@@ -302,7 +321,14 @@ def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
         if not (b[0] is None and _is_clutter(b[1], b[2]))
         and not (b[0] == 1 and _bare(b[1]) == _bare(title))
     ]
+    heads = [t for lvl, t, _ in blocks if lvl is not None]
+    punctuated = 2 * sum(_ends_in_full_stop(t) for t in heads) >= len(heads)
     blocks = [b for i, b in enumerate(blocks) if b[0] is None or _has_text_under(blocks, i)]
+    if not punctuated:
+        blocks = [
+            (None, t, k) if lvl is not None and _is_sentence(t) else (lvl, t, k)
+            for lvl, t, k in blocks
+        ]
     parts: list[str] = []
     outline: list[dict] = []
     pos = 0  # code points
@@ -317,6 +343,43 @@ def parse_article(xml: str, title: str) -> tuple[str, list[dict]]:
     for o in outline:
         o["char"] = utf16(joined, o["char"])
     return joined, outline
+
+
+TITLE_SEPARATORS = (" - ", " | ", " \u2013 ", " \u2014 ", " \u00b7 ", " :: ")
+TITLE_TAIL_MAX_WORDS = 6
+
+
+def _site_labels(url: str) -> set[str]:
+    """Host labels without www and the top-level domain (nl.wikipedia.org: nl, wikipedia)."""
+    labels = (urlsplit(url).hostname or "").lower().removeprefix("www.").split(".")
+    return set(labels[:-1])
+
+
+def title_from_heading(title: str, xml: str, url: str, sitename: str = "") -> str:
+    """The page's first h1 when ``title`` is that h1, a separator and a short tail naming the site.
+
+    The tail names the site when one of its words is a label of the URL host or it equals
+    ``sitename``. Any other title stays ("Hoofdstuk 3 - De zee", "Ajax - Feyenoord").
+    """
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return title
+    first = next((h for h in root.iter("head") if h.get("rend") == "h1"), None)
+    if first is None:
+        return title
+    heading = normalize_text(" ".join(_inline(first)[0].replace(_BREAK, " ").split()))
+    flat = " ".join(title.split())
+    site = " ".join(sitename.split()).casefold()
+    labels = _site_labels(url)
+    for sep in TITLE_SEPARATORS:
+        head, found, tail = flat.partition(heading + sep)
+        if not heading or not found or head or len(tail.split()) > TITLE_TAIL_MAX_WORDS:
+            continue
+        words = {w.strip(_QUOTE_CHARS + ".,:;!?()").casefold() for w in tail.split()}
+        if words & labels or (site and tail.casefold() == site):
+            return heading
+    return title
 
 
 def _plain_text(body: bytes, final_url: str) -> str:
@@ -354,8 +417,10 @@ def extract_from_url(url: str) -> dict:
         include_tables=False,
         include_links=True,  # needed to see link-only lines; the links themselves are dropped
     )
+    sitename = (meta.sitename if meta and meta.sitename else "") or ""
     outline: list[dict] | None
     try:
+        title = title_from_heading(title, xml, final_url, sitename) if xml else title
         text, outline = parse_article(xml, title) if xml else ("", None)
     except Exception:  # malformed, nested too deep to walk, or a bug: never lose the import
         log.exception("Could not read the page's structure; using its plain text")
