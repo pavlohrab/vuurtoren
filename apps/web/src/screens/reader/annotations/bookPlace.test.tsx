@@ -123,26 +123,40 @@ describe("screenOfChar", () => {
 });
 
 describe("bookTicks", () => {
-  it("one tick per screen that holds a bookmark, and they move after a relayout", async () => {
+  // Paragraphs start at words 0, 2, 10, 18, 20, 22 and 26 (chars × 10). Four words a screen: words
+  // 0-3, 4-7, 8-11, … The paragraph at word 2 starts mid-page and heads screens 1 and 2.
+  const starts = [0, 2, 10, 18, 20, 22, 26].map((w) => charOf(w)!);
+
+  it("a bookmark's tick is on the first screen that opens in its paragraph, else the one holding its start", async () => {
     restore = fakeBookLayout();
     const b = renderBook();
-    await waitFor(() => expect(b.last().screens).toBeGreaterThan(4));
-    // Four words a screen: words 9 and 10 are on screen 2, word 13 on screen 3.
-    const marks = [charOf(13)!, charOf(9)!, charOf(10)!];
-    expect(bookTicks(b.stage, marks, charOf, b.last().screens)).toEqual([2, 3]);
+    await waitFor(() => expect(b.last().screens).toBe(8));
+    // Word 0 opens screen 0. Words 2, 10, 22 and 26 start mid-page: screens 1, 3, 6 and 7 (the
+    // last) open in their paragraphs. Words 18-19 and 20-21 open no screen: screens 4 and 5 hold
+    // their starts.
+    expect(bookTicks(b.stage, starts, starts, charOf, 8)).toEqual([0, 1, 3, 4, 5, 6, 7]);
+    // One tick per screen, in order.
+    expect(bookTicks(b.stage, [charOf(22)!, charOf(2)!], starts, charOf, 8)).toEqual([1, 6]);
+  });
 
-    // The screens now start at words 0, 1, 5, 9 and 13: each mark is one screen on.
+  it("the ticks follow the same rule after a relayout", async () => {
+    restore = fakeBookLayout();
+    const b = renderBook();
+    await waitFor(() => expect(b.last().screens).toBe(8));
+    // The screens now open at words 0, 1, 5, 9, 13, …
     restore();
     restore = fakeBookLayout(1);
     b.relayout("b");
     await waitFor(() =>
-      expect(bookTicks(b.stage, marks, charOf, b.last().screens)).toEqual([3, 4]),
+      expect(bookTicks(b.stage, starts, starts, charOf, b.last().screens)).toEqual([
+        0, 2, 4, 5, 6, 7, 8,
+      ]),
     );
   });
 
   it("none before the book is laid out", () => {
     const stage = document.createElement("div");
     stage.className = "book";
-    expect(bookTicks(stage, [0], charOf, 3)).toEqual([]);
+    expect(bookTicks(stage, [0], [0], charOf, 3)).toEqual([]);
   });
 });

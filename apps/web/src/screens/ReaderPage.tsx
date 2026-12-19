@@ -1325,6 +1325,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ? bookTicks(
           stage,
           annotations.bookmarks.map((a) => a.start),
+          starts,
           charOfToken,
           bookAt.screens,
         )

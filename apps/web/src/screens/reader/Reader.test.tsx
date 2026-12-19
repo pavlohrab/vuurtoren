@@ -546,7 +546,7 @@ describe("bookmark ribbon", () => {
     expect(lookups).toEqual([]);
   });
 
-  it("Book: a tap bookmarks the page's first word, also in the middle of a paragraph, and only that page shows it", async () => {
+  it("Book: a tap bookmarks the paragraph of the page's first word, and the page before shows it too", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
     const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
     const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
@@ -559,25 +559,26 @@ describe("bookmark ribbon", () => {
         return r && { ...r, text: { ...r.text, place: { segment: 0, char: word("omdat").start } } };
       },
     }));
-    const at = word("omdat").start;
+    const p1 = v.text.content.indexOf(CONTENT_P1);
     const ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
     expect(ribbon).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(ribbon);
     await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
-    const [added] = await bookmarks(services);
-    expect([added!.start, added!.end]).toEqual([at, at]);
-    expect(added!.quote).toBe(v.text.content.slice(at, at + 80));
+    expect((await bookmarks(services)).map((a) => [a.start, a.end])).toEqual([[p1, p1]]);
 
-    // The page before, «staat zij vroeg op», holds the paragraph's start but not the mark.
+    // Four words a screen: «staat zij vroeg op», then «veel grachten. Vandaag», then «een
+    // mooie stad met». The first two hold the paragraph, the third does not.
     const pageLine = () => document.querySelector(".book-left")!.textContent;
-    const before = pageLine();
-    act(() => document.body.focus());
-    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
-    await waitFor(() => expect(pageLine()).not.toBe(before));
-    expect(screen.getByRole("button", { name: "Bookmark this page" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    const back = async () => {
+      const before = pageLine();
+      act(() => document.body.focus());
+      fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+      await waitFor(() => expect(pageLine()).not.toBe(before));
+      return screen.getByRole("button", { name: "Bookmark this page" });
+    };
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "false");
   });
 
   it("Book: one tap on a screen with two bookmarks removes both, and Undo brings both back", async () => {
@@ -585,11 +586,11 @@ describe("bookmark ribbon", () => {
     const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
     const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
     const p1 = v.text.content.indexOf(CONTENT_P1);
-    // Four words a screen; the one opened holds «veel grachten. Vandaag»: its first word (the end
-    // of the first paragraph) and the start of the second, each bookmarked.
+    // Four words a screen; the one opened holds «veel grachten. Vandaag»: the end of the first
+    // paragraph and the start of the second, each bookmarked.
     restoreLayout = fakeBookLayout(word("omdat").i);
     const { services } = setup((s) => {
-      for (const start of [word("veel").start, p1])
+      for (const start of [0, p1])
         void s.addAnnotation!({
           textId: "t-utrecht",
           kind: "bookmark",
@@ -687,8 +688,10 @@ describe("bookmark marks", () => {
     const first = v.tokens.find((t) => t.start === v.text.content.indexOf(CONTENT_P1))!;
     restoreLayout = fakeBookLayout();
     setup(marked(await p1()));
-    // Four words a screen.
-    const screen4 = Math.floor(first.i / 4);
+    // Four words a screen. «Vandaag» is not the first word of its screen, and its paragraph runs on:
+    // the tick is on the next screen, the first that opens in the paragraph.
+    expect(first.i % 4).not.toBe(0);
+    const screen4 = Math.floor(first.i / 4) + 1;
     await waitFor(
       () => expect(document.querySelectorAll(".book-scrub-tick")).toHaveLength(1),
       SLOW,
@@ -704,39 +707,61 @@ describe("bookmark marks", () => {
     expect(document.querySelector(".margin-mark")).toBeNull();
   });
 
-  it("Book: each tick is on the page that was marked, also one that starts mid-paragraph and the last; after a text size change the ticks follow the marked words", async () => {
+  it("Book: a tick on the page that was marked, also one that opens mid-paragraph and the last; a paragraph over two pages fills both and ticks the first; a text size change keeps the rule", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
-    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
     restoreLayout = fakeBookLayout();
-    const { services } = setup();
-    let ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    // Six paragraphs of 2, 8, 8, 2, 2 and 6 words, no punctuation: four words a screen, so pages
+    // 1-7 open on words 0, 4, 8, …, 24. Page 2 opens in the second paragraph (it started on page
+    // 1), page 3 too; page 4 opens in the middle of the third; page 6 in the fifth; page 7 (the
+    // last) in the sixth, which started on page 6.
+    const words = ["boom", "huis", "kat", "fiets", "brood", "water"];
+    const sizes = [2, 8, 8, 2, 2, 6];
+    const content = sizes.map((n, p) => Array<string>(n).fill(words[p]!).join(" ")).join("\n\n");
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Zes alinea's",
+      content,
+      ref: "story:ticks",
+    });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
+      />,
+    );
+    const ribbon = () => screen.getByRole("button", { name: "Bookmark this page" });
+    await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
     const pageLine = () => document.querySelector(".book-left")!.textContent!;
     const screensNow = () => Number(/of (\d+)/.exec(pageLine())![1]);
     const pageNow = () => Number(/Page (\d+)/.exec(pageLine())![1]);
-    const screens = screensNow();
-    expect(screens).toBeGreaterThan(7);
-    const forward = async () => {
-      const before = pageLine();
-      act(() => document.body.focus());
-      fireEvent.keyDown(document.body, { key: "ArrowRight" });
-      await waitFor(() => expect(pageLine()).not.toBe(before));
-      ribbon = screen.getByRole("button", { name: "Bookmark this page" });
+    await waitFor(() => expect(screensNow()).toBe(7));
+    const goTo = async (n: number) => {
+      while (pageNow() !== n) {
+        const before = pageLine();
+        act(() => document.body.focus());
+        fireEvent.keyDown(document.body, { key: pageNow() < n ? "ArrowRight" : "ArrowLeft" });
+        await waitFor(() => expect(pageLine()).not.toBe(before));
+      }
     };
-    // Pages 2, 4, 6 and the last (from 1). Four words a screen: page 4 opens on token 12, which is
-    // not a paragraph start.
-    const marked = [2, 4, 6, screens];
-    const starts = [0, v.text.content.indexOf(CONTENT_P1)];
-    expect(starts).not.toContain(v.tokens[12]!.start);
+    const marked = [2, 4, 6, 7];
     for (const p of marked) {
-      while (pageNow() < p) await forward();
-      // A page not marked yet shows the ribbon outlined.
-      expect([p, ribbon.getAttribute("aria-pressed")]).toEqual([p, "false"]);
-      await userEvent.click(ribbon);
-      await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+      await goTo(p);
+      // Not marked yet: outlined.
+      expect([p, ribbon().getAttribute("aria-pressed")]).toEqual([p, "false"]);
+      await userEvent.click(ribbon());
+      await waitFor(() => expect(ribbon()).toHaveAttribute("aria-pressed", "true"));
     }
-    expect((await services.annotations!("t-utrecht")).map((a) => a.start)).toEqual(
-      marked.map((p) => v.tokens[(p - 1) * 4]!.start),
-    );
+    // Each is stored at its paragraph's start.
+    const starts = content
+      .split("\n\n")
+      .map((_, p, all) => all.slice(0, p).reduce((n, x) => n + x.length + 2, 0));
+    expect((await services.annotations!(id)).map((a) => a.start).sort((a, b) => a - b)).toEqual([
+      starts[1],
+      starts[2],
+      starts[4],
+      starts[5],
+    ]);
 
     /** Where the thumb's centre is at page `n` (from 1), as the style reads it back. */
     const leftAt = (n: number, of: number) => {
@@ -747,17 +772,19 @@ describe("bookmark marks", () => {
     };
     const ticks = () =>
       [...document.querySelectorAll<HTMLElement>(".book-scrub-tick")].map((t) => t.style.left);
-    await waitFor(() => expect(ticks()).toEqual(marked.map((p) => leftAt(p, screens))));
+    await waitFor(() => expect(ticks()).toEqual(marked.map((p) => leftAt(p, 7))));
+    // Page 3 opens in the second paragraph too: filled, but no tick of its own.
+    await goTo(3);
+    expect(ribbon()).toHaveAttribute("aria-pressed", "true");
 
-    // Larger text: the screens now open on tokens 0, 1, 5, 9, …, so there is one more screen. Each
-    // page's first word is now the last word of the same page, so the ticks keep their pages on a
-    // longer bar, and the last page's tick is no longer at the end.
+    // Larger text: the screens now open on words 0, 1, 5, 9, …, eight of them. The paragraphs
+    // open pages 3, 5, 7 and 8.
     restoreLayout();
     restoreLayout = fakeBookLayout(1);
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
     await userEvent.click(within(pop).getByRole("button", { name: "Larger text" }));
-    await waitFor(() => expect(screensNow()).toBe(screens + 1));
-    await waitFor(() => expect(ticks()).toEqual(marked.map((p) => leftAt(p, screens + 1))));
+    await waitFor(() => expect(screensNow()).toBe(8));
+    await waitFor(() => expect(ticks()).toEqual([3, 5, 7, 8].map((p) => leftAt(p, 8))));
   });
 });

@@ -16,9 +16,8 @@ export function paragraphAt(starts: readonly number[], char: number): number {
 }
 
 /**
- * Where a bookmark goes. Book takes the screen's first word, so the bookmark stays on the page that
- * was marked, also when the page opens in the middle of a paragraph. Scroll takes the paragraph of
- * the word at the top.
+ * The paragraph a bookmark goes on. Book takes the screen's first word, so a paragraph carried
+ * over from the page before counts; Scroll takes the word at the top.
  */
 export function bookmarkPlace(
   starts: readonly number[],
@@ -27,7 +26,7 @@ export function bookmarkPlace(
   charOf: (i: number) => number | undefined,
 ): number {
   const first = mode === "book" && anchor.first !== null ? charOf(anchor.first) : undefined;
-  return first ?? paragraphAt(starts, anchor.char);
+  return paragraphAt(starts, first ?? anchor.char);
 }
 
 /** The heading the reader is under at `char`: the last one at or before it, or null. */

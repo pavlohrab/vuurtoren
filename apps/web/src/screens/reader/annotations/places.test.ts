@@ -25,13 +25,11 @@ describe("paragraphAt", () => {
 });
 
 describe("bookmarkPlace", () => {
-  it("Book takes the page's first character, also when its paragraph started on the page before", () => {
+  it("the first paragraph of a Book page is the one its first character belongs to, also when it started on the page before", () => {
     // The screen opens on token 4 (char 20, inside the paragraph at 14); the reader's word is
     // token 6 (char 30), in the paragraph at 28.
     const anchor = { first: 4, i: 6, char: 30, last: 8 };
-    expect(bookmarkPlace(starts, anchor, "book", charOf)).toBe(20);
-    // A page that opens on a paragraph start takes that start.
-    expect(bookmarkPlace(starts, { ...anchor, first: 0 }, "book", (i) => i * 14)).toBe(0);
+    expect(bookmarkPlace(starts, anchor, "book", charOf)).toBe(14);
   });
 
   it("Scroll uses the top word", () => {

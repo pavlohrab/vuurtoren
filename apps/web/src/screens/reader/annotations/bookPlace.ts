@@ -3,8 +3,8 @@
  * scrub bar's ticks, jumps and the pages in Contents. It reads the layout BookPages set on the
  * stage and measures as BookPages does, so the two agree.
  */
-import { screenAt } from "../bookMath.js";
-import { wordAtChar, wordStart } from "../flowAnchor.js";
+import { itemAtChar, screenAt } from "../bookMath.js";
+import { WORD, wordAtChar, wordStart } from "../flowAnchor.js";
 
 /**
  * The screen (from 0) that holds the word at `char`, on the `.book` stage. Null when there is no
@@ -26,17 +26,41 @@ export function screenOfChar(
   return screenAt(x, step, screens);
 }
 
-/** The scrub bar's ticks: each screen (from 0) that holds one of `chars`, in order, once. */
+/**
+ * The scrub bar's ticks: for each bookmarked paragraph (its start in `chars`), the first screen
+ * (from 0) that opens in that paragraph, which is the page the reader marked; when no screen opens
+ * in it, the screen that holds its start. In order, once each.
+ */
 export function bookTicks(
   stage: HTMLElement,
   chars: readonly number[],
+  paragraphs: readonly number[],
   charOf: (i: number) => number | undefined,
   screens: number,
 ): number[] {
+  const flow = stage.querySelector<HTMLElement>(":scope > .book-inner .book-flow");
+  const px = (name: string) => parseFloat(stage.style.getPropertyValue(name));
+  const step = px("--book-per") * (px("--book-col") + px("--book-gap"));
+  if (!flow || !(step > 0)) return [];
+  const words = flow.querySelectorAll<HTMLElement>(WORD);
+  if (words.length === 0) return [];
+  const starts = Array.from(words, (el) => charOf(Number(el.dataset["i"])) ?? 0);
+  const left = flow.getBoundingClientRect().left;
+  const screenOf = (k: number) => screenAt(wordStart(words[k]!).left - left, step, screens);
   const at = new Set<number>();
   for (const c of chars) {
-    const s = screenOfChar(stage, c, charOf, screens);
-    if (s !== null) at.add(s);
+    const first = itemAtChar(starts, c);
+    const held = screenOf(first);
+    // The paragraph heads the screen that holds its start, or else the next screen opens in it
+    // when the paragraph runs on past that screen.
+    if (first === 0 || screenOf(first - 1) !== held) {
+      at.add(held);
+      continue;
+    }
+    const end = paragraphs.find((p) => p > c) ?? Infinity;
+    const next = itemAtChar(starts, end);
+    const last = starts[next]! >= end ? next - 1 : next;
+    at.add(screenOf(last) > held ? held + 1 : held);
   }
   return [...at].sort((a, b) => a - b);
 }
