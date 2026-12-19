@@ -1,14 +1,25 @@
 /**
  * Book mode's scrub bar: drag along it to jump through the text. A bubble shows where the thumb
- * is (a share of the text); the reader goes there when it is let go.
+ * is (a share of the text); the reader goes there when it is let go. A tick marks each screen
+ * with a bookmark, and a drag near one snaps to it.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { snapToTick } from "./annotations/places.js";
+
+/** The thumb's width in reader.css, in px: its centre runs half of it in from each end. */
+const THUMB = 14;
+/** A drag this close to a tick lands on it, in px. */
+const SNAP_PX = 8;
+
+/** Where the thumb's centre is at `share` of the track. */
+const at = (share: number) => `calc(${share * 100}% + ${(0.5 - share) * THUMB}px)`;
 
 export function BookScrub({
   pages,
   current,
   onJump,
   label = (n) => `Page ${n + 1}`,
+  ticks = [],
 }: {
   pages: number;
   /** What the bubble says for position `n` (from 0). */
@@ -16,19 +27,48 @@ export function BookScrub({
   /** The page shown now, from 0. */
   current: number;
   onJump: (page: number) => void;
+  /** The screens with a bookmark, from 0. */
+  ticks?: readonly number[];
 }) {
   const [drag, setDrag] = useState<number | null>(null);
+  // The pointer that drags and where it is, so the range's own value (a whole page) can't undo
+  // the snap.
+  const pointer = useRef<{ id: number; x: number } | null>(null);
   if (pages < 2) return null;
   const value = drag ?? current + 1;
   const commit = () => {
+    pointer.current = null;
     if (drag === null) return;
     setDrag(null);
     if (drag - 1 !== current) onJump(drag - 1);
   };
-  // The bubble sits over the thumb: the share of the track, less the thumb's own width.
+  /** The page under the pointer at `x`, snapped to a tick within SNAP_PX. */
+  const pageAt = (input: HTMLElement, x: number) => {
+    const r = input.getBoundingClientRect();
+    const perPage = (r.width - THUMB) / (pages - 1);
+    if (!(perPage > 0)) return null;
+    const exact = Math.max(0, Math.min(pages - 1, (x - r.left - THUMB / 2) / perPage));
+    const snapped = snapToTick(exact, ticks, SNAP_PX, perPage);
+    return (snapped === exact ? Math.round(exact) : snapped) + 1;
+  };
+  const follow = (e: React.PointerEvent<HTMLInputElement>) => {
+    if (pointer.current?.id !== e.pointerId) return;
+    pointer.current.x = e.clientX;
+    const page = pageAt(e.currentTarget, e.clientX);
+    if (page !== null) setDrag(page);
+  };
+  const say = (n: number) => (ticks.includes(n) ? `${label(n)} · Bookmark` : label(n));
   const share = (value - 1) / (pages - 1);
   return (
     <div className="book-scrub">
+      {[...new Set(ticks)].map((t) => (
+        <span
+          key={t}
+          className="book-scrub-tick"
+          aria-hidden
+          style={{ left: at(t / (pages - 1)) }}
+        />
+      ))}
       <input
         type="range"
         min={1}
@@ -36,19 +76,29 @@ export function BookScrub({
         step={1}
         value={value}
         aria-label="Where in the text"
-        aria-valuetext={label(value - 1)}
+        aria-valuetext={say(value - 1)}
         style={{ "--fill": `${share * 100}%` } as React.CSSProperties}
-        onChange={(e) => setDrag(Number(e.target.value))}
+        onChange={(e) => {
+          const page = pointer.current && pageAt(e.currentTarget, pointer.current.x);
+          setDrag(page ?? Number(e.target.value));
+        }}
+        onPointerDown={(e) => {
+          pointer.current = { id: e.pointerId, x: e.clientX };
+          follow(e);
+        }}
+        onPointerMove={follow}
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
       />
       {drag !== null ? (
+        // Over the thumb, and inside the bar at its ends: centred in the middle, hanging right of
+        // the first page and left of the last.
         <output
           className="book-scrub-bubble"
-          style={{ left: `calc(${share * 100}% + ${(0.5 - share) * 16}px)` }}
+          style={{ left: at(share), transform: `translateX(-${share * 100}%)` }}
         >
-          {label(drag - 1)}
+          {say(drag - 1)}
         </output>
       ) : null}
     </div>

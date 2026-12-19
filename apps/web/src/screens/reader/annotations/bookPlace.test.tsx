@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type BookHandle, type BookScreen, BookPages } from "../BookPages.js";
 import { fakeBookLayout } from "../fakeFlowLayout.js";
 import { DEFAULT_PREFS } from "../readerPrefs.js";
-import { screenOfChar } from "./bookPlace.js";
+import { bookTicks, screenOfChar } from "./bookPlace.js";
 
 const WORDS = 30;
 const charOf = (i: number) => (i < WORDS ? i * 10 : undefined);
@@ -119,5 +119,30 @@ describe("screenOfChar", () => {
     };
     expect(screenOfChar(stage, charOf(3)!, charOf, 2)).toBe(0);
     expect(screenOfChar(stage, charOf(4)!, charOf, 2)).toBe(1);
+  });
+});
+
+describe("bookTicks", () => {
+  it("one tick per screen that holds a bookmark, and they move after a relayout", async () => {
+    restore = fakeBookLayout();
+    const b = renderBook();
+    await waitFor(() => expect(b.last().screens).toBeGreaterThan(4));
+    // Four words a screen: words 9 and 10 are on screen 2, word 13 on screen 3.
+    const marks = [charOf(13)!, charOf(9)!, charOf(10)!];
+    expect(bookTicks(b.stage, marks, charOf, b.last().screens)).toEqual([2, 3]);
+
+    // The screens now start at words 0, 1, 5, 9 and 13: each mark is one screen on.
+    restore();
+    restore = fakeBookLayout(1);
+    b.relayout("b");
+    await waitFor(() =>
+      expect(bookTicks(b.stage, marks, charOf, b.last().screens)).toEqual([3, 4]),
+    );
+  });
+
+  it("none before the book is laid out", () => {
+    const stage = document.createElement("div");
+    stage.className = "book";
+    expect(bookTicks(stage, [0], charOf, 3)).toEqual([]);
   });
 });

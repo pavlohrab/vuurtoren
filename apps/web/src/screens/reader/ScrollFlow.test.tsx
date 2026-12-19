@@ -2,6 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAtChar } from "./bookMath.js";
+import { MarginMarks } from "./annotations/MarginMarks.js";
 import { FADE_PX, ScrollFlow, type ScrollHandle } from "./ScrollFlow.js";
 
 const VIEW = 200;
@@ -488,6 +489,64 @@ describe("ScrollFlow", () => {
       scroller.scrollTo = to as never;
       step(1);
       expect(to).toHaveBeenCalledWith({ top: 168, behavior: "auto" });
+    });
+  });
+
+  describe("margin marks", () => {
+    // Paragraphs start at words 0, 5 and 12 (chars 0, 50, 120); each is bookmarked.
+    const marks = [
+      { char: 0, annId: "a" },
+      { char: 50, annId: "b" },
+      { char: 120, annId: "c" },
+    ];
+    const margin = (topChar: number, removable: boolean, onRemove = vi.fn()) => (
+      <MarginMarks
+        marks={marks}
+        topChar={topChar}
+        removable={removable}
+        onRemove={onRemove}
+        charOf={charOf}
+      />
+    );
+    const shown = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLElement>(".margin-mark")].map((m) => m.dataset["ann"]);
+
+    it("a mark beside each bookmarked paragraph but the one at the top", () => {
+      const { container, change } = setup({ start: { char: 0 }, margin: margin(0, true) });
+      expect(shown(container)).toEqual(["b", "c"]);
+      change({ margin: margin(50, true) });
+      expect(shown(container)).toEqual(["a", "c"]);
+    });
+
+    it("level with the paragraph's first line, and they scroll with the text", () => {
+      const { container } = setup({ start: { char: 0 }, margin: margin(0, true) });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      // Word 5 is 100 px below the first; the 32 px target is centred on its 20 px line.
+      expect(b.style.top).toBe("94px");
+      expect(b.closest(".scroll-lift")).not.toBeNull();
+    });
+
+    it("on a phone a mark takes no taps", () => {
+      const { container } = setup({ start: { char: 0 }, margin: margin(0, false) });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      expect(b.tagName).toBe("SPAN");
+      expect(b).toHaveClass("margin-mark--still");
+      expect(container.querySelector(".margin-mark button, button.margin-mark")).toBeNull();
+    });
+
+    it("on a computer a click removes that bookmark and does not hide the bars", () => {
+      const onRemove = vi.fn();
+      const { container, onMiddle } = setup({
+        start: { char: 0 },
+        margin: margin(0, true, onRemove),
+      });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      expect(b.tagName).toBe("BUTTON");
+      expect(b).toHaveAttribute("aria-label", "Remove the bookmark");
+      expect(b).not.toHaveClass("margin-mark--still");
+      fireEvent.click(b);
+      expect(onRemove).toHaveBeenCalledWith("b");
+      expect(onMiddle).not.toHaveBeenCalled();
     });
   });
 });

@@ -644,3 +644,64 @@ describe("bookmark ribbon", () => {
     expect(within(keys).getByText("Bookmark this page or paragraph")).toBeInTheDocument();
   });
 });
+
+describe("bookmark marks", () => {
+  const CONTENT_P1 = "Vandaag staat zij vroeg op";
+  const bookmarks = async (s: AppServices) =>
+    (await s.annotations!("t-utrecht")).filter((a) => a.kind === "bookmark");
+  /** Services with a bookmark on the second paragraph, which starts at `start`. */
+  const marked = (start: number) => (s: AppServices) => {
+    void s.addAnnotation!({
+      textId: "t-utrecht",
+      kind: "bookmark",
+      start,
+      end: start,
+      segment: 0,
+      quote: CONTENT_P1,
+    });
+    return s;
+  };
+  const p1 = async () =>
+    (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!.text.content.indexOf(
+      CONTENT_P1,
+    );
+
+  it("Scroll on a computer: a bookmark below the top has a margin mark; a click removes it with Undo", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup(marked(await p1()));
+    const mark = await screen.findByRole("button", { name: "Remove the bookmark" }, SLOW);
+    const before = await bookmarks(services);
+    expect(before).toHaveLength(1);
+    await userEvent.click(mark);
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect(await bookmarks(services)).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Remove the bookmark" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: "Remove the bookmark" })).toBeInTheDocument();
+    expect((await bookmarks(services)).map((a) => a.annId)).toEqual(before.map((a) => a.annId));
+  });
+
+  it("Book: a tick on the scrub bar at the bookmark's screen, and no margin marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const first = v.tokens.find((t) => t.start === v.text.content.indexOf(CONTENT_P1))!;
+    restoreLayout = fakeBookLayout();
+    setup(marked(await p1()));
+    // Four words a screen.
+    const screen4 = Math.floor(first.i / 4);
+    await waitFor(
+      () => expect(document.querySelectorAll(".book-scrub-tick")).toHaveLength(1),
+      SLOW,
+    );
+    const screens = Number(/of (\d+)/.exec(document.querySelector(".book-left")!.textContent!)![1]);
+    const share = screen4 / (screens - 1);
+    // Where the thumb's centre is (the 14 px thumb), as the style reads it back.
+    const expected = document.createElement("span");
+    expected.style.left = `calc(${share * 100}% + ${(0.5 - share) * 14}px)`;
+    expect(document.querySelector<HTMLElement>(".book-scrub-tick")!.style.left).toBe(
+      expected.style.left,
+    );
+    expect(document.querySelector(".margin-mark")).toBeNull();
+  });
+});

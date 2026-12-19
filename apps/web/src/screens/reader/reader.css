@@ -1721,10 +1721,21 @@ dl.card-meaning dd,
   border: 0;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg) 85%, transparent);
 }
+/* A tick for each screen with a bookmark: it stands 2 px above the track, so it shows over the
+   part read as well. It takes no taps; a drag near it snaps (BookScrub.tsx). */
+.book-scrub-tick {
+  position: absolute;
+  bottom: calc(50% + 3px);
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: k-fade-in var(--dur-fast) var(--ease-out);
+}
 .book-scrub-bubble {
   position: absolute;
   bottom: calc(100% + 2px);
-  transform: translateX(-50%);
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--ink);
@@ -2483,11 +2494,52 @@ dl.card-meaning dd,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .book-scrub-tick {
+    animation: none;
+  }
   .ribbon-icon,
   .ribbon-line,
   .ribbon-fill,
   .ribbon[aria-pressed="true"] .ribbon-fill {
     transition: none;
+  }
+}
+/* Scroll's margin marks (annotations/MarginMarks.tsx): a filled ribbon beside each bookmarked
+   paragraph. MarginMarks places them; a phone's takes no taps, a computer's removes. */
+.scroll-lift {
+  position: relative;
+}
+.margin-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.margin-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.margin-mark--still {
+  width: 8px;
+  height: 14px;
+  cursor: default;
+  pointer-events: none;
+}
+.margin-mark-icon {
+  display: block;
+  fill: var(--accent);
+}
+@media (hover: hover) {
+  button.margin-mark:hover .margin-mark-icon {
+    opacity: 0.8;
   }
 }
 /* Placed from the bar's own buttons (ReaderPage measures them): the same boxes, so nothing moves

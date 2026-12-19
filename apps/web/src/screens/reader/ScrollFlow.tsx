@@ -67,6 +67,8 @@ interface Props {
   justify?: boolean;
   /** The text's language, for hyphenation. */
   lang?: string;
+  /** A layer over the text that scrolls and lifts with it: the bookmarks' margin marks. */
+  margin?: ReactNode;
   children: ReactNode;
 }
 
@@ -388,6 +390,7 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
           }}
         >
           {props.children}
+          {props.margin}
         </div>
       </div>
     </div>

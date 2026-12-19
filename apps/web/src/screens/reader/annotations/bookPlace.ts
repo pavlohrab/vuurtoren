@@ -25,3 +25,18 @@ export function screenOfChar(
   const x = wordStart(el).left - flow.getBoundingClientRect().left;
   return screenAt(x, step, screens);
 }
+
+/** The scrub bar's ticks: each screen (from 0) that holds one of `chars`, in order, once. */
+export function bookTicks(
+  stage: HTMLElement,
+  chars: readonly number[],
+  charOf: (i: number) => number | undefined,
+  screens: number,
+): number[] {
+  const at = new Set<number>();
+  for (const c of chars) {
+    const s = screenOfChar(stage, c, charOf, screens);
+    if (s !== null) at.add(s);
+  }
+  return [...at].sort((a, b) => a - b);
+}

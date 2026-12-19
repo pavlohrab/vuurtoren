@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
@@ -20,6 +20,8 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
+import { bookTicks } from "./reader/annotations/bookPlace.js";
+import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
@@ -1305,6 +1307,44 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (phoneWide() && !byLift) setBare(true);
     savePlaceSoon(a.char);
   };
+  const bookLayoutKey = [
+    prefs.size,
+    prefs.leading,
+    prefs.font,
+    prefs.margins,
+    prefs.spread,
+    prefs.justify,
+    prefs.english,
+  ].join("-");
+  // Book: a tick on the scrub bar for each screen with a bookmark, measured again after every
+  // screen report (a relayout reports too) and when a bookmark comes or goes.
+  const [ticks, setTicks] = useState<number[]>([]);
+  const measureTicks = useStableHandler(() => {
+    const stage = book ? document.querySelector<HTMLElement>(".reader-page .book") : null;
+    const next = stage
+      ? bookTicks(
+          stage,
+          annotations.bookmarks.map((a) => a.start),
+          charOfToken,
+          bookAt.screens,
+        )
+      : [];
+    setTicks((was) => (was.join() === next.join() ? was : next));
+  });
+  useLayoutEffect(
+    () => measureTicks(),
+    [measureTicks, book, at, bookAt.screens, bookLayoutKey, annotations.bookmarks],
+  );
+  // Scroll: a mark in the margin beside each bookmarked paragraph.
+  const bookmarkMarks = useMemo(
+    () => annotations.bookmarks.map((a) => ({ char: a.start, annId: a.annId })),
+    [annotations.bookmarks],
+  );
+  const removeMark = (annId: string) =>
+    annotations.remove(
+      annotations.bookmarks.filter((a) => a.annId === annId),
+      "You removed the bookmark.",
+    );
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1767,15 +1807,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}
-            layoutKey={[
-              prefs.size,
-              prefs.leading,
-              prefs.font,
-              prefs.margins,
-              prefs.spread,
-              prefs.justify,
-              prefs.english,
-            ].join("-")}
+            layoutKey={bookLayoutKey}
             prefs={prefs}
             lang={data.text.lang}
             start={flowStart}
@@ -1810,6 +1842,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             margins={prefs.margins}
             justify={prefs.justify}
             lang={data.text.lang}
+            margin={
+              bookmarkMarks.length > 0 && ribbonPlace !== null ? (
+                <MarginMarks
+                  marks={bookmarkMarks}
+                  topChar={ribbonPlace}
+                  removable={canBookmark && !phoneWide()}
+                  onRemove={removeMark}
+                  charOf={charOfToken}
+                />
+              ) : null
+            }
           >
             {pageBody}
           </ScrollFlow>
@@ -1882,6 +1925,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               current={bookAt.screen}
               onJump={(n) => bookRef.current?.go(n)}
               label={(n) => `Page ${n + 1} of ${Math.max(1, bookAt.screens)}`}
+              ticks={ticks}
             />
             {timeLeft ? (
               <p className="book-left" aria-live="polite">
