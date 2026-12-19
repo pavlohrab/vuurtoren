@@ -24,6 +24,8 @@ export function SelectionBar(props: {
   onNote: () => void;
   onTranslate: () => void;
   onClose: () => void;
+  /** The selection is out of view (scrolled away): the bar hides until it is back. */
+  away?: boolean;
   /** The reading theme's custom properties: the bar sits on the text. */
   style?: CSSProperties;
 }) {
@@ -49,7 +51,9 @@ export function SelectionBar(props: {
       measure={measure}
       side="top"
       align="center"
-      className="sel-bar"
+      className={props.away ? "sel-bar sel-bar--away" : "sel-bar"}
+      // The selection decides: a tap outside closes it, a scroll does not.
+      closeOnPressOutside={false}
       {...(props.style ? { style: props.style } : {})}
     >
       <div className="sel-bar-row">

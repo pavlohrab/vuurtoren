@@ -201,6 +201,8 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
     };
 
     const onDown = (e: PointerEvent) => {
+      // A second finger while one holds: the held gesture goes on (and ends with its own lift).
+      if (press?.held) return;
       unpress();
       if (!e.isPrimary || e.button !== 0) return;
       const word = (e.target as Element).closest<HTMLElement>(WORD);

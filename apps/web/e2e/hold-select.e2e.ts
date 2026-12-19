@@ -113,6 +113,56 @@ const bookAt = (page: Page) =>
     });
     return `${document.querySelector(".book-left")?.textContent} @${first?.dataset["i"]}`;
   });
+/** The page number in Book's page line ("Page 2 of 5"), now or in a line `at` read before. */
+async function pageNumber(page: Page, at?: string): Promise<number> {
+  return Number(/(\d+) of/.exec(at ?? (await bookAt(page)))?.[1]);
+}
+/** The boxes of the selection's tint on the screen. */
+const tintBoxes = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".sel-clip .sel-box")].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+/** Two words in a row with a line break between them, in the middle of the text area. */
+async function acrossLines(page: Page): Promise<[Word, Word]> {
+  const got = await page.evaluate(() => {
+    const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const words = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")]
+      .filter((el) => !el.closest(".k-head, .book-leaves"))
+      .map((el) => ({ el, r: el.getClientRects()[0]! }))
+      .filter(({ r }) => r && r.top > area.top + area.height * 0.3 && r.bottom < area.bottom - 60);
+    for (let k = 0; k + 1 < words.length; k++) {
+      const [a, b] = [words[k]!, words[k + 1]!];
+      if (b.r.top > a.r.bottom - 2 && a.el.getClientRects().length === 1)
+        return [a, b].map(({ el, r }) => ({
+          i: Number(el.dataset["i"]),
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+        }));
+    }
+    return null;
+  });
+  expect(got, "a line break between two words").not.toBeNull();
+  return got as [Word, Word];
+}
+/** Nothing of the selection is on the header (the reader's bar with the mode tabs). */
+async function nothingOnHeader(page: Page): Promise<void> {
+  const header = (await page.locator("header").first().boundingBox())!;
+  const clip = (await page.locator(".sel-clip").boundingBox())!;
+  expect(clip.y).toBeGreaterThanOrEqual(header.y + header.height - 0.5);
+  const hits = await page.evaluate((h) => {
+    const out: string[] = [];
+    for (let x = h.x + 4; x < h.x + h.width; x += 12)
+      for (const y of [h.y + h.height / 2, h.y + h.height - 2]) {
+        const el = document.elementFromPoint(x, y);
+        if (el?.closest(".sel-clip, .sel-bar")) out.push(`${x},${y}`);
+      }
+    return out;
+  }, header);
+  expect(hits).toEqual([]);
+}
 /** The page stays where it is now, for a while. */
 async function staysAt(page: Page, at: string): Promise<void> {
   for (let k = 0; k < 4; k++) {
@@ -193,6 +243,35 @@ test.describe("phone 412px", () => {
     expect(await bookAt(page)).toBe(at);
   });
 
+  test("Scroll: a finger scroll keeps the selection; the bar hides while it is out of view", async ({
+    page,
+  }) => {
+    await open(page, "scroll");
+    const [a] = await wordsOnScreen(page);
+    await finger(page, a!, 700);
+    await expect(bar(page)).toBeVisible();
+    const flow = page.locator(".scroll-flow");
+    // A finger scroll from low on the screen, up by 600 px.
+    const swipe = (from: number, to: number) =>
+      finger(
+        page,
+        { x: 200, y: from },
+        0,
+        Array.from({ length: 8 }, (_, k) => ({ x: 200, y: from + ((to - from) * (k + 1)) / 8 })),
+      );
+    await swipe(820, 120);
+    await expect.poll(() => flow.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+    expect(await selected(page)).toEqual([a!.i]);
+    await expect(bar(page)).toBeHidden();
+    await nothingOnHeader(page);
+    // Back to the top (the swipe may have flung the text further than one swipe brings back).
+    await page.waitForTimeout(800);
+    await flow.evaluate((el) => el.scrollTo({ top: 0 }));
+    await expect.poll(() => flow.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(bar(page)).toBeVisible();
+    expect(await selected(page)).toEqual([a!.i]);
+  });
+
   test("Scroll: a hold selects, the held finger extends it without scrolling", async ({ page }) => {
     await open(page, "scroll");
     const [a, , c] = await wordsOnScreen(page);
@@ -241,10 +320,11 @@ test.describe("computer 1440px", () => {
     await page.keyboard.press("Escape");
     await expect(bar(page)).toHaveCount(0);
     expect(await selected(page)).toEqual([]);
-    // A click on the right page's margin turns, as before.
+    // A click beside the right page, on no word, turns on, as before.
     const vp = (await page.locator(".book-vp").boundingBox())!;
-    await page.mouse.click(vp.x + vp.width - 4, vp.y + vp.height / 2);
-    await expect.poll(() => bookAt(page)).not.toBe(at);
+    const book = (await page.locator(".book").boundingBox())!;
+    await page.mouse.click((vp.x + vp.width + book.x + book.width) / 2, vp.y + vp.height / 2);
+    await expect.poll(() => pageNumber(page)).toBe((await pageNumber(page, at)) + 1);
   });
 
   test("Book: a mouse hold selects one word", async ({ page }) => {
@@ -259,6 +339,67 @@ test.describe("computer 1440px", () => {
     await expect(bar(page)).toBeVisible();
     await staysAt(page, at);
     expect(await cardOpen(page)).toBe(false);
+  });
+
+  test("Scroll: the tint runs across spaces and punctuation, one box per line", async ({
+    page,
+  }) => {
+    await open(page, "scroll");
+    const [a, , c] = await wordsOnScreen(page);
+    await page.mouse.move(a!.x, a!.y);
+    await page.mouse.down();
+    await page.mouse.move(c!.x, c!.y, { steps: 6 });
+    await page.mouse.up();
+    const word = (i: number) =>
+      page.locator(`.k-reader .k-tok[data-i="${i}"]`).first().boundingBox() as Promise<{
+        x: number;
+        width: number;
+      }>;
+    const [ra, rc] = [await word(a!.i), await word(c!.i)];
+    const one = await tintBoxes(page);
+    expect(one).toHaveLength(1);
+    expect(Math.abs(one[0]!.left - ra.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(one[0]!.right - (rc.x + rc.width))).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+
+    const [x, y] = await acrossLines(page);
+    await page.mouse.move(x.x, x.y);
+    await page.mouse.down();
+    await page.mouse.move(y.x, y.y, { steps: 6 });
+    await page.mouse.up();
+    expect(await selected(page)).toEqual(await between(page, x.i, y.i));
+    const two = await tintBoxes(page);
+    expect(two).toHaveLength(2);
+    expect(two[1]!.top).toBeGreaterThanOrEqual(two[0]!.bottom - 1);
+  });
+
+  test("Scroll: a wheel scroll keeps the selection; out of view nothing of it covers the header, back in view the bar and handles return", async ({
+    page,
+  }) => {
+    await open(page, "scroll");
+    const [a, , c] = await wordsOnScreen(page);
+    await page.mouse.move(a!.x, a!.y);
+    await page.mouse.down();
+    await page.mouse.move(c!.x, c!.y, { steps: 6 });
+    await page.mouse.up();
+    await expect(bar(page)).toBeVisible();
+    const flow = page.locator(".scroll-flow");
+    await page.mouse.move(c!.x, c!.y + 120);
+    await page.mouse.wheel(0, 700);
+    await expect.poll(() => flow.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+    await expect(bar(page)).toBeHidden();
+    expect(await selected(page)).toEqual(await between(page, a!.i, c!.i));
+    await nothingOnHeader(page);
+    await page.screenshot({ path: test.info().outputPath("scroll-computer-away.png") });
+    await page.mouse.wheel(0, -700);
+    await expect.poll(() => flow.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(bar(page)).toBeVisible();
+    const clip = (await page.locator(".sel-clip").boundingBox())!;
+    for (const which of ["start", "end"] as const) {
+      const h = (await page.locator(`[data-sel-handle="${which}"]`).boundingBox())!;
+      expect(h.y).toBeGreaterThanOrEqual(clip.y);
+      expect(h.y + h.height).toBeLessThanOrEqual(clip.y + clip.height);
+    }
   });
 
   test("Scroll: a mouse drag selects, a click on a word after Esc opens its card", async ({

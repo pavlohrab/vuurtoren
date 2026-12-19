@@ -1,15 +1,74 @@
 /**
- * The selection on the page: the tint on its words and the two handles that move its ends. A tap
- * anywhere else closes it, and that tap does nothing more (no page turn, no word card).
+ * The selection on the page: its tint, one box per line from its first character to its last on
+ * that line (spaces and punctuation included), and the two handles that move its ends. Both sit
+ * in a box the size of the text area, so nothing of the selection covers the bars when the text
+ * scrolls it away. A tap anywhere else closes it, and that tap does nothing more (no page turn,
+ * no word card).
  */
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { LONG_PRESS_MS } from "../../../platform/useLongPress.js";
 import { WORD, wordEnd, wordStart } from "../flowAnchor.js";
 import { extendSel, type Sel, type SelBounds } from "./selection.js";
 import { swallowClickAfter, wordAt } from "./useHoldSelect.js";
 
 /** Half the handle's 44 px hit area: its bar stands on the word's edge. */
 const HALF = 22;
+
+/** Text that is not the Dutch text: the English under a word, a hint, Side by side's English. */
+const NOT_TEXT = ".k-gloss-mark, .k-gloss-note, .k-cloze-hint, .k-sbs-en, .book-leaves";
+
+/** A box on the screen. */
+export interface LineBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The boxes of the text's pieces joined into one box per line: a piece belongs to the line its
+ * middle is on. Lines come out in the order they first appear.
+ */
+export function lineBoxes(rects: Iterable<DOMRect>): LineBox[] {
+  const lines: LineBox[] = [];
+  for (const r of rects) {
+    if (r.width <= 0 || r.height <= 0) continue;
+    const mid = (r.top + r.bottom) / 2;
+    const line = lines.find((l) => mid >= l.top && mid <= l.bottom);
+    if (!line) {
+      lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+      continue;
+    }
+    line.left = Math.min(line.left, r.left);
+    line.right = Math.max(line.right, r.right);
+    line.top = Math.min(line.top, r.top);
+    line.bottom = Math.max(line.bottom, r.bottom);
+  }
+  return lines;
+}
+
+/** The boxes of the text from word `a` to word `b`, both included, piece by piece. */
+function textRects(a: HTMLElement, b: HTMLElement): DOMRect[] {
+  const rects: DOMRect[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  walker.currentNode = a;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const inB = b.contains(n);
+    if (!inB && b.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+    const el = n.parentElement;
+    if (!el || el.closest(NOT_TEXT)) continue;
+    const piece = document.createRange();
+    piece.selectNodeContents(n);
+    if (typeof piece.getClientRects === "function") rects.push(...piece.getClientRects());
+    else {
+      // jsdom measures no text: the word's own box.
+      const w = el.closest<HTMLElement>(WORD);
+      if (w) rects.push(w.getBoundingClientRect());
+    }
+  }
+  return rects;
+}
 
 /** The live word with token index `i` (never a page turn's copy). */
 export function wordEl(root: HTMLElement, i: number): HTMLElement | null {
@@ -27,7 +86,11 @@ export function SelectionLayer(props: {
   /** A handle is being dragged (the bar waits), or no longer. */
   onDrag: (dragging: boolean) => void;
   onClose: () => void;
-  /** The reading theme's custom properties: the handles stand on the text. */
+  /** The text area (Book's stage, Scroll's scroller): nothing of the selection shows outside it. */
+  area: () => HTMLElement | null;
+  /** The selection left the text area (scrolled away), or came back. */
+  onAway: (away: boolean) => void;
+  /** The reading theme's custom properties: the tint and the handles sit on the text. */
   style?: CSSProperties;
 }) {
   const { root, sel } = props;
@@ -35,10 +98,12 @@ export function SelectionLayer(props: {
   useLayoutEffect(() => {
     latest.current = props;
   });
+  const clipRef = useRef<HTMLDivElement>(null);
+  const boxesRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  // The tint: on the words themselves, so it moves with them (a scroll, a lift).
+  // The words of the selection carry data-sel.
   useLayoutEffect(() => {
     const el = root;
     const marked: HTMLElement[] = [];
@@ -51,30 +116,55 @@ export function SelectionLayer(props: {
     return () => marked.forEach((w) => w.removeAttribute("data-sel"));
   }, [root, sel.first, sel.last]);
 
-  // The handles stand on the first word's first line and the last word's last line, followed
-  // each frame while the selection is open (the text scrolls, lifts and reflows under them).
+  // The tint and the handles follow the text each frame while the selection is open (it
+  // scrolls, lifts and reflows under them), placed in the text area's box.
   useLayoutEffect(() => {
     let frame = 0;
+    let away: boolean | null = null;
     const place = () => {
-      const el = root;
-      const a = el && wordEl(el, latest.current.sel.first);
-      const b = el && wordEl(el, latest.current.sel.last);
+      frame = window.requestAnimationFrame(place);
+      const clip = clipRef.current;
+      const boxes = boxesRef.current;
+      const area = latest.current.area()?.getBoundingClientRect();
+      const a = wordEl(root, latest.current.sel.first);
+      const b = wordEl(root, latest.current.sel.last);
+      if (!clip || !boxes || !area || !a || !b) return;
+      Object.assign(clip.style, {
+        left: `${area.left}px`,
+        top: `${area.top}px`,
+        width: `${area.width}px`,
+        height: `${area.height}px`,
+      });
+      const lines = lineBoxes(textRects(a, b));
+      while (boxes.children.length > lines.length) boxes.lastElementChild!.remove();
+      while (boxes.children.length < lines.length) {
+        const box = document.createElement("div");
+        box.className = "sel-box";
+        boxes.appendChild(box);
+      }
+      lines.forEach((l, k) => {
+        Object.assign((boxes.children[k] as HTMLElement).style, {
+          left: `${l.left - area.left}px`,
+          top: `${l.top - area.top}px`,
+          width: `${l.right - l.left}px`,
+          height: `${l.bottom - l.top}px`,
+        });
+      });
       for (const [h, r] of [
-        [startRef.current, a ? wordStart(a) : null],
-        [endRef.current, b ? wordEnd(b) : null],
+        [startRef.current, wordStart(a)],
+        [endRef.current, wordEnd(b)],
       ] as const) {
         if (!h) continue;
-        if (!r) {
-          h.style.display = "none";
-          continue;
-        }
         const x = h === startRef.current ? r.left : r.right;
-        h.style.display = "";
-        h.style.left = `${x - HALF}px`;
-        h.style.top = `${r.top}px`;
+        h.style.left = `${x - area.left - HALF}px`;
+        h.style.top = `${r.top - area.top}px`;
         h.style.height = `${r.height}px`;
       }
-      frame = window.requestAnimationFrame(place);
+      const now = !lines.some((l) => l.bottom > area.top && l.top < area.bottom);
+      if (now !== away) {
+        away = now;
+        latest.current.onAway(now);
+      }
     };
     place();
     return () => window.cancelAnimationFrame(frame);
@@ -141,36 +231,48 @@ export function SelectionLayer(props: {
   }, [root]);
 
   // A tap anywhere but the handles and the bar closes the selection. On the text it goes no
-  // further (no page turn, no bars, no word card); a button elsewhere still works.
+  // further (no page turn, no bars, no word card); a button elsewhere still works. A scroll, a
+  // swipe or a new hold is not a tap: the selection stays (a page turn takes it away).
   useEffect(() => {
+    let tap: { id: number; x: number; y: number; t: number } | null = null;
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest("[data-sel-handle], .sel-bar")) return;
       if (t && (root.contains(t) || t.closest(".book, .scroll-flow")))
         swallowClickAfter(e.pointerId);
-      latest.current.onClose();
+      tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (tap && e.pointerId === tap.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 10)
+        tap = null;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!tap || e.pointerId !== tap.id) return;
+      const held = e.timeStamp - tap.t >= LONG_PRESS_MS;
+      tap = null;
+      if (!held) latest.current.onClose();
+    };
+    const onCancel = (e: PointerEvent) => {
+      if (tap && e.pointerId === tap.id) tap = null;
     };
     window.addEventListener("pointerdown", onDown, true);
-    return () => window.removeEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onCancel, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
+    };
   }, [root]);
 
   return createPortal(
-    <>
-      <div
-        ref={startRef}
-        className="sel-handle"
-        data-sel-handle="start"
-        style={props.style}
-        aria-hidden
-      />
-      <div
-        ref={endRef}
-        className="sel-handle"
-        data-sel-handle="end"
-        style={props.style}
-        aria-hidden
-      />
-    </>,
+    <div ref={clipRef} className="sel-clip" style={props.style} aria-hidden>
+      <div ref={boxesRef} />
+      <div ref={startRef} className="sel-handle" data-sel-handle="start" />
+      <div ref={endRef} className="sel-handle" data-sel-handle="end" />
+    </div>,
     document.body,
   );
 }

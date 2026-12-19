@@ -2944,18 +2944,29 @@ dl.card-meaning dd,
     opacity: 0;
   }
 }
-/* The selection: the app's text selection color, on the words. */
-.reader-turn .k-tok[data-sel] {
-  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+/* The selection (annotations/SelectionLayer.tsx): a box the size of the text area holds its tint
+   and its handles, so they never cover the bars when the text scrolls it away. Under the word
+   card and the bars. */
+.sel-clip {
+  position: fixed;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* One box per line, from the first selected character to the last on that line: the app's text
+   selection color, over the words. */
+.sel-box {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 /* The handles: a 44px wide hit area around a 2px bar, with a knob above the start and below
    the end. */
 .sel-handle {
-  position: fixed;
-  z-index: 50;
+  position: absolute;
   width: 44px;
   touch-action: none;
   cursor: ew-resize;
+  pointer-events: auto;
 }
 .sel-handle::before,
 .sel-handle::after {
@@ -3087,6 +3098,10 @@ dl.card-meaning dd,
   .sel-bar-act:first-of-type {
     border-left: 0;
   }
+}
+/* Its selection scrolled out of view: the bar waits until it is back. */
+.sel-bar--away {
+  visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
   .reader-turn .k-tok[data-pressing]::before {

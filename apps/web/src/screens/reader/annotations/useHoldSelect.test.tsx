@@ -15,6 +15,7 @@ import type { AppServices } from "../../../services/types.js";
 import { fakeBookLayout, fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
 import type { Sel, SelBounds } from "./selection.js";
+import { lineBoxes } from "./SelectionLayer.js";
 import { useHoldSelect } from "./useHoldSelect.js";
 
 const SLOW = { timeout: 4000 };
@@ -169,6 +170,73 @@ describe("Scroll: press and hold", () => {
     expect(lookups).toEqual([]);
   });
 
+  it("the tint is one box per line: word i is a line of its own here", async () => {
+    open("t-utrecht");
+    await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
+    const bel = word("bel");
+    const zus = word("zus");
+    fire(bel, ptr("pointerdown", 100, scrollY(bel), "mouse"));
+    fire(bel, ptr("pointermove", 100, scrollY(zus), "mouse"));
+    fire(zus, ptr("pointerup", 100, scrollY(zus), "mouse"));
+    await wait(50);
+    const boxes = [...document.querySelectorAll<HTMLElement>(".sel-clip .sel-box")];
+    // bel, mijn, zus: three lines in the fake layout, three boxes, one on each line.
+    expect(boxes).toHaveLength(3);
+    const tops = boxes.map((b) => parseFloat(b.style.top));
+    const clipTop = parseFloat(document.querySelector<HTMLElement>(".sel-clip")!.style.top);
+    expect(tops.map((t) => t + clipTop)).toEqual(
+      [bel, word("mijn"), zus].map((w) => scrollY(w) - LINE / 2),
+    );
+  });
+
+  it("scrolled out of view the bar hides and the handles stay in the text area; back in view both return", async () => {
+    open("t-utrecht");
+    await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
+    const zus = word("zus");
+    await hold(zus, 100, scrollY(zus));
+    fire(zus, ptr("pointerup", 100, scrollY(zus)));
+    const b = await screen.findByRole("dialog", { name: "Selection" });
+    expect(b).not.toHaveClass("sel-bar--away");
+    // The handles live in a box the size of the text area, which clips them.
+    const clip = document.querySelector<HTMLElement>(".sel-clip")!;
+    expect(clip.contains(handle("end"))).toBe(true);
+    const area = document.querySelector<HTMLElement>(".scroll-flow")!.getBoundingClientRect();
+    expect([clip.style.top, clip.style.height]).toEqual([`${area.top}px`, `${area.height}px`]);
+    const flow = document.querySelector<HTMLElement>(".scroll-flow")!;
+    flow.scrollTop = 600;
+    fireEvent.scroll(flow);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "Selection" })).toHaveClass("sel-bar--away"),
+    );
+    expect(selected()).toEqual(["zus"]);
+    flow.scrollTop = 0;
+    fireEvent.scroll(flow);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "Selection" })).not.toHaveClass("sel-bar--away"),
+    );
+  });
+
+  it("a finger that scrolls keeps the selection; a tap closes it", async () => {
+    open("t-utrecht");
+    await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
+    const zus = word("zus");
+    await hold(zus, 100, scrollY(zus));
+    fire(zus, ptr("pointerup", 100, scrollY(zus)));
+    await screen.findByRole("dialog", { name: "Selection" });
+    await wait(450);
+    const op = word("op");
+    fire(op, ptr("pointerdown", 100, scrollY(op), "touch", 2));
+    fire(op, ptr("pointermove", 100, scrollY(op) - 40, "touch", 2));
+    fire(op, ptr("pointerup", 100, scrollY(op) - 40, "touch", 2));
+    await wait(50);
+    expect(selected()).toEqual(["zus"]);
+    expect(bar()).not.toBeNull();
+    fire(op, ptr("pointerdown", 100, scrollY(op), "touch", 3));
+    fire(op, ptr("pointerup", 100, scrollY(op), "touch", 3));
+    await waitFor(() => expect(bar()).toBeNull());
+    expect(selected()).toEqual([]);
+  });
+
   it("Esc closes the bar and the selection", async () => {
     open("t-utrecht");
     await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
@@ -196,7 +264,9 @@ describe("Scroll: press and hold", () => {
     const night = readingThemeStyle("night");
     expect(b.style.getPropertyValue("--hl-yellow")).toBe(night["--hl-yellow"]);
     expect(b.style.getPropertyValue("--surface")).toBe(night["--surface"]);
-    expect(handle("end").style.getPropertyValue("--accent")).toBe(night["--accent"]);
+    // The handles and the tint take it from the box that holds them.
+    const clip = handle("end").closest<HTMLElement>(".sel-clip")!;
+    expect(clip.style.getPropertyValue("--accent")).toBe(night["--accent"]);
   });
 
   it("a selection that starts in a heading runs on into the text", async () => {
@@ -385,5 +455,30 @@ describe("useHoldSelect", () => {
     render(<Words bounds={{ min: 0, max: 3 }} got={got} />);
     await hold(screen.getByLabelText("blank"), 10, 10);
     expect(got).toEqual([]);
+  });
+});
+
+describe("lineBoxes", () => {
+  const r = (left: number, right: number, top: number, bottom = top + 20) =>
+    ({ left, right, top, bottom, width: right - left, height: bottom - top }) as DOMRect;
+
+  it("runs across a space and punctuation on one line as one box", () => {
+    // «prachtig» «,» « » «ze»: the text between the words has boxes of its own.
+    expect(lineBoxes([r(0, 60, 100), r(60, 64, 100), r(64, 69, 100), r(69, 85, 100)])).toEqual([
+      { left: 0, right: 85, top: 100, bottom: 120 },
+    ]);
+  });
+
+  it("draws one box per line over a line break", () => {
+    expect(lineBoxes([r(200, 260, 100), r(260, 265, 100), r(0, 40, 124), r(40, 44, 124)])).toEqual([
+      { left: 200, right: 265, top: 100, bottom: 120 },
+      { left: 0, right: 44, top: 124, bottom: 144 },
+    ]);
+  });
+
+  it("leaves out empty boxes", () => {
+    expect(lineBoxes([r(10, 10, 0, 0), r(0, 30, 50)])).toEqual([
+      { left: 0, right: 30, top: 50, bottom: 70 },
+    ]);
   });
 });

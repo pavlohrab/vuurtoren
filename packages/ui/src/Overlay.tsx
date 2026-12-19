@@ -93,6 +93,11 @@ export interface AnchoredPopoverProps {
   className?: string;
   /** Custom properties for the popover (e.g. the reading theme of the text it sits on). */
   style?: CSSProperties;
+  /**
+   * A press outside closes the popover (the default). False when the caller decides itself
+   * (a press that becomes a scroll should leave it open).
+   */
+  closeOnPressOutside?: boolean;
   children: ReactNode;
 }
 
@@ -109,6 +114,7 @@ export function AnchoredPopover({
   align = "start",
   className,
   style,
+  closeOnPressOutside = true,
   children,
 }: AnchoredPopoverProps) {
   const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
@@ -133,6 +139,9 @@ export function AnchoredPopover({
           collisionPadding={12}
           aria-label={label}
           {...(style ? { style } : {})}
+          {...(closeOnPressOutside
+            ? {}
+            : { onPointerDownOutside: (e: Event) => e.preventDefault() })}
           onEscapeKeyDown={() => {
             escaped.current = true;
           }}

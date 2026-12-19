@@ -1507,6 +1507,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [sel, setSel] = useState<Sel | null>(null);
   /** A selection handle is being dragged: the bar waits. */
   const [selDragging, setSelDragging] = useState(false);
+  /** The selection is scrolled out of the text area: the bar hides until it is back. */
+  const [selAway, setSelAway] = useState(false);
   const tokenCount = data?.tokens.length ?? 0;
   /**
    * The words a selection may cover. In Book the words on screen, and none until the book has
@@ -2094,6 +2096,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onChange={setSel}
             onDrag={setSelDragging}
             onClose={closeSel}
+            area={() =>
+              pageRef.current?.querySelector<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null
+            }
+            onAway={setSelAway}
             {...(selStyle ? { style: selStyle } : {})}
           />
         ) : null}
@@ -2104,6 +2110,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onNote={closeSel}
           onTranslate={closeSel}
           onClose={closeSel}
+          away={selAway}
           {...(selStyle ? { style: selStyle } : {})}
         />
         <AnchoredPopover
