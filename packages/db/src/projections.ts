@@ -498,6 +498,12 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "FsrsParamsSet":
       await applyNativeEvent(driver, ctx, e);
       return;
+    case "AnnotationAdded":
+    case "AnnotationNoteSet":
+    case "AnnotationColorSet":
+    case "AnnotationRemoved":
+      // Kept in the log; the annotations table comes with its own migration.
+      return;
     default: {
       // An event written by a newer app version (or a future sync peer). It stays in the log
       // untouched and is skipped here, so an older app can still open the database instead of
