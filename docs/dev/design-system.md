@@ -66,7 +66,9 @@ Contrast: every text pair is at least WCAG AA 4.5:1 (ink ≈ 11.8:1, muted ≈ 4
 | cloze                          | hairline blank sized to the word; focused blank gets an accent line                                                        |
 | grammar (open mark / focus)    | a row of fine dots in `--state-grammar-line`, 0.26em below the text (under the word-state lines); see _Reader annotations_ |
 
-Never use bright highlighter blocks. The accent is never a word state: it means "you can act here".
+Word states never use highlighter blocks. The accent is never a word state: it means "you can act here".
+
+The learner's highlights are the one colored block. Each comes in one of five colors, set per reading theme on the reading surface only; the top bar, the panel and the word card keep the app theme. A highlight sits on its own layer under the words and never takes the word's background, so word states keep their rules and the text stays ink. Inside a highlight the to-learn tint gives way and its line stays. Grammar dots stay on top, and a tapped word's square sits above the highlights next to it, so it shows whole.
 
 ## Shape, depth, motion
 

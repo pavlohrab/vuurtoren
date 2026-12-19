@@ -42,6 +42,92 @@ export async function openDemoStory(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
+/** A box on the screen, as `boundingBox()` gives it. */
+export type Box = { x: number; y: number; width: number; height: number };
+
+/** The box of the one element `selector` finds. */
+export async function boxOf(page: Page, selector: string): Promise<Box> {
+  const box = await page.locator(selector).boundingBox();
+  expect(box, selector).not.toBeNull();
+  return box!;
+}
+
+/** The bar's box `a` and the float's box `b` are the same, within 1 px. */
+export function expectSameBox(a: Box, b: Box, what: string): void {
+  for (const k of ["x", "y", "width", "height"] as const)
+    expect(Math.abs(a[k] - b[k]), `${what} ${k}: bar ${a[k]}, float ${b[k]}`).toBeLessThanOrEqual(
+      1,
+    );
+}
+
+/** A point in the middle third of the page that is not on a word. */
+export async function emptyMiddle(page: Page): Promise<{ x: number; y: number }> {
+  const spot = await page.evaluate(() => {
+    const r = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    for (let y = r.top + r.height * 0.3; y < r.bottom - r.height * 0.3; y += 3) {
+      for (let x = r.left + r.width * 0.4; x < r.left + r.width * 0.6; x += 4) {
+        const el = document.elementFromPoint(x, y);
+        if (el && !el.closest(".k-tok, a, button, input, .k-gmark")) return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(spot).not.toBeNull();
+  return spot!;
+}
+
+/** A paragraph of three sentences. */
+export const PARA =
+  "Vandaag reis ik met de trein naar Amsterdam. De reis duurt een uur, dus ik lees een boek. Het boek gaat over een meisje dat in een klein dorp woont.";
+
+/** A pasted text: each heading line (guessed on open) then a paragraph. */
+export const withHeadings = (n: number, para = PARA): string =>
+  Array.from({ length: n }, (_, k) => `Hoofdstuk ${k + 1}\n\n${para}`).join("\n\n");
+
+/** Paste `text` in the demo with these reader prefs, and open it. */
+export async function openPasted(
+  page: Page,
+  prefs: Record<string, unknown>,
+  text: string,
+  title = "Een dag met koppen",
+): Promise<void> {
+  await page.addInitScript(
+    (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
+    prefs,
+  );
+  await page.goto("/?demo");
+  await page.goto("/import");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Dutch text", { exact: true }).fill(text);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await page.waitForURL(/\/read\//);
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
+}
+
+/** The reader's bars up (a phone opens with them down). */
+export async function barsUp(page: Page): Promise<void> {
+  if ((await page.locator("html").getAttribute("data-book-bare")) !== null)
+    await page.getByRole("button", { name: "Reading controls" }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "");
+  await page.waitForTimeout(400);
+}
+
+/** Open Contents from the bar. */
+export async function openContents(page: Page): Promise<void> {
+  await barsUp(page);
+  await page.locator(".rbar-contents:visible").click();
+  const isPhone = await page.evaluate(
+    () => window.matchMedia("(max-width: 699px), (max-height: 559px)").matches,
+  );
+  // A column (complementary) on a computer, a modal sheet (dialog) on a phone.
+  await expect(
+    page.getByRole(isPhone ? "dialog" : "complementary", { name: "Contents" }),
+  ).toHaveAttribute("data-open", "");
+  await page.waitForTimeout(500);
+}
+
 /** Save a screenshot to `dir` as `name`.png, when a folder for screenshots is given. */
 export async function shot(page: Page, dir: string | undefined, name: string): Promise<void> {
   if (!dir) return;

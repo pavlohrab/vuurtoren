@@ -1721,10 +1721,20 @@ dl.card-meaning dd,
   border: 0;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg) 85%, transparent);
 }
+/* A tick for each screen with a bookmark: it stands 2 px above the track, so it shows over the
+   part read as well. It takes no taps; a drag near it snaps (BookScrub.tsx). */
+.book-scrub-tick {
+  position: absolute;
+  bottom: calc(50% + 3px);
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
 .book-scrub-bubble {
   position: absolute;
   bottom: calc(100% + 2px);
-  transform: translateX(-50%);
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--ink);
@@ -1975,11 +1985,31 @@ dl.card-meaning dd,
 .rbar-title {
   display: none;
 }
+/* The reader's bar shows its own title, after Contents on a computer (the shell's title would
+   sit before it) and after ‹ on a phone. */
+:root[data-book] .topbar-heading {
+  display: none;
+}
+:root[data-book] .rbar-title {
+  display: block;
+  margin: 0;
+  letter-spacing: normal;
+  /* A zero basis: a long title gives way (…) before the mode tabs do. */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+  font: 500 14px var(--font-ui);
+}
+:root[data-book] .rbar-modes {
+  flex: none;
+}
+:root[data-book] .rbar-modes .k-tabs-trigger {
+  white-space: nowrap;
+}
 @media (max-width: 699px), (max-height: 559px) {
-  /* ‹ then the title: the bar shows the title after its back button. */
-  :root[data-book] .topbar-heading {
-    display: none;
-  }
   /* The bar's content shrinks into the pill: the title gives way (…), the buttons stay. */
   :root[data-book] .topbar-page,
   :root[data-book] .topbar-page > div {
@@ -1991,14 +2021,18 @@ dl.card-meaning dd,
   :root[data-book] .rbar-back {
     flex: none;
   }
+  /* Up to two lines at 13 px before it gives way, so a 360 px screen still shows the title. */
   :root[data-book] .rbar-title {
-    display: block;
+    display: -webkit-box;
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font: 600 14px var(--font-ui);
+    padding-right: 2px;
+    color: var(--ink);
+    font: 600 13px/1.25 var(--font-ui);
+    white-space: normal;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 }
 
@@ -2115,27 +2149,26 @@ dl.card-meaning dd,
 :root[data-book-bare] .book-left-page {
   display: none;
 }
-.rbar-back-label {
-  display: none;
-}
 @media (max-width: 699px), (max-height: 559px) {
   /* Shown, the controls take the margin row's place at its height: a flat row, not a pill. */
   :root[data-book] .topbar {
     margin: 0;
     height: 54px;
-    padding: 0 8px 0 4px;
+    padding: 0 4px 0 0;
+    gap: 0;
     border-radius: 0;
     box-shadow: none;
   }
-  :root[data-book] .rbar-back {
-    display: flex;
-    gap: 2px;
-    width: auto;
-    padding: 0 8px 0 4px;
+  /* No gaps between the buttons: their 44 px targets space them, and the title keeps the room. */
+  :root[data-book] .topbar-page {
+    gap: 0;
   }
-  :root[data-book] .rbar-back-label {
-    display: inline;
-    font-size: 15px;
+  /* The chevron alone (its name stays "Back to library"), so the title has room. */
+  :root[data-book] .rbar-back {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
   }
   /* The phone's focus is the hidden controls: no separate Focus button. */
   :root[data-book] .rbar-focus {
@@ -2372,5 +2405,507 @@ dl.card-meaning dd,
   .reader-page[data-book] > .scroll-flow {
     margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
     margin-bottom: calc(22px + var(--safe-bottom, 0px));
+  }
+}
+
+/* The bookmark ribbon (annotations/Ribbon.tsx): outlined without a bookmark, filled with one.
+   It stands right of ⋯, the same size and on its centre line, in the bar and in the float of the
+   bars-down page, so it never moves when the bars come and go. */
+.ribbon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ribbon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ribbon-icon {
+  display: block;
+  overflow: visible;
+  transform: translateY(-3px);
+  transition: transform var(--dur) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-icon {
+  transform: none;
+}
+.ribbon:active .ribbon-icon {
+  translate: 0 1px;
+}
+.ribbon-line {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  transition:
+    opacity var(--dur-fast) var(--ease-in-out),
+    stroke var(--dur-fast) var(--ease-out);
+}
+.ribbon-fill {
+  fill: var(--accent);
+  clip-path: inset(0 0 100% 0);
+  transition:
+    clip-path var(--dur-fast) var(--ease-in-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-line {
+  opacity: 0;
+}
+.ribbon[aria-pressed="true"] .ribbon-fill {
+  clip-path: inset(0);
+  transition:
+    clip-path var(--dur) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .ribbon:hover .ribbon-line {
+    stroke: var(--ink);
+  }
+  .ribbon[aria-pressed="true"]:hover .ribbon-fill {
+    opacity: 0.8;
+  }
+}
+/* In the bar: the size of ⋯ (.rbar-btn). */
+.rbar-tools > .ribbon {
+  width: 32px;
+  height: 32px;
+}
+@media (pointer: coarse) {
+  .rbar-tools > .ribbon {
+    width: 44px;
+    height: 44px;
+  }
+}
+/* Bars down: the ribbon in the corner, ⋯ to its left. */
+:root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+  padding-right: 92px;
+}
+.book-margin-ribbon {
+  position: absolute;
+  right: 8px;
+}
+.book-margin:has(.book-margin-ribbon) .book-margin-more {
+  right: 48px;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+    padding-right: 86px;
+  }
+  :root[data-book-bare] .book-margin-ribbon {
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) .book-margin-more {
+    right: 42px;
+  }
+  /* Not marked, it takes the band's quiet gray; marked, the full fill. */
+  :root[data-book-bare] .book-margin-ribbon[aria-pressed="false"] {
+    opacity: 0.7;
+  }
+  /* A 44 px finger target around the small button, without moving anything. */
+  .book-margin-ribbon::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-icon,
+  .ribbon-line,
+  .ribbon-fill,
+  .ribbon[aria-pressed="true"] .ribbon-fill {
+    transition: none;
+  }
+}
+/* Scroll's margin marks (annotations/MarginMarks.tsx): a filled ribbon beside each bookmarked
+   paragraph. MarginMarks places them; a phone's takes no taps, a computer's removes. */
+.scroll-lift {
+  position: relative;
+}
+.margin-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.margin-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.margin-mark--still {
+  width: 8px;
+  height: 14px;
+  cursor: default;
+  pointer-events: none;
+}
+.margin-mark-icon {
+  display: block;
+  fill: var(--accent);
+}
+@media (hover: hover) {
+  button.margin-mark:hover .margin-mark-icon {
+    opacity: 0.8;
+  }
+}
+/* Placed from the bar's own buttons (ReaderPage measures them): the same boxes, so nothing moves
+   when the bars come and go. Without a measure the corner above holds. */
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  right: auto;
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+  left: var(--float-more-x);
+  top: var(--float-more-y);
+  width: var(--float-more-w);
+  height: var(--float-more-h);
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  left: var(--float-ribbon-x);
+  top: var(--float-ribbon-y);
+  width: var(--float-ribbon-w);
+  height: var(--float-ribbon-h);
+}
+/* The title's room ends 8 px before the placed buttons (--float-reserve, from the same measure);
+   on a computer it stays centred, so the left gives the same. */
+:root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+  padding-left: var(--float-reserve);
+  padding-right: var(--float-reserve);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+    padding-left: 16px;
+  }
+}
+
+/* Contents (annotations/ContentsPanel.tsx): a 330 px column on the left of the reader on a
+   computer, a sheet on a phone. It sits beside .reader-page, not in it, so it keeps the app
+   theme, as the bar and the word card do. Closed, it is hidden. */
+.rbar-contents--phone {
+  display: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .rbar-contents--desk {
+    display: none;
+  }
+  .rbar-contents--phone {
+    display: inline-grid;
+    flex: none;
+  }
+}
+.rbar-contents[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.contents-panel {
+  position: absolute;
+  z-index: 16;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 330px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  border-right: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  visibility: hidden;
+}
+.contents-panel[data-open] {
+  visibility: visible;
+}
+/* The column opens at once, as the word card's does in Book: the screens are cut once, not on
+   every frame. Its insides fade in. */
+.contents-in {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+.contents-panel[data-open] .contents-in {
+  opacity: 1;
+}
+.reader-page[data-contents] {
+  padding-left: 330px;
+}
+.contents-grip {
+  display: none;
+}
+.contents-head {
+  display: flex;
+  flex: none;
+  gap: var(--s-2);
+  align-items: center;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+}
+.contents-head-space {
+  flex: 1;
+}
+/* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
+   site look's ruled tabs (siteLook.css) do not apply here. */
+.contents-panel .contents-tabs .k-tabs-list {
+  display: flex;
+  flex: none;
+  width: auto;
+  gap: 0;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.contents-panel .contents-tabs .k-tabs-trigger {
+  flex: 1;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -2px 0 transparent;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.contents-panel .contents-tabs .k-tabs-trigger[data-state="active"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The tabs' panel scrolls; the head and the tabs stay. The tabs' root (Radix) is a column that
+   fills what the head leaves. */
+.contents-tabs,
+.contents-tabs > * {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.contents-panel [role="tabpanel"] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-5);
+  scrollbar-width: thin;
+}
+.contents-panel [role="tabpanel"][hidden] {
+  display: none;
+}
+.contents-panel [role="tabpanel"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.contents-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.contents-row[data-level="2"] {
+  padding-left: 32px;
+}
+.contents-row[data-level="3"] {
+  padding-left: 48px;
+}
+.contents-row-text {
+  flex: 1;
+  min-width: 0;
+  font: 16px/1.35 var(--font-reading);
+}
+.contents-row[data-level="1"] .contents-row-text,
+.contents-row[aria-current] .contents-row-text {
+  font-weight: 600;
+}
+.contents-row[aria-current] {
+  background: var(--accent-soft);
+}
+.contents-here {
+  /* The accent, a little darker, so it holds 4.5:1 on the row's tint. */
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.contents-page {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.contents-bm {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-4) 0 var(--s-5);
+}
+.contents-bm-ribbon.ribbon {
+  flex: none;
+}
+.contents-bm-ribbon .ribbon-icon {
+  width: 12px;
+  height: 20px;
+}
+.contents-bm-jump {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.contents-bm-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 15px/1.35 var(--font-reading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contents-row:focus-visible,
+.contents-bm-jump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .contents-row:hover,
+  .contents-bm:hover {
+    background: var(--surface-2);
+  }
+}
+.contents-empty {
+  max-width: 34ch;
+  margin: var(--s-4);
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.contents-scrim {
+  display: none;
+}
+/* Phone: a sheet from the bottom with the app's grip; it opens on the spring and closes in --dur
+   from where it is, then hides. */
+@media (max-width: 699px), (max-height: 559px) {
+  .contents-panel {
+    position: fixed;
+    z-index: 41;
+    top: auto;
+    right: 0;
+    width: auto;
+    height: min(88dvh, calc(100dvh - var(--safe-top, 0px) - var(--s-5)));
+    padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+    border-right: 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: var(--shadow-pop);
+    transform: translateY(102%);
+    transition:
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
+  }
+  .contents-panel[data-open] {
+    transform: none;
+    transition:
+      transform var(--dur-slow) var(--ease-spring),
+      visibility 0s;
+  }
+  .contents-in {
+    opacity: 1;
+    transition: none;
+  }
+  .reader-page[data-contents] {
+    padding-left: 0;
+  }
+  .contents-grip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: 32px;
+  }
+  .contents-head {
+    padding-top: 0;
+  }
+  .contents-panel .contents-tabs .k-tabs-trigger {
+    min-height: 44px;
+  }
+  .contents-row,
+  .contents-bm-jump {
+    min-height: 44px;
+  }
+  .contents-bm-ribbon.ribbon {
+    width: 44px;
+    height: 44px;
+  }
+  .contents-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
+    animation: k-fade-in var(--dur) var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contents-panel,
+  .contents-panel[data-open],
+  .contents-in {
+    transition: none;
+  }
+  .contents-scrim {
+    animation: none;
+  }
+}
+/* After a jump the section flashes once (useJump.ts); none under reduced motion. The ring is the
+   accent itself, at least 3:1 against the paper in every theme (contents.e2e.ts), and inside the
+   paragraph (a negative offset), so the edge of a Book page does not cut it. */
+.reader-flash {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  animation: reader-flash var(--dur-fill) var(--ease-fill);
+}
+/* An outline, not a shadow: it is drawn over the words' own marks, so it shows all the way round. */
+@keyframes reader-flash {
+  0% {
+    background: var(--accent-soft);
+    outline-color: var(--accent);
+  }
+  100% {
+    background: transparent;
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-flash {
+    animation: none;
   }
 }

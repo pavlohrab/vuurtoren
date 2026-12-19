@@ -81,8 +81,8 @@ export interface BookScreen {
 export interface BookHandle {
   /** One screen on (1) or back (-1). Past the last screen the text is done. */
   turn(dir: 1 | -1): void;
-  /** Straight to screen `n` (the scrub bar), in one move. */
-  go(n: number): void;
+  /** Straight to screen `n` (the scrub bar), in one move. False when it did not move. */
+  go(n: number): boolean;
 }
 
 interface Props {
@@ -726,9 +726,9 @@ export function BookPages(props: Props) {
     turn: (dir) => turn(dir),
     go: (n) => {
       const s = st.current;
-      if (s.busy || !s.layout) return;
+      if (s.busy || !s.layout) return false;
       const to = Math.max(0, Math.min(s.screens - 1, n));
-      if (to === s.screen) return;
+      if (to === s.screen) return false;
       const flow = flowRef.current;
       clearWaiting();
       s.screen = to;
@@ -736,6 +736,7 @@ export function BookPages(props: Props) {
       if (flow && style() !== "none")
         void play(flow, [{ opacity: 0.4 }, { opacity: 1 }], FADE_MS, "linear");
       settle();
+      return true;
     },
   }));
 

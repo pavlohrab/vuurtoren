@@ -200,6 +200,7 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Open the selected word"],
   ["Esc", "Close the word panel, then the highlighting, then focus mode"],
   ["F", "Focus mode"],
+  ["B", "Bookmark this page or paragraph"],
   ["?", "In a blank: a letter hint. Elsewhere: this list"],
   ["⌘/Ctrl + −", "Text size"],
   ["⌘/Ctrl K", "Command palette"],

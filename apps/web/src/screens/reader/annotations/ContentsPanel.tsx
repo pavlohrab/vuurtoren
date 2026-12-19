@@ -1,0 +1,161 @@
+/**
+ * The Contents panel: a column on the left on a computer, a sheet on a phone. Search on top (when
+ * there is one), then the tabs, which take the arrow keys. Closed, it is hidden and out of reach.
+ * Opening it puts the focus on the row where the reader is; Escape closes it from anywhere, and
+ * closing gives the focus back. On a phone the sheet is a modal dialog: what is behind it is inert.
+ */
+import { Button, Tabs } from "@app/ui";
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useStableHandler } from "../../../useStableHandler.js";
+
+/** Stays reachable behind the modal sheet: the toasts (Undo after a removal). */
+const KEEP = ".k-toast-viewport";
+
+/**
+ * Everything on the page but `panel` (and the toasts): each sibling of the panel and of its
+ * ancestors, so the focus cannot leave a modal sheet.
+ */
+function around(panel: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const add = (el: Element) => {
+    if (!(el instanceof HTMLElement) || el.matches(KEEP) || el.tagName === "SCRIPT") return;
+    if (el.querySelector(KEEP)) [...el.children].forEach(add);
+    else out.push(el);
+  };
+  for (let n: HTMLElement = panel; n.parentElement && n !== document.body; n = n.parentElement)
+    for (const sib of n.parentElement.children) if (sib !== n) add(sib);
+  return out;
+}
+
+/** What Tab stops on in the panel. */
+const FOCUSABLE = 'button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])';
+
+/** Menus, lists and other dialogs over the reader keep their own Escape. */
+const OWN_ESCAPE = "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog]";
+
+export interface ContentsPanelTab {
+  id: "contents" | "highlights";
+  label: string;
+  panel: ReactNode;
+}
+
+export function ContentsPanel({
+  open,
+  onClose,
+  tabs,
+  search,
+  modal = false,
+  returnFocus = () => {},
+}: {
+  open: boolean;
+  onClose(): void;
+  tabs: readonly ContentsPanelTab[];
+  search?: ReactNode;
+  /** A phone: the sheet covers the page, as a modal dialog; the rest of the page is inert. */
+  modal?: boolean;
+  /** Where the focus goes when the panel closes (the Contents button). */
+  returnFocus?: () => void;
+}) {
+  const [tab, setTab] = useState(tabs[0]?.id ?? "contents");
+  const ref = useRef<HTMLDivElement>(null);
+  /** Open as of the last commit: the effect's cleanup tells a close from leaving the reader. */
+  const openRef = useRef(open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+  });
+  const close = useStableHandler(onClose);
+  const back = useStableHandler(returnFocus);
+
+  useEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    // The row where the reader is, else the first row, else the close button.
+    const first =
+      panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
+      panel.querySelector<HTMLElement>(
+        "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump)",
+      ) ??
+      panel.querySelector<HTMLElement>(".contents-head button");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView?.({ block: "center" });
+    const inert = modal ? around(panel) : [];
+    const was = inert.map((el) => el.hasAttribute("inert"));
+    for (const el of inert) el.setAttribute("inert", "");
+    const onKey = (e: KeyboardEvent) => {
+      // The modal sheet keeps the focus: Tab from its last control goes to its first.
+      if (modal && e.key === "Tab") {
+        const all = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+          (el) => !el.closest("[hidden]"),
+        );
+        const [first, last] = [all[0], all.at(-1)];
+        const at = document.activeElement;
+        const to = e.shiftKey
+          ? at === first || !panel.contains(at)
+            ? last
+            : null
+          : at === last || !panel.contains(at)
+            ? first
+            : null;
+        if (to) {
+          e.preventDefault();
+          to.focus();
+        }
+        return;
+      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target instanceof Element ? e.target : null;
+      const own = t?.closest(OWN_ESCAPE);
+      if (own && own !== panel) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    // Before the reader's and the shell's own Escape.
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      inert.forEach((el, k) => {
+        if (!was[k]) el.removeAttribute("inert");
+      });
+      // Closed (not left): the focus goes back, unless it went somewhere on purpose.
+      const at = document.activeElement;
+      if (!openRef.current && (!at || at === document.body || panel.contains(at))) back();
+    };
+  }, [open, modal, close, back]);
+
+  return (
+    // A div, so the phone's sheet may be a dialog (an aside may not); a landmark on a computer.
+    <div
+      ref={ref}
+      id="reader-contents"
+      className="contents-panel"
+      aria-label="Contents"
+      inert={!open}
+      aria-hidden={!open}
+      {...(modal && open ? { role: "dialog", "aria-modal": true } : { role: "complementary" })}
+      {...(open ? { "data-open": "" } : {})}
+    >
+      <div className="contents-in">
+        <div className="contents-grip" aria-hidden>
+          <span className="sheet-grip-bar" />
+        </div>
+        <div className="contents-head">
+          {search ?? <span className="contents-head-space" />}
+          <Button variant="ghost" size="sm" icon aria-label="Close contents" onClick={onClose}>
+            <X size={16} aria-hidden />
+          </Button>
+        </div>
+        {/* Fills the rest of the panel, so the tab's panel scrolls inside it. */}
+        <div className="contents-tabs">
+          <Tabs
+            aria-label="Contents"
+            items={tabs.map((t) => ({ value: t.id, label: t.label, content: t.panel }))}
+            value={tab}
+            onValueChange={(v) => setTab(v as ContentsPanelTab["id"])}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
