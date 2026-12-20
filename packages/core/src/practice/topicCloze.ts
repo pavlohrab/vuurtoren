@@ -10,7 +10,7 @@ import type { Exercise } from "./types.js";
 
 /**
  * The words of one topic in lower case, as classes of words that fit the same slot, each class
- * split into meaning groups.
+ * split into meaning groups. A word with two senses sits in every group it belongs to.
  */
 export interface ClozeFamily {
   classes: readonly (readonly (readonly string[])[])[];
@@ -55,9 +55,12 @@ export const TOPIC_CLOZE_FAMILIES: Readonly<Record<string, ClozeFamily>> = {
   adverbs: {
     classes: [
       [
-        ["heel", "erg", "zeer", "te", "zo", "nogal", "vrij", "best"],
+        // A word with two senses sits in both groups. Time: zo (zo terug). Degree: nog (nog groter),
+        // net (net zo groot). Other: best (dat kan best).
+        ["heel", "erg", "zeer", "te", "zo", "nogal", "vrij", "best", "nog", "net"],
         [
           "al",
+          "zo",
           "nog",
           "pas",
           "net",
@@ -81,12 +84,23 @@ export const TOPIC_CLOZE_FAMILIES: Readonly<Record<string, ClozeFamily>> = {
           "nergens",
           "ergens",
         ],
-        ["graag", "liever", "ook", "misschien", "zeker", "waarschijnlijk", "helaas", "gelukkig"],
+        [
+          "graag",
+          "liever",
+          "ook",
+          "misschien",
+          "zeker",
+          "waarschijnlijk",
+          "helaas",
+          "gelukkig",
+          "best",
+        ],
       ],
     ],
   },
   "modal-particles": {
-    classes: [[["even", "eens", "maar"], ["toch"], ["nou"], ["hoor"]]],
+    // toch and nou both urge (kom toch, kom nou).
+    classes: [[["even", "eens", "maar"], ["toch", "nou"], ["hoor"]]],
   },
 };
 
@@ -121,10 +135,12 @@ export function topicCloze(s: TopicSentence, family: ClozeFamily, rng: Rng): Exe
   if (!blank) return null;
 
   const word = blank.text.toLowerCase();
-  const candidates = blank.cls
-    .filter((g) => !g.includes(word))
-    .flat()
-    .filter((w) => occurrences(s.text, w) === 0);
+  // A word with two senses sits in both groups: it shares a group with more words.
+  const cls = blank.cls;
+  const sharesGroup = (w: string) => cls.some((g) => g.includes(w) && g.includes(word));
+  const candidates = [...new Set(cls.flat())].filter(
+    (w) => !sharesGroup(w) && occurrences(s.text, w) === 0,
+  );
   const wrong = shuffle(candidates, rng).slice(0, MAX_DISTRACTORS);
   if (wrong.length < MIN_DISTRACTORS) return null;
   const shown = isCapitalized(blank.text) ? wrong.map(capitalize) : wrong;

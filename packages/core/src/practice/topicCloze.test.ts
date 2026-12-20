@@ -114,6 +114,34 @@ describe("topicCloze", () => {
     for (const c of ex!.choices!) expect(c[0]).toBe(c[0]!.toUpperCase());
   });
 
+  it("a word listed in two groups never gets a distractor from either", () => {
+    // "zo" is degree (zo groot) and time (zo terug), so heel and meteen can each be right for it.
+    const family: ClozeFamily = {
+      classes: [[["heel", "zo"], ["meteen", "zo"], ["hier"], ["daar"], ["ook"]]],
+    };
+    for (let seed = 1; seed <= 40; seed++) {
+      const zo = topicCloze(
+        hit("Ik ben zo terug.", "zo", "I will be back soon."),
+        family,
+        createRng(seed),
+      );
+      for (const d of wrongOnes(zo!.choices, "zo")) expect(["hier", "daar", "ook"]).toContain(d);
+      for (const [w, text] of [
+        ["heel", "Het is heel groot."],
+        ["meteen", "Ik kom meteen."],
+      ] as const) {
+        const ex = topicCloze(hit(text, w, "English."), family, createRng(seed));
+        expect(wrongOnes(ex!.choices, w), `${w} seed ${seed}`).not.toContain("zo");
+      }
+      const hier = topicCloze(
+        hit("Ik woon hier.", "hier", "I live here."),
+        family,
+        createRng(seed),
+      );
+      expect(new Set(hier!.choices).size, `hier seed ${seed}`).toBe(hier!.choices!.length);
+    }
+  });
+
   it("fewer than two distractors gives no item", () => {
     const family: ClozeFamily = { classes: [[["allemaal"], ["alles"], ["iets"]]] };
     const s = hit(
