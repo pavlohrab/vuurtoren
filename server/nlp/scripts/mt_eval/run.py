@@ -151,7 +151,7 @@ def machine_record(
         },
         "compute_type": engine._model.compute_type,
         "threads": engine.intra_threads,
-        "setting": dataclasses.asdict(setting),
+        "options": dataclasses.asdict(setting),
         "decode": {
             "beam_size": translate.BEAM_SIZE,
             "max_input_length": translate.MAX_INPUT_TOKENS,
@@ -193,13 +193,13 @@ def write_run(
     lines = [json.dumps(r, ensure_ascii=False) for r in kept.values()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     ms = sorted(float(r["ms"]) for r in rows)
-    run = {
+    run: dict[str, Any] = {
         "setting": setting.name,
         "split": split,
         "n": len(rows),
         "total_s": round(total_s, 3),
         "median_ms": round(statistics.median(ms), 3) if ms else 0.0,
         "p95_ms": round(ms[round(0.95 * (len(ms) - 1))], 3) if ms else 0.0,
-        **meta,
     }
+    run.update((k, v) for k, v in meta.items() if k not in run)
     (run_dir / f"run-{split}.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")

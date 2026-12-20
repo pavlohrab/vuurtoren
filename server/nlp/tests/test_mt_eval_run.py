@@ -157,7 +157,7 @@ def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.M
     assert "int8" in rec["ctranslate2"]["compute_types"]
     assert rec["compute_type"] == "int8_float32"
     assert rec["threads"] == 3
-    assert rec["setting"] == {"name": "baseline", "context": "none", "cleanup": "v1"}
+    assert rec["options"] == {"name": "baseline", "context": "none", "cleanup": "v1"}
     assert rec["decode"] == {
         "beam_size": mt.BEAM_SIZE,
         "max_input_length": mt.MAX_INPUT_TOKENS,
@@ -168,6 +168,10 @@ def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.M
     assert rec["model"]["name"] == "mt-nl-en"
     assert len(rec["commit"]) >= 40
     assert rec["os"] and rec["python"] and rec["sentencepiece"]
+    write_run(tmp_path / "run", SETTINGS["baseline"], "all", [], total_s=0.0, meta=rec)
+    written = json.loads((tmp_path / "run" / "run-all.json").read_text())
+    assert written["setting"] == "baseline"
+    assert written["options"] == rec["options"]
 
 
 def test_pick_salt_refuses_once_a_result_exists(tmp_path: Path) -> None:
