@@ -192,14 +192,16 @@ def _cpu_name(cpuinfo: str) -> str:
     return platform.processor() or platform.machine()
 
 
-def _git(*args: str) -> str:
+def _git(*args: str, strip: bool = True) -> str:
+    """Git's output, or ``""`` when git fails. ``strip=False`` keeps the leading space that
+    ``status --porcelain`` puts in a line's first status column."""
     try:
         out = subprocess.run(
             ["git", *args], cwd=Path(__file__).parent, capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError):
         return ""
-    return out.stdout.strip()
+    return out.stdout.strip() if strip else out.stdout
 
 
 def machine_record(
@@ -242,7 +244,7 @@ def machine_record(
             },
         },
         "commit": _git("rev-parse", "HEAD"),
-        "dirty": bool(status := _git("status", "--porcelain")),
+        "dirty": bool(status := _git("status", "--porcelain", strip=False)),
         "dirty_paths": dirty_paths(status),
         "os": platform.platform(),
         "python": platform.python_version(),

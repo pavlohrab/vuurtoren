@@ -195,15 +195,23 @@ def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.M
 def test_a_run_record_names_its_dirty_paths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The changed paths go in the record; untracked run files under measurements/ do not."""
+    """The changed paths go in the record whole (git's first line starts with a space);
+    untracked run files under measurements/ do not."""
+    import subprocess
+
     from mt_eval import run
 
     status = (
         " M server/nlp/scripts/mt_bench.py\n"
         "?? measurements/translations/runs/beam8/run-build.json\n"
-        "?? server/nlp/scripts/new.py"
+        "?? server/nlp/scripts/new.py\n"
     )
-    monkeypatch.setattr(run, "_git", lambda *a: status if a[0] == "status" else "c" * 40)
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        out = status if cmd[1] == "status" else "c" * 40 + "\n"
+        return subprocess.CompletedProcess(cmd, 0, stdout=out)
+
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
     model = tmp_path / "mt-nl-en"
     model.mkdir()
     rec = machine_record(_Engine(), SETTINGS["baseline"], model, cpuinfo=X86_CPUINFO)
