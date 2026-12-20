@@ -258,11 +258,15 @@ def cmd_agree(args: argparse.Namespace) -> None:
     # ("passes"); those passes are not judges of the round.
     passes = answers.get("passes", [])
     wanted = set(args.judges.split(",")) if args.judges else None
+    # The passes of a superseded label (kept in superseded-*/) are not judges either.
+    old = set()
+    for path in folder.glob("superseded-*/pavlo.json"):
+        old |= set(json.loads(path.read_text(encoding="utf-8")).get("passes", []))
     run_dir = args.dir / "runs" / run_name
     labels = {}
     for path in sorted(run_dir.glob("judge-*.jsonl")):
         name = path.stem.removeprefix("judge-")
-        if wanted is not None and name not in wanted:
+        if (wanted is not None and name not in wanted) or (wanted is None and name in old):
             continue
         on_sheet = {i: v for i, v in judge.labels_of(path).items() if i in pavlo}
         if on_sheet:

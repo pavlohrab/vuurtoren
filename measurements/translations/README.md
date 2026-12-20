@@ -143,8 +143,9 @@ of each Dutch and English) and `sheet.html`, which shows news text and so is not
 `--rewrite` rebuilds only the page from an existing key and refuses when the English has changed. Pavlo's download goes to
 `pavlo.local.json`, which is not committed either. `mt_bench.py agree --round <n>` writes
 `pavlo.json` from it with no note on a news sentence, and `agreement.json` with each judge's
-agreement with those labels (`--judges` names the judges; without it, every judge file of
-the run) and the agreement of every pair of judges. It refuses when the run no longer shows
+agreement with those labels and the agreement of every pair of judges. The judges are every
+judge file of the run except the passes of a label kept in a `superseded-*/` folder of the
+round; `--judges` names them instead. It refuses when the run no longer shows
 the English that was rated, so a later baseline made on another machine or build, such as
 the AMD one, goes to a separately named run.
 
@@ -160,7 +161,13 @@ An earlier stand-in, `fable-human-1` and `fable-human-2` (jobs `round1-human-1` 
 `round1-human-2`), is superseded. Those passes ran the judge prompt, whose rule makes
 acceptable follow the scores, so they were not a direct call. Their files stay in
 `runs/baseline/` (`judge-fable-human-*.jsonl`, `summary-fable-human-*.json`) and their label
-and agreement in `agreement/round-1/superseded-fable-human/`.
+and agreement in `agreement/round-1/superseded-fable-human/`. To reproduce round 1's
+`agreement.json`:
+
+```
+cd server/nlp
+uv run python scripts/mt_bench.py agree --round 1
+```
 
 ## Licences and attribution
 

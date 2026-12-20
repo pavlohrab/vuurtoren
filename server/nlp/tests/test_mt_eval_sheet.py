@@ -469,3 +469,32 @@ def test_rater_passes_make_the_label_and_agree_takes_named_judges(tmp_path: Path
     assert out["judges"]["sonnet"]["rate"] == 0.75
     assert out["passes"]["agreement"]["rate"] == 0.75
     assert out["judge_pairs"] == {}
+
+
+def test_agree_leaves_out_the_passes_of_a_superseded_label(tmp_path: Path) -> None:
+    """Judge files of passes named by a label kept in ``superseded-*/`` are not judges, so a
+    plain ``agree --round 1`` gives the same judges as naming them."""
+    folder, _ = _rater_round(tmp_path)
+    old = folder / "superseded-old"
+    old.mkdir()
+    (old / "pavlo.json").write_text(json.dumps({"rater": "old", "passes": ["old-pass"]}))
+    mt_bench.main(
+        [
+            "rater-label",
+            "--dir",
+            str(tmp_path),
+            "--round",
+            "1",
+            "--passes",
+            "rater-1,rater-2",
+            "--rater",
+            "fable (2 passes, direct acceptable call)",
+        ]
+    )
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
+    plain = (folder / "agreement.json").read_text()
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1", "--judges", "sonnet"])
+
+    assert sorted(json.loads(plain)["judges"]) == ["sonnet"]
+    assert plain == (folder / "agreement.json").read_text()
