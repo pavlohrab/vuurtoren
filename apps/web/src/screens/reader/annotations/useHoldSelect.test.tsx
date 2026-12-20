@@ -16,7 +16,7 @@ import { fakeBookLayout, fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
 import type { Sel, SelBounds } from "./selection.js";
 import { lineBoxes } from "./SelectionLayer.js";
-import { useHoldSelect } from "./useHoldSelect.js";
+import { swallowClickAfter, useHoldSelect } from "./useHoldSelect.js";
 
 const SLOW = { timeout: 4000 };
 
@@ -455,6 +455,53 @@ describe("useHoldSelect", () => {
     render(<Words bounds={{ min: 0, max: 3 }} got={got} />);
     await hold(screen.getByLabelText("blank"), 10, 10);
     expect(got).toEqual([]);
+  });
+});
+
+describe("swallowClickAfter", () => {
+  /** The text with one word, and a bar with a swatch outside it (as the portaled bar is). */
+  function page() {
+    document.body.innerHTML = `
+      <div class="scroll-flow"><div class="reader-turn"><span class="k-tok" data-i="0">zus</span></div></div>
+      <div class="sel-bar"><button>yellow</button></div>`;
+    return {
+      word: document.querySelector<HTMLElement>(".k-tok")!,
+      swatch: document.querySelector<HTMLElement>(".sel-bar button")!,
+    };
+  }
+  const click = (el: Element) => {
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("takes the gesture's own click on the text", () => {
+    const { word } = page();
+    swallowClickAfter(1);
+    word.dispatchEvent(ptr("pointerup", 0, 0));
+    expect(click(word)).toBe(true);
+  });
+
+  it("never takes a click on the selection bar, even right after a drag that made no click", () => {
+    const { word, swatch } = page();
+    swallowClickAfter(1);
+    word.dispatchEvent(ptr("pointerup", 0, 0));
+    expect(click(swatch)).toBe(false);
+    // ... and the text's click after it is still the gesture's.
+    expect(click(word)).toBe(true);
+  });
+
+  it("ends on the next press: a word tapped after a short scroll gets its click", () => {
+    const { word } = page();
+    swallowClickAfter(1);
+    // The press was a scroll: released with no click.
+    word.dispatchEvent(ptr("pointerup", 0, 0));
+    word.dispatchEvent(ptr("pointerdown", 0, 0, "touch", 2));
+    word.dispatchEvent(ptr("pointerup", 0, 0, "touch", 2));
+    expect(click(word)).toBe(false);
   });
 });
 

@@ -42,11 +42,21 @@ export function wordAt(root: HTMLElement, x: number, y: number): number | null {
   return bestD <= 40 * 1000 ? best : null;
 }
 
+/** Where the gesture's click is never taken: the bars, the handles, a popover. */
+const NOT_TAKEN = ".sel-bar, [data-sel-handle], .k-popover";
+
+/** A click on the text area (Book's stage, Scroll's scroller), which a gesture's click is. */
+function onText(t: EventTarget | null): boolean {
+  if (!(t instanceof Element) || t.closest(NOT_TAKEN)) return false;
+  return t.closest(".book, .scroll-flow, .reader-turn") !== null;
+}
+
 /**
  * The click that ends pointer `id`'s gesture goes nowhere: no page turn, no bars, no word card.
  * Nor do the mouse events a phone sends after a touch, so the focus stays where it is (on the
- * selection bar). They are taken only within CLICK_MS of the release, so a gesture that makes no
- * click never takes a later tap.
+ * selection bar). Only a click on the text is taken, never one on a bar or a handle; and only
+ * until the next press or CLICK_MS after the release, so a gesture that makes no click (a finger
+ * that moved) never takes a later tap.
  */
 export function swallowClickAfter(id: number): void {
   let timer = 0;
@@ -55,6 +65,7 @@ export function swallowClickAfter(id: number): void {
   const done = () => {
     window.removeEventListener("pointerup", onUp, true);
     window.removeEventListener("pointercancel", onUp, true);
+    window.removeEventListener("pointerdown", onNext, true);
     for (const t of types) window.removeEventListener(t, onMouse, true);
     window.clearTimeout(timer);
   };
@@ -66,15 +77,22 @@ export function swallowClickAfter(id: number): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(done, CLICK_MS);
   };
+  // The gesture's own click always comes before the next press: once that press comes, the click
+  // never will.
+  const onNext = () => {
+    if (released) done();
+  };
   const onMouse = (e: MouseEvent) => {
     // A mouse presses before its pointerup: that press is its own, not one to take.
     if (e.type !== "click" && !released) return;
+    if (!onText(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.type === "click") done();
   };
   window.addEventListener("pointerup", onUp, true);
   window.addEventListener("pointercancel", onUp, true);
+  window.addEventListener("pointerdown", onNext, true);
   for (const t of types) window.addEventListener(t, onMouse, true);
   // A release the window never sees (the pointer was taken away): give up after a minute.
   timer = window.setTimeout(done, 60_000);
