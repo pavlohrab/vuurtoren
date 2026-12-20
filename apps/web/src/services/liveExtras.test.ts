@@ -118,6 +118,7 @@ describe("text extras", () => {
     expect(x.sentences[0]).toEqual({
       sent: 0,
       english: "EN 0",
+      source: { kind: "offline", model: "opus-mt-nl-en" },
       pairs: [{ nl: [0], en: [0], confidence: 0.9 }],
       // "De" "kat" "slaapt": tokens 0-2, aligned by their place in the sentence.
       align: [
@@ -358,6 +359,100 @@ describe("text extras", () => {
     );
     const got = await dictionary.lookupGlosses([{ key: "slaapt", lemma: "slaapt", pos: "NOUN" }]);
     expect(got.found.get("slaapt")).toBe("cat nap");
+  });
+
+  it("a rejected sentence is left out of the extras", async () => {
+    const repo = await repoWithText();
+    const server = fakeServer();
+    // The server rejects its English for sentence 1.
+    const rejecting = async () => {
+      const c = await server.nlp();
+      return {
+        ...c,
+        align: c.align.bind(c),
+        async pairs(items: PairItem[]) {
+          return (await c.pairs(items)).map((r, k) => (k === 1 ? { ...r, translation: "" } : r));
+        },
+      } as unknown as NlpClient;
+    };
+    await createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: rejecting,
+      dictionary: { seedSentences: () => undefined },
+    }).make("t1");
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.sentences.map((s) => s.sent)).toEqual([0]);
+  });
+
+  it("extras record the offline source", async () => {
+    const repo = await repoWithText();
+    await createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: fakeServer().nlp,
+      dictionary: { seedSentences: () => undefined },
+    }).make("t1");
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.sentences).toHaveLength(2);
+    for (const s of x.sentences)
+      expect(s.source).toEqual({ kind: "offline", model: "opus-mt-nl-en" });
+    expect(x.englishBy).toBe("offline");
+  });
+
+  it("side by side gets each stored sentence's source", async () => {
+    const repo = await repoWithText();
+    const x = {
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      analyzerVersion: "v1",
+      madeAt: 5,
+      englishBy: "offline+ai" as const,
+      sentences: [
+        {
+          sent: 0,
+          english: "EN 0",
+          source: { kind: "ai" as const, model: "m" },
+          pairs: [],
+          align: [],
+        },
+        // Made before 0.4.8: no source.
+        { sent: 1, english: "EN 1", pairs: [], align: [] },
+      ],
+    };
+    await repo.saveTextExtras(x);
+    const extras = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: down,
+      dictionary: { seedSentences: () => undefined },
+    });
+    const got = await extras.pairs((await repo.getText("t1"))!);
+    expect(got.get(0)).toEqual({ english: "EN 0", pairs: [], source: "ai" });
+    expect(got.get(1)).toEqual({ english: "EN 1", pairs: [] });
+  });
+
+  it("old extras without englishBy are not made again", async () => {
+    // Re-making unopened texts waits for a change in the offline English (Gate 2 kept it).
+    const repo = await repoWithText();
+    await repo.saveTextExtras({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      analyzerVersion: "v1",
+      madeAt: 5,
+      sentences: [{ sent: 0, english: "OLD", pairs: [], align: [] }],
+    });
+    const server = fakeServer();
+    createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      pauseMs: 0,
+    }).fillLater();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.asked).toEqual({ pairs: 0, align: 0 });
+    expect((await repo.textExtras("t1"))?.sentences[0]?.english).toBe("OLD");
   });
 
   it("are not used for another analysis of the text", async () => {

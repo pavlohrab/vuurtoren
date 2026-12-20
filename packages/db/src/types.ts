@@ -823,6 +823,8 @@ export interface TextExtraSentence {
   sent: number;
   /** Its English (offline translation). */
   english: string;
+  /** Who made the English; absent in extras made before 0.4.8, which are offline. */
+  source?: { kind: "offline" | "ai"; model: string };
   /** Word pairs: `nl` = word indices within the sentence, `en` = English token indices. */
   pairs: { nl: number[]; en: number[]; confidence: number }[];
   /**
@@ -845,6 +847,8 @@ export interface TextExtras {
   sentences: TextExtraSentence[];
   /** The translation model that made the English ("opus-mt-nl-en"); absent in older extras. */
   mtModel?: string;
+  /** Who made the sentences' English; absent in extras made before 0.4.8. */
+  englishBy?: "offline" | "offline+ai";
   /**
    * Meanings the language server built from a word's parts (compounds, derivations), by lemma:
    * a phone's dictionary pack has none of these. The server's `/gloss` entries, as they came.

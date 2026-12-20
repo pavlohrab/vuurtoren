@@ -63,21 +63,27 @@ async function makeExtras(
   const aligned = await client.align(
     sentences.map((s) => ({ text: s.item.text, spans: s.item.spans })),
   );
-  return sentences.map((s, k) => {
+  return sentences.flatMap((s, k): TextExtraSentence[] => {
     const p = paired[k];
     const a = aligned[k];
+    const english = p?.translation ?? a?.translation ?? "";
+    // Rejected (no English): left out, so the reader asks again instead of keeping nothing.
+    if (!english) return [];
     const tokenAt = new Map(s.item.spans.map(([b, e], j) => [`${b}:${e}`, s.words[j]!.i]));
-    return {
-      sent: s.sent,
-      english: p?.translation ?? a?.translation ?? "",
-      pairs: (p?.pairs ?? []).map((w) => ({ nl: w.nl, en: w.en, confidence: w.confidence })),
-      // A word with no English is kept as [i, null, 0]: asked, nothing (format 2).
-      align: (a?.words ?? []).flatMap((w): [number, string | null, number][] => {
-        const i = tokenAt.get(`${w.start}:${w.end}`);
-        if (i === undefined) return [];
-        return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
-      }),
-    };
+    return [
+      {
+        sent: s.sent,
+        english,
+        source: { kind: "offline", model: MT_MODEL },
+        pairs: (p?.pairs ?? []).map((w) => ({ nl: w.nl, en: w.en, confidence: w.confidence })),
+        // A word with no English is kept as [i, null, 0]: asked, nothing (format 2).
+        align: (a?.words ?? []).flatMap((w): [number, string | null, number][] => {
+          const i = tokenAt.get(`${w.start}:${w.end}`);
+          if (i === undefined) return [];
+          return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
+        }),
+      },
+    ];
   });
 }
 
@@ -140,6 +146,7 @@ export function createLiveExtras({
       madeAt: Date.now(),
       sentences,
       mtModel: MT_MODEL,
+      englishBy: "offline",
       ...(Object.keys(glosses).length ? { glosses } : {}),
     });
   }
@@ -273,7 +280,12 @@ export function createLiveExtras({
     const x = await extrasFor(repo, text);
     const out = new Map<number, StorySentencePairs>();
     for (const s of x?.sentences ?? []) {
-      if (s.english) out.set(s.sent, { english: s.english, pairs: s.pairs });
+      if (s.english)
+        out.set(s.sent, {
+          english: s.english,
+          pairs: s.pairs,
+          ...(s.source ? { source: s.source.kind } : {}),
+        });
     }
     return out;
   }

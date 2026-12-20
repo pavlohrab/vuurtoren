@@ -143,6 +143,24 @@ describe("analysis cache", () => {
     expect(await repo.textGrammar("t1")).toBeNull();
   });
 
+  it("older extras read without the new fields", async () => {
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "dev1" });
+    open.push(repo);
+    await repo.append(imported);
+    await repo.saveTextAnalysis({ textId: "t1", contentHash: HASH, tokens: [tok(0, "kat")] });
+    // Extras made before 0.4.8: `data` is the bare sentence list, no source, no englishBy.
+    const sentence = { sent: 0, english: "The cat sleeps.", pairs: [], align: [] };
+    await driver.exec(
+      "INSERT INTO text_extras (text_id, content_hash, analyzer_version, made_at, data) VALUES (?,?,?,?,?)",
+      ["t1", HASH, null, 5, JSON.stringify([sentence])],
+    );
+    const x = await repo.textExtras("t1");
+    expect(x?.sentences).toEqual([sentence]);
+    expect(x?.englishBy).toBeUndefined();
+    expect(x?.sentences[0]?.source).toBeUndefined();
+  });
+
   it("analyzerSeen records when an analyzer version first appeared", async () => {
     const clock = { t: 5_000 };
     const repo = await newRepo(clock);

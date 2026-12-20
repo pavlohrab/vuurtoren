@@ -53,7 +53,7 @@ export function englishTokens(english: string): SentencePairs["englishTokens"] {
  * `joined`: only a pair that holds the word's detached particle too ("geeft … op" → "give up").
  */
 export function pairedEnglish(
-  sent: StorySentencePairs | undefined,
+  sent: Pick<StorySentencePairs, "english" | "pairs"> | undefined,
   tokens: readonly AnalyzedToken[],
   i: number,
   joined = false,

@@ -177,10 +177,11 @@ export async function writeTextExtras(driver: SqlDriver, x: TextExtras): Promise
       x.analyzerVersion ?? null,
       x.madeAt,
       JSON.stringify(
-        x.mtModel || x.glosses
+        x.mtModel || x.glosses || x.englishBy
           ? {
               sentences: x.sentences,
               ...(x.mtModel ? { mtModel: x.mtModel } : {}),
+              ...(x.englishBy ? { englishBy: x.englishBy } : {}),
               ...(x.glosses ? { glosses: x.glosses } : {}),
             }
           : x.sentences,
