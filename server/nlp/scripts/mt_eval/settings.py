@@ -36,5 +36,7 @@ SETTINGS: dict[str, Setting] = {
         Setting("rp1.2", decode=DecodeOptions(repetition_penalty=1.2)),
         Setting("nr3", decode=DecodeOptions(no_repeat_ngram_size=3)),
         Setting("nr4", decode=DecodeOptions(no_repeat_ngram_size=4)),
+        Setting("ctx-prev", context="prev"),
+        Setting("ctx-para", context="para"),
     )
 }

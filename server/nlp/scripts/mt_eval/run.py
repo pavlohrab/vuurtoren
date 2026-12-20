@@ -17,8 +17,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
+from mt_eval.context import translate_paragraphs, translate_prevs
 from mt_eval.settings import Setting
-from mt_eval.testset import Item, Paragraphs
+from mt_eval.testset import Item, Paragraphs, paragraph_of
 from vuurtoren_nlp import translate
 from vuurtoren_nlp.translate import Translator, clean_output, clean_source, plausible
 
@@ -46,7 +47,8 @@ KERNEL_FLAGS = frozenset(
 class RunRow(TypedDict):
     """One item's result. ``en`` is what the app shows ("" when ``plausible`` rejects it),
     ``mt`` the model's cleaned output before that check, ``ms`` the item's share of its batch
-    time. ``cut_ok`` is ``None`` for a setting without context."""
+    time. ``cut_ok`` is whether the context cut-back worked, ``None`` for an item read
+    without context."""
 
     id: str
     en: str
@@ -71,18 +73,70 @@ def batches(items: list[Item]) -> Iterator[list[Item]]:
             yield group[k : k + BATCH_SIZE]
 
 
+def _paragraph(it: Item, paras: Paragraphs) -> list[str] | None:
+    """The item's paragraph, or ``None`` without one. Refuses an item that is not the
+    paragraph's sentence at its index (it would get a neighbor's English)."""
+    para = paragraph_of(it, paras)
+    if para is None or it.idx is None:
+        return None
+    if it.idx >= len(para) or para[it.idx] != it.nl:
+        raise ValueError(f"{it.id}: not sentence {it.idx} of its paragraph")
+    return para
+
+
+def _translate(
+    engine: Translator, batch: list[Item], paras: Paragraphs, setting: Setting
+) -> list[tuple[str, bool | None]]:
+    """The model's English of each item and whether its context cut-back worked (``None``
+    when the item was read without context)."""
+    texts = [clean_source(it.nl) for it in batch]
+    if setting.context == "none":
+        return [(en, None) for en in engine.translate(texts, setting.decode)]
+    if setting.context == "prev":
+        prevs = [
+            clean_source(para[it.idx - 1]) if (para := _paragraph(it, paras)) and it.idx else None
+            for it in batch
+        ]
+        found = translate_prevs(engine, list(zip(prevs, texts, strict=True)), setting.decode)
+        return [(en, ok if p else None) for p, (en, ok) in zip(prevs, found, strict=True)]
+    # each item's paragraph key, or None when it is read alone (no paragraph, or one sentence)
+    item_keys: list[tuple[str, int] | None] = []
+    keys: dict[tuple[str, int], list[str]] = {}
+    for it in batch:
+        para = _paragraph(it, paras)
+        if para is None or len(para) < 2:
+            item_keys.append(None)
+            continue
+        key = (it.doc or "", it.para or 0)
+        item_keys.append(key)
+        keys.setdefault(key, [clean_source(s) for s in para])
+    found = translate_paragraphs(engine, list(keys.values()), setting.decode)
+    done = dict(zip(keys, found, strict=True))
+    alone = [k for k, key in enumerate(item_keys) if key is None]
+    english = engine.translate([texts[k] for k in alone], setting.decode) if alone else []
+    by_item = dict(zip(alone, english, strict=True))
+    out: list[tuple[str, bool | None]] = []
+    for k, (it, key) in enumerate(zip(batch, item_keys, strict=True)):
+        if key is None:
+            out.append((by_item[k], None))
+        else:
+            ens, oks = done[key]
+            out.append((ens[it.idx or 0], oks[it.idx or 0]))
+    return out
+
+
 def run_setting(
     engine: Translator, items: list[Item], paras: Paragraphs, setting: Setting
 ) -> list[RunRow]:
     """Translate ``items`` with ``setting``; the rows come back in the order of ``items``."""
-    if setting.context != "none" or setting.cleanup != "v1" or setting.rescue is not None:
-        raise ValueError(f"setting {setting.name}: context, clean-up or rescue not supported yet")
+    if setting.cleanup != "v1" or setting.rescue is not None:
+        raise ValueError(f"setting {setting.name}: clean-up or rescue not supported yet")
     rows: dict[str, RunRow] = {}
     for batch in batches(items):
         start = time.perf_counter()
-        out = engine.translate([clean_source(it.nl) for it in batch], setting.decode)
+        out = _translate(engine, batch, paras, setting)
         ms = (time.perf_counter() - start) * 1000 / len(batch)
-        for it, raw in zip(batch, out, strict=True):
+        for it, (raw, cut_ok) in zip(batch, out, strict=True):
             en = clean_output(raw)
             ok = plausible(it.nl, en)
             rows[it.id] = {
@@ -90,7 +144,7 @@ def run_setting(
                 "en": en if ok else "",
                 "mt": en,
                 "rejected": not ok,
-                "cut_ok": None,
+                "cut_ok": cut_ok,
                 "ms": round(ms, 3),
             }
     return [rows[it.id] for it in items]
