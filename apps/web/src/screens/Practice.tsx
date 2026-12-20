@@ -975,6 +975,8 @@ function Session({
     !!feedback?.correct &&
     !!services.anotherExample &&
     !!current?.prompt.sentence &&
+    // Not in a topic session: its sentences are the topic's, not the word's.
+    !current.fromTopic &&
     !/-(again|more)$/.test(current.id) &&
     !askedAnother.has(current.id);
 

@@ -837,6 +837,7 @@ export async function createRepository(
             correct: e.correct,
             ms: e.ms,
             at: e.at,
+            ...(e.fromTopic ? { fromTopic: true as const } : {}),
           };
           return entry;
         }),

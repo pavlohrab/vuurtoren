@@ -305,6 +305,21 @@ describe("a lesson (5.7)", () => {
     expect(ex.explanation).toMatch(/verb comes second/);
   });
 
+  it("meets a word answered only in a topic session, as a new word", () => {
+    const kat = word("kat", { state: "seen", pKnown: 0.2, glosses: ["cat"], article: "de" });
+    const lesson = buildLesson(
+      {
+        words: [kat, ...pool],
+        signals: [sig("kat", { state: "seen", hasCard: false, pKnown: 0.2, taps: 2 })],
+        states: [],
+        answers: [{ key: "kat", kind: "gender", result: 1, at: NOW - 1000, fromTopic: true }],
+        now: NOW,
+      },
+      createRng(10),
+    );
+    expect(lesson[0]).toMatchObject({ kind: "meet", key: "kat" });
+  });
+
   it("shows new words first and warms up with pairs when three or more words start at step 1", () => {
     const fresh = ["kat", "hond", "vis"].map((w, i) =>
       word(w, { state: "seen", pKnown: 0.2, glosses: [`animal ${i}`], article: "de" }),

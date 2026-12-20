@@ -921,6 +921,8 @@ export interface PracticeLogEntry {
   correct: boolean;
   ms: number;
   at: number;
+  /** Answered in a grammar topic session (no schedule). */
+  fromTopic?: true;
 }
 
 /** One ExamAttempt as stored (see exam.ts). */

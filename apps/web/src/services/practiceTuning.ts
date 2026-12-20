@@ -59,7 +59,8 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
    */
   async function autoTune(lang: string): Promise<Skill[]> {
     if (!deps.optimizer) return [];
-    const log = await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER);
+    // Grammar topic answers have no schedule: they neither train nor count toward tuning.
+    const log = (await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER)).filter((a) => !a.fromTopic);
     const count = new Map<Skill, number>();
     for (const a of log) count.set(a.skill, (count.get(a.skill) ?? 0) + 1);
     const offset = -new Date().getTimezoneOffset();

@@ -350,6 +350,20 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("button", { name: /More about/ })).toBeNull();
   });
 
+  it("offers no Another example after a right answer: the sentence is the topic's", async () => {
+    const brug = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed" && e.key === "brug")!;
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [
+        { ...brug, topic: "de-het", fromTopic: true },
+        topicGender("boek"),
+      ],
+    }));
+    await userEvent.type(await screen.findByRole("textbox"), "brug{Enter}");
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Another example/ })).toBeNull();
+  });
+
   it("ends without the missed line for the topic it practised", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
