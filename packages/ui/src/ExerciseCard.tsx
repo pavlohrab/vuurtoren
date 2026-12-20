@@ -701,6 +701,7 @@ export function ExerciseCard({
             ref={builtRef}
             className="ex-built ex-dutch"
             lang="nl"
+            role="group"
             aria-label="Your sentence"
             aria-live="polite"
           >

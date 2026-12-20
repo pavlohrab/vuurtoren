@@ -246,6 +246,11 @@ describe("ExerciseCard tiles (G3, G4)", () => {
   const words = () => screen.getByRole("group", { name: "Words" });
   const sentence = () => screen.getByLabelText("Your sentence");
 
+  it("the answer row is a labelled group, like the pool (aria-label on a plain div is not allowed)", () => {
+    render(<ExerciseCard {...props} />);
+    expect(screen.getByRole("group", { name: "Your sentence" })).toBeInTheDocument();
+  });
+
   it("a placed tile flies from its place in the pool", async () => {
     render(<ExerciseCard {...props} />);
     await userEvent.click(within(words()).getByRole("button", { name: "bel" }));
