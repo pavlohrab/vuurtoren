@@ -2393,6 +2393,11 @@ svg.lucide {
 .ex-translation {
   color: var(--ink-muted);
 }
+/* On the tinted strip after an answer the muted ink falls under 4.5:1: a little darker there. */
+.ex-strip .ex-explanation,
+.ex-strip .ex-translation {
+  color: color-mix(in srgb, var(--ink) 30%, var(--ink-muted));
+}
 .ex-sentence {
   font-size: 17px;
 }
