@@ -1,14 +1,10 @@
 {
-  "setting": {
-    "name": "baseline",
-    "context": "none",
-    "cleanup": "v1"
-  },
+  "setting": "baseline",
   "split": "all",
   "n": 406,
-  "total_s": 35.14,
-  "median_ms": 76.565,
-  "p95_ms": 136.389,
+  "total_s": 30.071,
+  "median_ms": 73.488,
+  "p95_ms": 149.816,
   "arch": "x86_64",
   "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
   "cpu_flags": [
@@ -29,6 +25,11 @@
   },
   "compute_type": "int8_float32",
   "threads": 4,
+  "options": {
+    "name": "baseline",
+    "context": "none",
+    "cleanup": "v1"
+  },
   "decode": {
     "beam_size": 4,
     "max_input_length": 1024,
@@ -44,10 +45,10 @@
       "target.spm": "d05781fde84b8793191528a7a176e1b17f96265388f602379ee6ae3139f59141"
     }
   },
-  "commit": "72fce7f40bf0f685d6f7935e67168d7a23e0081f",
+  "commit": "9d1976cc4b83deddac1099eb362efa842641954c",
   "dirty": false,
   "os": "Linux-6.18.67-1-lts-x86_64-with-glibc2.44",
   "python": "3.12.15",
   "sentencepiece": "0.2.3",
-  "date": "2026-12-20T19:31:51+00:00"
+  "date": "2026-12-20T19:32:54+00:00"
 }

@@ -17,7 +17,9 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   `translations.jsonl` holds one row per sentence (the English the app shows, the model's
   output before the plausibility check, whether that check rejected it, and the time per
   sentence). A run of one half replaces only that half's rows. `run-<split>.json` holds the
-  timing, threads, CPU and model of the last run of that half. `translations.jsonl` holds
+  timing of the last run of that half and what its English depends on: CPU and its
+  instruction sets, CTranslate2 version and compute type, threads, setting, a hash of each
+  model file, and the commit. `translations.jsonl` holds
   English of the news, so it is not committed either.
 
 Sentences are cut with the app's analyzer, so each one is what the app sends for
