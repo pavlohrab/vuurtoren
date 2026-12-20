@@ -41,7 +41,8 @@ def run_checks(inp: CheckInput, names: Iterable[str], th: Thresholds) -> list[st
 
 
 def flags_for(source: str, res: AttentionResult, translation: str) -> list[str]:
-    """The kept checks that fire on ``translation`` of ``source`` (``res`` is its attention),
+    """The kept checks that fire on ``translation`` of ``source``, the cleaned text the model
+    read (``res`` is its attention),
     plus ``"rejected"`` when the translation is empty."""
     if not translation.strip():
         return [REJECTED]

@@ -422,13 +422,14 @@ def pair_texts(
         translation = clean_output(res.translation)
         ok = bool(res.target) and plausible(text, translation)
         kept = translation if ok else ""
-        paired = pair_sentence(res, clean_source(text), kept, spans, joins)
+        cleaned = clean_source(text)
+        paired = pair_sentence(res, cleaned, kept, spans, joins)
         out.append(
             {
                 "text": text,
                 "translation": kept,
                 "source": "given" if (english or "").strip() else "mt",
-                "flags": flags_for(text, res, kept),
+                "flags": flags_for(cleaned, res, kept),
                 **paired,
             }
         )

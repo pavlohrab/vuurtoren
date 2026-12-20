@@ -185,6 +185,23 @@ def test_pairs_flags_given_english(engine: FakePairEngine, monkeypatch: pytest.M
     assert engine.own == []
 
 
+def test_pairs_flags_read_the_cleaned_text(
+    engine: FakePairEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str] = []
+
+    def record(source: str, res: AttentionResult, translation: str) -> list[str]:
+        seen.append(source)
+        return []
+
+    monkeypatch.setattr(mt, "flags_for", record)
+    text = "– " + SENTENCE
+    post([{"text": text, "spans": spans(text), "translation": "Tomorrow I will phone."}])
+    # the text the attention came from: the leading dash is a space there
+    assert seen == [mt.clean_source(text)]
+    assert seen != [text]
+
+
 def test_pairs_are_cached_like_alignments(engine: FakePairEngine) -> None:
     item = {"text": SENTENCE, "spans": spans(SENTENCE)}
     post([item])
