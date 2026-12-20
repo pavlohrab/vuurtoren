@@ -42,7 +42,10 @@ export const TOPIC_CLOZE_FAMILIES: Readonly<Record<string, ClozeFamily>> = {
     classes: [
       one(
         "in op aan bij naar uit van met voor onder boven naast achter tussen tegenover door over om tot sinds zonder na tijdens",
-      ),
+      ).concat([
+        ["onder", "tijdens"], // during (onder het eten)
+        ["boven", "over"], // above, over (boven / over de stad)
+      ]),
     ],
   },
   "indefinite-pronouns": {

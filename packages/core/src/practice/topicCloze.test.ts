@@ -78,6 +78,26 @@ describe("topicCloze", () => {
         }
       }
     }
+    // Prepositions that share a meaning are never offered against each other.
+    const samePrepositions: [string, string][] = [
+      ["onder", "tijdens"], // during
+      ["boven", "over"], // above, over
+    ];
+    for (const [a, b] of samePrepositions) {
+      for (const [w, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        for (let seed = 1; seed <= 40; seed++) {
+          const ex = topicCloze(
+            hit(`Zeg ${w} nu.`, w, "Say it now."),
+            PREPOSITIONS,
+            createRng(seed),
+          );
+          expect(wrongOnes(ex!.choices, w), `${w} seed ${seed}`).not.toContain(other);
+        }
+      }
+    }
   });
 
   it("blanks the mark after an emoji", () => {
