@@ -1,0 +1,62 @@
+{
+  "setting": "rp1.2",
+  "split": "build",
+  "n": 205,
+  "total_s": 14.556,
+  "median_ms": 89.371,
+  "p95_ms": 100.48,
+  "timing": "each batch's time for its sentences translated alone, shared over its items",
+  "arch": "x86_64",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
+  "cpu_flags": [
+    "avx",
+    "avx2",
+    "avx_vnni",
+    "fma"
+  ],
+  "ct2_env": {},
+  "ctranslate2": {
+    "version": "4.9.0",
+    "compute_types": [
+      "float32",
+      "int16",
+      "int8",
+      "int8_float32"
+    ]
+  },
+  "compute_type": "int8_float32",
+  "threads": 4,
+  "options": {
+    "name": "rp1.2",
+    "context": "none",
+    "cleanup": "v1",
+    "decode": {
+      "beam_size": 4,
+      "length_penalty": 1.0,
+      "repetition_penalty": 1.2,
+      "no_repeat_ngram_size": 0
+    },
+    "rescue": null
+  },
+  "decode": {
+    "beam_size": 4,
+    "max_input_length": 1024,
+    "max_decoding_length": 512
+  },
+  "model": {
+    "name": "mt-nl-en",
+    "files": {
+      "config.json": "152eb448f1020eb55f90971d7b95f61896abee8415d555ca51ae7897ac0a0e68",
+      "model.bin": "c0bdf26523f2df48afb45bee720b1890805cab320726270b019fb71f8cee94e7",
+      "shared_vocabulary.json": "78c1ea4f71b7d582051c7250032d2d959e60c5d42078f5d540951153ad836774",
+      "source.spm": "f538d23d4b30641cd97c608d2a83890d503aa1286a5560f19ef949404a786e94",
+      "target.spm": "d05781fde84b8793191528a7a176e1b17f96265388f602379ee6ae3139f59141"
+    }
+  },
+  "commit": "c684dd5b5db329499e21672913585e93295301d1",
+  "dirty": true,
+  "os": "Linux-6.18.67-1-lts-x86_64-with-glibc2.44",
+  "python": "3.12.15",
+  "sentencepiece": "0.2.3",
+  "date": "2026-12-20T22:04:43+00:00"
+}
