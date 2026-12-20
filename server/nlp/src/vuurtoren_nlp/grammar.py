@@ -1638,6 +1638,14 @@ DETECTORS: tuple[Detector, ...] = (
     detect_inseparable,
     detect_modal_particle,
     detect_object_pronoun,
+    detect_personal_pronoun,
+    detect_numbers,
+    detect_dates_time,
+    detect_present_tense,
+    detect_preposition,
+    detect_indefinite,
+    detect_adverb,
+    detect_infinitive_noun,
 )
 
 TOPICS: frozenset[str] = frozenset(
@@ -1681,6 +1689,14 @@ TOPICS: frozenset[str] = frozenset(
         "inseparable-prefixes",
         "modal-particles",
         "object-pronouns",
+        "personal-pronouns",
+        "numbers",
+        "dates-and-time",
+        "present-tense",
+        "prepositions",
+        "indefinite-pronouns",
+        "adverbs",
+        "infinitive-as-noun",
     }
 )
 """Topic ids the detectors can produce (a subset of the topic pages)."""

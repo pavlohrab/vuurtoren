@@ -189,7 +189,7 @@ describe("Grammar topic page", () => {
     expect(screen.queryByRole("heading", { name: "Examples from your reading" })).toBeNull();
   });
 
-  it("shows the pattern box, mistakes as pairs and the learning path; no Practise without a detector", async () => {
+  it("shows the pattern box, mistakes as pairs and the learning path", async () => {
     setup("/grammar/present-tense");
     expect(
       (await screen.findAllByRole("heading", { level: 1, name: "The present tense" })).length,
@@ -214,6 +214,11 @@ describe("Grammar topic page", () => {
       "href",
       "/grammar/spelling-rules",
     );
+  });
+
+  it("offers no Practise on a page without a detector", async () => {
+    setup("/grammar/verb-pairs");
+    expect((await screen.findAllByRole("heading", { level: 1 })).length).toBeGreaterThan(0);
     const topicPractice = screen
       .queryAllByRole("link", { name: /^Practice/ })
       .filter((a) => a.getAttribute("href")?.startsWith("/grammar/"));
@@ -280,12 +285,12 @@ describe("Topic page helpers", () => {
 
   it("offers Practise only with a detector, AI sentences only when they can be checked", () => {
     const sep = grammarTopic("separable-verbs")!;
-    const present = grammarTopic("present-tense")!;
+    const pairs = grammarTopic("verb-pairs")!;
     expect(practiceOffer(sep, false)).toBe("practise");
-    expect(practiceOffer(present, true)).toBeNull();
+    expect(practiceOffer(pairs, true)).toBeNull();
     expect(practiceOffer({ ...sep, practice: [] }, false)).toBeNull();
     expect(practiceOffer({ ...sep, practice: [] }, true)).toBeNull();
-    expect(practiceOffer({ ...present, detects: ["x"], practice: [] }, true)).toBeNull();
+    expect(practiceOffer({ ...pairs, detects: ["x"], practice: [] }, true)).toBeNull();
   });
 });
 

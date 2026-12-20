@@ -547,4 +547,117 @@ CASES: dict[str, tuple[list[str], list[str]]] = {
             "Hij leest haar boek.",
         ],
     ),
+    "personal-pronouns": (
+        [
+            "Wij wonen in Utrecht.",
+            "Hij werkt in een winkel.",
+            "Morgen komen jullie bij ons eten.",
+            "Ik lees graag.",
+        ],
+        [
+            "Het is leuk om te zwemmen.",
+            "Mijn moeder ziet hem morgen.",
+            "Dat is haar fiets.",
+            "Die man woont hier.",
+        ],
+    ),
+    "numbers": (
+        [
+            "Ik heb drie katten.",
+            "Hij woont op de tweede verdieping.",
+            "Wij hebben twintig minuten gewacht.",
+            "Er waren honderd mensen.",
+        ],
+        [
+            "Ik heb 3 katten.",
+            "Een man loopt.",
+            "Ik heb een boek gekocht.",
+            "Hij is de beste van de klas.",
+        ],
+    ),
+    "dates-and-time": (
+        [
+            "De les begint om half vier.",
+            "Op maandag werk ik thuis.",
+            "In december is het koud.",
+            "'s Avonds kijk ik televisie.",
+            "Wij komen om kwart over twee.",
+        ],
+        [
+            "Ik heb twee uur gewacht.",
+            "Ik heb een maand gewacht.",
+            "De trein vertrekt om 8 uur.",
+            "Hij heeft een half brood gekocht.",
+        ],
+    ),
+    "present-tense": (
+        [
+            "Mijn broer woont in Gent.",
+            "Wij drinken elke dag koffie.",
+            "Zij spreekt goed Nederlands.",
+            "De kinderen spelen buiten.",
+        ],
+        [
+            "Ik heb hem gezien.",
+            "Kom maar binnen.",
+            "Gisteren werkte hij thuis.",
+            "Hij wil morgen komen.",
+        ],
+    ),
+    "prepositions": (
+        [
+            "Het boek ligt op de tafel.",
+            "Ik ga met haar naar de markt.",
+            "Hij woont in Amsterdam.",
+            "Wij wachten op de bus.",
+        ],
+        [
+            "Ik bel je morgen op.",
+            "Waar denk je aan?",
+            "Daar ben ik blij mee.",
+            "Hij komt morgen.",
+        ],
+    ),
+    "indefinite-pronouns": (
+        [
+            "Iemand heeft mijn fiets gestolen.",
+            "Niemand weet het antwoord.",
+            "Ik heb niets gezien.",
+            "Alle kinderen spelen buiten.",
+            "Iedereen is welkom.",
+        ],
+        [
+            "Hij is mijn vriend.",
+            "Ik heb een boek gezien.",
+            "De kinderen spelen buiten.",
+        ],
+    ),
+    "adverbs": (
+        [
+            "Hij rijdt snel.",
+            "Ik kom straks terug.",
+            "Zij zingt mooi.",
+            "Wij gaan vaak naar het strand.",
+        ],
+        [
+            "Hij is snel.",
+            "De auto is mooi.",
+            "Dat is moeilijk te zeggen.",
+            "Hij heeft een snelle auto.",
+        ],
+    ),
+    "infinitive-as-noun": (
+        [
+            "Zwemmen is gezond.",
+            "Het lezen van boeken kost tijd.",
+            "Ik hou van koken.",
+            "Hij is gestopt met roken.",
+        ],
+        [
+            "Ik wil zwemmen.",
+            "Ik ben aan het lezen.",
+            "Hij gaat morgen koken.",
+            "Het is leuk om te zwemmen.",
+        ],
+    ),
 }

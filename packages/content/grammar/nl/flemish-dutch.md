@@ -5,7 +5,6 @@ level: C1
 group: style
 order: 63
 summary: Belgian (Flemish) and Netherlands Dutch share one standard language and spelling, but differ in pronunciation, some words, forms of address and a few grammar habits.
-practice: [meaning-choice]
 related: [register, personal-pronouns, diminutives, verb-clusters]
 sources:
   [

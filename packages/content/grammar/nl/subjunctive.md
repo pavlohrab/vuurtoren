@@ -5,7 +5,6 @@ level: C1
 group: verbs
 order: 61
 summary: Dutch once had a subjunctive (stem + -e). Today it lives on in fixed phrases, wishes and old-style instructions, so learn those as set phrases.
-practice: [meaning-choice]
 related: [register, conditional, imperative]
 sources:
   [

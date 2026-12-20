@@ -5,7 +5,6 @@ level: C1
 group: infinitives
 order: 59
 summary: Written Dutch can put a whole description between the article and the noun (het in 1900 gebouwde huis). To read it, find the article, jump to the noun, and read the middle as a relative clause.
-practice: [scramble]
 related: [participles, adjective-inflection, relative-pronouns, register]
 sources:
   [

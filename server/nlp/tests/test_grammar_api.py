@@ -73,7 +73,7 @@ def test_examples_endpoint(sentence_db: Path) -> None:
 
 
 def test_examples_unknown_topic_and_bad_input(sentence_db: Path) -> None:
-    assert client.get("/grammar/examples", params={"topic": "personal-pronouns"}).json() == []
+    assert client.get("/grammar/examples", params={"topic": "register"}).json() == []
     assert client.get("/grammar/examples", params={"topic": "Bad Topic"}).status_code == 422
     assert client.get("/grammar/examples", params={"topic": "er", "limit": 11}).status_code == 422
 
@@ -114,6 +114,24 @@ def test_examples_cache_resets_when_detectors_change(
     assert con.execute("SELECT value FROM meta WHERE key='version'").fetchone()[0] == "changed"
     assert con.execute("SELECT COUNT(*) FROM examples").fetchone()[0] == 0
     con.close()
+
+
+def test_detector_version_covers_rule_lists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The detectors read the word lists in rules/nl/, so a changed list changes the version."""
+    import shutil
+
+    from vuurtoren_nlp import grammar_examples, rules
+
+    copy = tmp_path / "nl"
+    shutil.copytree(rules._DIR, copy)
+    before = grammar_examples.detector_version()
+    monkeypatch.setattr(rules, "_DIR", copy)
+    assert grammar_examples.detector_version() == before  # same bytes, same version
+    days = copy / "days.txt"
+    days.write_bytes(days.read_bytes() + b"\n# changed\n")
+    assert grammar_examples.detector_version() != before
 
 
 def test_examples_read_only_cache(

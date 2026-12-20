@@ -5,8 +5,8 @@ level: A1
 group: numbers
 order: 10
 summary: Half past is counted towards the next hour (half drie = 2:30), dates put the day first, and days and months are written in small letters.
-practice: [dictation]
 related: [numbers, prepositions, time-manner-place]
+detects: [dates-and-time]
 sources:
   [
     e-ANS 4.6.5.1 | https://e-ans.ivdnt.org/topics/pid/ans04060501lingtopic,

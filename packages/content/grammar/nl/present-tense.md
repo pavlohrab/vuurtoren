@@ -5,8 +5,9 @@ level: A1
 group: verbs
 order: 3
 summary: Take the stem of the verb, add -t for jij, u and hij/zij/het, and -en for all plurals. Hebben and zijn are irregular.
-practice: [verb-form]
+practice: [scramble]
 related: [spelling-rules, personal-pronouns, questions, imperative]
+detects: [present-tense]
 sources:
   [
     e-ANS 2.4.8.3 | https://e-ans.ivdnt.org/topics/pid/ans02040803lingtopic,
