@@ -10,6 +10,14 @@ describe("demo practice", () => {
     expect(lesson).toHaveLength(due);
   });
 
+  it("the demo word lesson never contains a topic-cloze, as in the app", async () => {
+    const practice = createMockPractice(async () => {});
+    const lesson = await practice.startPractice({ size: 50 });
+    expect(lesson.length).toBeGreaterThan(0);
+    expect(lesson.map((e) => e.kind)).not.toContain("topic-cloze");
+    expect(MOCK_EXERCISES.map((e) => e.kind)).not.toContain("topic-cloze");
+  });
+
   it("a topic answer schedules nothing, as in the app", async () => {
     const practice = createMockPractice(async () => {});
     const before = await practice.practiceOverview();
