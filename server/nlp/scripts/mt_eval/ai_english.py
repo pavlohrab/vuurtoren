@@ -1,8 +1,8 @@
 """Stage 3: AI English for the sentences the kept checks flag or the model rejects, and the
 both-fail rule. The prompt, the batch size and the reply parsing are the app's
-(``packages/ai/src/tasks.ts``, ``translateSentences``). The only key path is
-``MT_AI_API_KEY``; without it the AI English comes from a translating subagent
-(``judge.write_translate_job``)."""
+(``packages/ai/src/tasks.ts``, ``translateSentences``). The AI English comes from a
+translating subagent (``judge.write_translate_job``). No provider call is wired, so the
+``ai`` command refuses to run when ``MT_AI_API_KEY`` is set."""
 
 from __future__ import annotations
 

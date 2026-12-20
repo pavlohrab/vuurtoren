@@ -46,7 +46,9 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
 - `runs/<setting>/rater-<rater>.jsonl`: the calls of a rater pass (acceptable or not, and a
   short note; no note on a news sentence).
 - `ai/<model>/`: AI English for the sentences of the test half and the Vuurtoren article that
-  a kept check flags or the model rejects (`mt_bench.py ai`). The translate job goes to
+  a kept check flags or the model rejects (`mt_bench.py ai`). The AI English comes from a
+  translating subagent. No provider call is wired, so `ai` refuses to run when
+  `MT_AI_API_KEY` is set. The translate job goes to
   `ai-jobs/<job>/`, `ai --merge` writes `english.jsonl` (not committed) and the judge job
   `judging/<job>-judge`, and `judge-merge` writes the verdicts here. `summary.json` gives the
   AI acceptable share on those sentences, which English the judge rates higher where both
