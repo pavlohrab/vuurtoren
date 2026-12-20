@@ -259,7 +259,7 @@ Each detector reads one analyzed sentence: part of speech, morphology (e.g. `Ver
 - **Prepositions**: a preposition before its noun, name or pronoun. `daar … aan` and the other pronominal adverbs are their own topic.
 - **Indefinite pronouns**: a word from `indefinites.txt` (`iemand`, `niets`, `alles`, `sommige`, …), with `alle` only as a determiner or a pronoun.
 - **Adverbs**: an adverb from `topic_adverbs.txt`, or an adjective without an ending that says how the verb is done (_Hij rijdt snel_). The word must be written in letters, so an emoji or a digit never counts. It does not count after `zijn`, `worden`, `vinden` and the other verbs where the adjective describes the subject or the object, nor in `moeilijk te zeggen`.
-- **Infinitive as noun**: an infinitive as the subject (_Zwemmen is gezond_), after `het` or after a preposition (`van het lezen`). Verb clusters, `aan het` + infinitive (the progressive) and an infinitive under a verb that takes a bare infinitive (`zullen`, `gaan`, `laten`, …) are left out. Without `het`, a plural noun is left out too: an -en form under a plural verb (_Flikken zijn …_), or one the sentence parse (SyntaxDot) reads as a plural noun (_bang voor flikken_, from _flik_).
+- **Infinitive as noun**: an infinitive as the subject (_Zwemmen is gezond_), after `het` or after a preposition (`van het lezen`). Verb clusters, `aan het` + infinitive (the progressive) and an infinitive under a verb that takes a bare infinitive (`zullen`, `gaan`, `laten`, …) are left out. Without `het`, a plural noun is left out too: an -en form under a plural verb (_Flikken zijn …_), or one the sentence parse (SyntaxDot) reads as a plural noun (_bang voor flikken_, from _flik_). That second signal is there only where SyntaxDot runs (2.7).
 
 **Frequent topics and the text level.** Four topics are found in at least 10% of the 97,108 Tatoeba sentences of 5 to 14 words: personal pronouns (47%), prepositions (32%), present tense (32%) and adverbs (13%). The next is indefinite pronouns, at 5%. A mark on nearly every sentence points out nothing, so these four never get a margin mark (`FREQUENT` in `apps/web/src/services/grammarLevels.ts`), and Practice grammar on the Grammar screen passes over them when it picks the topic seen most in your texts. Until the mark rule is tuned for them, the other four new topics get no margin mark either, so every bundled story keeps the marks it had before (`NEW_IN_0_4_7`, `FOCUS_ONLY` in `grammarMarks.ts`). All eight show when you pick them under Highlight grammar. The four frequent topics also do not count toward a text's grammar level. That level is the first level that holds 80% of a text's grammar hits (`grammarLevel` in `textLevel.ts`), so every new detector moves it. Until the level rule is redesigned, it uses only the topics it used before 0.4.7, and all eight new topics are left out (`NEW_IN_0_4_7`, `OUT_OF_TEXT_LEVEL`). With this, every bundled story keeps the grammar level it had before.
 
@@ -398,7 +398,7 @@ Your answers inside Vuurtoren update the same learner model the reader and the W
 
 | Event                         | Where                                                                    | Counts as                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ExerciseAnswered`            | every practice exercise                                                  | 1 correct or 1 wrong for the word's key                                                                                                                          |
+| `ExerciseAnswered`            | every practice exercise, except in a grammar topic session               | 1 correct or 1 wrong for the word's key                                                                                                                          |
 | `ClozeAnswered`               | the first answer per reader blank and page visit                         | 1 correct (0.5 after a letter hint), or 1 wrong (also when the hints revealed the whole word)                                                                    |
 | `BookExerciseAnswered`        | a marked book item, with the word keys it tests                          | 1 correct or 1 wrong per key (the bracketed lemma hint, else the answer's words that are unit or learner-model words; none for sentence building and open tasks) |
 | `ExerciseAnswered` ("Use it") | the other words of a sentence you wrote, as the AI provider checked them | 0.5 correct per word used right, 1 wrong per word used wrongly                                                                                                   |
@@ -746,17 +746,19 @@ If you've seen _opbellen_ while reading, Practice can ask you to use it in a dif
 
 Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
+The Practice button on a grammar topic page starts a session of that topic's exercises (`buildTopicSession` in `topic.ts`). An answer there counts for the topic only. It is stored with its grammar page and goes into the Elo replay like every answer, so it moves θ and d (5.7.3). It makes no practice item, answers no card and changes no word's schedule or step. The word does not count as practiced, so it still gets the new word card and the sentence from your reading first (5.7.4, 5.7.7). A miss there does not come back at the end, is not one of the words you got wrong this week and does not count for a grammar point. These answers are also left out when the practice skills are tuned (7.4). A topic score that uses them is planned.
+
 #### 5.7.1 What the app knows about each word
 
-| What                                                           | Where it comes from                    |
-| -------------------------------------------------------------- | -------------------------------------- |
-| Card state, FSRS stability, last review, recall now (`pKnown`) | the learner model (3.4–3.7)            |
-| Lookups of the word, when, and in which text                   | `WordLookedUp` events, `word_lookups`  |
-| Reader blanks right or wrong, with or without a hint           | `ClozeAnswered`, `word_evidence`       |
-| Every practice answer: word, kind, right or wrong              | `ExerciseAnswered`, `practice_answers` |
-| Frequency (Zipf), part of speech, gender, forms                | dictionary and language server         |
-| Ignored words                                                  | word states                            |
-| Your reading level                                             | the staircase (4.6)                    |
+| What                                                            | Where it comes from                    |
+| --------------------------------------------------------------- | -------------------------------------- |
+| Card state, FSRS stability, last review, recall now (`pKnown`)  | the learner model (3.4–3.7)            |
+| Lookups of the word, when, and in which text                    | `WordLookedUp` events, `word_lookups`  |
+| Reader blanks right or wrong, with or without a hint            | `ClozeAnswered`, `word_evidence`       |
+| Every practice answer: word, kind, right or wrong, grammar page | `ExerciseAnswered`, `practice_answers` |
+| Frequency (Zipf), part of speech, gender, forms                 | dictionary and language server         |
+| Ignored words                                                   | word states                            |
+| Your reading level                                              | the staircase (4.6)                    |
 
 #### 5.7.2 Which words go into a lesson
 
@@ -785,11 +787,11 @@ The exercises sit on six steps: 1 pick it (meaning-choice, word-choice), 2 in a 
 - **d at the start** goes from easy to hard: meaning-choice −2.0, word-choice −1.6, cloze-choice −1.2, gender −1.0, adjective-e −0.8, separable −0.6, scramble −0.4, say −0.2, listen-build 0.1, perfect 0.4, cloze-typed 0.6, dictation 0.7, verb-form 0.8, write 0.9 (the English, type the Dutch) and use 1.2 (your own sentence, checked by the AI provider; only with an AI provider). These change with your answers.
 - **The chance you get it right** is `p = g + (1 − g) · σ(θ − d)`. Here `g` is 1 divided by the number of choices for multiple choice, because a guess can be right, and 0 otherwise. This is the lowest a guess can be, because when a wrong option is easy to rule out, guessing succeeds more often<sup>43</sup>.
 - **The pick** is the kind your word can do whose `p` is closest to 0.85<sup>22,23,30</sup>. A beginner, with fewer than 800 known words, gets no perfect-tense or past-tense exercises yet (`BEGINNER_KNOWN` in `livePractice.ts`, `beginner` in `lesson.ts`).
-- **At most one step up:** never more than one step above the hardest step you got right for this word, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise helps most when you can still get it right<sup>31,44</sup>.
+- **At most one step up:** never more than one step above the hardest step you got right for this word outside a topic session, so you type only after you have built the sentence. A word with a card starts at step 2 and never gets step 1, and a word you marked known starts at step 3 (`maxStep` in `choose.ts`). A hard exercise helps most when you can still get it right<sup>31,44</sup>.
 - **After an answer** θ and d move toward what happened: `θ += K(n)(r − p)` and `d −= ½ K(n)(r − p)`, where `r` is 1 or 0 and `K(n) = 0.8 / (1 + 0.1 n)` gets smaller as a word or kind collects answers. A peek or a hint counts as half (`r` = 0.5), like a hinted blank.
 - **Nothing extra is stored.** θ and d are worked out again from `practice_answers` in time order, so every device gets the same numbers.
 
-Misses are also counted per grammar point (gender, the -e ending, the perfect, separable verbs, verb forms, word order). A grammar point you missed twice or more in the last 7 days wins close calls in the next lessons (`weakPoints` in `lesson.ts`).
+Misses in lessons are also counted per grammar point (gender, the -e ending, the perfect, separable verbs, verb forms, word order). A grammar point you missed twice or more in the last 7 days wins close calls in the next lessons (`weakPoints` in `lesson.ts`).
 
 #### 5.7.4 Which sentence
 
@@ -831,7 +833,7 @@ Practice opens on a list of lessons:
 - the text you read last, with the words you looked up in it (Enter starts it on a computer);
 - your new words, the usual lesson;
 - the words you got wrong this week;
-- the grammar point you missed most this week, which opens that topic's practice.
+- the grammar point you missed most this week, when you missed it twice or more, which opens that topic's practice.
 
 A text in which you looked up two or more words ends with those words and "Practice these N words".
 
