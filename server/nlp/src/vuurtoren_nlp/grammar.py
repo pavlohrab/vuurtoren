@@ -1359,6 +1359,60 @@ def _is_number_word(low: str) -> bool:
     return _CARDINAL.fullmatch(low.replace("ë", "e")) is not None
 
 
+_UNITS = {
+    w: n
+    for n, w in enumerate(
+        ["een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen"], 1
+    )
+}
+_TEENS = {
+    w: n
+    for n, w in enumerate(
+        [
+            "tien",
+            "elf",
+            "twaalf",
+            "dertien",
+            "veertien",
+            "vijftien",
+            "zestien",
+            "zeventien",
+            "achttien",
+            "negentien",
+        ],
+        10,
+    )
+}
+_TENS_VALUE = {
+    w: n * 10
+    for n, w in enumerate(
+        ["twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"], 2
+    )
+}
+_BIG = (("miljard", 10**9), ("miljoen", 10**6), ("duizend", 1000), ("honderd", 100))
+
+
+def _number_value(low: str) -> int | None:
+    """The value of a cardinal spelled out: ``drieëntwintig`` 23, ``tweeduizend`` 2000."""
+    low = low.replace("ë", "e").replace("é", "e")
+    if low == "nul":
+        return 0
+    for word, mult in _BIG:
+        if word in low:
+            left, right = low.split(word, 1)
+            a = _number_value(left) if left else 1
+            b = _number_value(right) if right else 0
+            return None if a is None or b is None else a * mult + b
+    if low in _UNITS:
+        return _UNITS[low]
+    if low in _TEENS:
+        return _TEENS[low]
+    if low in _TENS_VALUE:
+        return _TENS_VALUE[low]
+    m = re.fullmatch(f"({_UNIT})en({_TENS})", low)
+    return _UNITS[m[1]] + _TENS_VALUE[m[2]] if m else None
+
+
 def _is_ordinal_word(low: str) -> bool:
     """An ordinal spelled out: ``eerste``, ``derde``, ``tweede``, ``achtste``, ``twintigste``."""
     if low in ORDINAL_IRREGULAR:
@@ -1377,7 +1431,9 @@ def detect_numbers(s: Sentence) -> Iterable[Hit]:
         if any(ch.isdigit() for ch in low):
             continue
         if t.pos == "NUM" and _is_number_word(low):
-            yield Hit("numbers", (t.i,), f"«{t.text}» is a number.")
+            value = _number_value(low)
+            note = f"«{t.text}» is the number {value}." if value is not None else ""
+            yield Hit("numbers", (t.i,), note or f"«{t.text}» is a number.")
         elif t.pos == "ADJ" and _is_ordinal_word(low):
             yield Hit(
                 "numbers", (t.i,), f"«{t.text}» is an ordinal number, like “first” or “second”."
@@ -1390,6 +1446,66 @@ DAY_PARTS = frozenset({"ochtends", "morgens", "middags", "avonds", "nachts"}) | 
     d + "s" for d in DAYS
 }
 CLOCK_AFTER = frozenset({"om", "tot", "vanaf", "rond", "is", "was"})
+
+
+DAY_PART_MEANING = {
+    "ochtends": "in the morning",
+    "morgens": "in the morning",
+    "middags": "in the afternoon",
+    "avonds": "in the evening",
+    "nachts": "at night",
+}
+DAY_ENGLISH = {
+    "maandag": "Mondays",
+    "dinsdag": "Tuesdays",
+    "woensdag": "Wednesdays",
+    "donderdag": "Thursdays",
+    "vrijdag": "Fridays",
+    "zaterdag": "Saturdays",
+    "zondag": "Sundays",
+}
+
+
+def _clock(words_: list[str]) -> str | None:
+    """The clock time of ``half vier`` (3:30), ``kwart over twee`` (2:15), ``drie uur`` (3:00)."""
+
+    def hour(w: str) -> int | None:
+        n = int(w) if w.isdigit() else 1 if w == "een" else _number_value(w)
+        return n if n is not None and 1 <= n <= 24 else None
+
+    def before(h: int) -> int:
+        """The hour before, on a 12-hour clock: half een is 12:30."""
+        return 12 if h == 1 else h - 1
+
+    low = [w.lower() for w in words_]
+    if len(low) == 2 and low[0] == "half" and (h := hour(low[1])):
+        return f"{before(h)}:30"
+    if len(low) == 3 and low[0] == "kwart" and (h := hour(low[2])):
+        return f"{h}:15" if low[1] == "over" else f"{before(h)}:45" if low[1] == "voor" else None
+    if len(low) == 2 and low[1] == "uur" and (h := hour(low[0])):
+        return f"{h}:00"
+    return None
+
+
+def _time_note(span: list[Token]) -> str:
+    """What a time expression says: the clock time, a day or month (small letter), a date or a
+    part of the day."""
+    words_ = " ".join(x.text for x in span)
+    body = [x for x in span if not (x.pos == "ADP" and x.text.lower() in {"om", "op", "in"})]
+    lows = [x.text.lower() for x in body]
+    if (clock := _clock(lows)) is not None:
+        return f"«{words_}» is {clock}."
+    if len(body) == 2 and body[0].text in {"'s", "’s"}:
+        part = lows[1]
+        meaning = DAY_PART_MEANING.get(part) or f"on {DAY_ENGLISH[part[:-1]]}"
+        return f"«{words_}» means “{meaning}”."
+    if len(body) == 2 and lows[1] in MONTHS:
+        return f"«{words_}» is a date, with the day first."
+    if len(body) == 1 and lows[0] in DAYS:
+        return f"«{body[0].text}» is a day, written with a small letter."
+    if len(body) == 1 and lows[0] in MONTHS:
+        return f"«{body[0].text}» is a month, written with a small letter."
+    return f"«{words_}» says when."
 
 
 def _time_span(toks: list[Token], k: int) -> list[Token]:
@@ -1435,8 +1551,7 @@ def detect_dates_time(s: Sentence) -> Iterable[Hit]:
         used.update(x.i for x in span)
         if any(ch.isdigit() for x in span for ch in x.text):
             continue
-        words_ = " ".join(x.text for x in span)
-        yield Hit("dates-and-time", tuple(x.i for x in span), f"«{words_}» says when.")
+        yield Hit("dates-and-time", tuple(x.i for x in span), _time_note(span))
 
 
 # Subject pronoun -> the verb numbers it takes ("zij" and "ze" can be one person or several).
@@ -1485,11 +1600,14 @@ def detect_present_tense(s: Sentence) -> Iterable[Hit]:
         number = next((m[len("Number=") :] for m in _morph(v) if m.startswith("Number=")), None)
         if not subs or number is None or number not in _subject_numbers(s, subs[0]):
             continue
+        # "Jan en Piet wonen": the subject runs to its last conjunct.
+        last = max([subs[0], *s.children(subs[0], "conj")], key=lambda x: x.i)
+        subject = " ".join(x.text for x in s.toks if subs[0].i <= x.i <= last.i)
         yield Hit(
             "present-tense",
             (v.i,),
             f"«{v.text}» is the present tense of «{v.lemma}», "
-            f"in the form that goes with the subject «{subs[0].text}».",
+            f"in the form that goes with the subject «{subject}».",
         )
 
 
@@ -1519,6 +1637,15 @@ def detect_indefinite(s: Sentence) -> Iterable[Hit]:
             continue
         if low == "alle" and t.pos not in {"DET", "PRON"}:
             continue
+        noun = s.head_of(t)
+        if t.dep == "det" and noun is not None and noun.pos == "NOUN":
+            # "alle mannen": the noun names them, the word says how many.
+            yield Hit(
+                "indefinite-pronouns",
+                (t.i,),
+                f"«{t.text}» goes with «{noun.text}» and says how many are meant.",
+            )
+            continue
         yield Hit(
             "indefinite-pronouns",
             (t.i,),
@@ -1541,7 +1668,7 @@ def detect_adverb(s: Sentence) -> Iterable[Hit]:
             continue  # an emoji, a digit or a mark the parser took for a word
         low = t.text.lower()
         if t.pos == "ADV" and low in TOPIC_ADVERBS:
-            yield Hit("adverbs", (t.i,), f"«{t.text}» is an adverb.")
+            yield Hit("adverbs", (t.i,), f"«{t.text}» is an adverb, so it never takes an ending.")
             continue
         head = s.head_of(t)
         if t.pos != "ADJ" or low != t.lemma.lower() or head is None or head.pos != "VERB":

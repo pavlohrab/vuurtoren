@@ -116,6 +116,28 @@ def test_every_hit_has_its_topic_and_a_note() -> None:
 
 
 NOTES = [
+    ("detect_numbers", "Ik heb drieëntwintig boeken.", "«drieëntwintig» is the number 23."),
+    ("detect_dates_time", "Ik kom om half vier.", "«om half vier» is 3:30."),
+    ("detect_dates_time", "Ik werk elke dag om kwart over twee.", "«om kwart over twee» is 2:15."),
+    (
+        "detect_dates_time",
+        "Op maandag werk ik.",
+        "«maandag» is a day, written with a small letter.",
+    ),
+    ("detect_dates_time", "Hij komt op vijf mei.", "«op vijf mei» is a date, with the day first."),
+    ("detect_dates_time", "Hij komt 's avonds.", "«'s avonds» means “in the evening”."),
+    ("detect_adverb", "Wij gaan ook.", "«ook» is an adverb, so it never takes an ending."),
+    (
+        "detect_indefinite",
+        "Alle mannen lachen.",
+        "«Alle» goes with «mannen» and says how many are meant.",
+    ),
+    (
+        "detect_present_tense",
+        "Jan en Piet wonen hier.",
+        "«wonen» is the present tense of «wonen», "
+        "in the form that goes with the subject «Jan en Piet».",
+    ),
     (
         "detect_personal_pronoun",
         "Wij wonen in Utrecht.",
@@ -272,3 +294,40 @@ def test_infinitive_as_noun_rejects_a_plural_noun_after_a_preposition(
     # With «het» it is the infinitive whatever the dictionary says: a plural takes «de».
     het = tok(4, "het", "DET", "det", 5)
     assert [h.tokens for h in g.detect_infinitive_noun(bang_voor("flikken", het))] == [(4, 5)]
+
+
+@pytest.mark.parametrize(
+    ("low", "value"),
+    [
+        ("nul", 0),
+        ("één", 1),
+        ("twaalf", 12),
+        ("twintig", 20),
+        ("drieëntwintig", 23),
+        ("honderd", 100),
+        ("vijfhonderd", 500),
+        ("honderdtwee", 102),
+        ("tweeduizend", 2000),
+        ("honderdduizend", 100_000),
+        ("tweeduizendvijfhonderdeenendertig", 2531),
+        ("drie miljoen".replace(" ", ""), 3_000_000),
+    ],
+)
+def test_number_values(low: str, value: int) -> None:
+    assert g._number_value(low) == value
+
+
+@pytest.mark.parametrize(
+    ("words", "clock"),
+    [
+        ("half vier", "3:30"),
+        ("half een", "12:30"),
+        ("kwart over twee", "2:15"),
+        ("kwart voor twaalf", "11:45"),
+        ("kwart voor een", "12:45"),
+        ("drie uur", "3:00"),
+        ("10 uur", "10:00"),
+    ],
+)
+def test_clock_times(words: str, clock: str) -> None:
+    assert g._clock(words.split()) == clock

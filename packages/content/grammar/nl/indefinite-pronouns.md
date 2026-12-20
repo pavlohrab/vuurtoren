@@ -1,6 +1,6 @@
 ---
 id: indefinite-pronouns
-title: iemand, niemand, iets, niets, alles, elk…
+title: Indefinite pronouns (iemand, niemand, iets, niets, alles, elk…)
 level: A2
 group: pronouns
 order: 32
