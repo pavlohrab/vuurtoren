@@ -193,8 +193,13 @@ export interface Exercise {
   explanation?: string;
   /** Match pairs: the Dutch words and their meanings. */
   pairs?: { nl: string; en: string }[];
-  /** The grammar page that explains this exercise (an id in @app/content), set by lessons. */
+  /**
+   * The grammar page that explains this exercise (an id in @app/content), set by lessons and by
+   * topic sessions (with `fromTopic`).
+   */
   topic?: string;
+  /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
+  fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */
   metIn?: { text: string; translation?: string };
 }

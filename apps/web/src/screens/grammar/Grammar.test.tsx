@@ -332,6 +332,45 @@ describe("Topic exercises", () => {
     for (const e of built) expect(hitSentences).toContain(e.answer);
   });
 
+  /** The mock's de/het exercises as a topic session builds them. */
+  const topicGender = (key: string): Exercise => ({
+    ...MOCK_EXERCISES.find((e) => e.kind === "gender" && e.key === key)!,
+    topic: "de-het",
+    fromTopic: true,
+  });
+
+  it("offers no grammar-page link after a miss: the session has Back to the topic", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("h");
+    expect(await screen.findByText(/Most nouns take de\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /More about/ })).toBeNull();
+  });
+
+  it("ends without the missed line for the topic it practised", async () => {
+    setup("/grammar/de-het/practice", (s) => {
+      // Two misses and no second go, so the session ends after the two.
+      const services: AppServices = {
+        ...s,
+        startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+      };
+      delete services.comeBack;
+      return services;
+    });
+    await screen.findByText("schuur");
+    await userEvent.keyboard("h");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("link", { name: /Back to/ });
+    expect(screen.queryByText(/missed\./)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
+  });
+
   it("explains when there is nothing to practise", async () => {
     setup("/grammar/imperative/practice");
     expect(await screen.findByText(/no sentences with this topic/)).toBeInTheDocument();

@@ -7,10 +7,12 @@ import {
   type WordState,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, createRepository } from "@app/db";
+import type { PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
-import { locateWord } from "./livePractice.js";
+import { createLivePractice, locateWord } from "./livePractice.js";
+import { toEloAnswers } from "./lessonSignals.js";
 
 const WORDS: [string, string, string, WordState][] = [
   ["huis", "house", "het", "known"],
@@ -235,9 +237,9 @@ describe("live practice", () => {
       hintsUsed: 0,
       ms: 1500,
     });
-    const at = right.next.lastReview!;
+    const at = right.next!.lastReview!;
     expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
-    expect(right.next.stability).not.toBeCloseTo(
+    expect(right.next!.stability).not.toBeCloseTo(
       review(undefined, first!.key, "gender", right.grade, at).stability,
       3,
     );
@@ -417,7 +419,7 @@ describe("live practice: regressions", () => {
       hintsUsed: 0,
       ms: 1,
     });
-    expect(again.next.reps).toBe(2);
+    expect(again.next!.reps).toBe(2);
   });
 
   it("reports a degraded language server in the overview", async () => {
@@ -595,5 +597,141 @@ describe("live practice: a tapped word comes back on its schedule", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+});
+
+describe("live practice: a grammar topic answer counts for the topic only", () => {
+  const data: PracticeData = {
+    forms: async () => ({}),
+    sentences: async () => ({}),
+    similar: async () => ({}),
+    degraded: () => false,
+  };
+  const TOPIC_TEXT = "Morgen ga ik met de fiets.";
+
+  /** Live practice over the deck, with one hit sentence for the topic (its key: fiets). */
+  async function topicSetup() {
+    // The other words of fiets's Anki sentence are known, so a lesson may build on it.
+    const known = ["mijn", "staat", "in", "de", "schuur"].map(
+      (k): [string, string, string, WordState] => [k, k, "de", "known"],
+    );
+    const { repo } = await setup([...WORDS, ...known]);
+    const exercise = vi.fn(async () => undefined);
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
+      data,
+      topicMaterial: async () => ({
+        sentences: [
+          {
+            text: TOPIC_TEXT,
+            marks: [
+              [0, 6],
+              [7, 9],
+            ],
+            source: "text",
+            key: "fiets",
+          },
+        ],
+        words: [],
+      }),
+      evidence: () => ({ exercise }),
+    });
+    const [ex] = await practice.startTopicPractice({
+      detects: ["inversion"],
+      kinds: ["scramble"],
+      topicId: "inversion",
+    });
+    expect(ex).toMatchObject({
+      kind: "scramble",
+      key: "fiets",
+      topic: "inversion",
+      fromTopic: true,
+    });
+    return { repo, practice, ex: ex!, exercise };
+  }
+
+  const attempt = (answer: string) => ({ exerciseId: "x", answer, hintsUsed: 0, ms: 1200 });
+
+  it("a topic answer schedules nothing and moves no stage", async () => {
+    const { repo, practice, ex, exercise } = await topicSetup();
+    const before = await practice.practiceLadder("fiets");
+    const append = vi.spyOn(repo, "append");
+    const result = await practice.answerExercise(ex, attempt(ex.answer));
+    expect(result.correct).toBe(true);
+    expect(result.next).toBeUndefined();
+    const event = append.mock.calls.map((c) => c[0]).find((e) => e.type === "ExerciseAnswered");
+    expect(event).toMatchObject({ key: "fiets", topic: "inversion", fromTopic: true });
+    expect(event).not.toHaveProperty("state");
+    expect(await repo.practiceItems("nl")).toEqual([]);
+    const after = await practice.practiceLadder("fiets");
+    expect(after.at).toEqual(before.at);
+    expect(after.stage).toBe(before.stage);
+    expect(exercise).not.toHaveBeenCalled();
+    // The Elo replay still sees the answer.
+    const answers = toEloAnswers(await repo.practiceAnswers("nl"), new Set(["scramble"]));
+    expect(answers).toEqual([
+      expect.objectContaining({ key: "fiets", result: 1, fromTopic: true }),
+    ]);
+  });
+
+  it("a topic miss is not in the mistakes pile", async () => {
+    const { practice, ex } = await topicSetup();
+    const wrong = ex.pieces!.slice().reverse().join(" ");
+    expect((await practice.answerExercise(ex, attempt(wrong))).correct).toBe(false);
+    expect((await practice.lessonSources(null)).mistakes).toEqual([]);
+  });
+
+  it("a missed topic exercise does not come back as a lesson word", async () => {
+    const { practice, ex } = await topicSetup();
+    const lesson = await practice.startPractice({ size: 20 });
+    expect(lesson.some((e) => e.key === "fiets")).toBe(true);
+    // A topic exercise on a sentence (as the word kinds have); outside a topic session the same
+    // exercise would come back and have another example.
+    const shown = { ...ex, prompt: { ...ex.prompt, sentence: TOPIC_TEXT } };
+    const plain = { ...shown };
+    delete plain.topic;
+    delete plain.fromTopic;
+    expect(await practice.comeBack(plain)).not.toBeNull();
+    expect(await practice.anotherExample(plain)).not.toBeNull();
+    expect(await practice.comeBack(shown)).toBeNull();
+    expect(await practice.anotherExample(shown)).toBeNull();
+  });
+
+  it("an old topic scramble answer keeps its item", async () => {
+    backend();
+    const { repo } = await setup();
+    const at = Date.now() - 2 * 86_400_000;
+    // Made before this release: a topic scramble answered as a word, with a schedule.
+    await repo.append({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "fiets",
+      skill: "form",
+      kind: "scramble",
+      grade: "good",
+      correct: true,
+      ms: 3000,
+      at,
+      state: {
+        key: "fiets",
+        skill: "form",
+        due: at + 86_400_000,
+        lastReview: at,
+        stability: 1,
+        difficulty: 5,
+        elapsedDays: 0,
+        scheduledDays: 1,
+        reps: 1,
+        lapses: 0,
+        state: 2,
+      },
+    });
+    const services = createLiveServices(repo);
+    expect((await repo.practiceItems("nl")).map((i) => i.key)).toEqual(["fiets"]);
+    expect((await services.practiceOverview()).due).toBe(1);
   });
 });

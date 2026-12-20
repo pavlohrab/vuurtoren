@@ -104,6 +104,8 @@ export interface EloAnswer {
   at: number;
   /** "Use it": a grammar point the AI saw missed, though the word itself was right. */
   point?: GrammarPoint;
+  /** Answered in a grammar topic session: no rung and no grammar-point miss for the word. */
+  fromTopic?: true;
 }
 
 /** θ per word and d per kind, with how many answers each has. */

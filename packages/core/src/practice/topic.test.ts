@@ -24,12 +24,29 @@ describe("sentencesWithHits", () => {
 });
 
 describe("buildTopicSession", () => {
+  it("every topic exercise carries the topic and fromTopic", () => {
+    const nouns = ["huisje", "kopje"].map((l) => word(l, { article: "het", sentences: [] }));
+    const sentences = [
+      topicSentence("Het meisje heeft een hondje.", "hondje"),
+      topicSentence("Ik wil een koekje en een kopje thee.", "kopje"),
+    ];
+    const out = buildTopicSession(
+      { topicId: "diminutives", kinds: ["gender", "scramble"], sentences, words: nouns },
+      createRng(3),
+    );
+    expect(out.length).toBeGreaterThan(2);
+    for (const e of out) expect(e).toMatchObject({ topic: "diminutives", fromTopic: true });
+  });
+
   it("scrambles hit sentences and explains them with the detector's note", () => {
     const sentences = [
       topicSentence("Morgen ga ik naar school.", "ga"),
       topicSentence("Gisteren kocht hij een nieuwe fiets.", "kocht"),
     ];
-    const out = buildTopicSession({ kinds: ["scramble"], sentences, words: [] }, createRng(1));
+    const out = buildTopicSession(
+      { topicId: "inversion", kinds: ["scramble"], sentences, words: [] },
+      createRng(1),
+    );
     expect(out.map((e) => e.kind)).toEqual(["scramble", "scramble"]);
     expect(out.map((e) => e.answer).sort()).toEqual(sentences.map((s) => s.text).sort());
     for (const e of out) expect(e.explanation).toBe(`note: ${e.answer}`);
@@ -47,7 +64,7 @@ describe("buildTopicSession", () => {
     });
     const hit = topicSentence("Wij bellen de dokter morgen op.", "bellen", "opbellen");
     const out = buildTopicSession(
-      { kinds: ["separable"], sentences: [hit], words: [opbellen] },
+      { topicId: "separable-verbs", kinds: ["separable"], sentences: [hit], words: [opbellen] },
       createRng(7),
     );
     expect(out).toHaveLength(1);
@@ -56,7 +73,7 @@ describe("buildTopicSession", () => {
 
     // Without a hit sentence the separable generator has nothing to work with.
     const none = buildTopicSession(
-      { kinds: ["separable"], sentences: [], words: [opbellen] },
+      { topicId: "separable-verbs", kinds: ["separable"], sentences: [], words: [opbellen] },
       createRng(7),
     );
     expect(none).toEqual([]);
@@ -72,7 +89,7 @@ describe("buildTopicSession", () => {
       topicSentence("Ik wil een koekje en een kopje thee.", "kopje"),
     ];
     const out = buildTopicSession(
-      { kinds: ["gender", "scramble"], sentences, words: nouns, size: 4 },
+      { topicId: "diminutives", kinds: ["gender", "scramble"], sentences, words: nouns, size: 4 },
       createRng(3),
     );
     expect(out).toHaveLength(4);

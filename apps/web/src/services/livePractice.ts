@@ -436,7 +436,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
           // Per word: when it first reached stage 1, 2, …; its stage is the last one set.
           const firstAt = new Map<string, number[]>();
           for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
-            if (a.result < 0.5) continue;
+            // A grammar topic answer moves the topic, not the word's stage.
+            if (a.result < 0.5 || a.fromTopic) continue;
             const times = firstAt.get(a.key) ?? [];
             for (let i = 1; i <= stageOf(STEP_OF[a.kind]); i++) times[i] ??= a.at;
             firstAt.set(a.key, times);
@@ -787,7 +788,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const keys = (await repo.lookedUpKeys(lang, text.id)).filter((k) => !ignored.has(k));
       if (keys.length) page = { textId: text.id, title: text.title, keys: keys.slice(-PAGE_WORDS) };
     }
-    const answers = toEloAnswers(rows, KNOWN_KINDS);
+    // Grammar topic answers count for the topic only: no mistakes pile, no weak point.
+    const answers = toEloAnswers(rows, KNOWN_KINDS).filter((a) => !a.fromTopic);
     // Words whose newest answer this week was wrong.
     const newest = new Map<string, number>();
     for (const a of answers) if (a.at >= week) newest.set(a.key, a.result);
@@ -807,7 +809,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** A missed word's second go, from the lesson that is running. */
   async function comeBack(missed: Exercise): Promise<Exercise | null> {
-    if (!lastLesson) return null;
+    // A topic exercise is not a lesson word, even when the lesson has the same key.
+    if (!lastLesson || missed.fromTopic) return null;
     const miss = { key: missed.key, kind: missed.kind, result: 0, at: clock() };
     const ex = engineComeBack(
       missed,
@@ -818,7 +821,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   async function anotherExample(shown: Exercise): Promise<Exercise | null> {
-    if (!lastLesson) return null;
+    if (!lastLesson || shown.fromTopic) return null;
     const ex = engineAnotherExample(shown, lastLesson, createRng(clock()));
     return ex ? { ...ex, id: `${ex.id}-more` } : null;
   }
@@ -974,7 +977,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (!deps.topicMaterial || opts.detects.length === 0) return [];
     const lang = await deps.lang();
     const material = await deps.topicMaterial(opts.detects);
-    if (opts.topicId) await addTopicAI(lang, opts, material);
+    await addTopicAI(lang, opts, material);
     const needWords = opts.kinds.some((k) => k !== "scramble");
     const byKey = new Map<
       string,
@@ -1031,7 +1034,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return word;
     });
     return buildTopicSession(
-      { kinds: opts.kinds, sentences: material.sentences, words, size: opts.size ?? 10 },
+      {
+        topicId: opts.topicId,
+        kinds: opts.kinds,
+        sentences: material.sentences,
+        words,
+        size: opts.size ?? 10,
+      },
       createRng(clock()),
     );
   }
@@ -1098,6 +1107,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const full = { ...attempt, correct: checked.correct };
     const grade = gradeAttempt(exercise, full);
     const now = clock();
+    // A grammar topic answer counts for the topic only: no schedule, no card, no sentence memory.
+    if (exercise.fromTopic) {
+      await repo.append({
+        type: "ExerciseAnswered",
+        lang,
+        key: exercise.key,
+        skill: exercise.skill,
+        kind: exercise.kind,
+        grade,
+        correct: checked.correct,
+        ms: Math.max(0, Math.round(attempt.ms)),
+        at: now,
+        ...(exercise.topic ? { topic: exercise.topic } : {}),
+        fromTopic: true,
+      });
+      ladderCache = null;
+      return {
+        grade,
+        correct: checked.correct,
+        ...(checked.note ? { note: checked.note } : {}),
+      };
+    }
     if (!itemCache.has(lang)) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(exercise.key, exercise.skill));
     const params = (await tuning.params(lang)).get(exercise.skill);

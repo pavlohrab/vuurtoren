@@ -980,8 +980,9 @@ function Session({
 
   if (!current || skipDictation) return null;
   const last = index === exercises.length - 1;
-  // After a miss, a link to the grammar page (the answers so far are already saved).
-  const page = current.topic ? grammarTopic(current.topic) : undefined;
+  // After a miss, a link to the grammar page (the answers so far are already saved). Not in a
+  // topic session: it has its own Back to the topic.
+  const page = current.topic && !current.fromTopic ? grammarTopic(current.topic) : undefined;
   const topic = page
     ? {
         title: page.title,
@@ -1350,10 +1351,10 @@ function Summary({
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
   const practised = [...new Set(answered.map((a) => a.exercise.key))];
   const minutes = Math.max(1, Math.round((ms ?? 0) / 60_000));
-  // A grammar point missed twice or more in this lesson: its page.
+  // A grammar point missed twice or more in this lesson: its page (not the topic being practised).
   const missedTopics = new Map<string, number>();
   for (const a of answered)
-    if (!a.result.correct && a.exercise.topic)
+    if (!a.result.correct && a.exercise.topic && !a.exercise.fromTopic)
       missedTopics.set(a.exercise.topic, (missedTopics.get(a.exercise.topic) ?? 0) + 1);
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;

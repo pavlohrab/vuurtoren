@@ -63,6 +63,28 @@ describe("lesson signals (algorithms.md 5.7.1)", () => {
     expect(yesterday!.reviewedToday).toBe(false);
   });
 
+  it("leaves topic answers out of a word's misses and streak", () => {
+    const answers = toEloAnswers(
+      [
+        { key: "fiets", kind: "scramble", result: 1, at: NOW - 4 },
+        { key: "fiets", kind: "scramble", result: 1, at: NOW - 3 },
+        { key: "fiets", kind: "scramble", result: 1, at: NOW - 2 },
+        {
+          key: "fiets",
+          kind: "scramble",
+          result: 0,
+          at: NOW - 1,
+          fromTopic: true,
+        },
+      ],
+      new Set(["scramble"]),
+    );
+    expect(answers[3]).toMatchObject({ fromTopic: true });
+    const [fiets] = lessonSignals([info("fiets")], answers, NOW);
+    expect(fiets!.lastWrongAt).toBeUndefined();
+    expect(fiets!.practiceSafe).toBe(true);
+  });
+
   it("reads taps, the last tap, misses and a safe streak", () => {
     const answers = toEloAnswers(
       [

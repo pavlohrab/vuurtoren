@@ -240,8 +240,8 @@ export interface AnswerResult {
   note?: string;
   /** "Use it": the sentence put right, when it wasn't. */
   better?: string;
-  /** New scheduling state of the (word, skill) pair. */
-  next: ItemState;
+  /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
+  next?: ItemState;
 }
 
 /** Grammar hits over Your texts (the grammar index). */
@@ -286,8 +286,8 @@ export interface TopicPracticeOptions {
   kinds: ExerciseKind[];
   /** Number of exercises (default 10). */
   size?: number;
-  /** Grammar topic page id (needed for AI sentences). */
-  topicId?: string;
+  /** Grammar topic page id: every exercise carries it, and AI sentences are asked for it. */
+  topicId: string;
   /** Ask the AI provider for sentences when the topic has few hits (see docs/ai.md). */
   aiSentences?: boolean;
   onAISentences?: (report: AISentenceReport) => void;

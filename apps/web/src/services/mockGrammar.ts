@@ -385,7 +385,7 @@ export function createMockGrammar(
         }
       }
       return buildTopicSession(
-        { kinds: opts.kinds, sentences, words, size: opts.size ?? 10 },
+        { topicId: opts.topicId, kinds: opts.kinds, sentences, words, size: opts.size ?? 10 },
         createRng(42),
       );
     },

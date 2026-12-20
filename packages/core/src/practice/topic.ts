@@ -20,11 +20,13 @@ export interface TopicSentence {
   /** The detector's note, shown after answering. */
   note?: string;
   source: "text" | "ai" | "tatoeba";
-  /** Practice key the answer is scheduled under (normally the lemma of the first marked word). */
+  /** Practice key of the answer (normally the lemma of the first marked word). */
   key: string;
 }
 
 export interface TopicSessionInput {
+  /** The grammar page the session is for: every exercise carries it, with `fromTopic`. */
+  topicId: string;
   /** Exercise kinds of the topic page (`practice:` in its front matter). */
   kinds: readonly ExerciseKind[];
   sentences: readonly TopicSentence[];
@@ -111,7 +113,7 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
       if (text && seen.has(text)) continue;
       seen.add(id);
       if (text) seen.add(text);
-      out.push(ex);
+      out.push({ ...ex, topic: input.topicId, fromTopic: true });
     }
   }
   return out;

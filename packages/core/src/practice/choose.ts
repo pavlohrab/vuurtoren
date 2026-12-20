@@ -65,11 +65,14 @@ export const POINT_OF: Readonly<Partial<Record<ExerciseKind, GrammarPoint>>> = {
 export type GrammarPoint =
   "gender" | "adjective-e" | "perfect" | "separable" | "verb-form" | "word-order";
 
-/** The hardest step this word was answered right in (0 when never). Half credit counts. */
+/**
+ * The hardest step this word was answered right in (0 when never). Half credit counts; a grammar
+ * topic answer does not.
+ */
 export function hardestRight(answers: readonly EloAnswer[], key: string): number {
   let best = 0;
   for (const a of answers)
-    if (a.key === key && a.result >= 0.5) best = Math.max(best, STEP_OF[a.kind]);
+    if (a.key === key && !a.fromTopic && a.result >= 0.5) best = Math.max(best, STEP_OF[a.kind]);
   return best;
 }
 
@@ -148,14 +151,14 @@ export function chooseExercise(input: ChooseInput): Exercise | null {
   return best;
 }
 
-/** Misses per grammar point since `since` (ms), across all words. */
+/** Misses per grammar point since `since` (ms), across all words; topic answers do not count. */
 export function missesByPoint(
   answers: readonly EloAnswer[],
   since: number,
 ): Map<GrammarPoint, number> {
   const out = new Map<GrammarPoint, number>();
   for (const a of answers) {
-    if (a.at < since) continue;
+    if (a.at < since || a.fromTopic) continue;
     // A point the AI named in your own sentence is a miss there, even when the word was right.
     if (a.point) out.set(a.point, (out.get(a.point) ?? 0) + 1);
     const point = POINT_OF[a.kind];
