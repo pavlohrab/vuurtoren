@@ -142,6 +142,36 @@ describe("text bundles", () => {
     expect((await b.textExtras("t1"))?.sentences).toEqual(SENTENCES);
   });
 
+  it("asks again for a text whose grammar is older than the app's, and takes the newer hits", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 1, hits: HITS });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: SENTENCES,
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 1 });
+    expect((await b.textGrammar("t1"))?.version).toBe(1);
+
+    // The computer updates and detects the text again; the phone (no language server) has v1.
+    const newer = [{ ...HITS[0]!, topic: "personal-pronouns" }];
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 2, hits: newer });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 2 });
+    const got = await b.textGrammar("t1");
+    expect(got?.version).toBe(2);
+    expect(got?.hits).toEqual(newer);
+  });
+
   it("waits a little for grammar and extras before sending a bundle without them", async () => {
     const { store, a, keyA } = await twoDevices();
     await a.saveTextAnalysis({

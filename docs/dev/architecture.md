@@ -192,6 +192,7 @@ guess counts against the limiter that fits it, and a valid sync token is never c
 word pairs, in-context meanings) are derived data, never events. The device that made them puts
 them, sealed, in its own sync folder (`devices/<id>/analyses/`). A device with no analysis of a
 text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/services/liveExtras.ts`).
+So does a device whose hits are of an older grammar version (`GRAMMAR_VERSION`).
 
 ## A phone and its computer
 
@@ -395,12 +396,18 @@ from there.
   By default the server downloads them from the data host.
 - **Analyzer version**: `GET /health` and every `/analyze/text` result carry
   `analyzerVersion`. It is a hash of the spaCy, model and library versions, the token-shaping
-  modules, the grammar detectors, the installed dictionary pack and whether SyntaxDot is installed. The analysis cache stores it
+  modules, the installed dictionary pack and whether SyntaxDot is installed. The grammar
+  detectors are not in it, so a detector change does not analyze stored texts again. The analysis cache stores it
   (`text_tokens.analyzer_version`), and the repository records when each version first appeared
   on the device (`analyzerSeen`). When a text is opened and its analysis is older than the
   device's analyzer, the reader analyzes it again once, in the background. Another device's
   analysis from an old log is kept, and so is the analysis when an older analyzer comes back. A new analyzer version drops the
   text's grammar hits.
+- **Grammar version**: `GRAMMAR_VERSION` (`apps/web/src/services/liveGrammar.ts`) goes up when
+  the detectors change. Hits of an older version stay shown until newer ones are made. The opened
+  text gets them at once. On a computer, `fillGrammar` renews the rest in the background, one
+  text at a time, after any opened text, and rests after each text as long as the text took.
+  A phone without a language server takes the newer hits from the computer's bundles.
 
 ## Checks
 

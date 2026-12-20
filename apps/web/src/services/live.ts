@@ -337,6 +337,7 @@ export function createLiveServices(
     ...stories.services,
     ...native.services,
     textGrammar: grammar.textGrammar,
+    storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,
     grammarOverview: grammar.grammarOverview,
     practisedTopics: grammar.practisedTopics,

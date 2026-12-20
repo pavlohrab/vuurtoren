@@ -607,6 +607,11 @@ export interface AppServices
    */
   textGrammar(textId: string): Promise<GrammarHit[]>;
   /**
+   * A text's stored hits of any grammar version, or null; never asks the server. The reader
+   * shows them while `textGrammar` makes newer ones.
+   */
+  storedGrammar?(textId: string): Promise<GrammarHit[] | null>;
+  /**
    * Side by side: the English of the given sentences (`AnalyzedToken.sent`) of a text, with
    * their word pairs, in the order asked. Offline translation by default; with `ai` (and a
    * provider set up) the English comes from the provider and is paired by the offline model.

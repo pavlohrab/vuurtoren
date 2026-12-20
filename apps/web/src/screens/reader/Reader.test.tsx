@@ -74,6 +74,17 @@ describe("grammar margin marks", () => {
     expect(mark).toHaveFocus();
   });
 
+  it("shows the stored older hits while the newer ones are being made", async () => {
+    setup((s) => ({
+      ...s,
+      storedGrammar: (id: string) => s.textGrammar(id),
+      textGrammar: () => new Promise<GrammarHit[]>(() => undefined),
+    }));
+    expect(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW)).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
     // The scroll reader: the marks cover the pages near the reader, here the whole text. The
     // count is for the screen, which holds the first hit only.

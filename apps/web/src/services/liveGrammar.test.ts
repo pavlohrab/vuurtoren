@@ -101,6 +101,8 @@ async function addText(id: string, content: string) {
   });
 }
 
+let pauses: number[];
+
 function grammar(chunk = chunkText) {
   return createLiveGrammar({
     repo,
@@ -109,12 +111,27 @@ function grammar(chunk = chunkText) {
     model: async () => new Map(),
     chunkText: chunk,
     translate: async (s) => new Map(s.map((x) => [x, `EN ${x}`])),
+    pause: async (ms) => {
+      pauses.push(ms);
+    },
+  });
+}
+
+/** Hits stored by an older app (before GRAMMAR_VERSION was bumped). */
+const OLD_HIT = { topic: "inversion", tokens: [1], sent: 0, start: 0, end: 25, note: "old" };
+async function storeOldHits(id: string, content: string) {
+  await repo.saveTextGrammar({
+    textId: id,
+    contentHash: contentHash(content),
+    version: GRAMMAR_VERSION - 1,
+    hits: [OLD_HIT],
   });
 }
 
 beforeEach(async () => {
   repo = await createRepository(await createNodeDriver());
   grammarCalls = [];
+  pauses = [];
   fail = false;
   vi.clearAllMocks();
 });
@@ -243,5 +260,74 @@ describe("live grammar", () => {
       text: "Morgen ga ik naar school.",
       target: [7, 9],
     });
+  });
+
+  it("keeps showing older hits when the newer ones cannot be made (no language server)", async () => {
+    await addText("t1", TEXT);
+    await storeOldHits("t1", TEXT);
+    fail = true;
+    expect(await grammar().textGrammar("t1")).toEqual([OLD_HIT]);
+    expect(await repo.textGrammar("t1")).toMatchObject({ version: GRAMMAR_VERSION - 1 });
+  });
+
+  it("gives a text's stored hits of any version without asking the server", async () => {
+    await addText("t1", TEXT);
+    const g = grammar();
+    expect(await g.storedGrammar("t1")).toBeNull();
+    await storeOldHits("t1", TEXT);
+    expect(await g.storedGrammar("t1")).toEqual([OLD_HIT]);
+    expect(grammarCalls).toHaveLength(0);
+  });
+
+  it("the overview counts older hits as they are and does not wait for new ones", async () => {
+    await addText("t1", TEXT);
+    await storeOldHits("t1", TEXT);
+    const o = await grammar().grammarOverview();
+    expect(o).toEqual({ counts: { inversion: 1 }, textCounts: { inversion: 1 }, texts: 1, missing: 0 });
+    expect(grammarCalls).toHaveLength(0);
+  });
+
+  it("fills older hits in the background with a pause after each text, each text once", async () => {
+    await addText("t1", TEXT);
+    await addText("t2", "Daarom blijft zij thuis vandaag.");
+    await storeOldHits("t1", TEXT);
+    await storeOldHits("t2", "Daarom blijft zij thuis vandaag.");
+    const g = grammar();
+    // Two rounds at once (a timer firing during a long round) do not detect a text twice.
+    const [a, b] = await Promise.all([g.fillGrammar(), g.fillGrammar()]);
+    expect(a + b).toBe(2);
+    expect(grammarCalls).toHaveLength(2);
+    expect(pauses).toHaveLength(2);
+    expect(pauses.every((ms) => ms >= 1000)).toBe(true);
+    expect((await repo.textGrammar("t2"))?.version).toBe(GRAMMAR_VERSION);
+    expect(await g.fillGrammar()).toBe(0);
+  });
+
+  it("the opened text goes first: the background round waits for it and does not repeat it", async () => {
+    await addText("t1", TEXT);
+    await addText("t2", "Daarom blijft zij thuis vandaag.");
+    await storeOldHits("t1", TEXT);
+    await storeOldHits("t2", "Daarom blijft zij thuis vandaag.");
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const grammarMock = vi.mocked(nlp.grammar);
+    const plain = grammarMock.getMockImplementation()!;
+    grammarMock.mockImplementation(async (lang, texts) => {
+      if (texts[0]?.startsWith("Morgen")) await held;
+      return plain(lang, texts);
+    });
+    try {
+      const g = grammar();
+      const opened = g.textGrammar("t1");
+      const round = g.fillGrammar();
+      await new Promise((r) => setTimeout(r, 50));
+      // While the opened text is being detected, the round sends nothing.
+      expect(grammarCalls).toEqual([]);
+      release();
+      await Promise.all([opened, round]);
+      expect(grammarCalls.map((c) => c[0])).toEqual([TEXT, "Daarom blijft zij thuis vandaag."]);
+    } finally {
+      grammarMock.mockImplementation(plain);
+    }
   });
 });

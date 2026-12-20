@@ -30,10 +30,19 @@ import type {
   TopicExamples,
 } from "./types.js";
 
-/** Bump when the stored hit format or the rebasing changes: older hits are recomputed. */
+/**
+ * Bump when the detectors, the stored hit format or the rebasing change. Older hits stay shown
+ * until newer ones are made: for the opened text at once, for the rest in the background
+ * (`fillGrammar`), or by another device and taken in by sync.
+ */
 export const GRAMMAR_VERSION = 2;
 /** Max characters per /grammar request text (same chunks as /analyze/text). */
 const CHUNK_CHARS = 40_000;
+/**
+ * The background round rests after each text as long as the text took, at least this long, so
+ * the language server is busy at most half the time.
+ */
+const MIN_REST_MS = 1000;
 
 /** Material for a topic exercise session (see `buildTopicSession` in @app/core). */
 export interface TopicMaterial {
@@ -54,6 +63,8 @@ export interface LiveGrammarDeps {
   translate: (sentences: string[]) => Promise<Map<string, string>>;
   /** A bundled story's precomputed hits for its analysed text, else null (see stories.ts). */
   storyGrammar?: (text: StoredText) => Promise<GrammarHit[] | null>;
+  /** Tests only: the background round's rest between texts. */
+  pause?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -123,15 +134,40 @@ function reportGrammarFailure(e: unknown): void {
 
 export function createLiveGrammar(deps: LiveGrammarDeps) {
   const { repo } = deps;
+  const pause = deps.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const inFlight = new Map<string, Promise<GrammarHit[]>>();
+  /** Texts opened now: the background round waits for them. */
+  const opened = new Set<Promise<GrammarHit[]>>();
+  let round: Promise<number> | null = null;
 
-  /** Stored hits of a text, or compute and store them (one computation per text at a time). */
-  function textGrammar(textId: string): Promise<GrammarHit[]> {
+  /** One computation per text at a time. */
+  function once(textId: string): Promise<GrammarHit[]> {
     const running = inFlight.get(textId);
     if (running) return running;
     const p = compute(textId).finally(() => inFlight.delete(textId));
     inFlight.set(textId, p);
     return p;
+  }
+
+  /**
+   * Hits of the opened text: the stored ones, or made and stored now, ahead of the background
+   * round. When older hits cannot be made again (no language server), the older ones.
+   */
+  function textGrammar(textId: string): Promise<GrammarHit[]> {
+    const p = once(textId).catch(async (e: unknown) => {
+      const stored = await repo.textGrammar(textId);
+      if (!stored) throw e;
+      reportGrammarFailure(e);
+      return stored.hits;
+    });
+    opened.add(p);
+    void p.catch(() => undefined).finally(() => opened.delete(p));
+    return p;
+  }
+
+  /** The stored hits of a text, of any grammar version, or null: never asks the server. */
+  async function storedGrammar(textId: string): Promise<GrammarHit[] | null> {
+    return (await repo.textGrammar(textId))?.hits ?? null;
   }
 
   async function analysed(textId: string): Promise<StoredText | null> {
@@ -157,7 +193,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     const stored = await repo.textGrammar(textId);
     if (stored && stored.version === GRAMMAR_VERSION) return stored.hits;
     const text = await analysed(textId);
-    if (!text?.tokens) return [];
+    if (!text?.tokens) return stored?.hits ?? [];
     const hits = (await deps.storyGrammar?.(text)) ?? (await fromServer(text, text.tokens));
     await repo.saveTextGrammar({
       textId,
@@ -168,7 +204,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return hits;
   }
 
-  /** Each analysed text with its hits (computed when missing); `missing` = texts that failed. */
+  /**
+   * Each analysed text with its hits: older hits as they are (the background round renews them),
+   * computed when there are none; `missing` = texts that failed.
+   */
   async function eachText(
     fn: (textId: string, hits: GrammarHit[]) => Promise<void> | void,
   ): Promise<{ texts: number; missing: number }> {
@@ -178,11 +217,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     let serverDown = false;
     for (const s of summaries) {
       const stored = await repo.textGrammar(s.id);
-      let hits: GrammarHit[] | null =
-        stored && stored.version === GRAMMAR_VERSION ? stored.hits : null;
+      let hits: GrammarHit[] | null = stored ? stored.hits : null;
       if (!hits && !serverDown) {
         try {
-          hits = await textGrammar(s.id);
+          hits = await once(s.id);
         } catch (e) {
           // One failure (server down) is enough: do not wait for every text to time out. The
           // text counts as `missing` in the overview; an outage shows in the degraded indicator.
@@ -364,21 +402,33 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   }
 
   /**
-   * Grammar for every analyzed text that has none yet, so what the bundle sync sends a phone is
-   * whole. One at a time; stops at the first failure (the language server isn't up yet).
+   * Grammar for every analyzed text that has none yet or older hits, so what the bundle sync sends
+   * a phone is whole. One text at a time, after any opened text, with a rest after each; one round
+   * at a time. Stops at the first failure (the language server isn't up yet).
    * Returns how many texts got their grammar.
    */
-  async function fillGrammar(): Promise<number> {
+  function fillGrammar(): Promise<number> {
+    if (round) return round.then(() => 0);
+    round = fill().finally(() => (round = null));
+    return round;
+  }
+
+  async function fill(): Promise<number> {
     let made = 0;
     for (const s of (await repo.listTexts()).filter((t) => t.analyzed)) {
+      while (opened.size) await Promise.allSettled([...opened]);
       const stored = await repo.textGrammar(s.id);
       if (stored && stored.version === GRAMMAR_VERSION) continue;
+      const began = Date.now();
       try {
-        await textGrammar(s.id);
-        made++;
+        await once(s.id);
       } catch {
         break;
       }
+      // A text whose analysis is not ready yet is left for a later round.
+      if ((await repo.textGrammar(s.id))?.version !== GRAMMAR_VERSION) continue;
+      made++;
+      await pause(Math.max(MIN_REST_MS, Date.now() - began));
     }
     return made;
   }
@@ -400,6 +450,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
 
   return {
     textGrammar,
+    storedGrammar,
     grammarOverview,
     grammarExamples,
     topicMaterial,

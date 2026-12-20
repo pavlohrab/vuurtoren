@@ -211,6 +211,11 @@ export interface SyncOptions {
   replaces?: string[];
   now?: () => number;
   onProgress?: (message: string) => void;
+  /**
+   * The app's grammar version: a text whose stored hits are older is asked for again, so a device
+   * without a language server gets the newer hits another device made.
+   */
+  grammarVersion?: number;
   /** Tests only: smaller files. */
   testLimits?: Partial<SyncLimits>;
 }
@@ -721,7 +726,7 @@ export async function syncOnce(
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   await repo.setSyncState(state);
   // Texts that became readable count as received, so the screens refresh.
-  received += await fetchBundles(repo, store, key, state, now());
+  received += await fetchBundles(repo, store, key, state, now(), opts.grammarVersion);
 
   await foldOwn(repo, store, key, state, progress, limits);
   let devices: SyncDevice[] | null = null;
@@ -935,12 +940,14 @@ async function fetchBundles(
   key: SyncKey,
   state: SyncState,
   at: number,
+  grammarVersion = 0,
 ): Promise<number> {
-  // Texts with no analysis, then texts whose analysis came without extras or grammar (asked
-  // again now and then: the other device may have made them since).
+  // Texts with no analysis, then texts whose analysis came without extras or grammar, or with
+  // grammar older than the app's (asked again now and then: the other device may have made them
+  // since).
   const asked = (state.extrasAsked ??= {});
   const noExtras = (await repo.analysisStates()).filter(
-    (s) => s.extrasAt === null || s.grammar === null,
+    (s) => s.extrasAt === null || s.grammar === null || s.grammar < grammarVersion,
   );
   for (const id of Object.keys(asked)) {
     if (!noExtras.some((s) => s.textId === id)) delete asked[id];
