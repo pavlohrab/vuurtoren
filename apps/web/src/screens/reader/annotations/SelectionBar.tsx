@@ -167,6 +167,13 @@ export function usePageBoundary(
     },
     [root, at, area],
   );
+  // The window resized under an open bar: the box follows the page.
+  useEffect(() => {
+    if (!box || !root || !area || at === undefined) return;
+    const again = () => placePage(box, root, at, area);
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, [box, root, at, area]);
   const node = book
     ? createPortal(<div className="sel-page" aria-hidden ref={ref} />, document.body)
     : null;

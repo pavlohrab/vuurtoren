@@ -2,8 +2,10 @@
  * Where the selection bar sits: on the selection, and for a selection over both pages of a Book
  * spread, on one page's part (the held word's page), never across the spine.
  */
+import { act, render } from "@testing-library/react";
+import { createElement, Fragment } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { selBox, sentenceRun, translateSide } from "./SelectionBar.js";
+import { selBox, sentenceRun, translateSide, usePageBoundary } from "./SelectionBar.js";
 
 const rect = (left: number, top: number, width = 40, height = 20) =>
   ({
@@ -122,5 +124,32 @@ describe("Translate: the bar sits against the selected sentences", () => {
       side: "bottom",
       room: 180,
     });
+  });
+});
+
+describe("usePageBoundary", () => {
+  it("the bar's page box follows a window resize", () => {
+    const area = document.createElement("div");
+    area.className = "book";
+    const root = document.createElement("div");
+    root.innerHTML = '<span class="k-tok" data-i="0">zus</span>';
+    area.appendChild(root);
+    document.body.appendChild(area);
+    let box = { left: 0, top: 100, width: 800, height: 600 };
+    area.getBoundingClientRect = () =>
+      ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) as DOMRect;
+    let got: HTMLElement | null = null;
+    function Probe() {
+      const page = usePageBoundary(root, 0, area);
+      got = page.box;
+      return createElement(Fragment, null, page.node);
+    }
+    const view = render(createElement(Probe));
+    expect(got!.style.top).toBe("100px");
+    box = { left: 0, top: 60, width: 700, height: 500 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(got!.style.top).toBe("60px");
+    expect(got!.style.width).toBe("700px");
+    view.unmount();
   });
 });
