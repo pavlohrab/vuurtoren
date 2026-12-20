@@ -15,11 +15,12 @@ import {
   topicForHit,
 } from "@app/content";
 import type { GrammarHit } from "@app/core";
-import { FREQUENT } from "../../services/grammarLevels.js";
+import { NEW_IN_0_4_7 } from "../../services/grammarLevels.js";
 
 /**
  * Detector topics that occur in nearly every sentence: focus mode only, never a margin mark.
- * FREQUENT (found in 10% of corpus sentences or more) is among them.
+ * Every topic new in 0.4.7 is among them (FREQUENT ones too), so a beginner gets the marks of
+ * before until the mark rule is tuned for them.
  */
 const FOCUS_ONLY = new Set([
   "inversion",
@@ -34,7 +35,7 @@ const FOCUS_ONLY = new Set([
   "modal-verbs",
   "object-pronouns",
   "adjective-inflection",
-  ...FREQUENT,
+  ...NEW_IN_0_4_7,
 ]);
 
 /** Rough CEFR level from the estimated vocabulary (known word families). */
