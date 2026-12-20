@@ -28,7 +28,6 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from vuurtoren_nlp import lexicon
 from vuurtoren_nlp.models import GrammarHit, TextAnalysis, Token
 from vuurtoren_nlp.rules import words
 
@@ -1586,6 +1585,14 @@ def _subject_numbers(s: Sentence, sub: Token) -> set[str]:
     return set()
 
 
+def _as_written(toks: list[Token]) -> str:
+    """Words as the text has them: a space only where the offsets leave a gap (``Jan, Piet``)."""
+    out = ""
+    for k, t in enumerate(toks):
+        out += (" " if k and t.start > toks[k - 1].end else "") + t.text
+    return out
+
+
 def detect_present_tense(s: Sentence) -> Iterable[Hit]:
     """A finite verb in the present tense that agrees with its subject: ``Mijn broer woont``."""
     words_ = s.words
@@ -1600,9 +1607,10 @@ def detect_present_tense(s: Sentence) -> Iterable[Hit]:
         number = next((m[len("Number=") :] for m in _morph(v) if m.startswith("Number=")), None)
         if not subs or number is None or number not in _subject_numbers(s, subs[0]):
             continue
-        # "Jan en Piet wonen": the subject runs to its last conjunct.
-        last = max([subs[0], *s.children(subs[0], "conj")], key=lambda x: x.i)
-        subject = " ".join(x.text for x in s.toks if subs[0].i <= x.i <= last.i)
+        # "Jan en Piet wonen": the subject runs to its last conjunct that is a noun too.
+        conj = [c for c in s.children(subs[0], "conj") if c.pos in {"NOUN", "PROPN", "PRON"}]
+        last = max([subs[0], *conj], key=lambda x: x.i)
+        subject = _as_written([x for x in s.toks if subs[0].i <= x.i <= last.i])
         yield Hit(
             "present-tense",
             (v.i,),
@@ -1703,15 +1711,15 @@ BARE_INFINITIVE_VERBS = MODALS | {
 
 def _plural_noun(s: Sentence, v: Token, subject: bool) -> bool:
     """The -en form is a plural noun, not an infinitive: as the subject of a plural verb
-    (``Flikken zijn …``), or a form the dictionary lists as the plural of another noun
-    (``voor flikken``: flik). The dictionary has no say when it is not installed."""
+    (``Flikken zijn …``), or where the sentence parse (SyntaxDot) reads it as a plural noun
+    (``voor flikken``: flik)."""
+    if v.syn is not None and v.syn.pos == "NOUN" and "Number=Plur" in v.syn.morph.split("|"):
+        return True
     if subject:
         head = s.head_of(v)
         fin = s.finite_of(head) if head is not None else None
         return fin is not None and "Number=Plur" in _morph(fin)
-    lex = lexicon.get_lexicon()
-    low = v.text.lower()
-    return lex.available and any(lemma != low for lemma in lex.lemmas(low, "NOUN"))
+    return False
 
 
 def detect_infinitive_noun(s: Sentence) -> Iterable[Hit]:

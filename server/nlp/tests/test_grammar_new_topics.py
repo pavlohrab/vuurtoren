@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from vuurtoren_nlp import grammar as g
-from vuurtoren_nlp.models import Token
+from vuurtoren_nlp.models import SyntaxParse, Token
 from vuurtoren_nlp.pipeline import analyze_texts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -271,29 +271,102 @@ class _Lexicon:
         return ("flik",) if (form.lower(), pos) == ("flikken", "NOUN") else ()
 
 
-def test_infinitive_as_noun_rejects_a_plural_noun_after_a_preposition(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _bang_voor(word: str, *before: Token, syn: SyntaxParse | None = None) -> g.Sentence:
+    n = len(before)
+    last = tok(4 + n, word, "VERB", "obl", 2, word, "VerbForm=Inf")
+    return sentence(
+        tok(0, "Ik", "PRON", "nsubj", 2),
+        tok(1, "ben", "AUX", "cop", 2, "zijn", "Number=Sing|Tense=Pres|VerbForm=Fin"),
+        tok(2, "bang", "ADJ", "ROOT", 2, morph="Degree=Pos"),
+        tok(3, "voor", "ADP", "case", 4 + n),
+        *before,
+        last.model_copy(update={"syn": syn}),
+    )
+
+
+PLURAL_NOUN = SyntaxParse(pos="NOUN", morph="Number=Plur", dep="obl", head=2, lemma="flik")
+
+
+def test_infinitive_as_noun_rejects_what_the_parse_reads_as_a_plural_noun() -> None:
+    # SyntaxDot reads «voor flikken» as the plural of flik, where the tagger said infinitive.
+    assert list(g.detect_infinitive_noun(_bang_voor("flikken", syn=PLURAL_NOUN))) == []
+    verb = SyntaxParse(pos="VERB", morph="VerbForm=Inf", dep="obl", head=2, lemma="zwemmen")
+    assert [h.tokens for h in g.detect_infinitive_noun(_bang_voor("zwemmen", syn=verb))] == [(4,)]
+    # With «het» it is the infinitive whatever the parse says: a plural takes «de».
+    het = tok(4, "het", "DET", "det", 5)
+    hits = g.detect_infinitive_noun(_bang_voor("flikken", het, syn=PLURAL_NOUN))
+    assert [h.tokens for h in hits] == [(4, 5)]
+
+
+def test_infinitive_as_noun_rejects_a_plural_noun_subject_of_a_plural_verb() -> None:
+    # "Overal liggen kleden met oud spul": kleden (rugs) is the subject of plural «liggen».
+    s = sentence(
+        tok(0, "Overal", "ADV", "advmod", 1),
+        tok(1, "liggen", "VERB", "ROOT", 1, "liggen", "Number=Plur|Tense=Pres|VerbForm=Fin"),
+        tok(2, "kleden", "VERB", "nsubj", 1, "kleden", "VerbForm=Inf"),
+    )
+    assert list(g.detect_infinitive_noun(s)) == []
+
+
+def test_infinitive_as_noun_reads_no_dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Detectors use the parse and the rule lists only: detector_version() hashes nothing else.
     from vuurtoren_nlp import lexicon
 
     monkeypatch.setattr(lexicon, "get_lexicon", lambda: _Lexicon())
+    assert [h.tokens for h in g.detect_infinitive_noun(_bang_voor("flikken"))] == [(4,)]
 
-    def bang_voor(word: str, *before: Token) -> g.Sentence:
-        n = len(before)
-        return sentence(
-            tok(0, "Ik", "PRON", "nsubj", 2),
-            tok(1, "ben", "AUX", "cop", 2, "zijn", "Number=Sing|Tense=Pres|VerbForm=Fin"),
-            tok(2, "bang", "ADJ", "ROOT", 2, morph="Degree=Pos"),
-            tok(3, "voor", "ADP", "case", 4 + n),
-            *before,
-            tok(4 + n, word, "VERB", "obl", 2, word, "VerbForm=Inf"),
+
+def _parse(text: str, rows: list[tuple[str, str, str, int, str]]) -> g.Sentence:
+    """Tokens of ``text`` in order, with their offsets: (text, pos, dep, head, morph) each."""
+    toks, at = [], 0
+    for i, (word, pos, dep, head, morph) in enumerate(rows):
+        start = text.index(word, at)
+        at = start + len(word)
+        toks.append(
+            tok(i, word, pos, dep, head, morph=morph).model_copy(update={"start": start, "end": at})
         )
+    return sentence(*toks)
 
-    assert list(g.detect_infinitive_noun(bang_voor("flikken"))) == []
-    assert [h.tokens for h in g.detect_infinitive_noun(bang_voor("zwemmen"))] == [(4,)]
-    # With «het» it is the infinitive whatever the dictionary says: a plural takes «de».
-    het = tok(4, "het", "DET", "det", 5)
-    assert [h.tokens for h in g.detect_infinitive_noun(bang_voor("flikken", het))] == [(4, 5)]
+
+PRES_PLUR = "Number=Plur|Tense=Pres|VerbForm=Fin"
+
+
+def test_present_tense_names_a_list_of_subjects_as_written() -> None:
+    s = _parse(
+        "Jan, Piet en Kees wonen hier.",
+        [
+            ("Jan", "PROPN", "nsubj", 5, ""),
+            (",", "PUNCT", "punct", 2, ""),
+            ("Piet", "PROPN", "conj", 0, ""),
+            ("en", "CCONJ", "cc", 4, ""),
+            ("Kees", "PROPN", "conj", 0, ""),
+            ("wonen", "VERB", "ROOT", 5, PRES_PLUR),
+            ("hier", "ADV", "advmod", 5, ""),
+        ],
+    )
+    (hit,) = g.detect_present_tense(s)
+    assert hit.note.endswith("with the subject «Jan, Piet en Kees».")
+
+
+def test_present_tense_leaves_out_what_is_not_a_second_subject() -> None:
+    # "Twee hoofden, een groot en een klein, verdwijnen": the parse joins «groot» to «hoofden».
+    s = _parse(
+        "Twee hoofden, een groot en een klein, verdwijnen.",
+        [
+            ("Twee", "NUM", "nummod", 1, ""),
+            ("hoofden", "NOUN", "nsubj", 9, "Number=Plur"),
+            (",", "PUNCT", "punct", 4, ""),
+            ("een", "DET", "det", 4, ""),
+            ("groot", "ADJ", "conj", 1, ""),
+            ("en", "CCONJ", "cc", 7, ""),
+            ("een", "DET", "det", 7, ""),
+            ("klein", "ADJ", "conj", 4, ""),
+            (",", "PUNCT", "punct", 1, ""),
+            ("verdwijnen", "VERB", "ROOT", 9, PRES_PLUR),
+        ],
+    )
+    (hit,) = g.detect_present_tense(s)
+    assert hit.note.endswith("with the subject «hoofden».")
 
 
 @pytest.mark.parametrize(
