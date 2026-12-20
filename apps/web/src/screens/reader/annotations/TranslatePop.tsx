@@ -240,9 +240,11 @@ export function TranslatePop(props: {
           {lines.flatMap((l, k) => (k ? [" ", l] : [l]))}
         </p>
       )}
-      {tappable ? <p className="tr-hint">Tap to highlight the translated word.</p> : null}
+      {tappable ? (
+        <p className="tr-hint">Tap an English word to color its Dutch word in the text.</p>
+      ) : null}
       {unreachable ? (
-        <p className="tr-hint">Vuurtoren can't reach the translation server right now.</p>
+        <p className="tr-hint">Vuurtoren can't reach the server that prepares texts right now.</p>
       ) : null}
     </div>
   );

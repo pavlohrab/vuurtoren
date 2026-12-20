@@ -142,7 +142,7 @@ export function ContentsPanel({
         </div>
         <div className="contents-head">
           {search ?? <span className="contents-head-space" />}
-          <Button variant="ghost" size="sm" icon aria-label="Close contents" onClick={onClose}>
+          <Button variant="ghost" size="sm" icon aria-label="Close Contents" onClick={onClose}>
             <X size={16} aria-hidden />
           </Button>
         </div>

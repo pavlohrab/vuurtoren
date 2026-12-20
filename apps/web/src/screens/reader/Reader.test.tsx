@@ -74,7 +74,7 @@ describe("grammar margin marks", () => {
     expect(mark).toHaveFocus();
   });
 
-  it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
+  it("'Show in the text' marks the topic all through the text, with a count and ‹ ›", async () => {
     // The scroll reader: the marks cover the pages near the reader, here the whole text. The
     // count is for the screen, which holds the first hit only.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
@@ -83,9 +83,9 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     expect(
-      screen.getByRole("button", { name: "Highlighting: Separable verbs. Change" }),
+      screen.getByRole("button", { name: "Show grammar: Separable verbs. Change" }),
     ).toBeInTheDocument();
     const status = () =>
       within(screen.getByRole("group", { name: "Show grammar" })).getByRole("status");
@@ -179,7 +179,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «neemt» is on screen. «staat», before the screen, is marked too.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("staat")).toHaveClass("k-tok--spot");
@@ -208,7 +208,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «staat» is on the screen, «neemt» is further on.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("neemt")).toHaveClass("k-tok--spot");
@@ -230,7 +230,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «bel … op» is on screen; «staat … op» and «neemt … mee» are further down.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("neemt")).toHaveClass("k-tok--spot");
@@ -351,7 +351,7 @@ describe("reading comforts", () => {
     expect(flow.hasAttribute("data-justify")).toBe(!before);
   });
 
-  it("highlighting the paragraph is off by default and the Aa menu turns it on and off (Scroll)", async () => {
+  it("Fade the other paragraphs is off by default and the Aa menu turns it on and off (Scroll)", async () => {
     expect(DEFAULT_PREFS.highlightParagraph).toBe(false);
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
@@ -359,7 +359,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const toggle = within(pop).getByRole("button", { name: "Highlight the paragraph I'm reading" });
+    const toggle = within(pop).getByRole("button", { name: "Fade the other paragraphs" });
     await userEvent.click(toggle);
     expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
@@ -380,9 +380,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    expect(
-      within(pop).queryByRole("button", { name: "Highlight the paragraph I'm reading" }),
-    ).toBeNull();
+    expect(within(pop).queryByRole("button", { name: "Fade the other paragraphs" })).toBeNull();
   });
 });
 
