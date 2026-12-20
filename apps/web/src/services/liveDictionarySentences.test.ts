@@ -99,4 +99,26 @@ describe("sentence translations in the session", () => {
       "sea rocks",
     );
   });
+
+  it("a sentence rejected twice is not asked a third time", async () => {
+    const { dictionary, translate } = setup({
+      translate: async (texts) => texts.map((text) => ({ text, translation: "" })),
+    });
+    for (let i = 0; i < 3; i++) await dictionary.translateSentences(["Een huis."]);
+    expect(translate).toHaveBeenCalledTimes(2);
+  });
+
+  it("empty answers from align and translate count together", async () => {
+    const { dictionary, translate, align } = setup({
+      align: async (items) => items.map(({ text }) => ({ text, translation: "", words: [] })),
+      translate: async (texts) => texts.map((text) => ({ text, translation: "" })),
+    });
+    const word = { sentence: "Een huis.", start: 4, end: 8 };
+    await dictionary.alignWords([word]);
+    await dictionary.translateSentences(["Een huis."]);
+    await dictionary.alignWords([word]);
+    await dictionary.translateSentences(["Een huis."]);
+    expect(align).toHaveBeenCalledTimes(1);
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
 });
