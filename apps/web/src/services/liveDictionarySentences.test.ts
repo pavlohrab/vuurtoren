@@ -1,0 +1,102 @@
+import type { VuurtorenRepository } from "@app/db";
+import type { AlignedText, NlpClient, Translation } from "@app/nlp-client";
+import { describe, expect, it, vi } from "vitest";
+import { createLiveDictionary } from "./liveDictionary.js";
+
+function setup(server: {
+  translate?: (texts: string[]) => Promise<Translation[]>;
+  align?: (items: { text: string; spans: [number, number][] }[]) => Promise<AlignedText[]>;
+}) {
+  const translate = vi.fn(server.translate ?? (async () => []));
+  const align = vi.fn(server.align ?? (async () => []));
+  const dictionary = createLiveDictionary({
+    repo: {} as VuurtorenRepository,
+    lang: async () => "nl",
+    nlp: async () => ({ translate, align }) as unknown as NlpClient,
+  });
+  return { dictionary, translate, align };
+}
+
+describe("sentence translations in the session", () => {
+  it("a rejected sentence is not kept and is asked again", async () => {
+    const answers = ["", "A house."];
+    const { dictionary, translate } = setup({
+      translate: async (texts) => texts.map((text) => ({ text, translation: answers.shift()! })),
+    });
+    expect((await dictionary.translateSentences(["Een huis."])).has("Een huis.")).toBe(false);
+    expect((await dictionary.translateSentences(["Een huis."])).get("Een huis.")).toBe("A house.");
+    expect(translate).toHaveBeenCalledTimes(2);
+  });
+
+  it("align does not cache empty English", async () => {
+    const { dictionary, translate } = setup({
+      align: async (items) => items.map(({ text }) => ({ text, translation: "", words: [] })),
+      translate: async (texts) => texts.map((text) => ({ text, translation: "A house." })),
+    });
+    await dictionary.alignWords([{ sentence: "Een huis.", start: 4, end: 8 }]);
+    expect((await dictionary.translateSentences(["Een huis."])).get("Een huis.")).toBe("A house.");
+    expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it("align asks the words of a rejected sentence again", async () => {
+    const { dictionary, align } = setup({
+      align: async (items) =>
+        items.map(({ text }) => ({
+          text,
+          translation: "",
+          words: [{ start: 4, end: 8, text: "", confidence: 0 }],
+        })),
+    });
+    const word = { sentence: "Een huis.", start: 4, end: 8 };
+    await dictionary.alignWords([word]);
+    await dictionary.alignWords([word]);
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it("stored English replaces the session's", async () => {
+    const sentence = "De zeerotsen.";
+    const { dictionary, translate, align } = setup({
+      translate: async (texts) => texts.map((text) => ({ text, translation: "The searocks." })),
+    });
+    expect((await dictionary.translateSentences([sentence])).get(sentence)).toBe("The searocks.");
+    dictionary.seedSentences([
+      {
+        sentence,
+        english: "The sea rocks.",
+        words: [{ start: 3, end: 12, text: "sea rocks", confidence: 0.9 }],
+      },
+    ]);
+    expect((await dictionary.translateSentences([sentence])).get(sentence)).toBe("The sea rocks.");
+    expect(translate).toHaveBeenCalledTimes(1);
+    const word = { sentence, start: 3, end: 12 };
+    const aligned = await dictionary.alignWords([word]);
+    expect(aligned.get(dictionary.alignKey(word))?.text).toBe("sea rocks");
+    expect(align).not.toHaveBeenCalled();
+  });
+
+  it("stored word meanings replace the session's", async () => {
+    const sentence = "De zeerotsen.";
+    const { dictionary } = setup({
+      align: async (items) =>
+        items.map(({ text }) => ({
+          text,
+          translation: "The searocks.",
+          words: [{ start: 3, end: 12, text: "searocks", confidence: 0.9 }],
+        })),
+    });
+    const word = { sentence, start: 3, end: 12 };
+    expect((await dictionary.alignWords([word])).get(dictionary.alignKey(word))?.text).toBe(
+      "searocks",
+    );
+    dictionary.seedSentences([
+      {
+        sentence,
+        english: "The sea rocks.",
+        words: [{ start: 3, end: 12, text: "sea rocks", confidence: 0.9 }],
+      },
+    ]);
+    expect((await dictionary.alignWords([word])).get(dictionary.alignKey(word))?.text).toBe(
+      "sea rocks",
+    );
+  });
+});

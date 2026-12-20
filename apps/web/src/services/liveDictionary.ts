@@ -408,6 +408,8 @@ export function createLiveDictionary({
         ).align([...bySentence].map(([text, spans]) => ({ text, spans })));
         clearDegraded("translate");
         for (const r of res) {
+          // An empty English (the server rejected the sentence) is not kept: asked again next time.
+          if (!r.translation) continue;
           translationCache.set(r.text, r.translation);
           for (const word of r.words) {
             alignCache.set(
@@ -441,7 +443,7 @@ export function createLiveDictionary({
     if (todo.length) {
       try {
         const res = await (await nlp()).translate(todo, { source: "nl", target: "en" });
-        for (const r of res) translationCache.set(r.text, r.translation);
+        for (const r of res) if (r.translation) translationCache.set(r.text, r.translation);
         clearDegraded("translate");
       } catch (e) {
         // optional: model not fetched (503) or server down
@@ -505,12 +507,17 @@ export function createLiveDictionary({
     }[],
   ): void {
     for (const it of items) {
-      if (it.english && !translationCache.has(it.sentence)) {
+      // The stored English wins over the session's, and so do its word meanings.
+      const stored = !!it.english;
+      if (stored && translationCache.get(it.sentence) !== it.english) {
+        for (const k of alignCache.keys()) {
+          if (k.replace(/^\d+:\d+:/, "") === it.sentence) alignCache.delete(k);
+        }
         translationCache.set(it.sentence, it.english);
       }
       for (const w of it.words) {
         const k = alignKey({ sentence: it.sentence, start: w.start, end: w.end });
-        if (!alignCache.has(k)) {
+        if (stored || !alignCache.has(k)) {
           alignCache.set(
             k,
             w.text === null
