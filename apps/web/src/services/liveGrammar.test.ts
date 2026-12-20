@@ -283,7 +283,12 @@ describe("live grammar", () => {
     await addText("t1", TEXT);
     await storeOldHits("t1", TEXT);
     const o = await grammar().grammarOverview();
-    expect(o).toEqual({ counts: { inversion: 1 }, textCounts: { inversion: 1 }, texts: 1, missing: 0 });
+    expect(o).toEqual({
+      counts: { inversion: 1 },
+      textCounts: { inversion: 1 },
+      texts: 1,
+      missing: 0,
+    });
     expect(grammarCalls).toHaveLength(0);
   });
 
