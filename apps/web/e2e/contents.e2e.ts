@@ -277,26 +277,56 @@ test.describe("computer 1440px: Book with Contents open", () => {
     expect(open.spread, "still two pages").toBe(true);
     expect(open.of, "as many pages").toBe(before.of);
     await shot(page, SHOTS, "book-contents-spread");
+    // Closed again: the pages as they were.
+    await page.locator(".rbar-contents:visible").click();
+    await expect.poll(async () => (await book()).col).toBe(before.col);
+    expect((await book()).of).toBe(before.of);
   });
 });
+
+/** Book's stage and its paper (with the 2 px rule drawn outside it), and how it is laid out. */
+const bookFrame = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => {
+    const stage = document.querySelector<HTMLElement>(".book")!;
+    const s = stage.getBoundingClientRect();
+    const p = document.querySelector(".book > .book-inner > .book-paper")!.getBoundingClientRect();
+    return {
+      spread: stage.hasAttribute("data-spread"),
+      per: stage.style.getPropertyValue("--book-per"),
+      col: parseFloat(stage.style.getPropertyValue("--book-col")),
+      stage: { left: s.left, right: s.right },
+      paper: { left: p.left - 2, right: p.right + 2 },
+    };
+  });
+
+for (const width of [1366, 1440])
+  test.describe(`computer ${width}px: Book with Contents open`, () => {
+    test.use({ ...COMPUTER, viewport: { width, height: 900 } });
+
+    test("the paper and its frame lie inside the stage on both sides", async ({ page }) => {
+      await openStory(page, { pages: "turn" });
+      await openContents(page);
+      await page.waitForTimeout(300);
+      const f = await bookFrame(page);
+      expect(f.spread).toBe(true);
+      expect(f.paper.left, JSON.stringify(f)).toBeGreaterThanOrEqual(f.stage.left);
+      expect(f.paper.right, JSON.stringify(f)).toBeLessThanOrEqual(f.stage.right);
+      await shot(page, SHOTS, `book-contents-frame-${width}`);
+    });
+  });
 
 test.describe("computer 1280px: Book with Contents open", () => {
   test.use({ ...COMPUTER, viewport: { width: 1280, height: 900 } });
 
-  test("a spread's pages never get narrower than 300 px: too narrow, the book is one page", async ({
+  test("no room for two pages of 300 px and their frame: the book is one page", async ({
     page,
   }) => {
     await openStory(page, { pages: "turn" });
+    const before = await bookFrame(page);
+    expect(before.spread, "a spread with Contents closed").toBe(true);
     await openContents(page);
-    await page.waitForTimeout(300);
-    const got = await page.evaluate(() => {
-      const stage = document.querySelector<HTMLElement>(".book")!;
-      return {
-        spread: stage.hasAttribute("data-spread"),
-        col: parseFloat(stage.style.getPropertyValue("--book-col")),
-      };
-    });
-    if (got.spread) expect(got.col).toBeGreaterThanOrEqual(300);
+    await expect.poll(async () => (await bookFrame(page)).spread).toBe(false);
+    expect((await bookFrame(page)).per).toBe("1");
   });
 });
 
