@@ -121,6 +121,16 @@ describe("TranslatePop", () => {
     expect(calls.sentencePairs).toEqual([["t1", [3], { ai: true }]]);
   });
 
+  it("while the English is on its way, a screen reader hears Translating", async () => {
+    const { s } = services({
+      sentencePairs: () => new Promise<SentencePairs[]>(() => {}),
+    } as Partial<AppServices>);
+    const { container } = show(s, { sents: [3] });
+    expect(screen.getByRole("status").textContent).toBe("Translating");
+    // The pane is a polite live region: the English is read when it arrives.
+    expect(container.querySelector(".tr-pane")?.getAttribute("aria-live")).toBe("polite");
+  });
+
   it("a sentence without English falls back to textSentenceTranslations", async () => {
     const { s, calls } = services({
       sentencePairs: async (_t: string, sents: number[]) =>
@@ -147,7 +157,8 @@ describe("TranslatePop", () => {
     expect(await screen.findByText("No translation for these sentences.")).toBeTruthy();
     expect(screen.queryByText("No translation for this sentence.")).toBeNull();
     expect(screen.queryByText("Tap to highlight the translated word.")).toBeNull();
-    expect(container.querySelector("[aria-label='Translating']")).toBeNull();
+    expect(screen.queryByText("Translating")).toBeNull();
+    expect(container.querySelector(".k-sbs-wait")).toBeNull();
   });
 
   it("no language server: says the server can't be reached", async () => {
@@ -284,6 +295,9 @@ describe("Translate in the reader", () => {
     const tr = within(bar).getByRole("button", { name: "Translate" });
     await userEvent.click(tr);
     expect(tr.getAttribute("aria-expanded")).toBe("true");
+    // Translate names the pane it opens.
+    const pane = document.getElementById(tr.getAttribute("aria-controls") ?? "");
+    expect(pane?.classList.contains("tr-pane")).toBe(true);
     // The English of the held word's sentence only (the text's next sentence is not asked for).
     await waitFor(() =>
       expect(bar.querySelector(".tr-en")?.textContent).toBe("I'm calling my sister."),

@@ -3,7 +3,7 @@
  * spread, on one page's part (the held word's page), never across the spine.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { selBox } from "./SelectionBar.js";
+import { selBox, sentenceRun, translateSide } from "./SelectionBar.js";
 
 const rect = (left: number, top: number, width = 40, height = 20) =>
   ({
@@ -77,5 +77,50 @@ describe("selBox", () => {
     // Inside the right page's column (540 to 940).
     expect(box.left).toBeGreaterThanOrEqual(540);
     expect(box.right).toBeLessThanOrEqual(940);
+  });
+});
+
+describe("Translate: the bar sits against the selected sentences", () => {
+  /** Two sentences of words and a full stop each: 0-2 + "." (3), then 4-5 + "." (6). */
+  const tokens = [
+    { i: 0, sent: 0, is_word: true },
+    { i: 1, sent: 0, is_word: true },
+    { i: 2, sent: 0, is_word: true },
+    { i: 3, sent: 0, is_word: false },
+    { i: 4, sent: 1, is_word: true },
+    { i: 5, sent: 1, is_word: true },
+    { i: 6, sent: 1, is_word: false },
+  ];
+
+  it("the run is the whole sentences, first word to last word", () => {
+    expect(sentenceRun(tokens, { first: 1, last: 1 })).toEqual({ first: 0, last: 2 });
+    expect(sentenceRun(tokens, { first: 2, last: 4 })).toEqual({ first: 0, last: 5 });
+  });
+
+  const bounds = { top: 0, bottom: 900 };
+  it("keeps the side it had when the bar fits there", () => {
+    expect(translateSide(rect(0, 300, 300, 60), bounds, "top", 200)).toEqual({
+      side: "top",
+      room: 280,
+    });
+    expect(translateSide(rect(0, 300, 300, 60), bounds, "bottom", 200)).toEqual({
+      side: "bottom",
+      room: 520,
+    });
+  });
+
+  it("takes the other side only when the bar does not fit where it was", () => {
+    // 100 px above the sentences, 740 below.
+    expect(translateSide(rect(0, 120, 300, 40), bounds, "top", 200)).toEqual({
+      side: "bottom",
+      room: 720,
+    });
+  });
+
+  it("no room on either side: the side with more", () => {
+    expect(translateSide(rect(0, 100, 300, 600), bounds, "bottom", 400)).toEqual({
+      side: "bottom",
+      room: 180,
+    });
   });
 });

@@ -5,7 +5,14 @@
 import type { HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Languages, Pencil } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { pageAt, pageEdges, wordEl } from "./SelectionLayer.js";
@@ -66,6 +73,50 @@ export function selBox(el: HTMLElement | null, sel: Sel | null, at?: number): DO
   return new DOMRect(left, ra.top - KNOB, right - left, rb.bottom - ra.top + 2 * KNOB);
 }
 
+/**
+ * The whole sentences of a selection, from the first word of its first sentence to the last word
+ * of its last: with Translate open the bar sits against them, so it never covers the Dutch that
+ * a tap colors.
+ */
+export function sentenceRun(
+  tokens: readonly { i: number; sent: number; is_word: boolean }[],
+  sel: Sel,
+): Sel {
+  const from = tokens.find((t) => t.i === sel.first)?.sent;
+  const to = tokens.find((t) => t.i === sel.last)?.sent;
+  if (from === undefined || to === undefined) return sel;
+  let { first, last } = sel;
+  for (const t of tokens) {
+    if (!t.is_word || t.sent < from || t.sent > to) continue;
+    first = Math.min(first, t.i);
+    last = Math.max(last, t.i);
+  }
+  return { first, last };
+}
+
+/** The popover's gap to its anchor (sideOffset 8) and to the edge (collisionPadding 12). */
+const GAP = 20;
+
+/**
+ * The side of the sentences' box the bar with Translate opens on, and the height it has there.
+ * It keeps the side it had (`current`) when `need` fits there, so opening Translate never moves
+ * the button away; else the side with more room.
+ */
+export function translateSide(
+  box: DOMRect,
+  bounds: { top: number; bottom: number },
+  current: "top" | "bottom",
+  need: number,
+): { side: "top" | "bottom"; room: number } {
+  const room = {
+    top: Math.floor(box.top - bounds.top - GAP),
+    bottom: Math.floor(bounds.bottom - box.bottom - GAP),
+  };
+  const other = current === "top" ? "bottom" : "top";
+  const side = room[current] >= need || room[current] >= room[other] ? current : other;
+  return { side, room: room[side] };
+}
+
 /** The five highlight colors; `current` shows pressed. */
 export function Swatches(props: {
   current?: HighlightColor;
@@ -103,6 +154,10 @@ export function SelectionBar(props: {
   onTranslate: () => void;
   /** Translate is open: its pane (`children`) sits under the row. */
   translating?: boolean;
+  /** The pane's id (Translate controls it). */
+  paneId?: string;
+  /** The selected sentences: with Translate open the bar sits against them. */
+  around?: Sel;
   children?: ReactNode;
   onClose: () => void;
   /** The text area: the bar stays inside it, so it never covers the bars above the text. */
@@ -114,19 +169,80 @@ export function SelectionBar(props: {
 }) {
   const { root: el, sel } = props;
   const first = sel && el ? wordEl(el, sel.first) : null;
+  const translating = !!props.translating && !!sel;
+  const box = () => selBox(el, translating && props.around ? props.around : sel, props.held);
+  const latest = useRef(box);
+  useLayoutEffect(() => {
+    latest.current = box;
+  });
+  /** With Translate open: its side (kept while open), the height it has there, and the least. */
+  const [opened, setOpened] = useState<{
+    side: "top" | "bottom";
+    room: number;
+    least: number;
+  } | null>(null);
+  const tr = translating ? opened : null;
+  const area = props.area ?? null;
+  const bounds = () => {
+    const r = area?.getBoundingClientRect();
+    return {
+      top: Math.max(r?.top ?? 0, 0),
+      bottom: Math.min(r?.bottom ?? window.innerHeight, window.innerHeight),
+    };
+  };
+  const boundsRef = useRef(bounds);
+  useLayoutEffect(() => {
+    boundsRef.current = bounds;
+  });
+  /** Translate pressed: the side it opens on, from where the bar is now and the sentences' room. */
+  const openTranslate = (bar: HTMLElement | null) => {
+    const row = bar?.querySelector<HTMLElement>(".sel-bar-row")?.offsetHeight || 44;
+    // One line of English and the hint under the row (the pane's padding, 22 px of English,
+    // the hint and its margin).
+    const need = row + 76;
+    const least = row + 48;
+    const current = bar?.dataset["side"] === "bottom" ? "bottom" : "top";
+    const around = props.around ?? sel;
+    const { side, room } = translateSide(selBox(el, around, props.held), bounds(), current, need);
+    setOpened({ side, room: Math.max(room, least), least });
+  };
+  // The text scrolls and reflows under the bar: its height follows, its side stays.
+  const side = tr?.side;
+  const least = tr?.least ?? 0;
+  useEffect(() => {
+    if (!side) return;
+    let frame = 0;
+    const tick = () => {
+      frame = window.requestAnimationFrame(tick);
+      const b = latest.current();
+      const r = boundsRef.current();
+      const now = Math.max(
+        Math.floor(side === "top" ? b.top - r.top - GAP : r.bottom - b.bottom - GAP),
+        least,
+      );
+      setOpened((cur) => (cur && Math.abs(cur.room - now) >= 1 ? { ...cur, room: now } : cur));
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [side, least]);
+  const style: CSSProperties = {
+    ...props.style,
+    ...(tr ? ({ "--bar-room": `${tr.room}px` } as CSSProperties) : {}),
+  };
+  const classes = ["sel-bar", props.away && "sel-bar--away", tr && "sel-bar--tr"];
   return (
     <AnchoredPopover
       anchor={first}
       onClose={props.onClose}
       label="Selection"
-      measure={() => selBox(el, sel, props.held)}
-      side="top"
+      measure={() => latest.current()}
+      side={tr?.side ?? "top"}
       align="center"
-      className={props.away ? "sel-bar sel-bar--away" : "sel-bar"}
+      className={classes.filter(Boolean).join(" ")}
       // The selection decides: a tap outside closes it, a scroll does not.
       closeOnPressOutside={false}
-      collisionBoundary={props.area ?? null}
-      {...(props.style ? { style: props.style } : {})}
+      collisionBoundary={area}
+      style={style}
     >
       <div className="sel-bar-row">
         <Swatches onColor={props.onColor} />
@@ -138,7 +254,11 @@ export function SelectionBar(props: {
           type="button"
           className="sel-bar-act"
           aria-expanded={!!props.translating}
-          onClick={props.onTranslate}
+          {...(props.translating && props.paneId ? { "aria-controls": props.paneId } : {})}
+          onClick={(e) => {
+            if (!props.translating) openTranslate(e.currentTarget.closest<HTMLElement>(".sel-bar"));
+            props.onTranslate();
+          }}
         >
           <Languages aria-hidden />
           Translate

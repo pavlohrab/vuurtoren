@@ -35,6 +35,8 @@ export function TranslatePop(props: {
   ai?: boolean;
   /** The colors of the highlights under these Dutch words: a new pair takes another one. */
   colorsUnder?: (tokens: number[]) => HighlightColor[];
+  /** The pane's id, for Translate's aria-controls. */
+  id?: string;
   /** The Dutch words to color in the text; [] when the pane closes. */
   onMarks: (marks: PairMark[]) => void;
 }) {
@@ -143,7 +145,12 @@ export function TranslatePop(props: {
     if (sp?.english.trim()) {
       return <span key={n}>{english(sp)}</span>;
     }
-    if (waiting) return <span key={n} className="k-sbs-wait" aria-label="Translating" />;
+    if (waiting)
+      return (
+        <span key={n} className="k-sbs-wait" role="status">
+          <span className="tr-sr">Translating</span>
+        </span>
+      );
     const plain = plainOf(n);
     if (plain) return <span key={n}>{plain}</span>;
     return (
@@ -154,7 +161,12 @@ export function TranslatePop(props: {
   });
 
   return (
-    <div className="sel-bar-pane tr-pane">
+    // A polite live region: a screen reader reads the English when it arrives.
+    <div
+      className="sel-bar-pane tr-pane"
+      aria-live="polite"
+      {...(props.id ? { id: props.id } : {})}
+    >
       {nothing ? (
         <p className="tr-en tr-none">
           {sents.length > 1 ? "No translation for these sentences." : NO_TRANSLATION}

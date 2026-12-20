@@ -3210,6 +3210,29 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   font-size: 12px;
 }
+/* With Translate open the bar keeps the side it had: it is no taller than the room there
+   (SelectionBar sets --bar-room), and the English scrolls inside it. */
+.sel-bar--tr {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--bar-room);
+}
+.sel-bar--tr .sel-bar-row {
+  flex: none;
+}
+.sel-bar--tr .sel-bar-pane {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+/* Read by a screen reader, not shown. */
+.tr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* Translate's colors are on the words: the selection's tint and handles give way. */
 .sel-clip--quiet {
   visibility: hidden;

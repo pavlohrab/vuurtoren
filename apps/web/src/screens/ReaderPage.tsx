@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HighlightColor } from "@app/db";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
@@ -37,7 +37,7 @@ import {
   HighlightLayer,
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
-import { SelectionBar } from "./reader/annotations/SelectionBar.js";
+import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
 import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
@@ -1545,6 +1545,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const translating = sel !== null && translateFor === sel;
   /** Translate's colored pairs: on the words while its pane is open, never saved. */
   const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
+  const trPaneId = useId();
+  /** The selected sentences: with Translate open the bar sits against them, never over them. */
+  const trAround = useMemo(
+    () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
+    [data, sel],
+  );
   const highlighted = useMemo(() => {
     const s = highlightedTokens(placedHighlights);
     if (!pairMarks.length) return s;
@@ -2196,6 +2202,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onNote={closeSel}
           onTranslate={() => setTranslateFor(translating ? null : sel)}
           translating={translating}
+          paneId={trPaneId}
+          {...(trAround ? { around: trAround } : {})}
           onClose={closeSel}
           away={selAway}
           area={sel ? selArea() : null}
@@ -2203,6 +2211,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         >
           {translating ? (
             <TranslatePop
+              id={trPaneId}
               textId={textId}
               sents={selSents}
               sentenceText={sentenceText}
