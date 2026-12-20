@@ -29,6 +29,7 @@ import {
   bookLayout,
   firstOnScreen,
   firstPast,
+  fitsSpread,
   lastOnScreen,
   screenAt,
   screenCount,
@@ -291,7 +292,9 @@ export function BookPages(props: Props) {
         fold: FOLD,
         margin,
         minPage: MIN_SPREAD_PAGE,
-      });
+      }) &&
+      // With a side column open, each page still gets MIN_SPREAD_PAGE px of its own.
+      (!latest.current.aside || fitsSpread(w, MIN_SPREAD_PAGE, FOLD, margin));
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
     const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;

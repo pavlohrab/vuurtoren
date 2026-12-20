@@ -280,6 +280,26 @@ test.describe("computer 1440px: Book with Contents open", () => {
   });
 });
 
+test.describe("computer 1280px: Book with Contents open", () => {
+  test.use({ ...COMPUTER, viewport: { width: 1280, height: 900 } });
+
+  test("a spread's pages never get narrower than 300 px: too narrow, the book is one page", async ({
+    page,
+  }) => {
+    await openStory(page, { pages: "turn" });
+    await openContents(page);
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>(".book")!;
+      return {
+        spread: stage.hasAttribute("data-spread"),
+        col: parseFloat(stage.style.getPropertyValue("--book-col")),
+      };
+    });
+    if (got.spread) expect(got.col).toBeGreaterThanOrEqual(300);
+  });
+});
+
 test.describe("computer 1440px: You are here", () => {
   test.use(COMPUTER);
   for (const [theme, scheme] of [
