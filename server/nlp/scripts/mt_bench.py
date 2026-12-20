@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -66,12 +67,43 @@ def cmd_run(args: argparse.Namespace) -> None:
     paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items, args.news_cache)
     if args.split != "all":
         items = [it for it in items if it.split == args.split]
+    if args.paired and setting.name == "baseline":
+        sys.exit("--paired times the baseline before a candidate: name a candidate setting")
     engine = get_engine()
+    if args.paired:
+        load_before = os.getloadavg()[0]
+        start = time.perf_counter()
+        base_rows = run.run_setting(engine, items, paras, SETTINGS["baseline"])
+        base_s = time.perf_counter() - start
     start = time.perf_counter()
     rows = run.run_setting(engine, items, paras, setting)
     total_s = time.perf_counter() - start
     meta = run.machine_record(engine, setting, model_dir())
-    run.write_run(args.dir / "runs" / setting.name, setting, args.split, rows, total_s, meta)
+    run_dir = args.dir / "runs" / setting.name
+    run.write_run(run_dir, setting, args.split, rows, total_s, meta)
+    if args.paired:
+        # The baseline's rows are only timed: runs/baseline keeps the English that was judged.
+        judged = args.dir / "runs" / "baseline" / "translations.jsonl"
+        before = {r["id"]: r["en"] for r in _load_jsonl(judged)} if judged.exists() else {}
+        paired = {
+            "setting": setting.name,
+            "baseline": "baseline",
+            "split": args.split,
+            "n": len(rows),
+            "order": ["baseline", setting.name],
+            "loadavg_1m_before": round(load_before, 2),
+            **run.paired_check(base_s, total_s),
+            "baseline_english_changed": [
+                r["id"] for r in base_rows if r["id"] in before and before[r["id"]] != r["en"]
+            ],
+        }
+        paired.update((k, v) for k, v in meta.items() if k not in paired)
+        text = json.dumps(paired, indent=2) + "\n"
+        (run_dir / f"paired-{args.split}.json").write_text(text, encoding="utf-8")
+        print(
+            f"paired: baseline {base_s:.1f} s, {setting.name} {total_s:.1f} s, limit "
+            f"{paired['limit_s']:.1f} s ({'within' if paired['within_limit'] else 'over'})"
+        )
     rejected = [r for r in rows if r["rejected"]]
     empty = sum(1 for r in rejected if not r["mt"])
     print(f"{setting.name} {args.split}: {len(rows)} items in {total_s:.1f} s")
@@ -334,6 +366,12 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--setting", required=True, choices=sorted(SETTINGS))
     r.add_argument("--split", required=True, choices=("build", "test", "all"))
     r.add_argument("--dir", type=Path, default=MEASUREMENTS, help="measurements/translations")
+    r.add_argument(
+        "--paired",
+        action="store_true",
+        help="time the baseline, then the setting, back-to-back; writes paired-<split>.json "
+        "(the baseline's rows are not written)",
+    )
     _news_cache_arg(r)
     r.set_defaults(func=cmd_run)
     jb = sub.add_parser("judge-batch", help="write blind judging batches for judge subagents")

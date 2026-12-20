@@ -24,6 +24,11 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
 - `runs/baseline/speed-test.json`: the speed baseline for Stage 2, three timed
   `run --split test` runs of the baseline with their median and the limit (1.5 times the
   median).
+- `runs/<setting>/paired-<split>.json`: a paired speed check (`run --paired`). The baseline
+  and the setting run back-to-back over the same half, and the setting passes when its
+  wall-clock `total_s` is at most 1.5 times that baseline's. It records both totals, the
+  1-minute load average before the pair, and any item whose baseline English differs from
+  `runs/baseline`. The baseline's rows of the pair are not written.
 
 - `rubric.md`: the judging rubric and its version.
 - `judge-cache.jsonl`: every verdict by judge, rubric version and a hash of the Dutch and

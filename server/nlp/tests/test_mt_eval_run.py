@@ -304,3 +304,76 @@ def test_the_run_record_says_the_rescue_time_is_in(tmp_path: Path) -> None:
     assert "rescue" not in timing["baseline"]
     assert timing["rescue"].startswith(timing["baseline"])
     assert "rescue decode" in timing["rescue"]
+
+
+def test_paired_check_limits_the_candidate_to_1_5_times_the_paired_baseline() -> None:
+    from mt_eval.run import paired_check
+
+    ok = paired_check(baseline_s=10.0, candidate_s=14.0)
+    assert ok == {
+        "baseline_total_s": 10.0,
+        "candidate_total_s": 14.0,
+        "limit_factor": 1.5,
+        "limit_s": 15.0,
+        "ratio": 1.4,
+        "within_limit": True,
+    }
+    assert paired_check(baseline_s=10.0, candidate_s=15.5)["within_limit"] is False
+
+
+def _paired_set(tmp_path: Path) -> None:
+    items = [
+        _item("tatoeba:1", "Ik bel op.", split="test"),
+        _item("tatoeba:2", "Hij komt morgen.", split="test"),
+        _item("tatoeba:3", "Goedemorgen.", split="build"),
+    ]
+    (tmp_path / "testset.jsonl").write_text(
+        "\n".join(json.dumps(dataclasses.asdict(it)) for it in items) + "\n"
+    )
+    (tmp_path / "paragraphs.jsonl").write_text("")
+    base = tmp_path / "runs" / "baseline"
+    base.mkdir(parents=True)
+    rows = [
+        {"id": "tatoeba:1", "en": "IK BEL OP.", "rejected": False, "cut_ok": None, "ms": 1.0},
+        {"id": "tatoeba:2", "en": "Judged before.", "rejected": False, "cut_ok": None, "ms": 1.0},
+    ]
+    (base / "translations.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+
+def test_paired_run_times_the_baseline_then_the_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _paired_set(tmp_path)
+    before = (tmp_path / "runs" / "baseline" / "translations.jsonl").read_text()
+    fake = FakeEngine()
+    monkeypatch.setattr(mt, "get_engine", lambda: fake)
+    monkeypatch.setattr(mt, "model_dir", lambda: tmp_path)
+    monkeypatch.setattr(mt_bench.run, "machine_record", lambda *a, **k: {"cpu": "fake"})
+    mt_bench.main(
+        ["run", "--setting", "beam8", "--split", "test", "--dir", str(tmp_path), "--paired"]
+    )
+    # the baseline decodes first, then the candidate, each over the same test-half items
+    assert fake.options == [mt.DEFAULT_DECODE, mt.DecodeOptions(beam_size=8)]
+    assert fake.batches == [["Ik bel op.", "Hij komt morgen."]] * 2
+    # the judged baseline English stays as it was; the candidate's rows are written as usual
+    assert (tmp_path / "runs" / "baseline" / "translations.jsonl").read_text() == before
+    cand = (tmp_path / "runs" / "beam8" / "translations.jsonl").read_text().splitlines()
+    assert [json.loads(x)["id"] for x in cand] == ["tatoeba:1", "tatoeba:2"]
+    rec = json.loads((tmp_path / "runs" / "beam8" / "paired-test.json").read_text())
+    assert rec["baseline"] == "baseline" and rec["setting"] == "beam8"
+    assert rec["split"] == "test" and rec["n"] == 2
+    assert rec["order"] == ["baseline", "beam8"]
+    assert rec["limit_s"] == round(1.5 * rec["baseline_total_s"], 3)
+    assert rec["within_limit"] is (rec["candidate_total_s"] <= rec["limit_s"])
+    assert isinstance(rec["loadavg_1m_before"], float)
+    # tatoeba:2's English differs from the judged baseline row, so the record says so
+    assert rec["baseline_english_changed"] == ["tatoeba:2"]
+    assert rec["cpu"] == "fake"
+
+
+def test_paired_run_refuses_the_baseline_itself(tmp_path: Path) -> None:
+    _paired_set(tmp_path)
+    with pytest.raises(SystemExit, match="paired"):
+        mt_bench.main(
+            ["run", "--setting", "baseline", "--split", "test", "--dir", str(tmp_path), "--paired"]
+        )

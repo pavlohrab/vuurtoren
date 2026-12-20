@@ -304,3 +304,21 @@ def write_run(
     }
     run.update((k, v) for k, v in meta.items() if k not in run)
     (run_dir / f"run-{split}.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+
+
+PAIRED_FACTOR = 1.5
+"""Gate 2's speed limit: a candidate's wall-clock total at most this times the baseline's,
+both timed back-to-back in the same session (``run --paired``), so machine load cancels."""
+
+
+def paired_check(baseline_s: float, candidate_s: float) -> dict[str, Any]:
+    """The paired speed check of a candidate against the baseline timed just before it."""
+    limit = PAIRED_FACTOR * baseline_s
+    return {
+        "baseline_total_s": round(baseline_s, 3),
+        "candidate_total_s": round(candidate_s, 3),
+        "limit_factor": PAIRED_FACTOR,
+        "limit_s": round(limit, 3),
+        "ratio": round(candidate_s / baseline_s, 3) if baseline_s else float("inf"),
+        "within_limit": candidate_s <= limit,
+    }
