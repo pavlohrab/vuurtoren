@@ -4,86 +4,20 @@
  * the page never turns during or after a hold, and a swipe or a tap after it turns as before.
  */
 import { type Page, expect, test } from "@playwright/test";
+import {
+  type Word,
+  between,
+  bookAt,
+  finger,
+  openStory,
+  selected,
+  wordsOnScreen,
+} from "./reader.js";
 
 type Mode = "turn" | "scroll";
 
 /** The demo's long story (Eline Vere), in Book or Scroll. */
-async function open(page: Page, pages: Mode): Promise<void> {
-  await page.addInitScript(
-    (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
-    pages,
-  );
-  await page.goto("/?demo");
-  await page.goto("/library");
-  await page.locator("summary", { hasText: "Other levels" }).first().click();
-  await page
-    .getByRole("button", { name: /Eline Vere/ })
-    .first()
-    .click();
-  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(800);
-}
-
-interface Word {
-  i: number;
-  x: number;
-  y: number;
-}
-
-/**
- * Words fully on screen, in the body text (not a heading), around the middle of the text area:
- * `n` of them in a row on one line.
- */
-async function wordsOnScreen(page: Page, n = 3): Promise<Word[]> {
-  const got = await page.evaluate((n) => {
-    const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
-    const words = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")]
-      .filter((el) => !el.closest(".k-head, .book-leaves"))
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(
-        ({ r }) =>
-          r.width > 0 &&
-          r.left >= area.left + 30 &&
-          r.right <= area.right - 30 &&
-          r.top >= area.top + area.height * 0.3 &&
-          r.bottom <= area.top + area.height * 0.7,
-      );
-    for (let k = 0; k + n <= words.length; k++) {
-      const run = words.slice(k, k + n);
-      const ids = run.map(({ el }) => Number(el.dataset["i"]));
-      const line = run.every(({ r }) => Math.abs(r.top - run[0]!.r.top) < 2);
-      if (line && ids.every((id, j) => j === 0 || id > ids[j - 1]!))
-        return run.map(({ el, r }) => ({
-          i: Number(el.dataset["i"]),
-          x: r.left + r.width / 2,
-          y: r.top + r.height / 2,
-        }));
-    }
-    return null;
-  }, n);
-  expect(got, "words in a row on one line").not.toBeNull();
-  return got!;
-}
-
-/** A finger down at `from`, held `ms`, moved through `path`, and lifted. */
-async function finger(
-  page: Page,
-  from: { x: number; y: number },
-  ms: number,
-  path: { x: number; y: number }[] = [],
-): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const at = (p: { x: number; y: number }) => [{ ...p, id: 1, radiusX: 4, radiusY: 4 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
-  await page.waitForTimeout(ms);
-  for (const p of path) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(p) });
-    await page.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
+const open = (page: Page, pages: Mode) => openStory(page, { pages });
 
 /** A swipe from x `from` to x `to` across the middle of the text. */
 async function swipe(page: Page, from: number, to: number): Promise<void> {
@@ -93,26 +27,9 @@ async function swipe(page: Page, from: number, to: number): Promise<void> {
   await finger(page, { x: from, y }, 0, path);
 }
 
-const selected = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-sel]")].map((el) =>
-      Number(el.dataset["i"]),
-    ),
-  );
 const bar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
 const cardOpen = (page: Page) =>
   page.evaluate(() => document.querySelector(".shell")?.getAttribute("data-inspector") === "open");
-/** Where Book is: its page line and the first word on screen. */
-const bookAt = (page: Page) =>
-  page.evaluate(() => {
-    const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
-    const first = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")].find((t) => {
-      if (t.closest(".book-leaves")) return false;
-      const r = t.getBoundingClientRect();
-      return r.left >= vp.left && r.right <= vp.right;
-    });
-    return `${document.querySelector(".book-left")?.textContent} @${first?.dataset["i"]}`;
-  });
 /** The page number in Book's page line ("Page 2 of 5"), now or in a line `at` read before. */
 async function pageNumber(page: Page, at?: string): Promise<number> {
   return Number(/(\d+) of/.exec(at ?? (await bookAt(page)))?.[1]);
@@ -517,15 +434,3 @@ test.describe("computer 1440px", () => {
     await expect.poll(() => cardOpen(page)).toBe(true);
   });
 });
-
-/** The words of the text from token `a` to token `b`. */
-function between(page: Page, a: number, b: number): Promise<number[]> {
-  return page.evaluate(
-    ([a, b]) =>
-      [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")]
-        .filter((el) => !el.closest(".book-leaves"))
-        .map((el) => Number(el.dataset["i"]))
-        .filter((i) => i >= a && i <= b),
-    [a, b] as const,
-  );
-}
