@@ -15,7 +15,7 @@ import {
   topicForHit,
 } from "@app/content";
 import type { GrammarHit } from "@app/core";
-import { NEW_IN_0_4_7 } from "../../services/grammarLevels.js";
+import { FREQUENT, NEW_IN_0_4_7 } from "../../services/grammarLevels.js";
 
 /**
  * Detector topics that occur in nearly every sentence: focus mode only, never a margin mark.
@@ -114,6 +114,24 @@ export function marginMarks(
 /** The hits a topic page covers (every detector it lists), in text order. */
 export function hitsForTopic(hits: readonly GrammarHit[], topic: GrammarTopic): GrammarHit[] {
   return hits.filter((h) => topic.detects.includes(h.topic));
+}
+
+/**
+ * The focus picker's Suggested topics: at most four of the text's topics worth pointing out to
+ * this learner, best first. Frequent topics come last: the margin marks never show them, but
+ * they would take the first places at A1.
+ */
+export function suggestTopics<T extends { topic: GrammarTopic }>(
+  topics: readonly T[],
+  ctx: MarkContext,
+): T[] {
+  const frequent = (t: T) => (t.topic.detects.every((d) => FREQUENT.has(d)) ? 1 : 0);
+  return topics
+    .map((t) => ({ t, score: topicPriority(t.topic, ctx) }))
+    .filter((x) => x.score >= 1.5)
+    .sort((a, b) => frequent(a.t) - frequent(b.t) || b.score - a.score)
+    .slice(0, 4)
+    .map((x) => x.t);
 }
 
 /** Topic pages with hits in the text, with their counts, in curriculum order. */

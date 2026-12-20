@@ -3,7 +3,7 @@ import type { GrammarHit } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { FREQUENT, NEW_IN_0_4_7 } from "../../services/grammarLevels.js";
 import { loadStories } from "../../services/stories.js";
-import { hitsForTopic, marginMarks } from "./grammarMarks.js";
+import { hitsForTopic, marginMarks, suggestTopics, topicsInText } from "./grammarMarks.js";
 
 const hit = (topic: string, sent: number, i = sent * 10): GrammarHit => ({
   topic,
@@ -52,5 +52,16 @@ describe("grammar marks", () => {
         expect(marks(hits), `${story.slug} at ${level}`).toEqual(marks(old));
       }
     }
+  });
+
+  it("Suggested in the picker puts the frequent topics last", () => {
+    // At A1, subject pronouns and the present tense score as high as possessives (A1).
+    const hits = [
+      hit("personal-pronouns", 0),
+      hit("present-tense", 0, 1),
+      hit("possessive-pronouns", 1),
+    ];
+    const ids = suggestTopics(topicsInText(hits), { level: "A1" }).map((t) => t.topic.id);
+    expect(ids).toEqual(["possessive-pronouns", "personal-pronouns", "present-tense"]);
   });
 });

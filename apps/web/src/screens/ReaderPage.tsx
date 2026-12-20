@@ -68,7 +68,7 @@ import {
   marginMarks,
   noteRecentTopic,
   readRecentTopics,
-  topicPriority,
+  suggestTopics,
   topicsInText,
 } from "./reader/grammarMarks.js";
 import { FocusChip, MarkCard } from "./reader/ReaderGrammar.js";
@@ -1173,12 +1173,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const pickerTopics = useMemo(() => topicsInText(hits), [hits]);
   const suggestedTopics = useMemo(
-    () =>
-      pickerTopics
-        .map((t) => ({ ...t, score: topicPriority(t.topic, markContext) }))
-        .filter((t) => t.score >= 1.5)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 4),
+    () => suggestTopics(pickerTopics, markContext),
     [pickerTopics, markContext],
   );
   const chooseFocus = (topic: GrammarTopic | null) => {
