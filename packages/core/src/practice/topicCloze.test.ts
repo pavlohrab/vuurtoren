@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { createRng } from "./rng.js";
+import type { TopicSentence } from "./topic.js";
+import { TOPIC_CLOZE_FAMILIES, topicCloze, type ClozeFamily } from "./topicCloze.js";
+
+const PREPOSITIONS = TOPIC_CLOZE_FAMILIES["prepositions"]!;
+
+/** A topic sentence marking the first `mark` in `text`. */
+const hit = (text: string, mark: string, translation?: string): TopicSentence => {
+  const at = text.indexOf(mark);
+  const s: TopicSentence = {
+    text,
+    marks: [[at, at + mark.length]],
+    source: "text",
+    key: mark.toLowerCase(),
+    note: `«${mark}» links it to the rest of the sentence.`,
+  };
+  if (translation) s.translation = translation;
+  return s;
+};
+
+const wrongOnes = (choices: readonly string[] | undefined, answer: string) =>
+  (choices ?? []).filter((c) => c !== answer);
+
+describe("topicCloze", () => {
+  it("blanks the marked preposition and shows the English", () => {
+    const s = hit("De sleutels liggen op tafel.", "op", "The keys are on the table.");
+    const ex = topicCloze(s, PREPOSITIONS, createRng(1));
+    expect(ex).toMatchObject({
+      kind: "topic-cloze",
+      skill: "recognition",
+      key: "op",
+      instruction: "Choose the missing word",
+      prompt: {
+        text: "De sleutels liggen ____ tafel.",
+        sentence: "De sleutels liggen op tafel.",
+        blank: [19, 21],
+        translation: "The keys are on the table.",
+      },
+      answer: "op",
+      explanation: "«op» links it to the rest of the sentence.",
+    });
+    expect(ex!.choices).toHaveLength(4);
+    expect(ex!.choices).toContain("op");
+  });
+
+  it("no English, no item", () => {
+    expect(topicCloze(hit("De sleutels liggen op tafel.", "op"), PREPOSITIONS, createRng(1))).toBe(
+      null,
+    );
+  });
+
+  it("choices never share a group with the answer", () => {
+    for (const [topic, family] of Object.entries(TOPIC_CLOZE_FAMILIES)) {
+      for (const cls of family.classes) {
+        for (const group of cls) {
+          for (const w of group) {
+            const text = `Zeg ${w} nu.`;
+            for (const seed of [1, 2, 3]) {
+              const ex = topicCloze(hit(text, w, "Say it now."), family, createRng(seed));
+              expect(ex, `${topic}: ${w}`).not.toBe(null);
+              const wrong = wrongOnes(ex!.choices, w);
+              expect(wrong.length, `${topic}: ${w}`).toBeGreaterThanOrEqual(2);
+              const inClass = cls.flat();
+              const sameGroup = cls.filter((g) => g.includes(w)).flat();
+              for (const d of wrong) {
+                expect(inClass, `${topic}: ${w} -> ${d}`).toContain(d);
+                expect(sameGroup, `${topic}: ${w} -> ${d}`).not.toContain(d);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("blanks the mark after an emoji", () => {
+    const text = "😀 Ik woon in Gent.";
+    const s: TopicSentence = {
+      text,
+      translation: "I live in Ghent.",
+      marks: [[11, 13]],
+      source: "text",
+      key: "in",
+    };
+    const ex = topicCloze(s, PREPOSITIONS, createRng(1));
+    expect(ex?.prompt.blank).toEqual([11, 13]);
+    expect(ex?.prompt.text).toBe("😀 Ik woon ____ Gent.");
+    expect(ex?.answer).toBe("in");
+  });
+
+  it("a mark with a digit gives no item", () => {
+    const family: ClozeFamily = { classes: [[["3"], ["4"], ["5"]]] };
+    const s = hit("Het is 3 uur.", "3", "It is three o'clock.");
+    expect(topicCloze(s, family, createRng(1))).toBe(null);
+  });
+
+  it("a word that occurs twice gives no item", () => {
+    const s = hit("Ik zit in de kamer in Gent.", "in", "I sit in the room in Ghent.");
+    expect(topicCloze(s, PREPOSITIONS, createRng(1))).toBe(null);
+  });
+
+  it("capitalizes the choices at the start of a sentence", () => {
+    const s = hit("Op maandag werk ik niet.", "Op", "On Monday I do not work.");
+    const ex = topicCloze(s, PREPOSITIONS, createRng(1));
+    expect(ex?.answer).toBe("Op");
+    expect(ex?.prompt.text).toBe("____ maandag werk ik niet.");
+    for (const c of ex!.choices!) expect(c[0]).toBe(c[0]!.toUpperCase());
+  });
+
+  it("fewer than two distractors gives no item", () => {
+    const family: ClozeFamily = { classes: [[["allemaal"], ["alles"], ["iets"]]] };
+    const s = hit(
+      "Ze hebben iets en komen allemaal.",
+      "allemaal",
+      "They have something and all come.",
+    );
+    expect(topicCloze(s, family, createRng(1))).toBe(null);
+  });
+});
