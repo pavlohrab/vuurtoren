@@ -3,7 +3,10 @@ files merged per item, summaries and agreement. Judge answers here are fakes."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,7 @@ from mt_eval.judge import (  # noqa: E402
 from mt_eval.testset import Item, bucket_of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+RUBRIC_V1_SHA256 = "53cbd8ae41124d0b42789ed8dafd49143fcc868835e9c443329b5a0717e441bd"
 
 
 def _item(id: str, nl: str, source: str = "tatoeba", **kw: object) -> Item:
@@ -67,11 +71,11 @@ def _good(id: str, complete: int = 5, meaning: int = 5, natural: int = 5) -> dic
 
 def _answer_all(job: Path, judge_name: str, **scores: int) -> None:
     """A fake judge: every item of every batch gets ``scores`` (default 5/5/5)."""
-    for batch in sorted(job.glob("batch-*.json")):
+    for batch in sorted((job / judge_name).glob("batch-*.json")):
         n = batch.stem.split("-")[1]
         ids = [it["id"] for it in json.loads(batch.read_text())["items"]]
         answer = {"judgments": [_good(i, **scores) for i in ids]}
-        (job / f"answer-{n}-{judge_name}.json").write_text(json.dumps(answer))
+        (job / judge_name / f"answer-{n}.json").write_text(json.dumps(answer))
 
 
 ITEMS = [_item(f"tatoeba:{k}", f"Dit is zin nummer {k}.") for k in range(30)]
@@ -100,7 +104,9 @@ def test_batches_are_blind_shuffled_and_sized(tmp_path: Path) -> None:
         "runs/combo", ITEMS, rows_b
     )
     job = tmp_path / "judging" / "j1"
-    batches = write_judge_job(job, cands, ["sonnet"], JudgeCache(tmp_path / "c.jsonl"), seed=1)
+    batches = write_judge_job(job, cands, ["sonnet"], JudgeCache(tmp_path / "c.jsonl"), seed=1)[
+        "sonnet"
+    ]
     assert len(batches) == 3  # 60 pairs, 25 a batch
     seen: list[dict[str, str]] = []
     for b in batches:
@@ -119,11 +125,11 @@ def test_batches_are_blind_shuffled_and_sized(tmp_path: Path) -> None:
     # a fixed seed gives the same batches; another seed another order
     again = write_judge_job(
         tmp_path / "j2", cands, ["sonnet"], JudgeCache(tmp_path / "d.jsonl"), seed=1
-    )
+    )["sonnet"]
     assert [p.read_text() for p in again] == [p.read_text() for p in batches]
     other = write_judge_job(
         tmp_path / "j3", cands, ["sonnet"], JudgeCache(tmp_path / "e.jsonl"), seed=2
-    )
+    )["sonnet"]
     assert [p.read_text() for p in other] != [p.read_text() for p in batches]
 
 
@@ -133,7 +139,7 @@ def test_the_same_pair_from_two_settings_is_judged_once(tmp_path: Path) -> None:
     cands = run_candidates("runs/a", items, rows) + run_candidates("runs/b", items, rows[:1])
     job = tmp_path / "job"
     write_judge_job(job, cands, ["sonnet"], JudgeCache(tmp_path / "c.jsonl"))
-    items_sent = json.loads((job / "batch-001.json").read_text())["items"]
+    items_sent = json.loads((job / "sonnet" / "batch-001.json").read_text())["items"]
     assert len(items_sent) == 2  # three candidates, two distinct (nl, en) pairs
 
 
@@ -147,11 +153,13 @@ def test_prompt_names_the_rubric_batch_and_answer_paths(tmp_path: Path) -> None:
         JudgeCache(tmp_path / "c.jsonl"),
     )
     for name in ("sonnet", "haiku"):
-        prompt = (job / f"prompt-001-{name}.txt").read_text()
+        prompt = (job / name / "prompt-001.txt").read_text()
         assert RUBRIC in prompt
-        assert str((job / "batch-001.json").resolve()) in prompt
-        assert str((job / f"answer-001-{name}.json").resolve()) in prompt
+        assert str((job / name / "batch-001.json").resolve()) in prompt
+        assert str((job / name / "answer-001.json").resolve()) in prompt
         assert "key.json" not in prompt
+        # the key and the other judge's answers are outside the folder a judge reads
+        assert not (job / name / "key.json").exists() and (job / "key.json").exists()
 
 
 def test_empty_english_is_not_sent_and_scores_one(tmp_path: Path) -> None:
@@ -160,7 +168,7 @@ def test_empty_english_is_not_sent_and_scores_one(tmp_path: Path) -> None:
     job = tmp_path / "judging" / "j"
     cache = JudgeCache(tmp_path / "judge-cache.jsonl")
     write_judge_job(job, run_candidates("runs/baseline", items, rows), ["sonnet"], cache)
-    sent = json.loads((job / "batch-001.json").read_text())["items"]
+    sent = json.loads((job / "sonnet" / "batch-001.json").read_text())["items"]
     assert [it["nl"] for it in sent] == ["Nog een zin."]
     _answer_all(job, "sonnet")
     merge_judge_job(job, tmp_path, cache, items)
@@ -209,12 +217,9 @@ def test_judged_pairs_are_not_sent_again(tmp_path: Path) -> None:
     _answer_all(job, "sonnet")
     merge_judge_job(job, tmp_path, cache, items)
     reread = JudgeCache(tmp_path / "judge-cache.jsonl")
-    assert (
-        write_judge_job(
-            tmp_path / "judging" / "j2", run_candidates("runs/a", items, rows), ["sonnet"], reread
-        )
-        == []
-    )
+    assert write_judge_job(
+        tmp_path / "judging" / "j2", run_candidates("runs/a", items, rows), ["sonnet"], reread
+    ) == {"sonnet": []}
     # another judge has not seen them yet
     assert (
         len(
@@ -223,7 +228,7 @@ def test_judged_pairs_are_not_sent_again(tmp_path: Path) -> None:
                 run_candidates("runs/a", items, rows),
                 ["haiku"],
                 reread,
-            )
+            )["haiku"]
         )
         == 1
     )
@@ -235,9 +240,10 @@ def test_missing_and_invalid_answers_are_reported(tmp_path: Path) -> None:
     cache = JudgeCache(tmp_path / "judge-cache.jsonl")
     job = tmp_path / "judging" / "j"
     write_judge_job(job, run_candidates("runs/a", items, rows), ["sonnet"], cache)
-    ids = [it["id"] for it in json.loads((job / "batch-001.json").read_text())["items"]]
+    batch = job / "sonnet" / "batch-001.json"
+    ids = [it["id"] for it in json.loads(batch.read_text())["items"]]
     bad = {"judgments": [_good(i) for i in ids[1:]]}
-    (job / "answer-001-sonnet.json").write_text(json.dumps(bad))
+    (job / "sonnet" / "answer-001.json").write_text(json.dumps(bad))
     report = merge_judge_job(job, tmp_path, cache, items)
     assert report["sonnet"]["missing"] == ["batch-002"]
     assert list(report["sonnet"]["invalid"]) == ["batch-001"]
@@ -258,6 +264,7 @@ def _answer(*judgments: dict[str, Any]) -> dict[str, Any]:
     [
         (_answer(_good("x001")), "missing"),
         (_answer(_good("x001"), _good("x002"), _good("x003")), "unknown"),
+        (_answer(_good("x001"), _good("x002"), {**_good("x002"), "id": ["x"]}), "id"),
         (_answer(_good("x001"), _good("x001"), _good("x002")), "twice"),
         (_answer(_good("x001"), {**_good("x002"), "complete": 6}), "complete"),
         (_answer(_good("x001"), {**_good("x002"), "meaning": 0}), "meaning"),
@@ -298,7 +305,7 @@ def test_an_answer_that_is_not_json_is_invalid(tmp_path: Path) -> None:
     cache = JudgeCache(tmp_path / "judge-cache.jsonl")
     job = tmp_path / "judging" / "j"
     write_judge_job(job, run_candidates("runs/a", items, rows), ["sonnet"], cache)
-    (job / "answer-001-sonnet.json").write_text("Here you go: {")
+    (job / "sonnet" / "answer-001.json").write_text("Here you go: {")
     report = merge_judge_job(job, tmp_path, cache, items)
     assert "JSON" in report["sonnet"]["invalid"]["batch-001"][0]
 
@@ -359,7 +366,16 @@ def test_pavlo_labels_map_sheet_numbers_to_ids() -> None:
     assert pavlo_labels(sheet, ["a:1", "b:2"]) == {"a:1": True, "b:2": False}
 
 
-def test_translate_batches_keep_reading_order_and_the_reader_is_strict(tmp_path: Path) -> None:
+def test_the_stand_in_prompt_is_the_apps_translate_sentences_prompt() -> None:
+    src = (ROOT / "packages" / "ai" / "src" / "tasks.ts").read_text()
+    body = src[src.index("export async function translateSentences") :]
+    system = body[body.index("system:") : body.index("messages:")]
+    assert "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', system)) == judge.APP_TRANSLATE_SYSTEM
+    batch = re.search(r"const TRANSLATE_BATCH = (\d+);", src)
+    assert batch is not None and int(batch.group(1)) == judge.TRANSLATE_BATCH == 40
+
+
+def test_translate_batches_are_the_apps_numbered_lines(tmp_path: Path) -> None:
     items = [
         _item("story:s:1", "Twee.", source="story", doc="story:s", para=0, idx=1),
         _item("story:s:0", "Een.", source="story", doc="story:s", para=0, idx=0),
@@ -367,43 +383,177 @@ def test_translate_batches_keep_reading_order_and_the_reader_is_strict(tmp_path:
     ]
     job = tmp_path / "ai-jobs" / "t"
     batches = write_translate_job(job, items, size=2)
-    first = json.loads(batches[0].read_text())["items"]
-    assert first == [{"id": "story:s:0", "nl": "Een."}, {"id": "story:s:1", "nl": "Twee."}]
+    assert batches[0].read_text() == "1. Een.\n2. Twee."
     prompt = (job / "prompt-001.txt").read_text()
-    assert (
-        str(batches[0].resolve()) in prompt and str((job / "answer-001.json").resolve()) in prompt
-    )
-    ids = ["story:s:0", "story:s:1"]
-    for bad in (
-        {"translations": [{"id": "story:s:0", "en": "One."}]},
-        {"translations": [{"id": "story:s:0", "en": "One."}, {"id": "story:s:1", "en": ""}]},
-        {
-            "translations": [
-                {"id": "story:s:0", "en": "One."},
-                {"id": "story:s:1", "en": "Two.", "x": 1},
-            ]
-        },
-        {
-            "translations": [
-                {"id": "story:s:0", "en": "One."},
-                {"id": "story:s:1", "en": "Two."},
-                {"id": "z", "en": "Z."},
-            ]
-        },
-    ):
-        with pytest.raises(AnswerError):
-            validate_translations(bad, ids)
-    (job / "answer-001.json").write_text(
-        json.dumps(
-            {"translations": [{"id": "story:s:1", "en": "Two."}, {"id": "story:s:0", "en": "One."}]}
-        )
-    )
+    assert judge.APP_TRANSLATE_SYSTEM in prompt
+    assert str(batches[0].resolve()) in prompt
+    assert str((job / "answer-001.txt").resolve()) in prompt
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1. One.", "1. One.\n2.   ", "1. One.\n2. Two.\n3. Three.", "1. One.\n1. Uno.\n2. Two."],
+)
+def test_the_translate_reader_is_strict(text: str) -> None:
+    with pytest.raises(AnswerError):
+        validate_translations(text, ["a", "b"])
+
+
+def test_the_translate_reader_parses_like_the_app() -> None:
+    got = validate_translations("Here:\n 2) Two. \n1. One.", ["a", "b"])
+    assert got == {"a": "One.", "b": "Two."}
+
+
+def test_translate_answers_merge_with_their_model(tmp_path: Path) -> None:
+    items = [_item("t:1", "Een."), _item("t:2", "Twee."), _item("t:3", "Drie.")]
+    job = tmp_path / "ai-jobs" / "t"
+    write_translate_job(job, items, size=2)
+    (job / "answer-001.txt").write_text("1. One.\n2. Two.")
     out = tmp_path / "ai" / "sonnet" / "english.jsonl"
     report = merge_translate_job(job, out, model="sonnet")
     assert report["missing"] == ["batch-002"]
     rows = [json.loads(x) for x in out.read_text().splitlines()]
-    assert {r["id"]: r["en"] for r in rows} == {"story:s:0": "One.", "story:s:1": "Two."}
+    assert {r["id"]: r["en"] for r in rows} == {"t:1": "One.", "t:2": "Two."}
     assert all(r["model"] == "sonnet" and r["via"] == "claude-code-subagent" for r in rows)
+
+
+def test_rubric_version_1_is_pinned() -> None:
+    # editing RUBRIC means a new RUBRIC_VERSION
+    assert RUBRIC_VERSION == 1
+    assert hashlib.sha256(RUBRIC.encode()).hexdigest() == RUBRIC_V1_SHA256
+
+
+def _verdicts_of(path: Path) -> dict[str, dict[str, Any]]:
+    return {r["id"]: r for r in map(json.loads, path.read_text().splitlines())}
+
+
+def test_each_judge_gets_only_the_pairs_it_lacks(tmp_path: Path) -> None:
+    items = ITEMS[:2]
+    cache = JudgeCache(tmp_path / "judge-cache.jsonl")
+    job1 = tmp_path / "judging" / "j1"
+    write_judge_job(
+        job1, run_candidates("runs/a", items[:1], [_row(items[0].id, "P.")]), ["sonnet"], cache
+    )
+    _answer_all(job1, "sonnet")
+    merge_judge_job(job1, tmp_path, cache, items)
+    rows_b = [_row(items[0].id, "P."), _row(items[1].id, "Q.")]
+    job2 = tmp_path / "judging" / "j2"
+    batches = write_judge_job(
+        job2, run_candidates("runs/b", items, rows_b), ["sonnet", "haiku"], cache
+    )
+    sent = {
+        name: [it["en"] for b in paths for it in json.loads(b.read_text())["items"]]
+        for name, paths in batches.items()
+    }
+    assert sent["sonnet"] == ["Q."]
+    assert sorted(sent["haiku"]) == ["P.", "Q."]
+
+
+def test_a_cached_verdict_is_never_overwritten(tmp_path: Path) -> None:
+    items = ITEMS[:1]
+    rows = [_row(items[0].id, "P.")]
+    cache = JudgeCache(tmp_path / "judge-cache.jsonl")
+    # two jobs written before either is merged both send the pair to sonnet
+    job1, job2 = tmp_path / "judging" / "j1", tmp_path / "judging" / "j2"
+    write_judge_job(job1, run_candidates("runs/a", items, rows), ["sonnet"], cache)
+    write_judge_job(job2, run_candidates("runs/b", items, rows), ["sonnet"], cache)
+    _answer_all(job1, "sonnet")
+    merge_judge_job(job1, tmp_path, cache, items)
+    _answer_all(job2, "sonnet", complete=3)
+    merge_judge_job(job2, tmp_path, cache, items)
+    reread = JudgeCache(tmp_path / "judge-cache.jsonl")
+    v = reread.get("sonnet", judge.pair_key(items[0].nl, "P."))
+    assert v is not None and v["complete"] == 5
+    for target in ("runs/a", "runs/b"):
+        assert _verdicts_of(tmp_path / target / "judge-sonnet.jsonl")[items[0].id]["complete"] == 5
+
+
+def _committed(root: Path, base: Path) -> list[Path]:
+    """Files under ``root`` that git would not ignore if ``root`` were ``base``."""
+    files = [p for p in root.rglob("*") if p.is_file()]
+    rels = [str(base / p.relative_to(root)) for p in files]
+    out = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin"],
+        cwd=ROOT,
+        input="\n".join(rels),
+        capture_output=True,
+        text=True,
+    )
+    ignored = set(out.stdout.split())
+    return [p for p, r in zip(files, rels, strict=True) if r not in ignored]
+
+
+def test_no_committed_file_holds_a_news_reason(tmp_path: Path) -> None:
+    items = [_item("news:2026-12-20/x:0", "Het kabinet is gevallen.", source="news"), ITEMS[0]]
+    rows = [_row(items[0].id, "The cabinet fell."), _row(items[1].id, "This is it.")]
+    cache = JudgeCache(tmp_path / "judge-cache.jsonl")
+    job = tmp_path / "judging" / "j"
+    write_judge_job(job, run_candidates("runs/baseline", items, rows), ["sonnet"], cache)
+    batch = job / "sonnet" / "batch-001.json"
+    answer = {"judgments": []}
+    for it in json.loads(batch.read_text())["items"]:
+        reason = "SECRET the cabinet fell." if it["en"] == "The cabinet fell." else "PUBLIC fine."
+        answer["judgments"].append({**_good(it["id"]), "reason": reason})
+    (job / "sonnet" / "answer-001.json").write_text(json.dumps(answer))
+    merge_judge_job(job, tmp_path, cache, items)
+    committed = _committed(tmp_path, Path("measurements/translations"))
+    assert {p.name for p in committed} >= {
+        "judge-cache.jsonl",
+        "judge-sonnet.jsonl",
+        "summary-sonnet.json",
+    }
+    for p in committed:
+        assert "SECRET" not in p.read_text(), p
+    assert "PUBLIC" in (tmp_path / "runs/baseline/judge-sonnet.jsonl").read_text()
+    assert (
+        _verdicts_of(tmp_path / "runs/baseline/judge-sonnet.jsonl")[items[0].id]["reason"] is None
+    )
+    # the reason is kept in a local file, and the cache gives it back
+    assert "SECRET" in (tmp_path / judge.LOCAL_REASONS).read_text()
+    v = JudgeCache(tmp_path / "judge-cache.jsonl").get(
+        "sonnet", judge.pair_key(items[0].nl, "The cabinet fell.")
+    )
+    assert v is not None and v["reason"] == "SECRET the cabinet fell."
+
+
+def test_pavlo_labels_refuse_numbers_outside_the_key() -> None:
+    for n in (0, 3):
+        with pytest.raises(ValueError):
+            pavlo_labels(
+                {"round": 1, "ratings": [{"n": n, "acceptable": True, "note": ""}]}, ["a", "b"]
+            )
+
+
+def test_cli_ids_limit_a_job_to_the_given_items(tmp_path: Path) -> None:
+    items = ITEMS[:4]
+    (tmp_path / "testset.jsonl").write_text(
+        "\n".join(json.dumps(it.__dict__) for it in items) + "\n"
+    )
+    run_dir = tmp_path / "runs" / "baseline"
+    run_dir.mkdir(parents=True)
+    rows = [_row(it.id, f"English {k}.") for k, it in enumerate(items)]
+    (run_dir / "translations.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps([items[2].id, items[0].id]))
+    mt_bench.main(
+        [
+            "judge-batch",
+            "--dir",
+            str(tmp_path),
+            "--job",
+            "f",
+            "--run",
+            "baseline",
+            "--split",
+            "all",
+            "--judges",
+            "fable",
+            "--ids",
+            str(key),
+        ]
+    )
+    cands = json.loads((tmp_path / "judging" / "f" / "key.json").read_text())["candidates"]
+    assert sorted(c["id"] for c in cands) == sorted([items[0].id, items[2].id])
 
 
 def test_cli_batches_and_merges_a_run(tmp_path: Path) -> None:
@@ -431,7 +581,7 @@ def test_cli_batches_and_merges_a_run(tmp_path: Path) -> None:
         ]
     )
     job = tmp_path / "judging" / "j1"
-    assert (job / "prompt-001-sonnet.txt").exists()
+    assert (job / "sonnet" / "prompt-001.txt").exists()
     _answer_all(job, "sonnet")
     mt_bench.main(["judge-merge", "--dir", str(tmp_path), "--job", "j1"])
     out = (run_dir / "judge-sonnet.jsonl").read_text().splitlines()

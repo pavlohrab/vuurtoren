@@ -73,3 +73,5 @@ measurements/translations/runs/*/translations.jsonl
 measurements/translations/judging/
 measurements/translations/ai-jobs/
 measurements/translations/ai/*/english.jsonl
+# judges' reasons about news items (the committed files hold null there)
+measurements/translations/*.local.jsonl

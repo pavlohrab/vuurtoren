@@ -1,16 +1,18 @@
 """The judging protocol. No API is called: judges are Claude Code subagents that the
 controller dispatches, one batch file each.
 
-A judging job is a folder ``judging/<job>/``: ``batch-NNN.json`` (blind items: an opaque id,
-the Dutch, one English), ``prompt-NNN-<judge>.txt`` (the text the controller passes to the
-subagent verbatim), ``answer-NNN-<judge>.json`` (written by the subagent), ``key.json``
-(which run and item each blind id stands for; never named to a judge) and ``job.json``.
-Valid answers go into ``judge-cache.jsonl`` (verdicts by judge, rubric version and a hash of
-the Dutch and English) and from there, per item, into ``<target>/judge-<judge>.jsonl`` and
-``<target>/summary-<judge>.json``.
+A judging job is a folder ``judging/<job>/`` holding ``job.json`` and ``key.json`` (which run
+and item each blind id stands for), read by the controller only, and one folder per judge,
+``judging/<job>/<judge>/``: ``batch-NNN.json`` (blind items: an opaque id, the Dutch, one
+English), ``prompt-NNN.txt`` (the text the controller passes to the subagent verbatim) and
+``answer-NNN.json`` (written by the subagent). Each judge gets only the pairs it has not
+judged. Valid answers go into ``judge-cache.jsonl`` (verdicts by judge, rubric version and a
+hash of the Dutch and English; the first verdict stands) and from there, per item, into
+``<target>/judge-<judge>.jsonl`` and ``<target>/summary-<judge>.json``. Reasons given for news
+items stay out of those committed files, in the local ``judge-reasons.local.jsonl``.
 
-The stand-in AI English is made the same way (``write_translate_job``,
-``merge_translate_job``) by a translating subagent."""
+The stand-in AI English is made with the app's own ``translateSentences`` prompt by a
+translating subagent (``write_translate_job``, ``merge_translate_job``)."""
 
 from __future__ import annotations
 
@@ -47,6 +49,15 @@ SCORES = ("complete", "meaning", "natural")
 VERDICT_KEYS = frozenset({"id", *SCORES, "acceptable", "reason"})
 AGREEMENT_TARGET = 0.85
 VIA = "claude-code-subagent"
+LOCAL_REASONS = "judge-reasons.local.jsonl"
+TRANSLATE_BATCH = 40
+# Copied from packages/ai/src/tasks.ts, translateSentences (a test holds the two equal).
+APP_TRANSLATE_SYSTEM = (
+    "Translate each numbered Dutch sentence into natural, faithful English. Keep the meaning "
+    "and stay close to the Dutch where English allows; do not add or explain anything. "
+    "Answer with the same numbered list: one line per sentence, `N. translation`."
+)
+_NUMBERED = re.compile(r"^\s*(\d+)[.)]\s*(.+?)\s*$")
 _JUDGE_NAME = re.compile(r"^[a-z0-9-]+$")
 
 
@@ -111,30 +122,69 @@ def ref_candidates(items: Iterable[Item]) -> list[Candidate]:
 
 
 class JudgeCache:
-    """Verdicts by (judge, rubric version, pair hash), one JSON line each. It holds no Dutch
-    or English, so it can be committed."""
+    """Verdicts by (judge, rubric version, pair hash), one JSON line each, with no Dutch or
+    English, so it can be committed. The first verdict for a key stands: a later one is
+    dropped (judge again under a new judge name or rubric version). A private key (a pair a
+    news item showed) keeps its reason in :data:`LOCAL_REASONS` next to the cache, not in it."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.local = path.with_name(LOCAL_REASONS)
         self.rows: dict[tuple[str, int, str], Verdict] = {}
-        if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                r = json.loads(line)
-                self.rows[(r["judge"], r["rubric"], r["pair"])] = _verdict(r)
+        self.private: set[tuple[str, int, str]] = set()
+        for r in _read_jsonl(path):
+            k = (r["judge"], r["rubric"], r["pair"])
+            self.rows[k] = _verdict(r)
+            if r["reason"] is None:
+                self.private.add(k)
+        for r in _read_jsonl(self.local):
+            k = (r["judge"], r["rubric"], r["pair"])
+            if k in self.rows:
+                self.rows[k]["reason"] = r["reason"]
+                self.private.add(k)
 
     def get(self, judge: str, pair: str) -> Verdict | None:
         return self.rows.get((judge, RUBRIC_VERSION, pair))
 
-    def put(self, judge: str, pair: str, v: Verdict) -> None:
-        self.rows[(judge, RUBRIC_VERSION, pair)] = v
+    def put(self, judge: str, pair: str, v: Verdict, private: bool = False) -> bool:
+        """Store ``v`` unless the key has a verdict already; ``True`` when stored."""
+        k = (judge, RUBRIC_VERSION, pair)
+        if private:
+            self.private.add(k)
+        if k in self.rows:
+            return False
+        self.rows[k] = v
+        return True
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        lines = [
-            json.dumps({"judge": j, "rubric": r, "pair": p, **v}, ensure_ascii=False)
-            for (j, r, p), v in self.rows.items()
-        ]
-        self.path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+        public, local = [], []
+        for (j, r, p), v in self.rows.items():
+            head = {"judge": j, "rubric": r, "pair": p}
+            if (j, r, p) in self.private:
+                public.append({**head, **v, "reason": None})
+                local.append({**head, "reason": v["reason"]})
+            else:
+                public.append({**head, **v})
+        _write_jsonl(self.path, public)
+        _write_jsonl(self.local, local)
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:
+    path.write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8"
+    )
+
+
+def is_news(item_id: str) -> bool:
+    """News text is not committed, so neither is a judge's reason about it."""
+    return item_id.startswith("news:")
 
 
 def _verdict(r: dict[str, Any]) -> Verdict:
@@ -166,10 +216,10 @@ def write_judge_job(
     cache: JudgeCache,
     size: int = BATCH_SIZE,
     seed: int = SEED,
-) -> list[Path]:
-    """Write the batches for ``judges`` and return their paths. Each distinct (Dutch,
-    English) pair is sent once, whatever run it came from; a pair every judge has a verdict
-    for under this rubric is not sent; an empty English is not sent (it scores
+) -> dict[str, list[Path]]:
+    """Write each judge's batches and return their paths by judge. A judge gets each
+    distinct (Dutch, English) pair once, whatever run it came from, and only the pairs it has
+    no verdict for under this rubric; an empty English is not sent (it scores
     :data:`NO_TRANSLATION`). Pairs are shuffled with ``seed`` and get opaque ids."""
     for name in judges:
         if not _JUDGE_NAME.match(name):
@@ -203,22 +253,26 @@ def write_judge_job(
             ],
         },
     )
-    paths: list[Path] = []
-    ids = list(blind)
-    for b in range(0, len(ids), size):
-        n = f"{b // size + 1:03d}"
-        path = job_dir / f"batch-{n}.json"
-        items = [
-            {"id": i, "nl": pairs[blind[i]][0], "en": pairs[blind[i]][1]} for i in ids[b : b + size]
-        ]
-        _write_json(path, {"batch": path.stem, "rubric": RUBRIC_VERSION, "items": items})
-        for name in judges:
-            answer = job_dir / f"answer-{n}-{name}.json"
-            (job_dir / f"prompt-{n}-{name}.txt").write_text(
-                judge_prompt(path, answer), encoding="utf-8"
+    out: dict[str, list[Path]] = {}
+    for name in judges:
+        folder = job_dir / name
+        folder.mkdir()
+        ids = [i for i, key in blind.items() if cache.get(name, key) is None]
+        paths: list[Path] = []
+        for b in range(0, len(ids), size):
+            n = f"{b // size + 1:03d}"
+            path = folder / f"batch-{n}.json"
+            items = [
+                {"id": i, "nl": pairs[blind[i]][0], "en": pairs[blind[i]][1]}
+                for i in ids[b : b + size]
+            ]
+            _write_json(path, {"batch": path.stem, "rubric": RUBRIC_VERSION, "items": items})
+            (folder / f"prompt-{n}.txt").write_text(
+                judge_prompt(path, folder / f"answer-{n}.json"), encoding="utf-8"
             )
-        paths.append(path)
-    return paths
+            paths.append(path)
+        out[name] = paths
+    return out
 
 
 def judge_prompt(batch: Path, answer: Path) -> str:
@@ -284,6 +338,9 @@ def validate_answer(data: Any, ids: Sequence[str]) -> dict[str, Verdict]:
         if not _check_keys(e, VERDICT_KEYS, f"entry {k}", problems):
             continue
         i = e["id"]
+        if not isinstance(i, str):
+            problems.append(f"entry {k}: id {i!r} is not text")
+            continue
         seen.append(i)
         ok = True
         for s in SCORES:
@@ -334,9 +391,7 @@ def _merge_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> dict[str, dict[s
             kept[r["id"]] = r
     kept.update((r["id"], r) for r in rows)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept.values()), encoding="utf-8"
-    )
+    _write_jsonl(path, kept.values())
     return kept
 
 
@@ -346,15 +401,17 @@ def merge_judge_job(
     """Read every judge's answers, put the valid ones in ``cache`` (saved), and write each
     target's ``judge-<judge>.jsonl`` (merged by id, with the judge and rubric version) and
     ``summary-<judge>.json``. Returns, per judge, the batches ``merged``, ``invalid`` (with
-    their problems) and ``missing``; an invalid batch adds nothing."""
+    their problems) and ``missing``; an invalid batch adds nothing. A news item's row has
+    ``reason: null``; its reason is kept in the cache's local file only."""
     job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
     key = json.loads((job_dir / "key.json").read_text(encoding="utf-8"))
     by_id = {it.id: it for it in items}
+    private = {c["pair"] for c in key["candidates"] if c["pair"] and is_news(c["id"])}
     report: dict[str, dict[str, Any]] = {}
     for name in job["judges"]:
         merged, invalid, missing = [], {}, []
-        for n, batch, ids in _batches(job_dir):
-            answer = job_dir / f"answer-{n}-{name}.json"
+        for n, batch, ids in _batches(job_dir / name):
+            answer = job_dir / name / f"answer-{n}.json"
             if not answer.exists():
                 missing.append(batch.stem)
                 continue
@@ -364,7 +421,8 @@ def merge_judge_job(
                 invalid[batch.stem] = e.problems
                 continue
             for i, v in verdicts.items():
-                cache.put(name, key["blind"][i], v)
+                pair = key["blind"][i]
+                cache.put(name, pair, v, private=pair in private)
             merged.append(batch.stem)
         report[name] = {"merged": merged, "invalid": invalid, "missing": missing}
         targets: dict[str, list[dict[str, Any]]] = {}
@@ -375,7 +433,10 @@ def merge_judge_job(
             for c in cands:
                 v = NO_TRANSLATION if c["pair"] is None else cache.get(name, c["pair"])
                 if v is not None:
-                    out.append({"id": c["id"], "judge": name, "rubric": RUBRIC_VERSION, **v})
+                    row = {"id": c["id"], "judge": name, "rubric": RUBRIC_VERSION, **v}
+                    if is_news(c["id"]):
+                        row["reason"] = None
+                    out.append(row)
             tdir = root / target
             kept = _merge_jsonl(tdir / f"judge-{name}.jsonl", out)
             wanted = set(kept) | {c["id"] for c in cands}
@@ -486,92 +547,106 @@ def labels_of(path: Path) -> dict[str, bool]:
 def pavlo_labels(sheet: dict[str, Any], key: Sequence[str]) -> dict[str, bool]:
     """Pavlo's blind sheet answers (``{round, ratings: [{n, acceptable, note}]}``) by item
     id; ``key[n - 1]`` is the id of entry ``n``."""
+    for r in sheet["ratings"]:
+        if not 1 <= r["n"] <= len(key):
+            raise ValueError(f"entry {r['n']} is not in the key (1 to {len(key)})")
     return {key[r["n"] - 1]: bool(r["acceptable"]) for r in sheet["ratings"]}
 
 
-# The stand-in AI English, made by a translating subagent (not used yet).
+# The stand-in AI English, made by a translating subagent with the app's prompt (not used yet).
 
 
-def write_translate_job(job_dir: Path, items: Sequence[Item], size: int = BATCH_SIZE) -> list[Path]:
-    """Batches of Dutch sentences to translate, in reading order (a document's sentences
-    together), with ``prompt-NNN.txt`` for the subagent."""
-    _new_job(job_dir, {"kind": "translate", "size": size})
+def write_translate_job(
+    job_dir: Path, items: Sequence[Item], size: int = TRANSLATE_BATCH
+) -> list[Path]:
+    """Batches as the app sends them: ``batch-NNN.txt`` is the user message (``N. sentence``
+    lines, a document's sentences together in reading order), ``prompt-NNN.txt`` gives the
+    subagent the app's system text, ``key.json`` the ids of each batch in line order."""
+    _new_job(
+        job_dir,
+        {
+            "kind": "translate",
+            "size": size,
+            "prompt": "packages/ai/src/tasks.ts translateSentences",
+        },
+    )
     ordered = sorted(
         items, key=lambda it: (it.doc is None, it.doc or "", it.para or 0, it.idx or 0, it.id)
     )
+    key: dict[str, list[str]] = {}
     paths: list[Path] = []
     for b in range(0, len(ordered), size):
         n = f"{b // size + 1:03d}"
-        path = job_dir / f"batch-{n}.json"
-        _write_json(
-            path,
-            {
-                "batch": path.stem,
-                "items": [{"id": it.id, "nl": it.nl} for it in ordered[b : b + size]],
-            },
-        )
+        path = job_dir / f"batch-{n}.txt"
+        batch = ordered[b : b + size]
+        path.write_text("\n".join(f"{k + 1}. {it.nl}" for k, it in enumerate(batch)), "utf-8")
         (job_dir / f"prompt-{n}.txt").write_text(
-            translate_prompt(path, job_dir / f"answer-{n}.json"), encoding="utf-8"
+            translate_prompt(path, job_dir / f"answer-{n}.txt"), encoding="utf-8"
         )
+        key[path.stem] = [it.id for it in batch]
         paths.append(path)
+    _write_json(job_dir / "key.json", key)
     return paths
 
 
 def translate_prompt(batch: Path, answer: Path) -> str:
     return f"""\
-Translate Dutch sentences into English for a measurement.
+You answer one translation request the way the model behind the app does. Its system \
+instructions, word for word:
 
-Batch file: {batch.resolve()}
-It is a JSON object whose "items" list holds, for each item, an "id" and a Dutch sentence \
-("nl"). Sentences of one text come in reading order. Read only this file.
+{APP_TRANSLATE_SYSTEM}
 
-Translate each sentence into natural English. Keep everything the Dutch says and add \
-nothing. Translate the sentence only: no notes or alternatives.
+The user message is the whole content of this file: {batch.resolve()}
+Read only this file.
 
-Answer file: {answer.resolve()}
-Write it with your file-writing tool. It holds one JSON object and nothing else:
-{{"translations": [{{"id": "<id>", "en": "<English>"}}]}}
-Give exactly one translation for every id in the batch and no other ids.
+Write your reply to this file with your file-writing tool, the numbered list and nothing \
+else: {answer.resolve()}
 When the file is written, reply with only: done
 """
 
 
-def validate_translations(data: Any, ids: Sequence[str]) -> dict[str, str]:
-    """The English of one answer file by id; :class:`AnswerError` unless it is
-    ``{"translations": [{id, en}, ...]}`` with one non-empty English per id and no other."""
+def validate_translations(text: str, ids: Sequence[str]) -> dict[str, str]:
+    """The English of one answer by id, read the way the app reads a reply (``N. text`` or
+    ``N) text`` lines, anything else ignored). :class:`AnswerError` when a number is missing
+    or empty, repeated, or not in the batch."""
     problems: list[str] = []
-    out: dict[str, str] = {}
-    seen: list[str] = []
-    for k, e in enumerate(_entries(data, "translations", problems)):
-        if not _check_keys(e, frozenset({"id", "en"}), f"entry {k}", problems):
+    lines: dict[int, str] = {}
+    for line in text.split("\n"):
+        m = _NUMBERED.match(line)
+        if not m:
             continue
-        seen.append(e["id"])
-        if not isinstance(e["en"], str) or not e["en"].strip():
-            problems.append(f"{e['id']}: en must be non-empty text")
+        n = int(m.group(1))
+        if not 1 <= n <= len(ids):
+            problems.append(f"line {n}: not in the batch (1 to {len(ids)})")
+        elif n in lines:
+            problems.append(f"line {n}: answered twice")
+        elif not m.group(2).strip():
+            problems.append(f"line {n}: empty")
         else:
-            out[e["id"]] = e["en"].strip()
-    _check_ids(seen, ids, problems)
+            lines[n] = m.group(2)
+    problems += [f"line {n}: missing" for n in range(1, len(ids) + 1) if n not in lines]
     if problems:
         raise AnswerError(problems)
-    return out
+    return {ids[n - 1]: en for n, en in lines.items()}
 
 
 def merge_translate_job(job_dir: Path, out_path: Path, model: str) -> dict[str, Any]:
     """Merge the valid answers into ``out_path`` (rows ``{id, en, model, via}``, by id)."""
+    key = json.loads((job_dir / "key.json").read_text(encoding="utf-8"))
     merged, invalid, missing = [], {}, []
     rows: list[dict[str, Any]] = []
-    for n, batch, ids in _batches(job_dir):
-        answer = job_dir / f"answer-{n}.json"
+    for stem, ids in key.items():
+        answer = job_dir / f"answer-{stem.removeprefix('batch-')}.txt"
         if not answer.exists():
-            missing.append(batch.stem)
+            missing.append(stem)
             continue
         try:
-            english = _read_answer(answer, ids, validate_translations)
+            english = validate_translations(answer.read_text(encoding="utf-8"), ids)
         except AnswerError as e:
-            invalid[batch.stem] = e.problems
+            invalid[stem] = e.problems
             continue
         rows += [{"id": i, "en": english[i], "model": model, "via": VIA} for i in ids]
-        merged.append(batch.stem)
+        merged.append(stem)
     if rows:
         _merge_jsonl(out_path, rows)
     return {"merged": merged, "invalid": invalid, "missing": missing}

@@ -82,6 +82,10 @@ def cmd_judge_batch(args: argparse.Namespace) -> None:
     items = testset.load_items(args.dir / "testset.jsonl")
     if args.split != "all":
         items = [it for it in items if it.split == args.split]
+    if args.ids:
+        text = args.ids.read_text(encoding="utf-8")
+        wanted = set(json.loads(text)) if text.lstrip().startswith("[") else set(text.split())
+        items = [it for it in items if it.id in wanted]
     cands: list[judge.Candidate] = []
     for setting in args.run:
         target = f"runs/{setting}"
@@ -96,7 +100,7 @@ def cmd_judge_batch(args: argparse.Namespace) -> None:
     cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
     batches = judge.write_judge_job(job, cands, args.judges.split(","), cache, args.size, args.seed)
     print(f"{len(cands)} candidates, {len(batches)} batches in {job}")
-    for p in sorted(job.glob("prompt-*.txt")):
+    for p in sorted(job.glob("*/prompt-*.txt")):
         print(f"  {p}")
 
 
@@ -139,7 +143,14 @@ def main(argv: list[str] | None = None) -> None:
     jb.add_argument("--refs", action="store_true", help="judge the human reference English too")
     jb.add_argument("--split", required=True, choices=("build", "test", "all"))
     jb.add_argument(
-        "--judges", required=True, help="comma-separated judge names, e.g. sonnet,haiku"
+        "--judges",
+        required=True,
+        help="comma-separated judge names with the model version, e.g. sonnet-<version>",
+    )
+    jb.add_argument(
+        "--ids",
+        type=Path,
+        help="only these items: a JSON list of ids (a sheet's key.json) or one id a line",
     )
     jb.add_argument("--size", type=int, default=judge.BATCH_SIZE)
     jb.add_argument("--seed", type=int, default=judge.SEED)
