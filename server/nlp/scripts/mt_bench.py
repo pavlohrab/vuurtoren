@@ -9,6 +9,8 @@
     agree     each judge against Pavlo's (or a named stand-in rater's) answers for a round,
               and every judge pair; writes pavlo.json without news notes
     rater-label   a round's stand-in label from two rater passes (judge-batch --rater)
+    checks    fit the translation checks on the build half, score them on the test half
+              (checks/fit.json, checks/scores.json)
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -27,7 +29,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mt_eval import judge, run, sheet, testset  # noqa: E402
+from mt_eval import checks_eval, judge, run, sheet, testset  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -341,6 +343,144 @@ def cmd_agree(args: argparse.Namespace) -> None:
     print(text, end="")
 
 
+def _batched(fn, texts: list, size: int = run.BATCH_SIZE) -> list:
+    out: list = []
+    for k in range(0, len(texts), size):
+        out.extend(fn(texts[k : k + size]))
+    return out
+
+
+def cmd_checks(args: argparse.Namespace) -> None:
+    from vuurtoren_nlp.mt_checks import CheckInput
+    from vuurtoren_nlp.translate import MtEngine, clean_output, clean_source, get_engine
+
+    setting = SETTINGS[args.run]
+    run_dir = args.dir / "runs" / setting.name
+    items = _items(args)
+    paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items, args.news_cache)
+    english = {r["id"]: r["mt"] for r in _load_jsonl(run_dir / "translations.jsonl")}
+    verdicts = {
+        r["id"]: r["acceptable"] for r in _load_jsonl(run_dir / f"judge-{args.judge}.jsonl")
+    }
+    items = [it for it in items if it.id in english and it.id in verdicts]
+    engine = get_engine()
+    sources = [clean_source(it.nl) for it in items]
+    texts = [english[it.id] for it in items]
+    res = _batched(lambda b: engine.translate_attention(b, setting.decode), sources)
+    res_differs = sum(
+        1 for r, en in zip(res, texts, strict=True) if clean_output(r.translation) != en
+    )
+
+    # The other reading: the sentence alone when the run reads context, else the context English.
+    context_shipped = setting.context != "none"
+    other_setting = SETTINGS["baseline"] if context_shipped else SETTINGS[args.other]
+    computed = {r["id"]: r["mt"] for r in run.run_setting(engine, items, paras, other_setting)}
+    committed_path = args.dir / "runs" / other_setting.name / "translations.jsonl"
+    committed = (
+        {r["id"]: r["mt"] for r in _load_jsonl(committed_path)} if committed_path.exists() else {}
+    )
+    other = {it.id: committed.get(it.id, computed[it.id]) for it in items}
+    other_note = {
+        "setting": other_setting.name,
+        "from_committed_run": sum(1 for it in items if it.id in committed),
+        "computed_here_unjudged": sum(1 for it in items if it.id not in committed),
+        "committed_differs_from_recomputed": sum(
+            1 for i, en in committed.items() if i in computed and computed[i] != en
+        ),
+    }
+
+    back_dir = os.environ.get("VUURTOREN_MT_EN_NL_DIR", "").strip()
+    back: list[str | None] = [None] * len(items)
+    back_note: dict = {"measured": False}
+    if back_dir:
+        back_engine = MtEngine(Path(back_dir))
+        back = [clean_output(b) for b in _batched(lambda b: back_engine.translate(b), texts)]
+        back_note = {
+            "measured": True,
+            "model": Path(back_dir).name,
+            "files": run.machine_record(back_engine, setting, Path(back_dir))["model"]["files"],
+        }
+
+    rows = [
+        checks_eval.Row(
+            id=it.id,
+            split=it.split,
+            bad=not verdicts[it.id],
+            inp=CheckInput(it.nl, en, res=r, alone=other[it.id], back=b),
+        )
+        for it, en, r, b in zip(items, texts, res, back, strict=True)
+    ]
+    grids = {n: g for n, g in checks_eval.GRIDS.items() if n != "round_trip" or back_dir}
+    fits = {n: checks_eval.fit(rows, n, g) for n, g in grids.items()}
+    out = args.dir / "checks"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def counts(split: str) -> dict:
+        part = [r for r in rows if r.split == split]
+        return {"n": len(part), "bad": sum(r.bad for r in part)}
+
+    fit_doc = {
+        "run": setting.name,
+        "judge": args.judge,
+        "fitted_on": "build",
+        "max_false": checks_eval.MAX_FALSE,
+        "halves": {"build": counts("build"), "test": counts("test")},
+        "inputs": {
+            "translation": f"runs/{setting.name} mt (the model's cleaned output)",
+            "attention": "translate_attention of clean_source(nl), the run's decode",
+            "attention_translation_differs": res_differs,
+            "readings_other": other_note,
+            "round_trip": back_note,
+        },
+        "grids": grids,
+        "checks": fits,
+    }
+    (out / "fit.json").write_text(json.dumps(fit_doc, indent=2) + "\n", encoding="utf-8")
+
+    flags = {n: checks_eval.flag_of(n, f["params"]) for n, f in fits.items() if f is not None}
+    got = checks_eval.decide(rows, flags, context_shipped=context_shipped)
+    scores_doc = {
+        "run": setting.name,
+        "judge": args.judge,
+        "scored_on": "test",
+        "rule": {
+            "max_false": checks_eval.MAX_FALSE,
+            "min_recall": checks_eval.MIN_RECALL,
+            "max_union_false": checks_eval.MAX_UNION_FALSE,
+            "round_trip_gain": checks_eval.ROUND_TRIP_GAIN,
+            "readings_needs_context": True,
+        },
+        "context_shipped": context_shipped,
+        "checks": {
+            n: None
+            if fits[n] is None
+            else {
+                "params": fits[n]["params"],
+                "test": got["scores"][n],
+                "passes": n in got["passing"],
+                "kept": n in got["kept"],
+            }
+            for n in fits
+        },
+        "round_trip_measured": bool(back_dir),
+        "passing": got["passing"],
+        "dropped": got["dropped"],
+        "kept": got["kept"],
+        "union": got["union"],
+        "round_trip_gain": got["round_trip_gain"],
+    }
+    (out / "scores.json").write_text(json.dumps(scores_doc, indent=2) + "\n", encoding="utf-8")
+    for n, f in fits.items():
+        s = got["scores"].get(n)
+        line = (
+            "no grid point under the limit on build"
+            if f is None
+            else (f"{f['params']} test recall {s['recall']:.3f} false {s['false_rate']:.3f}")
+        )
+        print(f"{n:10} {line}")
+    print("kept:", got["kept"], "union:", got["union"])
+
+
 def _news_cache_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--news-cache",
@@ -441,6 +581,18 @@ def main(argv: list[str] | None = None) -> None:
     rl.add_argument("--rater", required=True, help="who the label comes from, as recorded")
     rl.add_argument("--dir", type=Path, default=MEASUREMENTS)
     rl.set_defaults(func=cmd_rater_label)
+    ck = sub.add_parser("checks", help="fit the checks on build, score them on test")
+    ck.add_argument("--run", required=True, choices=sorted(SETTINGS), help="the Gate 2 winner")
+    ck.add_argument("--judge", default="sonnet-5-5", help="whose acceptable call is the label")
+    ck.add_argument(
+        "--other",
+        default="ctx-prev",
+        choices=sorted(SETTINGS),
+        help="the context setting whose English is the other reading (run without context)",
+    )
+    ck.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(ck)
+    ck.set_defaults(func=cmd_checks)
     args = ap.parse_args(argv)
     try:
         args.func(args)

@@ -1,0 +1,111 @@
+{
+  "run": "baseline",
+  "judge": "sonnet-5-5",
+  "scored_on": "test",
+  "rule": {
+    "max_false": 0.05,
+    "min_recall": 0.15,
+    "max_union_false": 0.08,
+    "round_trip_gain": 0.1,
+    "readings_needs_context": true
+  },
+  "context_shipped": false,
+  "checks": {
+    "plausible": {
+      "params": {},
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 0,
+        "false_flags": 0,
+        "recall": 0.0,
+        "false_rate": 0.0
+      },
+      "passes": false,
+      "kept": false
+    },
+    "coverage": {
+      "params": {
+        "coverage": 0.4
+      },
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 1,
+        "false_flags": 4,
+        "recall": 0.03333333333333333,
+        "false_rate": 0.023391812865497075
+      },
+      "passes": false,
+      "kept": false
+    },
+    "length": {
+      "params": {
+        "ratio_low": 0.4,
+        "ratio_high": 1.6
+      },
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 0,
+        "false_flags": 0,
+        "recall": 0.0,
+        "false_rate": 0.0
+      },
+      "passes": false,
+      "kept": false
+    },
+    "repeat": {
+      "params": {
+        "repeat_n": 2,
+        "repeat_count": 3
+      },
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 0,
+        "false_flags": 1,
+        "recall": 0.0,
+        "false_rate": 0.005847953216374269
+      },
+      "passes": false,
+      "kept": false
+    },
+    "readings": {
+      "params": {
+        "readings": 0.2
+      },
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 0,
+        "false_flags": 0,
+        "recall": 0.0,
+        "false_rate": 0.0
+      },
+      "passes": false,
+      "kept": false
+    },
+    "round_trip": {
+      "params": {
+        "round_trip": 0.4
+      },
+      "test": {
+        "n_bad": 30,
+        "n_good": 171,
+        "caught": 0,
+        "false_flags": 10,
+        "recall": 0.0,
+        "false_rate": 0.05847953216374269
+      },
+      "passes": false,
+      "kept": false
+    }
+  },
+  "round_trip_measured": true,
+  "passing": [],
+  "dropped": [],
+  "kept": [],
+  "union": null,
+  "round_trip_gain": null
+}
