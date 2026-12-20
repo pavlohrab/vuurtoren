@@ -67,6 +67,19 @@ export function pageAt(area: HTMLElement): (x: number) => number {
   return (x) => Math.floor((x - left + gap / 2) / (col + gap));
 }
 
+/** Book's page `p` (as pageAt counts) from its left edge to its right, on the screen; Scroll: null. */
+export function pageEdges(
+  area: HTMLElement,
+): ((p: number) => { left: number; right: number }) | null {
+  const vp = area.querySelector(".book-vp");
+  const px = (k: string) => parseFloat(area.style.getPropertyValue(k));
+  const col = px("--book-col");
+  const gap = px("--book-gap") || 0;
+  if (!vp || !(col > 0)) return null;
+  const left = vp.getBoundingClientRect().left;
+  return (p) => ({ left: left + p * (col + gap), right: left + p * (col + gap) + col });
+}
+
 /** The boxes of the text from word `a` to word `b`, both included, piece by piece. */
 function textRects(a: HTMLElement, b: HTMLElement): DOMRect[] {
   const rects: DOMRect[] = [];

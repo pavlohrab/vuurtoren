@@ -358,6 +358,10 @@
 :root .book[data-spread] .book-paper {
   background-color: var(--sheet);
 }
+/* A reading theme has its own paper: the sheet is the app's, so Night stayed light paper. */
+:root .reader-page[data-reading-theme] .book[data-spread] .book-paper {
+  background-color: var(--surface);
+}
 /* Focus on a mode sits inside its cell, not around the frame. */
 :root .k-tabs-trigger:focus-visible {
   outline: 2px solid var(--accent);

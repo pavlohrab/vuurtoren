@@ -1542,6 +1542,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const highlighted = useMemo(() => highlightedTokens(placedHighlights), [placedHighlights]);
   /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
   const [hlHeld, setHlHeld] = useState<{ annId: string; i: number } | null>(null);
+  /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
+  const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
   const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
   const hold = useHoldSelect({
     root: turnEl,
@@ -1550,6 +1552,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     bounds: selBounds,
     onSelect: (s) => {
       setHlHeld(null);
+      // A hold starts on one word; the held finger then extends from it.
+      if (s.first === s.last) setSelHeld(s.first);
       setSel(s);
     },
     // A hold on a highlight opens its bar instead of a new selection.
@@ -2155,6 +2159,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           root={turnEl}
           sel={hold.busy || selDragging ? null : sel}
           onColor={highlightSel}
+          {...(selHeld !== undefined ? { held: selHeld } : {})}
           onNote={closeSel}
           onTranslate={closeSel}
           onClose={closeSel}

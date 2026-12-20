@@ -361,6 +361,45 @@ test.describe("computer 1440px", () => {
     await page.screenshot({ path: test.info().outputPath("book-computer-spread.png") });
   });
 
+  test("Book: a selection from the left page's end to the right page's start: the bar sits on the left page, off the end handle", async ({
+    page,
+  }) => {
+    await open(page, "turn");
+    // The last word of the left page's last line, and the first word of the right page.
+    const [from, to] = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      const mid = vp.left + vp.width / 2;
+      const words = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")]
+        .filter((el) => !el.closest(".book-leaves, .k-head"))
+        .map((el) => ({ el, r: el.getClientRects()[0]! }))
+        .filter(({ r }) => r && r.left >= vp.left && r.right <= vp.right && r.bottom <= vp.bottom);
+      const left = words.filter(({ r }) => r.right < mid);
+      const right = words.filter(({ r }) => r.left > mid);
+      const at = ({ r }: { r: DOMRect }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return [at(left.at(-1)!), at(right[0]!)];
+    });
+    expect(to.y).toBeLessThan(from.y);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.mouse.up();
+    await expect(bar(page)).toBeVisible();
+    await page.waitForTimeout(300);
+    const spine = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      return vp.left + vp.width / 2;
+    });
+    const b = (await bar(page).boundingBox())!;
+    const book = (await page.locator(".book-paper").boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(book.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(spine);
+    const h = (await page.locator('[data-sel-handle="end"]').boundingBox())!;
+    const overlaps =
+      b.x < h.x + h.width && h.x < b.x + b.width && b.y < h.y + h.height && h.y < b.y + b.height;
+    expect(overlaps, JSON.stringify({ bar: b, handle: h })).toBe(false);
+    await page.screenshot({ path: test.info().outputPath("book-computer-spine-bar.png") });
+  });
+
   test("Scroll: a selection on the top line puts the bar below it, never over the header", async ({
     page,
   }) => {
