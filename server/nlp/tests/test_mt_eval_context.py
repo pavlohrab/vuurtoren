@@ -3,6 +3,7 @@ sentences, and the fall-back to the sentence alone when it cannot be cut (Review
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -351,3 +352,44 @@ def test_the_run_record_says_what_the_time_covers(tmp_path: Path) -> None:
     assert "alone" in timing["baseline"]
     assert "whole paragraph" in timing["ctx-para"]
     assert len(set(timing.values())) == 3
+
+
+class RepeatingEngine(SplitEngine):
+    """A :class:`SplitEngine` whose context English says ``repeat`` twice (so ``plausible``
+    rejects it) while the cut still works; translated alone with ``fixed_by`` it is fine."""
+
+    def __init__(self, repeat: str, fixed_by: object) -> None:
+        super().__init__()
+        self.repeat = repeat
+        self.fixed_by = fixed_by
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: object = OPTS
+    ) -> list[AttentionResult]:
+        self.pieces.append(pieces)
+        out = []
+        for src in pieces:
+            bounds = [0] + [i + 1 for i, p in enumerate(src) if p.endswith(".")]
+            tgt: list[str] = []
+            looks: list[int] = []
+            for k in range(len(bounds) - 1):
+                seg = [p.upper() for p in src[bounds[k] : bounds[k + 1]]]
+                if " ".join(src[bounds[k] : bounds[k + 1]]).replace("\u2581", "") == self.repeat:
+                    seg = seg * 2
+                tgt += seg
+                looks += [k] * len(seg)
+            out.append(AttentionResult("", src, tgt, _rows(looks, len(src), bounds, 1.0)))
+        return out
+
+
+def test_a_rescued_context_row_is_not_a_cut() -> None:
+    rescue = SETTINGS["rescue"].rescue
+    setting = dataclasses.replace(SETTINGS["ctx-prev"], rescue=rescue)
+    items = [_item(f"story:x:{k}", s, "story:x", k) for k, s in enumerate(DOC)]
+    engine = RepeatingEngine(DOC[1], fixed_by=rescue)
+    rows = run_setting(engine, items, PARAS, setting)
+    assert [r["en"] for r in rows] == ["IK BEL OP.", "HIJ KOMT MORGEN.", "WIJ ETEN SAMEN."]
+    assert [r["rescued"] for r in rows] == [False, True, False]
+    assert [r["cut_ok"] for r in rows] == [None, False, True]
+    assert rows[1]["mt_first"] == "HIJ KOMT MORGEN. HIJ KOMT MORGEN."
+    assert engine.alone[-1] == [DOC[1]]

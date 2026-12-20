@@ -55,8 +55,10 @@ class RunRow(TypedDict):
     """One item's result. ``en`` is what the app shows ("" when ``plausible`` rejects it),
     ``mt`` the model's cleaned output before that check, ``ms`` the item's share of its batch
     time. ``cut_ok`` is whether the context cut-back worked, ``None`` for an item read
-    without context. ``rescued`` is whether ``en`` and ``mt`` come from the rescue decode
-    (only when the first output was rejected and the rescue output passed)."""
+    without context, and ``False`` for a rescued item (its context English was not used).
+    ``rescued`` is whether ``en`` and ``mt`` come from the rescue decode (only when the first
+    output was rejected and the rescue output passed); ``mt_first`` is then the rejected first
+    output, ``None`` otherwise."""
 
     id: str
     en: str
@@ -64,6 +66,7 @@ class RunRow(TypedDict):
     rejected: bool
     cut_ok: bool | None
     rescued: bool
+    mt_first: str | None
     ms: float
 
 
@@ -152,12 +155,14 @@ def run_setting(
         ens = [clean_output(raw) for raw, _ in out]
         oks = [plausible(it.nl, en) for it, en in zip(batch, ens, strict=True)]
         rescued = [False] * len(batch)
+        firsts: list[str | None] = [None] * len(batch)
         failed = [k for k, ok in enumerate(oks) if not ok]
         if setting.rescue is not None and failed:
             again = engine.translate([clean(batch[k].nl) for k in failed], setting.rescue)
             for k, raw in zip(failed, again, strict=True):
                 en = clean_output(raw)
                 if plausible(batch[k].nl, en):
+                    firsts[k] = ens[k]
                     ens[k], oks[k], rescued[k] = en, True, True
         ms = (time.perf_counter() - start) * 1000 / len(batch)
         for k, (it, (_, cut_ok)) in enumerate(zip(batch, out, strict=True)):
@@ -166,8 +171,9 @@ def run_setting(
                 "en": ens[k] if oks[k] else "",
                 "mt": ens[k],
                 "rejected": not oks[k],
-                "cut_ok": cut_ok,
+                "cut_ok": False if rescued[k] and cut_ok is not None else cut_ok,
                 "rescued": rescued[k],
+                "mt_first": firsts[k],
                 "ms": round(ms, 3),
             }
     return [rows[it.id] for it in items]

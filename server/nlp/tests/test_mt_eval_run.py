@@ -254,6 +254,7 @@ def test_rescue_only_on_rejection() -> None:
     assert [r["en"] for r in rows] == ["IK BEL OP.", "GOEDEMORGEN."]
     assert [r["rejected"] for r in rows] == [False, False]
     assert [r["rescued"] for r in rows] == [True, False]
+    assert [r["mt_first"] for r in rows] == ["Het weer is vandaag heel mooi en zonnig.", None]
     assert fake.batches == [["Ik bel op.", "Goedemorgen."], ["Ik bel op."]]
     assert fake.options == [mt.DEFAULT_DECODE, rescue]
 
@@ -271,6 +272,7 @@ def test_a_failed_rescue_keeps_the_rejection() -> None:
     assert rows[0]["rejected"] is True
     assert rows[0]["en"] == ""
     assert rows[0]["rescued"] is False
+    assert rows[0]["mt_first"] is None
 
 
 def test_rescue_reads_the_sentence_alone_in_a_context_setting() -> None:
