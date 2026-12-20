@@ -6,7 +6,8 @@
     judge-merge   check the judges' answer files and merge them per item into the runs
     judge-agree   agreement on acceptable or not between two label files
     sheet     make Pavlo's blind sheet for a round (agreement/round-<n>/)
-    agree     each judge against Pavlo's answers for a round; writes pavlo.json without news notes
+    agree     each judge against Pavlo's (or a named stand-in rater's) answers for a round,
+              and every judge pair; writes pavlo.json without news notes
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -205,11 +206,22 @@ def cmd_agree(args: argparse.Namespace) -> None:
         ],
     }
     (folder / "pavlo.json").write_text(json.dumps(tracked, indent=1) + "\n", encoding="utf-8")
-    judges = {}
+    # A stand-in rater names itself ("rater") and the judge passes its labels came from
+    # ("passes"); those passes are not judges of the round.
+    passes = answers.get("passes", [])
+    labels = {}
     for path in sorted((args.dir / "runs" / run_name).glob("judge-*.jsonl")):
-        result = judge.agreement(judge.labels_of(path), pavlo)
-        if result["n"]:
-            judges[path.stem.removeprefix("judge-")] = result
+        name = path.stem.removeprefix("judge-")
+        on_sheet = {i: v for i, v in judge.labels_of(path).items() if i in pavlo}
+        if on_sheet:
+            labels[name] = on_sheet
+    judges = {n: judge.agreement(v, pavlo) for n, v in labels.items() if n not in passes}
+    names = sorted(judges)
+    pairs = {
+        f"{a}|{b}": judge.agreement(labels[a], labels[b])
+        for k, a in enumerate(names)
+        for b in names[k + 1 :]
+    }
     machine = {}
     for record in sorted((args.dir / "runs" / run_name).glob("run-*.json")):
         meta = json.loads(record.read_text(encoding="utf-8"))
@@ -217,11 +229,17 @@ def cmd_agree(args: argparse.Namespace) -> None:
     out = {
         "round": args.round,
         "run": run_name,
+        "rater": answers.get("rater", "pavlo"),
         "rubric": judge.RUBRIC_VERSION,
         "rated": len(pavlo),
         "machine": machine,
         "judges": judges,
+        "judge_pairs": pairs,
     }
+    if passes:
+        out["passes"] = {"judges": passes}
+        if len(passes) == 2 and all(p in labels for p in passes):
+            out["passes"]["agreement"] = judge.agreement(labels[passes[0]], labels[passes[1]])
     text = json.dumps(out, indent=2) + "\n"
     (folder / "agreement.json").write_text(text, encoding="utf-8")
     print(text, end="")

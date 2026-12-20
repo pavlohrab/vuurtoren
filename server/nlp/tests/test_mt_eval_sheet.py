@@ -343,3 +343,41 @@ def test_judge_batch_counts_batches_not_judges(
         ]
     )
     assert "30 candidates, 6 batches" in capsys.readouterr().out
+
+
+def test_agree_names_a_stand_in_rater_and_its_passes(tmp_path: Path) -> None:
+    """Labels made by a stand-in rater from two judge passes: agreement.json names the
+    rater, leaves the passes out of the judges, and gives the passes' agreement with each
+    other and every judge pair's, over the round's entries only."""
+    folder = _round_with_answers(tmp_path, matches=40)
+    ids = json.loads((folder / "key.json").read_text())
+    run_dir = tmp_path / "runs" / "baseline"
+
+    def write(name: str, ok: list[bool]) -> None:
+        rows = [{**_verdict_row(i, o), "judge": name} for i, o in zip(ids, ok, strict=True)]
+        (run_dir / f"judge-{name}.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+
+    write("pass-1", [True] * 40)
+    write("pass-2", [n < 30 for n in range(40)])
+    write("haiku", [n < 20 for n in range(40)])
+    answers = json.loads((folder / "pavlo.local.json").read_text())
+    answers.update(rater="stand-in (2 passes)", passes=["pass-1", "pass-2"])
+    (folder / "pavlo.local.json").write_text(json.dumps(answers))
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
+
+    out = json.loads((folder / "agreement.json").read_text())
+    assert out["rater"] == "stand-in (2 passes)"
+    assert sorted(out["judges"]) == ["haiku", "sonnet"]
+    assert out["passes"]["judges"] == ["pass-1", "pass-2"]
+    assert out["passes"]["agreement"]["rate"] == 0.75
+    assert out["judge_pairs"]["haiku|sonnet"]["n"] == 40
+    assert out["judge_pairs"]["haiku|sonnet"]["rate"] == 0.5
+    assert json.loads((folder / "pavlo.json").read_text())["rater"] == "stand-in (2 passes)"
+
+
+def test_agree_says_pavlo_when_no_rater_is_named(tmp_path: Path) -> None:
+    folder = _round_with_answers(tmp_path)
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
+    out = json.loads((folder / "agreement.json").read_text())
+    assert out["rater"] == "pavlo" and "passes" not in out
