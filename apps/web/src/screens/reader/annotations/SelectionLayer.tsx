@@ -194,7 +194,17 @@ export function SelectionLayer(props: {
         away = now;
         latest.current.onAway(now);
       }
-      return [area.left, area.top, area.width, area.height, ...lines.flatMap((l) => [l.left, l.top, l.right, l.bottom]), ends[0].left, ends[0].top, ends[1].right, ends[1].top].join(",");
+      return [
+        area.left,
+        area.top,
+        area.width,
+        area.height,
+        ...lines.flatMap((l) => [l.left, l.top, l.right, l.bottom]),
+        ends[0].left,
+        ends[0].top,
+        ends[1].right,
+        ends[1].top,
+      ].join(",");
     };
     const areaEl = latest.current.area();
     const f = followLayout(areaEl ? [root, areaEl] : [root], place);

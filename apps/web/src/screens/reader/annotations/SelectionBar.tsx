@@ -167,7 +167,9 @@ export function usePageBoundary(
     },
     [root, at, area],
   );
-  const node = book ? createPortal(<div className="sel-page" aria-hidden ref={ref} />, document.body) : null;
+  const node = book
+    ? createPortal(<div className="sel-page" aria-hidden ref={ref} />, document.body)
+    : null;
   return { box: book ? box : null, node };
 }
 

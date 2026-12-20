@@ -152,7 +152,8 @@ test("each English word is a target at least 24 px wide, and the English does no
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const r = document.createRange();
         r.selectNodeContents(n);
-        for (const b of r.getClientRects()) out.push(Math.round(b.left * 10), Math.round(b.top * 10));
+        for (const b of r.getClientRects())
+          out.push(Math.round(b.left * 10), Math.round(b.top * 10));
       }
       return out;
     };

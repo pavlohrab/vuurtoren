@@ -107,7 +107,9 @@ describe("app theme highlights (styles.css)", () => {
   const rules = cssRules(readFileSync("src/styles.css", "utf8"));
   const prop = (body: string, k: string) => body.match(new RegExp(`${k}:\\s*(#[0-9a-f]{6})`))?.[1];
   const blocks = {
-    light: rules.find((r) => r.selector === ":root" && r.at.length === 0 && r.body.includes("--ink:")),
+    light: rules.find(
+      (r) => r.selector === ":root" && r.at.length === 0 && r.body.includes("--ink:"),
+    ),
     "dark (system)": rules.find((r) => r.selector === ':root:not([data-theme="light"])'),
     "dark (chosen)": rules.find((r) => r.selector === ':root[data-theme="dark"]'),
   };

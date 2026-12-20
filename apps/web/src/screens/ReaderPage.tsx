@@ -1638,7 +1638,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    * The text laid out again (its screens counted again, a blank answered): the highlights are
    * measured again. A page turn moves them with the text, so it is not one.
    */
-  const hlLayoutKey = [bookLayout, bookLayoutKey, epoch, book, mode, bookAt.screens, blanks, prefs.pages].join("|");
+  const hlLayoutKey = [
+    bookLayout,
+    bookLayoutKey,
+    epoch,
+    book,
+    mode,
+    bookAt.screens,
+    blanks,
+    prefs.pages,
+  ].join("|");
   const [selShownAt, setSelShownAt] = useState(selKey);
   if (selShownAt !== selKey) {
     setSelShownAt(selKey);

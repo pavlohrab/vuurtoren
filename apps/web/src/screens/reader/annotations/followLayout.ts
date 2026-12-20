@@ -5,7 +5,13 @@
  * transition) and stops after two frames that give the same: nothing runs while nothing moves.
  * `place` returns a summary of what it placed, compared with ===.
  */
-const MOTION = ["transitionrun", "transitionstart", "transitionend", "animationstart", "animationend"];
+const MOTION = [
+  "transitionrun",
+  "transitionstart",
+  "transitionend",
+  "animationstart",
+  "animationend",
+];
 
 export function followLayout(
   watch: readonly Element[],
