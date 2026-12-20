@@ -18,8 +18,9 @@ const T0 = Date.UTC(2026, 10, 1, 12);
 
 async function device(id: string, start: number) {
   let t = start;
-  const repo = await createRepository(await createNodeDriver(), { deviceId: id, now: () => t++ });
-  return { repo, at: (ms: number) => (t = ms) };
+  const driver = await createNodeDriver();
+  const repo = await createRepository(driver, { deviceId: id, now: () => t++ });
+  return { repo, driver, at: (ms: number) => (t = ms) };
 }
 
 /** Everything one device wrote that the other has not seen. */
@@ -191,6 +192,39 @@ describe("sync between devices", () => {
     expect(await a.repo.word("nl", "x")).toBeNull();
     expect(await a.repo.annotations("t1")).toEqual([]);
     expect(await a.repo.eventCount()).toBe(4);
+  });
+
+  it("an older app keeps a topic answer unapplied and sends it on", async () => {
+    const a = await device("A", T0);
+    const answer = {
+      id: "01JZZZZZZZZZZZZZZZZZZZZZZW",
+      deviceId: "Z",
+      hlc: `${String(T0 + 10).padStart(15, "0")}-00000-Z`,
+      createdAt: T0 + 10,
+      v: 3,
+      event: {
+        type: "ExerciseAnswered",
+        lang: "nl",
+        key: "fiets",
+        skill: "form",
+        kind: "topic-cloze",
+        grade: "good",
+        correct: true,
+        ms: 900,
+        at: T0 + 10,
+        topic: "word-order",
+        fromTopic: true,
+      },
+    } as unknown as SyncEvent;
+    expect(await a.repo.importEvents([answer])).toMatchObject({ added: 1, invalid: 0 });
+    expect(await a.repo.eventCount()).toBe(1);
+    expect(await a.repo.practiceAnswers("nl")).toEqual([]);
+    expect(await a.repo.word("nl", "fiets")).toBeNull();
+    expect(await a.driver.exec("SELECT value FROM meta WHERE key = 'unapplied_events'")).toEqual([
+      { value: "true" },
+    ]);
+    // Relayed as it came: the same version and payload.
+    expect(await a.repo.exportEvents("", 100, "Z")).toEqual([answer]);
   });
 
   it("compacts older Anki snapshots and the contents of deleted texts, projections unchanged", async () => {

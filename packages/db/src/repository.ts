@@ -40,7 +40,7 @@ import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
-import { EVENT_VERSIONS, canApply } from "./types.js";
+import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
   AnnotationKind,
@@ -204,9 +204,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: practice_answers.topic, from_topic.
  */
-export const PROJECTION_VERSION = 15;
+export const PROJECTION_VERSION = 16;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -619,7 +619,7 @@ export async function createRepository(
     const id = nextId();
     const stamp = hlc.tick();
     const createdAt = now();
-    const v = (EVENT_VERSIONS as Record<string, number>)[event.type] ?? 1;
+    const v = eventVersion(event);
     const ctx: EventContext = { id, hlc: stamp, createdAt, v, event };
     await driver.exec(
       "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
@@ -762,7 +762,7 @@ export async function createRepository(
       serial(async () =>
         (
           await driver.exec(
-            "SELECT key, kind, result, at, point FROM practice_answers WHERE lang = ? ORDER BY at, key, kind",
+            "SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers WHERE lang = ? ORDER BY at, key, kind",
             [lang],
           )
         ).map((r) => ({
@@ -771,6 +771,8 @@ export async function createRepository(
           result: Number(r["result"]),
           at: Number(r["at"]),
           ...(r["point"] ? { point: String(r["point"]) } : {}),
+          ...(r["topic"] ? { topic: String(r["topic"]) } : {}),
+          ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
         })),
       ),
 

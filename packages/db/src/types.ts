@@ -269,7 +269,8 @@ export type AppEvent =
       /**
        * One practice exercise was answered (never written to Anki). `state` is the
        * new FSRS state of (key, skill), computed by the engine at answer time and stored here so
-       * replays are deterministic without the engine.
+       * replays are deterministic without the engine. A grammar-session answer (`fromTopic`) has
+       * no `state`: it feeds the topic and the Elo replay only, never a word's schedule.
        */
       type: "ExerciseAnswered";
       lang: string;
@@ -281,7 +282,12 @@ export type AppEvent =
       ms: number;
       /** Answer time, ms since epoch. */
       at: number;
-      state: ItemState;
+      /** Absent exactly when `fromTopic`. */
+      state?: ItemState;
+      /** The grammar page the exercise was about. */
+      topic?: string;
+      /** Answered in a grammar topic session: counts for the topic only (event version 2). */
+      fromTopic?: true;
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
@@ -615,7 +621,8 @@ export const EVENT_VERSIONS = {
   AnnotationRemoved: 1,
   NativeNoteMeaningSet: 1,
   StaircaseUpdated: 1,
-  ExerciseAnswered: 1,
+  // 2: a grammar-session answer (`fromTopic`) has no `state`; an older app keeps it unapplied.
+  ExerciseAnswered: 2,
   ConversationStarted: 1,
   MessageAdded: 1,
   SentencesGenerated: 1,
@@ -648,6 +655,15 @@ export const EVENT_VERSIONS = {
 } as const satisfies Record<AppEvent["type"], number>;
 
 export const EVENT_TYPES: ReadonlySet<string> = new Set(Object.keys(EVENT_VERSIONS));
+
+/**
+ * The payload version an event is written at: an `ExerciseAnswered` is 2 only for a topic
+ * answer, so older apps still apply plain word answers.
+ */
+export function eventVersion(event: AppEvent): number {
+  if (event.type === "ExerciseAnswered") return event.fromTopic ? 2 : 1;
+  return EVENT_VERSIONS[event.type];
+}
 
 /** True when this app version can apply an event of `type` at payload version `v`. */
 export function canApply(type: string, v: number): boolean {
@@ -1059,9 +1075,17 @@ export interface Repository {
    */
   cardReviewedKeys(lang: string, since: number): Promise<string[]>;
   /** Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3). */
-  practiceAnswers(
-    lang: string,
-  ): Promise<{ key: string; kind: string; result: number; at: number; point?: string }[]>;
+  practiceAnswers(lang: string): Promise<
+    {
+      key: string;
+      kind: string;
+      result: number;
+      at: number;
+      point?: string;
+      topic?: string;
+      fromTopic?: true;
+    }[]
+  >;
   practiceItems(lang: string): Promise<ItemState[]>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;

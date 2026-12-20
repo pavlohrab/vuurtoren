@@ -329,10 +329,9 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     }
     case "ExerciseAnswered": {
-      await addEvidence(driver, e.lang, e.key, answerEvidence("practice", e.correct, e.at));
       // Every answer, for the Elo replay (a hinted right answer counts half).
       await driver.exec(
-        "INSERT OR IGNORE INTO practice_answers (id, lang, key, kind, result, at, point) VALUES (?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO practice_answers (id, lang, key, kind, result, at, point, topic, from_topic) VALUES (?,?,?,?,?,?,?,?,?)",
         [
           ctx.id,
           e.lang,
@@ -341,8 +340,13 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.correct ? (e.grade === "hard" ? 0.5 : 1) : 0,
           e.at,
           e.point ?? null,
+          e.topic ?? null,
+          e.fromTopic ? 1 : 0,
         ],
       );
+      // A grammar-session answer counts for the topic only: no evidence, no schedule.
+      if (e.fromTopic || !e.state) return;
+      await addEvidence(driver, e.lang, e.key, answerEvidence("practice", e.correct, e.at));
       // "Use it": the other words of the sentence, as a little evidence; no card moves.
       for (const key of new Set(e.used ?? []))
         await addEvidence(driver, e.lang, key, answerEvidence("used", true, e.at));
