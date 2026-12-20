@@ -114,6 +114,43 @@ def test_every_hit_has_its_topic_and_a_note() -> None:
         assert all("—" not in h.note for h in hits)
 
 
+NOTES = [
+    (
+        "detect_personal_pronoun",
+        "Wij wonen in Utrecht.",
+        "«Wij» is the subject of the verb «wonen».",
+    ),
+    ("detect_personal_pronoun", "Hij is ziek.", "«Hij» is the subject of the verb «is»."),
+    (
+        "detect_numbers",
+        "Zij woont op de tweede verdieping.",
+        "«tweede» is an ordinal number, like “first” or “second”.",
+    ),
+    (
+        "detect_present_tense",
+        "Mijn broer woont in Gent.",
+        "«woont» is the present tense of «wonen», in the form that goes with the subject «broer».",
+    ),
+    (
+        "detect_indefinite",
+        "Niemand weet het antwoord.",
+        "«Niemand» refers to people or things without saying exactly which.",
+    ),
+    (
+        "detect_adverb",
+        "Hij rijdt snel naar huis.",
+        "«snel» is an adjective used as an adverb, so it takes no -e.",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "text", "note"), NOTES)
+def test_notes(name: str, text: str, note: str) -> None:
+    (analysis,) = analyze_texts("nl", [text])
+    notes = [h.note for s in g.split_sentences(analysis) for h in getattr(g, name)(s)]
+    assert note in notes, notes
+
+
 def test_sample_script_excludes_judged_sentences_by_text(tmp_path: Path) -> None:
     import sample_detector_hits as sdh
 

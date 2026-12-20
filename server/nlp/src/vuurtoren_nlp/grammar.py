@@ -1328,11 +1328,13 @@ def detect_personal_pronoun(s: Sentence) -> Iterable[Hit]:
         if low not in SUBJECT_PRONOUNS or t.pos != "PRON" or t.dep not in {"nsubj", "nsubj:pass"}:
             continue
         head = s.head_of(t)
-        if head is None or s.finite_of(head) is None:
+        if head is None or (fin := s.finite_of(head)) is None:
             continue
         if low == "het" and s.children(head, "csubj", "ccomp"):
             continue  # "Het is leuk om te zwemmen": het stands in for the clause
-        yield Hit("personal-pronouns", (t.i,), f"«{t.text}» is the subject of «{head.text}».")
+        yield Hit(
+            "personal-pronouns", (t.i,), f"«{t.text}» is the subject of the verb «{fin.text}»."
+        )
 
 
 _UNIT = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen)"
@@ -1376,7 +1378,9 @@ def detect_numbers(s: Sentence) -> Iterable[Hit]:
         if t.pos == "NUM" and _is_number_word(low):
             yield Hit("numbers", (t.i,), f"«{t.text}» is a number.")
         elif t.pos == "ADJ" and _is_ordinal_word(low):
-            yield Hit("numbers", (t.i,), f"«{t.text}» is an ordinal number: it gives the order.")
+            yield Hit(
+                "numbers", (t.i,), f"«{t.text}» is an ordinal number, like “first” or “second”."
+            )
 
 
 DAYS = frozenset(words("days.txt"))
@@ -1483,7 +1487,8 @@ def detect_present_tense(s: Sentence) -> Iterable[Hit]:
         yield Hit(
             "present-tense",
             (v.i,),
-            f"«{v.text}» is the present tense of «{v.lemma}», with «{subs[0].text}».",
+            f"«{v.text}» is the present tense of «{v.lemma}», "
+            f"in the form that goes with the subject «{subs[0].text}».",
         )
 
 
@@ -1516,7 +1521,7 @@ def detect_indefinite(s: Sentence) -> Iterable[Hit]:
         yield Hit(
             "indefinite-pronouns",
             (t.i,),
-            f"«{t.text}» talks about people or things without naming them.",
+            f"«{t.text}» refers to people or things without saying exactly which.",
         )
 
 
@@ -1547,7 +1552,7 @@ def detect_adverb(s: Sentence) -> Iterable[Hit]:
         yield Hit(
             "adverbs",
             (t.i,),
-            f"«{t.text}» says how: the adjective works as an adverb, with no ending.",
+            f"«{t.text}» is an adjective used as an adverb, so it takes no -e.",
         )
 
 
