@@ -294,7 +294,7 @@
   letter-spacing: -0.02em;
 }
 
-/* Highlight grammar chip in the bar: "Passive · 4 ‹ › ×" */
+/* Show grammar chip in the bar: "Passive · 4 ‹ › ×" */
 .gfocus {
   display: inline-flex;
   align-items: center;
@@ -391,7 +391,7 @@
   margin-top: var(--s-1);
 }
 
-/* Highlight grammar picker */
+/* Show grammar picker */
 .gpick {
   padding: 0 var(--s-1) var(--s-1);
 }

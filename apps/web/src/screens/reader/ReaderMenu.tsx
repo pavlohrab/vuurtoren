@@ -51,7 +51,7 @@ function Item({
 }
 
 /**
- * The reader's "…" menu: the Highlight grammar picker (a second view of the same popover), focus
+ * The reader's "…" menu: the Show grammar picker (a second view of the same popover), focus
  * mode, Show answers, Simplify this part, Words from this text, Edit details, Mark as not read
  * and the keyboard shortcuts.
  */
@@ -129,7 +129,7 @@ export function ReaderMenu({
         <>
           <button type="button" className="rmenu-back" onClick={() => onViewChange("menu")}>
             <ChevronLeft size={15} aria-hidden />
-            Highlight grammar
+            Show grammar
           </button>
           <GrammarTopics
             topics={grammar.topics}
@@ -161,12 +161,12 @@ export function ReaderMenu({
               className="rmenu-item"
               aria-label={
                 grammar.value
-                  ? `Highlight grammar: ${grammar.value.title}. Change`
-                  : "Highlight grammar: off. Choose"
+                  ? `Show grammar: ${grammar.value.title}. Change`
+                  : "Show grammar: off. Choose"
               }
               onClick={() => onViewChange("grammar")}
             >
-              <span className="rmenu-label">Highlight grammar</span>
+              <span className="rmenu-label">Show grammar</span>
               <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
             </button>
             <Item onSelect={close(onFocusMode)} kbd="F">

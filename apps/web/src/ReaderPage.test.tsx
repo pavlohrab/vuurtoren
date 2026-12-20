@@ -2155,9 +2155,7 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
     const marks = screen.getAllByRole("button", { name: "Grammar: Separable verbs" });
     await userEvent.click(marks[0]!);
     await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
-    const status = within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole(
-      "status",
-    );
+    const status = within(screen.getByRole("group", { name: "Show grammar" })).getByRole("status");
     const marked = [...document.querySelectorAll(".k-tok--spot")].filter(
       (w) => w.textContent === "bel",
     );

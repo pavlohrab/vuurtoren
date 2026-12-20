@@ -346,7 +346,7 @@ describe("Reader grammar", () => {
     await userEvent.click(
       within(notes).getByRole("button", { name: "Highlight this: Separable verbs" }),
     );
-    const focus = await screen.findByRole("group", { name: "Highlight grammar" });
+    const focus = await screen.findByRole("group", { name: "Show grammar" });
     expect(within(focus).getByRole("status")).toHaveTextContent("on screen");
   });
 

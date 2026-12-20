@@ -51,7 +51,7 @@ export interface PickerTopic {
 }
 
 /**
- * The Highlight grammar picker (shown inside the reader's "…" menu): choose one topic to mark all
+ * The Show grammar picker (shown inside the reader's "…" menu): choose one topic to mark all
  * through the text. Suggested topics first (at the learner's level, recently used), then every
  * topic found in the text.
  */
@@ -167,7 +167,7 @@ export function FocusChip({
   onChange: () => void;
 }) {
   return (
-    <div className="gfocus" role="group" aria-label="Highlight grammar">
+    <div className="gfocus" role="group" aria-label="Show grammar">
       <button
         type="button"
         className="gfocus-topic"
