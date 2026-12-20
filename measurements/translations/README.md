@@ -22,6 +22,17 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   model file, and the commit. `translations.jsonl` holds
   English of the news, so it is not committed either.
 
+- `rubric.md`: the judging rubric and its version.
+- `judge-cache.jsonl`: every verdict by judge, rubric version and a hash of the Dutch and
+  English, so a pair is judged once. It holds no Dutch or English.
+- `runs/<setting>/judge-<judge>.jsonl` and `summary-<judge>.json`: one verdict per sentence
+  with the judge's name and the rubric version, and the totals (acceptable share, mean of the
+  lowest score, sentences with `complete` 2 or less, rejected, not yet judged) overall, per
+  half, source, length band and level, and for the Vuurtoren article alone. `refs/` holds the
+  same for the human reference English.
+- `judging/<job>/`: the batches a judge reads and the answers it writes. Not committed, since
+  the batches hold the news text.
+
 Sentences are cut with the app's analyzer, so each one is what the app sends for
 translation. Words are counted the way the app counts them (running words, no punctuation).
 Duplicates were removed on lower-cased text.
@@ -77,6 +88,29 @@ By length the build half has 98 short, 42 medium and 65 long sentences, the test
 Tatoeba and starter sentences carry human English (`ref_kind: "human"`). Story sentences
 carry the story's own English (`"story"`). The article and the news have none: the news
 English is offline machine translation.
+
+## Judging
+
+No API is called. The judges are Claude Code subagents: Sonnet judges the runs, Haiku judges
+the same items to compare, and Fable judges only Pavlo's blind 40 and the close calls at a
+gate. `mt_bench.py judge-batch` writes the batches of a job, 25 sentences each, shuffled with
+the seed 20261220 under opaque ids, so a judge cannot tell which setting made an English. The
+same Dutch and English from two settings is sent once. For each batch and judge it writes the
+prompt that the subagent gets word for word. `mt_bench.py judge-merge` checks each answer file
+against the rubric's shape and merges the valid ones. `mt_bench.py judge-agree` gives the
+agreement on acceptable or not between two judges, or between a judge and Pavlo (target 85%).
+
+No provider output is committed except the judges' verdicts and reasons, which we made with
+our own Claude Code subagents. The stand-in AI English for later stages will come from a
+Sonnet subagent the same way and stays local like the run English.
+
+```
+cd server/nlp
+uv run python scripts/mt_bench.py judge-batch --job baseline-build-1 --run baseline \
+    --split build --judges sonnet,haiku
+# the controller passes each judging/<job>/prompt-NNN-<judge>.txt to a subagent
+uv run python scripts/mt_bench.py judge-merge --job baseline-build-1
+```
 
 ## Licences and attribution
 

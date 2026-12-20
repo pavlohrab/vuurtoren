@@ -2,6 +2,9 @@
 
     testset   build the test set and its build/test split (measurements/translations)
     run       translate one half (or all) with a named setting (runs/<setting>/)
+    judge-batch   write blind judging batches and the judge subagents' prompts (judging/<job>/)
+    judge-merge   check the judges' answer files and merge them per item into the runs
+    judge-agree   agreement on acceptable or not between two label files
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -19,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mt_eval import run, testset  # noqa: E402
+from mt_eval import judge, run, testset  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -71,6 +74,43 @@ def cmd_run(args: argparse.Namespace) -> None:
     print(f"  rejected {len(rejected)} (empty output {empty})")
 
 
+def _load_jsonl(path: Path) -> list[dict]:
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def cmd_judge_batch(args: argparse.Namespace) -> None:
+    items = testset.load_items(args.dir / "testset.jsonl")
+    if args.split != "all":
+        items = [it for it in items if it.split == args.split]
+    cands: list[judge.Candidate] = []
+    for setting in args.run:
+        target = f"runs/{setting}"
+        cands += judge.run_candidates(
+            target, items, _load_jsonl(args.dir / target / "translations.jsonl")
+        )
+    if args.refs:
+        cands += judge.ref_candidates(items)
+    if not cands:
+        sys.exit("nothing to judge: give --run and/or --refs")
+    job = args.dir / "judging" / args.job
+    cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+    batches = judge.write_judge_job(job, cands, args.judges.split(","), cache, args.size, args.seed)
+    print(f"{len(cands)} candidates, {len(batches)} batches in {job}")
+    for p in sorted(job.glob("prompt-*.txt")):
+        print(f"  {p}")
+
+
+def cmd_judge_merge(args: argparse.Namespace) -> None:
+    items = testset.load_items(args.dir / "testset.jsonl")
+    cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+    report = judge.merge_judge_job(args.dir / "judging" / args.job, args.dir, cache, items)
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+
+
+def cmd_judge_agree(args: argparse.Namespace) -> None:
+    print(json.dumps(judge.agreement(judge.labels_of(args.a), judge.labels_of(args.b)), indent=2))
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -93,6 +133,26 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--split", required=True, choices=("build", "test", "all"))
     r.add_argument("--dir", type=Path, default=MEASUREMENTS, help="measurements/translations")
     r.set_defaults(func=cmd_run)
+    jb = sub.add_parser("judge-batch", help="write blind judging batches for judge subagents")
+    jb.add_argument("--job", required=True, help="job name (a new folder under judging/)")
+    jb.add_argument("--run", action="append", default=[], choices=sorted(SETTINGS))
+    jb.add_argument("--refs", action="store_true", help="judge the human reference English too")
+    jb.add_argument("--split", required=True, choices=("build", "test", "all"))
+    jb.add_argument(
+        "--judges", required=True, help="comma-separated judge names, e.g. sonnet,haiku"
+    )
+    jb.add_argument("--size", type=int, default=judge.BATCH_SIZE)
+    jb.add_argument("--seed", type=int, default=judge.SEED)
+    jb.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    jb.set_defaults(func=cmd_judge_batch)
+    jm = sub.add_parser("judge-merge", help="merge the judges' answer files into the runs")
+    jm.add_argument("--job", required=True)
+    jm.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    jm.set_defaults(func=cmd_judge_merge)
+    ja = sub.add_parser("judge-agree", help="agreement between two label files")
+    ja.add_argument("a", type=Path, help="judge-<judge>.jsonl or an {id: bool} JSON file")
+    ja.add_argument("b", type=Path)
+    ja.set_defaults(func=cmd_judge_agree)
     args = ap.parse_args(argv)
     args.func(args)
 
