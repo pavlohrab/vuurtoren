@@ -7,6 +7,7 @@ import { CEFR_LEVELS, type GrammarTopic, curriculum, topicsByGroup } from "@app/
 import { Button, Chip, Tabs } from "@app/ui";
 import { PageHeader } from "../../shell/PageHeader.js";
 import type { GrammarOverview } from "../../services/types.js";
+import { FREQUENT } from "../../services/grammarLevels.js";
 import { inline } from "../Markdown.js";
 import {
   LEVEL_LABEL,
@@ -59,7 +60,8 @@ interface Shelf {
 
 /**
  * The topic "Practise grammar" opens: of the topics with their own exercises, the one seen most
- * in the learner's texts, else the first on the learning path.
+ * in the learner's texts, else the first on the learning path. Topics found in nearly every
+ * sentence (FREQUENT) would always be the one seen most, so the count passes over them.
  */
 export function topicToPractise(
   path: readonly GrammarTopic[],
@@ -69,6 +71,7 @@ export function topicToPractise(
   let best: GrammarTopic | undefined;
   let bestHits = 0;
   for (const t of practisable) {
+    if (t.detects.every((d) => FREQUENT.has(d))) continue;
     const hits = topicCount(t, overview)?.hits ?? 0;
     if (hits > bestHits) {
       best = t;

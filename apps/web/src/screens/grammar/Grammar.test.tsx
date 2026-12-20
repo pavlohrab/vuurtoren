@@ -145,6 +145,18 @@ describe("Grammar index", () => {
     expect(topicToPractise(path, overview)).toBe(second);
   });
 
+  it("Practise grammar passes over topics found in nearly every sentence", () => {
+    const path = grammarTopics();
+    const deHet = grammarTopic("de-het")!;
+    const counts = {
+      ...Object.fromEntries(grammarTopic("present-tense")!.detects.map((d) => [d, 90])),
+      ...Object.fromEntries(grammarTopic("personal-pronouns")!.detects.map((d) => [d, 80])),
+      ...Object.fromEntries(deHet.detects.map((d) => [d, 3])),
+    };
+    const overview = { counts, textCounts: counts, texts: 2, missing: 0 };
+    expect(topicToPractise(path, overview)).toBe(deHet);
+  });
+
   it("matches title and summary, ignoring case, accents and Markdown", () => {
     const t = grammarTopic("present-tense")!;
     expect(matchTopic(t, "PRESENT")).toBe(true);
