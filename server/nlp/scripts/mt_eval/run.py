@@ -1,6 +1,7 @@
 """Translation runs: every item of the test set through one named setting, on the app's own
 code path (``clean_source``, the engine, ``clean_output``, ``plausible``), batched as the app's
-requests are. Rows are kept per item, so a run of one half leaves the other half's rows."""
+requests are, plus the setting's clean-up and rescue decode. Rows are kept per item, so a run
+of one half leaves the other half's rows."""
 
 from __future__ import annotations
 
@@ -21,7 +22,13 @@ from mt_eval.context import translate_paragraphs, translate_prevs
 from mt_eval.settings import Setting
 from mt_eval.testset import Item, Paragraphs, paragraph_of
 from vuurtoren_nlp import translate
-from vuurtoren_nlp.translate import Translator, clean_output, clean_source, plausible
+from vuurtoren_nlp.translate import (
+    Translator,
+    clean_output,
+    clean_source,
+    clean_source_v2,
+    plausible,
+)
 
 BATCH_SIZE = 64
 KERNEL_FLAGS = frozenset(
@@ -48,13 +55,15 @@ class RunRow(TypedDict):
     """One item's result. ``en`` is what the app shows ("" when ``plausible`` rejects it),
     ``mt`` the model's cleaned output before that check, ``ms`` the item's share of its batch
     time. ``cut_ok`` is whether the context cut-back worked, ``None`` for an item read
-    without context."""
+    without context. ``rescued`` is whether ``en`` and ``mt`` come from the rescue decode
+    (only when the first output was rejected and the rescue output passed)."""
 
     id: str
     en: str
     mt: str
     rejected: bool
     cut_ok: bool | None
+    rescued: bool
     ms: float
 
 
@@ -89,12 +98,13 @@ def _translate(
 ) -> list[tuple[str, bool | None]]:
     """The model's English of each item and whether its context cut-back worked (``None``
     when the item was read without context)."""
-    texts = [clean_source(it.nl) for it in batch]
+    clean = clean_source_v2 if setting.cleanup == "v2" else clean_source
+    texts = [clean(it.nl) for it in batch]
     if setting.context == "none":
         return [(en, None) for en in engine.translate(texts, setting.decode)]
     if setting.context == "prev":
         prevs = [
-            clean_source(para[it.idx - 1]) if (para := _paragraph(it, paras)) and it.idx else None
+            clean(para[it.idx - 1]) if (para := _paragraph(it, paras)) and it.idx else None
             for it in batch
         ]
         found = translate_prevs(engine, list(zip(prevs, texts, strict=True)), setting.decode)
@@ -110,7 +120,7 @@ def _translate(
             continue
         key = (it.doc or "", it.para or 0)
         item_keys.append(key)
-        keys.setdefault(key, [clean_source(s) for s in para])
+        keys.setdefault(key, [clean(s) for s in para])
         wanted.setdefault(key, []).append(it.idx or 0)
     found = translate_paragraphs(
         engine, list(keys.values()), setting.decode, [wanted[k] for k in keys]
@@ -131,23 +141,33 @@ def _translate(
 def run_setting(
     engine: Translator, items: list[Item], paras: Paragraphs, setting: Setting
 ) -> list[RunRow]:
-    """Translate ``items`` with ``setting``; the rows come back in the order of ``items``."""
-    if setting.cleanup != "v1" or setting.rescue is not None:
-        raise ValueError(f"setting {setting.name}: clean-up or rescue not supported yet")
+    """Translate ``items`` with ``setting``; the rows come back in the order of ``items``.
+    With a rescue, the sentences of a batch that ``plausible`` rejects are decoded once more,
+    alone and with the rescue options, and the second output is used when it passes."""
+    clean = clean_source_v2 if setting.cleanup == "v2" else clean_source
     rows: dict[str, RunRow] = {}
     for batch in batches(items):
         start = time.perf_counter()
         out = _translate(engine, batch, paras, setting)
+        ens = [clean_output(raw) for raw, _ in out]
+        oks = [plausible(it.nl, en) for it, en in zip(batch, ens, strict=True)]
+        rescued = [False] * len(batch)
+        failed = [k for k, ok in enumerate(oks) if not ok]
+        if setting.rescue is not None and failed:
+            again = engine.translate([clean(batch[k].nl) for k in failed], setting.rescue)
+            for k, raw in zip(failed, again, strict=True):
+                en = clean_output(raw)
+                if plausible(batch[k].nl, en):
+                    ens[k], oks[k], rescued[k] = en, True, True
         ms = (time.perf_counter() - start) * 1000 / len(batch)
-        for it, (raw, cut_ok) in zip(batch, out, strict=True):
-            en = clean_output(raw)
-            ok = plausible(it.nl, en)
+        for k, (it, (_, cut_ok)) in enumerate(zip(batch, out, strict=True)):
             rows[it.id] = {
                 "id": it.id,
-                "en": en if ok else "",
-                "mt": en,
-                "rejected": not ok,
+                "en": ens[k] if oks[k] else "",
+                "mt": ens[k],
+                "rejected": not oks[k],
                 "cut_ok": cut_ok,
+                "rescued": rescued[k],
                 "ms": round(ms, 3),
             }
     return [rows[it.id] for it in items]
@@ -242,6 +262,8 @@ TIMING = {
 }
 """What ``ms`` and ``total_s`` cover per context. Gate 2 compares a context setting's time
 with the baseline's time for the same items translated alone."""
+RESCUE_TIMING = "; the batch time includes the rescue decode of its rejected items"
+"""Added to :data:`TIMING` for a setting with a rescue decode."""
 
 
 def write_run(
@@ -272,7 +294,7 @@ def write_run(
         "total_s": round(total_s, 3),
         "median_ms": round(statistics.median(ms), 3) if ms else 0.0,
         "p95_ms": round(ms[round(0.95 * (len(ms) - 1))], 3) if ms else 0.0,
-        "timing": TIMING[setting.context],
+        "timing": TIMING[setting.context] + (RESCUE_TIMING if setting.rescue else ""),
     }
     run.update((k, v) for k, v in meta.items() if k not in run)
     (run_dir / f"run-{split}.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")

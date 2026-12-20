@@ -278,6 +278,29 @@ def clean_source(text: str) -> str:
     return _PAUSE_DASH.sub(",", text)
 
 
+_V2_MAP = str.maketrans(
+    {
+        "\u2018": "'",  # left single quote
+        "\u2019": "'",  # right single quote
+        "\u201a": "'",  # low single quote
+        "\u201b": "'",  # reversed single quote
+        "\u201c": '"',  # left double quote
+        "\u201d": '"',  # right double quote
+        "\u201e": '"',  # low double quote
+        "\u00a0": " ",  # no-break space
+        "\u2009": " ",  # thin space
+        "\u202f": " ",  # narrow no-break space
+        "\u00ad": " ",  # soft hyphen
+    }
+)
+
+
+def clean_source_v2(text: str) -> str:
+    """:func:`clean_source`, then curly and low quotes as straight ones and the odd spaces and
+    soft hyphens as plain spaces. Each character maps to one, so every position stays valid."""
+    return clean_source(text).translate(_V2_MAP)
+
+
 def clean_output(translation: str) -> str:
     """The model's output without the dot padding it sometimes adds (". . . . .")."""
     return _PADDING.sub(".", translation).strip()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -21,16 +22,19 @@ class FakeEngine:
     """Upper-cases the text, except the texts in ``dutch`` (answered in unrelated Dutch);
     records the batches it was given."""
 
-    def __init__(self, dutch: tuple[str, ...] = ()) -> None:
+    def __init__(self, dutch: tuple[str, ...] = (), fixed_by: object = None) -> None:
         self.batches: list[list[str]] = []
         self.options: list[object] = []
         self.dutch = dutch
+        self.fixed_by = fixed_by
 
     def translate(self, texts: list[str], options: object = mt.DEFAULT_DECODE) -> list[str]:
         self.batches.append(texts)
         self.options.append(options)
         return [
-            "Het weer is vandaag heel mooi en zonnig." if t in self.dutch else t.upper()
+            "Het weer is vandaag heel mooi en zonnig."
+            if t in self.dutch and options != self.fixed_by
+            else t.upper()
             for t in texts
         ]
 
@@ -238,3 +242,63 @@ def test_the_run_record_names_the_settings_decoding(tmp_path: Path) -> None:
     rec = machine_record(_Engine(), SETTINGS["beam8"], model, cpuinfo=X86_CPUINFO)
     assert rec["decode"]["beam_size"] == 8
     assert rec["options"]["decode"]["beam_size"] == 8
+
+
+def test_rescue_only_on_rejection() -> None:
+    rescue = SETTINGS["rescue"].rescue
+    assert rescue == mt.DecodeOptions(beam_size=8, repetition_penalty=1.2, no_repeat_ngram_size=3)
+    assert SETTINGS["rescue"].decode == mt.DEFAULT_DECODE
+    items = [_item("t1", "Ik bel op."), _item("t2", "Goedemorgen.")]
+    fake = FakeEngine(dutch=("Ik bel op.",), fixed_by=rescue)
+    rows = run_setting(fake, items, {}, SETTINGS["rescue"])
+    assert [r["en"] for r in rows] == ["IK BEL OP.", "GOEDEMORGEN."]
+    assert [r["rejected"] for r in rows] == [False, False]
+    assert [r["rescued"] for r in rows] == [True, False]
+    assert fake.batches == [["Ik bel op.", "Goedemorgen."], ["Ik bel op."]]
+    assert fake.options == [mt.DEFAULT_DECODE, rescue]
+
+    passing = FakeEngine(fixed_by=rescue)
+    rows = run_setting(passing, items, {}, SETTINGS["rescue"])
+    assert len(passing.batches) == 1
+    assert all(r["rescued"] is False for r in rows)
+
+
+def test_a_failed_rescue_keeps_the_rejection() -> None:
+    items = [_item("t1", "Ik bel op.")]
+    fake = FakeEngine(dutch=("Ik bel op.",))
+    rows = run_setting(fake, items, {}, SETTINGS["rescue"])
+    assert len(fake.batches) == 2
+    assert rows[0]["rejected"] is True
+    assert rows[0]["en"] == ""
+    assert rows[0]["rescued"] is False
+
+
+def test_rescue_reads_the_sentence_alone_in_a_context_setting() -> None:
+    rescue = mt.DecodeOptions(beam_size=8, repetition_penalty=1.2, no_repeat_ngram_size=3)
+    setting = dataclasses.replace(SETTINGS["ctx-prev"], rescue=rescue)
+    items = [_item("t1", "Ik bel op.")]
+    fake = FakeEngine(dutch=("Ik bel op.",), fixed_by=rescue)
+    rows = run_setting(fake, items, {}, setting)
+    assert rows[0]["en"] == "IK BEL OP."
+    assert fake.batches[-1] == ["Ik bel op."]
+
+
+def test_clean2_reads_the_v2_source() -> None:
+    assert SETTINGS["clean2"].cleanup == "v2"
+    assert SETTINGS["clean2"].decode == mt.DEFAULT_DECODE
+    assert SETTINGS["clean2"].rescue is None
+    fake = FakeEngine()
+    run_setting(fake, [_item("t1", "„Ja” zei hij\u00a0toen.")], {}, SETTINGS["clean2"])
+    assert fake.batches == [['"Ja" zei hij toen.']]
+    run_setting(fake, [_item("t1", "„Ja” zei hij\u00a0toen.")], {}, SETTINGS["baseline"])
+    assert fake.batches[-1] == ["„Ja” zei hij\u00a0toen."]
+
+
+def test_the_run_record_says_the_rescue_time_is_in(tmp_path: Path) -> None:
+    timing = {}
+    for name in ("baseline", "rescue"):
+        write_run(tmp_path / name, SETTINGS[name], "build", [], total_s=0.0, meta={})
+        timing[name] = json.loads((tmp_path / name / "run-build.json").read_text())["timing"]
+    assert "rescue" not in timing["baseline"]
+    assert timing["rescue"].startswith(timing["baseline"])
+    assert "rescue decode" in timing["rescue"]

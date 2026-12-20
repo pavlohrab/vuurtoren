@@ -14,7 +14,8 @@ class Setting:
 
     ``context`` is what the model reads with the sentence (``none``: the sentence alone,
     ``prev``: the sentence before it, ``para``: its paragraph). ``cleanup`` is the version of
-    the source and output clean-up (``v1``: ``clean_source`` and ``clean_output`` as shipped).
+    the source and output clean-up (``v1``: ``clean_source`` and ``clean_output`` as shipped,
+    ``v2``: ``clean_source_v2`` and ``clean_output``).
     ``decode`` is how the model searches; ``rescue``, when set, the options of a second decode
     for a translation that ``plausible`` rejects."""
 
@@ -38,5 +39,10 @@ SETTINGS: dict[str, Setting] = {
         Setting("nr4", decode=DecodeOptions(no_repeat_ngram_size=4)),
         Setting("ctx-prev", context="prev"),
         Setting("ctx-para", context="para"),
+        Setting("clean2", cleanup="v2"),
+        Setting(
+            "rescue",
+            rescue=DecodeOptions(beam_size=8, repetition_penalty=1.2, no_repeat_ngram_size=3),
+        ),
     )
 }
