@@ -22,6 +22,23 @@ describe("locateAnnotation", () => {
     expect(locateAnnotation(two, hl(2, 7, "trein"))).toEqual({ start: 0, end: 5 });
   });
 
+  it("matches whole words only: «de» never lands inside «onderdeel»", () => {
+    // The text changed before «de»: the nearest «de» is now inside a longer word.
+    const text = "Het onderdeel is kapot. Zie de handleiding.";
+    expect(locateAnnotation(text, hl(4, 6, "de"))).toEqual({ start: 28, end: 30 });
+    // Its own range no longer holds a whole word: the whole-word one further away wins.
+    expect(locateAnnotation(text, hl(6, 8, "de"))).toEqual({ start: 28, end: 30 });
+  });
+
+  it("returns null when the quote is only inside other words", () => {
+    expect(locateAnnotation("Het onderdeel is kapot.", hl(4, 6, "de"))).toBeNull();
+  });
+
+  it("a quote that starts or ends with punctuation needs no boundary there", () => {
+    const text = "Zij komt 's middags. Kom.";
+    expect(locateAnnotation(text, hl(0, 11, "'s middags."))).toEqual({ start: 9, end: 20 });
+  });
+
   it("returns null when the quote is gone", () => {
     expect(locateAnnotation(content, hl(3, 8, "bus"))).toBeNull();
   });

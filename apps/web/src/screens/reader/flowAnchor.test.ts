@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { firstVisibleWord, segmentAtChar, wordAtChar, wordEnd, wordStart } from "./flowAnchor.js";
+import {
+  firstVisibleWord,
+  isOwnTap,
+  segmentAtChar,
+  wordAtChar,
+  wordEnd,
+  wordStart,
+} from "./flowAnchor.js";
 
 /** A root of words, each with a fake line box: [top, bottom]. */
 function fakeRoot(lines: [number, number][]): HTMLElement {
@@ -129,5 +136,15 @@ describe("segmentAtChar", () => {
   it("is -1 outside every page", () => {
     expect(segmentAtChar(plans, 300)).toBe(-1);
     expect(segmentAtChar(plans, -1)).toBe(-1);
+  });
+});
+
+describe("isOwnTap", () => {
+  it("a selection handle's tap is its own: the book neither turns nor shows the bars", () => {
+    const h = document.createElement("div");
+    h.dataset["selHandle"] = "end";
+    document.body.appendChild(h);
+    expect(isOwnTap(h)).toBe(true);
+    h.remove();
   });
 });

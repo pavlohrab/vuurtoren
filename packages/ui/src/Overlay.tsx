@@ -1,7 +1,7 @@
 import * as RDialog from "@radix-ui/react-dialog";
 import * as RPopover from "@radix-ui/react-popover";
 import * as RTooltip from "@radix-ui/react-tooltip";
-import { type ReactNode, useRef } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 
 export interface DialogProps {
   open: boolean;
@@ -91,6 +91,15 @@ export interface AnchoredPopoverProps {
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   className?: string;
+  /** Custom properties for the popover (e.g. the reading theme of the text it sits on). */
+  style?: CSSProperties;
+  /**
+   * A press outside closes the popover (the default). False when the caller decides itself
+   * (a press that becomes a scroll should leave it open).
+   */
+  closeOnPressOutside?: boolean;
+  /** The popover stays inside this element (flipping side if it must), not only the window. */
+  collisionBoundary?: Element | null;
   children: ReactNode;
 }
 
@@ -106,6 +115,9 @@ export function AnchoredPopover({
   side = "right",
   align = "start",
   className,
+  style,
+  closeOnPressOutside = true,
+  collisionBoundary,
   children,
 }: AnchoredPopoverProps) {
   const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
@@ -128,7 +140,12 @@ export function AnchoredPopover({
           align={align}
           sideOffset={8}
           collisionPadding={12}
+          {...(collisionBoundary ? { collisionBoundary } : {})}
           aria-label={label}
+          {...(style ? { style } : {})}
+          {...(closeOnPressOutside
+            ? {}
+            : { onPointerDownOutside: (e: Event) => e.preventDefault() })}
           onEscapeKeyDown={() => {
             escaped.current = true;
           }}

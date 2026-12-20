@@ -42,6 +42,24 @@ export async function openDemoStory(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
+/** The demo's long story (Eline Vere) with these reader prefs (`pages` "turn" or "scroll"). */
+export async function openStory(page: Page, prefs: Record<string, unknown>): Promise<void> {
+  await page.addInitScript(
+    (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
+    prefs,
+  );
+  await page.goto("/?demo");
+  await page.goto("/library");
+  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page
+    .getByRole("button", { name: /Eline Vere/ })
+    .first()
+    .click();
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(800);
+}
+
 /** A box on the screen, as `boundingBox()` gives it. */
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -288,4 +306,163 @@ export function expectTextStill(pull: SheetPull): void {
   const moved = pull.moved.map((m) => Math.abs(m - pull.moved[0]!));
   expect.soft(Math.max(...moved), "the text does not move").toBeLessThan(1);
   expect.soft(Math.min(...pull.peeks), "--sheet-peek is never negative").toBeGreaterThan(0);
+}
+
+export interface Word {
+  i: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Words fully on screen, in the body text (not a heading), around the middle of the text area:
+ * `n` of them in a row on one line, in the words under `within` (Side by side's Dutch is
+ * `.k-sbs-nl`).
+ */
+export async function wordsOnScreen(page: Page, n = 3, within = ".k-reader"): Promise<Word[]> {
+  const got = await page.evaluate(
+    ([n, within]) => {
+      const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+      const words = [...document.querySelectorAll<HTMLElement>(`${within} .k-tok[data-i]`)]
+        .filter((el) => !el.closest(".k-head, .book-leaves"))
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(
+          ({ r }) =>
+            r.width > 0 &&
+            r.left >= area.left + 30 &&
+            r.right <= area.right - 30 &&
+            r.top >= area.top + area.height * 0.3 &&
+            r.bottom <= area.top + area.height * 0.7,
+        );
+      for (let k = 0; k + n <= words.length; k++) {
+        const run = words.slice(k, k + n);
+        const ids = run.map(({ el }) => Number(el.dataset["i"]));
+        const line = run.every(({ r }) => Math.abs(r.top - run[0]!.r.top) < 2);
+        if (line && ids.every((id, j) => j === 0 || id > ids[j - 1]!))
+          return run.map(({ el, r }) => ({
+            i: Number(el.dataset["i"]),
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+          }));
+      }
+      return null;
+    },
+    [n, within] as const,
+  );
+  expect(got, "words in a row on one line").not.toBeNull();
+  return got!;
+}
+
+/** A finger down at `from`, held `ms`, moved through `path`, and lifted. */
+export async function finger(
+  page: Page,
+  from: { x: number; y: number },
+  ms: number,
+  path: { x: number; y: number }[] = [],
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (p: { x: number; y: number }) => [{ ...p, id: 1, radiusX: 4, radiusY: 4 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+  await page.waitForTimeout(ms);
+  for (const p of path) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(p) });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/** The selected words, by token index. */
+export const selected = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-sel]")].map((el) =>
+      Number(el.dataset["i"]),
+    ),
+  );
+
+/** Where Book is: its page line and the first word on screen. */
+export const bookAt = (page: Page) =>
+  page.evaluate(() => {
+    const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+    const first = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")].find((t) => {
+      if (t.closest(".book-leaves")) return false;
+      const r = t.getBoundingClientRect();
+      return r.left >= vp.left && r.right <= vp.right;
+    });
+    return `${document.querySelector(".book-left")?.textContent} @${first?.dataset["i"]}`;
+  });
+
+/** The words of the text from token `a` to token `b`. */
+export function between(page: Page, a: number, b: number): Promise<number[]> {
+  return page.evaluate(
+    ([a, b]) =>
+      [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")]
+        .filter((el) => !el.closest(".book-leaves"))
+        .map((el) => Number(el.dataset["i"]))
+        .filter((i) => i >= a && i <= b),
+    [a, b] as const,
+  );
+}
+
+/** The fonts are in and the words have stopped moving (the same box on two frames). */
+export async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((done) => {
+            const box = () => {
+              const t = document.querySelector(".k-reader .k-tok")?.getBoundingClientRect();
+              const e = document.querySelector(".k-reader")?.getBoundingClientRect();
+              return `${t?.top},${t?.left},${e?.height}`;
+            };
+            const first = box();
+            requestAnimationFrame(() => requestAnimationFrame(() => done(first === box())));
+          }),
+      ),
+    )
+    .toBe(true);
+}
+
+/**
+ * Show the reading controls. A phone hides them on opening and 4 s after the last touch on them
+ * (CONTROLS_IDLE_MS, ReaderPage.tsx); hidden is `data-book-bare` on the page. The bar still
+ * counts as visible while it slides away, so its visibility does not say whether it is going,
+ * and controls that are shown may go at any moment. So on a phone they are let go first and
+ * then shown with Reading controls (⋯), which gives the next steps the full 4 s. A computer
+ * hides them only on a tap in the middle of the page.
+ */
+export async function showControls(page: Page): Promise<void> {
+  const html = page.locator("html");
+  const phone = await page.evaluate(
+    () => matchMedia("(max-width: 699px), (max-height: 559px)").matches,
+  );
+  if (phone) await expect(html).toHaveAttribute("data-book-bare", "");
+  if ((await html.getAttribute("data-book-bare")) !== null)
+    await page.getByRole("button", { name: "Reading controls" }).click();
+  await expect(html).not.toHaveAttribute("data-book-bare");
+}
+
+export async function tab(page: Page, name: string): Promise<void> {
+  const tabEl = page.getByRole("tab", { name });
+  if (await tabEl.isVisible()) await tabEl.click();
+  else {
+    // A phone has the modes in a menu.
+    const modeBtn = page.getByRole("button", { name: /^Reading mode:/ });
+    await showControls(page);
+    await modeBtn.click();
+    await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
+  }
+  await settled(page);
+}
+
+/** Switch the page mode in the reading settings. */
+export async function setPages(page: Page, name: "Book" | "Scroll"): Promise<void> {
+  const settings = page.getByRole("button", { name: "Reading settings" });
+  await showControls(page);
+  await settings.click();
+  await page.getByRole("radio", { name }).click();
+  await page.keyboard.press("Escape");
+  await settled(page);
 }

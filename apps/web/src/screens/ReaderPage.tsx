@@ -9,7 +9,8 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { HighlightColor } from "@app/db";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
@@ -28,6 +29,19 @@ import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
+import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
+import { HighlightBar } from "./reader/annotations/HighlightBar.js";
+import {
+  highlightAt,
+  highlightedTokens,
+  HighlightLayer,
+  placeHighlights,
+} from "./reader/annotations/HighlightLayer.js";
+import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
+import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { wordEl } from "./reader/annotations/wordIndex.js";
+import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
+import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
   formLine,
   glossTargets,
@@ -48,6 +62,7 @@ import {
   Button,
   EmptyState,
   Reader,
+  readingThemeStyle,
   type ReaderMode,
   scrollBehavior,
   SideBySide,
@@ -1496,6 +1511,149 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       word = flow?.querySelector<HTMLElement>(`[data-i="${at.first}"]`) ?? word;
     word?.focus({ preventScroll: true });
   }, [at, book, jumpedTo, charOfToken, bare]);
+
+  // Press and hold a word to select it; the selection bar opens on the selection.
+  const [turnEl, setTurnEl] = useState<HTMLDivElement | null>(null);
+  const [sel, setSel] = useState<Sel | null>(null);
+  /** A selection handle is being dragged: the bar waits. */
+  const [selDragging, setSelDragging] = useState(false);
+  /** The selection is scrolled out of the text area: the bar hides until it is back. */
+  const [selAway, setSelAway] = useState(false);
+  const tokenCount = data?.tokens.length ?? 0;
+  /**
+   * The words a selection may cover. In Book the words on screen, and none until the book has
+   * reported them, so a selection never reaches a hidden page.
+   */
+  const selBounds = useMemo(
+    () =>
+      !book
+        ? pageBounds({ first: null, i: 0, char: 0, last: null }, tokenCount, "scroll")
+        : screenWords
+          ? pageBounds({ ...screenWords, i: screenWords.first, char: 0 }, tokenCount, "book")
+          : null,
+    [book, screenWords, tokenCount],
+  );
+  // The learner's highlights, where they are in the text now.
+  const placedHighlights = useMemo(
+    () => (data ? placeHighlights(annotations.highlights, data.text.content, data.tokens) : []),
+    [annotations.highlights, data],
+  );
+  /** Translate is open on this selection (a new selection closes it). */
+  const [translateFor, setTranslateFor] = useState<Sel | null>(null);
+  const translating = sel !== null && translateFor === sel;
+  /** Translate's colored pairs: on the words while its pane is open, never saved. */
+  const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
+  const trPaneId = useId();
+  /** The selected sentences: with Translate open the bar sits against them, never over them. */
+  const trAround = useMemo(
+    () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
+    [data, sel],
+  );
+  const highlighted = useMemo(() => {
+    const s = highlightedTokens(placedHighlights);
+    if (!pairMarks.length) return s;
+    const all = new Set(s);
+    for (const m of pairMarks) for (const i of m.tokens) all.add(i);
+    return all;
+  }, [placedHighlights, pairMarks]);
+  /** The selected sentences, in text order. */
+  const selSents = useMemo(() => {
+    if (!sel || !data) return [];
+    const out = new Set<number>();
+    for (let i = sel.first; i <= sel.last; i++) {
+      const t = data.tokens[i];
+      if (t) out.add(t.sent);
+    }
+    return [...out];
+  }, [sel, data]);
+  /** A sentence's Dutch, from its first token to its last. */
+  const sentenceText = (n: number) => {
+    const ts = data?.tokens.filter((t) => t.sent === n) ?? [];
+    return ts.length ? data!.text.content.slice(ts[0]!.start, ts[ts.length - 1]!.end) : "";
+  };
+  /** The colors of the highlights over these tokens. */
+  const colorsUnder = (tokens: number[]) =>
+    placedHighlights
+      .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
+      .map((p) => p.a.color ?? "yellow");
+  /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
+  const [hlHeld, setHlHeld] = useState<{ annId: string; i: number } | null>(null);
+  /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
+  const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
+  const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
+  const hold = useHoldSelect({
+    root: turnEl,
+    stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
+    enabled: flow && !complete,
+    bounds: selBounds,
+    onSelect: (s) => {
+      setHlHeld(null);
+      // A hold starts on one word; the held finger then extends from it.
+      if (s.first === s.last) setSelHeld(s.first);
+      setSel(s);
+    },
+    // A hold on a highlight opens its bar instead of a new selection.
+    takeHold: (i) => {
+      const h = highlightAt(placedHighlights, i);
+      if (!h) return false;
+      setSel(null);
+      setHlHeld({ annId: h.a.annId, i });
+      return true;
+    },
+  });
+  const closeSel = useCallback(() => setSel(null), []);
+  const closeHl = useCallback(() => setHlHeld(null), []);
+  /** The focus goes back to word `i` as the bar closes (as Esc does), not to the page's top. */
+  const focusWord = (i: number | undefined) => {
+    if (turnEl && i !== undefined) wordEl(turnEl, i)?.focus({ preventScroll: true });
+  };
+  /** A bar's button closes it: the focus goes to the first selected word. */
+  const doneSel = () => {
+    focusWord(sel?.first);
+    setSel(null);
+  };
+  const doneHl = () => {
+    focusWord(hlHeld?.i);
+    setHlHeld(null);
+  };
+  /** A swatch on a fresh selection saves it as a highlight in that color. */
+  const highlightSel = (color: HighlightColor) => {
+    if (!sel || !data) return;
+    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    doneSel();
+    annotations
+      .add({ textId, kind: "highlight", color, ...range })
+      .catch((e: unknown) => toast("Could not save the highlight", errorText(e)));
+  };
+  /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
+  const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
+  /** The bar and the handles sit on the text, so they wear its reading theme. */
+  const selStyle = useMemo(
+    () => (prefs.theme !== "app" ? readingThemeStyle(prefs.theme) : undefined),
+    [prefs.theme],
+  );
+  // A page turn, a relayout or another view takes the selection away.
+  const selKey = [bookAt.screen, bookLayout, bookLayoutKey, epoch, book, mode].join("|");
+  /**
+   * The text laid out again (its screens counted again, a blank answered): the highlights are
+   * measured again. A page turn moves them with the text, so it is not one.
+   */
+  const hlLayoutKey = [
+    bookLayout,
+    bookLayoutKey,
+    epoch,
+    book,
+    mode,
+    bookAt.screens,
+    blanks,
+    prefs.pages,
+  ].join("|");
+  const [selShownAt, setSelShownAt] = useState(selKey);
+  if (selShownAt !== selKey) {
+    setSelShownAt(selKey);
+    setSel(null);
+    setHlHeld(null);
+  }
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1693,7 +1851,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           Cloze hides only words you know well, and this text has none yet.
         </p>
       ) : null}
-      <div key="flow" className="reader-turn">
+      <div key="flow" ref={setTurnEl} className="reader-turn">
+        {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
+        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -1711,6 +1871,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             }}
             sentenceAction={audio.sentenceButton}
             {...(headings ? { headings } : {})}
+            highlighted={highlighted}
           />
         ) : (
           <Reader
@@ -1731,6 +1892,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMarkClick={onMarkClick}
             focusParagraphs={!book && prefs.highlightParagraph}
             {...(headings ? { headings } : {})}
+            highlighted={highlighted}
             onTokenClick={onTokenClick}
             onClozeAnswer={session.onClozeAnswer}
           />
@@ -1992,6 +2154,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onScreen={onBookScreen}
             onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
+            // Contents' column keeps the spread a spread (its pages narrower).
+            aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
             handle={bookRef}
           >
             {pageBody}
@@ -2041,6 +2205,62 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
           </div>
         ) : null}
+        {sel && turnEl && selBounds ? (
+          <SelectionLayer
+            root={turnEl}
+            sel={sel}
+            bounds={selBounds}
+            onChange={setSel}
+            onDrag={setSelDragging}
+            onClose={closeSel}
+            area={selArea}
+            onAway={setSelAway}
+            quiet={translating && pairMarks.length > 0}
+            {...(selStyle ? { style: selStyle } : {})}
+          />
+        ) : null}
+        <SelectionBar
+          root={turnEl}
+          sel={hold.busy || selDragging ? null : sel}
+          onColor={highlightSel}
+          {...(selHeld !== undefined ? { held: selHeld } : {})}
+          onNote={doneSel}
+          onTranslate={() => setTranslateFor(translating ? null : sel)}
+          translating={translating}
+          paneId={trPaneId}
+          {...(trAround ? { around: trAround } : {})}
+          onClose={closeSel}
+          away={selAway}
+          area={sel ? selArea() : null}
+          {...(selStyle ? { style: selStyle } : {})}
+        >
+          {translating ? (
+            <TranslatePop
+              id={trPaneId}
+              textId={textId}
+              sents={selSents}
+              sentenceText={sentenceText}
+              ai={englishAI}
+              colorsUnder={colorsUnder}
+              onMarks={setPairMarks}
+            />
+          ) : null}
+        </SelectionBar>
+        <HighlightBar
+          root={turnEl}
+          a={hold.busy || !hlOpen ? null : hlOpen.a}
+          sel={hlHeld ? { first: hlHeld.i, last: hlHeld.i } : null}
+          onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
+          onNote={doneHl}
+          onRemove={() => {
+            if (!hlOpen) return;
+            doneHl();
+            annotations.remove([hlOpen.a], "You removed the highlight.");
+          }}
+          onClose={closeHl}
+          area={hlOpen ? selArea() : null}
+          {...(selStyle ? { style: selStyle } : {})}
+        />
         <AnchoredPopover
           anchor={openMarkData ? (openMark?.el ?? null) : null}
           onClose={() => setOpenMark(null)}
