@@ -13,6 +13,12 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
 - `sources/vuurtoren-nlwiki-70390584.txt`: the running text of the Wikipedia article.
 - `sources/news/`: the news day files, cached on the machine that built the set. Not
   committed.
+- `runs/<setting>/`: one translation run per named setting (`mt_bench.py run`).
+  `translations.jsonl` holds one row per sentence (the English the app shows, the model's
+  output before the plausibility check, whether that check rejected it, and the time per
+  sentence). A run of one half replaces only that half's rows. `run-<split>.json` holds the
+  timing, threads, CPU and model of the last run of that half. `translations.jsonl` holds
+  English of the news, so it is not committed either.
 
 Sentences are cut with the app's analyzer, so each one is what the app sends for
 translation. Words are counted the way the app counts them (running words, no punctuation).
@@ -50,7 +56,7 @@ starter sentence on its own. Each group takes its half from its own hash,
 sentences later never moves a sentence whose group is already in the set. The salt was
 picked once, before any result, as the one of `mt-split-2026-12-0` to `-999` that came
 closest to even halves overall and by length band, source and level (`mt_bench.py testset
---pick-salt`). The paragraph that holds the two sentences above goes to build whole.
+--pick-salt`, which now refuses to run once `runs/` holds a result). The paragraph that holds the two sentences above goes to build whole.
 
 | Source | Build | Test |
 | --- | --- | --- |
@@ -100,3 +106,11 @@ uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \
 With `sources/` in place this rebuilds the same files. The published feed keeps about eight
 days, so on another machine the news items can be filled only while their days are still
 published.
+
+A run with the app's model:
+
+```
+cd server/nlp
+VUURTOREN_MT_DIR=~/.local/share/app.vuurtoren.desktop/nlp-data/mt-nl-en \
+    uv run python scripts/mt_bench.py run --setting baseline --split all
+```

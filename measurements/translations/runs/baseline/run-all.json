@@ -1,0 +1,12 @@
+{
+  "setting": "baseline",
+  "split": "all",
+  "n": 406,
+  "total_s": 51.119,
+  "median_ms": 76.706,
+  "p95_ms": 329.083,
+  "threads": 4,
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
+  "model": "mt-nl-en sha256:c0bdf26523f2",
+  "date": "2026-12-20T19:24:07+00:00"
+}
