@@ -191,6 +191,22 @@ describe("Scroll: highlights on the page", () => {
     expect(document.querySelectorAll(".reader-turn [data-hl]")).toHaveLength(1);
   });
 
+  it("a moved quote lands on whole words only, never inside a longer word", async () => {
+    // «en» is in the text only inside «een»: the highlight is lost, and draws nothing.
+    // «de» moved from the start: it lands on the nearest whole «de».
+    await open([
+      { quote: "en", start: 0 },
+      { quote: "de", start: 0, color: "blue" },
+    ]);
+    const de = [...document.querySelectorAll<HTMLElement>(".reader-turn .k-tok[data-i]")].find(
+      (e) => e.textContent === "de",
+    )!;
+    await waitFor(() => expect(tops()).toEqual([topOf(indexOf(de))]));
+    expect(boxes()[0]!.c).toBe("blue");
+    expect(document.querySelectorAll(".reader-turn [data-hl]")).toHaveLength(1);
+    expect(word("een")).not.toHaveAttribute("data-hl");
+  });
+
   it("Cloze: the blank gets the box, and no answer shows", async () => {
     await open([{ quote: P1 + "\n\n" + P2 }]);
     await setMode("Cloze");
@@ -319,6 +335,31 @@ describe("Scroll: highlights on the page", () => {
     await waitFor(() => expect(boxes().map((b) => b.c)).toEqual(["pink", "pink", "pink"]));
     const back = (await services.annotations!(TEXT)) as Annotation[];
     expect(back.map((a) => [a.color, a.note])).toEqual([["pink", "Mooi"]]);
+  });
+
+  it("after a swatch, Note or Remove the focus goes to the first selected word, as Esc does", async () => {
+    await open([{ quote: "mijn zus op", color: "green" }]);
+    await waitFor(() => expect(boxes()).toHaveLength(3));
+    const at = (w: string) => topOf(indexOf(word(w))) + LINE / 2;
+    // A swatch on a fresh selection.
+    await holdOn(word("Utrecht"), at("Utrecht"));
+    let bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Highlight in purple" }));
+    await waitFor(() => expect(document.activeElement).toBe(word("Utrecht")));
+    // Note on a fresh selection.
+    await holdOn(word("grachten"), at("grachten"));
+    bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    await waitFor(() => expect(document.activeElement).toBe(word("grachten")));
+    // Note and Remove on a highlight's bar.
+    await holdOn(word("zus"), at("zus"));
+    bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    await waitFor(() => expect(document.activeElement).toBe(word("zus")));
+    await holdOn(word("zus"), at("zus"));
+    bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Remove the highlight" }));
+    await waitFor(() => expect(document.activeElement).toBe(word("zus")));
   });
 
   it("a tap on a highlighted word opens the word card and records one lookup", async () => {

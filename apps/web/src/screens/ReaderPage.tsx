@@ -38,7 +38,7 @@ import {
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
-import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { SelectionLayer, wordEl } from "./reader/annotations/SelectionLayer.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
 import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
@@ -1605,11 +1605,24 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   });
   const closeSel = useCallback(() => setSel(null), []);
   const closeHl = useCallback(() => setHlHeld(null), []);
+  /** The focus goes back to word `i` as the bar closes (as Esc does), not to the page's top. */
+  const focusWord = (i: number | undefined) => {
+    if (turnEl && i !== undefined) wordEl(turnEl, i)?.focus({ preventScroll: true });
+  };
+  /** A bar's button closes it: the focus goes to the first selected word. */
+  const doneSel = () => {
+    focusWord(sel?.first);
+    setSel(null);
+  };
+  const doneHl = () => {
+    focusWord(hlHeld?.i);
+    setHlHeld(null);
+  };
   /** A swatch on a fresh selection saves it as a highlight in that color. */
   const highlightSel = (color: HighlightColor) => {
     if (!sel || !data) return;
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
-    setSel(null);
+    doneSel();
     annotations
       .add({ textId, kind: "highlight", color, ...range })
       .catch((e: unknown) => toast("Could not save the highlight", errorText(e)));
@@ -2199,7 +2212,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           sel={hold.busy || selDragging ? null : sel}
           onColor={highlightSel}
           {...(selHeld !== undefined ? { held: selHeld } : {})}
-          onNote={closeSel}
+          onNote={doneSel}
           onTranslate={() => setTranslateFor(translating ? null : sel)}
           translating={translating}
           paneId={trPaneId}
@@ -2226,10 +2239,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           a={hold.busy || !hlOpen ? null : hlOpen.a}
           sel={hlHeld ? { first: hlHeld.i, last: hlHeld.i } : null}
           onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
-          onNote={closeHl}
+          onNote={doneHl}
           onRemove={() => {
             if (!hlOpen) return;
-            closeHl();
+            doneHl();
             annotations.remove([hlOpen.a], "You removed the highlight.");
           }}
           onClose={closeHl}
