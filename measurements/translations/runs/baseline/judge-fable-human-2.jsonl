@@ -1,0 +1,40 @@
+{"id": "vuurtoren:70390584:0", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Accurate; a long sentence with a missing article before 'navigational aid'."}
+{"id": "vuurtoren:70390584:1", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Accurate, slightly stiff."}
+{"id": "vuurtoren:70390584:12", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "vuurtoren:70390584:17", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "'Does not shine around' is an awkward rendering of 'niet rondom' (not in all directions), the rest is right."}
+{"id": "vuurtoren:70390584:22", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 2, "natural": 2, "acceptable": false, "reason": "'Distance light', 'fixed surrounding light', 'group sparkle light' and 'to which it can be recognized' are wrong or unreadable."}
+{"id": "vuurtoren:70390584:23", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "Follows the Dutch closely and is understandable, though 'reconnaissance lights' and 'that error is avoided' are literal and stiff."}
+{"id": "vuurtoren:70390584:27", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "Accurate apart from the regulatory 'shall be' for a plain 'is'."}
+{"id": "vuurtoren:70390584:39", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "Word-for-word and stiff ('is characterized by a lighthouse'), with the film title translated literally, but the sense comes through."}
+{"id": "vuurtoren:70390584:40", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "Understandable but stiff; 'long-term' should be 'long-running' and 'is characterized by it' is literal."}
+{"id": "story:de-steenhouwer:42", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "story:op-hoop-van-zegen:22", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 3, "natural": 4, "acceptable": false, "reason": "The name Kniertje is changed to the invented 'Kinderje'."}
+{"id": "story:het-vrouwtje-van-stavoren:16", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "story:nachtdienst:72", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "'In the letters of an old man' is a literal rendering of an old man's handwriting, still understandable."}
+{"id": "story:de-zeehond:26", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "story:de-boekenkist:70", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "Fine; 'the real ones' is slightly off, since each claims to be the real one."}
+{"id": "story:eline-vere:4", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "Right meaning; 'centerpiece' is a little off for a person who is the center of attention."}
+{"id": "news:2026-12-16/verhaal-2026-12-16-b1:67", "judge": "fable-human-2", "rubric": 1, "complete": 2, "meaning": 5, "natural": 5, "acceptable": false, "reason": null}
+{"id": "news:2026-12-15/verhaal-2026-12-15-b1:4", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": null}
+{"id": "news:2026-12-19/verhaal-2026-12-19-a2:31", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-13/verhaal-2026-12-13-a2:23", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-13/belgische-regering-is-gevallen:2", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": null}
+{"id": "news:2026-12-16/verhaal-2026-12-16-b1:14", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "starter:1534", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "starter:2311", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "starter:1422", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Correct, a little casual without 'Do'."}
+{"id": "tatoeba:8300221", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "tatoeba:5462340", "judge": "fable-human-2", "rubric": 1, "complete": 4, "meaning": 4, "natural": 5, "acceptable": true, "reason": "Natural; only 'nog' (yet) is dropped."}
+{"id": "tatoeba:3169613", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "tatoeba:7748586", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "tatoeba:3221768", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "tatoeba:10015367", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "story:saidjah-en-adinda:43", "judge": "fable-human-2", "rubric": 1, "complete": 4, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Reads well; only 'dan' (then) is left out."}
+{"id": "story:saidjah-en-adinda:11", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "Complete and clear; 'heads of the country' is a literal rendering of 'hoofden van het land' (the chiefs) but does not mislead."}
+{"id": "story:het-verdronken-land-van-saeftinghe:72", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "news:2026-12-20/controle-in-gevangenissen-is-niet-goed-genoeg:8", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": null}
+{"id": "news:2026-12-15/verhaal-2026-12-15-b1:8", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-15/nog-geen-meerderheid-voor-nieuwe-regels-voor-partijen:4", "judge": "fable-human-2", "rubric": 1, "complete": 4, "meaning": 3, "natural": 2, "acceptable": false, "reason": null}
+{"id": "tatoeba:8192573", "judge": "fable-human-2", "rubric": 1, "complete": 4, "meaning": 3, "natural": 2, "acceptable": false, "reason": "'In de was zetten' means to wax, so 'washed and washed' is wrong and reads as a repetition."}
+{"id": "tatoeba:10788188", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Accurate and natural."}
+{"id": "tatoeba:8102253", "judge": "fable-human-2", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": "'Gesteven kraag' is a starched collar, not a 'stabbed collar'."}
