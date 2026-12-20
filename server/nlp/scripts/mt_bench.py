@@ -5,6 +5,8 @@
     judge-batch   write blind judging batches and the judge subagents' prompts (judging/<job>/)
     judge-merge   check the judges' answer files and merge them per item into the runs
     judge-agree   agreement on acceptable or not between two label files
+    sheet     make Pavlo's blind sheet for a round (agreement/round-<n>/)
+    agree     agreement of each judge with Pavlo's answers for a round
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -22,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mt_eval import judge, run, testset  # noqa: E402
+from mt_eval import judge, run, sheet, testset  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -99,7 +101,8 @@ def cmd_judge_batch(args: argparse.Namespace) -> None:
     job = args.dir / "judging" / args.job
     cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
     batches = judge.write_judge_job(job, cands, args.judges.split(","), cache, args.size, args.seed)
-    print(f"{len(cands)} candidates, {len(batches)} batches in {job}")
+    total = sum(len(paths) for paths in batches.values())
+    print(f"{len(cands)} candidates, {total} batches in {job}")
     for p in sorted(job.glob("*/prompt-*.txt")):
         print(f"  {p}")
 
@@ -113,6 +116,54 @@ def cmd_judge_merge(args: argparse.Namespace) -> None:
 
 def cmd_judge_agree(args: argparse.Namespace) -> None:
     print(json.dumps(judge.agreement(judge.labels_of(args.a), judge.labels_of(args.b)), indent=2))
+
+
+def _round_dir(root: Path, n: int) -> Path:
+    return root / "agreement" / f"round-{n}"
+
+
+def cmd_sheet(args: argparse.Namespace) -> None:
+    folder = _round_dir(args.dir, args.round)
+    if (folder / "key.json").exists():
+        sys.exit(f"{folder} holds round {args.round} already: Pavlo may be rating it")
+    exclude: set[str] = set()
+    for key in (args.dir / "agreement").glob("round-*/key.json"):
+        exclude |= set(json.loads(key.read_text(encoding="utf-8")))
+    items = testset.load_items(args.dir / "testset.jsonl")
+    rows = _load_jsonl(args.dir / "runs" / args.run / "translations.jsonl")
+    ids = sheet.pick_sample(items, rows, n=args.n, seed=args.seed, exclude=exclude)
+    by_id = {it.id: it for it in items}
+    english = {r["id"]: r["en"] for r in rows}
+    html = sheet.render_sheet([(by_id[i].nl, english[i]) for i in ids], args.round)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "key.json").write_text(json.dumps(ids, indent=1) + "\n", encoding="utf-8")
+    (folder / "sheet.html").write_text(html, encoding="utf-8")
+    counts = Counter((by_id[i].source, by_id[i].bucket) for i in ids)
+    print(f"{len(ids)} entries from runs/{args.run}, test half: {folder / 'sheet.html'}")
+    for (source, bucket), n in sorted(counts.items()):
+        print(f"  {source:10} {bucket:7} {n}")
+
+
+def cmd_agree(args: argparse.Namespace) -> None:
+    folder = _round_dir(args.dir, args.round)
+    key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+    answers = json.loads((folder / "pavlo.json").read_text(encoding="utf-8"))
+    pavlo = judge.pavlo_labels(answers, key)
+    judges = {}
+    for path in sorted((args.dir / "runs" / args.run).glob("judge-*.jsonl")):
+        result = judge.agreement(judge.labels_of(path), pavlo)
+        if result["n"]:
+            judges[path.stem.removeprefix("judge-")] = result
+    out = {
+        "round": args.round,
+        "run": args.run,
+        "rubric": judge.RUBRIC_VERSION,
+        "rated": len(pavlo),
+        "judges": judges,
+    }
+    text = json.dumps(out, indent=2) + "\n"
+    (folder / "agreement.json").write_text(text, encoding="utf-8")
+    print(text, end="")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -164,6 +215,18 @@ def main(argv: list[str] | None = None) -> None:
     ja.add_argument("a", type=Path, help="judge-<judge>.jsonl or an {id: bool} JSON file")
     ja.add_argument("b", type=Path)
     ja.set_defaults(func=cmd_judge_agree)
+    sh = sub.add_parser("sheet", help="Pavlo's blind sheet for a round, from the test half")
+    sh.add_argument("--round", type=int, required=True)
+    sh.add_argument("--run", default="baseline", choices=sorted(SETTINGS))
+    sh.add_argument("--n", type=int, default=sheet.SHEET_SIZE)
+    sh.add_argument("--seed", type=int, default=testset.SEED)
+    sh.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    sh.set_defaults(func=cmd_sheet)
+    ag = sub.add_parser("agree", help="each judge against Pavlo's answers for a round")
+    ag.add_argument("--round", type=int, required=True)
+    ag.add_argument("--run", default="baseline", choices=sorted(SETTINGS))
+    ag.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    ag.set_defaults(func=cmd_agree)
     args = ap.parse_args(argv)
     args.func(args)
 

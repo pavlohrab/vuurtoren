@@ -75,3 +75,5 @@ measurements/translations/ai-jobs/
 measurements/translations/ai/*/english.jsonl
 # judges' reasons about news items (the committed files hold null there)
 measurements/translations/*.local.jsonl
+# Pavlo's blind sheet shows news text too; its key.json (ids only) is kept
+measurements/translations/agreement/*/sheet.html

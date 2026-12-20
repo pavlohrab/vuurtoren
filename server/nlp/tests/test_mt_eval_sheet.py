@@ -1,0 +1,224 @@
+"""Pavlo's blind sheet: the sample from the test half, the sheet itself, and the agreement
+check of a round. All sentences here are made up."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import mt_bench  # noqa: E402
+from mt_eval.judge import RUBRIC_VERSION, acceptable  # noqa: E402
+from mt_eval.sheet import pick_sample, render_sheet  # noqa: E402
+from mt_eval.testset import Item  # noqa: E402
+
+SOURCES = ("vuurtoren", "story", "news", "tatoeba")
+BUCKET_WORDS = {"short": 6, "medium": 15, "long": 25}
+
+
+def _item(id: str, source: str, bucket: str, split: str) -> Item:
+    words = BUCKET_WORDS[bucket]
+    return Item(
+        id=id,
+        nl=" ".join(["woord"] * (words - 1) + [id.replace(":", "-") + "."]),
+        source=source,  # type: ignore[arg-type]
+        level=None,
+        words=words,
+        bucket=bucket,  # type: ignore[arg-type]
+        split=split,  # type: ignore[arg-type]
+        doc=None,
+        para=None,
+        idx=None,
+        ref_en=None,
+        ref_kind="none",
+        licence="CC BY 2.0 FR",
+    )
+
+
+def _row(id: str, en: str) -> dict[str, Any]:
+    return {"id": id, "en": en, "mt": en, "rejected": not en, "cut_ok": None, "ms": 1.0}
+
+
+def _items(per: int = 6) -> list[Item]:
+    """``per`` items for each source, length and half."""
+    return [
+        _item(f"{s}:{b}:{h}:{k}", s, b, h)
+        for s in SOURCES
+        for b in BUCKET_WORDS
+        for h in ("build", "test")
+        for k in range(per)
+    ]
+
+
+def test_sample_is_test_only_and_mixed() -> None:
+    items = _items(per=10)
+    rows = [_row(it.id, f"English of {it.id}.") for it in items]
+    test_ids = [it.id for it in items if it.split == "test"]
+    exclude = set(test_ids[:5])
+    rows[[r["id"] for r in rows].index(test_ids[7])]["en"] = ""  # nothing to rate
+
+    ids = pick_sample(items, rows, n=40, seed=1, exclude=exclude)
+
+    assert len(ids) == 40 == len(set(ids))
+    by_id = {it.id: it for it in items}
+    assert all(by_id[i].split == "test" for i in ids)
+    assert not exclude & set(ids)
+    assert test_ids[7] not in ids
+    strata = Counter((by_id[i].source, by_id[i].bucket) for i in ids)
+    assert len(strata) == len(SOURCES) * len(BUCKET_WORDS)
+    assert max(strata.values()) - min(strata.values()) <= 1
+    assert sum(by_id[i].bucket == "long" for i in ids) >= 12
+    assert ids == pick_sample(items, rows, n=40, seed=1, exclude=exclude)
+    assert ids != pick_sample(items, rows, n=40, seed=2, exclude=exclude)
+
+
+def test_sample_fills_from_larger_groups_and_refuses_a_short_pool() -> None:
+    items = [it for it in _items() if not (it.source == "news" and it.bucket == "long")]
+    items += [_item("news:long:test:0", "news", "long", "test")]
+    rows = [_row(it.id, "English.") for it in items]
+
+    ids = pick_sample(items, rows, n=40, seed=1)
+
+    assert len(set(ids)) == 40
+    assert "news:long:test:0" in ids
+    with pytest.raises(ValueError, match="only"):
+        pick_sample(items, rows, n=200, seed=1)
+
+
+ENTRIES = [
+    ("De vuurtoren staat al eeuwen aan de kust.", "The lighthouse has stood on the coast."),
+    ("Ze zei </script><b>niets</b> & ging weg.", "She said <i>nothing</i> & left."),
+]
+
+
+def test_sheet_is_blind() -> None:
+    html = render_sheet(ENTRIES, round_no=3)
+
+    assert "De vuurtoren staat al eeuwen aan de kust." in html
+    assert "The lighthouse has stood on the coast." in html
+    assert "Save my decisions" in html
+    assert "pavlo-round-3.json" in html
+    for hidden in ("baseline", "reason", "judge", "sonnet", "haiku", "tatoeba:", "news:"):
+        assert hidden not in html.lower()
+    # Text is data: nothing from a sentence can close the script or add markup.
+    assert html.count("</script>") == html.count("<script")
+    assert "<b>niets" not in html and "<i>nothing" not in html
+
+
+def test_sheet_uses_the_judges_rubric() -> None:
+    html = render_sheet(ENTRIES, round_no=1)
+
+    assert f"version {RUBRIC_VERSION}" in html
+    assert "nothing left out or added" in html
+    assert "a clause missing or added" in html
+    assert "slightly stiff" in html
+    assert "every part means what the Dutch means" in html
+
+
+def _write_round_inputs(tmp_path: Path, items: list[Item]) -> Path:
+    (tmp_path / "testset.jsonl").write_text(
+        "\n".join(json.dumps(it.__dict__) for it in items) + "\n"
+    )
+    run_dir = tmp_path / "runs" / "baseline"
+    run_dir.mkdir(parents=True)
+    rows = [_row(it.id, f"English number {k}.") for k, it in enumerate(items)]
+    (run_dir / "translations.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    return run_dir
+
+
+def _entry_texts(html: str) -> list[str]:
+    data = re.search(r'<script id="entries" type="application/json">(.*?)</script>', html, re.S)
+    assert data
+    return [e["nl"] for e in json.loads(data.group(1))]
+
+
+def test_cli_sheet_writes_the_round_and_its_key(tmp_path: Path) -> None:
+    items = _items(per=8)
+    _write_round_inputs(tmp_path, items)
+    by_id = {it.id: it for it in items}
+    argv = ["sheet", "--dir", str(tmp_path), "--run", "baseline"]
+
+    mt_bench.main([*argv, "--round", "1"])
+
+    folder = tmp_path / "agreement" / "round-1"
+    key = json.loads((folder / "key.json").read_text())
+    assert len(key) == 40
+    html = (folder / "sheet.html").read_text()
+    assert _entry_texts(html) == [by_id[i].nl for i in key]
+    assert not any(i in html for i in key)
+    with pytest.raises(SystemExit):
+        mt_bench.main([*argv, "--round", "1"])
+
+    mt_bench.main([*argv, "--round", "2"])
+
+    key2 = json.loads((tmp_path / "agreement" / "round-2" / "key.json").read_text())
+    assert not set(key) & set(key2)
+
+
+def _verdict_row(id: str, ok: bool) -> dict[str, Any]:
+    v = {"complete": 5, "meaning": 5 if ok else 2, "natural": 5, "reason": "Fine."}
+    return {"id": id, "judge": "sonnet", "rubric": RUBRIC_VERSION, **v, "acceptable": acceptable(v)}  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("matches", "passed"), [(34, True), (33, False)])
+def test_agree_round(tmp_path: Path, matches: int, passed: bool) -> None:
+    ids = [f"tatoeba:{k}" for k in range(40)]
+    run_dir = tmp_path / "runs" / "baseline"
+    run_dir.mkdir(parents=True)
+    judged = [_verdict_row(i, True) for i in ids] + [_verdict_row("tatoeba:99", False)]
+    (run_dir / "judge-sonnet.jsonl").write_text("\n".join(json.dumps(r) for r in judged) + "\n")
+    folder = tmp_path / "agreement" / "round-1"
+    folder.mkdir(parents=True)
+    (folder / "key.json").write_text(json.dumps(ids))
+    ratings = [
+        {
+            "n": n,
+            "complete": 5,
+            "meaning": 5,
+            "natural": 5,
+            "acceptable": n <= matches,
+            "note": None,
+        }
+        for n in range(1, 41)
+    ]
+    (folder / "pavlo.json").write_text(json.dumps({"round": 1, "ratings": ratings}))
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--run", "baseline", "--round", "1"])
+
+    out = json.loads((folder / "agreement.json").read_text())
+    assert out["round"] == 1 and out["run"] == "baseline" and out["rated"] == 40
+    sonnet = out["judges"]["sonnet"]
+    assert sonnet["n"] == 40
+    assert sonnet["rate"] == round(matches / 40, 4)
+    assert sonnet["passed"] is passed
+
+
+def test_judge_batch_counts_batches_not_judges(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    items = [it for it in _items(per=3) if it.split == "test"][:30]
+    _write_round_inputs(tmp_path, items)
+    mt_bench.main(
+        [
+            "judge-batch",
+            "--dir",
+            str(tmp_path),
+            "--job",
+            "j",
+            "--run",
+            "baseline",
+            "--split",
+            "all",
+            "--judges",
+            "sonnet,haiku",
+            "--size",
+            "10",
+        ]
+    )
+    assert "30 candidates, 6 batches" in capsys.readouterr().out
