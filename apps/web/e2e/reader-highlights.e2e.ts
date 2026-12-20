@@ -248,6 +248,52 @@ for (const size of PHONES)
       });
   });
 
+test.describe("phone 412px: the tap right after a lift", () => {
+  test.use({ viewport: PHONES[1], ...TOUCH });
+
+  for (const pages of ["turn", "scroll"] as const)
+    test(`${pages === "turn" ? "Book" : "Scroll"}: a hold dragged over words, then a swatch or Translate tapped at once, works`, async ({
+      page,
+    }) => {
+      await openStory(page, pages === "turn" ? { pages, turn: "none" } : { pages });
+      const [a, b, c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      // Held, then dragged on: a finger that moved makes no click of its own.
+      await finger(page, a, 700, [{ x: a.x + 20, y: a.y }, b]);
+      await page.waitForTimeout(60);
+      await selBar(page).getByRole("button", { name: "Translate" }).tap();
+      await expect(selBar(page).getByRole("button", { name: "Translate" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await page.keyboard.press("Escape");
+      await expect(selBar(page)).toHaveCount(0);
+      await finger(page, a, 700, [{ x: a.x + 20, y: a.y }, c]);
+      await page.waitForTimeout(100);
+      await selBar(page).getByRole("button", { name: "Highlight in green" }).tap();
+      await expect(selBar(page)).toHaveCount(0);
+      await expect.poll(() => covered(page, [a, b, c], "green")).toBe(true);
+    });
+
+  test("Scroll: a short scroll with a selection open, then a swatch tapped at once, works", async ({
+    page,
+  }) => {
+    await openStory(page, { pages: "scroll" });
+    const [a] = (await wordsOnScreen(page)) as [Word, Word, Word];
+    await hold(page, "touch", a);
+    await expect(selBar(page)).toBeVisible();
+    // A short scroll from low on the screen, up by 40 px: the selection stays in view.
+    await finger(page, { x: 200, y: 800 }, 0, [
+      { x: 200, y: 790 },
+      { x: 200, y: 775 },
+      { x: 200, y: 760 },
+    ]);
+    await page.waitForTimeout(100);
+    await selBar(page).getByRole("button", { name: "Highlight in blue" }).tap();
+    await expect(selBar(page)).toHaveCount(0);
+    expect((await hlBoxes(page, "blue")).length).toBeGreaterThan(0);
+  });
+});
+
 test.describe("computer 1440px", () => {
   test.use({ viewport: COMPUTER });
 
