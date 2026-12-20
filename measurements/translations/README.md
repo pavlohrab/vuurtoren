@@ -43,10 +43,26 @@ The two sentences from the design that the app got wrong are in the article:
 
 ## The split
 
-The halves were fixed before any translation was made or judged. Within each source and
-length band, the sentences are sorted by `sha256("mt-split-2026-12" + id)` and take build and
-test in turn. The two sentences above count toward the build half of their group. The build
-half has 207 sentences and the test half 199.
+The halves were fixed before any translation was made or judged. Sentences go to a half in
+groups: a story or news text whole, the article one paragraph at a time, and each Tatoeba and
+starter sentence on its own. Each group takes its half from its own hash,
+`sha256("mt-split-2026-12-473" + group)` (first byte even: build), so adding or removing
+sentences later never moves a sentence whose group is already in the set. The salt was
+picked once, before any result, as the one of `mt-split-2026-12-0` to `-999` that came
+closest to even halves overall and by length band, source and level (`mt_bench.py testset
+--pick-salt`). The paragraph that holds the two sentences above goes to build whole.
+
+| Source | Build | Test |
+| --- | --- | --- |
+| Wikipedia article (17 paragraphs: 8 build, 9 test) | 25 | 24 |
+| Stories (30 texts: 14 build, 16 test) | 51 | 55 |
+| News (31 texts: 15 build, 16 test) | 39 | 35 |
+| Starter list | 20 | 20 |
+| Tatoeba | 70 | 67 |
+| All | 205 | 201 |
+
+By length the build half has 98 short, 42 medium and 65 long sentences, the test half 98,
+46 and 57.
 
 ## References
 

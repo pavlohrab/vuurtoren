@@ -27,7 +27,10 @@ RefKind = Literal["human", "story", "none"]
 Paragraphs = dict[tuple[str, int], list[str]]
 
 SEED = 20261220
-SALT = "mt-split-2026-12"
+SALT_BASE = "mt-split-2026-12"
+# Picked once by ``pick_salt`` on the set as built on 20 Dec 2026, before any result, then
+# pinned: a later change to the mix must not move the halves.
+SALT = f"{SALT_BASE}-473"
 LONG_SHARE = 0.30
 WIKI_URL = "https://nl.wikipedia.org/w/api.php?action=parse&oldid={rev}&prop=text&format=json"
 WIKI_PAGE = "https://nl.wikipedia.org/w/index.php?title=Vuurtoren&oldid={rev}"
@@ -76,33 +79,63 @@ def bucket_of(words: int) -> Bucket:
     return "medium" if words <= 20 else "long"
 
 
-def _rank(salt: str, id: str) -> str:
-    return hashlib.sha256((salt + id).encode()).hexdigest()
+def group_of(item: Item) -> str:
+    """The unit that goes to one half whole: a story or news text, a paragraph of the article,
+    or the sentence itself (Tatoeba, starter)."""
+    if item.doc is None:
+        return item.id
+    if item.source in ("vuurtoren", "pavlo"):
+        return f"{item.doc}:p{item.para}"
+    return item.doc
+
+
+def _half(salt: str, group: str) -> Split:
+    return "build" if hashlib.sha256((salt + group).encode()).digest()[0] % 2 == 0 else "test"
 
 
 def split_items(items: list[Item], salt: str = SALT) -> list[Item]:
-    """Give each item a half, fixed by its id alone (not by any result).
+    """Give each item a half, fixed before any result and never moved by changes elsewhere.
 
-    Within each stratum (source and bucket) the items are sorted by ``sha256(salt + id)`` and
-    take build and test in turn. An item already marked ``build`` keeps it and counts toward
-    its stratum's build half. Returns the items in their original order.
+    Each group (:func:`group_of`) takes its half from its own hash, ``sha256(salt + group)``,
+    so adding or removing items never moves an item whose group was already there. A group
+    with an item already marked ``build`` goes to build whole (the design's two sentences).
+    Any other mark is ignored. Returns the items in their original order.
     """
-    strata: dict[tuple[str, str], list[Item]] = {}
+    forced = {group_of(it) for it in items if it.split == "build"}
     for it in items:
-        strata.setdefault((it.source, it.bucket), []).append(it)
-    for group in strata.values():
-        build = sum(1 for it in group if it.split == "build")
-        test = 0
-        for it in sorted(group, key=lambda i: _rank(salt, i.id)):
-            if it.split == "build":
-                continue
-            if test < build:
-                it.split = "test"
-                test += 1
-            else:
-                it.split = "build"
-                build += 1
+        g = group_of(it)
+        it.split = "build" if g in forced else _half(salt, g)
     return items
+
+
+def _imbalance(items: list[Item]) -> int:
+    counts: dict[tuple[str, ...], int] = {}
+    for it in items:
+        sign = 1 if it.split == "build" else -1
+        keys = [("all",), ("bucket", it.bucket), ("source", it.source), (it.source, it.bucket)]
+        if it.level is not None:
+            keys.append((it.source, "level", it.level))
+        for key in keys:
+            counts[key] = counts.get(key, 0) + sign
+    return sum(abs(v) for v in counts.values())
+
+
+def pick_salt(items: list[Item], base: str = SALT_BASE, tries: int = 1000) -> str:
+    """The salt ``f"{base}-{k}"`` (k below ``tries``, smallest k on a tie) whose split is closest
+    to even overall and per length band, source, source and band, and source and level. Run
+    once, before any result; the chosen salt is then pinned as :data:`SALT`."""
+    marks = [it.split for it in items]
+    best: tuple[int, int] | None = None
+    for k in range(tries):
+        for it, mark in zip(items, marks, strict=True):
+            it.split = mark
+        score = _imbalance(split_items(items, f"{base}-{k}"))
+        if best is None or score < best[0]:
+            best = (score, k)
+    for it, mark in zip(items, marks, strict=True):
+        it.split = mark
+    assert best is not None
+    return f"{base}-{best[1]}"
 
 
 # --- the Wikipedia article ------------------------------------------------------------------
@@ -460,11 +493,13 @@ def build_testset(
     starter_path: Path,
     sentences_db: Path,
     analyze: Analyze,
+    salt: str | None = SALT,
 ) -> tuple[list[Item], Paragraphs, dict[str, Any]]:
-    """Build the set as the brief and the preflight rulings say. Returns the items (split),
-    the paragraphs of every document they come from, and notes for the README."""
+    """Build the set as the brief and the preflight rulings say. Returns the items (split with
+    ``salt``, or with a salt picked by :func:`pick_salt` when it is ``None``), the paragraphs
+    of every document they come from, and notes for the README."""
     seen: set[str] = set()
-    notes: dict[str, Any] = {"seed": SEED, "salt": SALT, "revision": rev}
+    notes: dict[str, Any] = {"seed": SEED, "revision": rev}
 
     def fresh(items: list[Item]) -> list[Item]:
         kept = []
@@ -636,7 +671,10 @@ def build_testset(
             raise ValueError(f"revision {rev} does not hold the sentence {start!r}...")
         for it in found:
             it.split = "build"
-    split_items(items)
+    if salt is None:
+        salt = pick_salt(items)
+    split_items(items, salt)
+    notes["salt"] = salt
     notes["pavlo"] = [it.id for it in items if any(it.nl.startswith(s) for s in PAVLO)]
 
     # paragraphs: the article and every story with an item; news stays out (no text)

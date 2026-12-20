@@ -32,6 +32,7 @@ def cmd_testset(args: argparse.Namespace) -> None:
         starter_path=ROOT / "content" / "starter" / "nl-5000.json",
         sentences_db=args.sentences_db or default_db_path(),
         analyze=testset.app_analyzer(),
+        salt=None if args.pick_salt else testset.SALT,
     )
     testset.write_testset(items, paras, out)
     counts = Counter((it.source, it.bucket) for it in items)
@@ -52,6 +53,11 @@ def main(argv: list[str] | None = None) -> None:
         "--sentences-db",
         type=Path,
         help="sentences-nl.sqlite (default: $VUURTOREN_SENTENCES_PATH or server/nlp/data)",
+    )
+    t.add_argument(
+        "--pick-salt",
+        action="store_true",
+        help="pick the most even split's salt (once, before any result) instead of SALT",
     )
     t.set_defaults(func=cmd_testset)
     args = ap.parse_args(argv)
