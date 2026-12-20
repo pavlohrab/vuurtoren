@@ -589,3 +589,137 @@ def test_cli_batches_and_merges_a_run(tmp_path: Path) -> None:
     mt_bench.main(
         ["judge-agree", str(run_dir / "judge-sonnet.jsonl"), str(run_dir / "judge-sonnet.jsonl")]
     )
+
+
+# The rater mode: a direct acceptable call per item, as a careful human rater would make it.
+
+
+def _rate_all(job: Path, rater: str, ok: Any = True, note: str | None = None) -> None:
+    """A fake rater: every item gets ``ok`` (or ``ok(id)``) and ``note``."""
+    for batch in sorted((job / rater).glob("batch-*.json")):
+        n = batch.stem.split("-")[1]
+        ids = [it["id"] for it in json.loads(batch.read_text())["items"]]
+        ratings = [
+            {"id": i, "acceptable": ok(i) if callable(ok) else ok, "note": note} for i in ids
+        ]
+        (job / rater / f"answer-{n}.json").write_text(json.dumps({"ratings": ratings}))
+
+
+def test_the_rater_prompt_asks_for_the_raters_own_call_and_no_scores(tmp_path: Path) -> None:
+    rows = [_row(it.id, "English.") for it in ITEMS[:3]]
+    job = tmp_path / "job"
+    judge.write_rater_job(job, run_candidates("runs/x", ITEMS[:3], rows), ["fable-rater-1"])
+    prompt = (job / "fable-rater-1" / "prompt-001.txt").read_text()
+    assert judge.RATER_QUESTION in prompt
+    assert "your own call" in prompt
+    assert str((job / "fable-rater-1" / "batch-001.json").resolve()) in prompt
+    assert str((job / "fable-rater-1" / "answer-001.json").resolve()) in prompt
+    # no rubric scores and no score rule
+    assert RUBRIC not in prompt
+    for word in ('"complete"', '"meaning"', '"natural"', "score", "rubric", "1 to 5"):
+        assert word not in prompt.lower()
+    assert "any other file" in prompt
+    data = json.loads((job / "fable-rater-1" / "batch-001.json").read_text())
+    assert "rubric" not in data
+    assert json.loads((job / "job.json").read_text())["kind"] == "rater"
+
+
+def test_the_rater_job_ignores_the_judge_cache_and_is_blind(tmp_path: Path) -> None:
+    rows = [_row(it.id, f"English {k}.") for k, it in enumerate(ITEMS)]
+    job = tmp_path / "judging" / "r"
+    batches = judge.write_rater_job(
+        job, run_candidates("runs/baseline", ITEMS, rows), ["a", "b"], seed=7
+    )
+    assert [len(batches[n]) for n in ("a", "b")] == [2, 2]
+    for b in batches["a"]:
+        assert "tatoeba" not in b.read_text() and "baseline" not in b.read_text()
+    other = judge.write_rater_job(
+        tmp_path / "judging" / "r2", run_candidates("runs/baseline", ITEMS, rows), ["a"], seed=8
+    )
+    assert [p.read_text() for p in other["a"]] != [p.read_text() for p in batches["a"]]
+
+
+@pytest.mark.parametrize(
+    ("data", "problem"),
+    [
+        ({"judgments": []}, "top level"),
+        ({"ratings": [{"id": "x001", "acceptable": True}]}, "keys"),
+        ({"ratings": [{"id": "x001", "acceptable": "yes", "note": None}]}, "true or false"),
+        ({"ratings": [{"id": "x001", "acceptable": True, "note": "a\nb"}]}, "one line"),
+        ({"ratings": [{"id": "x001", "acceptable": True, "note": 3}]}, "one line"),
+        (
+            {
+                "ratings": [
+                    {"id": "x001", "acceptable": True, "note": None, "complete": 5},
+                ]
+            },
+            "keys",
+        ),
+        ({"ratings": [{"id": "x009", "acceptable": True, "note": None}]}, "unknown id"),
+    ],
+)
+def test_the_rater_validator_rejects_a_bad_answer(data: Any, problem: str) -> None:
+    with pytest.raises(AnswerError, match=problem):
+        judge.validate_rater_answer(data, ["x001"])
+
+
+def test_the_rater_validator_takes_a_good_answer() -> None:
+    data = {
+        "ratings": [
+            {"id": "x001", "acceptable": False, "note": "Drops the second clause."},
+            {"id": "x002", "acceptable": True, "note": None},
+        ]
+    }
+    out = judge.validate_rater_answer(data, GOOD_IDS)
+    assert out == {
+        "x001": {"acceptable": False, "note": "Drops the second clause."},
+        "x002": {"acceptable": True, "note": None},
+    }
+
+
+def test_rater_merge_writes_labels_and_keeps_news_notes_out(tmp_path: Path) -> None:
+    items = [*ITEMS[:3], _item("news:2026-12-20/a:0", "Een nieuwszin.", source="news")]
+    rows = [_row(it.id, f"English {k}.") for k, it in enumerate(items)]
+    job = tmp_path / "judging" / "r"
+    judge.write_rater_job(job, run_candidates("runs/baseline", items, rows), ["rater-1"])
+    _rate_all(job, "rater-1", ok=True, note="Reads well.")
+
+    report = judge.merge_rater_job(job, tmp_path)
+
+    assert report["rater-1"] == {"merged": ["batch-001"], "invalid": {}, "missing": []}
+    out = [
+        json.loads(x)
+        for x in (tmp_path / "runs/baseline/rater-rater-1.jsonl").read_text().splitlines()
+    ]
+    by_id = {r["id"]: r for r in out}
+    assert set(by_id) == {it.id for it in items}
+    assert all(r["rater"] == "rater-1" and r["acceptable"] is True for r in out)
+    assert by_id["news:2026-12-20/a:0"]["note"] is None
+    assert by_id[ITEMS[0].id]["note"] == "Reads well."
+    # rater calls are not judge verdicts
+    assert not (tmp_path / "judge-cache.jsonl").exists()
+    assert judge.labels_of(tmp_path / "runs/baseline/rater-rater-1.jsonl") == {
+        it.id: True for it in items
+    }
+
+
+def test_rater_label_is_acceptable_only_when_both_say_yes() -> None:
+    key = ["a", "b", "c", "d"]
+    one = {"a": True, "b": True, "c": False, "d": False}
+    two = {"a": True, "b": False, "c": True, "d": False}
+
+    ratings, split = judge.rater_label(key, ("p1", one), ("p2", two))
+
+    assert [r["acceptable"] for r in ratings] == [True, False, False, False]
+    assert [r["n"] for r in ratings] == [1, 2, 3, 4]
+    assert split == [
+        {"n": 2, "id": "b", "p1": True, "p2": False},
+        {"n": 3, "id": "c", "p1": False, "p2": True},
+    ]
+    assert ratings[1]["note"] == "passes disagree: p1 yes, p2 no"
+    assert ratings[0]["note"] is None
+
+
+def test_rater_label_needs_both_passes_on_every_entry() -> None:
+    with pytest.raises(ValueError, match="b"):
+        judge.rater_label(["a", "b"], ("p1", {"a": True, "b": True}), ("p2", {"a": True}))

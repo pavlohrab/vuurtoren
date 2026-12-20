@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import mt_bench  # noqa: E402
-from mt_eval.judge import RUBRIC_VERSION, acceptable  # noqa: E402
+from mt_eval.judge import RUBRIC_VERSION, acceptable, pair_key  # noqa: E402
 from mt_eval.sheet import pick_sample, render_sheet  # noqa: E402
 from mt_eval.testset import Item  # noqa: E402
 
@@ -381,3 +381,91 @@ def test_agree_says_pavlo_when_no_rater_is_named(tmp_path: Path) -> None:
     mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
     out = json.loads((folder / "agreement.json").read_text())
     assert out["rater"] == "pavlo" and "passes" not in out
+
+
+def _rater_round(tmp_path: Path) -> tuple[Path, list[str]]:
+    """Round 1 with judge `sonnet` (every entry acceptable), an old judge-file pass that
+    must not count as a judge, and two rater passes made through the CLI: pass 1 says yes to
+    all 40, pass 2 to the first 30 entries."""
+    folder = _round_with_answers(tmp_path, matches=40)
+    ids = json.loads((folder / "key.json").read_text())
+    run_dir = tmp_path / "runs" / "baseline"
+    old = [{**_verdict_row(i, False), "judge": "old-pass"} for i in ids]
+    (run_dir / "judge-old-pass.jsonl").write_text("\n".join(json.dumps(r) for r in old))
+    for name, seed, yes in (("rater-1", "7101", 40), ("rater-2", "7102", 30)):
+        mt_bench.main(
+            [
+                "judge-batch",
+                "--dir",
+                str(tmp_path),
+                "--job",
+                f"r-{name}",
+                "--rater",
+                "--run",
+                "baseline",
+                "--split",
+                "test",
+                "--ids",
+                str(folder / "key.json"),
+                "--judges",
+                name,
+                "--seed",
+                seed,
+            ]
+        )
+        job = tmp_path / "judging" / f"r-{name}"
+        blind = json.loads((job / "key.json").read_text())
+        en_of = {
+            r["id"]: r["en"]
+            for r in map(json.loads, (run_dir / "translations.jsonl").read_text().splitlines())
+        }
+        nl_of = {
+            r["id"]: r["nl"]
+            for r in map(json.loads, (tmp_path / "testset.jsonl").read_text().splitlines())
+        }
+        wanted = {pair_key(nl_of[i], en_of[i]) for i in ids[:yes]}
+        for batch in sorted((job / name).glob("batch-*.json")):
+            n = batch.stem.split("-")[1]
+            entries = json.loads(batch.read_text())["items"]
+            ratings = [
+                {"id": e["id"], "acceptable": blind["blind"][e["id"]] in wanted, "note": None}
+                for e in entries
+            ]
+            (job / name / f"answer-{n}.json").write_text(json.dumps({"ratings": ratings}))
+        mt_bench.main(["judge-merge", "--dir", str(tmp_path), "--job", f"r-{name}"])
+    return folder, ids
+
+
+def test_rater_passes_make_the_label_and_agree_takes_named_judges(tmp_path: Path) -> None:
+    folder, ids = _rater_round(tmp_path)
+    prompt = (tmp_path / "judging" / "r-rater-1" / "rater-1" / "prompt-001.txt").read_text()
+    assert "your own call" in prompt and "rubric" not in prompt.lower()
+    assert (tmp_path / "runs" / "baseline" / "rater-rater-2.jsonl").exists()
+
+    mt_bench.main(
+        [
+            "rater-label",
+            "--dir",
+            str(tmp_path),
+            "--round",
+            "1",
+            "--passes",
+            "rater-1,rater-2",
+            "--rater",
+            "fable (2 passes, direct acceptable call)",
+        ]
+    )
+    label = json.loads((folder / "pavlo.local.json").read_text())
+    assert label["rater"] == "fable (2 passes, direct acceptable call)"
+    assert label["passes"] == ["rater-1", "rater-2"]
+    assert [r["acceptable"] for r in label["ratings"]] == [n <= 30 for n in range(1, 41)]
+    assert [d["n"] for d in label["disagreements"]] == list(range(31, 41))
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1", "--judges", "sonnet"])
+
+    out = json.loads((folder / "agreement.json").read_text())
+    assert out["rater"] == "fable (2 passes, direct acceptable call)"
+    assert sorted(out["judges"]) == ["sonnet"]
+    assert out["judges"]["sonnet"]["rate"] == 0.75
+    assert out["passes"]["agreement"]["rate"] == 0.75
+    assert out["judge_pairs"] == {}

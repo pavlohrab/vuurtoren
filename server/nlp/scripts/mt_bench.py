@@ -8,6 +8,7 @@
     sheet     make Pavlo's blind sheet for a round (agreement/round-<n>/)
     agree     each judge against Pavlo's (or a named stand-in rater's) answers for a round,
               and every judge pair; writes pavlo.json without news notes
+    rater-label   a round's stand-in label from two rater passes (judge-batch --rater)
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -61,8 +62,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     from vuurtoren_nlp.translate import get_engine, model_dir
 
     setting = SETTINGS[args.setting]
-    items = testset.load_items(args.dir / "testset.jsonl")
-    paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items)
+    items = _items(args)
+    paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items, args.news_cache)
     if args.split != "all":
         items = [it for it in items if it.split == args.split]
     engine = get_engine()
@@ -77,12 +78,16 @@ def cmd_run(args: argparse.Namespace) -> None:
     print(f"  rejected {len(rejected)} (empty output {empty})")
 
 
+def _items(args: argparse.Namespace) -> list[testset.Item]:
+    return testset.load_items(args.dir / "testset.jsonl", args.news_cache)
+
+
 def _load_jsonl(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
 
 
 def cmd_judge_batch(args: argparse.Namespace) -> None:
-    items = testset.load_items(args.dir / "testset.jsonl")
+    items = _items(args)
     if args.split != "all":
         items = [it for it in items if it.split == args.split]
     if args.ids:
@@ -100,8 +105,12 @@ def cmd_judge_batch(args: argparse.Namespace) -> None:
     if not cands:
         sys.exit("nothing to judge: give --run and/or --refs")
     job = args.dir / "judging" / args.job
-    cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
-    batches = judge.write_judge_job(job, cands, args.judges.split(","), cache, args.size, args.seed)
+    names = args.judges.split(",")
+    if args.rater:
+        batches = judge.write_rater_job(job, cands, names, args.size, args.seed)
+    else:
+        cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+        batches = judge.write_judge_job(job, cands, names, cache, args.size, args.seed)
     total = sum(len(paths) for paths in batches.values())
     print(f"{len(cands)} candidates, {total} batches in {job}")
     for p in sorted(job.glob("*/prompt-*.txt")):
@@ -109,9 +118,13 @@ def cmd_judge_batch(args: argparse.Namespace) -> None:
 
 
 def cmd_judge_merge(args: argparse.Namespace) -> None:
-    items = testset.load_items(args.dir / "testset.jsonl")
-    cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
-    report = judge.merge_judge_job(args.dir / "judging" / args.job, args.dir, cache, items)
+    job = args.dir / "judging" / args.job
+    if json.loads((job / "job.json").read_text(encoding="utf-8"))["kind"] == "rater":
+        report = judge.merge_rater_job(job, args.dir)
+    else:
+        items = _items(args)
+        cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+        report = judge.merge_judge_job(job, args.dir, cache, items)
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
@@ -123,9 +136,11 @@ def _round_dir(root: Path, n: int) -> Path:
     return root / "agreement" / f"round-{n}"
 
 
-def _round_entries(root: Path, run_name: str, ids: list[str]) -> tuple[list[str], list[str]]:
+def _round_entries(
+    root: Path, run_name: str, ids: list[str], news_cache: Path | None
+) -> tuple[list[str], list[str]]:
     """The Dutch and the run's English of ``ids`` (news text read from the cache)."""
-    by_id = {it.id: it for it in testset.load_items(root / "testset.jsonl")}
+    by_id = {it.id: it for it in testset.load_items(root / "testset.jsonl", news_cache)}
     rows = _load_jsonl(root / "runs" / run_name / "translations.jsonl")
     english = {r["id"]: r["en"] for r in rows}
     return [by_id[i].nl for i in ids], [english.get(i, "") for i in ids]
@@ -151,7 +166,7 @@ def cmd_sheet(args: argparse.Namespace) -> None:
     if args.rewrite:
         ids = json.loads((folder / "key.json").read_text(encoding="utf-8"))
         made = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))
-        nl, en = _round_entries(args.dir, made["run"], ids)
+        nl, en = _round_entries(args.dir, made["run"], ids, args.news_cache)
         changed = _changed_entries(made, nl, en)
         if changed:
             sys.exit(
@@ -166,10 +181,10 @@ def cmd_sheet(args: argparse.Namespace) -> None:
     exclude: set[str] = set()
     for key in (args.dir / "agreement").glob("round-*/key.json"):
         exclude |= set(json.loads(key.read_text(encoding="utf-8")))
-    items = testset.load_items(args.dir / "testset.jsonl")
+    items = _items(args)
     rows = _load_jsonl(args.dir / "runs" / args.run / "translations.jsonl")
     ids = sheet.pick_sample(items, rows, n=args.n, seed=args.seed, exclude=exclude)
-    nl, en = _round_entries(args.dir, args.run, ids)
+    nl, en = _round_entries(args.dir, args.run, ids, args.news_cache)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "key.json").write_text(json.dumps(ids, indent=1) + "\n", encoding="utf-8")
     (folder / "pairs.json").write_text(
@@ -184,12 +199,45 @@ def cmd_sheet(args: argparse.Namespace) -> None:
         print(f"  {source:10} {bucket:7} {n}")
 
 
+def cmd_rater_label(args: argparse.Namespace) -> None:
+    folder = _round_dir(args.dir, args.round)
+    key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+    run_name = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))["run"]
+    passes = args.passes.split(",")
+    if len(passes) != 2:
+        sys.exit("--passes takes exactly two rater names")
+    run_dir = args.dir / "runs" / run_name
+    a, b = ((p, judge.labels_of(run_dir / f"rater-{p}.jsonl")) for p in passes)
+    ratings, split = judge.rater_label(key, a, b)
+    label = {
+        "round": args.round,
+        "rater": args.rater,
+        "passes": passes,
+        "rule": "acceptable only when both passes say acceptable; not Pavlo's ratings",
+        "disagreements": split,
+        "ratings": ratings,
+    }
+    (folder / "pavlo.local.json").write_text(json.dumps(label, indent=1) + "\n", encoding="utf-8")
+    yes = sum(r["acceptable"] for r in ratings)
+    print(f"{yes} of {len(ratings)} acceptable; the passes split on {len(split)}")
+    for d in split:
+        print(f"  entry {d['n']} {d['id']}: {a[0]} {d[a[0]]}, {b[0]} {d[b[0]]}")
+
+
+def _pass_labels(run_dir: Path, name: str) -> dict[str, bool] | None:
+    """A pass's labels: its rater file, or (older passes) its judge file."""
+    for path in (run_dir / f"rater-{name}.jsonl", run_dir / f"judge-{name}.jsonl"):
+        if path.exists():
+            return judge.labels_of(path)
+    return None
+
+
 def cmd_agree(args: argparse.Namespace) -> None:
     folder = _round_dir(args.dir, args.round)
     key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
     made = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))
     run_name = made["run"]
-    nl, en = _round_entries(args.dir, run_name, key)
+    nl, en = _round_entries(args.dir, run_name, key, args.news_cache)
     changed = _changed_entries(made, nl, en)
     if changed:
         sys.exit(
@@ -209,12 +257,18 @@ def cmd_agree(args: argparse.Namespace) -> None:
     # A stand-in rater names itself ("rater") and the judge passes its labels came from
     # ("passes"); those passes are not judges of the round.
     passes = answers.get("passes", [])
+    wanted = set(args.judges.split(",")) if args.judges else None
+    run_dir = args.dir / "runs" / run_name
     labels = {}
-    for path in sorted((args.dir / "runs" / run_name).glob("judge-*.jsonl")):
+    for path in sorted(run_dir.glob("judge-*.jsonl")):
         name = path.stem.removeprefix("judge-")
+        if wanted is not None and name not in wanted:
+            continue
         on_sheet = {i: v for i, v in judge.labels_of(path).items() if i in pavlo}
         if on_sheet:
             labels[name] = on_sheet
+    if wanted is not None and set(labels) != wanted:
+        sys.exit(f"no labels on the round for {', '.join(sorted(wanted - set(labels)))}")
     judges = {n: judge.agreement(v, pavlo) for n, v in labels.items() if n not in passes}
     names = sorted(judges)
     pairs = {
@@ -238,11 +292,21 @@ def cmd_agree(args: argparse.Namespace) -> None:
     }
     if passes:
         out["passes"] = {"judges": passes}
-        if len(passes) == 2 and all(p in labels for p in passes):
-            out["passes"]["agreement"] = judge.agreement(labels[passes[0]], labels[passes[1]])
+        both = [_pass_labels(run_dir, p) for p in passes]
+        if len(passes) == 2 and both[0] is not None and both[1] is not None:
+            a, b = ({i: v for i, v in x.items() if i in pavlo} for x in both)
+            out["passes"]["agreement"] = judge.agreement(a, b)
     text = json.dumps(out, indent=2) + "\n"
     (folder / "agreement.json").write_text(text, encoding="utf-8")
     print(text, end="")
+
+
+def _news_cache_arg(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--news-cache",
+        type=Path,
+        help="folder of the news day files (default: <dir>/sources/news); never committed",
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -266,6 +330,7 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--setting", required=True, choices=sorted(SETTINGS))
     r.add_argument("--split", required=True, choices=("build", "test", "all"))
     r.add_argument("--dir", type=Path, default=MEASUREMENTS, help="measurements/translations")
+    _news_cache_arg(r)
     r.set_defaults(func=cmd_run)
     jb = sub.add_parser("judge-batch", help="write blind judging batches for judge subagents")
     jb.add_argument("--job", required=True, help="job name (a new folder under judging/)")
@@ -282,13 +347,20 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         help="only these items: a JSON list of ids (a sheet's key.json) or one id a line",
     )
+    jb.add_argument(
+        "--rater",
+        action="store_true",
+        help="rater batches: the sheet's acceptable call as the rater's own, no scores",
+    )
     jb.add_argument("--size", type=int, default=judge.BATCH_SIZE)
     jb.add_argument("--seed", type=int, default=judge.SEED)
     jb.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(jb)
     jb.set_defaults(func=cmd_judge_batch)
     jm = sub.add_parser("judge-merge", help="merge the judges' answer files into the runs")
     jm.add_argument("--job", required=True)
     jm.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(jm)
     jm.set_defaults(func=cmd_judge_merge)
     ja = sub.add_parser("judge-agree", help="agreement between two label files")
     ja.add_argument("a", type=Path, help="judge-<judge>.jsonl or an {id: bool} JSON file")
@@ -305,13 +377,29 @@ def main(argv: list[str] | None = None) -> None:
         help="rebuild sheet.html from the round's key.json and pairs.json (same entries)",
     )
     sh.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(sh)
     sh.set_defaults(func=cmd_sheet)
     ag = sub.add_parser("agree", help="each judge against Pavlo's answers for a round")
     ag.add_argument("--round", type=int, required=True)
+    ag.add_argument(
+        "--judges", help="comma-separated judges to check (default: every judge file of the run)"
+    )
     ag.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(ag)
     ag.set_defaults(func=cmd_agree)
+    rl = sub.add_parser(
+        "rater-label", help="a round's label from two rater passes (both must say acceptable)"
+    )
+    rl.add_argument("--round", type=int, required=True)
+    rl.add_argument("--passes", required=True, help="the two rater names, comma-separated")
+    rl.add_argument("--rater", required=True, help="who the label comes from, as recorded")
+    rl.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    rl.set_defaults(func=cmd_rater_label)
     args = ap.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except testset.NewsCacheMissing as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

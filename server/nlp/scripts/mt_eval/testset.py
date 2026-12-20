@@ -247,18 +247,35 @@ def _utf16_slice(text: str, start: int, end: int) -> str:
     return text.encode("utf-16-le")[2 * start : 2 * end].decode("utf-16-le")
 
 
+class NewsCacheMissing(FileNotFoundError):
+    """A news day file that is neither in the cache nor still published."""
+
+
+NEWS_BACKUP = ".plan/notes/translations/news-cache/"
+
+
+def _news_missing(cache: Path, date: str, why: str) -> NewsCacheMissing:
+    return NewsCacheMissing(
+        f"news day {date} is not in the news cache {cache}, and the feed {why}. News text is "
+        f"never committed, so the news items cannot be filled in. Restore the day files from "
+        f"the backup ({NEWS_BACKUP} in the main checkout) into {cache}, or give "
+        f"--news-cache with a folder that holds them."
+    )
+
+
 def _news_day(cache: Path, date: str) -> dict[str, Any]:
-    """One published news day file, read from ``cache`` or fetched once into it."""
+    """One published news day file, read from ``cache`` or fetched once into it.
+    :class:`NewsCacheMissing` when it is in neither."""
     path = cache / f"{date}.json"
     if not path.exists():
         import httpx
 
-        r = httpx.get(NEWS_URL.format(name=date), timeout=60)
+        try:
+            r = httpx.get(NEWS_URL.format(name=date), timeout=60)
+        except httpx.HTTPError as e:
+            raise _news_missing(cache, date, f"cannot be reached ({e})") from e
         if r.status_code == 404:
-            raise FileNotFoundError(
-                f"news day {date} is no longer published and is not in {cache}; "
-                "its items cannot be filled in"
-            )
+            raise _news_missing(cache, date, "no longer publishes it")
         r.raise_for_status()
         cache.mkdir(parents=True, exist_ok=True)
         path.write_bytes(r.content)
@@ -288,10 +305,12 @@ def _news_paragraphs(cache: Path, doc: str) -> list[list[str]]:
     raise KeyError(f"{doc} is not in the news day file")
 
 
-def load_items(path: Path) -> list[Item]:
-    """The items of ``testset.jsonl``, news text filled in from ``sources/news/``."""
+def load_items(path: Path, news_cache: Path | None = None) -> list[Item]:
+    """The items of ``testset.jsonl``, news text filled in from ``news_cache`` (default
+    ``sources/news/`` next to it). Raises :class:`NewsCacheMissing` rather than drop a news
+    item."""
     items = [Item(**json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()]
-    cache = path.parent / NEWS_DIR
+    cache = news_cache or path.parent / NEWS_DIR
     docs: dict[str, list[list[str]]] = {}
     for it in items:
         if it.source == "news" and not it.nl and it.doc is not None:
@@ -302,14 +321,16 @@ def load_items(path: Path) -> list[Item]:
     return items
 
 
-def load_paragraphs(path: Path, items: Iterable[Item] = ()) -> Paragraphs:
+def load_paragraphs(
+    path: Path, items: Iterable[Item] = (), news_cache: Path | None = None
+) -> Paragraphs:
     """``(doc, para) -> sentences`` from ``paragraphs.jsonl``, plus the news documents of
-    ``items`` (their text is not committed) from ``sources/news/``."""
+    ``items`` (their text is not committed) from ``news_cache`` (default ``sources/news/``)."""
     paras: Paragraphs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
         paras[(row["doc"], row["para"])] = row["sentences"]
-    cache = path.parent / NEWS_DIR
+    cache = news_cache or path.parent / NEWS_DIR
     for doc in sorted({it.doc for it in items if it.source == "news" and it.doc}):
         for k, sentences in enumerate(_news_paragraphs(cache, doc)):
             paras[(doc, k)] = sentences
@@ -494,10 +515,12 @@ def build_testset(
     sentences_db: Path,
     analyze: Analyze,
     salt: str | None = SALT,
+    pavlo: tuple[str, ...] = PAVLO,
 ) -> tuple[list[Item], Paragraphs, dict[str, Any]]:
     """Build the set as the brief and the preflight rulings say. Returns the items (split with
     ``salt``, or with a salt picked by :func:`pick_salt` when it is ``None``), the paragraphs
-    of every document they come from, and notes for the README."""
+    of every document they come from, and notes for the README. ``pavlo`` holds the starts of
+    the sentences that must be in the article and go to the build half."""
     seen: set[str] = set()
     notes: dict[str, Any] = {"seed": SEED, "revision": rev}
 
@@ -665,7 +688,7 @@ def build_testset(
     items += [tatoeba_item(c) for c in _take(pool, need, rng, analyze, seen, long_one)]
 
     # Pavlo's two sentences: in the article if this revision holds them
-    for start in PAVLO:
+    for start in pavlo:
         found = [it for it in items if it.source == "vuurtoren" and it.nl.startswith(start)]
         if not found:
             raise ValueError(f"revision {rev} does not hold the sentence {start!r}...")
@@ -675,7 +698,7 @@ def build_testset(
         salt = pick_salt(items)
     split_items(items, salt)
     notes["salt"] = salt
-    notes["pavlo"] = [it.id for it in items if any(it.nl.startswith(s) for s in PAVLO)]
+    notes["pavlo"] = [it.id for it in items if any(it.nl.startswith(s) for s in pavlo)]
 
     # paragraphs: the article and every story with an item; news stays out (no text)
     for doc in sorted({it.doc for it in items if it.source == "story" and it.doc}):

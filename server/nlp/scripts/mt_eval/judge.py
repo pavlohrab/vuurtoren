@@ -11,6 +11,10 @@ hash of the Dutch and English; the first verdict stands) and from there, per ite
 ``<target>/judge-<judge>.jsonl`` and ``<target>/summary-<judge>.json``. Reasons given for news
 items stay out of those committed files, in the local ``judge-reasons.local.jsonl``.
 
+A rater job (``write_rater_job``) asks instead for the sheet's acceptable call as the
+rater's own, with an optional note and no scores; its calls go to
+``<target>/rater-<rater>.jsonl``, not to the cache.
+
 The stand-in AI English is made with the app's own ``translateSentences`` prompt by a
 translating subagent (``write_translate_job``, ``merge_translate_job``)."""
 
@@ -20,7 +24,7 @@ import hashlib
 import json
 import random
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple, TypedDict
@@ -122,9 +126,10 @@ def ref_candidates(items: Iterable[Item]) -> list[Candidate]:
 
 
 class JudgeCache:
-    """Verdicts by (judge, rubric version, pair hash), one JSON line each, with no Dutch or
-    English, so it can be committed. The first verdict for a key stands: a later one is
-    dropped (judge again under a new judge name or rubric version). A private key (a pair a
+    """Verdicts by (judge, rubric version, pair hash), one JSON line each, with no sentence
+    text (reasons may quote words of non-news items), so it can be committed. The first
+    verdict for a key stands: a later one is dropped (judge again under a new judge name or
+    rubric version). A private key (a pair a
     news item showed) keeps its reason in :data:`LOCAL_REASONS` next to the cache, not in it."""
 
     def __init__(self, path: Path) -> None:
@@ -221,23 +226,56 @@ def write_judge_job(
     distinct (Dutch, English) pair once, whatever run it came from, and only the pairs it has
     no verdict for under this rubric; an empty English is not sent (it scores
     :data:`NO_TRANSLATION`). Pairs are shuffled with ``seed`` and get opaque ids."""
-    for name in judges:
+    meta = {"kind": "judge", "rubric": RUBRIC_VERSION, "judges": list(judges)}
+    return _write_blind_job(
+        job_dir,
+        meta,
+        candidates,
+        judges,
+        lambda name, key: cache.get(name, key) is None,
+        judge_prompt,
+        {"rubric": RUBRIC_VERSION},
+        size,
+        seed,
+    )
+
+
+def write_rater_job(
+    job_dir: Path,
+    candidates: Sequence[Candidate],
+    raters: Sequence[str],
+    size: int = BATCH_SIZE,
+    seed: int = SEED,
+) -> dict[str, list[Path]]:
+    """Batches for raters who make the sheet's call directly: acceptable or not, their own
+    call, with an optional note, and no scores (:func:`rater_prompt`). Blind and shuffled like
+    a judge job; every rater gets every pair, since rater calls are not judge verdicts and do
+    not go into the judge cache."""
+    meta = {"kind": "rater", "raters": list(raters), "judges": list(raters)}
+    return _write_blind_job(
+        job_dir, meta, candidates, raters, lambda name, key: True, rater_prompt, {}, size, seed
+    )
+
+
+def _write_blind_job(
+    job_dir: Path,
+    meta: dict[str, Any],
+    candidates: Sequence[Candidate],
+    names: Sequence[str],
+    needs: Callable[[str, str], bool],
+    prompt: Callable[[Path, Path], str],
+    batch_head: dict[str, Any],
+    size: int,
+    seed: int,
+) -> dict[str, list[Path]]:
+    for name in names:
         if not _JUDGE_NAME.match(name):
             raise ValueError(f"judge name {name!r}: lower-case letters, digits and '-' only")
-    _new_job(
-        job_dir,
-        {
-            "kind": "judge",
-            "rubric": RUBRIC_VERSION,
-            "judges": list(judges),
-            "seed": seed,
-            "size": size,
-        },
-    )
+    _new_job(job_dir, {**meta, "seed": seed, "size": size})
     pairs: dict[str, tuple[str, str]] = {}
     for c in candidates:
         key = pair_key(c.nl, c.en)
-        if c.en and key not in pairs and any(cache.get(j, key) is None for j in judges):
+        if c.en and key not in pairs and any(needs(n, key) for n in names):
             pairs[key] = (c.nl, c.en)
     order = list(pairs)
     random.Random(seed).shuffle(order)
@@ -254,10 +292,10 @@ def write_judge_job(
         },
     )
     out: dict[str, list[Path]] = {}
-    for name in judges:
+    for name in names:
         folder = job_dir / name
         folder.mkdir()
-        ids = [i for i, key in blind.items() if cache.get(name, key) is None]
+        ids = [i for i, key in blind.items() if needs(name, key)]
         paths: list[Path] = []
         for b in range(0, len(ids), size):
             n = f"{b // size + 1:03d}"
@@ -266,9 +304,9 @@ def write_judge_job(
                 {"id": i, "nl": pairs[blind[i]][0], "en": pairs[blind[i]][1]}
                 for i in ids[b : b + size]
             ]
-            _write_json(path, {"batch": path.stem, "rubric": RUBRIC_VERSION, "items": items})
+            _write_json(path, {"batch": path.stem, **batch_head, "items": items})
             (folder / f"prompt-{n}.txt").write_text(
-                judge_prompt(path, folder / f"answer-{n}.json"), encoding="utf-8"
+                prompt(path, folder / f"answer-{n}.json"), encoding="utf-8"
             )
             paths.append(path)
         out[name] = paths
@@ -286,8 +324,8 @@ Rubric (version {RUBRIC_VERSION}):
 
 Batch file: {batch.resolve()}
 It is a JSON object whose "items" list holds, for each item, an "id", a Dutch sentence ("nl") \
-and an English translation ("en"). Read only this file: do not open other files in its \
-folder, do not search, and do not run code.
+and an English translation ("en"). Read only this file: do not open any other file, do not \
+search, and do not run code.
 
 Answer file: {answer.resolve()}
 Write it with your file-writing tool. It holds one JSON object and nothing else:
@@ -297,6 +335,131 @@ Give exactly one judgment for every id in the batch and no other ids. Scores are
 numbers from 1 to 5. "acceptable" follows the rule in the rubric. The reason is one line.
 When the file is written, reply with only: done
 """
+
+
+RATER_QUESTION = (
+    "Acceptable: nothing important is left out or added, the meaning is right, and the English "
+    "is clear."
+)
+RATER_KEYS = frozenset({"id", "acceptable", "note"})
+
+
+class RaterVerdict(TypedDict):
+    acceptable: bool
+    note: str | None
+
+
+def rater_prompt(batch: Path, answer: Path) -> str:
+    """What a rater subagent is told: the sheet's question, answered as its own call."""
+    return f"""\
+You rate translations as a careful human rater would, for a measurement. For every item of \
+one batch file, decide whether the English translation is acceptable, and write your \
+decisions to one answer file.
+
+{RATER_QUESTION}
+That answer is your own call: would a learner reading the Dutch be well served by this \
+English? Decide each item on its own, from its Dutch and its English alone.
+
+Batch file: {batch.resolve()}
+It is a JSON object whose "items" list holds, for each item, an "id", a Dutch sentence ("nl") \
+and an English translation ("en"). Read only this file: do not open any other file, do not \
+search, and do not run code.
+
+Answer file: {answer.resolve()}
+Write it with your file-writing tool. It holds one JSON object and nothing else:
+{{"ratings": [{{"id": "<id>", "acceptable": true or false, "note": "<a few words>" or null}}]}}
+Give exactly one rating for every id in the batch and no other ids. The note is optional: \
+one short line on what is wrong, or null.
+When the file is written, reply with only: done
+"""
+
+
+def validate_rater_answer(data: Any, ids: Sequence[str]) -> dict[str, RaterVerdict]:
+    """The calls of one rater answer file, by blind id. Raises :class:`AnswerError` unless it
+    is ``{"ratings": [...]}`` with one entry per id of the batch, no other id, exactly the
+    keys ``id``, ``acceptable`` (a boolean) and ``note`` (one line or null)."""
+    problems: list[str] = []
+    out: dict[str, RaterVerdict] = {}
+    seen: list[str] = []
+    for k, e in enumerate(_entries(data, "ratings", problems)):
+        if not _check_keys(e, RATER_KEYS, f"entry {k}", problems):
+            continue
+        i = e["id"]
+        if not isinstance(i, str):
+            problems.append(f"entry {k}: id {i!r} is not text")
+            continue
+        seen.append(i)
+        ok = True
+        if type(e["acceptable"]) is not bool:
+            problems.append(f"{i}: acceptable {e['acceptable']!r} is not true or false")
+            ok = False
+        note = e["note"]
+        if note is not None and (not isinstance(note, str) or "\n" in note):
+            problems.append(f"{i}: note must be one line or null")
+            ok = False
+        if ok:
+            out[i] = {"acceptable": e["acceptable"], "note": note or None}
+    _check_ids(seen, ids, problems)
+    if problems:
+        raise AnswerError(problems)
+    return out
+
+
+def merge_rater_job(job_dir: Path, root: Path) -> dict[str, dict[str, Any]]:
+    """Read every rater's answers and write each target's ``rater-<rater>.jsonl`` (rows
+    ``{id, rater, acceptable, note}``, merged by id). A news item's note is left out
+    (``null``); the answer files, which are not committed, keep it. Returns, per rater, the
+    batches ``merged``, ``invalid`` (with their problems) and ``missing``."""
+    job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
+    key = json.loads((job_dir / "key.json").read_text(encoding="utf-8"))
+    report: dict[str, dict[str, Any]] = {}
+    for name in job["raters"]:
+        merged, invalid, missing = [], {}, []
+        calls: dict[str, RaterVerdict] = {}
+        for n, batch, ids in _batches(job_dir / name):
+            answer = job_dir / name / f"answer-{n}.json"
+            if not answer.exists():
+                missing.append(batch.stem)
+                continue
+            try:
+                got = _read_answer(answer, ids, validate_rater_answer)
+            except AnswerError as e:
+                invalid[batch.stem] = e.problems
+                continue
+            calls.update((key["blind"][i], v) for i, v in got.items())
+            merged.append(batch.stem)
+        report[name] = {"merged": merged, "invalid": invalid, "missing": missing}
+        targets: dict[str, list[dict[str, Any]]] = {}
+        for c in key["candidates"]:
+            v = calls.get(c["pair"]) if c["pair"] else None
+            if v is not None:
+                note = None if is_news(c["id"]) else v["note"]
+                row = {"id": c["id"], "rater": name, "acceptable": v["acceptable"], "note": note}
+                targets.setdefault(c["target"], []).append(row)
+        for target, rows in targets.items():
+            _merge_jsonl(root / target / f"rater-{name}.jsonl", rows)
+    return report
+
+
+def rater_label(
+    key: Sequence[str], a: tuple[str, dict[str, bool]], b: tuple[str, dict[str, bool]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The label of a round from two rater passes: entry ``n`` (``key[n - 1]``) is acceptable
+    only when both passes say so. Returns the ratings (``{n, acceptable, note}``, the note
+    naming a split) and the entries the passes disagree on."""
+    (na, la), (nb, lb) = a, b
+    lacking = [i for i in key if i not in la or i not in lb]
+    if lacking:
+        raise ValueError(f"a pass has no call for {', '.join(lacking)}")
+    ratings, split = [], []
+    for n, i in enumerate(key, 1):
+        note = None
+        if la[i] != lb[i]:
+            split.append({"n": n, "id": i, na: la[i], nb: lb[i]})
+            yes = {True: "yes", False: "no"}
+            note = f"passes disagree: {na} {yes[la[i]]}, {nb} {yes[lb[i]]}"
+        ratings.append({"n": n, "acceptable": la[i] and lb[i], "note": note})
+    return ratings, split
 
 
 def _check_keys(entry: Any, keys: frozenset[str], where: str, problems: list[str]) -> bool:
@@ -535,12 +698,14 @@ def agreement(a: dict[str, bool], b: dict[str, bool]) -> dict[str, Any]:
 
 
 def labels_of(path: Path) -> dict[str, bool]:
-    """Acceptable or not by item id, from a ``judge-<judge>.jsonl`` or an ``{id: bool}``
-    JSON file."""
+    """Acceptable or not by item id, from a ``judge-<judge>.jsonl``, a ``rater-<rater>.jsonl``
+    or an ``{id: bool}`` JSON file."""
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".jsonl":
         rows = [json.loads(x) for x in text.splitlines()]
-        return {r["id"]: r["acceptable"] for r in rows if r["rubric"] == RUBRIC_VERSION}
+        return {
+            r["id"]: r["acceptable"] for r in rows if "rater" in r or r["rubric"] == RUBRIC_VERSION
+        }
     return {str(k): bool(v) for k, v in json.loads(text).items()}
 
 

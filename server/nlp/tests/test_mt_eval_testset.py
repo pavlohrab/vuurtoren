@@ -8,9 +8,12 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from mt_eval.testset import (  # noqa: E402
     Item,
+    NewsCacheMissing,
     bucket_of,
     build_testset,
     group_of,
@@ -171,15 +174,10 @@ def test_previous_and_paragraph(tmp_path: Path) -> None:
     assert previous_of(_item("tatoeba:1"), paras) is None
 
 
-PAVLO_LOOP = (
-    "Op deze toren werd in de oudheid hout verbrand (vandaar de naam 'vuurtoren') en het bouwwerk"
-    " deed voornamelijk dienst als dagmerk: de opstijgende rook vergrootte de zichtbaarheid van"
-    " het baken."
-)
-PAVLO_EMPTY = (
-    "Na een bestaan van ongeveer 1600 jaar is deze toren - die voorbeeld is geweest van alle"
-    " andere - verdwenen."
-)
+# Synthetic stand-ins for the two sentences the app got wrong; the test passes their starts.
+PAVLO_LOOP = "De wachter stak hier elke avond een groot vuur aan, en de rook was overdag te zien."
+PAVLO_EMPTY = "Na vele eeuwen is de oude toren aan de kust helemaal verdwenen."
+PAVLO_STARTS = ("De wachter stak hier elke avond", "Na vele eeuwen is de oude toren")
 
 
 def _fake_analyze(texts: list[str]) -> list[list[tuple[str, int]]]:
@@ -261,7 +259,7 @@ def _fixtures(tmp_path: Path) -> dict[str, Path]:
 def test_build_testset_keeps_pavlos_sentences_and_whole_groups(tmp_path: Path) -> None:
     f = _fixtures(tmp_path)
     items, paras, notes = build_testset(
-        7, f["out"], f["stories"], f["starter"], f["db"], _fake_analyze
+        7, f["out"], f["stories"], f["starter"], f["db"], _fake_analyze, pavlo=PAVLO_STARTS
     )
     texts = {it.nl: it for it in items}
     assert texts[PAVLO_LOOP].split == "build"
@@ -276,3 +274,96 @@ def test_build_testset_keeps_pavlos_sentences_and_whole_groups(tmp_path: Path) -
     for it in items:
         if it.doc is not None and it.source != "news":
             assert paragraph_of(it, paras)[it.idx] == it.nl  # type: ignore[index]
+
+
+def _news_set(tmp_path: Path) -> Path:
+    """A one-item set whose item is a news sentence (text left out, as committed)."""
+    row = _item("news:2026-12-01/n:1", source="news", nl="", doc="news:2026-12-01/n", para=0, idx=1)
+    path = tmp_path / "set" / "testset.jsonl"
+    path.parent.mkdir()
+    path.write_text(json.dumps(vars(row)) + "\n")
+    (path.parent / "paragraphs.jsonl").write_text("")
+    return path
+
+
+def _day_file(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    entry = {
+        "slug": "n",
+        "level": "A2",
+        "content": "Eerste nieuwszin. Tweede nieuwszin.",
+        "sentences": [[0, 17, "EN"], [18, 35, "EN"]],
+    }
+    (folder / "2026-12-01.json").write_text(json.dumps({"items": [entry]}))
+
+
+class _Gone:
+    status_code = 404
+
+
+def test_a_missing_news_cache_is_a_clear_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _Gone())
+    path = _news_set(tmp_path)
+
+    with pytest.raises(NewsCacheMissing) as err:
+        load_items(path)
+
+    text = str(err.value)
+    assert str(path.parent / "sources" / "news") in text
+    assert ".plan/notes/translations/news-cache" in text
+    assert "--news-cache" in text
+
+
+def test_an_unreachable_feed_is_the_same_clear_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    def down(*a: object, **k: object) -> None:
+        raise httpx.ConnectError("no network")
+
+    monkeypatch.setattr(httpx, "get", down)
+    with pytest.raises(NewsCacheMissing, match="news-cache"):
+        load_items(_news_set(tmp_path))
+
+
+def test_news_text_comes_from_a_named_cache(tmp_path: Path) -> None:
+    path = _news_set(tmp_path)
+    _day_file(tmp_path / "elsewhere")
+
+    items = load_items(path, news_cache=tmp_path / "elsewhere")
+    paras = load_paragraphs(
+        path.parent / "paragraphs.jsonl", items, news_cache=tmp_path / "elsewhere"
+    )
+
+    assert items[0].nl == "Tweede nieuwszin."
+    assert paras[("news:2026-12-01/n", 0)] == ["Eerste nieuwszin.", "Tweede nieuwszin."]
+
+
+def test_the_cli_takes_a_news_cache_and_stops_cleanly_without_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import httpx
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mt_bench
+
+    path = _news_set(tmp_path)
+    run_dir = path.parent / "runs" / "baseline"
+    run_dir.mkdir(parents=True)
+    row = {"id": "news:2026-12-01/n:1", "en": "Second.", "mt": "Second.", "rejected": False}
+    (run_dir / "translations.jsonl").write_text(json.dumps(row) + "\n")
+    argv = ["judge-batch", "--dir", str(path.parent), "--run", "baseline", "--split", "all"]
+    argv += ["--judges", "sonnet"]
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _Gone())
+
+    with pytest.raises(SystemExit, match="news-cache"):
+        mt_bench.main([*argv, "--job", "a"])
+
+    _day_file(tmp_path / "backup")
+    mt_bench.main([*argv, "--job", "b", "--news-cache", str(tmp_path / "backup")])
+    assert "1 candidates, 1 batches" in capsys.readouterr().out
