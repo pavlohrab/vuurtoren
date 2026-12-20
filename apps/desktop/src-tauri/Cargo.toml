@@ -1,6 +1,6 @@
 [package]
 name = "vuurtoren-desktop"
-version = "0.4.5"
+version = "0.4.6"
 description = "Vuurtoren desktop app"
 license = "MIT"
 edition = "2021"
