@@ -746,19 +746,19 @@ If you've seen _opbellen_ while reading, Practice can ask you to use it in a dif
 
 Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
-The Practice button on a grammar topic page starts a session of that topic's exercises (`buildTopicSession` in `topic.ts`). An answer there counts for the topic only. It is stored with its grammar page and goes into the Elo replay like every answer, so it moves θ and d (5.7.3). It makes no practice item, answers no card and changes no word's schedule or step. The word does not count as practiced, so it still gets the new word card and the sentence from your reading first (5.7.4, 5.7.7). A miss there does not come back at the end, is not one of the words you got wrong this week and does not count for a grammar point. These answers are also left out when the practice skills are tuned (7.4). A topic score that uses them is planned.
+The Practice button on a grammar topic page starts a session of that topic's exercises (`buildTopicSession` in `topic.ts`). An answer there counts for the topic only. It is stored with its grammar page and goes into the Elo replay like every answer, so it moves θ and d (5.7.3). It makes no practice item, answers no card and changes no word's schedule or step. The word does not count as practiced, so it still gets the new word card and the sentence from your reading first (5.7.4, 5.7.7). A miss there does not come back at the end, is not one of the words you got wrong this week and does not count for a grammar point. These answers are also left out when the practice skills are tuned (7.4). An older app that has not updated yet still includes synced topic answers when it tunes, and its parameters sync to every device. The latest tune of a skill wins, so the next tune on an updated app replaces them with parameters trained on word answers only, unless the old ones fit those answers better. A topic score that uses them is planned.
 
 #### 5.7.1 What the app knows about each word
 
-| What                                                            | Where it comes from                    |
-| --------------------------------------------------------------- | -------------------------------------- |
-| Card state, FSRS stability, last review, recall now (`pKnown`)  | the learner model (3.4–3.7)            |
-| Lookups of the word, when, and in which text                    | `WordLookedUp` events, `word_lookups`  |
-| Reader blanks right or wrong, with or without a hint            | `ClozeAnswered`, `word_evidence`       |
-| Every practice answer: word, kind, right or wrong, grammar page | `ExerciseAnswered`, `practice_answers` |
-| Frequency (Zipf), part of speech, gender, forms                 | dictionary and language server         |
-| Ignored words                                                   | word states                            |
-| Your reading level                                              | the staircase (4.6)                    |
+| What                                                                             | Where it comes from                    |
+| -------------------------------------------------------------------------------- | -------------------------------------- |
+| Card state, FSRS stability, last review, recall now (`pKnown`)                   | the learner model (3.4–3.7)            |
+| Lookups of the word, when, and in which text                                     | `WordLookedUp` events, `word_lookups`  |
+| Reader blanks right or wrong, with or without a hint                             | `ClozeAnswered`, `word_evidence`       |
+| Every practice answer: word, kind, right or wrong, grammar page (topic sessions) | `ExerciseAnswered`, `practice_answers` |
+| Frequency (Zipf), part of speech, gender, forms                                  | dictionary and language server         |
+| Ignored words                                                                    | word states                            |
+| Your reading level                                                               | the staircase (4.6)                    |
 
 #### 5.7.2 Which words go into a lesson
 

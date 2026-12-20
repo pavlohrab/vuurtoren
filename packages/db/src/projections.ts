@@ -345,6 +345,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         ],
       );
       // A grammar-session answer counts for the topic only: no evidence, no schedule.
+      // A v1 answer with no state (no writer makes one) feeds only the replay.
       if (e.fromTopic || !e.state) return;
       await addEvidence(driver, e.lang, e.key, answerEvidence("practice", e.correct, e.at));
       // "Use it": the other words of the sentence, as a little evidence; no card moves.
