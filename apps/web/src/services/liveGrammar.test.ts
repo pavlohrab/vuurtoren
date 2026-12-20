@@ -137,12 +137,26 @@ describe("live grammar", () => {
     const g = grammar();
     const hits = await g.textGrammar("t1");
     expect(hits.map((h) => h.note)).toEqual(["verb «ga» first", "verb «kocht» first"]);
-    expect(await repo.textGrammar("t1")).toMatchObject({ version: GRAMMAR_VERSION, hits });
+    expect(await repo.textGrammar("t1")).toMatchObject({ version: 2, hits });
     // A second service instance (a reload) reads the stored hits: no new request.
     expect(await grammar().textGrammar("t1")).toEqual(hits);
     expect(grammarCalls).toHaveLength(1);
     // Hits are stored without the sentence text (it is part of the content).
     expect(Object.keys(hits[0]!)).not.toContain("sentence");
+  });
+
+  it("hits stored at version 1 are detected again", async () => {
+    await addText("t1", TEXT);
+    await repo.saveTextGrammar({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      version: 1,
+      hits: [],
+    });
+    const hits = await grammar().textGrammar("t1");
+    expect(hits).toHaveLength(2);
+    expect(grammarCalls).toHaveLength(1);
+    expect(await repo.textGrammar("t1")).toMatchObject({ version: GRAMMAR_VERSION, hits });
   });
 
   it("rebases chunked hits onto the whole text", async () => {

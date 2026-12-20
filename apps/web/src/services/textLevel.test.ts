@@ -54,6 +54,22 @@ describe("grammarLevel", () => {
     expect(grammarLevel(hits("de-het", "conditional"))).toBeNull();
     expect(grammarLevel(hits("nope", "nope", "nope"))).toBeNull();
   });
+  it("leaves the frequent new topics out of the level", () => {
+    const four = (topic: string) => Array.from({ length: 4 }, () => ({ topic }));
+    // Counted, 12 of 15 hits at A1 or A2 would make it A2.
+    const frequent = ["personal-pronouns", "present-tense", "prepositions"].flatMap(four);
+    expect(grammarLevel([...frequent, ...hits("verb-pairs", "conditional", "er")])).toBe("B1");
+    expect(grammarLevel(frequent)).toBeNull();
+    // Counted, the four B1 adverbs would make an A1 text B1.
+    expect(grammarLevel([...four("adverbs"), ...hits("de-het", "de-het", "de-het")])).toBe("A1");
+  });
+  it("leaves every topic new in 0.4.7 out of the level", () => {
+    // Counted, the A2 indefinite pronouns would pull this B1 text down to A2.
+    const b1 = hits("verb-pairs", "conditional", "er");
+    const indefinite = Array.from({ length: 12 }, () => ({ topic: "indefinite-pronouns" }));
+    expect(grammarLevel([...indefinite, ...b1])).toBe("B1");
+    expect(grammarLevel(hits("numbers", "dates-and-time", "infinitive-as-noun"))).toBeNull();
+  });
   it("reads as one quiet line", () => {
     expect(levelsLine("A1", "A2")).toBe("A1 words · A2 grammar");
     expect(levelsLine(null, "B1")).toBe("B1 grammar");

@@ -31,7 +31,7 @@ import type {
 } from "./types.js";
 
 /** Bump when the stored hit format or the rebasing changes: older hits are recomputed. */
-export const GRAMMAR_VERSION = 1;
+export const GRAMMAR_VERSION = 2;
 /** Max characters per /grammar request text (same chunks as /analyze/text). */
 const CHUNK_CHARS = 40_000;
 
