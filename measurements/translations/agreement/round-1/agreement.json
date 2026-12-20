@@ -1,7 +1,7 @@
 {
   "round": 1,
   "run": "baseline",
-  "rater": "fable-human (2 passes, both-acceptable rule)",
+  "rater": "fable (2 passes, direct acceptable call)",
   "rubric": 1,
   "rated": 40,
   "machine": {
@@ -95,19 +95,19 @@
   },
   "passes": {
     "judges": [
-      "fable-human-1",
-      "fable-human-2"
+      "fable-rater-1",
+      "fable-rater-2"
     ],
     "agreement": {
       "n": 40,
-      "agree": 38,
-      "rate": 0.95,
-      "kappa": 0.8444,
+      "agree": 40,
+      "rate": 1.0,
+      "kappa": 1.0,
       "confusion": {
         "both_yes": 31,
-        "both_no": 7,
+        "both_no": 9,
         "a_yes_b_no": 0,
-        "a_no_b_yes": 2
+        "a_no_b_yes": 0
       },
       "passed": true
     }
