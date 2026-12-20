@@ -118,6 +118,17 @@ uv run python scripts/mt_bench.py judge-batch --job baseline-build-1 --run basel
 uv run python scripts/mt_bench.py judge-merge --job baseline-build-1
 ```
 
+Pavlo checks the judges on 40 sentences of the test half. `mt_bench.py sheet --round <n>` picks
+them with a fixed seed, each source and length band in turn, and never one from an earlier
+round. It writes `agreement/round-<n>/key.json` (the ids in entry order), `pairs.json` (a hash
+of each Dutch and English) and `sheet.html`, which shows news text and so is not committed.
+`--rewrite` rebuilds the sheet from an existing key. Pavlo's download goes to
+`pavlo.local.json`, which is not committed either. `mt_bench.py agree --round <n>` writes
+`pavlo.json` from it with no note on a news sentence, and `agreement.json` with each judge's
+agreement with him. It refuses when the run no longer shows the English he rated, so a later
+baseline made on another machine or build, such as the AMD one, goes to a separately named
+run.
+
 ## Licences and attribution
 
 This folder is CC BY-SA 4.0. The Tatoeba sentences in it stay CC BY 2.0 FR.

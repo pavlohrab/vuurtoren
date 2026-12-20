@@ -93,8 +93,10 @@ def _rubric_html(rubric: dict[str, Any]) -> str:
         rows = "".join(
             f"<li><b>{v}</b><span>{escape(rubric['scales'][s][v])}</span></li>" for v in "54321"
         )
-        parts.append(f"<h3>{s.capitalize()}</h3><ol>{rows}</ol>")
-    parts.append(f"<p>Acceptable when {escape(rubric['rule'])}.</p>")
+        parts.append(f"<h2>{s.capitalize()}</h2><ol>{rows}</ol>")
+    parts.append(
+        f"<p>For reference, the rule on the scores: acceptable when {escape(rubric['rule'])}.</p>"
+    )
     return "".join(parts)
 
 
@@ -148,6 +150,7 @@ header { border-bottom: 3px double var(--tower); padding-bottom: var(--stack); }
 h1 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem); line-height: 1.1; margin: 0 0 12px;
   letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
 header p { margin: 0; max-width: 66ch; color: var(--muted); }
+header p.lead { color: var(--ink); font-weight: 600; margin-bottom: 8px; }
 .layout { display: grid; gap: calc(var(--stack) * 1.6); margin-top: calc(var(--stack) * 1.6); }
 @media (min-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
@@ -156,6 +159,8 @@ header p { margin: 0; max-width: 66ch; color: var(--muted); }
 }
 .actions { display: grid; gap: 10px; background: var(--paper); }
 @media (max-width: 959px) {
+  .layout { gap: 14px; }
+  details { margin-top: 0; }
   aside { display: contents; }
   .actions { position: sticky; top: 0; z-index: 2; padding: 10px 0;
     border-bottom: 1px solid var(--line-strong); grid-template-columns: 1fr 1fr; }
@@ -172,7 +177,7 @@ button.primary { background: var(--amber); border-color: var(--amber); color: va
 button.primary:hover { background: var(--tower); border-color: var(--tower); color: var(--sheet); }
 details { margin-top: var(--stack); border-top: 1px solid var(--line-strong); padding-top: 12px; }
 summary { font-weight: 600; cursor: pointer; }
-.rubric h3 { font-size: .95rem; margin: 14px 0 4px; }
+.rubric h2 { font-size: .95rem; margin: 14px 0 4px; }
 .rubric ol { margin: 0; padding: 0; list-style: none; font-size: .9rem; }
 .rubric li { display: grid; grid-template-columns: 1.4em 1fr; color: var(--muted); }
 .rubric li b { color: var(--ink); font-weight: 600; }
@@ -220,18 +225,22 @@ textarea { font: 400 1rem/1.4 var(--sans); color: var(--ink); background: var(--
   .desc { grid-column: 1; }
   .choices span { min-width: 48px; }
 }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 </style>
 </head>
 <body>
 <div class="page">
 <header>
 <h1>Translations, round {{ROUND}}</h1>
-<p>Rate each English translation of its Dutch sentence with the rubric on this page. Your
-choices stay in this browser, so you can stop and come back later.
-When all {{COUNT}} are done, click Save my decisions to download {{FILE}}.</p>
+<p class="lead">
+Acceptable: nothing important is left out or added, the meaning is right, and the English is clear.
+</p>
+<p>Your answers tell us whether the AI ratings of these translations can be trusted. Give each
+English the three scores from the rubric, then answer Acceptable with Yes or No. That answer is
+your own call: would a learner be well served by this English? Your choices stay in this
+browser, so you can stop and come back later. When all {{COUNT}} are done, click Save my
+decisions to download {{FILE}}.</p>
 </header>
-<div class="layout">
+<main class="layout">
 <aside>
 <div class="actions">
 <p class="progress" id="progress" aria-live="polite">0 of {{COUNT}} done</p>
@@ -239,10 +248,10 @@ When all {{COUNT}} are done, click Save my decisions to download {{FILE}}.</p>
 <button type="button" class="primary" id="save">Save my decisions</button>
 <p class="status" id="status" aria-live="polite"></p>
 </div>
-<details class="rubric" open><summary>Rubric</summary>{{RUBRIC}}</details>
+<details class="rubric" id="rubric"><summary>Rubric</summary>{{RUBRIC}}</details>
 </aside>
 <ol class="entries" id="list"></ol>
-</div>
+</main>
 </div>
 <script id="meta" type="application/json">{{META}}</script>
 <script id="entries" type="application/json">{{ENTRIES}}</script>
@@ -315,9 +324,13 @@ When all {{COUNT}} are done, click Save my decisions to download {{FILE}}.</p>
         set.appendChild(desc);
         form.appendChild(set);
       });
-      form.appendChild(choices("e" + n + "-ok", "Acceptable",
+      var ok = choices("e" + n + "-ok", "Acceptable",
         [{ value: true, text: "Yes" }, { value: false, text: "No" }], s.acceptable,
-        function (v) { s.acceptable = v; store(); mark(); }));
+        function (v) { s.acceptable = v; store(); mark(); });
+      ok.appendChild(el("p", { "class": "desc", id: "ok-" + n,
+        text: "Your own call: would a learner be well served by this English?" }));
+      ok.setAttribute("aria-describedby", "ok-" + n);
+      form.appendChild(ok);
       var note = el("textarea", { id: "note-" + n, rows: "2" });
       note.value = s.note || "";
       note.addEventListener("input", function () { s.note = note.value; store(); });
@@ -335,10 +348,13 @@ When all {{COUNT}} are done, click Save my decisions to download {{FILE}}.</p>
     });
   }
 
+  var shown = -1;
   function progress() {
     var count = entries.filter(function (e, i) { return isDone(i + 1); }).length;
-    document.getElementById("progress").textContent = count + " of " + entries.length + " done";
-    return count;
+    if (count !== shown) {
+      document.getElementById("progress").textContent = count + " of " + entries.length + " done";
+      shown = count;
+    }
   }
 
   document.getElementById("next").addEventListener("click", function () {
@@ -374,6 +390,9 @@ When all {{COUNT}} are done, click Save my decisions to download {{FILE}}.</p>
   });
 
   render();
+  if (window.matchMedia("(min-width: 960px)").matches) {
+    document.getElementById("rubric").open = true;
+  }
   if (!canStore) say(NO_STORE);
 })();
 </script>

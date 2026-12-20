@@ -6,7 +6,7 @@
     judge-merge   check the judges' answer files and merge them per item into the runs
     judge-agree   agreement on acceptable or not between two label files
     sheet     make Pavlo's blind sheet for a round (agreement/round-<n>/)
-    agree     agreement of each judge with Pavlo's answers for a round
+    agree     each judge against Pavlo's answers for a round; writes pavlo.json without news notes
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -122,8 +122,31 @@ def _round_dir(root: Path, n: int) -> Path:
     return root / "agreement" / f"round-{n}"
 
 
+def _round_entries(root: Path, run_name: str, ids: list[str]) -> tuple[list[str], list[str]]:
+    """The Dutch and the run's English of ``ids`` (news text read from the cache)."""
+    by_id = {it.id: it for it in testset.load_items(root / "testset.jsonl")}
+    rows = _load_jsonl(root / "runs" / run_name / "translations.jsonl")
+    english = {r["id"]: r["en"] for r in rows}
+    return [by_id[i].nl for i in ids], [english.get(i, "") for i in ids]
+
+
+def _write_sheet(folder: Path, run_name: str, round_no: int, nl: list[str], en: list[str]) -> None:
+    pairs = [judge.pair_key(d, e) for d, e in zip(nl, en, strict=True)]
+    (folder / "pairs.json").write_text(
+        json.dumps({"run": run_name, "pairs": pairs}, indent=1) + "\n", encoding="utf-8"
+    )
+    html = sheet.render_sheet(list(zip(nl, en, strict=True)), round_no)
+    (folder / "sheet.html").write_text(html, encoding="utf-8")
+
+
 def cmd_sheet(args: argparse.Namespace) -> None:
     folder = _round_dir(args.dir, args.round)
+    if args.rewrite:
+        ids = json.loads((folder / "key.json").read_text(encoding="utf-8"))
+        nl, en = _round_entries(args.dir, args.run, ids)
+        _write_sheet(folder, args.run, args.round, nl, en)
+        print(f"{len(ids)} entries rewritten from key.json: {folder / 'sheet.html'}")
+        return
     if (folder / "key.json").exists():
         sys.exit(f"{folder} holds round {args.round} already: Pavlo may be rating it")
     exclude: set[str] = set()
@@ -132,12 +155,11 @@ def cmd_sheet(args: argparse.Namespace) -> None:
     items = testset.load_items(args.dir / "testset.jsonl")
     rows = _load_jsonl(args.dir / "runs" / args.run / "translations.jsonl")
     ids = sheet.pick_sample(items, rows, n=args.n, seed=args.seed, exclude=exclude)
-    by_id = {it.id: it for it in items}
-    english = {r["id"]: r["en"] for r in rows}
-    html = sheet.render_sheet([(by_id[i].nl, english[i]) for i in ids], args.round)
+    nl, en = _round_entries(args.dir, args.run, ids)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "key.json").write_text(json.dumps(ids, indent=1) + "\n", encoding="utf-8")
-    (folder / "sheet.html").write_text(html, encoding="utf-8")
+    _write_sheet(folder, args.run, args.round, nl, en)
+    by_id = {it.id: it for it in items}
     counts = Counter((by_id[i].source, by_id[i].bucket) for i in ids)
     print(f"{len(ids)} entries from runs/{args.run}, test half: {folder / 'sheet.html'}")
     for (source, bucket), n in sorted(counts.items()):
@@ -147,18 +169,44 @@ def cmd_sheet(args: argparse.Namespace) -> None:
 def cmd_agree(args: argparse.Namespace) -> None:
     folder = _round_dir(args.dir, args.round)
     key = json.loads((folder / "key.json").read_text(encoding="utf-8"))
-    answers = json.loads((folder / "pavlo.json").read_text(encoding="utf-8"))
+    made = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))
+    run_name = made["run"]
+    nl, en = _round_entries(args.dir, run_name, key)
+    changed = [
+        str(n)
+        for n, (d, e, pair) in enumerate(zip(nl, en, made["pairs"], strict=True), start=1)
+        if judge.pair_key(d, e) != pair
+    ]
+    if changed:
+        sys.exit(
+            f"runs/{run_name} no longer shows the English Pavlo rated (entry "
+            f"{', '.join(changed)}): judge a separately named run, or make a new round"
+        )
+    answers = json.loads((folder / "pavlo.local.json").read_text(encoding="utf-8"))
     pavlo = judge.pavlo_labels(answers, key)
+    tracked = {
+        **answers,
+        "ratings": [
+            {**r, "note": None if judge.is_news(key[r["n"] - 1]) else r.get("note")}
+            for r in sorted(answers["ratings"], key=lambda r: r["n"])
+        ],
+    }
+    (folder / "pavlo.json").write_text(json.dumps(tracked, indent=1) + "\n", encoding="utf-8")
     judges = {}
-    for path in sorted((args.dir / "runs" / args.run).glob("judge-*.jsonl")):
+    for path in sorted((args.dir / "runs" / run_name).glob("judge-*.jsonl")):
         result = judge.agreement(judge.labels_of(path), pavlo)
         if result["n"]:
             judges[path.stem.removeprefix("judge-")] = result
+    machine = {}
+    for record in sorted((args.dir / "runs" / run_name).glob("run-*.json")):
+        meta = json.loads(record.read_text(encoding="utf-8"))
+        machine[record.stem] = {k: meta.get(k) for k in ("cpu", "compute_type", "ct2_env")}
     out = {
         "round": args.round,
-        "run": args.run,
+        "run": run_name,
         "rubric": judge.RUBRIC_VERSION,
         "rated": len(pavlo),
+        "machine": machine,
         "judges": judges,
     }
     text = json.dumps(out, indent=2) + "\n"
@@ -220,11 +268,15 @@ def main(argv: list[str] | None = None) -> None:
     sh.add_argument("--run", default="baseline", choices=sorted(SETTINGS))
     sh.add_argument("--n", type=int, default=sheet.SHEET_SIZE)
     sh.add_argument("--seed", type=int, default=testset.SEED)
+    sh.add_argument(
+        "--rewrite",
+        action="store_true",
+        help="rebuild sheet.html and pairs.json from the round's key.json (same entries)",
+    )
     sh.add_argument("--dir", type=Path, default=MEASUREMENTS)
     sh.set_defaults(func=cmd_sheet)
     ag = sub.add_parser("agree", help="each judge against Pavlo's answers for a round")
     ag.add_argument("--round", type=int, required=True)
-    ag.add_argument("--run", default="baseline", choices=sorted(SETTINGS))
     ag.add_argument("--dir", type=Path, default=MEASUREMENTS)
     ag.set_defaults(func=cmd_agree)
     args = ap.parse_args(argv)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -19,6 +20,7 @@ from mt_eval.sheet import pick_sample, render_sheet  # noqa: E402
 from mt_eval.testset import Item  # noqa: E402
 
 SOURCES = ("vuurtoren", "story", "news", "tatoeba")
+REPO = Path(__file__).resolve().parents[3]
 BUCKET_WORDS = {"short": 6, "medium": 15, "long": 25}
 
 
@@ -166,16 +168,15 @@ def _verdict_row(id: str, ok: bool) -> dict[str, Any]:
     return {"id": id, "judge": "sonnet", "rubric": RUBRIC_VERSION, **v, "acceptable": acceptable(v)}  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(("matches", "passed"), [(34, True), (33, False)])
-def test_agree_round(tmp_path: Path, matches: int, passed: bool) -> None:
-    ids = [f"tatoeba:{k}" for k in range(40)]
-    run_dir = tmp_path / "runs" / "baseline"
-    run_dir.mkdir(parents=True)
+def _round_with_answers(tmp_path: Path, matches: int = 40, note: str | None = None) -> Path:
+    """Round 1 made by ``sheet`` over synthetic items, a judge that calls every entry
+    acceptable, and Pavlo's download (``pavlo.local.json``) agreeing on ``matches`` of 40."""
+    run_dir = _write_round_inputs(tmp_path, _items(per=4))
+    mt_bench.main(["sheet", "--dir", str(tmp_path), "--run", "baseline", "--round", "1"])
+    folder = tmp_path / "agreement" / "round-1"
+    ids = json.loads((folder / "key.json").read_text())
     judged = [_verdict_row(i, True) for i in ids] + [_verdict_row("tatoeba:99", False)]
     (run_dir / "judge-sonnet.jsonl").write_text("\n".join(json.dumps(r) for r in judged) + "\n")
-    folder = tmp_path / "agreement" / "round-1"
-    folder.mkdir(parents=True)
-    (folder / "key.json").write_text(json.dumps(ids))
     ratings = [
         {
             "n": n,
@@ -183,13 +184,20 @@ def test_agree_round(tmp_path: Path, matches: int, passed: bool) -> None:
             "meaning": 5,
             "natural": 5,
             "acceptable": n <= matches,
-            "note": None,
+            "note": note,
         }
         for n in range(1, 41)
     ]
-    (folder / "pavlo.json").write_text(json.dumps({"round": 1, "ratings": ratings}))
+    answers = {"round": 1, "rubric": RUBRIC_VERSION, "ratings": ratings}
+    (folder / "pavlo.local.json").write_text(json.dumps(answers))
+    return folder
 
-    mt_bench.main(["agree", "--dir", str(tmp_path), "--run", "baseline", "--round", "1"])
+
+@pytest.mark.parametrize(("matches", "passed"), [(34, True), (33, False)])
+def test_agree_round(tmp_path: Path, matches: int, passed: bool) -> None:
+    folder = _round_with_answers(tmp_path, matches)
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
 
     out = json.loads((folder / "agreement.json").read_text())
     assert out["round"] == 1 and out["run"] == "baseline" and out["rated"] == 40
@@ -197,6 +205,82 @@ def test_agree_round(tmp_path: Path, matches: int, passed: bool) -> None:
     assert sonnet["n"] == 40
     assert sonnet["rate"] == round(matches / 40, 4)
     assert sonnet["passed"] is passed
+
+
+def test_agree_refuses_when_the_english_changed(tmp_path: Path) -> None:
+    folder = _round_with_answers(tmp_path)
+    changed = json.loads((folder / "key.json").read_text())[4]
+    path = tmp_path / "runs" / "baseline" / "translations.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    for r in rows:
+        if r["id"] == changed:
+            r["en"] = "A different English."
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    with pytest.raises(SystemExit, match="entry 5"):
+        mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
+    assert not (folder / "agreement.json").exists()
+
+
+def test_agree_commits_no_news_note(tmp_path: Path) -> None:
+    folder = _round_with_answers(tmp_path, note="Quotes the sentence.")
+    key = json.loads((folder / "key.json").read_text())
+    assert any(i.startswith("news:") for i in key)
+
+    mt_bench.main(["agree", "--dir", str(tmp_path), "--round", "1"])
+
+    tracked = json.loads((folder / "pavlo.json").read_text())
+    assert [r["n"] for r in tracked["ratings"]] == list(range(1, 41))
+    for r in tracked["ratings"]:
+        news = key[r["n"] - 1].startswith("news:")
+        assert r["note"] == (None if news else "Quotes the sentence.")
+    local = json.loads((folder / "pavlo.local.json").read_text())
+    assert all(r["note"] == "Quotes the sentence." for r in local["ratings"])
+    ignored = subprocess.run(
+        [
+            "git",
+            "check-ignore",
+            "-q",
+            "measurements/translations/agreement/round-1/pavlo.local.json",
+        ],
+        cwd=REPO,
+    )
+    assert ignored.returncode == 0
+    kept = subprocess.run(
+        ["git", "check-ignore", "-q", "measurements/translations/agreement/round-1/pavlo.json"],
+        cwd=REPO,
+    )
+    assert kept.returncode == 1
+
+
+def test_sheet_rewrite_rebuilds_the_page_from_its_key(tmp_path: Path) -> None:
+    items = _items(per=8)
+    _write_round_inputs(tmp_path, items)
+    argv = ["sheet", "--dir", str(tmp_path), "--run", "baseline"]
+    mt_bench.main([*argv, "--round", "1"])
+    mt_bench.main([*argv, "--round", "2"])
+    folder = tmp_path / "agreement" / "round-1"
+    key, html, pairs = (
+        (folder / name).read_text() for name in ("key.json", "sheet.html", "pairs.json")
+    )
+    (folder / "sheet.html").write_text("old")
+    (folder / "pairs.json").unlink()
+
+    mt_bench.main([*argv, "--round", "1", "--rewrite"])
+
+    assert (folder / "key.json").read_text() == key
+    assert (folder / "sheet.html").read_text() == html
+    assert (folder / "pairs.json").read_text() == pairs
+
+
+def test_sheet_says_acceptable_is_his_own_call() -> None:
+    html = render_sheet(ENTRIES, round_no=1)
+
+    assert (
+        "Acceptable: nothing important is left out or added, the meaning is right, "
+        "and the English is clear."
+    ) in html
+    assert "Your own call" in html
 
 
 def test_judge_batch_counts_batches_not_judges(

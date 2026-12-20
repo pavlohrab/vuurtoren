@@ -77,3 +77,5 @@ measurements/translations/ai/*/english.jsonl
 measurements/translations/*.local.jsonl
 # Pavlo's blind sheet shows news text too; its key.json (ids only) is kept
 measurements/translations/agreement/*/sheet.html
+# Pavlo's download keeps his notes; agree writes pavlo.json from it with no note on news
+measurements/translations/agreement/*/pavlo.local.json
