@@ -19,3 +19,7 @@ content/stories/*/*.md
 # generated (pnpm site:docs) from docs/*.md
 site/docs/
 packages/core/src/nl/frames.fixture.json
+# generated (server/nlp/scripts/mt_eval); measurement data the scripts write
+measurements/translations/**/*.json
+# local agent notes, not in git
+.superpowers/

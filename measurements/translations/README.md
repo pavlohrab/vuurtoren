@@ -65,14 +65,14 @@ Duplicates were removed on lower-cased text.
 
 ## The mix as built
 
-| Source | Short | Medium | Long | All |
-| --- | --- | --- | --- | --- |
-| Wikipedia article Vuurtoren | 11 | 27 | 11 | 49 |
-| Stories (A1 15, A2 20, B1 25, B2 46) | 75 | 15 | 16 | 106 |
-| News | 43 | 16 | 15 | 74 |
-| Starter list | 40 | 0 | 0 | 40 |
-| Tatoeba | 27 | 30 | 80 | 137 |
-| All | 196 | 88 | 122 | 406 |
+| Source                               | Short | Medium | Long | All |
+| ------------------------------------ | ----- | ------ | ---- | --- |
+| Wikipedia article Vuurtoren          | 11    | 27     | 11   | 49  |
+| Stories (A1 15, A2 20, B1 25, B2 46) | 75    | 15     | 16   | 106 |
+| News                                 | 43    | 16     | 15   | 74  |
+| Starter list                         | 40    | 0      | 0    | 40  |
+| Tatoeba                              | 27    | 30     | 80   | 137 |
+| All                                  | 196   | 88     | 122  | 406 |
 
 Every sentence of the article is in the set. The stories give 90 sentences by level, the
 news 60 sentences from the eight published days of 13 to 20 December, the starter list 40
@@ -97,14 +97,14 @@ picked once, before any result, as the one of `mt-split-2026-12-0` to `-999` tha
 closest to even halves overall and by length band, source and level (`mt_bench.py testset
 --pick-salt`, which now refuses to run once `runs/` holds a result). The paragraph that holds the two sentences above goes to build whole.
 
-| Source | Build | Test |
-| --- | --- | --- |
-| Wikipedia article (17 paragraphs: 8 build, 9 test) | 25 | 24 |
-| Stories (30 texts: 14 build, 16 test) | 51 | 55 |
-| News (31 texts: 15 build, 16 test) | 39 | 35 |
-| Starter list | 20 | 20 |
-| Tatoeba | 70 | 67 |
-| All | 205 | 201 |
+| Source                                             | Build | Test |
+| -------------------------------------------------- | ----- | ---- |
+| Wikipedia article (17 paragraphs: 8 build, 9 test) | 25    | 24   |
+| Stories (30 texts: 14 build, 16 test)              | 51    | 55   |
+| News (31 texts: 15 build, 16 test)                 | 39    | 35   |
+| Starter list                                       | 20    | 20   |
+| Tatoeba                                            | 70    | 67   |
+| All                                                | 205   | 201  |
 
 By length the build half has 98 short, 42 medium and 65 long sentences, the test half 98,
 46 and 57.
@@ -136,8 +136,7 @@ the judge cache.
 No provider output is committed except the judges' verdicts and reasons and the raters'
 calls and notes, which we made with our own Claude Code subagents. We read the provider's
 terms on 20 December 2026: the
-[Commercial Terms](https://www.anthropic.com/legal/commercial-terms) (effective 17 June
-2025) and the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (effective 8
+[Commercial Terms](https://www.anthropic.com/legal/commercial-terms) (effective 17 June 2025) and the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (effective 8
 October 2025) both assign the outputs to the customer, and the
 [Usage Policy](https://www.anthropic.com/legal/aup) (effective 8 December 2026) does not
 limit publishing them. Neither lets outputs train a model. Which of the two terms covers the
