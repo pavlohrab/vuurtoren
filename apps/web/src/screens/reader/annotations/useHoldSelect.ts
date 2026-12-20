@@ -197,6 +197,9 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       window.addEventListener("pointermove", onHeldMove, true);
       window.addEventListener("pointerup", onHeldUp, true);
       window.addEventListener("pointercancel", onHeldCancel, true);
+      // A release the window never sees (it lost focus, the app went to the background).
+      window.addEventListener("blur", end);
+      document.addEventListener("visibilitychange", end);
       setBusy(true);
       p.taken = byHold && latest.current.takeHold?.(p.i) === true;
       if (!p.taken) latest.current.onSelect({ first: p.i, last: p.i });
@@ -206,6 +209,8 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       window.removeEventListener("pointermove", onHeldMove, true);
       window.removeEventListener("pointerup", onHeldUp, true);
       window.removeEventListener("pointercancel", onHeldCancel, true);
+      window.removeEventListener("blur", end);
+      document.removeEventListener("visibilitychange", end);
       press = null;
       setBusy(false);
     };

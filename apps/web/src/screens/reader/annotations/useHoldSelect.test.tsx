@@ -450,6 +450,20 @@ describe("useHoldSelect", () => {
     expect(got).toEqual([{ first: 0, last: 0 }]);
   });
 
+  it("a hold whose release never comes (the window lost focus) ends, and the next hold works", async () => {
+    const got: Sel[] = [];
+    render(<Words bounds={{ min: 0, max: 2 }} got={got} />);
+    await hold(screen.getByText("een"), 10, 10);
+    expect(got).toEqual([{ first: 0, last: 0 }]);
+    // The pointerup went to another window.
+    fire(window, new Event("blur"));
+    await hold(screen.getByText("drie"), 10, 10);
+    expect(got).toEqual([
+      { first: 0, last: 0 },
+      { first: 2, last: 2 },
+    ]);
+  });
+
   it("a hold on a Cloze blank selects nothing: the blank keeps the tap to answer", async () => {
     const got: Sel[] = [];
     render(<Words bounds={{ min: 0, max: 3 }} got={got} />);
