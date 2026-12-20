@@ -3,6 +3,7 @@ sentences, and the fall-back to the sentence alone when it cannot be cut (Review
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from vuurtoren_nlp.align import AttentionResult
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from mt_eval.context import cut_back, translate_paragraph, translate_prev  # noqa: E402
-from mt_eval.run import run_setting  # noqa: E402
+from mt_eval.run import run_setting, write_run  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 from mt_eval.testset import Item, bucket_of  # noqa: E402
 
@@ -291,3 +292,62 @@ def test_a_closing_quote_without_a_sentence_mark_is_no_cut_point() -> None:
     tgt = ["▁I", "▁call", '"', "▁He", "▁comes", "."]
     res = AttentionResult("", SRC, tgt, _rows([0, 0, 0, 1, 1, 1], 6, bounds))
     assert cut_back(res, bounds) is None
+
+
+# The model dropped sentence 1 and gave sentence 0 an inner period: every row looks at
+# sentence 0, so the second segment would be the neighbor's English.
+CARRIED = AttentionResult(
+    "I call you now today. Yes.",
+    SRC,
+    ["▁I", "▁call", "▁you", "▁now", "▁today", ".", "▁Yes", "."],
+    _rows([0] * 8, 6, [0, 3, 6]),
+)
+
+
+def test_a_segment_carried_by_its_neighbor_fails() -> None:
+    assert cut_back(CARRIED, [0, 3, 6]) is None
+
+
+def test_a_carried_segment_is_recorded_as_a_failed_cut_and_falls_back() -> None:
+    paras = {("story:y", 0): ["Ik bel .", "Hij komt ."]}
+    items = [_item("story:y:1", "Hij komt .", "story:y", 1)]
+    engine = FakeEngine(CARRIED)
+    rows = run_setting(engine, items, paras, SETTINGS["ctx-prev"])
+    assert rows[0]["mt"] == "HIJ KOMT ."
+    assert rows[0]["cut_ok"] is False
+    assert engine.alone == [["Hij komt ."]]
+
+
+class NoCutEngine(SplitEngine):
+    """Like :class:`SplitEngine`, but the context English has no sentence mark to cut at."""
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: object = OPTS
+    ) -> list[AttentionResult]:
+        out = super().translate_pieces(pieces, options)
+        return [
+            AttentionResult(
+                r.translation, r.source, [t.rstrip(".") or "▁" for t in r.target], r.attention
+            )
+            for r in out
+        ]
+
+
+def test_a_paragraph_that_cannot_be_cut_translates_only_its_items_alone() -> None:
+    item = _item("story:x:1", DOC[1], "story:x", 1)
+    engine = NoCutEngine()
+    rows = run_setting(engine, [item], PARAS, SETTINGS["ctx-para"])
+    assert len(engine.pieces) == 1
+    assert engine.alone == [[DOC[1]]]
+    assert rows[0]["en"] == DOC[1].upper()
+    assert rows[0]["cut_ok"] is False
+
+
+def test_the_run_record_says_what_the_time_covers(tmp_path: Path) -> None:
+    timing = {}
+    for name in ("baseline", "ctx-prev", "ctx-para"):
+        write_run(tmp_path / name, SETTINGS[name], "build", [], total_s=0.0, meta={})
+        timing[name] = json.loads((tmp_path / name / "run-build.json").read_text())["timing"]
+    assert "alone" in timing["baseline"]
+    assert "whole paragraph" in timing["ctx-para"]
+    assert len(set(timing.values())) == 3

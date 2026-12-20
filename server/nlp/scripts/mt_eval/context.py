@@ -3,12 +3,13 @@ with its whole paragraph (``para``), and the English is cut back into one part p
 
 The source is the sentences' subwords concatenated, each sentence encoded alone, so sentence
 ``k`` covers source positions ``[bounds[k], bounds[k + 1])``. The English can be cut only right
-after a target piece that ends a sentence (``. ! ? ; :``, possibly followed by
-closing quotes or brackets). :func:`cut_back` picks the cuts that
-give each target piece's attention most to its own sentence, and accepts them only when the
-mean of that attention is at least ``min_mass``. When the English cannot be cut (a merged or
-dropped sentence, or attention that does not follow the sentences), each sentence is translated
-alone: a sentence is never left empty or given its neighbor's English.
+after a target piece that ends a sentence (``. ! ? ; :``, possibly followed by closing quotes
+or brackets). :func:`cut_back` picks the cuts that give each target piece's attention most to
+its own sentence, and accepts them only when, in every segment, the mean attention its pieces
+give to its own sentence is at least ``min_mass`` (so a dropped sentence cannot take a part of
+its neighbor's English). When the English cannot be cut (a merged or dropped sentence, or
+attention that does not follow the sentences), each sentence is translated alone: a sentence
+is never left empty or given its neighbor's English.
 """
 
 from __future__ import annotations
@@ -69,13 +70,16 @@ def cut_back(
                 score = best[k - 1][i] + mass(k, cands[i], cands[j])
                 if score > best[k][j]:
                     best[k][j], back[k][j] = score, i
-    if best[n - 1][last] == neg or best[n - 1][last] / t_len < min_mass:
+    if best[n - 1][last] == neg:
         return None
     ends = [last]
     for k in range(n - 1, 0, -1):
         ends.append(back[k][ends[-1]])
     cuts = [0, *(cands[j] for j in reversed(ends))]
-    english = [_decode(target[a:b]) for a, b in zip(cuts, cuts[1:], strict=False)]
+    segments = list(zip(cuts, cuts[1:], strict=False))
+    if any(mass(k, a, b) / (b - a) < min_mass for k, (a, b) in enumerate(segments)):
+        return None
+    english = [_decode(target[a:b]) for a, b in segments]
     return english if all(english) else None
 
 
@@ -101,7 +105,8 @@ def translate_prevs(
         english = engine.translate([pairs[i][1] for i in alone], options)
         for i, en in zip(alone, english, strict=True):
             out[i] = (en, False)
-    return [r for r in out if r is not None]
+    assert all(r is not None for r in out)
+    return out  # type: ignore[return-value]
 
 
 def translate_prev(
@@ -113,10 +118,17 @@ def translate_prev(
 
 
 def translate_paragraphs(
-    engine: Translator, paragraphs: list[list[str]], options: DecodeOptions
+    engine: Translator,
+    paragraphs: list[list[str]],
+    options: DecodeOptions,
+    wanted: list[list[int]] | None = None,
 ) -> list[tuple[list[str], list[bool]]]:
     """:func:`translate_paragraph` of many paragraphs, in one context batch and one batch of
-    sentences alone."""
+    sentences alone. ``wanted[k]`` lists the sentences of paragraph ``k`` whose English is
+    needed (default: all); the result for that paragraph holds their English in that order,
+    and when it cannot be cut only those sentences are translated alone."""
+    if wanted is None:
+        wanted = [list(range(len(p))) for p in paragraphs]
     out: list[tuple[list[str], list[bool]] | None] = [None] * len(paragraphs)
     sources, bounds = [], []
     for sentences in paragraphs:
@@ -131,13 +143,14 @@ def translate_paragraphs(
         for k, (res, b) in enumerate(zip(results, bounds, strict=True)):
             cut = cut_back(res, b)
             if cut is not None:
-                out[k] = (cut, [True] * len(cut))
+                out[k] = ([cut[i] for i in wanted[k]], [True] * len(wanted[k]))
     alone = [k for k, r in enumerate(out) if r is None]
-    flat = [s for k in alone for s in paragraphs[k]]
+    flat = [paragraphs[k][i] for k in alone for i in wanted[k]]
     english = iter(engine.translate(flat, options) if flat else [])
     for k in alone:
-        out[k] = ([next(english) for _ in paragraphs[k]], [False] * len(paragraphs[k]))
-    return [r for r in out if r is not None]
+        out[k] = ([next(english) for _ in wanted[k]], [False] * len(wanted[k]))
+    assert all(r is not None for r in out)
+    return out  # type: ignore[return-value]
 
 
 def translate_paragraph(

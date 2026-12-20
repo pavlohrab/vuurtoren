@@ -102,6 +102,7 @@ def _translate(
     # each item's paragraph key, or None when it is read alone (no paragraph, or one sentence)
     item_keys: list[tuple[str, int] | None] = []
     keys: dict[tuple[str, int], list[str]] = {}
+    wanted: dict[tuple[str, int], list[int]] = {}
     for it in batch:
         para = _paragraph(it, paras)
         if para is None or len(para) < 2:
@@ -110,18 +111,20 @@ def _translate(
         key = (it.doc or "", it.para or 0)
         item_keys.append(key)
         keys.setdefault(key, [clean_source(s) for s in para])
-    found = translate_paragraphs(engine, list(keys.values()), setting.decode)
-    done = dict(zip(keys, found, strict=True))
+        wanted.setdefault(key, []).append(it.idx or 0)
+    found = translate_paragraphs(
+        engine, list(keys.values()), setting.decode, [wanted[k] for k in keys]
+    )
+    done = {
+        key: dict(zip(wanted[key], zip(ens, oks, strict=True), strict=True))
+        for key, (ens, oks) in zip(keys, found, strict=True)
+    }
     alone = [k for k, key in enumerate(item_keys) if key is None]
     english = engine.translate([texts[k] for k in alone], setting.decode) if alone else []
     by_item = dict(zip(alone, english, strict=True))
     out: list[tuple[str, bool | None]] = []
     for k, (it, key) in enumerate(zip(batch, item_keys, strict=True)):
-        if key is None:
-            out.append((by_item[k], None))
-        else:
-            ens, oks = done[key]
-            out.append((ens[it.idx or 0], oks[it.idx or 0]))
+        out.append((by_item[k], None) if key is None else done[key][it.idx or 0])
     return out
 
 
@@ -226,6 +229,21 @@ def machine_record(
     }
 
 
+TIMING = {
+    "none": "each batch's time for its sentences translated alone, shared over its items",
+    "prev": (
+        "each batch's time for its items read after the sentence before them, plus the items "
+        "translated alone when the English could not be cut, shared over its items"
+    ),
+    "para": (
+        "each batch's time for the whole paragraph of its items (every sentence of it), plus "
+        "the items translated alone when the English could not be cut, shared over its items"
+    ),
+}
+"""What ``ms`` and ``total_s`` cover per context. Gate 2 compares a context setting's time
+with the baseline's time for the same items translated alone."""
+
+
 def write_run(
     run_dir: Path,
     setting: Setting,
@@ -254,6 +272,7 @@ def write_run(
         "total_s": round(total_s, 3),
         "median_ms": round(statistics.median(ms), 3) if ms else 0.0,
         "p95_ms": round(ms[round(0.95 * (len(ms) - 1))], 3) if ms else 0.0,
+        "timing": TIMING[setting.context],
     }
     run.update((k, v) for k, v in meta.items() if k not in run)
     (run_dir / f"run-{split}.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
