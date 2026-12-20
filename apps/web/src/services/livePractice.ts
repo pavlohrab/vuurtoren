@@ -697,7 +697,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     await addTranslations(words);
     // How many other words of each sentence you don't know yet (the sentence guard rail, 5.7.4).
     const known = (form: string) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL;
-    const practisedKeys = new Set(answers.map((a) => a.key));
+    // A grammar topic answer is not word practice.
+    const practisedKeys = new Set(answers.filter((a) => !a.fromTopic).map((a) => a.key));
     for (const w of words) {
       // Sentence objects can be reused between lessons: set both marks fresh each time.
       for (const x of w.sentences) {

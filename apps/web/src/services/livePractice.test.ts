@@ -1,4 +1,5 @@
 import {
+  type AnalyzedToken,
   DEFAULT_FSRS_PARAMS,
   nextStudyDayStart,
   practiceParamsKey,
@@ -6,7 +7,7 @@ import {
   studyDayStart,
   type WordState,
 } from "@app/core";
-import { type AppEvent, type VuurtorenRepository, createRepository } from "@app/db";
+import { type AppEvent, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -701,6 +702,30 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(await practice.anotherExample(shown)).toBeNull();
   });
 
+  it("a word answered only in a topic session keeps your own reading sentence first", async () => {
+    const { repo, practice, ex } = await topicSetup();
+    const READ = "De fiets staat in de schuur.";
+    await repo.append({
+      type: "TextImported",
+      textId: "t-fiets",
+      title: "De fiets",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: READ,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "t-fiets",
+      contentHash: contentHash(READ),
+      tokens: tokenize(READ),
+    });
+    // Answered in the topic session only: the first lesson still starts from the text.
+    await practice.answerExercise(ex, attempt(ex.answer));
+    const lesson = await practice.startPractice({ size: 20 });
+    const fiets = lesson.find((e) => e.key === "fiets" && e.prompt.sentence);
+    expect(fiets?.prompt.sentence).toBe(READ);
+  });
+
   it("an old topic scramble answer keeps its item", async () => {
     backend();
     const { repo } = await setup();
@@ -735,3 +760,33 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect((await services.practiceOverview()).due).toBe(1);
   });
 });
+
+/** Words and full stops, one sentence per full stop, as the language server splits them. */
+function tokenize(text: string): AnalyzedToken[] {
+  const out: AnalyzedToken[] = [];
+  let sent = 0;
+  for (const m of text.matchAll(/\p{L}+|[.]/gu)) {
+    const word = m[0] !== ".";
+    const i = out.length;
+    out.push({
+      i,
+      text: m[0],
+      lemma: m[0].toLowerCase(),
+      alt_lemmas: [],
+      pos: word ? "NOUN" : "PUNCT",
+      morph: "",
+      dep: "",
+      head: i,
+      sent,
+      start: m.index,
+      end: m.index + m[0].length,
+      is_word: word,
+      is_propn: false,
+      is_num: false,
+      particle_of: null,
+      zipf: 4,
+    });
+    if (!word) sent += 1;
+  }
+  return out;
+}

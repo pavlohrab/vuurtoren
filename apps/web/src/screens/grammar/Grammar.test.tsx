@@ -351,15 +351,10 @@ describe("Topic exercises", () => {
   });
 
   it("ends without the missed line for the topic it practised", async () => {
-    setup("/grammar/de-het/practice", (s) => {
-      // Two misses and no second go, so the session ends after the two.
-      const services: AppServices = {
-        ...s,
-        startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
-      };
-      delete services.comeBack;
-      return services;
-    });
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
     await screen.findByText("schuur");
     await userEvent.keyboard("h");
     await userEvent.keyboard("{Enter}");
