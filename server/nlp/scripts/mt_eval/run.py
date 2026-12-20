@@ -4,18 +4,43 @@ requests are. Rows are kept per item, so a run of one half leaves the other half
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
+import os
+import platform
 import statistics
+import subprocess
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
 from mt_eval.settings import Setting
 from mt_eval.testset import Item, Paragraphs
+from vuurtoren_nlp import translate
 from vuurtoren_nlp.translate import Translator, clean_output, clean_source, plausible
 
 BATCH_SIZE = 64
+KERNEL_FLAGS = frozenset(
+    {
+        # x86: the instruction sets CTranslate2 picks its kernels by
+        "avx",
+        "avx2",
+        "avx512f",
+        "avx512bw",
+        "avx512_vnni",
+        "avx_vnni",
+        "fma",
+        # ARM: NEON, dot product, int8 matrix multiply
+        "asimd",
+        "asimddp",
+        "i8mm",
+        "bf16",
+        "sve",
+    }
+)
 
 
 class RunRow(TypedDict):
@@ -69,6 +94,82 @@ def run_setting(
                 "ms": round(ms, 3),
             }
     return [rows[it.id] for it in items]
+
+
+def cpu_flags(cpuinfo: str) -> list[str]:
+    """The kernel-relevant flags of ``/proc/cpuinfo`` (``flags`` on x86, ``Features`` on ARM)."""
+    found: set[str] = set()
+    for line in cpuinfo.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() in ("flags", "Features"):
+            found.update(f for f in value.split() if f in KERNEL_FLAGS)
+    return sorted(found)
+
+
+def _cpu_name(cpuinfo: str) -> str:
+    for line in cpuinfo.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() in ("model name", "Model", "Hardware"):
+            return value.strip()
+    return platform.processor() or platform.machine()
+
+
+def _git(*args: str) -> str:
+    try:
+        out = subprocess.run(
+            ["git", *args], cwd=Path(__file__).parent, capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return out.stdout.strip()
+
+
+def machine_record(
+    engine: Any, setting: Setting, model: Path, cpuinfo: str | None = None
+) -> dict[str, Any]:
+    """What a run's English depends on besides the input: the machine (architecture, CPU and
+    its kernel flags, ``CT2_*`` overrides), the engine (CTranslate2 version and compute types,
+    the compute type and threads in use), the setting and decoding values, every model file's
+    hash, and the code, OS and Python versions."""
+    import ctranslate2
+    import sentencepiece
+
+    if cpuinfo is None:
+        try:
+            cpuinfo = Path("/proc/cpuinfo").read_text()
+        except OSError:
+            cpuinfo = ""
+    files = [f for f in (*translate.MODEL_FILES, "config.json") if (model / f).is_file()]
+    return {
+        "arch": platform.machine(),
+        "cpu": _cpu_name(cpuinfo),
+        "cpu_flags": cpu_flags(cpuinfo),
+        "ct2_env": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CT2_")},
+        "ctranslate2": {
+            "version": ctranslate2.__version__,
+            "compute_types": sorted(ctranslate2.get_supported_compute_types("cpu")),
+        },
+        "compute_type": engine._model.compute_type,
+        "threads": engine.intra_threads,
+        "setting": dataclasses.asdict(setting),
+        "decode": {
+            "beam_size": translate.BEAM_SIZE,
+            "max_input_length": translate.MAX_INPUT_TOKENS,
+            "max_decoding_length": translate.MAX_OUTPUT_TOKENS,
+        },
+        "model": {
+            "name": model.name,
+            "files": {
+                f: hashlib.sha256((model / f).read_bytes()).hexdigest() for f in sorted(files)
+            },
+        },
+        "commit": _git("rev-parse", "HEAD"),
+        "dirty": bool(_git("status", "--porcelain")),
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "sentencepiece": sentencepiece.__version__,
+        "date": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
 
 
 def write_run(

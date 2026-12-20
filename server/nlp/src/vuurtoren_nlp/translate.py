@@ -82,12 +82,13 @@ class MtEngine:
         except (OSError, ValueError):
             config = {}
         self._eos = [] if config.get("add_source_eos") else ["</s>"]
+        self.intra_threads = intra_threads or min(4, os.cpu_count() or 1)
         self._model: Any = ctranslate2.Translator(
             str(path),
             device="cpu",
             compute_type="int8",  # the pack is int8 already; older float32 models quantise at load
             inter_threads=1,
-            intra_threads=intra_threads or min(4, os.cpu_count() or 1),
+            intra_threads=self.intra_threads,
         )
         self._lock = threading.Lock()
 

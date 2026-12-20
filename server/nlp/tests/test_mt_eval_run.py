@@ -12,7 +12,7 @@ from vuurtoren_nlp import translate as mt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import mt_bench  # noqa: E402
-from mt_eval.run import run_setting, write_run  # noqa: E402
+from mt_eval.run import cpu_flags, machine_record, run_setting, write_run  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 from mt_eval.testset import Item, bucket_of  # noqa: E402
 
@@ -116,9 +116,71 @@ def test_a_test_half_run_keeps_the_build_rows(tmp_path: Path) -> None:
     assert json.loads((run_dir / "run-test.json").read_text())["median_ms"] == 2.0
 
 
+X86_CPUINFO = """processor\t: 0
+model name\t: Some x86 CPU
+flags\t\t: fpu sse4_2 avx avx2 fma avx_vnni avx512f avx512_vnni pdpe1gb
+"""
+ARM_CPUINFO = """processor\t: 0
+Features\t: fp asimd aes asimddp sve i8mm bf16
+CPU implementer\t: 0x41
+"""
+
+
+def test_cpu_flags_keep_the_kernel_flags_of_x86_and_arm() -> None:
+    assert cpu_flags(X86_CPUINFO) == ["avx", "avx2", "avx512_vnni", "avx512f", "avx_vnni", "fma"]
+    assert cpu_flags(ARM_CPUINFO) == ["asimd", "asimddp", "bf16", "i8mm", "sve"]
+    assert cpu_flags("") == []
+
+
+class _Model:
+    compute_type = "int8_float32"
+
+
+class _Engine:
+    intra_threads = 3
+    _model = _Model()
+
+
+def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    model = tmp_path / "mt-nl-en"
+    model.mkdir()
+    names = ["config.json", "model.bin", "shared_vocabulary.json", "source.spm", "target.spm"]
+    for name in names:
+        (model / name).write_text(name)
+    monkeypatch.setenv("CT2_FORCE_CPU_ISA", "AVX2")
+    rec = machine_record(_Engine(), SETTINGS["baseline"], model, cpuinfo=X86_CPUINFO)
+    assert rec["arch"]
+    assert rec["cpu"] == "Some x86 CPU"
+    assert "avx2" in rec["cpu_flags"]
+    assert rec["ct2_env"] == {"CT2_FORCE_CPU_ISA": "AVX2"}
+    assert rec["ctranslate2"]["version"]
+    assert "int8" in rec["ctranslate2"]["compute_types"]
+    assert rec["compute_type"] == "int8_float32"
+    assert rec["threads"] == 3
+    assert rec["setting"] == {"name": "baseline", "context": "none", "cleanup": "v1"}
+    assert rec["decode"] == {
+        "beam_size": mt.BEAM_SIZE,
+        "max_input_length": mt.MAX_INPUT_TOKENS,
+        "max_decoding_length": mt.MAX_OUTPUT_TOKENS,
+    }
+    assert sorted(rec["model"]["files"]) == names
+    assert all(len(h) == 64 for h in rec["model"]["files"].values())
+    assert rec["model"]["name"] == "mt-nl-en"
+    assert len(rec["commit"]) >= 40
+    assert rec["os"] and rec["python"] and rec["sentencepiece"]
+
+
 def test_pick_salt_refuses_once_a_result_exists(tmp_path: Path) -> None:
     run_dir = tmp_path / "runs" / "baseline"
     run_dir.mkdir(parents=True)
     (run_dir / "translations.jsonl").write_text("{}\n")
+    with pytest.raises(SystemExit, match="result"):
+        mt_bench.main(["testset", "--wiki-revision", "1", "--out", str(tmp_path), "--pick-salt"])
+
+
+def test_pick_salt_refuses_on_a_clone_with_only_a_committed_summary(tmp_path: Path) -> None:
+    run_dir = tmp_path / "runs" / "baseline"
+    run_dir.mkdir(parents=True)
+    (run_dir / "run-all.json").write_text("{}\n")
     with pytest.raises(SystemExit, match="result"):
         mt_bench.main(["testset", "--wiki-revision", "1", "--out", str(tmp_path), "--pick-salt"])
