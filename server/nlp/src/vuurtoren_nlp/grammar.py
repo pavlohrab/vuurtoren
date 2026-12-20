@@ -28,6 +28,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from vuurtoren_nlp import lexicon
 from vuurtoren_nlp.models import GrammarHit, TextAnalysis, Token
 from vuurtoren_nlp.rules import words
 
@@ -1536,8 +1537,8 @@ def detect_adverb(s: Sentence) -> Iterable[Hit]:
     """One of the adverbs the page lists, or an adjective that says how something is done
     (``Hij rijdt snel``)."""
     for t in s.toks:
-        if t.dep != "advmod":
-            continue
+        if t.dep != "advmod" or not t.text.isalpha():
+            continue  # an emoji, a digit or a mark the parser took for a word
         low = t.text.lower()
         if t.pos == "ADV" and low in TOPIC_ADVERBS:
             yield Hit("adverbs", (t.i,), f"«{t.text}» is an adverb.")
@@ -1573,9 +1574,23 @@ BARE_INFINITIVE_VERBS = MODALS | {
 }
 
 
+def _plural_noun(s: Sentence, v: Token, subject: bool) -> bool:
+    """The -en form is a plural noun, not an infinitive: as the subject of a plural verb
+    (``Flikken zijn …``), or a form the dictionary lists as the plural of another noun
+    (``voor flikken``: flik). The dictionary has no say when it is not installed."""
+    if subject:
+        head = s.head_of(v)
+        fin = s.finite_of(head) if head is not None else None
+        return fin is not None and "Number=Plur" in _morph(fin)
+    lex = lexicon.get_lexicon()
+    low = v.text.lower()
+    return lex.available and any(lemma != low for lemma in lex.lemmas(low, "NOUN"))
+
+
 def detect_infinitive_noun(s: Sentence) -> Iterable[Hit]:
     """An infinitive used as a noun: the subject (``Zwemmen is gezond``), after ``het`` or after a
-    preposition (``van het lezen``)."""
+    preposition (``van het lezen``). Without ``het`` a plural noun is left alone (``voor
+    flikken``); with it, never a plural, which takes ``de``."""
     toks = s.toks
     for v in toks:
         low = v.text.lower()
@@ -1597,6 +1612,8 @@ def detect_infinitive_noun(s: Sentence) -> Iterable[Hit]:
         het = [c for c in kids if c.dep == "det" and c.text.lower() == "het"]
         subject = v.dep in {"nsubj", "nsubj:pass", "csubj"} and not s.children(v, "obj")
         after_prep = bool(s.children(v, "case")) and v.dep in {"obl", "nmod"}
+        if not het and (subject or after_prep) and _plural_noun(s, v, subject):
+            continue
         if subject or het or after_prep:
             yield Hit(
                 "infinitive-as-noun",

@@ -1,4 +1,4 @@
-"""The nine detectors measured for 0.4.7, called directly (Task 1.2 registers the ones that pass).
+"""The eight detectors added in 0.4.7, called directly.
 
 Own sentences only, never corpus sentences. Each detector: what it marks, and a tempting sentence
 it leaves alone.
@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from vuurtoren_nlp import grammar as g
+from vuurtoren_nlp.models import Token
 from vuurtoren_nlp.pipeline import analyze_texts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -121,6 +122,12 @@ NOTES = [
         "«Wij» is the subject of the verb «wonen».",
     ),
     ("detect_personal_pronoun", "Hij is ziek.", "«Hij» is the subject of the verb «is»."),
+    ("detect_personal_pronoun", "Het is een koe.", "«Het» is the subject of the verb «is»."),
+    (
+        "detect_personal_pronoun",
+        "Kan ik met Pedro spreken?",
+        "«ik» is the subject of the verb «Kan».",
+    ),
     (
         "detect_numbers",
         "Zij woont op de tweede verdieping.",
@@ -172,3 +179,96 @@ def test_sample_script_brackets_marked_words() -> None:
     text = "De les begint om half negen."
     (analysis,) = analyze_texts("nl", [text])
     assert sdh.bracket(text, analysis, [(3, 4, 5)]) == "De les begint [om half negen]."
+
+
+def tok(
+    i: int, text: str, pos: str, dep: str, head: int, lemma: str = "", morph: str = ""
+) -> Token:
+    """A token of a hand-built parse: the parser need not agree for the rule to be checked."""
+    return Token(
+        i=i,
+        text=text,
+        lemma=lemma or text.lower(),
+        pos=pos,
+        morph=morph,
+        dep=dep,
+        head=head,
+        sent=0,
+        start=0,
+        end=0,
+        is_word=pos not in {"PUNCT", "SYM"},
+        is_propn=False,
+        is_num=False,
+    )
+
+
+def sentence(*toks: Token) -> g.Sentence:
+    return g.Sentence(list(toks), {t.i: t for t in toks})
+
+
+@pytest.mark.parametrize("word", ["👍", "😀", "42", "!"])
+def test_adverbs_skip_tokens_that_are_not_words(word: str) -> None:
+    # The parser may tag an emoji or a digit ADJ/advmod under a verb ("Hij komt 👍").
+    s = sentence(
+        tok(0, "Hij", "PRON", "nsubj", 1),
+        tok(1, "komt", "VERB", "ROOT", 1, "komen", "Number=Sing|Tense=Pres|VerbForm=Fin"),
+        tok(2, word, "ADJ", "advmod", 1, morph="Degree=Pos"),
+    )
+    assert list(g.detect_adverb(s)) == []
+    s_ok = sentence(
+        tok(0, "Hij", "PRON", "nsubj", 1),
+        tok(1, "rijdt", "VERB", "ROOT", 1, "rijden", "Number=Sing|Tense=Pres|VerbForm=Fin"),
+        tok(2, "snel", "ADJ", "advmod", 1, morph="Degree=Pos"),
+    )
+    assert [h.tokens for h in g.detect_adverb(s_ok)] == [(2,)]
+
+
+def test_infinitive_as_noun_rejects_a_plural_noun_subject() -> None:
+    # "Flikken zijn …": a plural verb, so «Flikken» is the plural of a noun (flik), not an
+    # infinitive; an infinitive as subject takes a singular verb ("Zwemmen is gezond").
+    plural = sentence(
+        tok(0, "Flikken", "VERB", "nsubj", 1, "flikken", "VerbForm=Inf"),
+        tok(1, "zijn", "AUX", "ROOT", 1, "zijn", "Number=Plur|Tense=Pres|VerbForm=Fin"),
+        tok(2, "overal", "ADV", "advmod", 1),
+    )
+    assert list(g.detect_infinitive_noun(plural)) == []
+    singular = sentence(
+        tok(0, "Zwemmen", "VERB", "nsubj", 2, "zwemmen", "VerbForm=Inf"),
+        tok(1, "is", "AUX", "cop", 2, "zijn", "Number=Sing|Tense=Pres|VerbForm=Fin"),
+        tok(2, "gezond", "ADJ", "ROOT", 2, morph="Degree=Pos"),
+    )
+    assert [h.tokens for h in g.detect_infinitive_noun(singular)] == [(0,)]
+
+
+class _Lexicon:
+    """A dictionary that knows «flikken» as the plural of the noun «flik»."""
+
+    available = True
+
+    def lemmas(self, form: str, pos: str) -> tuple[str, ...]:
+        return ("flik",) if (form.lower(), pos) == ("flikken", "NOUN") else ()
+
+
+def test_infinitive_as_noun_rejects_a_plural_noun_after_a_preposition(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from vuurtoren_nlp import lexicon
+
+    monkeypatch.setattr(lexicon, "get_lexicon", lambda: _Lexicon())
+
+    def bang_voor(word: str, *before: Token) -> g.Sentence:
+        n = len(before)
+        return sentence(
+            tok(0, "Ik", "PRON", "nsubj", 2),
+            tok(1, "ben", "AUX", "cop", 2, "zijn", "Number=Sing|Tense=Pres|VerbForm=Fin"),
+            tok(2, "bang", "ADJ", "ROOT", 2, morph="Degree=Pos"),
+            tok(3, "voor", "ADP", "case", 4 + n),
+            *before,
+            tok(4 + n, word, "VERB", "obl", 2, word, "VerbForm=Inf"),
+        )
+
+    assert list(g.detect_infinitive_noun(bang_voor("flikken"))) == []
+    assert [h.tokens for h in g.detect_infinitive_noun(bang_voor("zwemmen"))] == [(4,)]
+    # With «het» it is the infinitive whatever the dictionary says: a plural takes «de».
+    het = tok(4, "het", "DET", "det", 5)
+    assert [h.tokens for h in g.detect_infinitive_noun(bang_voor("flikken", het))] == [(4, 5)]
