@@ -75,12 +75,12 @@ def run_setting(
     engine: Translator, items: list[Item], paras: Paragraphs, setting: Setting
 ) -> list[RunRow]:
     """Translate ``items`` with ``setting``; the rows come back in the order of ``items``."""
-    if setting.context != "none" or setting.cleanup != "v1":
-        raise ValueError(f"setting {setting.name}: context or clean-up not supported yet")
+    if setting.context != "none" or setting.cleanup != "v1" or setting.rescue is not None:
+        raise ValueError(f"setting {setting.name}: context, clean-up or rescue not supported yet")
     rows: dict[str, RunRow] = {}
     for batch in batches(items):
         start = time.perf_counter()
-        out = engine.translate([clean_source(it.nl) for it in batch])
+        out = engine.translate([clean_source(it.nl) for it in batch], setting.decode)
         ms = (time.perf_counter() - start) * 1000 / len(batch)
         for it, raw in zip(batch, out, strict=True):
             en = clean_output(raw)
@@ -153,7 +153,7 @@ def machine_record(
         "threads": engine.intra_threads,
         "options": dataclasses.asdict(setting),
         "decode": {
-            "beam_size": translate.BEAM_SIZE,
+            "beam_size": setting.decode.beam_size,
             "max_input_length": translate.MAX_INPUT_TOKENS,
             "max_decoding_length": translate.MAX_OUTPUT_TOKENS,
         },

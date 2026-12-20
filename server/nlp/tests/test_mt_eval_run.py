@@ -23,10 +23,12 @@ class FakeEngine:
 
     def __init__(self, dutch: tuple[str, ...] = ()) -> None:
         self.batches: list[list[str]] = []
+        self.options: list[object] = []
         self.dutch = dutch
 
-    def translate(self, texts: list[str]) -> list[str]:
+    def translate(self, texts: list[str], options: object = mt.DEFAULT_DECODE) -> list[str]:
         self.batches.append(texts)
+        self.options.append(options)
         return [
             "Het weer is vandaag heel mooi en zonnig." if t in self.dutch else t.upper()
             for t in texts
@@ -157,7 +159,18 @@ def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.M
     assert "int8" in rec["ctranslate2"]["compute_types"]
     assert rec["compute_type"] == "int8_float32"
     assert rec["threads"] == 3
-    assert rec["options"] == {"name": "baseline", "context": "none", "cleanup": "v1"}
+    assert rec["options"] == {
+        "name": "baseline",
+        "context": "none",
+        "cleanup": "v1",
+        "decode": {
+            "beam_size": 4,
+            "length_penalty": 1.0,
+            "repetition_penalty": 1.0,
+            "no_repeat_ngram_size": 0,
+        },
+        "rescue": None,
+    }
     assert rec["decode"] == {
         "beam_size": mt.BEAM_SIZE,
         "max_input_length": mt.MAX_INPUT_TOKENS,
@@ -188,3 +201,40 @@ def test_pick_salt_refuses_on_a_clone_with_only_a_committed_summary(tmp_path: Pa
     (run_dir / "run-all.json").write_text("{}\n")
     with pytest.raises(SystemExit, match="result"):
         mt_bench.main(["testset", "--wiki-revision", "1", "--out", str(tmp_path), "--pick-salt"])
+
+
+def test_a_setting_decodes_with_its_options() -> None:
+    fake = FakeEngine()
+    items = [_item("t1", "Ik bel op."), _item("t2", "Hij komt morgen.")]
+    run_setting(fake, items, {}, SETTINGS["beam8"])
+    assert fake.options == [mt.DecodeOptions(beam_size=8)]
+    run_setting(fake, items, {}, SETTINGS["baseline"])
+    assert fake.options[-1] == mt.DEFAULT_DECODE
+
+
+def test_registered_decode_settings() -> None:
+    d = mt.DecodeOptions
+    expected = {
+        "baseline": mt.DEFAULT_DECODE,
+        "beam6": d(beam_size=6),
+        "beam8": d(beam_size=8),
+        "lp1.2": d(length_penalty=1.2),
+        "rp1.1": d(repetition_penalty=1.1),
+        "rp1.2": d(repetition_penalty=1.2),
+        "nr3": d(no_repeat_ngram_size=3),
+        "nr4": d(no_repeat_ngram_size=4),
+    }
+    assert {name: SETTINGS[name].decode for name in expected} == expected
+    assert all(SETTINGS[name].rescue is None for name in expected)
+    assert (
+        d(beam_size=4, length_penalty=1.0, repetition_penalty=1.0, no_repeat_ngram_size=0)
+        == mt.DEFAULT_DECODE
+    )
+
+
+def test_the_run_record_names_the_settings_decoding(tmp_path: Path) -> None:
+    model = tmp_path / "mt-nl-en"
+    model.mkdir()
+    rec = machine_record(_Engine(), SETTINGS["beam8"], model, cpuinfo=X86_CPUINFO)
+    assert rec["decode"]["beam_size"] == 8
+    assert rec["options"]["decode"]["beam_size"] == 8

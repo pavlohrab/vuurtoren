@@ -156,3 +156,97 @@ def test_align_word_reads_attention() -> None:
     assert not agrees("looking", "wordless")
     assert align_word(res, sentence, 0, 3) is not None
     assert align_word(res, "two words", 0, 3) is None  # word groups do not match the sentence
+
+
+# --- decoding options ----------------------------------------------------------------------
+
+
+class _Piece:
+    """A SentencePiece stand-in: words are the pieces."""
+
+    def encode(self, text: str, out_type: type = str) -> list[str]:
+        return ["▁" + w for w in text.split()]
+
+    def decode(self, pieces: list[str]) -> str:
+        return " ".join(p.lstrip("▁") for p in pieces)
+
+
+class _Result:
+    def __init__(self, hypothesis: list[str]) -> None:
+        self.hypotheses = [hypothesis]
+        self.attention = [[[1.0] for _ in hypothesis]]
+
+
+class _Model:
+    """Records the keyword arguments of each ``translate_batch`` call."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    def translate_batch(self, batch: list[list[str]], **kwargs: object) -> list[_Result]:
+        self.calls.append(kwargs)
+        prefixes = kwargs.get("target_prefix")
+        if isinstance(prefixes, list):
+            return [_Result(list(p)) for p in prefixes]
+        return [_Result(["▁A"]) for _ in batch]
+
+
+def _engine() -> tuple[mt.MtEngine, _Model]:
+    import threading
+
+    engine = object.__new__(mt.MtEngine)
+    model = _Model()
+    engine._src = _Piece()
+    engine._tgt = _Piece()
+    engine._model = model
+    engine._lock = threading.Lock()
+    engine._eos = ["</s>"]
+    return engine, model
+
+
+_DECODE_KEYS = ("beam_size", "length_penalty", "repetition_penalty", "no_repeat_ngram_size")
+
+
+def test_options_reach_translate_batch() -> None:
+    engine, model = _engine()
+    options = mt.DecodeOptions(
+        beam_size=8, repetition_penalty=1.2, no_repeat_ngram_size=3, length_penalty=1.2
+    )
+    engine.translate_attention(["a"], options)
+    assert {k: model.calls[0][k] for k in _DECODE_KEYS} == {
+        "beam_size": 8,
+        "length_penalty": 1.2,
+        "repetition_penalty": 1.2,
+        "no_repeat_ngram_size": 3,
+    }
+
+
+def test_default_is_todays_decoding() -> None:
+    engine, model = _engine()
+    engine.translate_attention(["a"])
+    assert {k: model.calls[0][k] for k in _DECODE_KEYS} == {
+        "beam_size": 4,
+        "length_penalty": 1.0,
+        "repetition_penalty": 1.0,
+        "no_repeat_ngram_size": 0,
+    }
+
+
+def test_forced_decoding_ignores_options() -> None:
+    engine, model = _engine()
+    engine.force_attention(["a b"], ["A B"])
+    assert model.calls[0]["beam_size"] == 1
+    assert "repetition_penalty" not in model.calls[0]
+    assert "no_repeat_ngram_size" not in model.calls[0]
+    assert "length_penalty" not in model.calls[0]
+
+
+def test_pieces_match_encode() -> None:
+    """``translate_pieces`` of ``encode`` gives what ``translate_attention`` gives."""
+    engine, model = _engine()
+    assert engine.encode(" Hij stond ") == ["▁Hij", "▁stond"]
+    options = mt.DecodeOptions(beam_size=6)
+    by_text = engine.translate_attention(["Hij stond"], options)
+    by_pieces = engine.translate_pieces([engine.encode("Hij stond")], options)
+    assert by_pieces == by_text
+    assert model.calls[0] == model.calls[1]

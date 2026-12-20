@@ -19,6 +19,7 @@ import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -41,12 +42,33 @@ FETCH_HINT = (
 )
 
 
+@dataclass(frozen=True)
+class DecodeOptions:
+    """How the model searches for its translation (CTranslate2's ``translate_batch`` options)."""
+
+    beam_size: int = BEAM_SIZE
+    length_penalty: float = 1.0
+    repetition_penalty: float = 1.0
+    no_repeat_ngram_size: int = 0
+
+
+DEFAULT_DECODE = DecodeOptions()
+
+
 class Translator(Protocol):
     """Anything that translates a batch of sentences (the real engine or a test double)."""
 
-    def translate(self, texts: list[str]) -> list[str]: ...
+    def translate(self, texts: list[str], options: DecodeOptions = ...) -> list[str]: ...
 
-    def translate_attention(self, texts: list[str]) -> list[AttentionResult]: ...
+    def translate_attention(
+        self, texts: list[str], options: DecodeOptions = ...
+    ) -> list[AttentionResult]: ...
+
+    def encode(self, text: str) -> list[str]: ...
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: DecodeOptions = ...
+    ) -> list[AttentionResult]: ...
 
     def force_attention(self, texts: list[str], targets: list[str]) -> list[AttentionResult]: ...
 
@@ -105,23 +127,39 @@ class MtEngine:
         )
         self._lock = threading.Lock()
 
-    def translate(self, texts: list[str]) -> list[str]:
+    def translate(self, texts: list[str], options: DecodeOptions = DEFAULT_DECODE) -> list[str]:
         """Translate each text; blank texts map to ``""`` without touching the model."""
-        return [r.translation for r in self.translate_attention(texts)]
+        return [r.translation for r in self.translate_attention(texts, options)]
 
-    def translate_attention(self, texts: list[str]) -> list[AttentionResult]:
+    def encode(self, text: str) -> list[str]:
+        """The source subwords of ``text`` (stripped), as the model reads them."""
+        return self._src.encode(text.strip(), out_type=str)
+
+    def translate_attention(
+        self, texts: list[str], options: DecodeOptions = DEFAULT_DECODE
+    ) -> list[AttentionResult]:
         """Translate each text and keep the subwords and decoder attention of the best
         hypothesis (the translation is the same as without attention)."""
-        todo = [i for i, t in enumerate(texts) if t.strip()]
-        out = [AttentionResult("", [], [], []) for _ in texts]
+        return self.translate_pieces([self.encode(t) if t.strip() else [] for t in texts], options)
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: DecodeOptions = DEFAULT_DECODE
+    ) -> list[AttentionResult]:
+        """:meth:`translate_attention` of sources already split into subwords (by
+        :meth:`encode`); an empty source maps to an empty result without touching the model."""
+        todo = [i for i, p in enumerate(pieces) if p]
+        out = [AttentionResult("", [], [], []) for _ in pieces]
         if not todo:
             return out
-        sources = [self._src.encode(texts[i].strip(), out_type=str) for i in todo]
+        sources = [pieces[i] for i in todo]
         batch = [[*src, *self._eos] for src in sources]
         with self._lock:
             results = self._model.translate_batch(
                 batch,
-                beam_size=BEAM_SIZE,
+                beam_size=options.beam_size,
+                length_penalty=options.length_penalty,
+                repetition_penalty=options.repetition_penalty,
+                no_repeat_ngram_size=options.no_repeat_ngram_size,
                 max_input_length=MAX_INPUT_TOKENS,
                 max_decoding_length=MAX_OUTPUT_TOKENS,
                 batch_type="tokens",
