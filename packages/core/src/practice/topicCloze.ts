@@ -23,11 +23,9 @@ export const TOPIC_CLOZE_FAMILIES: Readonly<Record<string, ClozeFamily>> = {
   numbers: {
     classes: [
       one(
-        "twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig dertig veertig vijftig honderd duizend één",
+        "twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig dertig veertig vijftig honderd duizend",
       ),
-      one(
-        "eerste tweede derde vierde vijfde zesde zevende achtste negende tiende twintigste honderdste",
-      ),
+      one("eerste tweede derde vierde vijfde achtste twintigste honderdste"),
     ],
   },
   "dates-and-time": {
@@ -37,7 +35,7 @@ export const TOPIC_CLOZE_FAMILIES: Readonly<Record<string, ClozeFamily>> = {
         "januari februari maart april mei juni juli augustus september oktober november december",
       ),
       [["ochtends", "morgens"], ["middags"], ["avonds"], ["nachts"]],
-      one("één twee drie vier vijf zes zeven acht negen tien elf twaalf"),
+      one("drie vier vijf zes acht negen tien"),
     ],
   },
   prepositions: {

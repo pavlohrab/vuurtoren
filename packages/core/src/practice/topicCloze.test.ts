@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import adverbsPage from "../../../content/grammar/nl/adverbs.md?raw";
+import datesPage from "../../../content/grammar/nl/dates-and-time.md?raw";
+import indefinitePage from "../../../content/grammar/nl/indefinite-pronouns.md?raw";
+import modalParticlesPage from "../../../content/grammar/nl/modal-particles.md?raw";
+import numbersPage from "../../../content/grammar/nl/numbers.md?raw";
+import prepositionsPage from "../../../content/grammar/nl/prepositions.md?raw";
 import { createRng } from "./rng.js";
 import type { TopicSentence } from "./topic.js";
 import { TOPIC_CLOZE_FAMILIES, topicCloze, type ClozeFamily } from "./topicCloze.js";
@@ -116,5 +122,31 @@ describe("topicCloze", () => {
       "They have something and all come.",
     );
     expect(topicCloze(s, family, createRng(1))).toBe(null);
+  });
+});
+
+/** The page text after the front matter, as the app shows it. */
+const body = (page: string) => page.replace(/^---\n[\s\S]*?\n---\n/, "");
+
+const PAGES: Record<string, string> = {
+  numbers: numbersPage,
+  "dates-and-time": datesPage,
+  prepositions: prepositionsPage,
+  "indefinite-pronouns": indefinitePage,
+  adverbs: adverbsPage,
+  "modal-particles": modalParticlesPage,
+};
+
+describe("TOPIC_CLOZE_FAMILIES", () => {
+  it("every family word appears on its topic page", () => {
+    expect(Object.keys(TOPIC_CLOZE_FAMILIES).sort()).toEqual(Object.keys(PAGES).sort());
+    for (const [topic, family] of Object.entries(TOPIC_CLOZE_FAMILIES)) {
+      const page = body(PAGES[topic]!);
+      expect(page.length, topic).toBeGreaterThan(200);
+      const missing = family.classes
+        .flat(2)
+        .filter((w) => !new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, "iu").test(page));
+      expect(missing, topic).toEqual([]);
+    }
   });
 });
