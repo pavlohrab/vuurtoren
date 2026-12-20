@@ -750,6 +750,13 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 .k-popover[data-state="closed"],
 .k-tooltip[data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+  /* Fading out it is already gone: a tap goes to what is under it. */
+  pointer-events: none;
+}
+/* Radix's box around a popover or tooltip takes the tap too, unless it fades out with it. */
+[data-radix-popper-content-wrapper]:has(> .k-popover[data-state="closed"]),
+[data-radix-popper-content-wrapper]:has(> .k-tooltip[data-state="closed"]) {
+  pointer-events: none;
 }
 /* Reduced motion: they fade in, never rise or grow, and fade out as before. */
 @media (prefers-reduced-motion: reduce) {

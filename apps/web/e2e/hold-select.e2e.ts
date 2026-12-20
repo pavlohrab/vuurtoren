@@ -11,6 +11,7 @@ import {
   finger,
   openStory,
   selected,
+  showControls,
   tab,
   wordsOnScreen,
 } from "./reader.js";
@@ -257,6 +258,65 @@ test.describe("phone 412px, Gloss", () => {
     expect(during.pressing).toBe(true);
     expect(during.gloss).toBe(during.want);
     expect(during.line).toContain("gradient");
+  });
+});
+
+test.describe("phone 412px, a menu closing", () => {
+  test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("a word pressed while the mode menu fades out takes the press", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" })),
+    );
+    await page.goto("/?demo");
+    await page.goto("/read/t-utrecht");
+    await expect(page.locator(".book .k-tok").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await showControls(page);
+    await page.getByRole("button", { name: /^Reading mode:/ }).click();
+    // The menu's fade out at a tenth of its speed, so the press surely lands during it.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Animation.enable");
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+    await page.getByRole("radio", { name: /^Gloss/ }).click();
+    // The text in Gloss, the menu still fading out over it: a word under the menu's box.
+    const at = await page.evaluate(
+      () =>
+        new Promise<{ x: number; y: number; i: number } | null>((done) => {
+          const t0 = performance.now();
+          const look = () => {
+            const wrap = document.querySelector<HTMLElement>(
+              "[data-radix-popper-content-wrapper]:has(> .mode-pop[data-state=closed])",
+            );
+            const box = wrap?.getBoundingClientRect();
+            const word = box
+              ? [...document.querySelectorAll<HTMLElement>(".reader-turn .k-tok[data-gloss]")]
+                  .map((el) => ({ el, r: el.getBoundingClientRect() }))
+                  .find(({ r }) => r.top > box.top && r.bottom < box.bottom && r.left > box.left)
+              : undefined;
+            if (word)
+              return done({
+                x: word.r.left + word.r.width / 2,
+                y: word.r.top + word.r.height / 2,
+                i: Number(word.el.dataset["i"]),
+              });
+            if (performance.now() - t0 > 2000) return done(null);
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    expect(at, "a glossed word under the fading menu").not.toBeNull();
+    const pt = [{ x: at!.x, y: at!.y, id: 1, radiusX: 4, radiusY: 4 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt });
+    await page.waitForTimeout(250);
+    const pressing = await page.evaluate(
+      (i) => !!document.querySelector(`.reader-turn .k-tok[data-i="${i}"][data-pressing]`),
+      at!.i,
+    );
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    expect(pressing).toBe(true);
   });
 });
 
