@@ -476,6 +476,19 @@ describe("lineBoxes", () => {
     ]);
   });
 
+  it("draws each page of a spread on its own: no box crosses the spine", () => {
+    // Two pages 400 px wide, 60 px apart: the same line height on both.
+    const page = (x: number) => (x < 430 ? 0 : 1);
+    expect(
+      lineBoxes([r(300, 400, 100), r(460, 520, 100), r(0, 400, 124), r(460, 860, 124)], page),
+    ).toEqual([
+      { left: 300, right: 400, top: 100, bottom: 120 },
+      { left: 460, right: 520, top: 100, bottom: 120 },
+      { left: 0, right: 400, top: 124, bottom: 144 },
+      { left: 460, right: 860, top: 124, bottom: 144 },
+    ]);
+  });
+
   it("leaves out empty boxes", () => {
     expect(lineBoxes([r(10, 10, 0, 0), r(0, 30, 50)])).toEqual([
       { left: 0, right: 30, top: 50, bottom: 70 },

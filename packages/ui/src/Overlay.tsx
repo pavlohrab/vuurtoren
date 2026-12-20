@@ -98,6 +98,8 @@ export interface AnchoredPopoverProps {
    * (a press that becomes a scroll should leave it open).
    */
   closeOnPressOutside?: boolean;
+  /** The popover stays inside this element (flipping side if it must), not only the window. */
+  collisionBoundary?: Element | null;
   children: ReactNode;
 }
 
@@ -115,6 +117,7 @@ export function AnchoredPopover({
   className,
   style,
   closeOnPressOutside = true,
+  collisionBoundary,
   children,
 }: AnchoredPopoverProps) {
   const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
@@ -137,6 +140,7 @@ export function AnchoredPopover({
           align={align}
           sideOffset={8}
           collisionPadding={12}
+          {...(collisionBoundary ? { collisionBoundary } : {})}
           aria-label={label}
           {...(style ? { style } : {})}
           {...(closeOnPressOutside

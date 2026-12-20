@@ -327,6 +327,64 @@ test.describe("computer 1440px", () => {
     await expect.poll(() => pageNumber(page)).toBe((await pageNumber(page, at)) + 1);
   });
 
+  test("Book: a selection over both pages of the spread tints each page on its own, nothing across the spine", async ({
+    page,
+  }) => {
+    await open(page, "turn");
+    // A word high on the left page and a word low on the right page: both pages have selected
+    // lines at the same heights.
+    const [from, to] = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      const mid = vp.left + vp.width / 2;
+      const words = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-i]")]
+        .filter((el) => !el.closest(".book-leaves, .k-head"))
+        .map((el) => ({ el, r: el.getClientRects()[0]! }))
+        .filter(({ r }) => r && r.left >= vp.left && r.right <= vp.right);
+      const left = words.filter(({ r }) => r.right < mid && r.top < vp.top + vp.height * 0.3);
+      const right = words.filter(({ r }) => r.left > mid && r.top > vp.top + vp.height * 0.5);
+      const at = ({ r }: { r: DOMRect }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return [at(left.at(-1)!), at(right[0]!)];
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.mouse.up();
+    await expect(bar(page)).toBeVisible();
+    const spine = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      return vp.left + vp.width / 2;
+    });
+    const boxes = await tintBoxes(page);
+    expect(boxes.some((b) => b.right < spine)).toBe(true);
+    expect(boxes.some((b) => b.left > spine)).toBe(true);
+    for (const b of boxes) expect(b.right < spine || b.left > spine, JSON.stringify(b)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("book-computer-spread.png") });
+  });
+
+  test("Scroll: a selection on the top line puts the bar below it, never over the header", async ({
+    page,
+  }) => {
+    await open(page, "scroll");
+    const first = await page.evaluate(() => {
+      const area = document.querySelector(".scroll-flow")!.getBoundingClientRect();
+      const el = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")].find(
+        (w) => w.getBoundingClientRect().top >= area.top,
+      )!;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top };
+    });
+    await page.mouse.move(first.x, first.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await expect(bar(page)).toBeVisible();
+    const header = (await page.locator("header").first().boundingBox())!;
+    const b = (await bar(page).boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(b.y).toBeGreaterThan(first.top);
+    await page.screenshot({ path: test.info().outputPath("scroll-computer-top.png") });
+  });
+
   test("Book: a mouse hold selects one word", async ({ page }) => {
     await open(page, "turn");
     const at = await bookAt(page);

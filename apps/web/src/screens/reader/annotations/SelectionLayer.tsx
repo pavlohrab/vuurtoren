@@ -28,16 +28,21 @@ export interface LineBox {
 
 /**
  * The boxes of the text's pieces joined into one box per line: a piece belongs to the line its
- * middle is on. Lines come out in the order they first appear.
+ * middle is on, in its own page (`pageOf` its middle x: the two pages of a spread share their line
+ * heights, and no box crosses the spine). Lines come out in the order they first appear.
  */
-export function lineBoxes(rects: Iterable<DOMRect>): LineBox[] {
-  const lines: LineBox[] = [];
+export function lineBoxes(
+  rects: Iterable<DOMRect>,
+  pageOf: (x: number) => number = () => 0,
+): LineBox[] {
+  const lines: (LineBox & { page: number })[] = [];
   for (const r of rects) {
     if (r.width <= 0 || r.height <= 0) continue;
     const mid = (r.top + r.bottom) / 2;
-    const line = lines.find((l) => mid >= l.top && mid <= l.bottom);
+    const page = pageOf((r.left + r.right) / 2);
+    const line = lines.find((l) => l.page === page && mid >= l.top && mid <= l.bottom);
     if (!line) {
-      lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+      lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, page });
       continue;
     }
     line.left = Math.min(line.left, r.left);
@@ -45,7 +50,21 @@ export function lineBoxes(rects: Iterable<DOMRect>): LineBox[] {
     line.top = Math.min(line.top, r.top);
     line.bottom = Math.max(line.bottom, r.bottom);
   }
-  return lines;
+  return lines.map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+}
+
+/**
+ * Book's page at screen x, from the column and gap BookPages sets on its stage, counted from the
+ * text's left edge; Scroll has one.
+ */
+function pageAt(area: HTMLElement): (x: number) => number {
+  const vp = area.querySelector(".book-vp");
+  const px = (k: string) => parseFloat(area.style.getPropertyValue(k));
+  const col = px("--book-col");
+  const gap = px("--book-gap") || 0;
+  if (!vp || !(col > 0)) return () => 0;
+  const left = vp.getBoundingClientRect().left;
+  return (x) => Math.floor((x - left + gap / 2) / (col + gap));
 }
 
 /** The boxes of the text from word `a` to word `b`, both included, piece by piece. */
@@ -125,7 +144,8 @@ export function SelectionLayer(props: {
       frame = window.requestAnimationFrame(place);
       const clip = clipRef.current;
       const boxes = boxesRef.current;
-      const area = latest.current.area()?.getBoundingClientRect();
+      const areaEl = latest.current.area();
+      const area = areaEl?.getBoundingClientRect();
       const a = wordEl(root, latest.current.sel.first);
       const b = wordEl(root, latest.current.sel.last);
       if (!clip || !boxes || !area || !a || !b) return;
@@ -135,7 +155,7 @@ export function SelectionLayer(props: {
         width: `${area.width}px`,
         height: `${area.height}px`,
       });
-      const lines = lineBoxes(textRects(a, b));
+      const lines = lineBoxes(textRects(a, b), pageAt(areaEl!));
       while (boxes.children.length > lines.length) boxes.lastElementChild!.remove();
       while (boxes.children.length < lines.length) {
         const box = document.createElement("div");

@@ -24,6 +24,8 @@ export function SelectionBar(props: {
   onNote: () => void;
   onTranslate: () => void;
   onClose: () => void;
+  /** The text area: the bar stays inside it, so it never covers the bars above the text. */
+  area?: HTMLElement | null;
   /** The selection is out of view (scrolled away): the bar hides until it is back. */
   away?: boolean;
   /** The reading theme's custom properties: the bar sits on the text. */
@@ -54,6 +56,7 @@ export function SelectionBar(props: {
       className={props.away ? "sel-bar sel-bar--away" : "sel-bar"}
       // The selection decides: a tap outside closes it, a scroll does not.
       closeOnPressOutside={false}
+      collisionBoundary={props.area ?? null}
       {...(props.style ? { style: props.style } : {})}
     >
       <div className="sel-bar-row">

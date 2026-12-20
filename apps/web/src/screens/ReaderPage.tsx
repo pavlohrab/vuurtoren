@@ -1531,6 +1531,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onSelect: setSel,
   });
   const closeSel = useCallback(() => setSel(null), []);
+  /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
+  const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
   /** The bar and the handles sit on the text, so they wear its reading theme. */
   const selStyle = useMemo(
     () => (prefs.theme !== "app" ? readingThemeStyle(prefs.theme) : undefined),
@@ -2096,9 +2098,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onChange={setSel}
             onDrag={setSelDragging}
             onClose={closeSel}
-            area={() =>
-              pageRef.current?.querySelector<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null
-            }
+            area={selArea}
             onAway={setSelAway}
             {...(selStyle ? { style: selStyle } : {})}
           />
@@ -2111,6 +2111,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onTranslate={closeSel}
           onClose={closeSel}
           away={selAway}
+          area={sel ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
         />
         <AnchoredPopover
