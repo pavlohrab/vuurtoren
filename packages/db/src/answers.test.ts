@@ -153,9 +153,9 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
 
     it("old answers have from_topic 0", async () => {
       const driver = await createNodeDriver();
-      // The schema before this release: every migration but the last.
-      for (const step of MIGRATIONS.slice(0, -1)) for (const sql of step) await driver.exec(sql);
-      await driver.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+      // The schema before this release: every migration before the topic columns (the 21st).
+      for (const step of MIGRATIONS.slice(0, 20)) for (const sql of step) await driver.exec(sql);
+      await driver.exec(`PRAGMA user_version = 20`);
       await driver.exec(
         "INSERT INTO practice_answers (id, lang, key, kind, result, at) VALUES ('a', 'nl', 'huis', 'scramble', 1, ?)",
         [T],
