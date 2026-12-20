@@ -18,17 +18,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
+from mt_eval.cleanup import clean_source_v2
 from mt_eval.context import translate_paragraphs, translate_prevs
 from mt_eval.settings import Setting
 from mt_eval.testset import Item, Paragraphs, paragraph_of
 from vuurtoren_nlp import translate
-from vuurtoren_nlp.translate import (
-    Translator,
-    clean_output,
-    clean_source,
-    clean_source_v2,
-    plausible,
-)
+from vuurtoren_nlp.translate import Translator, clean_output, clean_source, plausible
 
 BATCH_SIZE = 64
 KERNEL_FLAGS = frozenset(
@@ -247,12 +242,20 @@ def machine_record(
             },
         },
         "commit": _git("rev-parse", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain")),
+        "dirty": bool(status := _git("status", "--porcelain")),
+        "dirty_paths": dirty_paths(status),
         "os": platform.platform(),
         "python": platform.python_version(),
         "sentencepiece": sentencepiece.__version__,
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+
+
+def dirty_paths(status: str) -> list[str]:
+    """The changed and untracked paths of ``git status --porcelain``, without the run files
+    under ``measurements/`` (a run in progress leaves those untracked)."""
+    paths = [line[3:].split(" -> ")[-1] for line in status.splitlines() if line.strip()]
+    return [p for p in paths if not p.startswith("measurements/")]
 
 
 TIMING = {

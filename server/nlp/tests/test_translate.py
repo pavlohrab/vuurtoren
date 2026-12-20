@@ -1,7 +1,9 @@
-"""``POST /translate``: engine mocked (runs in CI without the model) + one real-model test."""
+"""``POST /translate``: engine mocked (runs in CI without the model) + real-model tests."""
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -87,6 +89,52 @@ def test_real_model_translates_dutch() -> None:
     assert "sister" in out[0]
     assert out[1] == ""
     assert "bike" in out[2] or "bicycle" in out[2]
+
+
+# Pavlo's two sentences of the Vuurtoren article: the only test-set sentences allowed in tests.
+# He saw the first loop and the second come back empty (the AMD OpenMP limit, fixed in 0.4.6).
+PAVLO_SENTENCES = (
+    "Op deze toren werd in de oudheid hout verbrand (vandaar de naam 'vuurtoren') en het "
+    "bouwwerk deed voornamelijk dienst als dagmerk: de opstijgende rook vergrootte de "
+    "zichtbaarheid van het baken.",
+    "Na een bestaan van ongeveer 1600 jaar is deze toren - die voorbeeld is geweest van alle "
+    "andere - verdwenen.",
+)
+
+
+def _loops(text: str, n: int = 4, times: int = 3) -> bool:
+    """True when some run of ``n`` words occurs ``times`` times or more."""
+    words = re.findall(r"\w+", text.lower())
+    runs = Counter(tuple(words[i : i + n]) for i in range(len(words) - n + 1))
+    return any(c >= times for c in runs.values())
+
+
+def test_loops_finds_a_repeated_run() -> None:
+    assert _loops("The tower burned wood and the smoke rose and the smoke rose and the smoke rose.")
+    assert not _loops("The smoke rose, and the smoke rose again.")
+
+
+@pytest.mark.skipif(
+    not all((mt.model_dir() / f).is_file() for f in mt.MODEL_FILES),
+    reason="MT model not fetched (run scripts/fetch_mt_model.py)",
+)
+def test_real_model_first_sentence_does_not_loop() -> None:
+    r = post([PAVLO_SENTENCES[0]])
+    assert r.status_code == 200
+    en = r.json()[0]["translation"]
+    assert en.strip()
+    assert not _loops(en), en
+
+
+@pytest.mark.skipif(
+    not all((mt.model_dir() / f).is_file() for f in mt.MODEL_FILES),
+    reason="MT model not fetched (run scripts/fetch_mt_model.py)",
+)
+def test_real_model_second_sentence_is_plausible() -> None:
+    nl = PAVLO_SENTENCES[1]
+    en = mt.clean_output(mt.get_engine().translate([mt.clean_source(nl)])[0])
+    assert en.strip()
+    assert mt.plausible(nl, en), en
 
 
 # --- /translate/align ----------------------------------------------------------------------
@@ -250,25 +298,3 @@ def test_pieces_match_encode() -> None:
     by_pieces = engine.translate_pieces([engine.encode("Hij stond")], options)
     assert by_pieces == by_text
     assert model.calls[0] == model.calls[1]
-
-
-def test_clean_source_v2_keeps_length() -> None:
-    text = "„Hij zei” – ‘ja’ nu"
-    out = mt.clean_source_v2(text)
-    assert len(out) == len(text)
-    assert out == "\"Hij zei\" , 'ja' nu"
-    base = mt.clean_source(text)
-    mapped = {i for i, c in enumerate(text) if c in "„”‘’"}
-    assert all(out[i] == base[i] for i in range(len(text)) if i not in mapped)
-
-
-def test_clean_source_v2_maps_quotes_and_spaces() -> None:
-    text = "‚a‛ “b” 10 km 5 m 3 s"
-    assert mt.clean_source_v2(text) == "'a' \"b\" 10 km 5 m 3 s"
-    assert mt.clean_source_v2("- Ik bel op.") == mt.clean_source("- Ik bel op.")
-
-
-def test_clean_source_v2_keeps_a_soft_hyphenated_word_whole() -> None:
-    text = "Een lan­ge­re zin."
-    assert mt.clean_source_v2(text) == text
-    assert len(mt.clean_source_v2(text).split()) == 3

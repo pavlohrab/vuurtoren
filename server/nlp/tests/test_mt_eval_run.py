@@ -13,6 +13,7 @@ from vuurtoren_nlp import translate as mt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import mt_bench  # noqa: E402
+from mt_eval.cleanup import clean_source_v2  # noqa: E402
 from mt_eval.run import cpu_flags, machine_record, run_setting, write_run  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 from mt_eval.testset import Item, bucket_of  # noqa: E402
@@ -191,6 +192,25 @@ def test_a_run_record_tells_machines_apart(tmp_path: Path, monkeypatch: pytest.M
     assert written["options"] == rec["options"]
 
 
+def test_a_run_record_names_its_dirty_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The changed paths go in the record; untracked run files under measurements/ do not."""
+    from mt_eval import run
+
+    status = (
+        " M server/nlp/scripts/mt_bench.py\n"
+        "?? measurements/translations/runs/beam8/run-build.json\n"
+        "?? server/nlp/scripts/new.py"
+    )
+    monkeypatch.setattr(run, "_git", lambda *a: status if a[0] == "status" else "c" * 40)
+    model = tmp_path / "mt-nl-en"
+    model.mkdir()
+    rec = machine_record(_Engine(), SETTINGS["baseline"], model, cpuinfo=X86_CPUINFO)
+    assert rec["dirty"] is True
+    assert rec["dirty_paths"] == ["server/nlp/scripts/mt_bench.py", "server/nlp/scripts/new.py"]
+
+
 def test_pick_salt_refuses_once_a_result_exists(tmp_path: Path) -> None:
     run_dir = tmp_path / "runs" / "baseline"
     run_dir.mkdir(parents=True)
@@ -352,9 +372,9 @@ def test_paired_run_times_the_baseline_then_the_candidate(
     mt_bench.main(
         ["run", "--setting", "beam8", "--split", "test", "--dir", str(tmp_path), "--paired"]
     )
-    # the baseline decodes first, then the candidate, each over the same test-half items
-    assert fake.options == [mt.DEFAULT_DECODE, mt.DecodeOptions(beam_size=8)]
-    assert fake.batches == [["Ik bel op.", "Hij komt morgen."]] * 2
+    # an untimed warm-up, then the baseline, then the candidate, each over the same items
+    assert fake.options == [mt.DEFAULT_DECODE, mt.DEFAULT_DECODE, mt.DecodeOptions(beam_size=8)]
+    assert fake.batches == [["Ik bel op.", "Hij komt morgen."]] * 3
     # the judged baseline English stays as it was; the candidate's rows are written as usual
     assert (tmp_path / "runs" / "baseline" / "translations.jsonl").read_text() == before
     cand = (tmp_path / "runs" / "beam8" / "translations.jsonl").read_text().splitlines()
@@ -363,6 +383,7 @@ def test_paired_run_times_the_baseline_then_the_candidate(
     assert rec["baseline"] == "baseline" and rec["setting"] == "beam8"
     assert rec["split"] == "test" and rec["n"] == 2
     assert rec["order"] == ["baseline", "beam8"]
+    assert rec["warmup"] == 2
     assert rec["limit_s"] == round(1.5 * rec["baseline_total_s"], 3)
     assert rec["within_limit"] is (rec["candidate_total_s"] <= rec["limit_s"])
     assert isinstance(rec["loadavg_1m_before"], float)
@@ -377,3 +398,25 @@ def test_paired_run_refuses_the_baseline_itself(tmp_path: Path) -> None:
         mt_bench.main(
             ["run", "--setting", "baseline", "--split", "test", "--dir", str(tmp_path), "--paired"]
         )
+
+
+def test_clean_source_v2_keeps_length() -> None:
+    text = "„Hij zei” – ‘ja’ nu"
+    out = clean_source_v2(text)
+    assert len(out) == len(text)
+    assert out == "\"Hij zei\" , 'ja' nu"
+    base = mt.clean_source(text)
+    mapped = {i for i, c in enumerate(text) if c in "„”‘’"}
+    assert all(out[i] == base[i] for i in range(len(text)) if i not in mapped)
+
+
+def test_clean_source_v2_maps_quotes_and_spaces() -> None:
+    text = "‚a‛ “b” 10 km 5 m 3 s"
+    assert clean_source_v2(text) == "'a' \"b\" 10 km 5 m 3 s"
+    assert clean_source_v2("- Ik bel op.") == mt.clean_source("- Ik bel op.")
+
+
+def test_clean_source_v2_keeps_a_soft_hyphenated_word_whole() -> None:
+    text = "Een lan­ge­re zin."
+    assert clean_source_v2(text) == text
+    assert len(clean_source_v2(text).split()) == 3

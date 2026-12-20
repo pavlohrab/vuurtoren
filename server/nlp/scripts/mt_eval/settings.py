@@ -15,7 +15,7 @@ class Setting:
     ``context`` is what the model reads with the sentence (``none``: the sentence alone,
     ``prev``: the sentence before it, ``para``: its paragraph). ``cleanup`` is the version of
     the source and output clean-up (``v1``: ``clean_source`` and ``clean_output`` as shipped,
-    ``v2``: ``clean_source_v2`` and ``clean_output``).
+    ``v2``: ``mt_eval.cleanup.clean_source_v2`` and ``clean_output``).
     ``decode`` is how the model searches; ``rescue``, when set, the options of a second decode
     for a translation that ``plausible`` rejects."""
 

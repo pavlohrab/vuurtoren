@@ -19,13 +19,15 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   sentence). A run of one half replaces only that half's rows. `run-<split>.json` holds the
   timing of the last run of that half and what its English depends on: CPU and its
   instruction sets, CTranslate2 version and compute type, threads, setting, a hash of each
-  model file, and the commit. `translations.jsonl` holds
+  model file, the commit, and the paths changed since that commit (`dirty_paths`, without
+  the run files under `measurements/`). `translations.jsonl` holds
   English of the news, so it is not committed either.
 - `runs/baseline/speed-test.json`: the speed baseline for Stage 2, three timed
   `run --split test` runs of the baseline with their median and the limit (1.5 times the
   median).
 - `runs/<setting>/paired-<split>.json`: a paired speed check (`run --paired`). The baseline
-  and the setting run back-to-back over the same half, and the setting passes when its
+  and the setting run back-to-back over the same half, after one untimed batch of that half
+  so the baseline does not pay the engine's set-up alone. The setting passes when its
   wall-clock `total_s` is at most 1.5 times that baseline's. It records both totals, the
   1-minute load average before the pair, and any item whose baseline English differs from
   `runs/baseline`. The baseline's rows of the pair are not written.

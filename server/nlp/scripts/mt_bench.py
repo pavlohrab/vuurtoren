@@ -60,7 +60,7 @@ def cmd_testset(args: argparse.Namespace) -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> None:
-    from vuurtoren_nlp.translate import get_engine, model_dir
+    from vuurtoren_nlp.translate import clean_source, get_engine, model_dir
 
     setting = SETTINGS[args.setting]
     items = _items(args)
@@ -71,6 +71,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         sys.exit("--paired times the baseline before a candidate: name a candidate setting")
     engine = get_engine()
     if args.paired:
+        # One untimed batch first, so the baseline does not pay the engine's set-up alone.
+        warmup = [clean_source(it.nl) for it in items[: run.BATCH_SIZE]]
+        engine.translate(warmup)
         load_before = os.getloadavg()[0]
         start = time.perf_counter()
         base_rows = run.run_setting(engine, items, paras, SETTINGS["baseline"])
@@ -91,6 +94,7 @@ def cmd_run(args: argparse.Namespace) -> None:
             "split": args.split,
             "n": len(rows),
             "order": ["baseline", setting.name],
+            "warmup": len(warmup),
             "loadavg_1m_before": round(load_before, 2),
             **run.paired_check(base_s, total_s),
             "baseline_english_changed": [
