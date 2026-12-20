@@ -45,6 +45,17 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   same for the human reference English. News rows have no reason here either.
 - `runs/<setting>/rater-<rater>.jsonl`: the calls of a rater pass (acceptable or not, and a
   short note; no note on a news sentence).
+- `checks/`: the candidate checks that would flag a bad English (`mt_bench.py checks`, code in
+  `server/nlp/scripts/mt_eval/candidates.py`), with the English of one run and one judge's
+  acceptable call as the label. `fit.json` holds each check's threshold, fitted on the build
+  half: the grid point with the highest recall that flags at most 5% of the acceptable
+  sentences. `scores.json` scores those thresholds once on the test half under the fixed
+  kept-rule. A check passes with a recall of at least 15% at a false rate of at most 5%, the
+  kept checks together may flag at most 8% of the acceptable sentences, and the round trip is
+  kept only when it adds 10 points of recall. Gate 3 kept none.
+  The round trip needs the English to Dutch model. `fetch_mt_model.py --pair en-nl` fetches
+  the pinned `opus-mt-en-nl` (opus-2019-12-04) to `server/nlp/data/mt-en-nl`, which is not
+  committed (or to `--output`), and `VUURTOREN_MT_EN_NL_DIR` points at it. It is for development only and is not a data pack.
 - `ai/<model>/`: AI English for the sentences of the test half and the Vuurtoren article that
   a kept check flags or the model rejects (`mt_bench.py ai`). The AI English comes from a
   translating subagent. No provider call is wired, so `ai` refuses to run when
