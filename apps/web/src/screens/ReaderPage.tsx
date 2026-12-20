@@ -39,6 +39,7 @@ import {
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar } from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
 import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
   formLine,
@@ -1539,7 +1540,38 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (data ? placeHighlights(annotations.highlights, data.text.content, data.tokens) : []),
     [annotations.highlights, data],
   );
-  const highlighted = useMemo(() => highlightedTokens(placedHighlights), [placedHighlights]);
+  /** Translate is open on this selection (a new selection closes it). */
+  const [translateFor, setTranslateFor] = useState<Sel | null>(null);
+  const translating = sel !== null && translateFor === sel;
+  /** Translate's colored pairs: on the words while its pane is open, never saved. */
+  const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
+  const highlighted = useMemo(() => {
+    const s = highlightedTokens(placedHighlights);
+    if (!pairMarks.length) return s;
+    const all = new Set(s);
+    for (const m of pairMarks) for (const i of m.tokens) all.add(i);
+    return all;
+  }, [placedHighlights, pairMarks]);
+  /** The selected sentences, in text order. */
+  const selSents = useMemo(() => {
+    if (!sel || !data) return [];
+    const out = new Set<number>();
+    for (let i = sel.first; i <= sel.last; i++) {
+      const t = data.tokens[i];
+      if (t) out.add(t.sent);
+    }
+    return [...out];
+  }, [sel, data]);
+  /** A sentence's Dutch, from its first token to its last. */
+  const sentenceText = (n: number) => {
+    const ts = data?.tokens.filter((t) => t.sent === n) ?? [];
+    return ts.length ? data!.text.content.slice(ts[0]!.start, ts[ts.length - 1]!.end) : "";
+  };
+  /** The colors of the highlights over these tokens. */
+  const colorsUnder = (tokens: number[]) =>
+    placedHighlights
+      .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
+      .map((p) => p.a.color ?? "yellow");
   /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
   const [hlHeld, setHlHeld] = useState<{ annId: string; i: number } | null>(null);
   /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
@@ -1792,7 +1824,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
-        <HighlightLayer highlights={placedHighlights} layoutKey={hlLayoutKey} />
+        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -2152,6 +2184,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onClose={closeSel}
             area={selArea}
             onAway={setSelAway}
+            quiet={translating && pairMarks.length > 0}
             {...(selStyle ? { style: selStyle } : {})}
           />
         ) : null}
@@ -2161,12 +2194,24 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onColor={highlightSel}
           {...(selHeld !== undefined ? { held: selHeld } : {})}
           onNote={closeSel}
-          onTranslate={closeSel}
+          onTranslate={() => setTranslateFor(translating ? null : sel)}
+          translating={translating}
           onClose={closeSel}
           away={selAway}
           area={sel ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
-        />
+        >
+          {translating ? (
+            <TranslatePop
+              textId={textId}
+              sents={selSents}
+              sentenceText={sentenceText}
+              ai={englishAI}
+              colorsUnder={colorsUnder}
+              onMarks={setPairMarks}
+            />
+          ) : null}
+        </SelectionBar>
         <HighlightBar
           root={turnEl}
           a={hold.busy || !hlOpen ? null : hlOpen.a}

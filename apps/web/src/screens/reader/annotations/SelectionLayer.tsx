@@ -124,6 +124,8 @@ export function SelectionLayer(props: {
   onAway: (away: boolean) => void;
   /** The reading theme's custom properties: the tint and the handles sit on the text. */
   style?: CSSProperties;
+  /** Translate's colors are on the words: the tint and the handles give way to them. */
+  quiet?: boolean;
 }) {
   const { root, sel } = props;
   const latest = useRef(props);
@@ -301,7 +303,12 @@ export function SelectionLayer(props: {
   }, [root]);
 
   return createPortal(
-    <div ref={clipRef} className="sel-clip" style={props.style} aria-hidden>
+    <div
+      ref={clipRef}
+      className={props.quiet ? "sel-clip sel-clip--quiet" : "sel-clip"}
+      style={props.style}
+      aria-hidden
+    >
       <div ref={boxesRef} />
       <div ref={startRef} className="sel-handle" data-sel-handle="start" />
       <div ref={endRef} className="sel-handle" data-sel-handle="end" />

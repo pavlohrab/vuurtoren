@@ -7,10 +7,11 @@
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
-import type { Annotation } from "@app/db";
+import type { Annotation, HighlightColor } from "@app/db";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { indexOf, WORD_OR_BLANK } from "../flowAnchor.js";
 import { lineBoxes, pageAt } from "./SelectionLayer.js";
+import type { PairMark } from "./TranslatePop.js";
 
 /** A highlight where it is in the text now: its first and last token. */
 export interface PlacedHighlight {
@@ -108,15 +109,28 @@ function wordRuns(root: HTMLElement, a: HTMLElement, b: HTMLElement): DOMRect[][
   return runs;
 }
 
+/** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
+function runsOf(m: PairMark): { c: HighlightColor; first: number; last: number }[] {
+  const out: { c: HighlightColor; first: number; last: number }[] = [];
+  for (const i of [...m.tokens].sort((x, y) => x - y)) {
+    const run = out[out.length - 1];
+    if (run && i === run.last + 1) run.last = i;
+    else out.push({ c: m.c, first: i, last: i });
+  }
+  return out;
+}
+
 export function HighlightLayer(props: {
   highlights: readonly PlacedHighlight[];
+  /** Translate's colored pairs: drawn over the highlights, never saved. */
+  pairs?: readonly PairMark[];
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
   layoutKey: string;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
-  const latest = useRef(props.highlights);
+  const latest = useRef(props);
   useLayoutEffect(() => {
-    latest.current = props.highlights;
+    latest.current = props;
   });
 
   const draw = () => {
@@ -128,7 +142,15 @@ export function HighlightLayer(props: {
     const pageOf = pageAt(root.closest<HTMLElement>(".book") ?? root);
     const origin = layer.getBoundingClientRect();
     const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
-    for (const h of latest.current) {
+    const marks = [
+      ...latest.current.highlights.map((h) => ({
+        c: h.a.color ?? "yellow",
+        first: h.first,
+        last: h.last,
+      })),
+      ...(latest.current.pairs ?? []).flatMap(runsOf),
+    ];
+    for (const h of marks) {
       let a: HTMLElement | undefined;
       let b: HTMLElement | undefined;
       for (let i = h.first; i <= h.last && !a; i++) a = words.get(i);
@@ -137,7 +159,7 @@ export function HighlightLayer(props: {
       for (const r of wordRuns(root, a, b))
         for (const l of lineBoxes(r, pageOf))
           boxes.push({
-            c: h.a.color ?? "yellow",
+            c: h.c,
             left: l.left - origin.left,
             top: l.top - origin.top,
             width: l.right - l.left,
@@ -168,7 +190,7 @@ export function HighlightLayer(props: {
 
   useLayoutEffect(() => {
     drawRef.current();
-  }, [props.highlights, props.layoutKey]);
+  }, [props.highlights, props.pairs, props.layoutKey]);
 
   // The text changes under the boxes on its own too: a resize, a font that loads, the English
   // that arrives in Gloss, a blank answered. Drawn again on the next frame.

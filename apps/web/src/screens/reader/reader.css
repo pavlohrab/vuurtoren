@@ -3104,6 +3104,9 @@ dl.card-meaning dd,
   white-space: nowrap;
   cursor: pointer;
 }
+.sel-bar-act[aria-expanded="true"] {
+  background: var(--surface-2);
+}
 .sel-bar-act svg {
   width: 16px;
   height: 16px;
@@ -3145,6 +3148,72 @@ dl.card-meaning dd,
     border-left: 0;
   }
 }
+/* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
+   colors it and its Dutch in the text. */
+.sel-bar-pane {
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  padding: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+.tr-en {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.tr-w {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 3px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    text-decoration-color var(--dur-fast) var(--ease-out);
+}
+.tr-w:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tr-w:hover {
+    text-decoration-color: var(--accent);
+  }
+}
+.tr-w[data-c="yellow"] {
+  background-color: var(--hl-yellow);
+}
+.tr-w[data-c="green"] {
+  background-color: var(--hl-green);
+}
+.tr-w[data-c="blue"] {
+  background-color: var(--hl-blue);
+}
+.tr-w[data-c="pink"] {
+  background-color: var(--hl-pink);
+}
+.tr-w[data-c="purple"] {
+  background-color: var(--hl-purple);
+}
+.tr-none {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.tr-pane .k-sbs-wait {
+  width: 60%;
+}
+.tr-hint {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+/* Translate's colors are on the words: the selection's tint and handles give way. */
+.sel-clip--quiet {
+  visibility: hidden;
+}
 /* Its selection scrolled out of view: the bar waits until it is back. */
 .sel-bar--away {
   visibility: hidden;
@@ -3153,7 +3222,8 @@ dl.card-meaning dd,
   .reader-turn .k-tok[data-pressing]::before {
     animation: none;
   }
-  .sel-swatch span {
+  .sel-swatch span,
+  .tr-w {
     transition: none;
   }
 }

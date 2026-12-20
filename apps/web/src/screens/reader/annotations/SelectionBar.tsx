@@ -1,11 +1,11 @@
 /**
- * The bar over a fresh selection: the five highlight colors, then Note, then Translate. It sits
- * above the selection, or below it when there is no room above.
+ * The bar over a fresh selection: the five highlight colors, then Note, then Translate, whose
+ * pane opens under them. It sits above the selection, or below it when there is no room above.
  */
 import type { HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Languages, Pencil } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { pageAt, pageEdges, wordEl } from "./SelectionLayer.js";
@@ -13,7 +13,13 @@ import { pageAt, pageEdges, wordEl } from "./SelectionLayer.js";
 /** How far a handle's knob reaches past the line (reader.css, .sel-handle::after), and a gap. */
 const KNOB = 16;
 
-const HIGHLIGHT_COLORS: readonly HighlightColor[] = ["yellow", "green", "blue", "pink", "purple"];
+export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
+  "yellow",
+  "green",
+  "blue",
+  "pink",
+  "purple",
+];
 
 /**
  * The box of the words from `sel.first` to `sel.last`, with room for the handles' knobs. In a
@@ -95,6 +101,9 @@ export function SelectionBar(props: {
   onColor: (c: HighlightColor) => void;
   onNote: () => void;
   onTranslate: () => void;
+  /** Translate is open: its pane (`children`) sits under the row. */
+  translating?: boolean;
+  children?: ReactNode;
   onClose: () => void;
   /** The text area: the bar stays inside it, so it never covers the bars above the text. */
   area?: HTMLElement | null;
@@ -125,11 +134,17 @@ export function SelectionBar(props: {
           <Pencil aria-hidden />
           Note
         </button>
-        <button type="button" className="sel-bar-act" onClick={props.onTranslate}>
+        <button
+          type="button"
+          className="sel-bar-act"
+          aria-expanded={!!props.translating}
+          onClick={props.onTranslate}
+        >
           <Languages aria-hidden />
           Translate
         </button>
       </div>
+      {props.translating ? props.children : null}
     </AnchoredPopover>
   );
 }
