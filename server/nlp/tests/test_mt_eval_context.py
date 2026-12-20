@@ -276,3 +276,18 @@ def test_real_model_segments_join_back_to_the_translation() -> None:
     cut = cut_back(res, [0, len(pa), len(pa) + len(pb)], min_mass=0.0)
     assert cut is not None
     assert " ".join(cut) == res.translation
+
+
+@pytest.mark.parametrize("end", ['."', "?)", "!’"])
+def test_a_sentence_mark_before_closing_quotes_or_brackets_is_a_cut_point(end: str) -> None:
+    bounds = [0, 3, 6]
+    tgt = ["▁I", "▁call", end, "▁He", "▁comes", "."]
+    res = AttentionResult("", SRC, tgt, _rows([0, 0, 0, 1, 1, 1], 6, bounds))
+    assert cut_back(res, bounds) == [f"I call{end}", "He comes."]
+
+
+def test_a_closing_quote_without_a_sentence_mark_is_no_cut_point() -> None:
+    bounds = [0, 3, 6]
+    tgt = ["▁I", "▁call", '"', "▁He", "▁comes", "."]
+    res = AttentionResult("", SRC, tgt, _rows([0, 0, 0, 1, 1, 1], 6, bounds))
+    assert cut_back(res, bounds) is None

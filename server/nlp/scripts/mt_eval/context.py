@@ -3,7 +3,8 @@ with its whole paragraph (``para``), and the English is cut back into one part p
 
 The source is the sentences' subwords concatenated, each sentence encoded alone, so sentence
 ``k`` covers source positions ``[bounds[k], bounds[k + 1])``. The English can be cut only right
-after a target piece that ends a sentence (``. ! ? ; :``). :func:`cut_back` picks the cuts that
+after a target piece that ends a sentence (``. ! ? ; :``, possibly followed by
+closing quotes or brackets). :func:`cut_back` picks the cuts that
 give each target piece's attention most to its own sentence, and accepts them only when the
 mean of that attention is at least ``min_mass``. When the English cannot be cut (a merged or
 dropped sentence, or attention that does not follow the sentences), each sentence is translated
@@ -20,6 +21,13 @@ from vuurtoren_nlp.translate import DecodeOptions, Translator
 MIN_MASS = 0.6
 """Fixed before any result; never tuned on the runs."""
 SENTENCE_END = (".", "!", "?", ";", ":")
+CLOSING = "\"'”’»)]}"
+"""Closing quotes and brackets that may follow a sentence mark (``."``, ``?)``)."""
+
+
+def _ends_sentence(piece: str) -> bool:
+    """True when ``piece`` ends in a sentence mark, possibly followed by closing marks."""
+    return piece.rstrip(CLOSING).endswith(SENTENCE_END)
 
 
 def _decode(pieces: Sequence[str]) -> str:
@@ -45,7 +53,7 @@ def cut_back(
     def mass(k: int, a: int, b: int) -> float:
         return prefix[k][b] - prefix[k][a]
 
-    cands = [0, *(c for c in range(1, t_len) if target[c - 1].endswith(SENTENCE_END)), t_len]
+    cands = [0, *(c for c in range(1, t_len) if _ends_sentence(target[c - 1])), t_len]
     last = len(cands) - 1
     # best[k][j]: the best mass of sentences 0..k with sentence k ending at cands[j]
     neg = float("-inf")
