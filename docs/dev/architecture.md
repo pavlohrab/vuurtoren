@@ -373,7 +373,8 @@ from there.
 - **Grammar examples** are derived from the sentence pack and the grammar detectors, so they are
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives
-  (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The offline installer
+  (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The detector hash
+  covers `grammar.py` and the word lists in `rules/nl/`, so a changed list also needs a new archive. The offline installer
   and the `-full` image bundle it, and the server unpacks it when it fits the installed sentences
   and the current detectors. The standard installer and the standard image build it on the device
   after the sentence pack arrives (about a minute), as they do when the detectors change.
