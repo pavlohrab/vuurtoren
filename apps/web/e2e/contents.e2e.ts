@@ -4,7 +4,15 @@
  * shows in every theme. `CONTENTS_SHOTS=<dir>` also saves screenshots there.
  */
 import { expect, test } from "@playwright/test";
-import { openContents, openPasted, barsUp, shot, swipe, withHeadings } from "./reader.js";
+import {
+  openContents,
+  openPasted,
+  openStory,
+  barsUp,
+  shot,
+  swipe,
+  withHeadings,
+} from "./reader.js";
 
 const SHOTS = process.env["CONTENTS_SHOTS"];
 
@@ -244,6 +252,33 @@ async function textOnBackground(page: import("@playwright/test").Page, selector:
     return { text: rgba(getComputedStyle(el).color).slice(0, 3), bg };
   }, selector);
 }
+
+test.describe("computer 1440px: Book with Contents open", () => {
+  test.use(COMPUTER);
+
+  test("the book stays a two-page spread with as many pages; its pages get narrower", async ({
+    page,
+  }) => {
+    await openStory(page, { pages: "turn" });
+    const book = () =>
+      page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>(".book")!;
+        return {
+          spread: stage.hasAttribute("data-spread"),
+          col: parseFloat(stage.style.getPropertyValue("--book-col")),
+          of: /of (\d+)/.exec(document.querySelector(".book-left")?.textContent ?? "")?.[1],
+        };
+      });
+    const before = await book();
+    expect(before.spread).toBe(true);
+    await openContents(page);
+    await expect.poll(async () => (await book()).col).toBeLessThan(before.col);
+    const open = await book();
+    expect(open.spread, "still two pages").toBe(true);
+    expect(open.of, "as many pages").toBe(before.of);
+    await shot(page, SHOTS, "book-contents-spread");
+  });
+});
 
 test.describe("computer 1440px: You are here", () => {
   test.use(COMPUTER);

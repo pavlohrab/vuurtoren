@@ -2145,6 +2145,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onScreen={onBookScreen}
             onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
+            // Contents' column keeps the spread a spread (its pages narrower).
+            aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
             handle={bookRef}
           >
             {pageBody}
