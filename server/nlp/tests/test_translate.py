@@ -257,12 +257,18 @@ def test_clean_source_v2_keeps_length() -> None:
     out = mt.clean_source_v2(text)
     assert len(out) == len(text)
     assert out == "\"Hij zei\" , 'ja' nu"
-    # the quotes are mapped here, the pause dash by clean_source
-    mapped = {i for i, c in enumerate(text) if c in "„”‘’–"}
-    assert all(out[i] == text[i] for i in range(len(text)) if i not in mapped)
+    base = mt.clean_source(text)
+    mapped = {i for i, c in enumerate(text) if c in "„”‘’"}
+    assert all(out[i] == base[i] for i in range(len(text)) if i not in mapped)
 
 
-def test_clean_source_v2_maps_spaces_and_soft_hyphens() -> None:
-    text = "‚a‛ “b” 10 km 5 m 3 s ont­werp"
-    assert mt.clean_source_v2(text) == "'a' \"b\" 10 km 5 m 3 s ont werp"
+def test_clean_source_v2_maps_quotes_and_spaces() -> None:
+    text = "‚a‛ “b” 10 km 5 m 3 s"
+    assert mt.clean_source_v2(text) == "'a' \"b\" 10 km 5 m 3 s"
     assert mt.clean_source_v2("- Ik bel op.") == mt.clean_source("- Ik bel op.")
+
+
+def test_clean_source_v2_keeps_a_soft_hyphenated_word_whole() -> None:
+    text = "Een lan­ge­re zin."
+    assert mt.clean_source_v2(text) == text
+    assert len(mt.clean_source_v2(text).split()) == 3

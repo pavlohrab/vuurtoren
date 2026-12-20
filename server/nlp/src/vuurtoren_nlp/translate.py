@@ -290,14 +290,14 @@ _V2_MAP = str.maketrans(
         "\u00a0": " ",  # no-break space
         "\u2009": " ",  # thin space
         "\u202f": " ",  # narrow no-break space
-        "\u00ad": " ",  # soft hyphen
     }
 )
 
 
 def clean_source_v2(text: str) -> str:
-    """:func:`clean_source`, then curly and low quotes as straight ones and the odd spaces and
-    soft hyphens as plain spaces. Each character maps to one, so every position stays valid."""
+    """:func:`clean_source`, then curly and low quotes as straight ones and the odd spaces as
+    plain spaces. Each character maps to one, so every position stays valid. A soft hyphen
+    stays: as a space it would split its word in two."""
     return clean_source(text).translate(_V2_MAP)
 
 
