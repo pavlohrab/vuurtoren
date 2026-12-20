@@ -135,6 +135,7 @@ TEMPLATE = """<!DOCTYPE html>
   --paper: #ece5d9; --sheet: #f7f2ea; --surface-2: #e5ddcf; --ink: #2e2721;
   --muted: #6e6457; --line: #ddd3c3; --line-strong: #cbbfac; --amber: #8f5a1f;
   --amber-ink: #f6f0e6; --amber-soft: #efe2cc; --tower: #5b4636; --known: #4a7a52;
+  --known-ink: #477650;
   --sans: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --serif: "Literata", Georgia, serif;
   --pad: clamp(14px, 2.8vw, 40px); --stack: 20px;
@@ -190,7 +191,7 @@ ol.entries { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--
 .entry h2 { font-size: 1rem; margin: 0; color: var(--muted); font-weight: 600; }
 .entry h2:focus { outline: none; }
 .entry h2:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.done { color: var(--known); font-weight: 600; font-size: .9rem; }
+.done { color: var(--known-ink); font-weight: 600; font-size: .9rem; }
 .nl { font: 400 1.25rem/1.5 var(--serif); margin: 0 0 10px; max-width: 70ch; }
 .en { font-size: 1.125rem; margin: 0; max-width: 70ch; padding-top: 10px;
   border-top: 1px solid var(--line); }

@@ -122,7 +122,7 @@ Pavlo checks the judges on 40 sentences of the test half. `mt_bench.py sheet --r
 them with a fixed seed, each source and length band in turn, and never one from an earlier
 round. It writes `agreement/round-<n>/key.json` (the ids in entry order), `pairs.json` (a hash
 of each Dutch and English) and `sheet.html`, which shows news text and so is not committed.
-`--rewrite` rebuilds the sheet from an existing key. Pavlo's download goes to
+`--rewrite` rebuilds only the page from an existing key and refuses when the English has changed. Pavlo's download goes to
 `pavlo.local.json`, which is not committed either. `mt_bench.py agree --round <n>` writes
 `pavlo.json` from it with no note on a news sentence, and `agreement.json` with each judge's
 agreement with him. It refuses when the run no longer shows the English he rated, so a later

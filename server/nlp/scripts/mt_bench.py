@@ -130,11 +130,17 @@ def _round_entries(root: Path, run_name: str, ids: list[str]) -> tuple[list[str]
     return [by_id[i].nl for i in ids], [english.get(i, "") for i in ids]
 
 
-def _write_sheet(folder: Path, run_name: str, round_no: int, nl: list[str], en: list[str]) -> None:
-    pairs = [judge.pair_key(d, e) for d, e in zip(nl, en, strict=True)]
-    (folder / "pairs.json").write_text(
-        json.dumps({"run": run_name, "pairs": pairs}, indent=1) + "\n", encoding="utf-8"
-    )
+def _pairs_of(nl: list[str], en: list[str]) -> list[str]:
+    return [judge.pair_key(d, e) for d, e in zip(nl, en, strict=True)]
+
+
+def _changed_entries(made: dict, nl: list[str], en: list[str]) -> list[str]:
+    """Entry numbers whose Dutch and English differ from the ones the sheet was made with."""
+    now = _pairs_of(nl, en)
+    return [str(n) for n, (a, b) in enumerate(zip(now, made["pairs"], strict=True), 1) if a != b]
+
+
+def _write_sheet(folder: Path, round_no: int, nl: list[str], en: list[str]) -> None:
     html = sheet.render_sheet(list(zip(nl, en, strict=True)), round_no)
     (folder / "sheet.html").write_text(html, encoding="utf-8")
 
@@ -143,8 +149,15 @@ def cmd_sheet(args: argparse.Namespace) -> None:
     folder = _round_dir(args.dir, args.round)
     if args.rewrite:
         ids = json.loads((folder / "key.json").read_text(encoding="utf-8"))
-        nl, en = _round_entries(args.dir, args.run, ids)
-        _write_sheet(folder, args.run, args.round, nl, en)
+        made = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))
+        nl, en = _round_entries(args.dir, made["run"], ids)
+        changed = _changed_entries(made, nl, en)
+        if changed:
+            sys.exit(
+                f"runs/{made['run']} no longer shows the English of round {args.round} (entry "
+                f"{', '.join(changed)}): make a new round instead"
+            )
+        _write_sheet(folder, args.round, nl, en)
         print(f"{len(ids)} entries rewritten from key.json: {folder / 'sheet.html'}")
         return
     if (folder / "key.json").exists():
@@ -158,7 +171,11 @@ def cmd_sheet(args: argparse.Namespace) -> None:
     nl, en = _round_entries(args.dir, args.run, ids)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "key.json").write_text(json.dumps(ids, indent=1) + "\n", encoding="utf-8")
-    _write_sheet(folder, args.run, args.round, nl, en)
+    (folder / "pairs.json").write_text(
+        json.dumps({"run": args.run, "pairs": _pairs_of(nl, en)}, indent=1) + "\n",
+        encoding="utf-8",
+    )
+    _write_sheet(folder, args.round, nl, en)
     by_id = {it.id: it for it in items}
     counts = Counter((by_id[i].source, by_id[i].bucket) for i in ids)
     print(f"{len(ids)} entries from runs/{args.run}, test half: {folder / 'sheet.html'}")
@@ -172,11 +189,7 @@ def cmd_agree(args: argparse.Namespace) -> None:
     made = json.loads((folder / "pairs.json").read_text(encoding="utf-8"))
     run_name = made["run"]
     nl, en = _round_entries(args.dir, run_name, key)
-    changed = [
-        str(n)
-        for n, (d, e, pair) in enumerate(zip(nl, en, made["pairs"], strict=True), start=1)
-        if judge.pair_key(d, e) != pair
-    ]
+    changed = _changed_entries(made, nl, en)
     if changed:
         sys.exit(
             f"runs/{run_name} no longer shows the English Pavlo rated (entry "
@@ -271,7 +284,7 @@ def main(argv: list[str] | None = None) -> None:
     sh.add_argument(
         "--rewrite",
         action="store_true",
-        help="rebuild sheet.html and pairs.json from the round's key.json (same entries)",
+        help="rebuild sheet.html from the round's key.json and pairs.json (same entries)",
     )
     sh.add_argument("--dir", type=Path, default=MEASUREMENTS)
     sh.set_defaults(func=cmd_sheet)

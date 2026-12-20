@@ -253,24 +253,61 @@ def test_agree_commits_no_news_note(tmp_path: Path) -> None:
     assert kept.returncode == 1
 
 
-def test_sheet_rewrite_rebuilds_the_page_from_its_key(tmp_path: Path) -> None:
-    items = _items(per=8)
-    _write_round_inputs(tmp_path, items)
+def _two_rounds(tmp_path: Path) -> tuple[list[str], Path]:
+    _write_round_inputs(tmp_path, _items(per=8))
     argv = ["sheet", "--dir", str(tmp_path), "--run", "baseline"]
     mt_bench.main([*argv, "--round", "1"])
     mt_bench.main([*argv, "--round", "2"])
-    folder = tmp_path / "agreement" / "round-1"
-    key, html, pairs = (
-        (folder / name).read_text() for name in ("key.json", "sheet.html", "pairs.json")
-    )
+    return argv, tmp_path / "agreement" / "round-1"
+
+
+def test_sheet_rewrite_rebuilds_only_the_page(tmp_path: Path) -> None:
+    argv, folder = _two_rounds(tmp_path)
+    key, html = ((folder / name).read_text() for name in ("key.json", "sheet.html"))
+    pairs = folder / "pairs.json"
+    before = (pairs.read_text(), pairs.stat().st_mtime_ns)
     (folder / "sheet.html").write_text("old")
-    (folder / "pairs.json").unlink()
 
     mt_bench.main([*argv, "--round", "1", "--rewrite"])
 
     assert (folder / "key.json").read_text() == key
     assert (folder / "sheet.html").read_text() == html
+    assert (pairs.read_text(), pairs.stat().st_mtime_ns) == before
+
+
+def test_sheet_rewrite_refuses_when_the_english_changed(tmp_path: Path) -> None:
+    argv, folder = _two_rounds(tmp_path)
+    changed = json.loads((folder / "key.json").read_text())[0]
+    path = tmp_path / "runs" / "baseline" / "translations.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    for r in rows:
+        if r["id"] == changed:
+            r["en"] = "A different English."
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    pairs = (folder / "pairs.json").read_text()
+    (folder / "sheet.html").write_text("old")
+
+    with pytest.raises(SystemExit, match="new round"):
+        mt_bench.main([*argv, "--round", "1", "--rewrite"])
+    assert (folder / "sheet.html").read_text() == "old"
     assert (folder / "pairs.json").read_text() == pairs
+
+
+def test_done_mark_meets_contrast() -> None:
+    html = render_sheet(ENTRIES, round_no=1)
+    token = re.search(r"\.done \{[^}]*color: var\((--[a-z-]+)\)", html)
+    assert token
+    rule = re.search(token.group(1) + r": (#[0-9a-f]{6})", html)
+    sheet = re.search(r"--sheet: (#[0-9a-f]{6})", html)
+    assert rule and sheet
+
+    def lum(hex_: str) -> float:
+        rgb = [int(hex_[k : k + 2], 16) / 255 for k in (1, 3, 5)]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    a, b = sorted((lum(rule.group(1)), lum(sheet.group(1))))
+    assert (b + 0.05) / (a + 0.05) >= 4.5
 
 
 def test_sheet_says_acceptable_is_his_own_call() -> None:
