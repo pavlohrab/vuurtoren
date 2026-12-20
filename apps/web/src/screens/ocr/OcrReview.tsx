@@ -1,6 +1,6 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
 import { Check, ChevronLeft, ChevronRight, Pilcrow, Plus, Undo2 } from "lucide-react";
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
 import { Button } from "@app/ui";
@@ -434,6 +434,11 @@ export function OcrReview({
       1,
   );
   const [draft, setDraft] = useState<string | null>(null);
+  // Edit selects the word in the commit that shows its box, before the next key can land.
+  const [editAt, setEditAt] = useState(0);
+  useLayoutEffect(() => {
+    if (editAt) input.current?.select();
+  }, [editAt]);
   const [editingAll, setEditingAll] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
@@ -568,7 +573,7 @@ export function OcrReview({
       } else if ((e.key === "e" || e.key === "E") && flag) {
         e.preventDefault();
         setDraft(shownWord(value, flag));
-        requestAnimationFrame(() => input.current?.select());
+        setEditAt((n) => n + 1);
       } else if ((e.key === "k" || e.key === "K") && flag) {
         e.preventDefault();
         decide(keepFlag(value, active));
@@ -854,7 +859,7 @@ export function OcrReview({
                           variant="ghost"
                           onClick={() => {
                             setDraft(shownWord(value, flag));
-                            requestAnimationFrame(() => input.current?.select());
+                            setEditAt((n) => n + 1);
                           }}
                         >
                           Edit
