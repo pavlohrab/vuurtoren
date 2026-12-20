@@ -1,0 +1,15 @@
+# INDEFINITES in vuurtoren_nlp/grammar.py: the words of the indefinite-pronouns page.
+iemand
+niemand
+iedereen
+iets
+niets
+niks
+alles
+elk
+elke
+ieder
+iedere
+alle
+sommige
+allemaal

@@ -1,0 +1,14 @@
+# SUBJECT_PRONOUNS in vuurtoren_nlp/grammar.py: the subject forms of the personal pronouns
+# (the personal-pronouns page). One per line; # starts a comment.
+ik
+jij
+je
+u
+hij
+zij
+ze
+het
+wij
+we
+jullie
+men

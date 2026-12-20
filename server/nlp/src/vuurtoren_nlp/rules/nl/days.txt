@@ -1,0 +1,8 @@
+# DAYS in vuurtoren_nlp/grammar.py: the days of the week (the dates-and-time page).
+maandag
+dinsdag
+woensdag
+donderdag
+vrijdag
+zaterdag
+zondag

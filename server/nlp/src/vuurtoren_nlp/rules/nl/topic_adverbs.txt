@@ -1,0 +1,46 @@
+# TOPIC_ADVERBS in vuurtoren_nlp/grammar.py: the one-word adverbs the adverbs page lists.
+# "er" is left out: it has its own page (er). "een beetje" is two words.
+# degree
+heel
+erg
+zeer
+te
+zo
+nogal
+vrij
+best
+# time
+al
+nog
+pas
+net
+meteen
+direct
+straks
+later
+vroeger
+ooit
+nooit
+# place and direction
+hier
+daar
+naartoe
+vandaan
+binnen
+buiten
+boven
+beneden
+thuis
+overal
+nergens
+ergens
+# other
+graag
+liever
+liefst
+ook
+misschien
+zeker
+waarschijnlijk
+helaas
+gelukkig
