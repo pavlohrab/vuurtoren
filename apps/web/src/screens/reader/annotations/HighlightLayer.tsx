@@ -9,9 +9,10 @@ import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
 import type { Annotation, HighlightColor } from "@app/db";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { indexOf, WORD_OR_BLANK } from "../flowAnchor.js";
+import { WORD_OR_BLANK } from "../flowAnchor.js";
 import { lineBoxes, pageAt } from "./SelectionLayer.js";
 import type { PairMark } from "./TranslatePop.js";
+import { wordOrBlankEl } from "./wordIndex.js";
 
 /** A highlight where it is in the text now: its first and last token. */
 export interface PlacedHighlight {
@@ -36,8 +37,17 @@ export function placeHighlights(
     if (!at) continue;
     let first: number | null = null;
     let last: number | null = null;
-    for (const t of tokens) {
-      if (!t.is_word || t.end <= at.start || t.start >= at.end) continue;
+    // The tokens are in text order: the first that ends after the start, found by halving.
+    let lo = 0;
+    let hi = tokens.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tokens[mid]!.end <= at.start) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < tokens.length && tokens[k]!.start < at.end; k++) {
+      const t = tokens[k]!;
+      if (!t.is_word) continue;
       first ??= t.i;
       last = t.i;
     }
@@ -137,11 +147,6 @@ export function HighlightLayer(props: {
     const layer = layerRef.current;
     const root = layer?.parentElement;
     if (!layer || !root) return;
-    const words = new Map<number, HTMLElement>();
-    for (const w of root.querySelectorAll<HTMLElement>(WORD_OR_BLANK)) words.set(indexOf(w), w);
-    const pageOf = pageAt(root.closest<HTMLElement>(".book") ?? root);
-    const origin = layer.getBoundingClientRect();
-    const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
     const marks = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
@@ -150,11 +155,16 @@ export function HighlightLayer(props: {
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
     ];
+    // Nothing to draw: nothing measured (the boxes that were there go).
+    if (!marks.length && !layer.children.length) return;
+    const pageOf = pageAt(root.closest<HTMLElement>(".book") ?? root);
+    const origin = layer.getBoundingClientRect();
+    const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
     for (const h of marks) {
-      let a: HTMLElement | undefined;
-      let b: HTMLElement | undefined;
-      for (let i = h.first; i <= h.last && !a; i++) a = words.get(i);
-      for (let i = h.last; i >= h.first && !b; i--) b = words.get(i);
+      let a: HTMLElement | null = null;
+      let b: HTMLElement | null = null;
+      for (let i = h.first; i <= h.last && !a; i++) a = wordOrBlankEl(root, i);
+      for (let i = h.last; i >= h.first && !b; i--) b = wordOrBlankEl(root, i);
       if (!a || !b) continue;
       for (const r of wordRuns(root, a, b))
         for (const l of lineBoxes(r, pageOf))

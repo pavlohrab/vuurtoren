@@ -9,8 +9,10 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { LONG_PRESS_MS } from "../../../platform/useLongPress.js";
 import { WORD, wordEnd, wordStart } from "../flowAnchor.js";
+import { followLayout } from "./followLayout.js";
 import { extendSel, type Sel, type SelBounds } from "./selection.js";
 import { swallowClickAfter, wordAt } from "./useHoldSelect.js";
+import { wordEl } from "./wordIndex.js";
 
 /** Half the handle's 44 px hit area: its bar stands on the word's edge. */
 const HALF = 22;
@@ -102,13 +104,6 @@ function textRects(a: HTMLElement, b: HTMLElement): DOMRect[] {
   return rects;
 }
 
-/** The live word with token index `i` (never a page turn's copy). */
-export function wordEl(root: HTMLElement, i: number): HTMLElement | null {
-  for (const w of root.querySelectorAll<HTMLElement>(`${WORD}[data-i="${i}"]`))
-    if (!w.closest(".book-leaves")) return w;
-  return null;
-}
-
 export function SelectionLayer(props: {
   /** The text (`.reader-turn`). */
   root: HTMLElement;
@@ -137,33 +132,31 @@ export function SelectionLayer(props: {
   const startRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  // The words of the selection carry data-sel.
+  // The words of the selection carry data-sel (looked up by index: no scan of the text).
   useLayoutEffect(() => {
-    const el = root;
     const marked: HTMLElement[] = [];
-    for (const w of el.querySelectorAll<HTMLElement>(WORD)) {
-      const i = Number(w.dataset["i"]);
-      if (i < sel.first || i > sel.last) continue;
+    for (let i = sel.first; i <= sel.last; i++) {
+      const w = wordEl(root, i);
+      if (!w) continue;
       w.setAttribute("data-sel", "");
       marked.push(w);
     }
     return () => marked.forEach((w) => w.removeAttribute("data-sel"));
   }, [root, sel.first, sel.last]);
 
-  // The tint and the handles follow the text each frame while the selection is open (it
-  // scrolls, lifts and reflows under them), placed in the text area's box.
+  // The tint and the handles follow the text when it scrolls, lifts or reflows under them, placed
+  // in the text area's box; nothing runs while nothing moves.
+  const follow = useRef<ReturnType<typeof followLayout> | null>(null);
   useLayoutEffect(() => {
-    let frame = 0;
     let away: boolean | null = null;
     const place = () => {
-      frame = window.requestAnimationFrame(place);
       const clip = clipRef.current;
       const boxes = boxesRef.current;
       const areaEl = latest.current.area();
       const area = areaEl?.getBoundingClientRect();
       const a = wordEl(root, latest.current.sel.first);
       const b = wordEl(root, latest.current.sel.last);
-      if (!clip || !boxes || !area || !a || !b) return;
+      if (!clip || !boxes || !area || !a || !b) return "";
       Object.assign(clip.style, {
         left: `${area.left}px`,
         top: `${area.top}px`,
@@ -185,9 +178,10 @@ export function SelectionLayer(props: {
           height: `${l.bottom - l.top}px`,
         });
       });
+      const ends = [wordStart(a), wordEnd(b)] as const;
       for (const [h, r] of [
-        [startRef.current, wordStart(a)],
-        [endRef.current, wordEnd(b)],
+        [startRef.current, ends[0]],
+        [endRef.current, ends[1]],
       ] as const) {
         if (!h) continue;
         const x = h === startRef.current ? r.left : r.right;
@@ -200,10 +194,20 @@ export function SelectionLayer(props: {
         away = now;
         latest.current.onAway(now);
       }
+      return [area.left, area.top, area.width, area.height, ...lines.flatMap((l) => [l.left, l.top, l.right, l.bottom]), ends[0].left, ends[0].top, ends[1].right, ends[1].top].join(",");
     };
-    place();
-    return () => window.cancelAnimationFrame(frame);
+    const areaEl = latest.current.area();
+    const f = followLayout(areaEl ? [root, areaEl] : [root], place);
+    follow.current = f;
+    return () => {
+      f.stop();
+      follow.current = null;
+    };
   }, [root]);
+  // A new selection (a hold, a handle's drag): placed at once.
+  useLayoutEffect(() => {
+    follow.current?.now();
+  }, [sel.first, sel.last]);
 
   // A handle's drag is its own: the book never sees its pointerdown, so it never swipes.
   useEffect(() => {

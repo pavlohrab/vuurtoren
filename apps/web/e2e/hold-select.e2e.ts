@@ -371,6 +371,81 @@ test.describe("computer 1440px", () => {
     await page.screenshot({ path: test.info().outputPath("book-computer-spine-bar.png") });
   });
 
+  for (const what of ["selection", "highlight"] as const)
+    test(`Book: the ${what} bar on one word at the gutter stays on that word's page, never across the spine`, async ({
+      page,
+    }) => {
+      await open(page, "turn");
+      // The last word of a line on the left page, in the middle of the page.
+      const w = await page.evaluate(() => {
+        const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+        const mid = vp.left + vp.width / 2;
+        const words = [...document.querySelectorAll<HTMLElement>(".book .k-reader .k-tok[data-i]")]
+          .filter((el) => !el.closest(".book-leaves, .k-head"))
+          .map((el) => ({ el, r: el.getClientRects()[0]! }))
+          .filter(
+            ({ r }) =>
+              r && r.right < mid && r.top > vp.top + vp.height * 0.3 && r.bottom < vp.bottom - 80,
+          );
+        const end = words.reduce((a, b) => (b.r.right > a.r.right ? b : a));
+        const r = end.r;
+        return { i: Number(end.el.dataset["i"]), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      const hold = async () => {
+        await page.mouse.move(w.x, w.y);
+        await page.mouse.down();
+        await page.waitForTimeout(700);
+        await page.mouse.up();
+      };
+      await hold();
+      let shown = bar(page);
+      if (what === "highlight") {
+        await shown.getByRole("button", { name: "Highlight in yellow" }).click();
+        await expect(shown).toHaveCount(0);
+        await hold();
+        shown = page.getByRole("dialog", { name: "Highlight" });
+      }
+      await expect(shown).toBeVisible();
+      await page.waitForTimeout(300);
+      const spine = await page.evaluate(() => {
+        const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+        return vp.left + vp.width / 2;
+      });
+      const b = (await shown.boundingBox())!;
+      const paper = (await page.locator(".book-paper").boundingBox())!;
+      expect(b.x + b.width, JSON.stringify({ bar: b, spine })).toBeLessThanOrEqual(spine);
+      expect(b.x, "on the paper").toBeGreaterThanOrEqual(paper.x);
+      await page.screenshot({ path: test.info().outputPath(`book-gutter-${what}-bar.png`) });
+    });
+
+  test("Book: Translate at the right page's bottom stays on the paper", async ({ page }) => {
+    await open(page, "turn");
+    const w = await page.evaluate(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      const mid = vp.left + vp.width / 2;
+      const words = [...document.querySelectorAll<HTMLElement>(".book .k-reader .k-tok[data-i]")]
+        .filter((el) => !el.closest(".book-leaves, .k-head"))
+        .map((el) => ({ el, r: el.getClientRects()[0]! }))
+        .filter(({ r }) => r && r.left > mid && r.right <= vp.right && r.bottom <= vp.bottom);
+      const low = words.filter(({ r }) => r.top > vp.top + vp.height * 0.75);
+      const end = low.reduce((a, b) => (b.r.right > a.r.right ? b : a));
+      return { x: end.r.left + end.r.width / 2, y: end.r.top + end.r.height / 2 };
+    });
+    await page.mouse.move(w.x, w.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await bar(page).getByRole("button", { name: "Translate" }).click();
+    await expect(bar(page).locator(".tr-en, .tr-none").first()).toBeVisible();
+    await page.waitForTimeout(400);
+    const b = (await bar(page).boundingBox())!;
+    const paper = (await page.locator(".book-paper").boundingBox())!;
+    expect(b.x + b.width, JSON.stringify({ bar: b, paper })).toBeLessThanOrEqual(
+      paper.x + paper.width,
+    );
+    await page.screenshot({ path: test.info().outputPath("book-right-bottom-translate.png") });
+  });
+
   test("Scroll: a selection on the top line puts the bar below it, never over the header", async ({
     page,
   }) => {

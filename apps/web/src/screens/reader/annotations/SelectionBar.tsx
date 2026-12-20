@@ -5,9 +5,11 @@
 import type { HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Languages, Pencil } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
   type CSSProperties,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -15,7 +17,9 @@ import {
 } from "react";
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
-import { pageAt, pageEdges, wordEl } from "./SelectionLayer.js";
+import { followLayout } from "./followLayout.js";
+import { pageAt, pageEdges } from "./SelectionLayer.js";
+import { wordEl } from "./wordIndex.js";
 
 /** How far a handle's knob reaches past the line (reader.css, .sel-handle::after), and a gap. */
 const KNOB = 16;
@@ -117,6 +121,56 @@ export function translateSide(
   return { side, room: room[side] };
 }
 
+/** Puts `box` over the page word `at` is on (see usePageBoundary). */
+function placePage(box: HTMLElement, root: HTMLElement, at: number, area: HTMLElement): void {
+  const edges = pageEdges(area);
+  const w = wordEl(root, at);
+  const a = area.getBoundingClientRect();
+  const paper = area.querySelector(".book-paper")?.getBoundingClientRect();
+  const outer = paper && paper.width > 0 ? paper : a;
+  let left = outer.left;
+  let right = outer.right;
+  if (edges && w) {
+    const r = wordStart(w);
+    const p = pageAt(area)((r.left + r.right) / 2);
+    const [prev, page, next] = [edges(p - 1), edges(p), edges(p + 1)];
+    if (prev.right > outer.left && page.left > outer.left) left = (prev.right + page.left) / 2;
+    if (next.left < outer.right && page.right < outer.right) right = (page.right + next.left) / 2;
+  }
+  Object.assign(box.style, {
+    position: "fixed",
+    left: `${left}px`,
+    top: `${a.top}px`,
+    width: `${right - left}px`,
+    height: `${a.height}px`,
+    visibility: "hidden",
+    pointerEvents: "none",
+  });
+}
+
+/**
+ * In Book, the page word `at` is on, from the paper's edge to the spine (the middle of the gap
+ * between the pages): an invisible box (`node`, to render) a bar keeps inside, so it never sits
+ * across the spine or past the paper. Scroll has none: the text area is the bar's box.
+ */
+export function usePageBoundary(
+  root: HTMLElement | null,
+  at: number | undefined,
+  area: HTMLElement | null,
+): { box: HTMLElement | null; node: ReactNode } {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const book = !!area?.matches(".book") && !!root && at !== undefined;
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (el && root && area && at !== undefined) placePage(el, root, at, area);
+      setBox(el);
+    },
+    [root, at, area],
+  );
+  const node = book ? createPortal(<div className="sel-page" aria-hidden ref={ref} />, document.body) : null;
+  return { box: book ? box : null, node };
+}
+
 /** The five highlight colors; `current` shows pressed. */
 export function Swatches(props: {
   current?: HighlightColor;
@@ -183,6 +237,8 @@ export function SelectionBar(props: {
   } | null>(null);
   const tr = translating ? opened : null;
   const area = props.area ?? null;
+  const held = sel ? Math.min(Math.max(props.held ?? sel.first, sel.first), sel.last) : undefined;
+  const page = usePageBoundary(el, held, area);
   const bounds = () => {
     const r = area?.getBoundingClientRect();
     return {
@@ -209,11 +265,10 @@ export function SelectionBar(props: {
   // The text scrolls and reflows under the bar: its height follows, its side stays.
   const side = tr?.side;
   const least = tr?.least ?? 0;
+  // Followed only while something moves (a scroll, a resize, a reflow), never every frame.
   useEffect(() => {
-    if (!side) return;
-    let frame = 0;
-    const tick = () => {
-      frame = window.requestAnimationFrame(tick);
+    if (!side || !el) return;
+    const f = followLayout(area ? [el, area] : [el], () => {
       const b = latest.current();
       const r = boundsRef.current();
       const now = Math.max(
@@ -221,10 +276,10 @@ export function SelectionBar(props: {
         least,
       );
       setOpened((cur) => (cur && Math.abs(cur.room - now) >= 1 ? { ...cur, room: now } : cur));
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [side, least]);
+      return now;
+    });
+    return f.stop;
+  }, [side, least, el, area]);
   const style: CSSProperties = {
     ...props.style,
     ...(tr ? ({ "--bar-room": `${tr.room}px` } as CSSProperties) : {}),
@@ -241,9 +296,10 @@ export function SelectionBar(props: {
       className={classes.filter(Boolean).join(" ")}
       // The selection decides: a tap outside closes it, a scroll does not.
       closeOnPressOutside={false}
-      collisionBoundary={area}
+      collisionBoundary={page.box ?? area}
       style={style}
     >
+      {page.node}
       <div className="sel-bar-row">
         <Swatches onColor={props.onColor} />
         <button type="button" className="sel-bar-act" onClick={props.onNote}>

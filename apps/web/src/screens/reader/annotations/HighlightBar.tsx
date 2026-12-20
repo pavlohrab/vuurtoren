@@ -8,8 +8,8 @@ import { AnchoredPopover } from "@app/ui";
 import { Pencil, Trash2 } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Sel } from "./selection.js";
-import { selBox, Swatches } from "./SelectionBar.js";
-import { wordEl } from "./SelectionLayer.js";
+import { selBox, Swatches, usePageBoundary } from "./SelectionBar.js";
+import { wordEl } from "./wordIndex.js";
 
 export function HighlightBar(props: {
   /** The text (`.reader-turn`). */
@@ -29,6 +29,9 @@ export function HighlightBar(props: {
 }) {
   const { root: el, a, sel } = props;
   const first = a && sel && el ? wordEl(el, sel.first) : null;
+  const area = props.area ?? null;
+  // In a spread the bar stays on the held word's page.
+  const page = usePageBoundary(el, a && sel ? sel.first : undefined, area);
   return (
     <AnchoredPopover
       anchor={first}
@@ -38,9 +41,10 @@ export function HighlightBar(props: {
       side="top"
       align="center"
       className="sel-bar hl-bar"
-      collisionBoundary={props.area ?? null}
+      collisionBoundary={page.box ?? area}
       {...(props.style ? { style: props.style } : {})}
     >
+      {page.node}
       <div className="sel-bar-row">
         <Swatches current={a?.color ?? "yellow"} onColor={props.onColor} />
         <button type="button" className="sel-bar-act" onClick={props.onNote}>

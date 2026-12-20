@@ -38,7 +38,8 @@ import {
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
-import { SelectionLayer, wordEl } from "./reader/annotations/SelectionLayer.js";
+import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { wordEl } from "./reader/annotations/wordIndex.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
 import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
@@ -1348,7 +1349,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       if (phoneWide()) setBare(true);
     }
     setBookAt({ screen, screens });
-    setScreenReports((n) => n + 1);
     setAt(anchor);
     showWords(anchor);
     if (anchor) savePlaceSoon(anchor.char);
@@ -1365,8 +1365,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (phoneWide() && !byLift) setBare(true);
     savePlaceSoon(a.char);
   };
-  /** Book's reports of the screen it shows, counted: the highlight boxes are measured again. */
-  const [screenReports, setScreenReports] = useState(0);
   const bookLayoutKey = [
     prefs.size,
     prefs.leading,
@@ -1636,8 +1634,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   // A page turn, a relayout or another view takes the selection away.
   const selKey = [bookAt.screen, bookLayout, bookLayoutKey, epoch, book, mode].join("|");
-  /** The text laid out again, or Book's report of its screen: the highlights are measured again. */
-  const hlLayoutKey = [selKey, screenReports, blanks, prefs.pages].join("|");
+  /**
+   * The text laid out again (its screens counted again, a blank answered): the highlights are
+   * measured again. A page turn moves them with the text, so it is not one.
+   */
+  const hlLayoutKey = [bookLayout, bookLayoutKey, epoch, book, mode, bookAt.screens, blanks, prefs.pages].join("|");
   const [selShownAt, setSelShownAt] = useState(selKey);
   if (selShownAt !== selKey) {
     setSelShownAt(selKey);
