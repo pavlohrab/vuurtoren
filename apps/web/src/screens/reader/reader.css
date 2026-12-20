@@ -2646,6 +2646,13 @@ dl.card-meaning dd,
 .reader-page[data-contents] {
   padding-left: 330px;
 }
+/* With Contents open a spread keeps its pages (BookPages counts the column in) and so has less
+   room at its sides: the paper's side inset shrinks to what is there, so the paper and its 2 px
+   rule stay inside the stage. The side is never under 32 px, so the inset stays at least 30. */
+.reader-page[data-contents] .book[data-spread] .book-paper {
+  left: max(2px, calc(var(--book-side) - 40px));
+  right: max(2px, calc(var(--book-side) - 40px));
+}
 .contents-grip {
   display: none;
 }

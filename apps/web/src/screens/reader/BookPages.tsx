@@ -54,11 +54,6 @@ import { MEASURES, type ReaderPrefs, SPREAD_PAGES, TEXT_SIZES } from "./readerPr
 
 /** The fold between the two pages of a spread, in px. */
 const FOLD = 72;
-/**
- * How far a spread's paper reaches past the text on each side: its 40 px inset (reader.css,
- * .book-paper) and the 2 px rule drawn outside it (siteLook.css).
- */
-const PAPER_REACH = 42;
 /** A spread needs two pages at least this wide. */
 const MIN_SPREAD_PAGE = 300;
 /** Below this the stage is a phone: side margins from the setting. */
@@ -285,32 +280,23 @@ export function BookPages(props: Props) {
     const p = latest.current.prefs;
     const phone = w < PHONE;
     const margin = sideMargin(w, window.innerHeight, p.margins);
-    const aside = latest.current.aside ?? 0;
-    // With a side column open a spread is kept narrower: its sides hold the whole paper.
-    const asideMargin = Math.max(margin, PAPER_REACH);
     const wide = window.innerWidth >= 1100 || window.innerWidth > window.innerHeight;
     const spread =
       p.spread &&
       wide &&
       !phone &&
       spreadFits({
-        stage: w + aside,
+        stage: w + (latest.current.aside ?? 0),
         height: window.innerHeight,
         fontPx: TEXT_SIZES[p.size] ?? 19.5,
         fold: FOLD,
         margin,
         minPage: MIN_SPREAD_PAGE,
       }) &&
-      // With a side column open, each page still gets MIN_SPREAD_PAGE px and the paper fits.
-      (!aside || fitsSpread(w, MIN_SPREAD_PAGE, FOLD, asideMargin));
+      // With a side column open, each page still gets MIN_SPREAD_PAGE px of its own.
+      (!latest.current.aside || fitsSpread(w, MIN_SPREAD_PAGE, FOLD, margin));
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
-    const l = bookLayout({
-      stage: w,
-      spread,
-      margin: spread && aside ? asideMargin : margin,
-      maxPage,
-      fold: FOLD,
-    });
+    const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;
     stage.style.setProperty("--book-col", `${l.col}px`);
     stage.style.setProperty("--book-gap", `${l.gap}px`);
