@@ -12,7 +12,7 @@ import type { PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
-import { createLivePractice, locateWord } from "./livePractice.js";
+import { KNOWN_KINDS, createLivePractice, locateWord } from "./livePractice.js";
 import { toEloAnswers } from "./lessonSignals.js";
 
 const WORDS: [string, string, string, WordState][] = [
@@ -758,6 +758,41 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     const services = createLiveServices(repo);
     expect((await repo.practiceItems("nl")).map((i) => i.key)).toEqual(["fiets"]);
     expect((await services.practiceOverview()).due).toBe(1);
+  });
+
+  it("KNOWN_KINDS keeps a topic-cloze answer in the Elo replay", async () => {
+    const { repo } = await setup();
+    const TEXT = "De sleutels liggen op tafel.";
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
+      data,
+      topicMaterial: async () => ({
+        sentences: [
+          {
+            text: TEXT,
+            translation: "The keys are on the table.",
+            marks: [[19, 21]],
+            source: "text",
+            key: "op",
+          },
+        ],
+        words: [],
+      }),
+    });
+    const [ex] = await practice.startTopicPractice({
+      detects: ["prepositions"],
+      kinds: ["topic-cloze"],
+      topicId: "prepositions",
+    });
+    expect(ex).toMatchObject({ kind: "topic-cloze", key: "op", answer: "op", fromTopic: true });
+    await practice.answerExercise(ex!, attempt("op"));
+    expect(toEloAnswers(await repo.practiceAnswers("nl"), KNOWN_KINDS)).toEqual([
+      expect.objectContaining({ key: "op", kind: "topic-cloze", result: 1, fromTopic: true }),
+    ]);
   });
 });
 

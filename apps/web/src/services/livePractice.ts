@@ -186,7 +186,7 @@ const KNOWN_RECALL = 0.8;
 /** Words in a lesson (algorithms.md 5.7.8). */
 const LESSON_WORDS = 10;
 /** Exercise kinds the engine knows (older answers of a removed kind are skipped). */
-const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(STEP_OF));
+export const KNOWN_KINDS: ReadonlySet<string> = new Set(Object.keys(STEP_OF));
 /** Texts scanned for example sentences (most recent first). */
 const MAX_TEXTS = 15;
 const MIN_SENTENCE_WORDS = 4;

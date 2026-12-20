@@ -52,6 +52,60 @@ describe("buildTopicSession", () => {
     for (const e of out) expect(e.explanation).toBe(`note: ${e.answer}`);
   });
 
+  it("buildTopicSession makes topic-cloze items from hit sentences with fromTopic", () => {
+    const withEnglish = (text: string, mark: string, translation: string) => ({
+      ...topicSentence(text, mark),
+      translation,
+    });
+    const sentences = [
+      withEnglish("De sleutels liggen op tafel.", "op", "The keys are on the table."),
+      withEnglish("Wij wonen naast de bakker.", "naast", "We live next to the baker."),
+      // No English: no topic cloze.
+      topicSentence("Hij loopt door het park.", "door"),
+    ];
+    const out = buildTopicSession(
+      { topicId: "prepositions", kinds: ["topic-cloze"], sentences, words: [] },
+      createRng(4),
+    );
+    expect(out.map((e) => e.kind)).toEqual(["topic-cloze", "topic-cloze"]);
+    expect(out.map((e) => e.answer).sort()).toEqual(["naast", "op"]);
+    for (const e of out) {
+      expect(e).toMatchObject({ topic: "prepositions", fromTopic: true });
+      expect(e.explanation).toBe(`note: ${e.prompt.sentence}`);
+    }
+    // A topic without a word family has no topic cloze.
+    const none = buildTopicSession(
+      { topicId: "inversion", kinds: ["topic-cloze"], sentences, words: [] },
+      createRng(4),
+    );
+    expect(none).toEqual([]);
+  });
+
+  it("makes one topic cloze per sentence, even when two sentences blank the same word", () => {
+    const sentences = [
+      {
+        ...topicSentence("De sleutels liggen op tafel.", "op"),
+        translation: "The keys are on the table.",
+      },
+      {
+        ...topicSentence("Het boek ligt op de stoel.", "op"),
+        translation: "The book is on the chair.",
+      },
+      {
+        ...topicSentence("Het boek ligt op de stoel.", "op"),
+        translation: "The book is on the chair.",
+      },
+    ];
+    const out = buildTopicSession(
+      { topicId: "prepositions", kinds: ["topic-cloze"], sentences, words: [] },
+      createRng(5),
+    );
+    expect(out.map((e) => e.prompt.sentence).sort()).toEqual([
+      "De sleutels liggen op tafel.",
+      "Het boek ligt op de stoel.",
+    ]);
+  });
+
   it("builds word exercises only on sentences where the topic was detected", () => {
     const opbellen = word("opbellen", {
       pos: "VERB",

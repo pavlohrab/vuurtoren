@@ -95,6 +95,16 @@ export const MOCK_EXERCISES: Exercise[] = [
     prompt: { text: "", speak: "het huis" },
     answer: "het huis",
   }),
+  ex("topic-cloze", "op", "Choose the missing word", {
+    prompt: {
+      text: "De sleutels liggen ____ tafel.",
+      sentence: "De sleutels liggen op tafel.",
+      blank: [19, 21],
+      translation: "The keys are on the table.",
+    },
+    choices: ["naast", "op", "onder"],
+    answer: "op",
+  }),
   ex("gender", "boek", "de or het?", {
     prompt: { text: "boek" },
     choices: ["de", "het"],

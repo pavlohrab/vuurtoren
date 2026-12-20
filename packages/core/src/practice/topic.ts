@@ -2,13 +2,15 @@
  * Topic exercises: a short session for one grammar topic, built with the ordinary
  * generators but only from sentences in which the topic's detector fired.
  *
- * - Sentence kinds (scramble) take every hit sentence as its own item.
+ * - Sentence kinds (scramble, topic-cloze) take every hit sentence as its own item; a topic cloze
+ *   also needs the topic's word family (topicCloze.ts).
  * - Word kinds (separable, perfect, gender, adjective-e, verb-form) take the words of the hits
  *   (chosen by the caller); their example sentences are narrowed to hit sentences, so a
  *   separable-verb exercise is always built on a sentence where the verb really splits.
  */
 import { generate } from "./generate.js";
 import { shuffle, type Rng } from "./rng.js";
+import { TOPIC_CLOZE_FAMILIES, topicCloze } from "./topicCloze.js";
 import type { Exercise, ExampleSentence, ExerciseKind, WordData } from "./types.js";
 
 /** A sentence in which the topic was detected. */
@@ -37,7 +39,10 @@ export interface TopicSessionInput {
 }
 
 /** Kinds built from a sentence alone (no word data needed). */
-const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>(["scramble"]);
+const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>([
+  "scramble",
+  "topic-cloze",
+]);
 
 /** Same sentence? Whitespace and case do not count. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -88,10 +93,16 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
     }
   }
 
+  const family = TOPIC_CLOZE_FAMILIES[input.topicId];
   const fromSentences: Exercise[] = [];
   for (const s of shuffle(input.sentences, rng)) {
     for (const kind of sentenceKinds) {
-      const ex = generate(kind, sentenceItem(s), pool, rng);
+      const ex =
+        kind === "topic-cloze"
+          ? family
+            ? topicCloze(s, family, rng)
+            : null
+          : generate(kind, sentenceItem(s), pool, rng);
       if (!ex) continue;
       if (s.note && !ex.explanation) ex.explanation = s.note;
       fromSentences.push(ex);
@@ -108,8 +119,9 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
       const ex = src.shift();
       if (!ex || out.length >= size) continue;
       const id = `${ex.kind}\u0000${ex.key}`;
-      const text = ex.answer && ex.kind === "scramble" ? `s\u0000${norm(ex.answer)}` : null;
-      if (seen.has(id) && ex.kind !== "scramble") continue;
+      const sentence = ex.kind === "topic-cloze" ? ex.prompt.sentence : ex.answer;
+      const text = sentence && SENTENCE_KINDS.has(ex.kind) ? `s\u0000${norm(sentence)}` : null;
+      if (seen.has(id) && !SENTENCE_KINDS.has(ex.kind)) continue;
       if (text && seen.has(text)) continue;
       seen.add(id);
       if (text) seen.add(text);
