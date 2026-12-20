@@ -2944,6 +2944,52 @@ dl.card-meaning dd,
     opacity: 0;
   }
 }
+/* The learner's highlights (annotations/HighlightLayer.tsx): a layer under the words, first in
+   the text, so it moves with the text and a page turn's copy carries it. The text is its own
+   stacking context, so the layer sits on the paper and under every word, its states, its grammar
+   dots and the tapped word's square. */
+.reader-turn {
+  isolation: isolate;
+}
+.hl-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* One box per line of a highlight, from its first character to its last on that line. */
+.hl-box {
+  position: absolute;
+  border-radius: 2px;
+}
+.hl-box[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-box[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-box[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-box[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-box[data-c="purple"] {
+  background: var(--hl-purple);
+}
+/* A highlight's own color on its bar. */
+.sel-swatch[aria-pressed="true"] span {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* Remove: an icon alone, quieter than the words. */
+.sel-bar-remove {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  color: var(--ink-muted);
+}
+
 /* The selection (annotations/SelectionLayer.tsx): a box the size of the text area holds its tint
    and its handles, so they never cover the bars when the text scrolls it away. Under the word
    card and the bars. */

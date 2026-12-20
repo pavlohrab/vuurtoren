@@ -57,7 +57,7 @@ export function lineBoxes(
  * Book's page at screen x, from the column and gap BookPages sets on its stage, counted from the
  * text's left edge; Scroll has one.
  */
-function pageAt(area: HTMLElement): (x: number) => number {
+export function pageAt(area: HTMLElement): (x: number) => number {
   const vp = area.querySelector(".book-vp");
   const px = (k: string) => parseFloat(area.style.getPropertyValue(k));
   const col = px("--book-col");

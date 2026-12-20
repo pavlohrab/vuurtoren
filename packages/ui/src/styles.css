@@ -1495,6 +1495,13 @@ button.k-word-chip {
   opacity: 0.6;
   animation: none;
 }
+/* Inside one of the learner's highlights the highlight is the word's ground (a layer under the
+   words, apps/web HighlightLayer): the to-learn tint gives way, its line stays. The grammar dots
+   and the tapped word's square are the word's own, so they stay above it. */
+.k-tok[data-hl][data-label="new"],
+.k-tok[data-hl][data-label="introduce"] {
+  background-color: transparent;
+}
 .k-tok[data-label="learning"] {
   text-decoration: underline dotted var(--state-learning-line);
   text-decoration-thickness: 1.5px;
@@ -1643,6 +1650,10 @@ button.k-word-chip {
   padding: 0 2px;
   margin: 0 1px;
   max-width: 100%;
+}
+/* A blank in a highlight: the color shows behind it, the line a little darker on it. */
+.k-cloze[data-hl] {
+  border-bottom-color: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 .k-cloze:focus-visible {
   outline: none;

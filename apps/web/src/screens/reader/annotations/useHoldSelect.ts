@@ -103,6 +103,11 @@ export interface HoldSelectOptions {
   bounds: SelBounds | null;
   /** The selection as the hold makes it, and each time the held finger extends it. */
   onSelect: (sel: Sel) => void;
+  /**
+   * A hold (not a mouse drag) on word `i` is someone else's when this returns true (a highlight
+   * opens its bar): no selection starts, and the rest of the gesture still reaches nothing.
+   */
+  takeHold?: (i: number) => boolean;
 }
 
 /**
@@ -129,6 +134,7 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       mouse: boolean;
       timer: number;
       held: boolean;
+      taken: boolean;
     } | null = null;
     /** Our own pointercancel is on its way to the book: let it through. */
     let cancelling = false;
@@ -152,7 +158,7 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       latest.current.onSelect(extendSel({ first: press.i, last: press.i }, "end", i, b));
     };
     /** The hold fired (or the mouse dragged on to another word): the selection starts. */
-    const begin = () => {
+    const begin = (byHold = false) => {
       const p = press;
       if (!p) return;
       window.clearTimeout(p.timer);
@@ -174,7 +180,8 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       window.addEventListener("pointerup", onHeldUp, true);
       window.addEventListener("pointercancel", onHeldCancel, true);
       setBusy(true);
-      latest.current.onSelect({ first: p.i, last: p.i });
+      p.taken = byHold && latest.current.takeHold?.(p.i) === true;
+      if (!p.taken) latest.current.onSelect({ first: p.i, last: p.i });
     };
     const end = () => {
       el.removeEventListener("touchmove", onTouchMove);
@@ -188,7 +195,7 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
     const onHeldMove = (e: PointerEvent) => {
       if (!press || e.pointerId !== press.id) return;
       e.stopPropagation();
-      extendTo(wordAt(el, e.clientX, e.clientY));
+      if (!press.taken) extendTo(wordAt(el, e.clientX, e.clientY));
     };
     const onHeldUp = (e: PointerEvent) => {
       if (!press || e.pointerId !== press.id) return;
@@ -219,8 +226,9 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
         i,
         word,
         mouse: e.pointerType === "mouse",
-        timer: window.setTimeout(begin, LONG_PRESS_MS),
+        timer: window.setTimeout(() => begin(true), LONG_PRESS_MS),
         held: false,
+        taken: false,
       };
     };
     const onMove = (e: PointerEvent) => {
