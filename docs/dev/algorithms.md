@@ -611,7 +611,7 @@ Results are cached per sentence on the server (256 sentences) and per page in th
 
 The app (`storyPairs`/`storyGrammar` in `apps/web/src/services/stories.ts`) uses these first, without a request, as long as the text is the story's and its analysis is the bundled one. It maps the word indices to tokens with the same code as the server's answer (`livePairs.ts`), and only a sentence the bundle has nothing for goes to the server. So on a phone, or before the desktop's server is ready, a story's Side by side lights up the paired words, the structure view colors its pairs and notes the word order, and the reader shows its grammar marks.
 
-The bundle records the analyzer version (which covers the detectors), the model pack (`mt-nl-en 2026.11.1`) and a hash of the pairing code (`extras`). The app ignores pairs and hits made for another analysis. The build is deterministic (beam 1, one batch per story).
+The bundle records the analyzer version, the model pack (`mt-nl-en 2026.11.1`) and a hash of the pairing code (`extras`). The app ignores pairs and hits made for another analysis. The build is deterministic (beam 1, one batch per story).
 
 **Structure view.** Every pair gets its own color on both sides. The sentence also gets one note on its word order, when the grammar detectors (section 2.8) found something in it (`wordOrderNote` in `packages/core/src/reading/grammar.ts`). The note is picked in this order of preference: verb at the end after a subordinator, verb at the end of a relative clause, a split separable verb, a participle at the end (perfect tense), and verb second (inversion).
 

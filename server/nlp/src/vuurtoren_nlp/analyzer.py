@@ -2,9 +2,12 @@
 lemmatise a text differently, so clients can re-analyse texts stored with an older one.
 
 It hashes the spaCy and model versions, the source of the modules that shape a token (pipeline,
-Dutch rules, lexicon, frequencies), the grammar detectors (their token indices refer to the
-analysis), the frequency/lemma library versions and the installed dictionary pack (its forms
-table decides lemmas). Recomputed after a pack update (:func:`reset`).
+Dutch rules, lexicon, frequencies, SyntaxDot), the frequency/lemma library versions and the
+installed dictionary pack (its forms table decides lemmas). Recomputed after a pack update
+(:func:`reset`). The grammar detectors are left out: a detector change does not analyse stored
+texts again. Their hits have their own versions (``GRAMMAR_VERSION`` on the device,
+:func:`vuurtoren_nlp.grammar_examples.detector_version` for the example cache), and a hit whose
+tokens no longer match the stored analysis is dropped on the device.
 """
 
 from __future__ import annotations
@@ -14,10 +17,10 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from vuurtoren_nlp import freq, grammar, lexicon, nl, pipeline, syntax
+from vuurtoren_nlp import freq, lexicon, nl, pipeline, syntax
 
 ANALYZER_FORMAT = "a1"
-_SOURCES = (pipeline, nl, lexicon, freq, grammar, syntax)
+_SOURCES = (pipeline, nl, lexicon, freq, syntax)
 _PACKAGES = ("spacy", "nl-core-news-md", "wordfreq", "simplemma")
 
 
