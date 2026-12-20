@@ -11,6 +11,8 @@
     rater-label   a round's stand-in label from two rater passes (judge-batch --rater)
     checks    fit the translation checks on the build half, score them on the test half
               (checks/fit.json, checks/scores.json)
+    ai        AI English for the sentences the kept checks flag or the model rejects: the
+              translate job, then its judge job, then ai/<model>/summary.json
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -29,7 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mt_eval import checks_eval, judge, run, sheet, testset  # noqa: E402
+from mt_eval import ai_english, checks_eval, judge, run, sheet, testset  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -481,6 +483,83 @@ def cmd_checks(args: argparse.Namespace) -> None:
     print("kept:", got["kept"], "union:", got["union"])
 
 
+# Kept checks that read only the Dutch and the English, so they run on AI English as well.
+TEXT_CHECKS = ("plausible", "length", "repeat")
+
+
+def cmd_ai(args: argparse.Namespace) -> None:
+    from vuurtoren_nlp.mt_checks import CHECKS, CheckInput, Thresholds
+
+    scores = json.loads((args.dir / "checks" / "scores.json").read_text(encoding="utf-8"))
+    kept: list[str] = scores["kept"]
+    other = [n for n in kept if n not in TEXT_CHECKS]
+    if other:
+        sys.exit(f"kept checks {other} need the model's attention, context or round trip")
+    ths = {n: Thresholds(**scores["checks"][n]["params"]) for n in kept}
+
+    def is_flagged(it: testset.Item, en: str) -> bool:
+        return any(CHECKS[n](CheckInput(it.nl, en), ths[n]) for n in kept)
+
+    run_dir = args.dir / "runs" / scores["run"]
+    items = _items(args)
+    by_id = {it.id: it for it in items}
+    rows = {r["id"]: r for r in _load_jsonl(run_dir / "translations.jsonl")}
+    flagged = ai_english.flagged_ids(items, rows, is_flagged)
+    out = args.dir / "ai" / args.model
+    english_path = out / "english.jsonl"
+    job = args.dir / "ai-jobs" / args.job
+
+    if args.merge:
+        print(json.dumps(judge.merge_translate_job(job, english_path, args.model), indent=2))
+        cands = [
+            judge.Candidate(f"ai/{args.model}", r["id"], by_id[r["id"]].nl, r["en"])
+            for r in _load_jsonl(english_path)
+        ]
+        cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+        judge_job = args.dir / "judging" / f"{args.job}-judge"
+        judge.write_judge_job(judge_job, cands, args.judges.split(","), cache)
+        for p in sorted(judge_job.glob("*/prompt-*.txt")):
+            print(f"  {p}")
+        return
+    if flagged and not english_path.exists():
+        if os.environ.get("MT_AI_API_KEY"):
+            sys.exit("MT_AI_API_KEY is set, but this plan takes the AI English from a subagent")
+        judge.write_translate_job(job, [by_id[i] for i in flagged])
+        print(f"{len(flagged)} flagged sentences; translate job in {job}")
+        for p in sorted(job.glob("prompt-*.txt")):
+            print(f"  {p}")
+        return
+
+    def verdicts(path: Path) -> dict[str, judge.Verdict]:
+        return {r["id"]: judge._verdict(r) for r in _load_jsonl(path)} if path.exists() else {}
+
+    offline = verdicts(run_dir / f"judge-{scores['judge']}.jsonl")
+    ai_en = {r["id"]: r["en"] for r in _load_jsonl(english_path)} if flagged else {}
+    ai_verdicts = verdicts(out / f"judge-{scores['judge']}.jsonl")
+    if flagged and not ai_verdicts:
+        sys.exit(f"judge the AI English first: judge-merge --job {args.job}-judge")
+    ai_flagged = {i for i, en in ai_en.items() if not en or is_flagged(by_id[i], en)}
+    empty = {i for i in flagged if rows[i].get("rejected") or not rows[i]["en"]}
+    summary = {
+        "model": args.model,
+        "via": judge.VIA,
+        "run": scores["run"],
+        "judge": scores["judge"],
+        "kept": kept,
+        "scope": "test half, and every Vuurtoren article sentence",
+        "flagged_ids": flagged,
+        **ai_english.summarize_ai(items, offline, flagged, ai_en, ai_verdicts, ai_flagged, empty),
+    }
+    if not flagged:
+        summary["note"] = (
+            "No check was kept and the model rejected no sentence in scope, so no sentence "
+            "goes to the AI and the English shown is the offline English."
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+
+
 def _news_cache_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--news-cache",
@@ -593,6 +672,22 @@ def main(argv: list[str] | None = None) -> None:
     ck.add_argument("--dir", type=Path, default=MEASUREMENTS)
     _news_cache_arg(ck)
     ck.set_defaults(func=cmd_checks)
+    ai = sub.add_parser("ai", help="AI English for flagged sentences, judged; the summary")
+    ai.add_argument("--model", default="sonnet-5-5", help="the AI's name with its version")
+    ai.add_argument(
+        "--job",
+        default="ai-1",
+        help="translate job under ai-jobs/; its judge job: judging/<job>-judge",
+    )
+    ai.add_argument(
+        "--merge",
+        action="store_true",
+        help="merge the translate job's answers into english.jsonl and write its judge job",
+    )
+    ai.add_argument("--judges", default="sonnet-5-5", help="judges of the AI English")
+    ai.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(ai)
+    ai.set_defaults(func=cmd_ai)
     args = ap.parse_args(argv)
     try:
         args.func(args)

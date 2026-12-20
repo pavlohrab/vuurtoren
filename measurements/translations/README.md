@@ -45,6 +45,14 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   same for the human reference English. News rows have no reason here either.
 - `runs/<setting>/rater-<rater>.jsonl`: the calls of a rater pass (acceptable or not, and a
   short note; no note on a news sentence).
+- `ai/<model>/`: AI English for the sentences of the test half and the Vuurtoren article that
+  a kept check flags or the model rejects (`mt_bench.py ai`). The translate job goes to
+  `ai-jobs/<job>/`, `ai --merge` writes `english.jsonl` (not committed) and the judge job
+  `judging/<job>-judge`, and `judge-merge` writes the verdicts here. `summary.json` gives the
+  AI acceptable share on those sentences, which English the judge rates higher where both
+  are flagged, and the acceptable share of the English shown, offline alone and with the
+  fallback, for the test half and the article. On the baseline no check was kept and no
+  sentence was rejected, so nothing went to the AI.
 - `judging/<job>/`: `job.json` and `key.json` (which run and sentence each blind id stands
   for) for the controller, and one folder per judge with its batches, prompts and answers. Not
   committed, since the batches hold the news text.
