@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from vuurtoren_nlp.mt_checks import CheckInput
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from mt_eval.candidates import CheckInput  # noqa: E402
 from mt_eval.checks_eval import GRIDS, Row, decide, fit, score  # noqa: E402
 
 SOURCE = "een twee drie vier vijf zes zeven acht negen tien"

@@ -1,4 +1,4 @@
-"""Stage 3: the candidate checks of ``vuurtoren_nlp.mt_checks`` fitted on the build half and
+"""Stage 3: the candidate checks of :mod:`mt_eval.candidates` fitted on the build half and
 scored once on the test half against the judge's acceptable call.
 
 ``fit`` picks, on the build rows only, the grid point that catches the largest share of
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
-from vuurtoren_nlp.mt_checks import CHECKS, CheckInput, Thresholds
+from mt_eval.candidates import CHECKS, CheckInput, Thresholds
 
 MAX_FALSE = 0.05
 MIN_RECALL = 0.15

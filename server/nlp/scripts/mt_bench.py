@@ -353,7 +353,8 @@ def _batched(fn, texts: list, size: int = run.BATCH_SIZE) -> list:
 
 
 def cmd_checks(args: argparse.Namespace) -> None:
-    from vuurtoren_nlp.mt_checks import CheckInput
+    from mt_eval.candidates import CheckInput
+
     from vuurtoren_nlp.translate import MtEngine, clean_output, clean_source, get_engine
 
     setting = SETTINGS[args.run]
@@ -488,7 +489,7 @@ TEXT_CHECKS = ("plausible", "length", "repeat")
 
 
 def cmd_ai(args: argparse.Namespace) -> None:
-    from vuurtoren_nlp.mt_checks import CHECKS, CheckInput, Thresholds
+    from mt_eval.candidates import CHECKS, CheckInput, Thresholds
 
     scores = json.loads((args.dir / "checks" / "scores.json").read_text(encoding="utf-8"))
     kept: list[str] = scores["kept"]

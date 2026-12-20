@@ -143,6 +143,10 @@ def test_real_model_second_sentence_is_plausible() -> None:
 class FakeAttentionEngine(FakeEngine):
     """Word-by-word "translation": each source word maps to its upper-cased self."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.forced: list[list[tuple[str, str]]] = []
+
     def translate_attention(self, texts: list[str]) -> list[AttentionResult]:
         self.batches.append(texts)
         out = []
@@ -151,6 +155,17 @@ class FakeAttentionEngine(FakeEngine):
             tgt = ["▁" + w.upper() for w in text.split()]
             att = [[1.0 if s == t else 0.0 for s in range(len(src) + 1)] for t in range(len(tgt))]
             out.append(AttentionResult(text.upper(), src, tgt, att))
+        return out
+
+    def force_attention(self, texts: list[str], targets: list[str]) -> list[AttentionResult]:
+        """Word by word: each source word attends to the target word in its place."""
+        self.forced.append(list(zip(texts, targets, strict=True)))
+        out = []
+        for text, target in zip(texts, targets, strict=True):
+            src = ["▁" + w for w in text.split()]
+            tgt = ["▁" + w for w in target.split()]
+            att = [[1.0 if s == t else 0.0 for s in range(len(src) + 1)] for t in range(len(tgt))]
+            out.append(AttentionResult(target, src, tgt, att))
         return out
 
 
@@ -181,6 +196,54 @@ def test_align_endpoint(fake_align: FakeAttentionEngine) -> None:
     assert second["text"] is None
     # the sentence and each word were translated once
     assert fake_align.batches == [["Hij stond woordeloos te kijken", "woordeloos", "Hij"]]
+
+
+def test_align_given_english_uses_forced_decoding(fake_align: FakeAttentionEngine) -> None:
+    text = "Hij stond woordeloos te kijken"
+    english = "He stood speechless to watch"
+    item = {"text": text, "spans": [[10, 20]], "translation": f" {english} "}
+    res = client.post("/translate/align", json={"source": "nl", "target": "en", "items": [item]})
+    assert res.status_code == 200, res.text
+    (out,) = res.json()
+    assert out["translation"] == english
+    assert out["source"] == "given"
+    assert out["words"][0]["text"] == "speechless"
+    assert fake_align.forced == [[(text, english)]]
+    # the model's own translation of the sentence is not needed; the word alone still is
+    assert fake_align.batches == [["woordeloos"]]
+
+    item = {"text": text, "spans": [[10, 20]]}
+    res = client.post("/translate/align", json={"source": "nl", "target": "en", "items": [item]})
+    (out,) = res.json()
+    assert out["source"] == "mt"
+    assert out["translation"] == "HIJ STOND WOORDELOOS TE KIJKEN"
+
+
+@pytest.mark.skipif(
+    not all((mt.model_dir() / f).is_file() for f in mt.MODEL_FILES),
+    reason="MT model not fetched (run scripts/fetch_mt_model.py)",
+)
+def test_real_model_reads_word_meanings_from_a_given_english() -> None:
+    mt.reset_engine()
+    text = "Hij stond woordeloos naar de zee te kijken."
+    english = "He stood speechless, gazing at the ocean."
+    (own,) = mt.align_texts("nl", "en", [(text, [(10, 20), (28, 31)])])
+    (given,) = mt.align_texts("nl", "en", [(text, [(10, 20), (28, 31)])], [english])
+    assert own["source"] == "mt"
+    assert "speechless" not in own["translation"]
+    assert given["source"] == "given"
+    assert given["translation"] == english
+    assert [w["text"] for w in given["words"]] == ["speechless", "ocean"]
+
+
+def test_align_limit_counts_translations(fake_align: FakeAttentionEngine) -> None:
+    # 10 x (1,000 + 1,001) = 20,010 > 20,000; the texts alone are 10,000
+    items = [{"text": "x" * 1000, "spans": [], "translation": "y" * 1001}] * 10
+    body = {"source": "nl", "target": "en", "items": items}
+    assert client.post("/translate/align", json=body).status_code == 413
+    items = [{"text": "x" * 1000, "spans": [], "translation": "y" * 1000}] * 10
+    body = {"source": "nl", "target": "en", "items": items}
+    assert client.post("/translate/align", json=body).status_code == 200
 
 
 def test_align_limits(fake_align: FakeAttentionEngine) -> None:

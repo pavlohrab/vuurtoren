@@ -137,11 +137,16 @@ def levels_endpoint(req: LevelsRequest) -> dict[str, str]:
 
 @router.post("/translate/align")
 def align_endpoint(req: AlignRequest) -> list[AlignedText]:
-    """Translate texts and give the English of the given words: the in-context meaning of a word
-    the dictionary does not know (see :mod:`vuurtoren_nlp.align`). 503 without the model."""
-    check_total([it.text for it in req.items], MT_MAX_TOTAL_CHARS)
+    """Translate texts (or take the given English) and give the English of the given words: the
+    in-context meaning of a word the dictionary does not know (see :mod:`vuurtoren_nlp.align`).
+    503 without the model."""
+    check_total(
+        [it.text for it in req.items] + [it.translation or "" for it in req.items],
+        MT_MAX_TOTAL_CHARS,
+    )
     items = [(it.text, list(it.spans)) for it in req.items]
-    return [AlignedText(**t) for t in translate.align_texts(req.source, req.target, items)]
+    given = [it.translation for it in req.items]
+    return [AlignedText(**t) for t in translate.align_texts(req.source, req.target, items, given)]
 
 
 @router.post("/translate/pairs")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NlpClient } from "./index.js";
+import { type AlignItem, type AlignedText, NlpClient, type PairedText } from "./index.js";
 
 interface Call {
   url: string;
@@ -186,6 +186,54 @@ describe("NlpClient import + gloss endpoints", () => {
       target: "en",
       items: [{ text: "Hij keek woordeloos.", spans: [[9, 19]] }],
     });
+  });
+
+  it("align sends the given English", async () => {
+    const aligned: AlignedText[] = [
+      {
+        text: "Hij keek woordeloos.",
+        translation: "He looked on, speechless.",
+        source: "given",
+        words: [{ start: 9, end: 19, text: "speechless", confidence: 0.6 }],
+      },
+    ];
+    const { client, calls } = mockClient(aligned);
+    const item: AlignItem = {
+      text: "Hij keek woordeloos.",
+      spans: [[9, 19]],
+      translation: "He looked on, speechless.",
+    };
+    const res = await client.align([item]);
+    expect(res[0]?.source).toBe("given");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      source: "nl",
+      target: "en",
+      items: [item],
+    });
+  });
+
+  it("align counts the given English in the 20,000-character limit", async () => {
+    const { client, calls } = mockClient([]);
+    const item: AlignItem = { text: "x".repeat(6000), spans: [], translation: "y".repeat(6000) };
+    await client.align([item, item]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("pairs keeps flags", async () => {
+    const paired: PairedText[] = [
+      {
+        text: "Ik bel op.",
+        translation: "",
+        source: "mt",
+        flags: ["rejected"],
+        english: [],
+        words: [],
+        pairs: [],
+      },
+    ];
+    const { client } = mockClient(paired);
+    const res = await client.pairs([{ text: "Ik bel op.", spans: [[0, 2]] }]);
+    expect(res[0]?.flags).toEqual(["rejected"]);
   });
 
   it("pairs posts sentences with spans, joins and an optional translation", async () => {

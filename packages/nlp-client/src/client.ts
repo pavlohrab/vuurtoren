@@ -318,6 +318,11 @@ export interface Translation {
 export interface AlignItem {
   text: string;
   spans: [number, number][];
+  /**
+   * English to read the words' English from (forced decoding); without it the offline model
+   * translates.
+   */
+  translation?: string;
 }
 
 /** One word's English in the translation of its sentence. */
@@ -331,6 +336,11 @@ export interface AlignedWord {
 }
 
 export interface AlignedText extends Translation {
+  /**
+   * "mt": the offline model's translation; "given": the item's own `translation`. Absent from
+   * an older server.
+   */
+  source?: "mt" | "given";
   words: AlignedWord[];
 }
 
@@ -432,6 +442,11 @@ export interface WordPair {
 export interface PairedText extends Translation {
   /** "mt": the offline model's translation; "given": the item's own `translation`. */
   source: "mt" | "given";
+  /**
+   * Checks that flag the English as likely bad; "rejected" when it is empty. Absent from an
+   * older server.
+   */
+  flags?: string[];
   english: EnglishToken[];
   /** Per word of `spans`: its English tokens and its pair (null when unpaired). */
   words: { start: number; end: number; en: number[]; pair: number | null; confidence: number }[];
@@ -850,13 +865,15 @@ export class NlpClient {
   }
 
   /**
-   * Translate texts (nl to en) and read the English of the given words off the translation:
-   * the in-context meaning of words the dictionary does not know. Sent in requests of at most
-   * 64 texts and 20,000 characters. Rejects with HTTP 503 if the model is not installed.
+   * Translate texts (nl to en), or take the item's English, and read the English of the given
+   * words off the translation: the in-context meaning of words the dictionary does not know.
+   * Sent in requests of at most 64 texts and 20,000 characters (texts and English together).
+   * Rejects with HTTP 503 if the model is not installed.
    */
   async align(items: AlignItem[]): Promise<AlignedText[]> {
     const out: AlignedText[] = [];
-    for (const chunk of chunked(items, TRANSLATE_TEXTS, TRANSLATE_CHARS, (it) => it.text.length)) {
+    const size = (it: AlignItem) => it.text.length + (it.translation?.length ?? 0);
+    for (const chunk of chunked(items, TRANSLATE_TEXTS, TRANSLATE_CHARS, size)) {
       out.push(
         ...(await this.post<AlignedText[]>("/translate/align", {
           source: "nl",
