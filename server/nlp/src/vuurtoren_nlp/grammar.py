@@ -1600,33 +1600,6 @@ def detect_infinitive_noun(s: Sentence) -> Iterable[Hit]:
             )
 
 
-def detect_participle(s: Sentence) -> Iterable[Hit]:
-    """A participle used as an adjective (``de gekookte eieren``, ``een huilend kind``), or a
-    present participle that says how (``Ze kwam lachend binnen``)."""
-    for t in s.toks:
-        low = t.text.lower()
-        if t.pos not in {"VERB", "ADJ"} or _is_ordinal_word(low):
-            continue  # "zevende" is zeven + -de, an ordinal, not a participle
-        head = s.head_of(t)
-        before_noun = t.dep == "amod" and head is not None and head.pos == "NOUN" and head.i > t.i
-        stem = low[:-1] if low.endswith("e") else low
-        if stem == t.lemma.lower() + "d":
-            if before_noun:
-                yield Hit(
-                    "participles",
-                    (t.i,),
-                    f"«{t.text}» is a present participle used as an adjective.",
-                )
-            elif t.dep in {"advmod", "xcomp", "advcl"}:
-                yield Hit(
-                    "participles", (t.i,), f"«{t.text}» is a present participle: it says how."
-                )
-        elif "VerbForm=Part" in _morph(t) and before_noun:
-            yield Hit(
-                "participles", (t.i,), f"«{t.text}» is a past participle used as an adjective."
-            )
-
-
 DETECTORS: tuple[Detector, ...] = (
     detect_inversion,
     detect_question,

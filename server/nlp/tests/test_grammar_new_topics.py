@@ -68,8 +68,6 @@ POSITIVE = [
     ("detect_adverb", "Hij rijdt snel naar huis.", ("snel",)),
     ("detect_infinitive_noun", "Zwemmen is gezond.", ("Zwemmen",)),
     ("detect_infinitive_noun", "Ze houdt van het lezen.", ("het", "lezen")),
-    ("detect_participle", "Hij eet de gekookte eieren.", ("gekookte",)),
-    ("detect_participle", "Een huilend kind zat op de bank.", ("huilend",)),
 ]
 
 NEGATIVE = [
@@ -85,8 +83,6 @@ NEGATIVE = [
     ("detect_adverb", "Het huis is groot."),
     ("detect_infinitive_noun", "Ik wil morgen zwemmen."),
     ("detect_infinitive_noun", "We zijn aan het eten."),
-    ("detect_participle", "Ik heb het boek gelezen."),
-    ("detect_participle", "Hij woont op de zevende verdieping."),
 ]
 
 
@@ -110,7 +106,6 @@ def test_every_hit_has_its_topic_and_a_note() -> None:
         "detect_indefinite": "indefinite-pronouns",
         "detect_adverb": "adverbs",
         "detect_infinitive_noun": "infinitive-as-noun",
-        "detect_participle": "participles",
     }
     for name, text, _ in POSITIVE:
         (analysis,) = analyze_texts("nl", [text])
