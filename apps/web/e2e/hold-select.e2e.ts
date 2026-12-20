@@ -11,6 +11,7 @@ import {
   finger,
   openStory,
   selected,
+  tab,
   wordsOnScreen,
 } from "./reader.js";
 
@@ -203,6 +204,59 @@ test.describe("phone 412px", () => {
     await expect(bar(page)).toBeVisible();
     expect(await cardOpen(page)).toBe(false);
     await page.screenshot({ path: test.info().outputPath("scroll-phone-hold.png") });
+  });
+});
+
+test.describe("phone 412px, Gloss", () => {
+  test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("a press on a glossed word keeps its English, and the hold line shows", async ({ page }) => {
+    // The demo's short story has glossed words ("bel").
+    await page.addInitScript(() =>
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" })),
+    );
+    await page.goto("/?demo");
+    await page.goto("/read/t-utrecht");
+    await expect(page.locator(".book .k-tok").first()).toBeVisible();
+    await tab(page, "Gloss");
+    const w = await page.waitForFunction(() => {
+      const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
+      const el = [...document.querySelectorAll<HTMLElement>(".book .k-tok[data-gloss]")].find(
+        (t) => {
+          if (t.closest(".book-leaves, .k-head")) return false;
+          const r = t.getBoundingClientRect();
+          return r.left > vp.left + 30 && r.right < vp.right - 30 && r.top > vp.top + 40;
+        },
+      );
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { i: Number(el.dataset["i"]), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const at = (await w.jsonValue())!;
+    const look = (i: number) =>
+      page.evaluate((i) => {
+        const el = [
+          ...document.querySelectorAll<HTMLElement>(`.reader-turn .k-tok[data-i="${i}"]`),
+        ].find((e) => !e.closest(".book-leaves"))!;
+        const before = getComputedStyle(el, "::before");
+        return {
+          pressing: el.hasAttribute("data-pressing"),
+          gloss: before.content,
+          want: `"${el.dataset["gloss"]}"`,
+          line: getComputedStyle(el).backgroundImage,
+        };
+      }, i);
+    const cdp = await page.context().newCDPSession(page);
+    const pt = [{ x: at.x, y: at.y, id: 1, radiusX: 4, radiusY: 4 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt });
+    await page.waitForTimeout(250);
+    const during = await look(at.i);
+    await page.screenshot({ path: test.info().outputPath("gloss-press.png") });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    expect(during.pressing).toBe(true);
+    expect(during.gloss).toBe(during.want);
+    expect(during.line).toContain("gradient");
   });
 });
 

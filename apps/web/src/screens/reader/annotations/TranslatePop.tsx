@@ -24,6 +24,43 @@ interface Mark extends PairMark {
 }
 
 const NO_TRANSLATION = "No translation for this sentence.";
+/** The least width of an English word's target (WCAG 2.5.8). */
+const MIN_TARGET = 24;
+
+/** Px rounded down to a tenth: a pad never reaches past what it was given. */
+const tenth = (x: number) => Math.floor(Math.max(0, x) * 10) / 10;
+
+/**
+ * The padding on each side of each English word (its text's box, in order) that makes a short
+ * one a target MIN_TARGET wide: half the shortfall on each side, the rest on the other side when
+ * one side has no room. A pad stops short of a neighbor's middle, so every word still takes the
+ * tap on its own middle, and of the pane's inner edge (`edge`) at a line's end.
+ */
+export function targetPads(
+  boxes: readonly { left: number; right: number; top: number }[],
+  edge: { left: number; right: number },
+): { l: number; r: number }[] {
+  const line = (a: number, b: number) => Math.abs(boxes[a]!.top - boxes[b]!.top) < 1;
+  /** How far a pad may reach on side `side` of word `k`. */
+  const room = (k: number, side: "l" | "r") => {
+    const b = boxes[k]!;
+    const j = side === "l" ? k - 1 : k + 1;
+    const n = boxes[j];
+    if (!n || !line(j, k)) return side === "l" ? b.left - edge.left : edge.right - b.right;
+    const gap = side === "l" ? b.left - n.right : n.left - b.right;
+    return Math.max(0, gap) + (n.right - n.left) / 2 - 1;
+  };
+  return boxes.map((b, k) => {
+    const need = MIN_TARGET - (b.right - b.left);
+    if (need <= 0) return { l: 0, r: 0 };
+    const roomL = Math.max(0, room(k, "l"));
+    const roomR = Math.max(0, room(k, "r"));
+    let l = Math.min(need / 2, roomL);
+    const r = Math.min(need - l, roomR);
+    l = Math.min(need - r, roomL);
+    return { l: tenth(l), r: tenth(r) };
+  });
+}
 
 export function TranslatePop(props: {
   textId: string;
@@ -75,6 +112,32 @@ export function TranslatePop(props: {
   }, [marks]);
   // Closed: the colors go.
   useEffect(() => () => onMarks.current([]), []);
+
+  // A short English word ("I", "a") is a 24 px wide target: padding and as much negative margin
+  // (reader.css, .tr-w), so its text stays where it was.
+  const paneRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const words = [...(pane?.querySelectorAll<HTMLElement>(".tr-w") ?? [])];
+    if (!pane || !words.length) return;
+    for (const w of words) {
+      w.style.removeProperty("--tr-pl");
+      w.style.removeProperty("--tr-pr");
+      w.removeAttribute("data-short");
+    }
+    const r = pane.getBoundingClientRect();
+    const pads = targetPads(
+      words.map((w) => w.getBoundingClientRect()),
+      { left: r.left + pane.clientLeft, right: r.left + pane.clientLeft + pane.clientWidth },
+    );
+    words.forEach((w, k) => {
+      const { l, r: right } = pads[k]!;
+      if (l + right <= 0) return;
+      w.style.setProperty("--tr-pl", `${l}px`);
+      w.style.setProperty("--tr-pr", `${right}px`);
+      w.setAttribute("data-short", "");
+    });
+  });
 
   const markAt = (sent: number, pair: number) =>
     marks.find((m) => m.sent === sent && m.pairs.includes(pair));
@@ -163,6 +226,7 @@ export function TranslatePop(props: {
   return (
     // A polite live region: a screen reader reads the English when it arrives.
     <div
+      ref={paneRef}
       className="sel-bar-pane tr-pane"
       aria-live="polite"
       {...(props.id ? { id: props.id } : {})}

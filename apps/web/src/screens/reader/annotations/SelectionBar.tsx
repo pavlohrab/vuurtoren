@@ -197,10 +197,10 @@ export function SelectionBar(props: {
   /** Translate pressed: the side it opens on, from where the bar is now and the sentences' room. */
   const openTranslate = (bar: HTMLElement | null) => {
     const row = bar?.querySelector<HTMLElement>(".sel-bar-row")?.offsetHeight || 44;
-    // One line of English and the hint under the row (the pane's padding, 22 px of English,
+    // One line of English and the hint under the row (the pane's padding, 24 px of English,
     // the hint and its margin).
-    const need = row + 76;
-    const least = row + 48;
+    const need = row + 78;
+    const least = row + 50;
     const current = bar?.dataset["side"] === "bottom" ? "bottom" : "top";
     const around = props.around ?? sel;
     const { side, room } = translateSide(selBox(el, around, props.held), bounds(), current, need);

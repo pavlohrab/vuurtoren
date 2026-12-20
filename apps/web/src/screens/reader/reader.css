@@ -2916,32 +2916,40 @@ dl.card-meaning dd,
   -webkit-touch-callout: none;
 }
 /* The hold cue: a line fills under the word over the hold, after a short wait so a tap shows
-   nothing. */
-.reader-turn .k-tok[data-pressing] {
-  position: relative;
+   nothing. It is a background layer, so a glossed word keeps its English (its ::before) and a
+   grammar word its dots (their own layer, kept under the line). */
+@property --hold-w {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
-.reader-turn .k-tok[data-pressing]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -0.12em;
-  height: 2.5px;
-  background: var(--accent);
-  transform-origin: left center;
-  pointer-events: none;
-  animation:
-    sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both,
-    sel-hold-show 60ms linear 80ms both;
+.reader-turn .k-tok[data-pressing] {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: var(--hold-w) 2.5px;
+  animation: sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
+}
+.reader-turn .k-tok.k-tok--spot[data-pressing] {
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
+  background-repeat: no-repeat, repeat-x;
+  background-position:
+    left calc(100% - var(--gpad)),
+    1px 100%;
+  background-size:
+    var(--hold-w) 2.5px,
+    4px 3px;
+}
+.reader-turn .k-tok.k-tok--spot-current[data-pressing] {
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
 }
 @keyframes sel-hold-line {
-  from {
-    transform: scaleX(0);
-  }
-}
-@keyframes sel-hold-show {
-  from {
-    opacity: 0;
+  to {
+    --hold-w: 100%;
   }
 }
 /* The learner's highlights (annotations/HighlightLayer.tsx): a layer under the words, first in
@@ -3159,12 +3167,20 @@ dl.card-meaning dd,
 .tr-en {
   margin: 0;
   font-size: 15px;
-  line-height: 1.45;
+  /* 24 px lines: an English word on the line under another is still a 24 px target away. */
+  line-height: 1.6;
 }
+/* An English word, inline in its sentence. A short one gets a 24 px wide target from padding
+   and as much negative margin (TranslatePop sets --tr-pl and --tr-pr), so the text never moves;
+   the padded word sits over its neighbors' edges, never their middles, so all of it takes its
+   tap. */
 .tr-w {
-  padding: 0;
+  padding: 0 var(--tr-pr, 0px) 0 var(--tr-pl, 0px);
+  margin: 0 calc(-1 * var(--tr-pr, 0px)) 0 calc(-1 * var(--tr-pl, 0px));
   border: 0;
   background: none;
+  /* The pair's color stays on the word, never on the padding over its neighbors. */
+  background-clip: content-box;
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -3173,6 +3189,9 @@ dl.card-meaning dd,
   transition:
     background-color var(--dur-fast) var(--ease-out),
     text-decoration-color var(--dur-fast) var(--ease-out);
+}
+.tr-w[data-short] {
+  position: relative;
 }
 .tr-w:focus-visible {
   outline: 2px solid var(--accent);
@@ -3242,8 +3261,9 @@ dl.card-meaning dd,
   visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .reader-turn .k-tok[data-pressing]::before {
-    animation: none;
+  /* The same wait, then the whole line at once: a tap still shows nothing. */
+  .reader-turn .k-tok[data-pressing] {
+    animation: sel-hold-line 1ms linear 200ms both;
   }
   .sel-swatch span,
   .tr-w {

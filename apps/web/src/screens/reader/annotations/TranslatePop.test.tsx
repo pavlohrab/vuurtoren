@@ -17,7 +17,7 @@ import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
 import { fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
-import { type PairMark, TranslatePop } from "./TranslatePop.js";
+import { type PairMark, TranslatePop, targetPads } from "./TranslatePop.js";
 
 const SLOW = { timeout: 4000 };
 
@@ -101,6 +101,46 @@ function show(
   );
   return { marks, last: () => marks[marks.length - 1] ?? [], ...view };
 }
+
+describe("targetPads", () => {
+  const box = (left: number, right: number, top = 0) => ({ left, right, top });
+  const edge = { left: -12, right: 400 };
+
+  it("a short word between two long ones: half the shortfall on each side", () => {
+    // «lives in Utrecht»: «in» is 13 px wide, 4 px spaces.
+    expect(targetPads([box(0, 33), box(37, 50), box(54, 108)], edge)).toEqual([
+      { l: 0, r: 0 },
+      { l: 5.5, r: 5.5 },
+      { l: 0, r: 0 },
+    ]);
+  });
+
+  it("at a line's start the pad stops at the pane's inner edge, the rest goes right", () => {
+    expect(targetPads([box(0, 8), box(12, 60)], edge)).toEqual([
+      { l: 8, r: 8 },
+      { l: 0, r: 0 },
+    ]);
+    expect(targetPads([box(-6, 2), box(6, 60)], edge)).toEqual([
+      { l: 6, r: 10 },
+      { l: 0, r: 0 },
+    ]);
+  });
+
+  it("two short words that touch («I'm»): neither pad reaches the other's middle", () => {
+    const [i, m] = targetPads([box(100, 104), box(104, 118), box(122, 170)], edge);
+    // «I» may reach 6 px into «'m» (its middle is 7 px in); «'m» 1 px into «I».
+    expect(i!.r).toBe(6);
+    expect(m!.l).toBe(1);
+    expect(m!.r).toBe(9);
+  });
+
+  it("words on another line are not neighbors", () => {
+    expect(targetPads([box(300, 390), box(0, 8, 24)], edge)).toEqual([
+      { l: 0, r: 0 },
+      { l: 8, r: 8 },
+    ]);
+  });
+});
 
 describe("TranslatePop", () => {
   it("shows the English of the selected sentences, and nothing else", async () => {

@@ -133,3 +133,43 @@ test("the bar above the selection stays above when Translate opens", async ({ pa
   expect(await side(page), "with Translate open").toBe("top");
   expect(await underBar(page, held.i)).toEqual([]);
 });
+
+test("each English word is a target at least 24 px wide, and the English does not move", async ({
+  page,
+}) => {
+  await open(page);
+  await hold(page, "Utrecht");
+  const bar = page.getByRole("dialog", { name: "Selection" });
+  await bar.getByRole("button", { name: "Translate" }).click();
+  await expect(bar.locator(".tr-en")).toContainText("canals");
+  const got = await page.evaluate(() => {
+    const en = document.querySelector(".tr-en")!;
+    const words = [...en.querySelectorAll<HTMLElement>(".tr-w")];
+    /** Where each piece of the English text is on the screen. */
+    const textAt = () => {
+      const out: number[] = [];
+      const walker = document.createTreeWalker(en, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        for (const b of r.getClientRects()) out.push(Math.round(b.left * 10), Math.round(b.top * 10));
+      }
+      return out;
+    };
+    const padded = textAt();
+    const widths = words.map((w) => ({ w: w.textContent, width: w.getBoundingClientRect().width }));
+    const pads = words.map((w) => w.getAttribute("style") ?? "");
+    for (const w of words) w.removeAttribute("style");
+    const bare = textAt();
+    words.forEach((w, k) => w.setAttribute("style", pads[k]!));
+    return {
+      widths,
+      moved: JSON.stringify(padded) !== JSON.stringify(bare),
+      short: pads.filter(Boolean).length,
+    };
+  });
+  expect(got.short, "the English has short words").toBeGreaterThan(0);
+  for (const { w, width } of got.widths) expect(width, `"${w}"`).toBeGreaterThanOrEqual(23.9);
+  expect(got.moved).toBe(false);
+  await page.screenshot({ path: test.info().outputPath("translate-targets.png") });
+});
