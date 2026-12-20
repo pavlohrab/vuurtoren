@@ -304,6 +304,15 @@ describe("Topic page helpers", () => {
     expect(practiceOffer({ ...sep, practice: [] }, true)).toBeNull();
     expect(practiceOffer({ ...pairs, detects: ["x"], practice: [] }, true)).toBeNull();
   });
+
+  it("offers Practice on the topic cloze pages, and modal particles keeps its cloze choice", () => {
+    for (const id of ["numbers", "dates-and-time", "prepositions", "indefinite-pronouns", "adverbs"]) {
+      const t = grammarTopic(id)!;
+      expect(t.practice, id).toEqual(["topic-cloze"]);
+      expect(practiceOffer(t, false), id).toBe("practise");
+    }
+    expect(grammarTopic("modal-particles")!.practice).toEqual(["cloze-choice"]);
+  });
 });
 
 describe("Topic exercises", () => {

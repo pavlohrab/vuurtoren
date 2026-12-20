@@ -6,6 +6,7 @@ group: numbers
 order: 10
 summary: Half past is counted towards the next hour (half drie = 2:30), dates put the day first, and days and months are written in small letters.
 related: [numbers, prepositions, time-manner-place]
+practice: [topic-cloze]
 detects: [dates-and-time]
 sources:
   [

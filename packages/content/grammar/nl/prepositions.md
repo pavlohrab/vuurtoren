@@ -6,6 +6,7 @@ group: small-words
 order: 28
 summary: In, op, aan, bij, naar, uit, van, met and voor have core meanings for place, direction and time, but many uses are fixed and best learned in phrases.
 related: [verbs-with-prepositions, pronominal-adverbs, dates-and-time, time-manner-place]
+practice: [topic-cloze]
 detects: [prepositions]
 sources:
   [
