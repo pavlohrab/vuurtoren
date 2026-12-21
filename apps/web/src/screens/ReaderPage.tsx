@@ -24,6 +24,7 @@ import { useOutline } from "./reader/useOutline.js";
 import { bookmarkScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
 import { useJump } from "./reader/annotations/useJump.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
@@ -2510,6 +2511,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
                     onJump={jumpFromContents}
                     onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}
+                  />
+                ),
+              },
+              {
+                id: "highlights",
+                label: "Highlights",
+                panel: (
+                  <HighlightsTab
+                    outline={outline}
+                    highlights={annotations.highlights}
+                    content={data.text.content}
+                    lang={data.text.lang}
+                    onJump={jumpFromContents}
                   />
                 ),
               },

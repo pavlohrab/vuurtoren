@@ -2817,6 +2817,97 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   font-size: 14px;
 }
+/* The Highlights tab (HighlightsTab.tsx): the count and Export on top, then each heading's
+   highlights. The quote shows in its color, the app theme's --hl-* (the panel keeps it). */
+.hl-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+.hl-count,
+.hl-count-space {
+  flex: 1;
+  min-width: 0;
+}
+.hl-count {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.hl-group {
+  margin: var(--s-4) var(--s-4) var(--s-1);
+  color: var(--ink-muted);
+  font: 600 12px/1.3 var(--font-ui);
+}
+.hl-item {
+  display: block;
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+button.hl-item {
+  cursor: pointer;
+}
+.hl-quote {
+  display: block;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.hl-quote mark {
+  padding: 0 1px;
+  color: inherit;
+  box-decoration-break: clone;
+}
+.hl-quote mark[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-quote mark[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-quote mark[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-quote mark[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-quote mark[data-c="purple"] {
+  background: var(--hl-purple);
+}
+.hl-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.hl-note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+.hl-lost {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.hl-item[data-lost] .hl-quote {
+  color: var(--ink-muted);
+}
+button.hl-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.hl-item:hover {
+    background: var(--surface-2);
+  }
+}
 .contents-scrim {
   display: none;
 }

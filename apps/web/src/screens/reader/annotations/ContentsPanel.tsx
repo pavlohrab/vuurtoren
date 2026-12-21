@@ -74,7 +74,7 @@ export function ContentsPanel({
     const first =
       panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
       panel.querySelector<HTMLElement>(
-        "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump)",
+        "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump, button.hl-item)",
       ) ??
       panel.querySelector<HTMLElement>(".contents-head button");
     first?.focus({ preventScroll: true });
