@@ -33,6 +33,7 @@ export const STEP_OF: Readonly<Record<ExerciseKind, 1 | 2 | 3 | 4 | 5 | 6>> = {
   pairs: 1,
   write: 5,
   use: 6,
+  "topic-cloze": 2,
 };
 
 /**

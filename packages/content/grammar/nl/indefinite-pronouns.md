@@ -6,6 +6,7 @@ group: pronouns
 order: 32
 summary: Words like iemand, niemand, iets, niets, alles, iedereen, elk and sommige talk about people and things without naming them.
 related: [negation, adjective-inflection, personal-pronouns]
+practice: [topic-cloze]
 detects: [indefinite-pronouns]
 sources:
   [

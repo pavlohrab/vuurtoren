@@ -16,6 +16,15 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
+import {
+  NotReadyText,
+  type NotReadyWhy,
+  notReadyWhy,
+  useTopicReady,
+} from "./grammar/GrammarCommon.js";
+import { readyQuery } from "./grammar/topicReady.js";
+import { serverUnreachable } from "../services/errors.js";
+import { topicReadyChanged } from "./grammar/topicReady.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
   Button,
@@ -485,6 +494,17 @@ function StartView({
     );
 
   const src = sources.data;
+  // The weak grammar topic's card only when its session would have its five exercises.
+  const weakTopic = src?.weak ? grammarTopic(src.weak.topic) : undefined;
+  const weakCheck = useTopicReady(weakTopic);
+  const weak =
+    weakCheck.data === true && src?.weak ? { ...src.weak, title: weakTopic!.title } : null;
+  const weakSub = src?.weak
+    ? `Grammar · ${plural(src.weak.misses, "miss", "misses")} this week`
+    : "";
+  // While the check runs, an invisible copy holds the card's place (nothing below moves when it
+  // comes). A no takes the place away.
+  const weakChecking = !!weakTopic && weakCheck.isPending;
   const practise = (keys: string[]) =>
     void navigate({ to: "/practice", search: { words: keys.join(","), start: "1" } });
   // Enter starts the first lesson (the main card) on a computer.
@@ -684,7 +704,8 @@ function StartView({
             {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
-            (src?.weak && grammarTopic(src.weak.topic)) ? (
+            weak ||
+            weakChecking ? (
               <div className="lessons" role="group" aria-labelledby="lessons-also-h">
                 <h2 id="lessons-also-h" className="lessons-h">
                   Also
@@ -723,18 +744,31 @@ function StartView({
                     onClick={() => practise(src.mistakes)}
                   />
                 ) : null}
-                {src?.weak && grammarTopic(src.weak.topic) ? (
+                {weak ? (
                   <LessonCard
                     icon={<MessagesSquare size={18} aria-hidden />}
-                    title={grammarTopic(src.weak.topic)!.title}
-                    sub={`Grammar · ${plural(src.weak.misses, "miss", "misses")} this week`}
+                    title={weak.title}
+                    sub={weakSub}
                     onClick={() =>
                       void navigate({
                         to: "/grammar/$topic/practice",
-                        params: { topic: src.weak!.topic },
+                        params: { topic: weak.topic },
                       })
                     }
                   />
+                ) : weakChecking ? (
+                  <div
+                    className="lesson-card-wait"
+                    aria-hidden="true"
+                    style={{ visibility: "hidden" }}
+                  >
+                    <LessonCard
+                      icon={<MessagesSquare size={18} aria-hidden />}
+                      title={weakTopic.title}
+                      sub={weakSub}
+                      onClick={() => undefined}
+                    />
+                  </div>
                 ) : null}
               </div>
             ) : null}
@@ -1299,7 +1333,10 @@ function Summary({
   ms,
   origin,
   left = 0,
+  topicTitle,
 }: {
+  /** A topic session: its title, under "Practice done". */
+  topicTitle?: string;
   /** Exercises left open when the lesson was ended early. */
   left?: number;
   /** Where the lesson began: text:<id> leads back to the text, read to Read. */
@@ -1315,7 +1352,7 @@ function Summary({
   onContinueDue?: () => void;
   reviewSkills?: Skill[];
   emptyTitle?: string;
-  emptyText?: string;
+  emptyText?: ReactNode;
   /** Replaces the default next steps (Practise again, Review, Talk, Next text). */
   actions?: ReactNode;
 }) {
@@ -1361,6 +1398,8 @@ function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
+  // A topic session moves no word and is no lesson: no word-practice line, no lesson count.
+  const topicOnly = answered.length > 0 && answered.every((a) => a.exercise.fromTopic);
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -1381,7 +1420,7 @@ function Summary({
         {answered.length > 0 ? <DoneRing correct={correct} total={answered.length} /> : null}
         <div className="done-head-text">
           <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
-            Lesson done
+            {topicTitle ? "Practice done" : "Lesson done"}
           </h1>
           {/* The ring is a picture: the result in words for screen readers. */}
           {answered.length > 0 ? (
@@ -1389,18 +1428,24 @@ function Summary({
               {correct} of {answered.length} correct.
             </p>
           ) : null}
-          {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-          <p className="done-sub">
-            {answered.length === 0
-              ? "No exercises were answered."
-              : again.length
-                ? `${plural(again.length, "word")} to practice again`
-                : left > 0
-                  ? "No mistakes"
-                  : "Every word right"}
-          </p>
+          {topicTitle || bookTitle ? <p className="done-book">{topicTitle ?? bookTitle}</p> : null}
+          {topicOnly ? null : (
+            <p className="done-sub">
+              {answered.length === 0
+                ? "No exercises were answered."
+                : again.length
+                  ? `${plural(again.length, "word")} to practice again`
+                  : left > 0
+                    ? "No mistakes"
+                    : "Every word right"}
+            </p>
+          )}
           {left > 0 ? (
-            <p className="done-left">{plural(left, "exercise")} left in this lesson</p>
+            <p className="done-left">
+              {topicTitle
+                ? `You stopped with ${plural(left, "exercise")} left.`
+                : `${plural(left, "exercise")} left in this lesson`}
+            </p>
           ) : null}
         </div>
       </header>
@@ -1408,7 +1453,7 @@ function Summary({
       {again.length > 0 ? (
         <section className="done-list" aria-labelledby="done-again">
           <h2 id="done-again" className="done-list-title">
-            Practice again
+            {topicTitle ? "Words you missed" : "Practice again"}
           </h2>
           <ul>{again.map(wordRow)}</ul>
         </section>
@@ -1421,10 +1466,10 @@ function Summary({
           <ul>{right.map(wordRow)}</ul>
         </section>
       ) : null}
-      {answered.length > 0 ? (
+      {answered.length > 0 && !(topicOnly && ms === undefined) ? (
         <p className="k-hint practice-note">
-          <TodayCount />
-          {ms === undefined ? null : ` · ${minutes} min`}
+          {topicOnly ? null : <TodayCount />}
+          {ms === undefined ? null : `${topicOnly ? "" : " · "}${minutes} min`}
         </p>
       ) : null}
       {weak ? (
@@ -1586,12 +1631,12 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const services = useServices();
   const client = useQueryClient();
   const topic = grammarTopic(topicId);
-  const appState = useBrowserAppState();
-  const quiet = appState === "alone" || appState === "unknown";
   usePageHeader(topic ? `Practice: ${topic.title}` : "Practice");
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  // Why an empty session is empty: the server was not reached, or the AI could not fill it.
+  const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
   const inspector = useWordInspector("reading");
   useSoundUnlock();
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
@@ -1607,6 +1652,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
     // Wait for the AI status so a topic with few hits can get AI sentences.
     if (!topic || !aiKnown) return;
     let cancelled = false;
+    let aiFailed = false;
     services
       .startTopicPractice({
         detects: topic.detects,
@@ -1614,17 +1660,38 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         size: TOPIC_SESSION,
         topicId: topic.id,
         ...(aiOn ? { aiSentences: true } : {}),
+        // A short AI fill can leave the topic under five: its Practice button is checked again.
+        onAISentences: (r) => {
+          if (r.requested > 0) topicReadyChanged(client, topic.id);
+          if (r.error || (r.requested > 0 && r.accepted === 0)) aiFailed = true;
+        },
       })
-      .then((exercises) => {
+      .then(async (exercises) => {
         if (cancelled) return;
-        setPhase(
-          exercises.length
-            ? { name: "session", exercises, listening: true }
-            : { name: "summary", answered: [], skipped: 0, empty: true },
-        );
+        if (exercises.length) {
+          setPhase({ name: "session", exercises, listening: true });
+          return;
+        }
+        // Empty: the AI could not fill it, or the ready check says why (as on the topic page).
+        let why: NotReadyWhy = "ai-failed";
+        if (!aiFailed) {
+          try {
+            why = notReadyWhy(null, await client.fetchQuery(readyQuery(services, topic)));
+          } catch (e) {
+            why = notReadyWhy(e, undefined);
+          }
+        }
+        if (cancelled) return;
+        setEmptyWhy(why);
+        setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
       })
       .catch((e: unknown) => {
         if (cancelled) return;
+        if (serverUnreachable(e)) {
+          setEmptyWhy(aiFailed ? "ai-failed" : "unreachable");
+          setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
         setPhase({ name: "start" });
       });
@@ -1632,7 +1699,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       cancelled = true;
     };
     // Bumping `run` starts a fresh session.
-  }, [services, topic, run, aiKnown, aiOn]);
+  }, [services, client, topic, run, aiKnown, aiOn]);
 
   if (!topic) {
     return (
@@ -1644,16 +1711,21 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       </div>
     );
   }
+  const backLink = (
+    <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
+      Back to {topic.title}
+    </UpLink>
+  );
   const back = (
     <div className="practice-actions">
       <Button variant="primary" onClick={again}>
         Practice again
       </Button>
-      <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
-        Back to {topic.title}
-      </UpLink>
+      {backLink}
     </div>
   );
+  // Nothing to practice: trying again would build the same empty session.
+  const backOnly = <div className="practice-actions">{backLink}</div>;
   return (
     <div className="page page--narrow practice">
       {phase.name === "loading" || phase.name === "start" ? (
@@ -1698,8 +1770,9 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
-          emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when Vuurtoren can reach the server that prepares texts."}`}
-          actions={back}
+          emptyText={<NotReadyText why={emptyWhy} />}
+          topicTitle={topic.title}
+          actions={phase.empty ? backOnly : back}
         />
       )}
       {inspector.portal}

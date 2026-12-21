@@ -75,7 +75,7 @@ def test_examples_endpoint(sentence_db: Path) -> None:
 def test_examples_unknown_topic_and_bad_input(sentence_db: Path) -> None:
     assert client.get("/grammar/examples", params={"topic": "register"}).json() == []
     assert client.get("/grammar/examples", params={"topic": "Bad Topic"}).status_code == 422
-    assert client.get("/grammar/examples", params={"topic": "er", "limit": 11}).status_code == 422
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422
 
 
 def test_examples_missing_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -166,3 +166,8 @@ def test_app_module_exposes_routes() -> None:
     from vuurtoren_nlp.routes import text
 
     assert {"/grammar", "/grammar/examples"} <= {r.path for r in text.router.routes}
+
+
+def test_examples_limit_is_40(sentence_db: Path) -> None:
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 40}).status_code == 200
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422

@@ -39,6 +39,12 @@ describe("Elo for exercises (5.7.3)", () => {
     );
   });
 
+  it("topic-cloze starts at -1.4, between word-choice and cloze-choice", () => {
+    expect(START_DIFFICULTY["topic-cloze"]).toBe(-1.4);
+    expect(START_DIFFICULTY["topic-cloze"]).toBeGreaterThan(START_DIFFICULTY["word-choice"]);
+    expect(START_DIFFICULTY["topic-cloze"]).toBeLessThan(START_DIFFICULTY["cloze-choice"]);
+  });
+
   it("raises the grip after a right answer and lowers it after a wrong one", () => {
     const right = replay([ans("huis", "cloze-choice", 1, 1, 4)]);
     const wrong = replay([ans("huis", "cloze-choice", 0, 1, 4)]);

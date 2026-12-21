@@ -34,6 +34,8 @@ export const START_DIFFICULTY: Readonly<Record<ExerciseKind, number>> = {
   pairs: -3,
   write: 0.9,
   use: 1.2,
+  // Easier than cloze-choice and harder than word-choice, since the English is shown.
+  "topic-cloze": -1.4,
 };
 
 /** θ and d stay inside this range, so a long streak can't run away. */

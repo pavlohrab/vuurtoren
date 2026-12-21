@@ -100,6 +100,20 @@ export const CAREFUL_SKIPPED =
 /** Retry of a text started with careful mode, once the AI named by the tick is no longer set up. */
 export const CAREFUL_DROPPED =
   "The AI does not check the sentences this time, because the AI in Settings has changed since you started.";
+/** The topic page's Practice slot when the ready check could not reach the language server. */
+export const PRACTICE_NEEDS_SERVER =
+  "Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.";
+/** A check that needed the language server, which did not answer (`unreachable` says so). */
+export class ServerUnreachableError extends OurError {
+  readonly unreachable = true;
+  constructor(message: string = PRACTICE_NEEDS_SERVER) {
+    super(message);
+    this.name = "ServerUnreachableError";
+  }
+}
+/** True when `e` says the language server did not answer (`ServerUnreachableError`). */
+export const serverUnreachable = (e: unknown): boolean => e instanceof ServerUnreachableError;
+
 /** Said where a language server was expected and does not answer. */
 export const NO_LANGUAGE_SERVER_SAID =
   "Vuurtoren can't reach the server that prepares texts, so new texts can't be added.";

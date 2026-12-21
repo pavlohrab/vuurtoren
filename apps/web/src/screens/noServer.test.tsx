@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { resetDegraded } from "../services/degraded.js";
+import { ServerUnreachableError } from "../services/errors.js";
 import type { AppServices } from "../services/types.js";
 
 const site = vi.hoisted(() => ({ on: true }));
@@ -153,17 +154,20 @@ describe("the browser app without a server", () => {
     ).toBeInTheDocument();
   });
 
-  it("the topic practice empty text drops the server part while alone", async () => {
-    const run = async (url: string) => {
+  it("the topic practice empty text blames the server only when it was not reached", async () => {
+    const run = async (url: string, start: AppServices["startTopicPractice"]) => {
       cleanup();
-      setup("/grammar/separable-verbs/practice", url, { startTopicPractice: async () => [] });
-      return screen.findByText(/There are no sentences with this topic/);
+      setup("/grammar/separable-verbs/practice", url, { startTopicPractice: start });
+      return screen.findByText(/needs (more sentences|the server)/);
     };
-    expect((await run("/nlp")).textContent).toBe(
-      "There are no sentences with this topic to practice yet. Read a text that uses it.",
-    );
-    expect((await run("https://my.server/nlp")).textContent).toMatch(
-      /when Vuurtoren can reach the server that prepares texts/,
+    const empty = async () => [];
+    for (const url of ["/nlp", "https://my.server/nlp"])
+      expect((await run(url, empty)).textContent).toMatch(/^This topic needs more sentences/);
+    const unreachable = async () => {
+      throw new ServerUnreachableError();
+    };
+    expect((await run("https://my.server/nlp", unreachable)).textContent).toBe(
+      "Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.",
     );
   });
 
