@@ -16,6 +16,7 @@ import type {
 import type {
   Annotation,
   HighlightColor,
+  SeenRange,
   StoredText,
   SuggestedWord,
   TextSummary,
@@ -517,6 +518,13 @@ export interface AppServices
   removeAnnotation?(annId: string): Promise<void>;
   /** "Mark as not read": the text's progress and place go back to the start (nothing else). */
   markNotRead?(textId: string): Promise<void>;
+  /**
+   * A range of the text's characters stayed on screen for 2 s; `at` is when the 2 s were up.
+   * Offsets are UTF-16 units into the content. These ranges, from every device, finish a text.
+   */
+  recordSeen?(textId: string, start: number, end: number, at: number): Promise<void>;
+  /** The ranges of a text seen for 2 s, from every device, oldest first. */
+  seenRanges?(textId: string): Promise<SeenRange[]>;
   finishSegment(textId: string, segment: number, outcome: ReadingOutcome): Promise<StaircaseState>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<void>;

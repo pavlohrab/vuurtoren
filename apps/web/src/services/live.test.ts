@@ -42,6 +42,7 @@ import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
+import { isFinished } from "../textPages.js";
 import type { AppServices } from "./types.js";
 import {
   OLD_COMPUTER,
@@ -746,6 +747,26 @@ describe("live reading stats", () => {
     const item = (await services.listTexts()).find((t) => t.id === textId)!;
     expect(item.lastSegment).toBe(pages);
     expect(item.wordCount).toBeGreaterThan(0);
+  });
+
+  it("pages recorded alone do not finish a text; its seen ranges do, at 90%", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    const item = async () => (await services.listTexts()).find((t) => t.id === textId)!;
+    expect((await item()).finishedAt).toBeUndefined();
+    expect(isFinished(await item())).toBe(false);
+    const cut = Math.ceil(TEXT.length * 0.9);
+    await services.recordSeen!(textId, 0, cut - 1, 1000);
+    expect(isFinished(await item())).toBe(false);
+    await services.recordSeen!(textId, cut - 1, cut, 2000);
+    expect((await item()).finishedAt).toBe(2000);
+    expect(await services.seenRanges!(textId)).toEqual([
+      { textId, start: 0, end: cut - 1, at: 1000 },
+      { textId, start: cut - 1, end: cut, at: 2000 },
+    ]);
   });
 });
 

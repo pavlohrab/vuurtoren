@@ -969,6 +969,8 @@ export function createLiveTexts({
     | "finishSegment"
     | "savePlace"
     | "markNotRead"
+    | "recordSeen"
+    | "seenRanges"
     | "annotations"
     | "addAnnotation"
     | "restoreAnnotation"
@@ -1225,6 +1227,12 @@ export function createLiveTexts({
       planCache.delete(textId);
     },
 
+    async recordSeen(textId, start, end, at): Promise<void> {
+      await repo.append({ type: "TextRangeSeen", textId, start, end, at });
+    },
+
+    seenRanges: (textId) => repo.seenRanges(textId),
+
     async savePlace(textId, segment, char): Promise<void> {
       await repo.append({ type: "ReadingPlace", textId, segment, char });
       // The cached view keeps its text record: give it the new place too.
@@ -1270,6 +1278,8 @@ export function createLiveTexts({
           segment,
           clozeAccuracy: outcome.clozeAccuracy,
           lookupsPer100: outcome.lookupsPer100,
+          // The seen ranges finish the text, not the pages.
+          rangesRecorded: true,
         },
         { type: "StaircaseUpdated", lang, state: next },
       ]);
