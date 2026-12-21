@@ -2890,9 +2890,6 @@ button.hl-item {
   margin-top: 3px;
   color: var(--ink-muted);
 }
-.hl-item[data-lost] .hl-quote {
-  color: var(--ink-muted);
-}
 button.hl-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

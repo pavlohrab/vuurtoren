@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { App } from "../../../App.js";
 import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
-import { fakeFlowLayout, flowScroller, flowWord, LINE } from "../fakeFlowLayout.js";
+import { fakeBookLayout, fakeFlowLayout, flowScroller, flowWord, LINE } from "../fakeFlowLayout.js";
 import { HighlightsTab } from "./HighlightsTab.js";
 
 const SLOW = { timeout: 4000 };
@@ -337,5 +337,48 @@ describe("Highlights in the reader", () => {
         within(panel()).getByRole("button", { name: /een boek/ }),
       ),
     );
+  });
+
+  it("Book: a highlight at a paragraph's start goes to the page that shows it, not the paragraph's bookmark page", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    // Paragraphs of 2, 8 and 8 words, four words a screen: «huis» starts on page 1 (words 2-3)
+    // and runs on, so its bookmark page is 2.
+    const words = ["boom", "huis", "kat"];
+    const content = [2, 8, 8]
+      .map((n, p) => Array<string>(n).fill(words[p]!).join(" "))
+      .join("\n\n");
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Drie alinea's",
+      content,
+      ref: "story:highlights",
+    });
+    const start = content.indexOf("huis");
+    await services.addAnnotation!({
+      textId: id,
+      kind: "highlight",
+      start,
+      end: start + "huis huis".length,
+      segment: 0,
+      quote: "huis huis",
+      color: "yellow",
+    });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
+      />,
+    );
+    await screen.findAllByRole("button", { name: "Contents" }, SLOW);
+    const pageLine = () => document.querySelector(".book-left")!.textContent!;
+    await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/), SLOW);
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights 1" }));
+    // The bookmark rule would take the paragraph to page 2; the highlight's words are on page 1.
+    await userEvent.click(within(panel()).getByRole("button", { name: /huis huis/ }));
+    await new Promise((r) => setTimeout(r, 300));
+    await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));
   });
 });

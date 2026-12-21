@@ -1484,7 +1484,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       jumpHere.current = true;
     },
   });
-  const jumpFromContents = (char: number) => {
+  /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
+  const jumpFromContents = (char: number, to?: { word?: boolean }) => {
     const phone = phoneWide();
     // On a phone the sheet goes, so the text shows.
     if (phone) setContentsOpen(false);
@@ -1494,7 +1495,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setJumpedTo(book ? { char, screen: null } : null);
     jumpHere.current = false;
     focusAfterJump.current = null;
-    if (jump(char)) {
+    if (jump(char, to)) {
       if (phone) focusAfterJump.current = char;
       return;
     }
@@ -2524,7 +2525,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     highlights={annotations.highlights}
                     content={data.text.content}
                     lang={data.text.lang}
-                    onJump={jumpFromContents}
+                    onJump={(c) => jumpFromContents(c, { word: true })}
                   />
                 ),
               },
