@@ -25,6 +25,18 @@ import { SearchField, SearchResults, type TextSearch, useTextSearch } from "./Se
 import * as searchModule from "./search.js";
 
 // The real search, counted: Enter must search once.
+/** The `highlighted` set each Reader render was given, in order. */
+const readerHighlighted: (ReadonlySet<number> | undefined)[] = [];
+vi.mock("@app/ui", async (real) => {
+  const mod = await real<typeof import("@app/ui")>();
+  const Real = mod.Reader;
+  // The real (memo'd) Reader, with each set it is given noted.
+  function Reader(props: React.ComponentProps<typeof Real>) {
+    readerHighlighted.push(props.highlighted);
+    return <Real {...props} />;
+  }
+  return { ...mod, Reader };
+});
 vi.mock("./search.js", async (real) => {
   const mod = await real<typeof import("./search.js")>();
   return { ...mod, searchText: vi.fn(mod.searchText) };
@@ -386,7 +398,7 @@ describe("Search in the reader", () => {
     expect(calls.filter((c) => EVIDENCE.includes(c))).toEqual([]);
   });
 
-  it("while the search is on its matches' words take data-hl, so a to-learn fill gives way to the tint; Clear gives it back", async () => {
+  it("while the search is on its matches' words take data-found, so a to-learn fill gives way to the tint; Clear gives it back", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
     await open();
@@ -394,20 +406,39 @@ describe("Search in the reader", () => {
       [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")].filter((w) =>
         /^trein/.test(w.textContent!),
       );
-    expect(treins().some((w) => w.hasAttribute("data-hl"))).toBe(false);
+    expect(treins().some((w) => w.hasAttribute("data-found"))).toBe(false);
     await userEvent.type(field(), "hun trein");
     await waitFor(() => expect(listed()).toHaveLength(2), SLOW);
     // «hun trein»: both words, the space between them, and no other word.
-    await waitFor(() => expect(flowWord("hun")).toHaveAttribute("data-hl"));
-    expect(treins().map((w) => w.hasAttribute("data-hl"))).toEqual([false, true]);
-    expect(flowWord("naar")).not.toHaveAttribute("data-hl");
+    await waitFor(() => expect(flowWord("hun")).toHaveAttribute("data-found"));
+    expect(treins().map((w) => w.hasAttribute("data-found"))).toEqual([false, true]);
+    expect(flowWord("naar")).not.toHaveAttribute("data-found");
     // The tapped match keeps it too.
     await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
     await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
-    expect(flowWord("hun")).toHaveAttribute("data-hl");
+    expect(flowWord("hun")).toHaveAttribute("data-found");
     await userEvent.click(within(panel()).getByRole("button", { name: "Clear the search" }));
-    await waitFor(() => expect(flowWord("hun")).not.toHaveAttribute("data-hl"));
-    expect(treins().some((w) => w.hasAttribute("data-hl"))).toBe(false);
+    await waitFor(() => expect(flowWord("hun")).not.toHaveAttribute("data-found"));
+    expect(treins().some((w) => w.hasAttribute("data-found"))).toBe(false);
+  });
+
+  it("a search does not draw the text again: the words' highlighted set keeps its identity", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    const before = readerHighlighted.at(-1);
+    expect(before).toBeDefined();
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2));
+    await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
+    await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+    await userEvent.click(within(panel()).getByRole("button", { name: "Clear the search" }));
+    await waitFor(() => expect(foundBoxes()).toHaveLength(0));
+    // Every Reader render on the way got the same set.
+    expect(new Set(readerHighlighted.slice(readerHighlighted.indexOf(before!)))).toEqual(
+      new Set([before]),
+    );
   });
 
   it("on a highlight the tint and the mark keep the highlight's color: no fill, only their line", async () => {

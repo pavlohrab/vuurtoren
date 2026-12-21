@@ -21,7 +21,7 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
-import { bookmarkScreens, charScreens } from "./reader/annotations/bookPlace.js";
+import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
 import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
@@ -1544,6 +1544,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     },
     [tokens],
   );
+  /** A hit's first word on the live text, from the words' index. */
+  const hitWord = useCallback(
+    (root: HTMLElement, hit: { start: number; end: number }) => {
+      const span = tokens ? wordSpan(tokens, hit.start, hit.end) : null;
+      return span ? wordEl(root, span.first) : null;
+    },
+    [tokens],
+  );
   const jumpToHit = (hit: { start: number; end: number }) => {
     setSearchAt(hit.start);
     setSearchMark(tokens ? wordSpan(tokens, hit.start, hit.end) : null);
@@ -1569,14 +1577,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   useLayoutEffect(() => {
     const stage =
       pagedHits.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
-    const screens = stage
-      ? charScreens(stage, pagedHits.map(hitChar), charOfToken, bookAt.screens)
-      : [];
-    const pages = new Map(screens.map((screen, k) => [pagedHits[k]!.start, screen + 1]));
+    // Each hit's first word, from the words' index (the one the highlight layer keeps on the
+    // live text): no sweep over every word of the text.
+    const root = stage?.querySelector<HTMLElement>(":scope > .book-inner .book-flow .reader-turn");
+    const words = root ? pagedHits.map((h) => hitWord(root, h)) : [];
+    const screens = stage ? wordScreens(stage, words, bookAt.screens) : [];
+    const pages = new Map(
+      screens.flatMap((screen, k) =>
+        screen === null ? [] : [[pagedHits[k]!.start, screen + 1] as const],
+      ),
+    );
     setHitPages((was) =>
       was.size === pages.size && [...pages].every(([c, p]) => was.get(c) === p) ? was : pages,
     );
-  }, [pagedHits, hitChar, charOfToken, bookAt.screens, bookLayout, bookLayoutKey]);
+    // The layout (bookLayout, bookLayoutKey) moves the words: measured again.
+  }, [pagedHits, hitWord, bookAt.screens, bookLayout, bookLayoutKey]);
 
   useEffect(() => {
     const char = focusAfterJump.current;
@@ -1634,17 +1649,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     [data, sel],
   );
   /**
-   * The words on a layer's box: the highlights, Translate's pairs and, while the search is on, its
-   * matches. On them a to-learn fill gives way, so the box shows; the word's line stays.
+   * The words on a highlight's or a Translate pair's box: on them a to-learn fill gives way, so the
+   * box shows; the word's line stays. The search's matches do the same through the layer
+   * (data-found), so a search does not draw every word again.
    */
   const highlighted = useMemo(() => {
     const s = highlightedTokens(placedHighlights);
-    if (!pairMarks.length && !searchSpans.length) return s;
+    if (!pairMarks.length) return s;
     const all = new Set(s);
     for (const m of pairMarks) for (const i of m.tokens) all.add(i);
-    for (const f of searchSpans) for (let i = f.first; i <= f.last; i++) all.add(i);
     return all;
-  }, [placedHighlights, pairMarks, searchSpans]);
+  }, [placedHighlights, pairMarks]);
   /** The selected sentences, in text order. */
   const selSents = useMemo(() => {
     if (!sel || !data) return [];

@@ -27,28 +27,22 @@ export function screenOfChar(
 }
 
 /**
- * The screen (from 0) that holds the word at each of `chars`, in one sweep over the words: what
- * `screenOfChar` gives for each, so a search result's page is the page its jump goes to. Empty
- * before the layout.
+ * The screen (from 0) of each word, measured as `screenOfChar` measures the word it finds, so a
+ * search result's page is the page its jump goes to. Null for a missing word; empty before the
+ * layout.
  */
-export function charScreens(
+export function wordScreens(
   stage: HTMLElement,
-  chars: readonly number[],
-  charOf: (i: number) => number | undefined,
+  words: readonly (HTMLElement | null)[],
   screens: number,
-): number[] {
-  if (chars.length === 0) return [];
+): (number | null)[] {
+  if (words.length === 0) return [];
   const flow = stage.querySelector<HTMLElement>(":scope > .book-inner .book-flow");
   const px = (name: string) => parseFloat(stage.style.getPropertyValue(name));
   const step = px("--book-per") * (px("--book-col") + px("--book-gap"));
   if (!flow || !(step > 0)) return [];
-  const words = flow.querySelectorAll<HTMLElement>(WORD);
-  if (words.length === 0) return [];
-  const starts = Array.from(words, (el) => charOf(Number(el.dataset["i"])) ?? 0);
   const left = flow.getBoundingClientRect().left;
-  return chars.map((c) =>
-    screenAt(wordStart(words[itemAtChar(starts, c)]!).left - left, step, screens),
-  );
+  return words.map((w) => (w ? screenAt(wordStart(w).left - left, step, screens) : null));
 }
 
 /**

@@ -381,6 +381,8 @@ export function HighlightLayer(props: {
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
+  /** The words given data-found by the last draw. */
+  const foundRef = useRef<HTMLElement[]>([]);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -412,6 +414,17 @@ export function HighlightLayer(props: {
       ...(latest.current.found ?? []).flatMap((f) => apart(f, colored, "found")),
       ...(match ? apart(match, colored, "match") : []),
     ];
+    // The search's words: data-found, so a to-learn fill gives way to the tint (reader.css). Set
+    // here on the words, not through the text's render, so a search draws no word again.
+    const searched = new Set<HTMLElement>();
+    for (const f of [...(latest.current.found ?? []), ...(match ? [match] : [])])
+      for (let i = f.first; i <= f.last; i++) {
+        const w = wordOrBlankEl(root, i);
+        if (w) searched.add(w);
+      }
+    for (const w of foundRef.current) if (!searched.has(w)) w.removeAttribute("data-found");
+    for (const w of searched) w.setAttribute("data-found", "");
+    foundRef.current = [...searched];
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
     if (!marks.length && !layer.children.length && !notes?.children.length) return;
