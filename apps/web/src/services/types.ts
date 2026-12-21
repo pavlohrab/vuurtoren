@@ -140,6 +140,8 @@ export interface Settings {
    * "ai" sends every sentence to the AI provider once. Absent means "offline".
    */
   translationSource?: "offline" | "ai";
+  /** When English from AI was turned on (ms): texts added since then get it. */
+  translationSourceSince?: number;
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;

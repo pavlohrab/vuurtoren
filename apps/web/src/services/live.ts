@@ -13,7 +13,7 @@ import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
 import { composeGlosses, createLiveDictionary } from "./liveDictionary.js";
 import { createLiveExam } from "./liveExam.js";
-import { createLiveExtras } from "./liveExtras.js";
+import { createLiveExtras, shownMarks } from "./liveExtras.js";
 import { createLiveGrammar } from "./liveGrammar.js";
 import { createLiveLibrary } from "./liveLibrary.js";
 import { createLiveNative } from "./liveNative.js";
@@ -125,7 +125,15 @@ export function createLiveServices(
       translate: (s) => ai.translateSentences(s),
       model: () => ai.aiModel(),
     },
-    source: async () => (await settings()).translationSource ?? "offline",
+    source: async () => {
+      const s = await settings();
+      return s.translationSource === "ai"
+        ? { kind: "ai", since: s.translationSourceSince ?? 0 }
+        : { kind: "offline" };
+    },
+    shown: shownMarks(platform.storage),
+    // Resolved at call time: the texts are created next.
+    changed: (textId) => texts.forget(textId),
   });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;
@@ -356,9 +364,9 @@ export function createLiveServices(
     grammarExamples: grammar.grammarExamples,
     ...texts.services,
     getReading: async (textId) => {
-      // Opened the first time with English from AI: the AI's English before any is shown
-      // (the plan reads each word's English in its sentence, so it is planned again).
-      if (!readerOpened.has(textId) && (await extras.prepareOpen(textId))) texts.forget(textId);
+      // Opened the first time: a running AI pass for its English is waited for a moment, then
+      // the English shown stays (liveExtras.ts).
+      if (!readerOpened.has(textId)) await extras.prepareOpen(textId);
       readerOpened.add(textId);
       return texts.services.getReading(textId);
     },

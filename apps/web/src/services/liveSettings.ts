@@ -486,7 +486,11 @@ export function createLiveSettings({
     languageHealth,
 
     async saveSettings(patch: Partial<Settings>): Promise<void> {
-      const next = { ...(await settings()), ...patch };
+      const before = await settings();
+      const next = { ...before, ...patch };
+      // English from AI is for texts added from the moment it is turned on.
+      if (next.translationSource !== "ai") delete next.translationSourceSince;
+      else if (before.translationSource !== "ai") next.translationSourceSince = Date.now();
       // Secrets never go into the append-only (later: synced) event log.
       if ("ankiKey" in patch) {
         try {

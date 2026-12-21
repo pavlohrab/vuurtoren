@@ -263,6 +263,8 @@ export function createLiveTexts({
   // Text content never changes under an id within this client (imports get new ids); another
   // device's changes clear the cache through `autoSync`.
   const planCache = new Map<string, { version: number; view: ReadingView }>();
+  /** Bumped when a text changed (its extras, details or cover): a plan made before is not kept. */
+  const changedAt = new Map<string, number>();
   const inFlight = new Map<string, Promise<ReadingView | null>>();
 
   async function plannerOptions(m: LearnerModel): Promise<PlannerOptions> {
@@ -379,7 +381,9 @@ export function createLiveTexts({
   function view(textId: string): Promise<ReadingView | null> {
     const running = inFlight.get(textId);
     if (running) return running;
-    const p = computeView(textId).finally(() => inFlight.delete(textId));
+    const p: Promise<ReadingView | null> = computeView(textId).finally(() => {
+      if (inFlight.get(textId) === p) inFlight.delete(textId);
+    });
     inFlight.set(textId, p);
     return p;
   }
@@ -450,6 +454,7 @@ export function createLiveTexts({
   async function computeViews(texts: StoredText[]): Promise<ReadingView[]> {
     if (texts.length === 0) return [];
     const version = learner.version();
+    const at = new Map(texts.map((t) => [t.id, changedAt.get(t.id) ?? 0]));
     const m = await learner.model();
     const opts = await plannerOptions(m);
     const staircase = { targetCoverage: opts.targetCoverage, newWordBudget: opts.newWordBudget };
@@ -477,7 +482,9 @@ export function createLiveTexts({
     }
     const cacheable = await dropUnhintableClozes(views, m, englishHere).catch(() => false);
     if (cacheable && version === learner.version()) {
-      for (const v of views) if (!v.analysisPending) planCache.set(v.text.id, { version, view: v });
+      for (const v of views)
+        if (!v.analysisPending && at.get(v.text.id) === (changedAt.get(v.text.id) ?? 0))
+          planCache.set(v.text.id, { version, view: v });
     }
     return views;
   }
@@ -1286,8 +1293,12 @@ export function createLiveTexts({
     analyzeText,
     /** Plans depend on card glosses and shared data: recompute them (sync, another device). */
     clearPlans: () => planCache.clear(),
-    /** One text changed (its details or cover): plan it again. */
-    forget: (textId: string) => planCache.delete(textId),
+    /** One text changed (its extras, details or cover): plan it again. */
+    forget: (textId: string) => {
+      planCache.delete(textId);
+      inFlight.delete(textId);
+      changedAt.set(textId, (changedAt.get(textId) ?? 0) + 1);
+    },
     services,
   };
 }

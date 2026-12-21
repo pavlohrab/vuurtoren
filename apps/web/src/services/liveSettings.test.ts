@@ -752,3 +752,30 @@ describe("English from AI", () => {
     expect((await config.settings()).translationSource).toBe("offline");
   });
 });
+
+describe("English from AI", () => {
+  it("records when it was turned on, and forgets it when turned off", async () => {
+    const saved: unknown[] = [];
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => null,
+        append: async (e: { value: unknown }) => void saved.push(e.value),
+      } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    await config.services.saveSettings({ translationSource: "ai" });
+    expect((await config.settings()).translationSourceSince).toBe(1000);
+    // Saving another setting keeps the time it was turned on.
+    vi.spyOn(Date, "now").mockReturnValue(2000);
+    await config.services.saveSettings({ translationSource: "ai", help: 0.5 });
+    expect((await config.settings()).translationSourceSince).toBe(1000);
+    await config.services.saveSettings({ translationSource: "offline" });
+    expect((await config.settings()).translationSourceSince).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+});

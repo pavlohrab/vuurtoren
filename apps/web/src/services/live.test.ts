@@ -3604,3 +3604,52 @@ describe("a phone paired with its computer", () => {
     ).rejects.toThrow(COMPUTER_UNPAIRED);
   });
 });
+
+describe("live plans and a text's extras", () => {
+  it("a plan made before the text's extras changed is not kept", async () => {
+    const repo = await createRepository(await createNodeDriver());
+    repoToClose = repo;
+    await repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Tekst",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: TEXT,
+    });
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens: tokenize(TEXT),
+      analyzerVersion: "v1",
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const seed = vi.fn(async () => {
+      if (seed.mock.calls.length === 1) await gate;
+      return undefined;
+    });
+    const texts = createLiveTexts({
+      repo,
+      settings: async () => DEFAULT_SETTINGS,
+      nlp: async () => {
+        throw new Error("no language server");
+      },
+      learner: createLearnerCache(repo, async () => "nl" as const),
+      dictionary: { lookupGlosses: async () => new Map() } as never,
+      autoCover: async () => undefined,
+      extras: { seed, fillLater: () => undefined },
+    });
+    const first = texts.view("t1");
+    await vi.waitFor(() => expect(seed).toHaveBeenCalledTimes(1));
+    // The extras changed while the plan was being made (an AI pass saved its English).
+    texts.forget("t1");
+    release();
+    await first;
+    await texts.view("t1");
+    expect(seed).toHaveBeenCalledTimes(2);
+    // Planned with the new extras: kept.
+    await texts.view("t1");
+    expect(seed).toHaveBeenCalledTimes(2);
+  });
+});
