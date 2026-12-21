@@ -148,9 +148,10 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
         actions={
           <>
             <WriteStoryLink preset={{ grammarTopic: topic.id }} />
-            {offer === "practise" && ready.isPending ? (
+            {/* Checking or not ready: the invisible copy keeps the header's layout either way. */}
+            {offer === "practise" && ready.data !== true ? (
               <PracticeWait label="Practice" variant="primary" />
-            ) : offer === "ai" || (offer === "practise" && ready.data === true) ? (
+            ) : offer ? (
               <Link
                 to="/grammar/$topic/practice"
                 params={{ topic: topic.id }}

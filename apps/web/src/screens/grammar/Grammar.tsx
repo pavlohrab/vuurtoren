@@ -139,9 +139,10 @@ export function Grammar() {
       <PageHeader
         title="Grammar"
         actions={
-          !practiseReady.isSuccess ? (
+          // Checking or no topic ready: the invisible copy keeps the header's layout either way.
+          !practise ? (
             <PracticeWait label="Practice grammar" variant="secondary" />
-          ) : practise ? (
+          ) : (
             <Link
               to="/grammar/$topic/practice"
               params={{ topic: practise.id }}
@@ -150,7 +151,7 @@ export function Grammar() {
             >
               Practice grammar
             </Link>
-          ) : null
+          )
         }
       />
       {o && o.missing > 0 && !quiet ? (

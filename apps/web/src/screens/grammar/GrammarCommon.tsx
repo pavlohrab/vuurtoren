@@ -135,7 +135,10 @@ export function MarkedSentence({ text, marks }: { text: string; marks: [number, 
   return <>{parts}</>;
 }
 
-/** While a Practice button's check runs: an invisible copy of the button keeps its row's height. */
+/**
+ * A Practice button that is not shown (its check runs, or the topic is not ready): an invisible
+ * copy keeps the button's place, so nothing moves when the answer comes.
+ */
 export function PracticeWait({
   label,
   variant,

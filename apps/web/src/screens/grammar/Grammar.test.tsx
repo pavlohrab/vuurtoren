@@ -445,7 +445,9 @@ describe("Practice shows only with 5 items", () => {
     setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
     await screen.findByRole("heading", { level: 1, name: "Inversion" });
     await waitFor(() => expect(ready).toHaveBeenCalled());
-    await waitFor(() => expect(document.querySelector(".grammar-practice-wait")).toBeNull());
+    await act(async () => {
+      await ready.mock.results[0]!.value;
+    });
     expect(practiceLink("inversion")).toBeNull();
     expect(ready).toHaveBeenCalledWith({
       detects: ["inversion"],
@@ -474,10 +476,34 @@ describe("Practice shows only with 5 items", () => {
     expect(practiceLink("inversion")).toBeNull();
   });
 
+  it("the button row keeps its height after the check says no", async () => {
+    const ready = vi.fn(async () => false);
+    setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await waitFor(() => expect(ready).toHaveBeenCalled());
+    await act(async () => {
+      await ready.mock.results[0]!.value;
+    });
+    // The same invisible copy as while checking: nothing below the header moves.
+    const wait = document.querySelector(".grammar-practice-wait") as HTMLElement;
+    expect(wait).not.toBeNull();
+    expect(wait).toHaveClass("k-btn", "k-btn--primary");
+    expect(wait).toHaveAttribute("aria-hidden", "true");
+    expect(practiceLink("inversion")).toBeNull();
+  });
+
   it("modal particles offers no Practice for a learner without texts", async () => {
-    setup("/grammar/modal-particles", (s) => ({ ...s, ...emptyLibrary(s) }));
+    let answer: Promise<boolean> | undefined;
+    setup("/grammar/modal-particles", (s) => ({
+      ...s,
+      ...emptyLibrary(s),
+      topicPracticeReady: (o) => (answer = s.topicPracticeReady(o)),
+    }));
     await screen.findByRole("heading", { level: 1, name: grammarTopic("modal-particles")!.title });
-    await waitFor(() => expect(document.querySelector(".grammar-practice-wait")).toBeNull());
+    await waitFor(() => expect(answer).toBeDefined());
+    await act(async () => {
+      expect(await answer).toBe(false);
+    });
     expect(practiceLink("modal-particles")).toBeNull();
   });
 
@@ -563,6 +589,24 @@ describe("Practice shows only with 5 items", () => {
       expect(screen.queryByRole("link", { name: "Practice grammar" })).toBeNull(),
     );
     expect(screen.queryByText("Next")).toBeNull();
+  });
+
+  it("Practise grammar keeps its place when no topic is ready", async () => {
+    let answers = 0;
+    setup("/grammar", (s) => ({
+      ...s,
+      topicPracticeReady: async () => {
+        answers++;
+        return false;
+      },
+    }));
+    await shelf(/A1\s+Beginner/);
+    // Every topic answered no (each answer is shared by the two scans).
+    await waitFor(() => expect(answers).toBe(practisable().length));
+    await act(async () => undefined);
+    const header = document.querySelector(".page-actions") as HTMLElement;
+    expect(header.querySelector(".grammar-practice-wait")).not.toBeNull();
+    expect(within(header).queryByRole("link", { name: "Practice grammar" })).toBeNull();
   });
 
   it("the index checks up to 4 topics at a time and still picks by position", async () => {
