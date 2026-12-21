@@ -42,7 +42,7 @@ import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
-import { isFinished } from "../textPages.js";
+import { isFinished, minutesLeft } from "../textPages.js";
 import type { AppServices } from "./types.js";
 import {
   OLD_COMPUTER,
@@ -761,6 +761,57 @@ describe("live reading stats", () => {
     // The place moves on as before.
     const item = (await services.listTexts()).find((t) => t.id === textId)!;
     expect(item.lastSegment).toBe(pages);
+  });
+
+  it("a book read halfway on 0.4.6 and on to the end on 0.4.7 is finished, with no minutes left", async () => {
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const long = Array.from({ length: 30 }, () => TEXT).join("\n\n");
+    await repo.append({
+      type: "TextImported",
+      textId: "long",
+      title: "Lang",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: long,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "long",
+      contentHash: contentHash(long),
+      tokens: tokenize(long),
+    });
+    const plans = (await services.getReading("long"))!.plans;
+    expect(plans.length).toBeGreaterThanOrEqual(4);
+    const half = Math.floor(plans.length / 2);
+    // 0.4.6 recorded the first half's pages, with no ranges.
+    for (let seg = 0; seg < half; seg++)
+      await repo.append({
+        type: "ReadingProgress",
+        textId: "long",
+        segment: seg,
+        clozeAccuracy: null,
+        lookupsPer100: 0,
+      });
+    const item = async () => (await services.listTexts()).find((t) => t.id === "long")!;
+    const from = plans[half - 1]!.segment.charEnd;
+    // On 0.4.7, a quarter of the rest seen: the minutes of the other three quarters are left.
+    const quarter = from + Math.round((long.length - from) / 4);
+    await services.recordSeen!("long", from, quarter, 1000);
+    await services.finishSegment("long", half, { clozeAccuracy: null, lookupsPer100: 0 });
+    const partly = await item();
+    expect(isFinished(partly)).toBe(false);
+    expect(partly.seenShare).toBeCloseTo(quarter / long.length, 5);
+    expect(minutesLeft(partly, 100)).toBe(
+      minutesLeft({ ...partly, seenShare: quarter / long.length }, 100),
+    );
+    expect(minutesLeft(partly, 100)).toBeGreaterThan(0);
+    // The rest read: finished, nothing left.
+    await services.recordSeen!("long", quarter, long.length, 2000);
+    const done = await item();
+    expect(isFinished(done)).toBe(true);
+    expect(done.finishedAt).toBe(2000);
+    expect(minutesLeft(done, 100)).toBe(0);
   });
 
   it("pages recorded alone do not finish a text; its seen ranges do, at 90%", async () => {

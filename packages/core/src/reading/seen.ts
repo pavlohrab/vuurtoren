@@ -86,3 +86,22 @@ export function finishedAt(
   }
   return null;
 }
+
+/**
+ * The share seen and the finish of a text whose first `prefixEnd` characters were read on an app
+ * from before seen ranges (its pages count as seen from the start, before any range). Null
+ * `finishedAt`: not finished.
+ */
+export function withReadPrefix(
+  ranges: readonly (CharRange & { at: number })[],
+  prefixEnd: number,
+  length: number,
+): { share: number; finishedAt: number | null } {
+  const all = prefixEnd > 0 ? [{ start: 0, end: prefixEnd, at: -Infinity }, ...ranges] : ranges;
+  const at = finishedAt(all, length);
+  return {
+    share: seenShare(all, length),
+    // Finished by the old pages alone: the moment is not known; the earliest range stands in.
+    finishedAt: at === -Infinity ? (ranges.length ? Math.min(...ranges.map((r) => r.at)) : 0) : at,
+  };
+}

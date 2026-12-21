@@ -13,7 +13,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { finishedAt, seenShare, textDifficulty, updateStaircase } from "@app/core";
+import { textDifficulty, updateStaircase, withReadPrefix } from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -545,13 +545,15 @@ export function createMockServices(
   /** What the database says about reading a text: its pages, and when it was finished. */
   const readFields = (t: StoredText) => {
     const ranges = seen.get(t.id) ?? [];
-    const done = finishedAt(ranges, t.content.length);
     const legacy = legacySegments.get(t.id);
+    // Pages read before seen ranges count as a seen start, as in the live services.
+    const prefix = legacy && ranges.length ? buildPlans(t)[legacy - 1]?.segment.charEnd : 0;
+    const { share, finishedAt: done } = withReadPrefix(ranges, prefix ?? 0, t.content.length);
     return {
       lastSegment: lastSegments.get(t.id) ?? 0,
       ...(done !== null ? { finishedAt: done } : {}),
       ...(legacy ? { legacySegment: legacy } : {}),
-      ...(ranges.length ? { seenShare: seenShare(ranges, t.content.length) } : {}),
+      ...(ranges.length ? { seenShare: share } : {}),
       ...(ranged.has(t.id) ? { rangesRecorded: true as const } : {}),
     };
   };

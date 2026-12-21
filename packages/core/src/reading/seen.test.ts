@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { FINISH_SHARE, SEEN_MS, addRange, finishedAt, mergeRanges, seenShare } from "./seen.js";
+import {
+  FINISH_SHARE,
+  SEEN_MS,
+  addRange,
+  finishedAt,
+  mergeRanges,
+  seenShare,
+  withReadPrefix,
+} from "./seen.js";
 
 describe("seen ranges", () => {
   it("a range counts after 2 s on screen, and a text is finished at 90% of its characters", () => {
@@ -73,5 +81,13 @@ describe("seen ranges", () => {
       [10, 60],
       [90, 100],
     ]);
+  });
+
+  it("pages read before seen ranges count as a seen start of the text", () => {
+    // Read to character 500 of 1000 on an older app, then 500 to 950 seen.
+    const after = [{ start: 500, end: 950, at: 20 }];
+    expect(withReadPrefix(after, 500, 1000)).toEqual({ share: 0.95, finishedAt: 20 });
+    expect(withReadPrefix(after, 0, 1000)).toEqual({ share: 0.45, finishedAt: null });
+    expect(withReadPrefix([], 300, 1000)).toEqual({ share: 0.3, finishedAt: null });
   });
 });
