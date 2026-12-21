@@ -2150,11 +2150,11 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
         pageOfSent(Number(m.dataset["sent"])),
       ),
     );
-  /** Highlight this marks every hit the margin marks show, and counts the ones on screen. */
+  /** Show in the text marks every hit the margin marks show, and counts the ones on screen. */
   const countMatches = async (onScreen: number) => {
     const marks = screen.getAllByRole("button", { name: "Grammar: Separable verbs" });
     await userEvent.click(marks[0]!);
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     const status = within(screen.getByRole("group", { name: "Show grammar" })).getByRole("status");
     const marked = [...document.querySelectorAll(".k-tok--spot")].filter(
       (w) => w.textContent === "bel",

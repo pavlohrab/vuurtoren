@@ -466,7 +466,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         segment: segment === undefined || segment < 0 ? current : segment,
         quote: content.slice(ribbonPlace, end).trimEnd().slice(0, 80),
       })
-      .catch((e: unknown) => toast("Could not save the bookmark", errorText(e)))
+      .catch((e: unknown) => toast("The bookmark could not be saved.", errorText(e)))
       .finally(() => {
         bookmarking.current = false;
       });
@@ -707,7 +707,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
-  // Esc steps back one layer: the selected word, then the highlighting, then focus mode.
+  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
   // j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
   // toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
   // are left alone.
@@ -1197,7 +1197,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setRecent(readRecentTopics());
     }
   };
-  /** "Highlight this" from the Sentence tab: the phone has no margin marks. */
+  /** "Show in the text" from the Sentence tab: the phone has no margin marks. */
   const focusTopicById = (id: string) => {
     const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
     if (!t) return;
@@ -1623,7 +1623,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     doneSel();
     annotations
       .add({ textId, kind: "highlight", color, ...range })
-      .catch((e: unknown) => toast("Could not save the highlight", errorText(e)));
+      .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
   };
   /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
   const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;

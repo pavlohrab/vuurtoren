@@ -150,7 +150,9 @@ describe("TranslatePop", () => {
     expect(screen.getByText("She")).toBeTruthy();
     expect(screen.queryByText(/Not asked for/)).toBeNull();
     expect(calls.sentencePairs).toEqual([["t1", [3, 4], { ai: false }]]);
-    expect(screen.getByText("Tap to highlight the translated word.")).toBeTruthy();
+    expect(
+      screen.getByText("Tap an English word to color its Dutch word in the text."),
+    ).toBeTruthy();
     expect(calls.translations).toEqual([]);
   });
 
@@ -196,7 +198,9 @@ describe("TranslatePop", () => {
     // Said once for all of them.
     expect(await screen.findByText("No translation for these sentences.")).toBeTruthy();
     expect(screen.queryByText("No translation for this sentence.")).toBeNull();
-    expect(screen.queryByText("Tap to highlight the translated word.")).toBeNull();
+    expect(
+      screen.queryByText("Tap an English word to color its Dutch word in the text."),
+    ).toBeNull();
     expect(screen.queryByText("Translating")).toBeNull();
     expect(container.querySelector(".k-sbs-wait")).toBeNull();
   });
@@ -208,7 +212,7 @@ describe("TranslatePop", () => {
     show(s, { sents: [3] });
     expect(await screen.findByText("No translation for this sentence.")).toBeTruthy();
     expect(
-      screen.getByText("Vuurtoren can't reach the translation server right now."),
+      screen.getByText("Vuurtoren can't reach the server that prepares texts right now."),
     ).toBeTruthy();
   });
 

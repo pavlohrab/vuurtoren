@@ -37,7 +37,7 @@ export function SentencePanel({
   translation?: string | null | undefined;
   /** Grammar detected in the sentence: listed, and sent along as context. */
   grammar?: SentenceGrammar[];
-  /** "Highlight this": mark the topic all through the text (the margin mark does the same). */
+  /** "Show in the text": mark the topic all through the text (the margin mark does the same). */
   onFocusTopic?: (id: string) => void;
   /** The sentence part by part (the reader's SentenceFrameView), shown first. */
   frame?: ReactNode;
@@ -105,7 +105,7 @@ function SentenceChat({
                   <span className="sentence-grammar-actions">
                     {onFocusTopic ? (
                       <button type="button" className="k-link" onClick={() => onFocusTopic(g.id!)}>
-                        Highlight this
+                        Show in the text
                       </button>
                     ) : null}
                     <Link

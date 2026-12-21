@@ -358,7 +358,7 @@ export function ReadingSettings({
           />
           {prefs.pages === "scroll" ? (
             <Toggle
-              label="Highlight the paragraph I'm reading"
+              label="Fade the other paragraphs"
               on={prefs.highlightParagraph}
               onToggle={() => onChange({ highlightParagraph: !prefs.highlightParagraph })}
             />

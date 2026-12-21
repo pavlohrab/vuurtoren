@@ -48,8 +48,8 @@ the computer. You can also add a text on your computer and sync it to the phone.
 
 ## The new words
 
-The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
+The words with a thick line under them are the ones the app picked for you to learn. Try
+guessing the meaning from the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
 words you look up can change how many words the app picks. To set the number yourself, open
 **Aa → New words to learn per 150 words**.
 
@@ -64,8 +64,8 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
-word to hide the bars. **Highlight the paragraph I'm reading**, also under **Aa → Pages**, fades the
-other paragraphs.
+word to hide the bars. To fade every paragraph except the one you are reading, turn on **Fade the
+other paragraphs**, also under **Aa → Pages**.
 
 ## Four ways to read
 

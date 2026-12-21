@@ -89,7 +89,7 @@ for (const [name, size] of [
         await page.locator(".contents-row", { hasText: /^Hoofdstuk 20/ }).click();
         if (size.hasTouch)
           await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
-        else await page.getByRole("button", { name: "Close contents" }).click();
+        else await page.getByRole("button", { name: "Close Contents" }).click();
         await page.waitForTimeout(500);
         const heading = page.locator(".k-tok", { hasText: /^Hoofdstuk$/ }).nth(19);
         await expect(heading).toBeInViewport();

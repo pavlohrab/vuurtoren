@@ -1442,7 +1442,7 @@ dl.card-meaning dd,
     font-size: 14px;
   }
 }
-/* "Highlight this" and "Open the topic" after a grammar note in the Sentence tab. */
+/* "Show in the text" and "Open the topic" after a grammar note in the Sentence tab. */
 .sentence-grammar-actions {
   display: flex;
   flex-wrap: wrap;

@@ -7,7 +7,7 @@ import { inline } from "../Markdown.js";
 
 /**
  * What an open margin mark shows: the topic, this sentence's note, a one-line rule, a link to
- * the topic page and "Highlight this" (marks the topic all through the text).
+ * the topic page and "Show in the text" (marks the topic all through the text).
  */
 export function MarkCard({
   topic,
@@ -29,7 +29,7 @@ export function MarkCard({
       <p className="gmark-card-rule">{inline(topic.summary)}</p>
       <div className="gmark-card-actions">
         <button type="button" className="k-btn k-btn--sm" onClick={onFocus}>
-          Highlight this
+          Show in the text
         </button>
         <Link
           to="/grammar/$topic"
@@ -135,7 +135,7 @@ export function GrammarTopics({
       </div>
       {value ? (
         <button type="button" className="gpick-off" onClick={() => onChange(null)}>
-          Turn highlighting off
+          Stop showing grammar
         </button>
       ) : null}
     </div>
@@ -171,7 +171,7 @@ export function FocusChip({
       <button
         type="button"
         className="gfocus-topic"
-        aria-label={`Highlighting: ${topic.title}. Change`}
+        aria-label={`Show grammar: ${topic.title}. Change`}
         onClick={onChange}
       >
         {topic.title}
@@ -211,7 +211,7 @@ export function FocusChip({
       <button
         type="button"
         className="gfocus-btn"
-        aria-label="Turn highlighting off (Esc)"
+        aria-label="Stop showing grammar (Esc)"
         onClick={onClear}
       >
         <X size={14} aria-hidden />

@@ -237,7 +237,7 @@ describe("ContentsPanel", () => {
     expect(panel).not.toHaveAttribute("inert");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Contents" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Close contents" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close Contents" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
@@ -654,7 +654,7 @@ describe("Contents in the reader", () => {
     expect(aside).not.toHaveAttribute("data-open");
     expect(button).toHaveFocus();
     await userEvent.click(button);
-    await userEvent.click(within(panel()).getByRole("button", { name: "Close contents" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "Close Contents" }));
     expect(button).toHaveFocus();
   });
 
@@ -761,7 +761,7 @@ describe("Contents in the reader", () => {
       // Closed without a jump, the focus goes back to the button.
       await userEvent.click(button);
       await userEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Close contents" }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Close Contents" }),
       );
       expect(button).toHaveFocus();
     } finally {
