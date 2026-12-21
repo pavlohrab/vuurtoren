@@ -8,8 +8,9 @@ import {
   type StaircaseState,
   type WordState,
   answerEvidence,
+  FINISH_SHARE,
+  addRange,
   finishedAt,
-  seenShare,
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
@@ -439,15 +440,37 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         e.end,
         e.at,
       ]);
-      // Finished at the range that first brought the union to 90%, by `at`: the same on every
-      // device, whatever order the ranges came in.
-      const ranges = (
-        await driver.exec('SELECT start, "end", at FROM seen_ranges WHERE text_id = ?', [e.textId])
-      ).map((r) => ({ start: Number(r["start"]), end: Number(r["end"]), at: Number(r["at"]) }));
+      // The union so far is kept merged, so a range costs one insert, not a recount. Finished at
+      // the range that first brought the union to 90%, by `at`: the same on every device. In
+      // time order (the usual case, and a rebuild) that is this range; once finished, a later
+      // range keeps it. A range seen earlier that comes in late counts again from the start.
       const length = Number(rows[0]!["char_count"]);
+      const old = (
+        await driver.exec("SELECT merged, finished_at, max_at FROM text_seen WHERE text_id = ?", [
+          e.textId,
+        ])
+      )[0];
+      const merged = old ? (JSON.parse(String(old["merged"])) as [number, number][]) : [];
+      addRange(merged, e, length);
+      const covered = merged.reduce((n, [s, t]) => n + t - s, 0);
+      const share = length > 0 ? covered / length : 0;
+      const was = old?.["finished_at"] == null ? null : Number(old["finished_at"]);
+      const maxAt = old ? Number(old["max_at"]) : -Infinity;
+      let finished: number | null;
+      if (was !== null && e.at >= was) finished = was;
+      else if (e.at >= maxAt) finished = share >= FINISH_SHARE ? e.at : null;
+      else {
+        const ranges = (
+          await driver.exec('SELECT start, "end", at FROM seen_ranges WHERE text_id = ?', [
+            e.textId,
+          ])
+        ).map((r) => ({ start: Number(r["start"]), end: Number(r["end"]), at: Number(r["at"]) }));
+        finished = finishedAt(ranges, length);
+      }
       await driver.exec(
-        "INSERT OR REPLACE INTO text_seen (text_id, share, finished_at) VALUES (?,?,?)",
-        [e.textId, seenShare(ranges, length), finishedAt(ranges, length)],
+        `INSERT OR REPLACE INTO text_seen (text_id, share, finished_at, merged, max_at)
+          VALUES (?,?,?,?,?)`,
+        [e.textId, share, finished, JSON.stringify(merged), Math.max(maxAt, e.at)],
       );
       return;
     }

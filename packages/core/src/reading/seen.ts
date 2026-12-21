@@ -39,9 +39,38 @@ export function seenShare(ranges: readonly CharRange[], length: number): number 
 }
 
 /**
+ * Add `r` (clipped to `[0, length)`) to `merged`, a sorted list of disjoint ranges, in place.
+ * Returns the number of characters it added to the union.
+ */
+export function addRange(merged: [number, number][], r: CharRange, length: number): number {
+  let start = Math.max(0, r.start);
+  let end = Math.min(length, r.end);
+  if (end <= start) return 0;
+  // The first range that ends at or after `start`, by binary search.
+  let lo = 0;
+  let hi = merged.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (merged[mid]![1] < start) lo = mid + 1;
+    else hi = mid;
+  }
+  let k = lo;
+  let had = 0;
+  while (k < merged.length && merged[k]![0] <= end) {
+    const [s, e] = merged[k]!;
+    had += e - s;
+    start = Math.min(start, s);
+    end = Math.max(end, e);
+    k++;
+  }
+  merged.splice(lo, k - lo, [start, end]);
+  return end - start - had;
+}
+
+/**
  * When the text was finished: the `at` of the range that first brought the union of the ranges
  * seen up to then to `FINISH_SHARE` of its `length` characters, or null. Ranges are taken in
- * order of `at`, so the answer is the same whatever order they arrived in.
+ * order of `at`, so the answer is the same whatever order they arrived in. One sweep.
  */
 export function finishedAt(
   ranges: readonly (CharRange & { at: number })[],
@@ -49,10 +78,11 @@ export function finishedAt(
 ): number | null {
   if (length <= 0) return null;
   const byTime = [...ranges].sort((a, b) => a.at - b.at || a.start - b.start || a.end - b.end);
-  const upTo: CharRange[] = [];
+  const merged: [number, number][] = [];
+  let covered = 0;
   for (const r of byTime) {
-    upTo.push(r);
-    if (seenShare(upTo, length) >= FINISH_SHARE) return r.at;
+    covered += addRange(merged, r, length);
+    if (covered / length >= FINISH_SHARE) return r.at;
   }
   return null;
 }

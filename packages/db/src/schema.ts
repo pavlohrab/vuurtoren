@@ -358,7 +358,9 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE TABLE text_seen (
        text_id TEXT PRIMARY KEY,
        share REAL NOT NULL,
-       finished_at INTEGER
+       finished_at INTEGER,
+       merged TEXT NOT NULL,
+       max_at INTEGER NOT NULL
      )`,
   ],
 ];

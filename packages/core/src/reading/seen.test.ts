@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINISH_SHARE, SEEN_MS, finishedAt, mergeRanges, seenShare } from "./seen.js";
+import { FINISH_SHARE, SEEN_MS, addRange, finishedAt, mergeRanges, seenShare } from "./seen.js";
 
 describe("seen ranges", () => {
   it("a range counts after 2 s on screen, and a text is finished at 90% of its characters", () => {
@@ -57,5 +57,21 @@ describe("seen ranges", () => {
 
   it("an empty text is never finished", () => {
     expect(finishedAt([{ start: 0, end: 0, at: 1 }], 0)).toBeNull();
+  });
+
+  it("adds a range to a merged list and says how many characters it added", () => {
+    const merged: [number, number][] = [];
+    expect(addRange(merged, { start: 10, end: 20 }, 100)).toBe(10);
+    expect(addRange(merged, { start: 40, end: 50 }, 100)).toBe(10);
+    expect(addRange(merged, { start: 15, end: 45 }, 100)).toBe(20);
+    expect(merged).toEqual([[10, 50]]);
+    expect(addRange(merged, { start: 50, end: 60 }, 100)).toBe(10);
+    expect(addRange(merged, { start: 0, end: 5 }, 100)).toBe(5);
+    expect(addRange(merged, { start: 90, end: 500 }, 100)).toBe(10);
+    expect(merged).toEqual([
+      [0, 5],
+      [10, 60],
+      [90, 100],
+    ]);
   });
 });

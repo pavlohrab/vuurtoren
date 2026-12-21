@@ -151,6 +151,38 @@ describe("seen ranges", () => {
     expect((await summary(repo)).rangesRecorded).toBe(true);
   });
 
+  it("2000 ranges apply in well under a second", async () => {
+    const { repo } = await device("d");
+    const long = "a".repeat(20_000);
+    await repo.append({ ...imported, content: long } as AppEvent);
+    // Apart from each other, so none merge: the worst case.
+    const many = Array.from({ length: 2000 }, (_, k) => seen(k * 10, k * 10 + 5, T0 + k));
+    const start = performance.now();
+    await repo.appendAll(many);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect((await summary(repo)).seenShare).toBe(0.5);
+    // A rebuild applies them again just as fast.
+    const again = performance.now();
+    await repo.rebuild();
+    expect(performance.now() - again).toBeLessThan(1000);
+    expect((await summary(repo)).seenShare).toBe(0.5);
+  });
+
+  it("a finished text stays finished; a range seen earlier on another device moves it earlier", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0);
+    await a.repo.append(imported);
+    await b.repo.importEvents(await a.repo.exportEvents());
+    await a.repo.append(seen(0, 950, T0 + 500));
+    expect((await summary(a.repo)).finishedAt).toBe(T0 + 500);
+    // Seen on B before A finished, synced after.
+    await b.repo.append(seen(0, 900, T0 + 100));
+    await a.repo.importEvents(await b.repo.exportEvents());
+    expect((await summary(a.repo)).finishedAt).toBe(T0 + 100);
+    await a.repo.append(seen(0, 10, T0 + 900));
+    expect((await summary(a.repo)).finishedAt).toBe(T0 + 100);
+  });
+
   it("a range for a text this device does not have is dropped", async () => {
     const { repo } = await device("d");
     await repo.append(seen(0, 10, T0));
@@ -194,16 +226,16 @@ describe("seen ranges and older apps", () => {
 
   it("a 0.4.6 database opens: kept ranges apply, and texts finished before stay finished", async () => {
     const driver = await createNodeDriver();
-    // The schema of 0.4.6: every migration but this release's.
-    for (const step of MIGRATIONS.slice(0, -1)) for (const sql of step) await driver.exec(sql);
-    await driver.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    // The schema of 0.4.6: its 19 migrations (0.4.7 adds annotations and seen ranges).
+    for (const step of MIGRATIONS.slice(0, 19)) for (const sql of step) await driver.exec(sql);
+    await driver.exec("PRAGMA user_version = 19");
     await driver.exec(insert, row("01JZZZZZZZZZZZZZZZZZZZZZZA", T0, imported));
     // Read to the end on 0.4.6 (two pages), and a range from a 0.4.7 device kept unapplied.
     await driver.exec(insert, row("01JZZZZZZZZZZZZZZZZZZZZZZB", T0 + 1, progress(0)));
     await driver.exec(insert, row("01JZZZZZZZZZZZZZZZZZZZZZZC", T0 + 2, progress(1)));
     await driver.exec(insert, row("01JZZZZZZZZZZZZZZZZZZZZZZD", T0 + 3, seen(0, 300, T0 + 3)));
     await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
-    await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', '15')");
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', '14')");
     const repo = await createRepository(driver, { deviceId: "d", now: () => T0 + 10 });
     open.push(repo);
     const [pv] = await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'");
