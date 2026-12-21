@@ -78,6 +78,16 @@ describe("Today helpers", () => {
     expect(readingNow(texts, null).map((t) => t.id)).toEqual(["x", "y"]);
   });
 
+  it("a text part read stays on Also reading after a new text is opened without reading", () => {
+    // Read (or scrubbed) at 1,000, then a new text opened at 2,000 and left on its first page.
+    const part = text({ id: "part", lastSegment: 3, pages: 4, readAt: 1_000 });
+    const fresh = text({ id: "fresh" });
+    const texts = [part, fresh];
+    expect(pickContinue(texts, "fresh", 2_000)?.text.id).toBe("fresh");
+    const shelf = shelfRows(texts, [], "fresh", 2_000).find((r) => r.id === "auto:reading");
+    expect(shelf?.texts.map((t) => t.id)).toEqual(["part"]);
+  });
+
   it("counts pages from the reading plan and weights library coverage by length", () => {
     expect(pagesOf({ wordCount: 320, lastSegment: 1, pages: 5 })).toEqual({
       pages: 5,

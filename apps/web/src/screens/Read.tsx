@@ -55,7 +55,7 @@ import { TodayStrip } from "./library/TodayStrip.js";
 import { SupportCard } from "./library/SupportCard.js";
 import { UpdateCard } from "./library/UpdateCard.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
-import { readLastText } from "../lastText.js";
+import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
@@ -261,7 +261,10 @@ export function Read() {
   const all = useMemo(() => sortTexts(texts.data ?? [], sort), [texts.data, sort]);
   const found = useMemo(() => searchTexts(all, query), [all, query]);
   const ownShelves = useMemo(() => shelves.data ?? [], [shelves.data]);
-  const rows = useMemo(() => shelfRows(all, ownShelves, readLastText()), [all, ownShelves]);
+  const rows = useMemo(
+    () => shelfRows(all, ownShelves, readLastText(), readLastTextAt()),
+    [all, ownShelves],
+  );
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
   const searching = query.trim() !== "";
