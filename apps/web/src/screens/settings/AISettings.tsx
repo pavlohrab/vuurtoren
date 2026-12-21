@@ -9,6 +9,7 @@ import { ModelPicker } from "./ModelPicker.js";
 import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
+import { topicsReadyChanged } from "../grammar/topicReady.js";
 
 /** Settings → AI: provider, model, key (stored on this device only), test and spend note. */
 export function AISettings() {
@@ -28,6 +29,8 @@ export function AISettings() {
     await qc.invalidateQueries({ queryKey: ["ai-settings"] });
     await qc.invalidateQueries({ queryKey: ["ai-status"] });
     await qc.invalidateQueries({ queryKey: ["ai-usage"] });
+    // With or without a provider, topics that only AI sentences fill change their Practice button.
+    topicsReadyChanged(qc);
   };
   const persist = async () => {
     if (!form) return;

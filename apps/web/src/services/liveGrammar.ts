@@ -22,6 +22,7 @@ import {
 import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import { nlpOutage } from "./liveSettings.js";
 import type {
   GrammarOverview,
   LibraryGrammarExample,
@@ -49,6 +50,8 @@ export interface TopicMaterial {
   sentences: TopicSentence[];
   /** Words of the hits with the hit sentence they occur in. */
   words: { key: string; lemma: string; pos: string; zipf: number; sentence: ExampleSentence }[];
+  /** The server's examples were asked for and the server could not be reached. */
+  unreachable?: true;
 }
 
 export interface LiveGrammarDeps {
@@ -65,6 +68,11 @@ export interface LiveGrammarDeps {
   storyLines?: (text: StoredText, tokens: readonly AnalyzedToken[]) => Promise<Map<number, string>>;
   /** A bundled story's precomputed hits for its analysed text, else null (see stories.ts). */
   storyGrammar?: (text: StoredText) => Promise<GrammarHit[] | null>;
+  /**
+   * True where no language server is expected (the browser app alone, a phone without one): a
+   * request that gets no answer there is no outage.
+   */
+  noServer?: () => Promise<boolean>;
   /** Tests only: the background round's rest between texts. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -123,6 +131,10 @@ function marksOf(hit: GrammarHit, tokens: AnalyzedToken[]): [number, number][] {
 
 /** Parts of speech the word exercises (gender, separable, perfect, adjective-e…) work on. */
 const WORD_POS = new Set(["NOUN", "VERB", "ADJ"]);
+/** Tatoeba sentences a topic session asks for per topic: all the server keeps. */
+const TOPIC_EXAMPLES = 40;
+/** What an older server allows per request. */
+const OLD_SERVER_EXAMPLES = 10;
 
 /**
  * A grammar request failed for another reason than an outage (which the NLP client watcher
@@ -289,17 +301,43 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return out;
   }
 
+  /** Server addresses that allowed only 10 examples (until the app restarts). */
+  const oldServers = new Set<string>();
+  /** Example requests on their way, by topic and limit: topics sharing a detector ask once. */
+  const asking = new Map<string, ReturnType<NlpClient["grammarExamples"]>>();
+  function examplesOf(client: NlpClient, topic: string, limit: number) {
+    const key = `${topic}\u0000${limit}`;
+    let p = asking.get(key);
+    if (!p) {
+      p = client.grammarExamples(topic, limit).finally(() => asking.delete(key));
+      asking.set(key, p);
+    }
+    return p;
+  }
+
   async function tatoeba(
     detects: string[],
     limit: number,
-  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean }> {
+  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean; unreachable?: true }> {
     const examples: TatoebaGrammarExample[] = [];
     let unavailable = false;
+    let unreachable = false;
     const client = await deps.nlp();
     const seen = new Set<string>();
+    let n = oldServers.has(client.url) ? Math.min(limit, OLD_SERVER_EXAMPLES) : limit;
     for (const topic of detects) {
       try {
-        for (const e of await client.grammarExamples(topic, limit)) {
+        let got;
+        try {
+          got = await examplesOf(client, topic, n);
+        } catch (e) {
+          // An older server allows only 10: ask it once more, and for 10 from then on.
+          if (!(e instanceof NlpError && e.status === 422 && n > OLD_SERVER_EXAMPLES)) throw e;
+          oldServers.add(client.url);
+          n = OLD_SERVER_EXAMPLES;
+          got = await examplesOf(client, topic, n);
+        }
+        for (const e of got) {
           if (seen.has(e.text)) continue;
           seen.add(e.text);
           examples.push({
@@ -313,11 +351,12 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
       } catch (e) {
         // The screen shows "examples unavailable"; an outage shows in the degraded indicator.
         unavailable = true;
+        unreachable = nlpOutage(e) && !(await deps.noServer?.());
         reportGrammarFailure(e);
         break;
       }
     }
-    return { examples, unavailable };
+    return { examples, unavailable, ...(unreachable ? { unreachable: true as const } : {}) };
   }
 
   async function grammarExamples(
@@ -337,13 +376,19 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     };
   }
 
-  /** Hit sentences and hit words for a topic session. */
-  async function topicMaterial(detects: string[]): Promise<TopicMaterial> {
+  /** Hit sentences and hit words for a topic session, with up to `examples` from the server. */
+  async function topicMaterial(
+    detects: string[],
+    examples: number = TOPIC_EXAMPLES,
+  ): Promise<TopicMaterial> {
     const wanted = new Set(detects);
     const [lib, tat, model] = await Promise.all([
       librarySentences(wanted, 40),
       // Optional extra sentences; `unavailable` tells the screen, outages show in the indicator.
-      tatoeba(detects, 10).catch(() => ({ examples: [], unavailable: true })),
+      tatoeba(detects, examples).catch((): Awaited<ReturnType<typeof tatoeba>> => ({
+        examples: [],
+        unavailable: true,
+      })),
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);
@@ -416,7 +461,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         key: normalizeKey(e.text.slice(s, end)),
       });
     }
-    return { sentences, words };
+    return { sentences, words, ...(tat.unreachable ? { unreachable: true as const } : {}) };
   }
 
   /**

@@ -9,6 +9,7 @@
  *   separable-verb exercise is always built on a sentence where the verb really splits.
  */
 import { generate } from "./generate.js";
+import { unknownOthers } from "./known.js";
 import { shuffle, type Rng } from "./rng.js";
 import { TOPIC_CLOZE_FAMILIES, topicCloze } from "./topicCloze.js";
 import type { Exercise, ExampleSentence, ExerciseKind, WordData } from "./types.js";
@@ -39,13 +40,28 @@ export interface TopicSessionInput {
   words: readonly WordData[];
   /** Number of exercises (default 10). */
   size?: number;
+  /** Does the learner know this word form? Absent: every word counts as known. */
+  known?: (form: string) => boolean;
 }
+
+/** Fewest exercises a topic session needs; with fewer there is no session. */
+export const MIN_TOPIC_ITEMS = 5;
+/** Most exercises a session has on one key, over the word kinds and the topic cloze (not scramble). */
+export const MAX_PER_KEY = 2;
 
 /** Kinds built from a sentence alone (no word data needed). */
 export const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>([
   "scramble",
   "topic-cloze",
 ]);
+
+/**
+ * True when a topic session with these kinds can use AI sentences: a sentence kind other than the
+ * topic cloze (an AI sentence's English is machine-made, which the topic cloze shows).
+ */
+export function aiCanFillTopic(kinds: readonly ExerciseKind[]): boolean {
+  return kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
+}
 
 /** Same sentence? Whitespace and case do not count. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -77,8 +93,26 @@ function sentenceItem(s: TopicSentence): WordData {
 }
 
 /**
+ * Sentences with at most one unknown word first, in a random order; then the rest by fewest
+ * unknown words, ties in a random order.
+ */
+export function orderTopicSentences(
+  sentences: readonly TopicSentence[],
+  known: (form: string) => boolean,
+  rng: Rng,
+): TopicSentence[] {
+  const scored = shuffle(sentences, rng).map((s) => ({
+    s,
+    n: Math.max(1, unknownOthers(s.text, [0, 0], known)),
+  }));
+  // A stable sort keeps the shuffled order within each count.
+  return scored.sort((x, y) => x.n - y.n).map((x) => x.s);
+}
+
+/**
  * Build a topic session: exercises of the topic's kinds, word and sentence exercises
- * interleaved, at most one per (kind, key) and one per sentence. Empty when nothing fits.
+ * interleaved, at most MAX_PER_KEY per key (scramble excepted) and one per sentence. Empty when
+ * nothing fits.
  */
 export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[] {
   const size = Math.max(1, input.size ?? 10);
@@ -98,7 +132,8 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
 
   const family = TOPIC_CLOZE_FAMILIES[input.topicId];
   const fromSentences: Exercise[] = [];
-  for (const s of shuffle(input.sentences, rng)) {
+  const known = input.known ?? (() => true);
+  for (const s of orderTopicSentences(input.sentences, known, rng)) {
     for (const kind of sentenceKinds) {
       const ex =
         kind === "topic-cloze"
@@ -112,21 +147,24 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
     }
   }
 
-  // Interleave the two streams, skipping repeats of a (kind, key) pair or of a sentence.
+  // Interleave the two streams, skipping a key used MAX_PER_KEY times or a repeated sentence.
   const out: Exercise[] = [];
   const seen = new Set<string>();
+  const perKey = new Map<string, number>();
   const a = [...fromWords];
   const b = [...fromSentences];
   while (out.length < size && (a.length || b.length)) {
     for (const src of [a, b]) {
       const ex = src.shift();
       if (!ex || out.length >= size) continue;
-      const id = `${ex.kind}\u0000${ex.key}`;
       const sentence = ex.kind === "topic-cloze" ? ex.prompt.sentence : ex.answer;
       const text = sentence && SENTENCE_KINDS.has(ex.kind) ? `s\u0000${norm(sentence)}` : null;
-      if (seen.has(id) && !SENTENCE_KINDS.has(ex.kind)) continue;
+      // A scramble's key is the topic's marker word (niet, te, er), the same on every sentence:
+      // only the per-sentence rule limits it.
+      const used = perKey.get(ex.key) ?? 0;
+      if (ex.kind !== "scramble" && used >= MAX_PER_KEY) continue;
       if (text && seen.has(text)) continue;
-      seen.add(id);
+      perKey.set(ex.key, used + 1);
       if (text) seen.add(text);
       out.push({ ...ex, topic: input.topicId, fromTopic: true });
     }

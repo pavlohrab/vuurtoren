@@ -172,6 +172,7 @@ export function createLiveServices(
     translate: dictionary.translateSentences,
     storyGrammar: (t) => stories.storyGrammar(t, t.tokens ?? []),
     storyLines: (t, tokens) => stories.storyLines(t, tokens),
+    noServer: async () => ["alone", "none"].includes((await config.connection()).where),
   });
 
   const profile = createLiveProfile({ repo, settings, anki, nlp, changed });

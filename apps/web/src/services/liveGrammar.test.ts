@@ -1,7 +1,7 @@
 import type { AnalyzedToken } from "@app/core";
 import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import type { GrammarHit as ServerHit, NlpClient } from "@app/nlp-client";
+import { NlpError, type GrammarHit as ServerHit, type NlpClient } from "@app/nlp-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chunkText } from "./liveTexts.js";
 import { GRAMMAR_VERSION, createLiveGrammar, rebaseHits } from "./liveGrammar.js";
@@ -261,6 +261,123 @@ describe("live grammar", () => {
       text: "Morgen ga ik naar school.",
       target: [7, 9],
     });
+  });
+
+  it("the key of a Tatoeba sentence is its marked word in lower case", async () => {
+    const server = {
+      grammarExamples: vi.fn(async () => [
+        {
+          text: "In de zomer werkt hij thuis.",
+          translation: "In summer he works at home.",
+          marks: [[0, 2]] as [number, number][],
+          note: "a preposition",
+          source: "tatoeba" as const,
+        },
+      ]),
+    } as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => server }).topicMaterial(["prepositions"]);
+    expect(m.sentences.map((s) => [s.source, s.key])).toEqual([["tatoeba", "in"]]);
+  });
+
+  it("asks again for 10 when the server allows only 10", async () => {
+    const asked: number[] = [];
+    const older = {
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        if (limit > 10) throw new NlpError("limit too high", 422);
+        return Array.from({ length: limit }, (_, i) => ({
+          text: `Vandaag werkt hij ${i}.`,
+          translation: `Today he works ${i}.`,
+          marks: [[8, 13]] as [number, number][],
+          note: "verb first",
+          source: "tatoeba" as const,
+        }));
+      }),
+    } as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => older }).topicMaterial(["inversion"]);
+    expect(asked).toEqual([40, 10]);
+    expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
+  });
+
+  it("topic material says when the server that prepares texts can't be reached", async () => {
+    const down = (status: number | null) =>
+      ({
+        url: "http://down",
+        grammarExamples: vi.fn(async () => {
+          throw new NlpError("NLP service unreachable at http://down", status);
+        }),
+      }) as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => down(null) }).topicMaterial([
+      "inversion",
+    ]);
+    expect(m.unreachable).toBe(true);
+    // It answered and refused: not an outage.
+    const refused = await grammar(chunkText, { nlp: async () => down(400) }).topicMaterial([
+      "inversion",
+    ]);
+    expect(refused.unreachable).toBeUndefined();
+    // No server is expected here (the browser app alone, a phone without one): not an outage.
+    const alone = await grammar(chunkText, {
+      nlp: async () => down(null),
+      noServer: async () => true,
+    }).topicMaterial(["inversion"]);
+    expect(alone.unreachable).toBeUndefined();
+  });
+
+  it("remembers that a server allows only 10", async () => {
+    const asked: number[] = [];
+    const older = {
+      url: "http://old",
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        if (limit > 10) throw new NlpError("limit too high", 422);
+        return [];
+      }),
+    } as unknown as NlpClient;
+    const g = grammar(chunkText, { nlp: async () => older });
+    await g.topicMaterial(["inversion"]);
+    await g.topicMaterial(["negation"]);
+    expect(asked).toEqual([40, 10, 10]);
+    // Another server (a new address): asked for 40 again.
+    const newer = {
+      url: "http://new",
+      grammarExamples: vi.fn(async () => []),
+    } as unknown as NlpClient;
+    let client = older;
+    const h = grammar(chunkText, { nlp: async () => client });
+    await h.topicMaterial(["inversion"]);
+    client = newer;
+    await h.topicMaterial(["inversion"]);
+    expect(newer.grammarExamples).toHaveBeenCalledWith("inversion", 40);
+  });
+
+  it("asks the server for as many examples as the caller wants", async () => {
+    const asked: number[] = [];
+    const client = {
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        return [];
+      }),
+    } as unknown as NlpClient;
+    await grammar(chunkText, { nlp: async () => client }).topicMaterial(["inversion"], 10);
+    expect(asked).toEqual([10]);
+  });
+
+  it("topics that share a detector ask the server once while the answer is on its way", async () => {
+    const asked: string[] = [];
+    const client = {
+      grammarExamples: vi.fn(async (topic: string, limit: number) => {
+        asked.push(`${topic}:${limit}`);
+        await new Promise((r) => setTimeout(r, 5));
+        return [];
+      }),
+    } as unknown as NlpClient;
+    const g = grammar(chunkText, { nlp: async () => client });
+    await Promise.all([g.topicMaterial(["inversion"], 10), g.topicMaterial(["inversion"], 10)]);
+    expect(asked).toEqual(["inversion:10"]);
+    // Once answered, a later check asks again (the server's cache may have grown).
+    await g.topicMaterial(["inversion"], 10);
+    expect(asked).toEqual(["inversion:10", "inversion:10"]);
   });
 
   it("a story sentence keeps the story's English; machine English is marked", async () => {

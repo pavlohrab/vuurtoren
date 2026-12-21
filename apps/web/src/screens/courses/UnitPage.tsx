@@ -2,6 +2,7 @@ import { pct, plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, MessagesSquare, Sparkles } from "lucide-react";
+import { grammarTopic } from "@app/content";
 import { type ReactNode, useState } from "react";
 import {
   AnkiStatusChip,
@@ -27,6 +28,7 @@ import { AddWordsDialog } from "./AddWordsDialog.js";
 import { BookExercise } from "./BookExercise.js";
 import "./courses.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { PracticeWait, practiceOffer, useTopicReady } from "../grammar/GrammarCommon.js";
 
 /** Word state, or the card status for unit words that have no card at all. */
 function UnitWordState({ state }: { state: UnitWordView["state"] }) {
@@ -137,6 +139,27 @@ function WordsTab({
 }
 
 /** Grammar the unit's texts show (linked to the topic pages), then the book's own notes. */
+/**
+ * A unit topic's Practice: only when its session would have its five exercises, the same rule as
+ * the topic page. Until then, and when it would not, an invisible copy keeps the row's size.
+ */
+function UnitTopicPractice({ topicId }: { topicId: string }) {
+  const topic = grammarTopic(topicId);
+  const practisable = !!topic && practiceOffer(topic, false) === "practise";
+  const ready = useTopicReady(practisable ? topic : undefined);
+  if (!practisable) return null;
+  if (ready.data !== true) return <PracticeWait label="Practice" variant="secondary" size="sm" />;
+  return (
+    <Link
+      to="/grammar/$topic/practice"
+      params={{ topic: topicId }}
+      className="k-btn k-btn--secondary k-btn--sm"
+    >
+      Practice
+    </Link>
+  );
+}
+
 function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic[] | undefined }) {
   return (
     <>
@@ -164,13 +187,7 @@ function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic
                   ) : null}
                 </div>
                 <span className="cs-meta">{plural(t.count, "sentence")}</span>
-                <Link
-                  to="/grammar/$topic/practice"
-                  params={{ topic: t.topicId }}
-                  className="k-btn k-btn--secondary k-btn--sm"
-                >
-                  Practice
-                </Link>
+                <UnitTopicPractice topicId={t.topicId} />
               </li>
             ))}
           </ul>

@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import { useServices } from "../../services/context.js";
+import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
+import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
   A1: "Beginner",
@@ -34,6 +37,60 @@ export function usePractisedTopics() {
   return useQuery({
     queryKey: ["grammar", "practised"],
     queryFn: () => services.practisedTopics(),
+  });
+}
+
+/**
+ * What the topic page offers for practice: the topic's exercises when a detector finds its
+ * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
+ * AI sentences are only kept when the topic's detector confirms them (packages/ai
+ * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
+ */
+export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
+  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
+  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
+  return aiReady && aiFill ? "ai" : null;
+}
+
+/** True once the topic's session would have its five exercises (Practice shows only then). */
+export function useTopicReady(topic: GrammarTopic | undefined) {
+  const services = useServices();
+  const query = topic ? readyQuery(services, topic) : null;
+  return useQuery({
+    queryKey: query?.queryKey ?? ["grammar", "ready", null],
+    queryFn: query?.queryFn ?? (async () => false),
+    staleTime: READY_STALE_MS,
+    enabled: !!topic,
+  });
+}
+
+/** Topic checks the index runs at once (each asks the server). */
+const SCAN_AT_ONCE = 4;
+
+/**
+ * The first of `topics` that is ready for practice, checked a few at a time (each answer is shared
+ * with the topic page), or null when none is. Waits while `topics` is undefined.
+ */
+export function useFirstReady(topics: readonly GrammarTopic[] | undefined) {
+  const services = useServices();
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["grammar", "first-ready", topics?.map((t) => t.id) ?? null],
+    queryFn: async () => {
+      // A few checks at a time, in order: the first ready one by position wins.
+      const list = topics ?? [];
+      for (let i = 0; i < list.length; i += SCAN_AT_ONCE) {
+        const batch = list.slice(i, i + SCAN_AT_ONCE);
+        const ready = await Promise.all(
+          batch.map((t) => client.fetchQuery(readyQuery(services, t)).catch(() => false)),
+        );
+        const at = ready.indexOf(true);
+        if (at >= 0) return batch[at]!.id;
+      }
+      return null;
+    },
+    staleTime: READY_STALE_MS,
+    enabled: !!topics,
   });
 }
 
@@ -78,4 +135,87 @@ export function MarkedSentence({ text, marks }: { text: string; marks: [number, 
   }
   if (at < text.length) parts.push(text.slice(at));
   return <>{parts}</>;
+}
+
+/**
+ * A Practice button that is not shown (its check runs, or the topic is not ready): an invisible
+ * copy keeps the button's place, so nothing moves when the answer comes.
+ */
+export function PracticeWait({
+  label,
+  variant,
+  size,
+}: {
+  label: string;
+  variant: "primary" | "secondary";
+  size?: "sm";
+}) {
+  return (
+    <span
+      className={`k-btn k-btn--${variant}${size ? ` k-btn--${size}` : ""} grammar-practice-wait`}
+      aria-hidden="true"
+      style={{ visibility: "hidden" }}
+    >
+      {label}
+    </span>
+  );
+}
+
+const NEEDS_SENTENCES = "This topic needs more sentences before you can practice it.";
+
+/** Why a topic has no session of five: the server, the AI provider, or too few sentences. */
+export type NotReadyWhy = "unreachable" | "ai-failed" | "ai-could-help" | "read";
+
+/** The line for `why`, on the topic page and in an empty topic session. */
+export function NotReadyText({ why }: { why: NotReadyWhy }) {
+  switch (why) {
+    case "unreachable":
+      return <>{PRACTICE_NEEDS_SERVER}</>;
+    case "ai-failed":
+      return (
+        <>
+          {NEEDS_SENTENCES} Your AI provider could not write them. Read a text that uses this topic,
+          or try again later.
+        </>
+      );
+    case "ai-could-help":
+      return (
+        <>
+          {NEEDS_SENTENCES} Read a text that uses it, or{" "}
+          <Link to="/settings" search={{ section: "ai" }} className="k-link topic-practice-link">
+            choose an AI provider in Settings → AI (optional)
+          </Link>
+          .
+        </>
+      );
+    case "read":
+      return <>{NEEDS_SENTENCES} Read a text that uses it, then come back here.</>;
+  }
+}
+
+/**
+ * The Practice slot of a topic whose session would not reach five exercises: one line on why.
+ * While the check runs, the invisible Practice keeps the slot's place.
+ */
+export function PracticeNotReady({
+  check,
+  label,
+  variant,
+}: {
+  check: { isPending: boolean; error: unknown; data?: boolean | "needs-ai" | undefined };
+  label: string;
+  variant: "primary" | "secondary";
+}) {
+  if (check.isPending) return <PracticeWait label={label} variant={variant} />;
+  return (
+    <p className="topic-practice-note">
+      <NotReadyText why={notReadyWhy(check.error, check.data)} />
+    </p>
+  );
+}
+
+/** Why from the ready check: it could not reach the server, or an AI provider would fill it. */
+export function notReadyWhy(error: unknown, answer: boolean | "needs-ai" | undefined): NotReadyWhy {
+  if (serverUnreachable(error)) return "unreachable";
+  return answer === "needs-ai" ? "ai-could-help" : "read";
 }

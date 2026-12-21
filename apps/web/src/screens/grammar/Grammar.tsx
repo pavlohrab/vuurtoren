@@ -3,7 +3,13 @@ import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { CEFR_LEVELS, type GrammarTopic, curriculum, topicsByGroup } from "@app/content";
+import {
+  CEFR_LEVELS,
+  type GrammarTopic,
+  curriculum,
+  grammarTopic,
+  topicsByGroup,
+} from "@app/content";
 import { Button, Chip, Tabs } from "@app/ui";
 import { PageHeader } from "../../shell/PageHeader.js";
 import type { GrammarOverview } from "../../services/types.js";
@@ -13,6 +19,9 @@ import {
   LEVEL_LABEL,
   LEVEL_LINE,
   topicCount,
+  useFirstReady,
+  PracticeWait,
+  practiceOffer,
   useGrammarOverview,
   usePractisedTopics,
 } from "./GrammarCommon.js";
@@ -22,7 +31,6 @@ import { readLocal, writeLocal } from "../../storage/local.js";
 
 export { LEVEL_LABEL, MarkedSentence, topicCount } from "./GrammarCommon.js";
 export { GrammarTopicPage, GrammarTopicRoute } from "./GrammarTopic.js";
-import { practiceOffer } from "./GrammarTopic.js";
 
 type View = "path" | "topic";
 const VIEW_KEY = "vuurtoren.grammar.view";
@@ -59,26 +67,28 @@ interface Shelf {
 }
 
 /**
- * The topic "Practise grammar" opens: of the topics with their own exercises, the one seen most
- * in the learner's texts, else the first on the learning path. Topics found in nearly every
- * sentence (FREQUENT) would always be the one seen most, so the count passes over them.
+ * The topics "Practise grammar" may open, best first: of the topics with their own exercises,
+ * those seen in the learner's texts (most first), then the rest in learning-path order. Topics
+ * found in nearly every sentence (FREQUENT) would always be the one seen most, so the count
+ * passes over them.
  */
+export function topicsToPractise(
+  path: readonly GrammarTopic[],
+  overview: GrammarOverview | undefined,
+): GrammarTopic[] {
+  const practisable = path.filter((t) => practiceOffer(t, false) === "practise");
+  const hitsOf = (t: GrammarTopic) =>
+    t.detects.every((d) => FREQUENT.has(d)) ? 0 : (topicCount(t, overview)?.hits ?? 0);
+  const seen = practisable.filter((t) => hitsOf(t) > 0).sort((a, b) => hitsOf(b) - hitsOf(a));
+  return [...seen, ...practisable.filter((t) => hitsOf(t) === 0)];
+}
+
+/** The topic "Practise grammar" opens when every topic is ready: the first of `topicsToPractise`. */
 export function topicToPractise(
   path: readonly GrammarTopic[],
   overview: GrammarOverview | undefined,
 ): GrammarTopic | undefined {
-  const practisable = path.filter((t) => practiceOffer(t, false) === "practise");
-  let best: GrammarTopic | undefined;
-  let bestHits = 0;
-  for (const t of practisable) {
-    if (t.detects.every((d) => FREQUENT.has(d))) continue;
-    const hits = topicCount(t, overview)?.hits ?? 0;
-    if (hits > bestHits) {
-      best = t;
-      bestHits = hits;
-    }
-  }
-  return best ?? practisable[0];
+  return topicsToPractise(path, overview)[0];
 }
 
 /** /grammar: the learning path (by level) or the topic shelves, with search. */
@@ -107,21 +117,32 @@ export function Grammar() {
     .map((s) => ({ ...s, topics: s.topics.filter((t) => matchTopic(t, query)) }))
     .filter((s) => s.topics.length > 0);
   const total = shown.reduce((n, s) => n + s.topics.length, 0);
-  // Where the learner is on the path: the first topic with exercises that they have not finished.
+  // Where the learner is on the path: the first topic ready for practice that they have not finished.
   const practisedIds = usePractisedTopics().data;
-  const nextId = useMemo(() => {
+  const nextCandidates = useMemo(() => {
     if (!practisedIds) return undefined;
     const done = new Set(practisedIds);
-    return curriculum().find((t) => practiceOffer(t, false) === "practise" && !done.has(t.id))?.id;
+    return curriculum().filter((t) => practiceOffer(t, false) === "practise" && !done.has(t.id));
   }, [practisedIds]);
-  const practise = useMemo(() => topicToPractise(curriculum(), o), [o]);
+  const nextId = useFirstReady(nextCandidates).data ?? undefined;
+  // "Practise grammar": the best topic that is ready, once the hit counts are known.
+  const overviewKnown = overview.isSuccess || overview.isError;
+  const practiseCandidates = useMemo(
+    () => (overviewKnown ? topicsToPractise(curriculum(), o) : undefined),
+    [o, overviewKnown],
+  );
+  const practiseReady = useFirstReady(practiseCandidates);
+  const practise = practiseReady.data ? grammarTopic(practiseReady.data) : undefined;
 
   return (
     <div className="page page--list grammar">
       <PageHeader
         title="Grammar"
         actions={
-          practise ? (
+          // Checking or no topic ready: the invisible copy keeps the header's layout either way.
+          !practise ? (
+            <PracticeWait label="Practice grammar" variant="secondary" />
+          ) : (
             <Link
               to="/grammar/$topic/practice"
               params={{ topic: practise.id }}
@@ -130,7 +151,7 @@ export function Grammar() {
             >
               Practice grammar
             </Link>
-          ) : null
+          )
         }
       />
       {o && o.missing > 0 && !quiet ? (

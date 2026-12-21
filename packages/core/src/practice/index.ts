@@ -10,7 +10,11 @@ export { gradeAttempt } from "./grade.js";
 export { recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";
 export {
+  aiCanFillTopic,
   buildTopicSession,
+  MAX_PER_KEY,
+  MIN_TOPIC_ITEMS,
+  orderTopicSentences,
   SENTENCE_KINDS,
   type TopicSentence,
   type TopicSessionInput,

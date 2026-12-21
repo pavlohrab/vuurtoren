@@ -50,17 +50,22 @@ When two names exist, keep the older one unless Pavlo chooses otherwise, and nev
 
 ## Practice, courses and AI
 
-| Thing                                    | Use                                        | Not                                             | Where                      |
-| ---------------------------------------- | ------------------------------------------ | ----------------------------------------------- | -------------------------- |
-| Several right answers                    | **5 right in a row**                       | On a roll                                       | Practice                   |
-| A right answer with a missing accent     | **Check the accent marks:**                | Mind the accents                                | Practice, course exercises |
-| Generated course exercises               | **exercises**; **left out after checking** | items, dropped by the checks, passed the checks | course unit                |
-| A free-text course exercise              | **Free writing**                           | Open task                                       | course unit                |
-| Course pack modes                        | **Full**, **Structure only**               | full, structure                                 | course import errors       |
-| Words a text recognizer may have misread | **marked**                                 | flagged                                         | course import              |
-| The AI docs page                         | **Add your AI**                            | AI (optional, your own key), AI as link text    | docs, site                 |
-| The AI that answers                      | **AI provider**; **the AI's reply**        | the provider, unexpected format, expected form  | Talk, Practice, errors     |
-| Practice as a word                       | **practice** (noun and verb)               | practise                                        | everywhere                 |
+| Thing                                      | Use                                                                                                         | Not                                                    | Where                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------- |
+| Several right answers                      | **5 right in a row**                                                                                        | On a roll                                              | Practice                          |
+| A right answer with a missing accent       | **Check the accent marks:**                                                                                 | Mind the accents                                       | Practice, course exercises        |
+| Generated course exercises                 | **exercises**; **left out after checking**                                                                  | items, dropped by the checks, passed the checks        | course unit                       |
+| A free-text course exercise                | **Free writing**                                                                                            | Open task                                              | course unit                       |
+| Course pack modes                          | **Full**, **Structure only**                                                                                | full, structure                                        | course import errors              |
+| Words a text recognizer may have misread   | **marked**                                                                                                  | flagged                                                | course import                     |
+| The AI docs page                           | **Add your AI**                                                                                             | AI (optional, your own key), AI as link text           | docs, site                        |
+| The AI that answers                        | **AI provider**; **the AI's reply**                                                                         | the provider, unexpected format, expected form         | Talk, Practice, errors            |
+| Practice as a word                         | **practice** (noun and verb)                                                                                | practise                                               | everywhere                        |
+| The end of a topic session                 | **Practice done**, the topic under it; **Words you missed**, **Words you got right**                        | Lesson done, Practice again as a list heading          | grammar topic session             |
+| A topic session left early                 | **You stopped with N exercises left.**                                                                      | N exercises left in this lesson                        | grammar topic session             |
+| A topic with no session of five            | **This topic needs more sentences before you can practice it.**                                             | There are no sentences with this topic to practice yet | grammar topic page, topic session |
+| The ready check could not reach the server | **Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.** | try again when Vuurtoren can reach the server          | grammar topic page, topic session |
+| The AI could not fill a topic              | **Your AI provider could not write them.**                                                                  | the AI failed                                          | grammar topic session             |
 
 ## Today, Practice and the route
 

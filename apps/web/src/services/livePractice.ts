@@ -48,7 +48,9 @@ import {
   anotherExample as engineAnotherExample,
   type GrammarPoint,
   type LessonInput,
+  aiCanFillTopic,
   buildTopicSession,
+  MIN_TOPIC_ITEMS,
   SENTENCE_KINDS,
   score as lessonScore,
   unknownOthers,
@@ -69,6 +71,7 @@ import type { SentenceFill, SentenceNeed, UseResult } from "./liveAI.js";
 import type { TopicMaterial } from "./liveGrammar.js";
 import type { PracticeData } from "@app/nlp-client";
 import { fetchTexts } from "./textBatch.js";
+import { ServerUnreachableError } from "./errors.js";
 import type {
   AnswerResult,
   AttemptInput,
@@ -101,7 +104,7 @@ export interface LivePracticeDeps {
   /** Offline sentence translation (cached); missing entries when it is unavailable. */
   translate?: (sentences: string[]) => Promise<Map<string, string>>;
   /** Hit sentences and words of a grammar topic (topic exercises). */
-  topicMaterial?: (detects: string[]) => Promise<TopicMaterial>;
+  topicMaterial?: (detects: string[], examples?: number) => Promise<TopicMaterial>;
   /** "Use it": the AI checks the learner's own sentence; absent or not ready = no such step. */
   aiUse?: {
     ready: () => boolean;
@@ -165,6 +168,8 @@ const goodSentences = (xs: readonly ExampleSentence[]) =>
   }).length;
 /** Distinct words a topic session looks up (forms, dictionary). */
 const TOPIC_WORDS = 40;
+/** Server examples the ready check asks for (the session asks for its full count). */
+const READY_EXAMPLES = 10;
 
 const DEFAULT_SIZE = 20;
 /** Most sentences translated for one lesson (the translator is local but not instant). */
@@ -979,11 +984,26 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * A session for one grammar topic: the topic's exercise kinds, built only from sentences in
    * which the topic was detected (the learner's texts first, then Tatoeba).
    */
+  /** Empty because the server's examples could not be reached: a ServerUnreachableError. */
   async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
-    if (!deps.topicMaterial || opts.detects.length === 0) return [];
+    const { session, unreachable } = await topicSession(opts, false);
+    if (session.length === 0 && unreachable) throw new ServerUnreachableError();
+    return session;
+  }
+
+  /**
+   * The topic session, and whether it asks the AI provider for sentences. With `check` the
+   * provider is never asked: `aiFill` says the session would ask it.
+   */
+  async function topicSession(
+    opts: TopicPracticeOptions,
+    check: boolean,
+  ): Promise<{ session: Exercise[]; aiFill: boolean; wouldAsk?: boolean; unreachable?: true }> {
+    if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
-    const material = await deps.topicMaterial(opts.detects);
-    await addTopicAI(lang, opts, material);
+    // The check needs 5 items: 10 server examples decide it (a session builds as much from 40).
+    const material = await deps.topicMaterial(opts.detects, check ? READY_EXAMPLES : undefined);
+    const { asks: aiFill, wouldAsk } = await addTopicAI(lang, opts, material, check);
     const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<
       string,
@@ -1039,24 +1059,56 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (f) word.forms = f;
       return word;
     });
-    return buildTopicSession(
+    const model = await deps.model();
+    const session = buildTopicSession(
       {
         topicId: opts.topicId,
         kinds: opts.kinds,
         sentences: material.sentences,
         words,
         size: opts.size ?? 10,
+        known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
       },
       createRng(clock()),
     );
+    return {
+      session: session.length < MIN_TOPIC_ITEMS ? [] : session,
+      aiFill,
+      wouldAsk,
+      ...(material.unreachable ? { unreachable: material.unreachable } : {}),
+    };
   }
 
-  /** Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds). */
+  /**
+   * True when a topic session would have its five items: the same build as the session, with
+   * the stored AI sentences, or when the session would ask the AI provider to fill it (the
+   * page starts it with AI sentences when a provider is set). The check never asks the provider.
+   * Short of five while the server's examples could not be reached: a ServerUnreachableError.
+   * Short of five where an AI provider, once set, would fill it: "needs-ai".
+   */
+  async function topicPracticeReady(
+    opts: Pick<TopicPracticeOptions, "detects" | "kinds" | "topicId">,
+  ): Promise<boolean | "needs-ai"> {
+    const { session, aiFill, wouldAsk, unreachable } = await topicSession(
+      { detects: opts.detects, kinds: opts.kinds, topicId: opts.topicId, size: 10 },
+      true,
+    );
+    if (session.length >= MIN_TOPIC_ITEMS || aiFill) return true;
+    if (unreachable) throw new ServerUnreachableError();
+    return wouldAsk ? "needs-ai" : false;
+  }
+
+  /**
+   * Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds).
+   * `asks`: it asks (with `check`: would ask) the AI provider for sentences. `wouldAsk`: it would
+   * with a provider set.
+   */
   async function addTopicAI(
     lang: string,
     opts: TopicPracticeOptions,
     material: TopicMaterial,
-  ): Promise<void> {
+    check = false,
+  ): Promise<{ asks: boolean; wouldAsk: boolean }> {
     const sets = (await repo.generatedSentences(lang)).filter((x) => x.topic === opts.topicId);
     const have = new Set(material.sentences.map((x) => x.text));
     const add = (gs: GeneratedSentence[]) => {
@@ -1068,22 +1120,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
       }
     };
     for (const set of sets) add(set.sentences);
-    if (!opts.aiSentences) return;
+    // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
+    // machine-made): don't spend the learner's AI on a page without one.
+    const usesAI = aiCanFillTopic(opts.kinds);
+    // Would ask with a provider set: Vuurtoren can ask one, the topic has none stored, few hits.
+    const wouldAsk =
+      usesAI &&
+      sets.length === 0 &&
+      material.sentences.length < AI_TOPIC_FEW &&
+      deps.aiSentences !== undefined;
+    const asks = wouldAsk && deps.aiSentences?.ready() === true;
+    if (check) return { asks, wouldAsk };
+    if (!opts.aiSentences) return { asks: false, wouldAsk };
     const report: AISentenceReport = {
       requested: 0,
       accepted: 0,
       rejected: 0,
       reused: sets.reduce((n, x) => n + x.sentences.length, 0),
     };
-    // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
-    // machine-made): don't spend the learner's AI on a page without one.
-    const usesAI = opts.kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
-    if (
-      usesAI &&
-      sets.length === 0 &&
-      material.sentences.length < AI_TOPIC_FEW &&
-      deps.aiSentences?.ready()
-    ) {
+    if (asks && deps.aiSentences) {
       const fill = await deps.aiSentences.fill(
         lang,
         [{ key: "", topicId: opts.topicId!, existing: [...have] }],
@@ -1098,6 +1153,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       });
     }
     opts.onAISentences?.(report);
+    return { asks, wouldAsk };
   }
 
   async function answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
@@ -1204,6 +1260,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     practiceLadder,
     startPractice,
     startTopicPractice,
+    topicPracticeReady,
     answerExercise,
     comeBack,
     anotherExample,
