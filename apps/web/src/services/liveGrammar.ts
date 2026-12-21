@@ -293,6 +293,8 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return out;
   }
 
+  /** Server addresses that allowed only 10 examples (until the app restarts). */
+  const oldServers = new Set<string>();
   /** Example requests on their way, by topic and limit: topics sharing a detector ask once. */
   const asking = new Map<string, ReturnType<NlpClient["grammarExamples"]>>();
   function examplesOf(client: NlpClient, topic: string, limit: number) {
@@ -313,7 +315,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     let unavailable = false;
     const client = await deps.nlp();
     const seen = new Set<string>();
-    let n = limit;
+    let n = oldServers.has(client.url) ? Math.min(limit, OLD_SERVER_EXAMPLES) : limit;
     for (const topic of detects) {
       try {
         let got;
@@ -322,6 +324,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         } catch (e) {
           // An older server allows only 10: ask it once more, and for 10 from then on.
           if (!(e instanceof NlpError && e.status === 422 && n > OLD_SERVER_EXAMPLES)) throw e;
+          oldServers.add(client.url);
           n = OLD_SERVER_EXAMPLES;
           got = await examplesOf(client, topic, n);
         }

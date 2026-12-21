@@ -299,6 +299,33 @@ describe("live grammar", () => {
     expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
   });
 
+  it("remembers that a server allows only 10", async () => {
+    const asked: number[] = [];
+    const older = {
+      url: "http://old",
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        if (limit > 10) throw new NlpError("limit too high", 422);
+        return [];
+      }),
+    } as unknown as NlpClient;
+    const g = grammar(chunkText, { nlp: async () => older });
+    await g.topicMaterial(["inversion"]);
+    await g.topicMaterial(["negation"]);
+    expect(asked).toEqual([40, 10, 10]);
+    // Another server (a new address): asked for 40 again.
+    const newer = {
+      url: "http://new",
+      grammarExamples: vi.fn(async () => []),
+    } as unknown as NlpClient;
+    let client = older;
+    const h = grammar(chunkText, { nlp: async () => client });
+    await h.topicMaterial(["inversion"]);
+    client = newer;
+    await h.topicMaterial(["inversion"]);
+    expect(newer.grammarExamples).toHaveBeenCalledWith("inversion", 40);
+  });
+
   it("asks the server for as many examples as the caller wants", async () => {
     const asked: number[] = [];
     const client = {
