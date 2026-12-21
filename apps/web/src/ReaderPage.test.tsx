@@ -1452,6 +1452,29 @@ describe("ReaderPage: what counts as read", () => {
     expect(await services.seenRanges!("t-utrecht")).toHaveLength(1);
   });
 
+  it("a range whose two saves fail does not count its page as read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const tries = vi.fn();
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      recordSeen: async () => {
+        tries();
+        throw new Error("Disk is full");
+      },
+    }));
+    await screen.findByText("trein");
+    await passTime(2100);
+    scrollToWord("trein");
+    await waitFor(() => expect(tries).toHaveBeenCalledTimes(2));
+    // The page is still recorded, for the place, but not as read.
+    await waitFor(async () =>
+      expect((await services.getReading("t-utrecht"))!.text.lastSegment).toBeGreaterThan(0),
+    );
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
+    expect(warn).toHaveBeenCalledWith("Could not record what was read:", expect.any(Error));
+    warn.mockRestore();
+  });
+
   it("Mark as not read writes the screen read before the reset and nothing after it", async () => {
     const calls: string[] = [];
     const { services } = setup("/read/t-utrecht", (s) => ({

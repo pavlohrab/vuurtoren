@@ -21,21 +21,54 @@ export interface SeenClock {
    * started reading (a text opened at its saved place counts its page from there).
    */
   seenOf(start: number, end: number): number;
+  /** Once the writes sent so far are done: a range whose write gave up no longer counts. */
+  settled(): Promise<void>;
+}
+
+/** `ranges` without `start` to `end`. */
+function without(ranges: [number, number][], start: number, end: number): [number, number][] {
+  return ranges.flatMap(([s, e]): [number, number][] =>
+    e <= start || s >= end
+      ? [[s, e]]
+      : (
+          [
+            [s, Math.min(e, start)],
+            [Math.max(s, end), e],
+          ] as [number, number][]
+        ).filter(([a, b]) => b > a),
+  );
 }
 
 /**
- * `write(start, end, at)` gets each range seen, `at` the moment its 2 s were up. A visit writes
- * each character once: a range that touches or overlaps what it wrote before writes only its new
- * part, so Book writes one range a page and Scroll about one a screen.
+ * `write(start, end, at)` gets each range seen, `at` the moment its 2 s were up; a promise it
+ * returns rejects when the write gave up. A visit writes each character once: a range that
+ * touches or overlaps what it wrote before writes only its new part, so Book writes one range a
+ * page and Scroll about one a screen.
  */
 export function seenClock(
-  write: (start: number, end: number, at: number) => void,
+  write: (start: number, end: number, at: number) => Promise<unknown> | void,
   now: () => number = Date.now,
 ): SeenClock {
   /** The parts on screen, in text order, each with the time it came on screen. */
   let shown: (CharRange & { since: number })[] = [];
   let written: [number, number][] = [];
   let stopped = false;
+  /** The writes not done yet. */
+  const pending = new Set<Promise<unknown>>();
+
+  /** Write one range; if its write gives up, it no longer counts as written. */
+  const send = (start: number, end: number, at: number) => {
+    const sent = write(start, end, at);
+    if (!sent) return;
+    const done = sent.then(
+      () => {},
+      () => {
+        written = without(written, start, end);
+      },
+    );
+    pending.add(done);
+    void done.finally(() => pending.delete(done));
+  };
 
   /** A part left the screen: written if it stayed 2 s, only what this visit has not written. */
   const leavePart = (r: CharRange & { since: number }) => {
@@ -45,10 +78,10 @@ export function seenClock(
     for (const [s, e] of written) {
       if (e <= from) continue;
       if (s >= r.end) break;
-      if (s > from) write(from, s, at);
+      if (s > from) send(from, s, at);
       from = Math.max(from, e);
     }
-    if (from < r.end) write(from, r.end, at);
+    if (from < r.end) send(from, r.end, at);
     written = mergeRanges([...written.map(([start, end]) => ({ start, end })), r]);
   };
 
@@ -98,6 +131,9 @@ export function seenClock(
       let n = 0;
       for (const [s, e] of written) n += Math.max(0, Math.min(e, end) - Math.max(s, from));
       return n / (end - from);
+    },
+    async settled() {
+      await Promise.all([...pending]);
     },
   };
 }

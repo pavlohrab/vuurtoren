@@ -302,11 +302,12 @@ export function useReadingSession(deps: SessionDeps) {
   const [seen] = useState(() =>
     seenClock((start, end, at) => {
       const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
-      // Tried once more before it is given up (the visit counts it as written either way).
-      send()
+      // Tried once more before it is given up; then its page does not count as read.
+      return send()
         ?.catch(() => send())
         .catch((e: unknown) => {
           console.warn("Could not record what was read:", e);
+          throw e;
         });
     }),
   );
@@ -461,6 +462,8 @@ export function useReadingSession(deps: SessionDeps) {
       .filter((i) => credits.has(i) || revealed.has(i))
       .map((i) => credits.get(i) ?? 0);
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
+    // The ranges of this page sent so far are saved, or given up and no longer count.
+    await seen.settled();
     await s.services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
       lookupsPer100: per100(lookups.current.get(seg) ?? 0),

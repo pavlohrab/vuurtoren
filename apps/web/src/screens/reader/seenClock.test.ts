@@ -6,7 +6,9 @@ function setup() {
   let t = 1000;
   const written: [number, number, number][] = [];
   const clock = seenClock(
-    (start, end, at) => written.push([start, end, at]),
+    (start, end, at) => {
+      written.push([start, end, at]);
+    },
     () => t,
   );
   return { clock, written, pass: (ms: number) => (t += ms) };
@@ -137,5 +139,21 @@ describe("seenClock: what was on screen long enough", () => {
     clock.hide();
     expect(written.length).toBeGreaterThan(0);
     expect(written[0]![0]).toBeLessThanOrEqual(60);
+  });
+
+  it("a range whose write gives up does not count as written once the writes settle", async () => {
+    let t = 1000;
+    const clock = seenClock(
+      (start) => (start === 0 ? Promise.reject(new Error("Disk is full")) : Promise.resolve()),
+      () => t,
+    );
+    clock.show(range(0, 500));
+    t += 2500;
+    clock.show(range(500, 1000));
+    t += 2500;
+    clock.show(range(1000, 1500));
+    await clock.settled();
+    expect(clock.seenOf(0, 500)).toBe(0);
+    expect(clock.seenOf(500, 1000)).toBe(1);
   });
 });
