@@ -489,8 +489,15 @@ function StartView({
   const src = sources.data;
   // The weak grammar topic's card only when its session would have its five exercises.
   const weakTopic = src?.weak ? grammarTopic(src.weak.topic) : undefined;
-  const weakReady = useTopicReady(weakTopic).data === true;
-  const weak = weakReady && src?.weak ? { ...src.weak, title: weakTopic!.title } : null;
+  const weakCheck = useTopicReady(weakTopic);
+  const weak =
+    weakCheck.data === true && src?.weak ? { ...src.weak, title: weakTopic!.title } : null;
+  const weakSub = src?.weak
+    ? `Grammar · ${plural(src.weak.misses, "miss", "misses")} this week`
+    : "";
+  // While the check runs, an invisible copy holds the card's place (nothing below moves when it
+  // comes). A no takes the place away.
+  const weakChecking = !!weakTopic && weakCheck.isPending;
   const practise = (keys: string[]) =>
     void navigate({ to: "/practice", search: { words: keys.join(","), start: "1" } });
   // Enter starts the first lesson (the main card) on a computer.
@@ -690,7 +697,8 @@ function StartView({
             {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
-            weak ? (
+            weak ||
+            weakChecking ? (
               <div className="lessons" role="group" aria-labelledby="lessons-also-h">
                 <h2 id="lessons-also-h" className="lessons-h">
                   Also
@@ -733,7 +741,7 @@ function StartView({
                   <LessonCard
                     icon={<MessagesSquare size={18} aria-hidden />}
                     title={weak.title}
-                    sub={`Grammar · ${plural(weak.misses, "miss", "misses")} this week`}
+                    sub={weakSub}
                     onClick={() =>
                       void navigate({
                         to: "/grammar/$topic/practice",
@@ -741,6 +749,19 @@ function StartView({
                       })
                     }
                   />
+                ) : weakChecking ? (
+                  <div
+                    className="lesson-card-wait"
+                    aria-hidden="true"
+                    style={{ visibility: "hidden" }}
+                  >
+                    <LessonCard
+                      icon={<MessagesSquare size={18} aria-hidden />}
+                      title={weakTopic.title}
+                      sub={weakSub}
+                      onClick={() => undefined}
+                    />
+                  </div>
                 ) : null}
               </div>
             ) : null}

@@ -653,7 +653,9 @@ describe("Practice shows only with 5 items", () => {
         topicPracticeReady: async () => ready,
       });
     setup("/practice", weak(true));
-    expect(await screen.findByText("Grammar · 3 misses this week")).toBeInTheDocument();
+    // The card itself, not the invisible copy that holds its place while the check runs.
+    const card = { name: /Grammar · 3 misses this week/ };
+    expect(await screen.findByRole("button", card)).toBeVisible();
     cleanup();
     const ready = vi.fn(async () => false);
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
@@ -664,6 +666,33 @@ describe("Practice shows only with 5 items", () => {
       await ready.mock.results[0]!.value;
     });
     expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
+    expect(screen.queryByRole("button", card)).toBeNull();
+  });
+});
+
+describe("Practice: the weak-topic card", () => {
+  it("keeps the card's place while its check runs", async () => {
+    setup("/practice", (s) => ({
+      ...s,
+      lessonSources: async () => ({
+        page: null,
+        mistakes: [],
+        weak: { topic: "de-het", misses: 3 },
+        tomorrow: [],
+      }),
+      topicPracticeReady: () => new Promise<boolean>(() => undefined),
+    }));
+    const also = await screen.findByRole("group", { name: "Also" });
+    const wait = await waitFor(() => {
+      const w = also.querySelector(".lesson-card-wait");
+      expect(w).not.toBeNull();
+      return w as HTMLElement;
+    });
+    // An invisible copy of the card, out of reach for keyboard and screen reader.
+    expect(wait).toHaveAttribute("aria-hidden", "true");
+    expect(wait.style.visibility).toBe("hidden");
+    expect(wait.querySelector(".lesson-card")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /Grammar · 3 misses this week/ })).toBeNull();
   });
 });
 
