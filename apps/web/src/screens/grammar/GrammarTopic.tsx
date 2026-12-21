@@ -16,6 +16,7 @@ import {
   groupTitle,
   topicCount,
   PracticeWait,
+  practiceOffer,
   useGrammarOverview,
   useTopicReady,
 } from "./GrammarCommon.js";
@@ -66,18 +67,6 @@ function bullets(md: string): string[] {
     else if (out.length) out[out.length - 1] += ` ${l}`;
   }
   return out;
-}
-
-/**
- * What the topic page offers for practice: the topic's exercises when a detector finds its
- * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
- * AI sentences are only kept when the topic's detector confirms them (packages/ai
- * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
- */
-export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
-  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
-  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
-  return aiReady && aiFill ? "ai" : null;
 }
 
 /** Route component for /grammar/$topic. */

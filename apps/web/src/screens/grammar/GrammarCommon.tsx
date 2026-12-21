@@ -38,6 +38,18 @@ export function usePractisedTopics() {
   });
 }
 
+/**
+ * What the topic page offers for practice: the topic's exercises when a detector finds its
+ * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
+ * AI sentences are only kept when the topic's detector confirms them (packages/ai
+ * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
+ */
+export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
+  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
+  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
+  return aiReady && aiFill ? "ai" : null;
+}
+
 /** True once the topic's session would have its five exercises (Practice shows only then). */
 export function useTopicReady(topic: GrammarTopic | undefined) {
   const services = useServices();
@@ -127,13 +139,15 @@ export function MarkedSentence({ text, marks }: { text: string; marks: [number, 
 export function PracticeWait({
   label,
   variant,
+  size,
 }: {
   label: string;
   variant: "primary" | "secondary";
+  size?: "sm";
 }) {
   return (
     <span
-      className={`k-btn k-btn--${variant} grammar-practice-wait`}
+      className={`k-btn k-btn--${variant}${size ? ` k-btn--${size}` : ""} grammar-practice-wait`}
       aria-hidden="true"
       style={{ visibility: "hidden" }}
     >

@@ -21,6 +21,7 @@ import {
   topicCount,
   useFirstReady,
   PracticeWait,
+  practiceOffer,
   useGrammarOverview,
   usePractisedTopics,
 } from "./GrammarCommon.js";
@@ -30,7 +31,6 @@ import { readLocal, writeLocal } from "../../storage/local.js";
 
 export { LEVEL_LABEL, MarkedSentence, topicCount } from "./GrammarCommon.js";
 export { GrammarTopicPage, GrammarTopicRoute } from "./GrammarTopic.js";
-import { practiceOffer } from "./GrammarTopic.js";
 
 type View = "path" | "topic";
 const VIEW_KEY = "vuurtoren.grammar.view";

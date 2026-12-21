@@ -10,7 +10,8 @@ import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
-import { practiceOffer, splitMistake } from "./GrammarTopic.js";
+import { practiceOffer } from "./GrammarCommon.js";
+import { splitMistake } from "./GrammarTopic.js";
 
 // The routes are code-split: load the screens once up front, so the first test of the file
 // does not spend its findBy budget on a cold dynamic import (that made it flaky under load).
