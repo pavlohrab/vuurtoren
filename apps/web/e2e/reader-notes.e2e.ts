@@ -4,8 +4,10 @@
  * a fresh selection, edit, clear, a note again, Remove and Undo; the note mark opens the note; the
  * Highlights tab lists it and jumps to it. Also PR 4's Review Focus: a long note wraps and never
  * clips the bar on a 360 px phone; two highlights next to each other with notes give two marks
- * that do not overlap; the Highlights tab with 200 rows scrolls inside the panel.
+ * that do not overlap; the Highlights tab with 200 rows scrolls inside the panel. And Export on a
+ * computer (the web download) in Book and Scroll: off with no highlights, then the file.
  */
+import { readFile } from "node:fs/promises";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import {
   PARA,
@@ -400,6 +402,53 @@ test.describe("phone 360px: a long note", () => {
       await page.getByRole("button", { name: "Cancel" }).tap();
       await closeBar(page);
       await expect(marks(page)).toHaveCount(1);
+    });
+});
+
+test.describe("computer 1440px: Export", () => {
+  test.use(COMPUTER);
+  for (const mode of MODES)
+    test(`${mode.name}: off with no highlights; then a download of the highlights and notes under the headings`, async ({
+      page,
+    }) => {
+      const text = withHeadings(2, PARA);
+      await openPasted(
+        page,
+        mode.pages === "turn" ? { pages: mode.pages, turn: "none" } : { pages: mode.pages },
+        text,
+        "Zeeland: dag 1/2",
+      );
+      await openContents(page);
+      await page.getByRole("tab", { name: /^Highlights/ }).click();
+      const exportBtn = page.getByRole("button", { name: "Export" });
+      await expect(exportBtn).toBeDisabled();
+      await expect(exportBtn).toHaveAccessibleDescription("You have no highlights to export.");
+      await page.getByRole("button", { name: "Close Contents" }).click();
+
+      // 35 one-word highlights: the first paragraph's 30 words, then 5 of the second's.
+      await seedHighlights(page, text, 35);
+      await openContents(page);
+      await page.getByRole("tab", { name: /^Highlights/ }).click();
+      await expect(exportBtn).toBeEnabled();
+      const download = page.waitForEvent("download");
+      await exportBtn.click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe("Zeeland- dag 1-2 - notes.md");
+      const md = await readFile((await file.path())!, "utf8");
+      expect(md).toMatch(
+        /^# Zeeland: dag 1\/2\n\nHighlights and notes from Vuurtoren\.\n\n## Hoofdstuk 1\n\n> Vandaag\n\nNotitie 1\n\n> reis\n\n> ik\n\n> met\n\nNotitie 4\n\n/,
+      );
+      const second = md.indexOf("## Hoofdstuk 2\n");
+      expect(second).toBeGreaterThan(0);
+      expect(md.slice(second)).toMatch(/^## Hoofdstuk 2\n\n> Vandaag\n/);
+      expect(md.match(/^> /gm)).toHaveLength(35);
+      expect(md.match(/^Notitie \d+$/gm)).toHaveLength(12);
+      expect(md).not.toContain("not found in the text");
+      expect(md.endsWith("\n")).toBe(true);
+      await expect(page.locator(".k-toast-title")).toHaveText(
+        "Your highlights and notes are saved in Zeeland- dag 1-2 - notes.md.",
+      );
+      await page.screenshot({ path: test.info().outputPath(`export-${mode.pages}.png`) });
     });
 });
 
