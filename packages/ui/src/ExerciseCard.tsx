@@ -157,7 +157,9 @@ function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
       {parts.map((p, i) => (
         <span key={i}>
           {p}
-          {i < parts.length - 1 ? <span className="ex-blank" aria-label="blank" /> : null}
+          {i < parts.length - 1 ? (
+            <span className="ex-blank" role="img" aria-label="blank" />
+          ) : null}
         </span>
       ))}
     </p>

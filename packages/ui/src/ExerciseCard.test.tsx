@@ -188,7 +188,8 @@ describe("ExerciseCard topic cloze", () => {
     const { rerender } = render(<ExerciseCard {...props} feedback={null} />);
     expect(screen.getByText("Choose the missing word")).toBeInTheDocument();
     expect(screen.getByText("The keys are on the table.")).toBeInTheDocument();
-    expect(screen.getByLabelText("blank")).toBeInTheDocument();
+    // A label is allowed only on an element with a role (axe aria-prohibited-attr).
+    expect(screen.getByRole("img", { name: "blank" })).toHaveClass("ex-blank");
     const answers = screen.getByRole("group", { name: "Answers" });
     expect(
       within(answers)
