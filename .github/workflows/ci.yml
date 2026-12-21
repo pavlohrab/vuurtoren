@@ -162,15 +162,16 @@ jobs:
             type=gha,scope=nlp
           cache-to: type=gha,mode=max,scope=ci-nlp
       # Data packs: fetched once and cached (the data change only with packs.json,
-      # the build scripts or the locked libraries), then baked into the -full image the smoke
-      # test runs, which also exercises the bundled-pack install at startup.
+      # the build scripts or the locked libraries; the grammar examples also with the detectors),
+      # then baked into the -full image the smoke test runs, which also exercises the bundled-pack
+      # install at startup.
       - uses: astral-sh/setup-uv@v7
       - name: Cache data packs
         id: packs-cache
         uses: actions/cache@v6
         with:
           path: server/nlp/dist/packs
-          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/src/vuurtoren_nlp/pack_policy.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock') }}
+          key: nlp-packs-${{ hashFiles('server/nlp/src/vuurtoren_nlp/packs.json', 'server/nlp/src/vuurtoren_nlp/pack_policy.json', 'server/nlp/scripts/**', 'server/nlp/uv.lock', 'server/nlp/src/vuurtoren_nlp/grammar.py', 'server/nlp/src/vuurtoren_nlp/grammar_examples.py', 'server/nlp/src/vuurtoren_nlp/rules/nl/**') }}
       # The published archives (packs.json pins their checksums), not a rebuild from upstream
       # sources that change. Which packs: the "full-image" bundle in pack_policy.json.
       - name: Get data packs
