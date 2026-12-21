@@ -2607,6 +2607,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                 onChange={(q) => {
                   setSearchQuery(q);
                   setSearchAt(null);
+                  // An empty field ends the search: its mark goes with its tints.
+                  if (!q.trim()) setSearchMark(null);
                 }}
                 onEnter={() => {
                   // What is typed now, not the search still waiting for the typing to stop.

@@ -425,6 +425,23 @@ describe("Search in the reader", () => {
     expect(boxesOf("purple").length).toBeGreaterThan(0);
   });
 
+  it("emptying the field takes the strong mark away at once: by Clear, or by deleting the words", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    for (const empty of ["clear", "delete"] as const) {
+      await userEvent.type(field(), "trein");
+      await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+      await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
+      await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+      if (empty === "clear")
+        await userEvent.click(within(panel()).getByRole("button", { name: "Clear the search" }));
+      else await userEvent.clear(field());
+      await waitFor(() => expect(matchBoxes()).toHaveLength(0));
+      expect(foundBoxes()).toHaveLength(0);
+    }
+  });
+
   it("no results: the line says so", async () => {
     await open();
     await userEvent.type(field(), "fiets");
