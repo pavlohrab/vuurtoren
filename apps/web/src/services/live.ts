@@ -13,7 +13,7 @@ import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
 import { composeGlosses, createLiveDictionary } from "./liveDictionary.js";
 import { createLiveExam } from "./liveExam.js";
-import { createLiveExtras } from "./liveExtras.js";
+import { createLiveExtras, englishSource, shownMarks } from "./liveExtras.js";
 import { createLiveGrammar } from "./liveGrammar.js";
 import { createLiveLibrary } from "./liveLibrary.js";
 import { createLiveNative } from "./liveNative.js";
@@ -119,6 +119,18 @@ export function createLiveServices(
     dictionary,
     bundledFor: (ref) => stories.bundledFor(ref),
     opened: (textId) => readerOpened.has(textId),
+    // Resolved at call time: the AI is created below.
+    ai: {
+      ready: () => ai.aiReady(),
+      translate: (s) => ai.translateSentences(s),
+      model: () => ai.aiModel(),
+    },
+    source: async () => englishSource(await settings()),
+    shown: shownMarks(platform.storage, "vuurtoren.englishShown"),
+    sent: shownMarks(platform.storage, "vuurtoren.englishSent"),
+    added: shownMarks(platform.storage, "vuurtoren.englishAdded"),
+    // Resolved at call time: the texts are created next.
+    changed: (textId) => texts.forget(textId),
   });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;
@@ -273,8 +285,6 @@ export function createLiveServices(
     view: texts.view,
     nlp,
     alone,
-    aiReady: ai.aiReady,
-    aiTranslate: ai.translateSentences,
     storyLines: (v) => stories.storyLines(v.text, v.tokens),
     storyPairs: (v) => stories.storyPairs(v.text, v.tokens),
     textPairs: (v) => extras.pairs(v.text),
@@ -348,7 +358,10 @@ export function createLiveServices(
     fillGrammar: grammar.fillGrammar,
     grammarExamples: grammar.grammarExamples,
     ...texts.services,
-    getReading: (textId) => {
+    getReading: async (textId) => {
+      // Opened the first time: a running AI pass for its English is waited for a moment, then
+      // the English shown stays (liveExtras.ts).
+      if (!readerOpened.has(textId)) await extras.prepareOpen(textId);
       readerOpened.add(textId);
       return texts.services.getReading(textId);
     },

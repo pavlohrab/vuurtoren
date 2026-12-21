@@ -33,7 +33,7 @@ import {
   loadKey,
   modelOptions,
   presetFor,
-  translateSentences as aiTranslateSentences,
+  translateSentences as providerTranslateSentences,
   runTurn,
   saveKey,
   selectKnownLemmas,
@@ -166,6 +166,8 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     /** Generate, validate and store AI example sentences (practice). */
     fillSentences: (lang: string, needs: SentenceNeed[], avoid: string[]) => Promise<SentenceFill>;
     aiReady: () => boolean;
+    /** The chosen model, the one whose English is stored as from the AI. */
+    aiModel: () => string;
     /** "Use it" in Practice: is the learner's sentence right, and which of its words were used. */
     checkUse: (ask: { word: string; meaning?: string; sentence: string }) => Promise<UseResult>;
     /** English translations from the provider, one per sentence ("" when it left one out). */
@@ -542,6 +544,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
   return {
     fillSentences,
     aiReady: () => status().configured,
+    aiModel: () => getSettings().model,
     async checkUse(ask: { word: string; meaning?: string; sentence: string }) {
       const check = await checkUse(await provider(), ask);
       // Which word is which comes from the language server, not the AI. Without it, none count.
@@ -556,7 +559,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       };
     },
     translateSentences: async (sentences: string[]) =>
-      aiTranslateSentences(await provider(), sentences),
+      providerTranslateSentences(await provider(), sentences),
     generateUnitExercises: makeUnitExercises,
     async storyTargets(source) {
       const { lang } = await deps.settings();

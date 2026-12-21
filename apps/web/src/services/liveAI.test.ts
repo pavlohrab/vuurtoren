@@ -234,6 +234,12 @@ describe("live AI services", () => {
     expect(s.baseUrl).toBe("http://localhost:11434/v1");
     expect((await ai.aiStatus()).configured).toBe(true); // keyless
   });
+
+  it("names the model its English comes from", async () => {
+    const { ai } = await setup();
+    await ai.saveAISettings({ provider: "ollama", model: "llama-test" });
+    expect(ai.aiModel()).toBe("llama-test");
+  });
 });
 
 describe("AI stories and sentences (live)", () => {

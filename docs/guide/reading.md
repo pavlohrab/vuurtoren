@@ -77,6 +77,8 @@ You choose how you read at the top of the page.
   stopping.
 - **Side by side** shows each sentence with its English under it.
 
+If you added your own AI key, you can turn on **Settings → Reading → English from AI**. Texts you add from then on get their English from your AI provider. Each sentence is sent once, with your key.
+
 **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes you back.
 To replay the app tour, go to **Settings → Reading → Show the tour**.
 
