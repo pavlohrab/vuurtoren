@@ -102,12 +102,13 @@ export const PARA =
 export const withHeadings = (n: number, para = PARA): string =>
   Array.from({ length: n }, (_, k) => `Hoofdstuk ${k + 1}\n\n${para}`).join("\n\n");
 
-/** Paste `text` in the demo with these reader prefs, and open it. */
+/** Paste `text` in the demo with these reader prefs, and open it; a long text may take `wait` ms. */
 export async function openPasted(
   page: Page,
   prefs: Record<string, unknown>,
   text: string,
   title = "Een dag met koppen",
+  wait = 10_000,
 ): Promise<void> {
   await page.addInitScript(
     (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
@@ -118,8 +119,8 @@ export async function openPasted(
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Dutch text", { exact: true }).fill(text);
   await page.getByRole("button", { name: "Add text" }).click();
-  await page.waitForURL(/\/read\//);
-  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await page.waitForURL(/\/read\//, { timeout: wait });
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: wait });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
 }
