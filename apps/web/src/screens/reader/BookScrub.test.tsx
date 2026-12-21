@@ -13,7 +13,7 @@ function track(input: HTMLElement) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("scrub ticks", () => {
-  it("a tick stands at its page's share of the track, where the thumb's centre would be", () => {
+  it("a tick stands at its page's share of the track, where the thumb's center would be", () => {
     const { container } = render(
       <BookScrub pages={11} current={0} onJump={() => {}} label={label(11)} ticks={[5, 2]} />,
     );
