@@ -118,6 +118,20 @@ describe("TextWords page", () => {
     expect(screen.getByRole("button", { name: "Apply 3 actions" })).toBeEnabled();
   });
 
+  it("does not count as opening the text: its English from AI can still come", async () => {
+    const getReading = vi.fn();
+    setup(URL, (s) => ({
+      ...s,
+      getReading: (id) => {
+        getReading(id);
+        return s.getReading(id);
+      },
+    }));
+    expect(await screen.findByText(/These words come from “Een dag in Utrecht”/)).toBeVisible();
+    await screen.findByText("vertrekken");
+    expect(getReading).not.toHaveBeenCalled();
+  });
+
   it("disables actions of a word when Anki cannot be reached, and says why", async () => {
     setup(URL, (s) => ({
       ...s,

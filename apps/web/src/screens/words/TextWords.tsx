@@ -93,12 +93,15 @@ export function TextWords({ textId }: { textId: string }) {
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
 
-  const reading = useQuery({
-    queryKey: ["reading", textId],
-    queryFn: () => services.getReading(textId),
+  // The text's title and kind from the list, not the reader: this page is not an opening, so
+  // the text's English from AI can still come.
+  const texts = useQuery({
+    queryKey: ["texts", "quick"],
+    queryFn: () => services.listTexts({ quick: true }),
   });
+  const text = texts.data?.find((t) => t.id === textId);
   // The top bar names the text; the page heading names the review.
-  usePageHeader(reading.data?.text.title ?? "Words");
+  usePageHeader(text?.title ?? "Words");
   // No refetch on focus: statuses must not shift while the learner is choosing or applying.
   // The rows first; their sentences' English comes in a second request.
   const later = !!services.textSentenceTranslations;
@@ -155,7 +158,7 @@ export function TextWords({ textId }: { textId: string }) {
     staleTime: Infinity,
   });
 
-  const deckChoice = useDeckChoice(reading.data?.text.sourceKind === "ai" ? "ai" : "reading");
+  const deckChoice = useDeckChoice(text?.sourceKind === "ai" ? "ai" : "reading");
   const actionOf = (w: TextWordItem): WordAction =>
     choices.get(w.key) ?? defaultAction(w.entry.anki.status, w.source);
   const isDone = (w: TextWordItem) => results.get(w.key)?.ok === true;
@@ -206,7 +209,7 @@ export function TextWords({ textId }: { textId: string }) {
     }
   };
 
-  const title = reading.data?.text.title;
+  const title = text?.title;
   // Each row's sentence with its English once that has come.
   const list = words.data?.map((w) => {
     const en = english.data?.[w.sentence];
