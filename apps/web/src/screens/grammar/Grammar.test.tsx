@@ -8,6 +8,7 @@ import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
+import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer } from "./GrammarCommon.js";
@@ -476,20 +477,72 @@ describe("Practice shows only with 5 items", () => {
     expect(practiceLink("inversion")).toBeNull();
   });
 
-  it("the button row keeps its height after the check says no", async () => {
-    const ready = vi.fn(async () => false);
-    setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
-    await screen.findByRole("heading", { level: 1, name: "Inversion" });
-    await waitFor(() => expect(ready).toHaveBeenCalled());
-    await act(async () => {
-      await ready.mock.results[0]!.value;
+  const NEEDS = "This topic needs more sentences before you can practice it.";
+  const note = () => document.querySelector(".practice-note");
+  /** The topic page after its check said no (or failed with `fail`). */
+  const aiSet =
+    (configured: boolean) =>
+    (s: AppServices): AppServices => ({
+      ...s,
+      aiStatus: async () => ({ ...(await s.aiStatus()), configured }),
     });
-    // The same invisible copy as while checking: nothing below the header moves.
-    const wait = document.querySelector(".grammar-practice-wait") as HTMLElement;
-    expect(wait).not.toBeNull();
-    expect(wait).toHaveClass("k-btn", "k-btn--primary");
-    expect(wait).toHaveAttribute("aria-hidden", "true");
+  const withAI = aiSet(true);
+  async function notReady(wrap: (s: AppServices) => AppServices = aiSet(false), fail?: Error) {
+    const ready = vi.fn(async () => {
+      if (fail) throw fail;
+      return false;
+    });
+    const out = setup("/grammar/inversion", (s) => ({ ...wrap(s), topicPracticeReady: ready }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await waitFor(() => expect(note()).not.toBeNull());
+    return out;
+  }
+
+  it("the button row says why there is no Practice: no AI provider", async () => {
+    await notReady();
+    expect(note()).toHaveTextContent(
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+    );
     expect(practiceLink("inversion")).toBeNull();
+    expect(document.querySelector(".grammar-practice-wait")).toBeNull();
+  });
+
+  it("the no-provider line's link opens Settings at AI", async () => {
+    const { history } = await notReady();
+    const link = within(note() as HTMLElement).getByRole("link", {
+      name: "choose an AI provider in Settings → AI (optional)",
+    });
+    expect(link).toHaveAttribute("href", "/settings?section=ai");
+    await userEvent.click(link);
+    expect(await screen.findByLabelText("API key")).toBeInTheDocument();
+    expect(history.location.search).toContain("section=ai");
+  });
+
+  it("the button row says why there is no Practice: an AI provider is set up", async () => {
+    await notReady(withAI);
+    await waitFor(() =>
+      expect(note()).toHaveTextContent(`${NEEDS} Read a text that uses it, then come back here.`),
+    );
+    expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+  });
+
+  it("the button row says why there is no Practice: the server can't be reached", async () => {
+    await notReady(withAI, new ServerUnreachableError());
+    expect(note()).toHaveTextContent(
+      "Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.",
+    );
+    expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+  });
+
+  it("checking shows no line", async () => {
+    setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: () => new Promise<boolean>(() => undefined),
+    }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await act(async () => undefined);
+    expect(note()).toBeNull();
+    expect(document.querySelector(".grammar-practice-wait")).not.toBeNull();
   });
 
   it("modal particles offers no Practice for a learner without texts", async () => {

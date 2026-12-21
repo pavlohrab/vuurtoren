@@ -636,7 +636,8 @@ export interface AppServices
   startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]>;
   /**
    * True when the topic's session would have its five exercises (stored AI sentences count;
-   * the AI provider is never asked). The topic page shows Practice only then.
+   * the AI provider is never asked). The topic page shows Practice only then. Short of five
+   * because the language server could not be reached, it rejects with a ServerUnreachableError.
    */
   topicPracticeReady(opts: {
     detects: string[];

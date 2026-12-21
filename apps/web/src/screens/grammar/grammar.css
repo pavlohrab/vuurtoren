@@ -428,3 +428,26 @@
 }
 
 /* ---------- Reader: grammar notes in the inspector ---------- */
+
+/* The topic's Practice slot: the button, its invisible copy while the check runs, or the line on
+   why there is none. On a computer the slot is one width in every state and spans the title and
+   the lede, so neither wraps anew when the answer comes. */
+.grammar-practice-slot {
+  display: contents;
+}
+@media (min-width: 700px) {
+  :root .page .page-head:has(.grammar-practice-slot) {
+    grid-template-areas:
+      "back back"
+      "title actions"
+      "lede actions";
+  }
+  :root .page .page-head:has(.grammar-practice-slot) .page-actions {
+    align-self: start;
+    width: 24rem;
+  }
+  .grammar-practice-slot .practice-note {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}

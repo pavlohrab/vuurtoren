@@ -15,7 +15,7 @@ import {
   MarkedSentence,
   groupTitle,
   topicCount,
-  PracticeWait,
+  PracticeNotReady,
   practiceOffer,
   useGrammarOverview,
   useTopicReady,
@@ -148,17 +148,22 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
         actions={
           <>
             <WriteStoryLink preset={{ grammarTopic: topic.id }} />
-            {/* Checking or not ready: the invisible copy keeps the header's layout either way. */}
-            {offer === "practise" && ready.data !== true ? (
-              <PracticeWait label="Practice" variant="primary" />
-            ) : offer ? (
-              <Link
-                to="/grammar/$topic/practice"
-                params={{ topic: topic.id }}
-                className="k-btn k-btn--primary"
-              >
-                {offer === "ai" ? "Practice with AI sentences" : "Practice"}
-              </Link>
+            {/* Checking: the invisible copy keeps the header's layout. Not ready: why. The slot
+                has one width in every state, so the title never wraps anew (grammar.css). */}
+            {offer ? (
+              <span className="grammar-practice-slot">
+                {offer === "practise" && ready.data !== true ? (
+                  <PracticeNotReady check={ready} label="Practice" variant="primary" />
+                ) : (
+                  <Link
+                    to="/grammar/$topic/practice"
+                    params={{ topic: topic.id }}
+                    className="k-btn k-btn--primary"
+                  >
+                    {offer === "ai" ? "Practice with AI sentences" : "Practice"}
+                  </Link>
+                )}
+              </span>
             ) : null}
           </>
         }

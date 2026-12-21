@@ -902,6 +902,36 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(await practice.topicPracticeReady(READY)).toBe(false);
   });
 
+  it("a short topic whose server examples can't be reached says so", async () => {
+    const { repo } = await setup();
+    const make = (texts: string[]) =>
+      createLivePractice({
+        repo,
+        lang: async () => "nl",
+        model: async () => repo.learnerModel("nl"),
+        dictionary: async () => ({}),
+        composeGlosses: () => ({ glosses: [], article: undefined }),
+        data,
+        topicMaterial: async () => ({
+          sentences: texts.map((text) => ({
+            text,
+            marks: [[0, text.indexOf(" ")]] as [number, number][],
+            source: "text" as const,
+            key: text,
+          })),
+          words: [],
+          unreachable: true,
+        }),
+      });
+    await expect(make(FOUR).topicPracticeReady(READY)).rejects.toMatchObject({
+      unreachable: true,
+    });
+    // Five without the server: ready all the same.
+    expect(await make([...FOUR, "Daarna leest hij een krant."]).topicPracticeReady(READY)).toBe(
+      true,
+    );
+  });
+
   it("a topic with 5 items is ready for practice", async () => {
     const { practice } = await scramblePractice([...FOUR, "Daarna leest hij een krant."]);
     expect(await practice.topicPracticeReady(READY)).toBe(true);

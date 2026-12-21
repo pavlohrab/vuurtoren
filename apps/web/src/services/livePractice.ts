@@ -70,6 +70,7 @@ import type { SentenceFill, SentenceNeed, UseResult } from "./liveAI.js";
 import type { TopicMaterial } from "./liveGrammar.js";
 import type { PracticeData } from "@app/nlp-client";
 import { fetchTexts } from "./textBatch.js";
+import { ServerUnreachableError } from "./errors.js";
 import type {
   AnswerResult,
   AttemptInput,
@@ -993,7 +994,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function topicSession(
     opts: TopicPracticeOptions,
     check: boolean,
-  ): Promise<{ session: Exercise[]; aiFill: boolean }> {
+  ): Promise<{ session: Exercise[]; aiFill: boolean; unreachable?: true }> {
     if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
     // The check needs 5 items: 10 server examples decide it (a session builds as much from 40).
@@ -1066,22 +1067,29 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       createRng(clock()),
     );
-    return { session: session.length < MIN_TOPIC_ITEMS ? [] : session, aiFill };
+    return {
+      session: session.length < MIN_TOPIC_ITEMS ? [] : session,
+      aiFill,
+      ...(material.unreachable ? { unreachable: material.unreachable } : {}),
+    };
   }
 
   /**
    * True when a topic session would have its five items: the same build as the session, with
    * the stored AI sentences, or when the session would ask the AI provider to fill it (the
    * page starts it with AI sentences when a provider is set). The check never asks the provider.
+   * Short of five while the server's examples could not be reached: a ServerUnreachableError.
    */
   async function topicPracticeReady(
     opts: Pick<TopicPracticeOptions, "detects" | "kinds" | "topicId">,
   ): Promise<boolean> {
-    const { session, aiFill } = await topicSession(
+    const { session, aiFill, unreachable } = await topicSession(
       { detects: opts.detects, kinds: opts.kinds, topicId: opts.topicId, size: 10 },
       true,
     );
-    return session.length >= MIN_TOPIC_ITEMS || aiFill;
+    if (session.length >= MIN_TOPIC_ITEMS || aiFill) return true;
+    if (unreachable) throw new ServerUnreachableError();
+    return false;
   }
 
   /**

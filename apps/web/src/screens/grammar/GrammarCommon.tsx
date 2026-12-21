@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import { useServices } from "../../services/context.js";
+import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
 import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
@@ -156,5 +158,44 @@ export function PracticeWait({
     >
       {label}
     </span>
+  );
+}
+
+const NEEDS_SENTENCES = "This topic needs more sentences before you can practice it.";
+
+/**
+ * The Practice slot of a topic whose session would not reach five exercises: one line on why.
+ * While the check runs, the invisible Practice keeps the slot's place.
+ */
+export function PracticeNotReady({
+  check,
+  label,
+  variant,
+}: {
+  check: { isPending: boolean; error: unknown };
+  label: string;
+  variant: "primary" | "secondary";
+}) {
+  const services = useServices();
+  // The same query as useAIReady: the line waits for it, so it never changes once shown.
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
+  if (check.isPending || ai.isPending) return <PracticeWait label={label} variant={variant} />;
+  const aiReady = ai.data?.configured === true;
+  return (
+    <p className="practice-note">
+      {serverUnreachable(check.error) ? (
+        PRACTICE_NEEDS_SERVER
+      ) : aiReady ? (
+        `${NEEDS_SENTENCES} Read a text that uses it, then come back here.`
+      ) : (
+        <>
+          {NEEDS_SENTENCES} Read a text that uses it, or{" "}
+          <Link to="/settings" search={{ section: "ai" }} className="k-link">
+            choose an AI provider in Settings → AI (optional)
+          </Link>
+          .
+        </>
+      )}
+    </p>
   );
 }
