@@ -1627,6 +1627,34 @@ describe("ReaderPage: what counts as read", () => {
     expect((await services.getReading("t-utrecht"))!.staircase).not.toEqual(before);
   });
 
+  it("a page read, then read again on a visit soon after, counts once", async () => {
+    const pages: { seg: number; seen: boolean | undefined }[] = [];
+    const { history } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (textId, seg, outcome) => {
+        pages.push({ seg, seen: outcome.seen });
+        return s.finishSegment(textId, seg, outcome);
+      },
+    }));
+    await screen.findByText("trein");
+    await passTime(2100);
+    scrollToWord("trein");
+    await waitFor(() => expect(pages).toEqual([{ seg: 0, seen: true }]));
+    // Away and back within the app's 30 s: the reader opens on the cached reading view.
+    act(() => history.push("/"));
+    await waitFor(() => expect(screen.queryByText("trein")).toBeNull());
+    await passTime(1000);
+    act(() => history.push("/read/t-utrecht"));
+    await screen.findByText("trein");
+    await passTime(2100);
+    scrollTo(0);
+    await passTime(1000);
+    await passTime(2100);
+    scrollToWord("trein");
+    await passTime(3000);
+    expect(pages).toEqual([{ seg: 0, seen: true }]);
+  });
+
   it("a page passed unseen in an earlier visit counts once it is read", async () => {
     const pages: { seg: number; seen: boolean | undefined }[] = [];
     const { services } = setup("/read/t-utrecht", (s) => ({

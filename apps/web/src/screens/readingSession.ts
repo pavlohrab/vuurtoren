@@ -518,9 +518,18 @@ export function useReadingSession(deps: SessionDeps) {
     writeLocal(WPM_KEY, String(faster));
     setWpm(faster);
     pageStart.current = Date.now();
-    // Keep the cached resume point current so reopening the text does not use a stale one.
+    // Keep the cached resume point and pages read current, so reopening the text soon (on the
+    // cached view) neither uses a stale place nor counts this page again.
     s.qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-      d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
+      d
+        ? {
+            ...d,
+            text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) },
+            ...(read && d.readPages && !d.readPages.includes(seg)
+              ? { readPages: [...d.readPages, seg] }
+              : {}),
+          }
+        : d,
     );
     // The page moved the amount of help; the pages after it get plans with the new amount now, so
     // it shows at the turn. This page and the ones before keep theirs (nothing moves), and so does
