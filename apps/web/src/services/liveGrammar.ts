@@ -123,6 +123,10 @@ function marksOf(hit: GrammarHit, tokens: AnalyzedToken[]): [number, number][] {
 
 /** Parts of speech the word exercises (gender, separable, perfect, adjective-e…) work on. */
 const WORD_POS = new Set(["NOUN", "VERB", "ADJ"]);
+/** Tatoeba sentences a topic session asks for per topic: all the server keeps. */
+const TOPIC_EXAMPLES = 40;
+/** What an older server allows per request. */
+const OLD_SERVER_EXAMPLES = 10;
 
 /**
  * A grammar request failed for another reason than an outage (which the NLP client watcher
@@ -297,9 +301,19 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     let unavailable = false;
     const client = await deps.nlp();
     const seen = new Set<string>();
+    let n = limit;
     for (const topic of detects) {
       try {
-        for (const e of await client.grammarExamples(topic, limit)) {
+        let got;
+        try {
+          got = await client.grammarExamples(topic, n);
+        } catch (e) {
+          // An older server allows only 10: ask it once more, and for 10 from then on.
+          if (!(e instanceof NlpError && e.status === 422 && n > OLD_SERVER_EXAMPLES)) throw e;
+          n = OLD_SERVER_EXAMPLES;
+          got = await client.grammarExamples(topic, n);
+        }
+        for (const e of got) {
           if (seen.has(e.text)) continue;
           seen.add(e.text);
           examples.push({
@@ -343,7 +357,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     const [lib, tat, model] = await Promise.all([
       librarySentences(wanted, 40),
       // Optional extra sentences; `unavailable` tells the screen, outages show in the indicator.
-      tatoeba(detects, 10).catch(() => ({ examples: [], unavailable: true })),
+      tatoeba(detects, TOPIC_EXAMPLES).catch(() => ({ examples: [], unavailable: true })),
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);

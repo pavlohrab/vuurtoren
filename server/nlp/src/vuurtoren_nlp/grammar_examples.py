@@ -33,12 +33,13 @@ from pathlib import Path
 
 from vuurtoren_nlp import grammar, rules
 from vuurtoren_nlp.datadir import data_path
+from vuurtoren_nlp.models import GRAMMAR_EXAMPLE_LIMIT
 from vuurtoren_nlp.pipeline import analyze_texts
 
 BATCH = 128
 """Sentences analysed per step."""
-MAX_PER_TOPIC = 40
-"""Examples kept per topic."""
+MAX_PER_TOPIC = GRAMMAR_EXAMPLE_LIMIT
+"""Examples kept per topic; ``GET /grammar/examples`` hands out all of them."""
 MIN_WORDS = 5
 MAX_WORDS = 14
 """Only sentences of this many words are scanned (good examples are short and not trivial).

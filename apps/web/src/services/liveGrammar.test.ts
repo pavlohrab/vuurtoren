@@ -1,7 +1,7 @@
 import type { AnalyzedToken } from "@app/core";
 import { type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import type { GrammarHit as ServerHit, NlpClient } from "@app/nlp-client";
+import { NlpError, type GrammarHit as ServerHit, type NlpClient } from "@app/nlp-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chunkText } from "./liveTexts.js";
 import { GRAMMAR_VERSION, createLiveGrammar, rebaseHits } from "./liveGrammar.js";
@@ -261,6 +261,26 @@ describe("live grammar", () => {
       text: "Morgen ga ik naar school.",
       target: [7, 9],
     });
+  });
+
+  it("asks again for 10 when the server allows only 10", async () => {
+    const asked: number[] = [];
+    const older = {
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        if (limit > 10) throw new NlpError("limit too high", 422);
+        return Array.from({ length: limit }, (_, i) => ({
+          text: `Vandaag werkt hij ${i}.`,
+          translation: `Today he works ${i}.`,
+          marks: [[8, 13]] as [number, number][],
+          note: "verb first",
+          source: "tatoeba" as const,
+        }));
+      }),
+    } as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => older }).topicMaterial(["inversion"]);
+    expect(asked).toEqual([40, 10]);
+    expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
   });
 
   it("a story sentence keeps the story's English; machine English is marked", async () => {
