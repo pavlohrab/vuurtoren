@@ -77,6 +77,9 @@ export function englishSource(s: {
     : { kind: "offline" };
 }
 
+/** How long after a text was added sync still looks for its English from AI from another device. */
+const NEWER_BUNDLE_MS = 24 * 3_600_000;
+
 /** The language server's offline translation model, the one that makes the extras' English. */
 const MT_MODEL = "opus-mt-nl-en";
 
@@ -683,13 +686,15 @@ export function createLiveExtras({
   /**
    * Sync: whether another device's newer bundle of a text may replace its extras here. Only an
    * unopened text that gets English from AI and has none yet, so the English the device that
-   * added it gave it reaches this one too.
+   * added it gave it reaches this one too. Not past a day after the text was added: its AI pass
+   * is over by then, and sync stops downloading its bundle again.
    */
   async function takesNewerBundle(textId: string): Promise<boolean> {
     const src = await source();
     if (src.kind !== "ai" || src.since === null) return false;
     const text = await repo.getText(textId);
     if (!text || isOpened(text) || !forAI(text, src.since)) return false;
+    if (Date.now() - text.createdAt > NEWER_BUNDLE_MS) return false;
     return (await repo.textExtras(textId))?.englishBy !== "offline+ai";
   }
 

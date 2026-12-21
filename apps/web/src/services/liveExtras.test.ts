@@ -1042,6 +1042,21 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(await extras(on).takesNewerBundle("t1")).toBe(false);
   });
 
+  it("a text added over a day ago takes no newer bundle: its AI pass is over", async () => {
+    const repo = await savedText("offline");
+    const extras = createLiveExtras({ ...base, repo, nlp: down, source: on, added: marks() });
+    const added = (await repo.getText("t1"))!.createdAt;
+    const now = vi.spyOn(Date, "now");
+    try {
+      now.mockReturnValue(added + 23 * 3_600_000);
+      expect(await extras.takesNewerBundle("t1")).toBe(true);
+      now.mockReturnValue(added + 25 * 3_600_000);
+      expect(await extras.takesNewerBundle("t1")).toBe(false);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("a text whose English is already from the AI takes no newer bundle", async () => {
     const repo = await savedText("offline+ai");
     const extras = createLiveExtras({ ...base, repo, nlp: down, source: on, added: marks() });

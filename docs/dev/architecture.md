@@ -192,7 +192,7 @@ guess counts against the limiter that fits it, and a valid sync token is never c
 word pairs, in-context meanings) are derived data, never events. The device that made them puts
 them, sealed, in its own sync folder (`devices/<id>/analyses/`). A device with no analysis of a
 text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/services/liveExtras.ts`).
-A device that has them takes a newer bundle only for an unopened text that gets English from AI
+A device that has them takes a newer bundle only for an unopened text that gets English from AI, in its first day
 (`newerBundle`, section 4.12 of algorithms.md).
 
 ## A phone and its computer
