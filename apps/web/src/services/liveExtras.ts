@@ -337,8 +337,12 @@ export function createLiveExtras({
     return [...bySent.values()].sort((a, b) => a.sent - b.sent);
   }
 
-  const isOpened = (t: { id: string; readAt?: number | undefined }) =>
-    !!t.readAt || opened(t.id) || shown.has(t.id);
+  /** Opened: a synced page, place or seen range, this session's reader, or the shown mark. */
+  const isOpened = (t: {
+    id: string;
+    readAt?: number | undefined;
+    seenShare?: number | undefined;
+  }) => !!t.readAt || t.seenShare !== undefined || opened(t.id) || shown.has(t.id);
   /** A text whose English comes from the AI: added since `since`, not a story, news or course unit. */
   const forAI = (t: { createdAt: number; sourceRef?: string | undefined }, since: number) =>
     t.createdAt >= since && !/^(story|news|course):/.test(t.sourceRef ?? "");
@@ -676,5 +680,27 @@ export function createLiveExtras({
     if (src.kind === "ai" && src.since !== null) added.add(textId);
   }
 
-  return { make, prepareOpen, markAdded, fillLater, seed, pairs, joinedAlign };
+  /**
+   * Sync: whether another device's newer bundle of a text may replace its extras here. Only an
+   * unopened text that gets English from AI and has none yet, so the English the device that
+   * added it gave it reaches this one too.
+   */
+  async function takesNewerBundle(textId: string): Promise<boolean> {
+    const src = await source();
+    if (src.kind !== "ai" || src.since === null) return false;
+    const text = await repo.getText(textId);
+    if (!text || isOpened(text) || !forAI(text, src.since)) return false;
+    return (await repo.textExtras(textId))?.englishBy !== "offline+ai";
+  }
+
+  return {
+    make,
+    prepareOpen,
+    markAdded,
+    fillLater,
+    seed,
+    pairs,
+    joinedAlign,
+    takesNewerBundle,
+  };
 }

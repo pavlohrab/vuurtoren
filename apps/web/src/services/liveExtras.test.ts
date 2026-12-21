@@ -990,6 +990,64 @@ describe("English from AI for texts added after it was turned on", () => {
     expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
   });
 
+  it("a text read on another device for one screen, with no place saved, never changes", async () => {
+    // The other device recorded a seen range (2 s on screen) and no place: no readAt here.
+    const repo = await repoWithText();
+    await repo.append({ type: "TextRangeSeen", textId: "t1", start: 0, end: 14, at: 1 });
+    expect((await repo.getText("t1"))?.readAt).toBeUndefined();
+    const ai = fakeAI();
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: on,
+    }).fillLater();
+    expect(ai.asked).toHaveLength(0);
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
+  });
+
+  it("turned off: a text read on another device for one screen keeps its AI English", async () => {
+    const repo = await savedText("offline+ai");
+    await repo.append({ type: "TextRangeSeen", textId: "t1", start: 0, end: 14, at: 1 });
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: off,
+    }).fillLater();
+    expect((await repo.textExtras("t1"))!.sentences.map((s) => s.english)).toEqual([
+      "AI-0",
+      "AI-1",
+    ]);
+  });
+
+  it("an unopened text with offline English takes another device's newer bundle", async () => {
+    const repo = await savedText("offline");
+    const extras = (source: () => Promise<EnglishSource>, opened?: (id: string) => boolean) =>
+      createLiveExtras({
+        ...base,
+        repo,
+        nlp: down,
+        source,
+        added: marks(),
+        ...(opened ? { opened } : {}),
+      });
+    expect(await extras(on).takesNewerBundle("t1")).toBe(true);
+    expect(await extras(off).takesNewerBundle("t1")).toBe(false);
+    expect(await extras(onLater).takesNewerBundle("t1")).toBe(false);
+    expect(await extras(on, (id) => id === "t1").takesNewerBundle("t1")).toBe(false);
+    expect(await extras(on).takesNewerBundle("nope")).toBe(false);
+    await repo.append({ type: "TextRangeSeen", textId: "t1", start: 0, end: 14, at: 1 });
+    expect(await extras(on).takesNewerBundle("t1")).toBe(false);
+  });
+
+  it("a text whose English is already from the AI takes no newer bundle", async () => {
+    const repo = await savedText("offline+ai");
+    const extras = createLiveExtras({ ...base, repo, nlp: down, source: on, added: marks() });
+    expect(await extras.takesNewerBundle("t1")).toBe(false);
+  });
+
   it("word meanings and pairs are read off the AI English", async () => {
     const repo = await repoWithText();
     const server = forcingServer();
