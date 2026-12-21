@@ -83,7 +83,18 @@ export function HighlightsTab({
         {inner}
       </div>
     ) : (
-      <button key={a.annId} type="button" className="hl-item" onClick={() => onJump(at)}>
+      <button
+        key={a.annId}
+        type="button"
+        className="hl-item"
+        // A screen reader hears the quote and the note apart; the screen shows nothing new.
+        {...(a.note
+          ? {
+              "aria-label": `${a.quote}${/[.!?…]["”’»)]*$/.test(a.quote) ? "" : "."} Note: ${a.note}`,
+            }
+          : {})}
+        onClick={() => onJump(at)}
+      >
         {inner}
       </button>
     );

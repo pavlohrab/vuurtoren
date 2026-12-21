@@ -100,6 +100,8 @@ export interface AnchoredPopoverProps {
   closeOnPressOutside?: boolean;
   /** The popover stays inside this element (flipping side if it must), not only the window. */
   collisionBoundary?: Element | null;
+  /** The id of what describes the popover (its `aria-describedby`). */
+  describedBy?: string;
   children: ReactNode;
 }
 
@@ -119,6 +121,7 @@ export function AnchoredPopover({
   style,
   closeOnPressOutside = true,
   collisionBoundary,
+  describedBy,
   children,
 }: AnchoredPopoverProps) {
   const escaped = useRef(false);
@@ -178,6 +181,7 @@ export function AnchoredPopover({
           collisionPadding={12}
           {...(inside ? { collisionBoundary: inside } : {})}
           aria-label={label}
+          {...(describedBy ? { "aria-describedby": describedBy } : {})}
           {...(style ? { style } : {})}
           {...(closeOnPressOutside
             ? {}

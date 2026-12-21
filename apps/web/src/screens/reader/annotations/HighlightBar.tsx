@@ -7,7 +7,7 @@
 import type { Annotation, HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Pencil, Trash2 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import { useNoteButton } from "./NotePop.js";
 import type { Sel } from "./selection.js";
 import { selBox, Swatches, useNoteRoom, useOpenSide, usePageBoundary } from "./SelectionBar.js";
@@ -33,6 +33,8 @@ export function HighlightBar(props: {
   style?: CSSProperties;
   /** The side to open on, handed over (the selection's bar a note was saved from had it). */
   side?: "top" | "bottom";
+  /** The note's pane's id (Note controls it). */
+  paneId?: string;
 }) {
   const { root: el, a, sel } = props;
   const first = a && sel && el ? wordEl(el, sel.first) : null;
@@ -41,6 +43,7 @@ export function HighlightBar(props: {
   const page = usePageBoundary(el, a && sel ? sel.first : undefined, area);
   const noteRef = useNoteButton(!!props.noting, !!a);
   const box = () => selBox(el, sel);
+  const noteId = useId();
   const side = useOpenSide(a && sel ? sel : null, box, area, props.side);
   const noting = !!props.noting && !!a;
   const room = useNoteRoom(noting, side, box, el, area);
@@ -59,7 +62,9 @@ export function HighlightBar(props: {
   const extra = props.noting ? (
     props.children
   ) : a?.note ? (
-    <p className="sel-bar-note">{a.note}</p>
+    <p id={noteId} className="sel-bar-note">
+      {a.note}
+    </p>
   ) : null;
   return (
     <AnchoredPopover
@@ -71,6 +76,8 @@ export function HighlightBar(props: {
       align="center"
       className={classes.filter(Boolean).join(" ")}
       collisionBoundary={page.box ?? area}
+      // Opened from its mark, the bar reads out its note.
+      {...(a?.note && !props.noting ? { describedBy: noteId } : {})}
       style={style}
     >
       {page.node}
@@ -82,6 +89,7 @@ export function HighlightBar(props: {
           type="button"
           className="sel-bar-act"
           aria-expanded={!!props.noting}
+          {...(props.noting && props.paneId ? { "aria-controls": props.paneId } : {})}
           onClick={props.onNote}
         >
           <Pencil aria-hidden />

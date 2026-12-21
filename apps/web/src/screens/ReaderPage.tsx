@@ -1552,6 +1552,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Translate's colored pairs: on the words while its pane is open, never saved. */
   const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
   const trPaneId = useId();
+  const notePaneId = useId();
   /** The selected sentences: with Translate open the bar sits against them, never over them. */
   const trAround = useMemo(
     () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
@@ -2287,6 +2288,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           }}
           translating={translating}
           paneId={trPaneId}
+          notePaneId={notePaneId}
           {...(trAround ? { around: trAround } : {})}
           onClose={closeSel}
           onSide={onSelBarSide}
@@ -2305,7 +2307,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               onMarks={setPairMarks}
             />
           ) : notingSel ? (
-            <NotePop onSave={noteSel} onClose={() => setNoteFor(null)} />
+            <NotePop id={notePaneId} onSave={noteSel} onClose={() => setNoteFor(null)} />
           ) : null}
         </SelectionBar>
         <HighlightBar
@@ -2313,6 +2315,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           a={hold.busy || !hlOpen ? null : hlOpen.a}
           sel={hlSel}
           {...(hlHeld?.side ? { side: hlHeld.side } : {})}
+          paneId={notePaneId}
           onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
           onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
           noting={notingOpenHl}
@@ -2327,6 +2330,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         >
           {notingOpenHl && hlOpen ? (
             <NotePop
+              id={notePaneId}
               a={hlOpen.a}
               onSave={(note) => {
                 annotations.setNote(hlOpen.a, note);

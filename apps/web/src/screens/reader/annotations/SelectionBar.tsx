@@ -312,6 +312,8 @@ export function SelectionBar(props: {
   translating?: boolean;
   /** The pane's id (Translate controls it). */
   paneId?: string;
+  /** The note's pane's id (Note controls it). */
+  notePaneId?: string;
   /** The selected sentences: with Translate open the bar sits against them. */
   around?: Sel;
   children?: ReactNode;
@@ -425,6 +427,7 @@ export function SelectionBar(props: {
           type="button"
           className="sel-bar-act"
           aria-expanded={!!props.noting}
+          {...(props.noting && props.notePaneId ? { "aria-controls": props.notePaneId } : {})}
           onClick={props.onNote}
         >
           <Pencil aria-hidden />

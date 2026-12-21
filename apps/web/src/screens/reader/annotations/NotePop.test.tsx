@@ -461,6 +461,19 @@ describe("Notes in the reader", () => {
     expect(within(back).getByText("Mooi")).toBeInTheDocument();
   });
 
+  it("Note controls the note's pane, and a highlight's bar is described by its note", async () => {
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await userEvent.click(marks()[0]!);
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    // Opened from its mark, the bar reads out its note.
+    expect(bar).toHaveAccessibleDescription("Mooi");
+    const edit = within(bar).getByRole("button", { name: "Edit note" });
+    await userEvent.click(edit);
+    const pane = noteBox().closest(".note-pane")!;
+    expect(pane.id).not.toBe("");
+    expect(edit).toHaveAttribute("aria-controls", pane.id);
+  });
+
   it("a note with Markdown characters shows as typed", async () => {
     const typed = "**vet** _schuin_ # kop [link](x) `code`";
     await open([{ quote: "mijn zus op", note: typed }]);

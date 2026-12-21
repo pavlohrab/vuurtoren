@@ -8,6 +8,8 @@ import { useEffect, useRef } from "react";
 export function NotePop(props: {
   /** The highlight whose note this is; none for a fresh selection. */
   a?: Annotation;
+  /** The pane's id (Note controls it). */
+  id?: string;
   onSave: (note: string) => void;
   onClose: () => void;
 }) {
@@ -16,7 +18,7 @@ export function NotePop(props: {
     ref.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className="sel-bar-pane note-pane">
+    <div className="sel-bar-pane note-pane" {...(props.id ? { id: props.id } : {})}>
       <textarea
         ref={ref}
         className="k-textarea"

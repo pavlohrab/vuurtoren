@@ -98,6 +98,18 @@ describe("HighlightsTab", () => {
     expect(dog!.querySelector(".hl-note")).toBeNull();
   });
 
+  it("a row's name keeps the quote and the note apart for a screen reader", () => {
+    tab({
+      highlights: [hl("De hond", { note: "Een dier" }), hl("De vogel zingt.", { note: "Mooi" })],
+    });
+    expect(screen.getByRole("button", { name: "De hond. Note: Een dier" })).toBeInTheDocument();
+    // A quote with its own full stop gets no second one.
+    expect(screen.getByRole("button", { name: "De vogel zingt. Note: Mooi" })).toBeInTheDocument();
+    // Nothing new to see: the words that part them are for a screen reader only.
+    const row = screen.getByRole("button", { name: "De hond. Note: Een dier" });
+    expect(row).toHaveTextContent(/^De hondEen dier$/);
+  });
+
   it("quotes are in the text's language; notes are not", () => {
     tab({ highlights: [hl("kat", { note: "A cat" })] });
     expect(document.querySelector(".hl-quote")).toHaveAttribute("lang", "nl");
