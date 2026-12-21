@@ -24,6 +24,7 @@ import { useOutline } from "./reader/useOutline.js";
 import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { ExportButton } from "./reader/annotations/ExportButton.js";
 import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
 import {
   SearchField,
@@ -2729,6 +2730,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     content={data.text.content}
                     lang={data.text.lang}
                     onJump={(c) => jumpFromContents(c, { word: true })}
+                    footer={
+                      <ExportButton
+                        title={data.text.title}
+                        outline={outline}
+                        highlights={annotations.highlights}
+                        content={data.text.content}
+                      />
+                    }
                   />
                 ),
               },

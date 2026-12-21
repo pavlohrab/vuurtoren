@@ -2887,7 +2887,8 @@ dl.card-meaning dd,
   flex: 1;
   min-width: 0;
 }
-.hl-count {
+.hl-count,
+.hl-export-none {
   color: var(--ink-muted);
   font-size: 13px;
 }

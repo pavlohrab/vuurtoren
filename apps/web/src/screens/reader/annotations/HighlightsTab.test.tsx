@@ -20,7 +20,10 @@ import {
   LINE,
   WORD_JUMP_DOWN,
 } from "../fakeFlowLayout.js";
+import { saveFile } from "../../../saveFile.js";
 import { HighlightsTab } from "./HighlightsTab.js";
+
+vi.mock("../../../saveFile.js", () => ({ saveFile: vi.fn() }));
 
 const SLOW = { timeout: 4000 };
 
@@ -404,5 +407,20 @@ describe("Highlights in the reader", () => {
     await userEvent.click(within(panel()).getByRole("button", { name: /huis huis/ }));
     await new Promise((r) => setTimeout(r, 300));
     await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));
+  });
+
+  it("Export sits in the top row and saves the highlights under the headings the reader shows", async () => {
+    await open([{ quote: "Veel mensen", note: "Many people" }, { quote: "een boek" }]);
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights 2" }));
+    const row = panel().querySelector<HTMLElement>(".hl-tools")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Export" }));
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    const [md, name, type] = vi.mocked(saveFile).mock.calls[0]!;
+    expect(name).toBe("Met de trein - notes.md");
+    expect(type).toBe("text/markdown");
+    expect(md).toContain(
+      "## De reis\n\n> een boek\n\n## Het station\n\n> Veel mensen\n\nMany people\n",
+    );
   });
 });

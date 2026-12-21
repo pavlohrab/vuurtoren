@@ -3,11 +3,11 @@
  * A row jumps to its highlight where the text has it now. Those the text no longer holds go last,
  * under one group that says so, and have no jump (as in the Markdown export).
  */
-import { locateAnnotation, type OutlineEntry } from "@app/core";
+import type { OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
 import { Pencil } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { headingAt } from "./places.js";
+import { type HighlightRow, highlightGroups, LOST_GROUP } from "./highlightGroups.js";
 
 const plural = (n: number) => `${n} highlight${n === 1 ? "" : "s"}`;
 
@@ -38,33 +38,12 @@ export function HighlightsTab({
   /** Sits next to the count (Export). */
   footer?: ReactNode;
 }) {
-  // Each highlight where the text has it now, in text order, under its heading; those not found
-  // last, in the order they were saved in the text.
-  const groups = useMemo(() => {
-    const all = highlights
-      .filter((a) => a.kind === "highlight")
-      .map((a) => ({ a, at: locateAnnotation(content, a)?.start ?? null }));
-    const placed = all
-      .flatMap((r) => (r.at === null ? [] : [{ a: r.a, at: r.at }]))
-      .sort((x, y) => x.at - y.at);
-    const lost = all.filter((r) => r.at === null).sort((x, y) => x.a.start - y.a.start);
-    const out: { heading: OutlineEntry | null; rows: { a: Annotation; at: number | null }[] }[] =
-      [];
-    for (const row of placed) {
-      const heading = headingAt(outline, row.at);
-      const last = out.at(-1);
-      if (last && last.heading === heading) last.rows.push(row);
-      else out.push({ heading, rows: [row] });
-    }
-    return {
-      out,
-      lost,
-      total: all.length,
-      notes: all.filter((r) => r.a.note).length,
-    };
-  }, [highlights, content, outline]);
+  const groups = useMemo(
+    () => highlightGroups(outline, highlights, content),
+    [highlights, content, outline],
+  );
 
-  const row = ({ a, at }: { a: Annotation; at: number | null }) => {
+  const row = ({ a, at }: HighlightRow) => {
     const inner = (
       <>
         <span className="hl-quote" lang={lang}>
@@ -118,7 +97,7 @@ export function HighlightsTab({
       {groups.total === 0 ? (
         <p className="contents-empty">Press and hold a word to highlight it or to add a note.</p>
       ) : null}
-      {groups.out.map(({ heading, rows }) => (
+      {groups.placed.map(({ heading, rows }) => (
         <section key={`${heading?.char ?? "top"}-${rows[0]!.a.annId}`} className="hl-section">
           {heading ? (
             <h3 className="hl-group" lang={lang}>
@@ -130,7 +109,7 @@ export function HighlightsTab({
       ))}
       {groups.lost.length > 0 ? (
         <section className="hl-section">
-          <h3 className="hl-group">not found in the text</h3>
+          <h3 className="hl-group">{LOST_GROUP}</h3>
           {groups.lost.map(row)}
         </section>
       ) : null}
