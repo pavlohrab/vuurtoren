@@ -1517,21 +1517,25 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [searchAt, setSearchAt] = useState<number | null>(null);
   /** Its words, marked in the text until the next tap. Never saved. */
   const [searchMark, setSearchMark] = useState<{ first: number; last: number } | null>(null);
-  /** Every match's words, tinted while the search is on, but the one marked. Never saved. */
-  const searchTint = useMemo(() => {
+  /** Every match's words, while the search is on. */
+  const searchSpans = useMemo(() => {
     if (!search || !tokens) return [];
     const out: { first: number; last: number }[] = [];
     for (const g of search.groups)
       for (const hit of g.hits) {
         const span = wordSpan(tokens, hit.start, hit.end);
-        if (
-          span &&
-          !(searchMark && span.first === searchMark.first && span.last === searchMark.last)
-        )
-          out.push(span);
+        if (span) out.push(span);
       }
     return out;
-  }, [search, tokens, searchMark]);
+  }, [search, tokens]);
+  /** Tinted: every match's words but the one marked. Never saved. */
+  const searchTint = useMemo(
+    () =>
+      searchMark
+        ? searchSpans.filter((f) => f.first !== searchMark.first || f.last !== searchMark.last)
+        : searchSpans,
+    [searchSpans, searchMark],
+  );
   /** Where a hit's jump goes: its first word's start (the start of a match inside a word). */
   const hitChar = useCallback(
     (hit: { start: number; end: number }) => {
@@ -1629,13 +1633,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
     [data, sel],
   );
+  /**
+   * The words on a layer's box: the highlights, Translate's pairs and, while the search is on, its
+   * matches. On them a to-learn fill gives way, so the box shows; the word's line stays.
+   */
   const highlighted = useMemo(() => {
     const s = highlightedTokens(placedHighlights);
-    if (!pairMarks.length) return s;
+    if (!pairMarks.length && !searchSpans.length) return s;
     const all = new Set(s);
     for (const m of pairMarks) for (const i of m.tokens) all.add(i);
+    for (const f of searchSpans) for (let i = f.first; i <= f.last; i++) all.add(i);
     return all;
-  }, [placedHighlights, pairMarks]);
+  }, [placedHighlights, pairMarks, searchSpans]);
   /** The selected sentences, in text order. */
   const selSents = useMemo(() => {
     if (!sel || !data) return [];

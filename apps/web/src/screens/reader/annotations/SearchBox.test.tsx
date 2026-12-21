@@ -353,6 +353,30 @@ describe("Search in the reader", () => {
     expect(calls.filter((c) => EVIDENCE.includes(c))).toEqual([]);
   });
 
+  it("while the search is on its matches' words take data-hl, so a to-learn fill gives way to the tint; Clear gives it back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    const treins = () =>
+      [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")].filter((w) =>
+        /^trein/.test(w.textContent!),
+      );
+    expect(treins().some((w) => w.hasAttribute("data-hl"))).toBe(false);
+    await userEvent.type(field(), "hun trein");
+    await waitFor(() => expect(listed()).toHaveLength(2), SLOW);
+    // «hun trein»: both words, the space between them, and no other word.
+    await waitFor(() => expect(flowWord("hun")).toHaveAttribute("data-hl"));
+    expect(treins().map((w) => w.hasAttribute("data-hl"))).toEqual([false, true]);
+    expect(flowWord("naar")).not.toHaveAttribute("data-hl");
+    // The tapped match keeps it too.
+    await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
+    await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
+    expect(flowWord("hun")).toHaveAttribute("data-hl");
+    await userEvent.click(within(panel()).getByRole("button", { name: "Clear the search" }));
+    await waitFor(() => expect(flowWord("hun")).not.toHaveAttribute("data-hl"));
+    expect(treins().some((w) => w.hasAttribute("data-hl"))).toBe(false);
+  });
+
   it("on a highlight the tint and the mark keep the highlight's color: no fill, only their line", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();

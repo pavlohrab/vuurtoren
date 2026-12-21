@@ -3169,26 +3169,23 @@ button.hl-item:focus-visible {
 .hl-box[data-c="purple"] {
   background: var(--hl-purple);
 }
-/* Search (annotations/SearchBox.tsx), as the mock: every match faintly tinted while the search is
-   on, the one jumped to marked strongly until the next tap. Over a highlight they add no fill (the
-   text would lose its contrast in the dark themes): the faint tint is the accent line alone, the
-   mark the line and an accent edge. The line holds 3:1 on every theme's highlights. */
+/* Search (annotations/SearchBox.tsx): while the search is on every match has an accent line under
+   its words, and the one jumped to a strong mark until the next tap: the accent fill and an accent
+   edge. The faint line has no fill, so it never reads as a word's learning tint (Pavlo's ruling,
+   21 Dec). The matches' words give up their to-learn fill (data-hl), as under a highlight. Over a
+   highlight the mark adds no fill either (the text would lose its contrast in the dark themes):
+   the highlight keeps its color. The line holds 3:1 on every theme's highlights. */
 .hl-box[data-c="found"] {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 .hl-box[data-c="match"] {
   background: color-mix(in srgb, var(--accent) 34%, transparent);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-.hl-box[data-c="found"][data-on-hl] {
-  background: none;
-}
-.hl-box[data-c="match"][data-on-hl] {
-  background: none;
   box-shadow:
     inset 0 -2px 0 var(--accent),
     inset 0 0 0 1.5px var(--accent);
+}
+.hl-box[data-c="match"][data-on-hl] {
+  background: none;
 }
 /* A highlight's own color on its bar. */
 .sel-swatch[aria-pressed="true"] span {
