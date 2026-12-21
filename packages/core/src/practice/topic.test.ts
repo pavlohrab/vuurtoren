@@ -206,24 +206,142 @@ describe("buildTopicSession: limits", () => {
     expect(MAX_PER_KEY).toBe(2);
   });
 
-  it("at most two exercises per key", () => {
+  it("at most two topic clozes per blanked word", () => {
     const sentences = [
-      "Ik woon in Utrecht.",
-      "Het boek ligt in de kast.",
-      "Wij zitten in de tuin.",
-      "Zij werkt in een winkel.",
-      "De melk staat in de koelkast.",
-      "Hij zwemt in de zee.",
-      "De kat slaapt in de mand.",
-      "Er staat water in het glas.",
-    ].map((t) => topicSentence(t, "in"));
+      ["Ik woon in Utrecht.", "I live in Utrecht."],
+      ["Het boek ligt in de kast.", "The book is in the cupboard."],
+      ["Wij zitten in de tuin.", "We sit in the garden."],
+      ["Zij werkt in een winkel.", "She works in a shop."],
+      ["De melk staat in de koelkast.", "The milk is in the fridge."],
+      ["Hij zwemt in de zee.", "He swims in the sea."],
+      ["De kat slaapt in de mand.", "The cat sleeps in the basket."],
+      ["Er staat water in het glas.", "There is water in the glass."],
+    ]
+      .map(([t, translation]) => ({
+        ...topicSentence(t!, " in ", "in"),
+        translation: translation!,
+      }))
+      .map((s) => ({
+        ...s,
+        marks: [[s.marks[0]![0] + 1, s.marks[0]![1] - 1]] as [number, number][],
+      }));
     const out = buildTopicSession(
-      { topicId: "prepositions", kinds: ["scramble"], sentences, words: [] },
+      { topicId: "prepositions", kinds: ["topic-cloze"], sentences, words: [] },
       createRng(6),
     );
     expect(out).toHaveLength(2);
-    expect(out.every((e) => e.key === "in")).toBe(true);
+    expect(out.every((e) => e.kind === "topic-cloze" && e.key === "in")).toBe(true);
   });
+
+  it("scramble has no cap per key: a negation page keyed niet builds one per sentence", () => {
+    const sentences = [
+      "Ik woon niet in Utrecht.",
+      "Het boek ligt niet in de kast.",
+      "Wij zitten niet in de tuin.",
+      "Zij werkt niet in een winkel.",
+      "De melk staat niet in de koelkast.",
+      "Hij zwemt niet in de zee.",
+      "De kat slaapt niet in de mand.",
+      "Er staat niet veel water in het glas.",
+    ].map((t) => topicSentence(t, "niet"));
+    const out = buildTopicSession(
+      { topicId: "negation", kinds: ["scramble"], sentences, words: [] },
+      createRng(6),
+    );
+    expect(out).toHaveLength(8);
+    expect(new Set(out.map((e) => e.answer)).size).toBe(8);
+  });
+
+  // Scramble pages whose hits all share one marked word build a full session.
+  const ONE_MARKER: [string, string, string[]][] = [
+    [
+      "negation",
+      "geen",
+      [
+        "Ik heb geen tijd.",
+        "Wij hebben geen auto.",
+        "Zij drinkt geen koffie.",
+        "Hij eet geen vlees.",
+        "Er is geen melk meer.",
+        "Jullie hebben geen huiswerk.",
+      ],
+    ],
+    [
+      "te-infinitive",
+      "te",
+      [
+        "Hij probeert te slapen.",
+        "Zij begint te lachen.",
+        "Wij hopen je te zien.",
+        "Ik vergeet de deur te sluiten.",
+        "Het lijkt te regenen.",
+        "Jij hoeft niet te komen.",
+      ],
+    ],
+    [
+      "er",
+      "er",
+      [
+        "Er staat een man buiten.",
+        "Er ligt een boek op tafel.",
+        "Er zijn veel mensen.",
+        "Er komt een bus aan.",
+        "Er woont een kat hier.",
+        "Er was eens een koning.",
+      ],
+    ],
+    [
+      "er-combined",
+      "er",
+      [
+        "Ik denk er vaak aan.",
+        "Wij praten er morgen over.",
+        "Zij wacht er al lang op.",
+        "Hij houdt er niet van.",
+        "Jullie kijken er naar.",
+        "Ik ben er blij mee.",
+      ],
+    ],
+    [
+      "niet-position",
+      "niet",
+      [
+        "Ik zie hem niet.",
+        "Wij komen morgen niet.",
+        "Zij is niet ziek.",
+        "Hij werkt niet hard.",
+        "Het boek is niet van mij.",
+        "Jullie gaan niet naar huis.",
+      ],
+    ],
+    [
+      "om-te-infinitive",
+      "om",
+      [
+        "Ik kom om je te helpen.",
+        "Zij spaart om een fiets te kopen.",
+        "Hij belt om iets te vragen.",
+        "Wij lopen om fit te blijven.",
+        "Ik ga naar Delft om te studeren.",
+        "Zij leest om te leren.",
+      ],
+    ],
+  ];
+  it.each(ONE_MARKER)(
+    "the %s page builds at least 5 from hits all marked «%s»",
+    (topicId, mark, texts) => {
+      // The marked word as written (Er at the start of a sentence).
+      const sentences = texts.map((t) => {
+        const m = new RegExp(`\\b${mark}\\b`, "i").exec(t)!;
+        return topicSentence(t, m[0], mark);
+      });
+      const out = buildTopicSession(
+        { topicId, kinds: ["scramble"], sentences, words: [] },
+        createRng(9),
+      );
+      expect(out.length).toBeGreaterThanOrEqual(MIN_TOPIC_ITEMS);
+    },
+  );
 });
 
 describe("grammar hit helpers", () => {

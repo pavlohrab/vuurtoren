@@ -46,7 +46,7 @@ export interface TopicSessionInput {
 
 /** Fewest exercises a topic session needs; with fewer there is no session. */
 export const MIN_TOPIC_ITEMS = 5;
-/** Most exercises a session has on one key, over all kinds. */
+/** Most exercises a session has on one key, over the word kinds and the topic cloze (not scramble). */
 export const MAX_PER_KEY = 2;
 
 /** Kinds built from a sentence alone (no word data needed). */
@@ -103,7 +103,8 @@ export function orderTopicSentences(
 
 /**
  * Build a topic session: exercises of the topic's kinds, word and sentence exercises
- * interleaved, at most MAX_PER_KEY per key and one per sentence. Empty when nothing fits.
+ * interleaved, at most MAX_PER_KEY per key (scramble excepted) and one per sentence. Empty when
+ * nothing fits.
  */
 export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[] {
   const size = Math.max(1, input.size ?? 10);
@@ -150,8 +151,10 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
       if (!ex || out.length >= size) continue;
       const sentence = ex.kind === "topic-cloze" ? ex.prompt.sentence : ex.answer;
       const text = sentence && SENTENCE_KINDS.has(ex.kind) ? `s\u0000${norm(sentence)}` : null;
+      // A scramble's key is the topic's marker word (niet, te, er), the same on every sentence:
+      // only the per-sentence rule limits it.
       const used = perKey.get(ex.key) ?? 0;
-      if (used >= MAX_PER_KEY) continue;
+      if (ex.kind !== "scramble" && used >= MAX_PER_KEY) continue;
       if (text && seen.has(text)) continue;
       perKey.set(ex.key, used + 1);
       if (text) seen.add(text);

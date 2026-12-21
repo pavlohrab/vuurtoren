@@ -836,8 +836,8 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(listTexts).not.toHaveBeenCalled();
   });
 
-  /** Live practice whose topic material is these scramble sentences (each keyed by its text). */
-  async function scrambleTopic(texts: string[]) {
+  /** Live practice whose topic material is these scramble sentences (keyed by text or `mark`). */
+  async function scrambleTopic(texts: string[], mark?: string) {
     const { repo } = await setup();
     const practice = createLivePractice({
       repo,
@@ -847,12 +847,16 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
       data,
       topicMaterial: async () => ({
-        sentences: texts.map((text) => ({
-          text,
-          marks: [[0, text.indexOf(" ")]] as [number, number][],
-          source: "text" as const,
-          key: text,
-        })),
+        sentences: texts.map((text) => {
+          const at = mark ? text.indexOf(mark) : 0;
+          const end = mark ? at + mark.length : text.indexOf(" ");
+          return {
+            text,
+            marks: [[at, end]] as [number, number][],
+            source: "text" as const,
+            key: mark ?? text,
+          };
+        }),
         words: [],
       }),
     });
@@ -873,6 +877,27 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       "Straks eten wij samen.",
     ]);
     expect(await start()).toEqual([]);
+  });
+
+  it("a negation session whose sentences are all marked niet is full", async () => {
+    const start = await scrambleTopic(
+      [
+        "Ik woon niet in Utrecht.",
+        "Het boek ligt niet in de kast.",
+        "Wij zitten niet in de tuin.",
+        "Zij werkt niet in een winkel.",
+        "De melk staat niet in de koelkast.",
+        "Hij zwemt niet in de zee.",
+        "De kat slaapt niet in de mand.",
+        "Er staat niet veel water in het glas.",
+        "Mijn broer belt niet vaak.",
+        "Wij eten vandaag niet thuis.",
+      ],
+      "niet",
+    );
+    const out = await start();
+    expect(out).toHaveLength(10);
+    expect(out.every((e) => e.kind === "scramble" && e.key === "niet")).toBe(true);
   });
 
   it("a topic session starts with sentences of words the learner knows", async () => {
