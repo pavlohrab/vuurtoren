@@ -49,7 +49,7 @@ describe("Today helpers", () => {
     const a = text({ id: "a", coverage: 0.8 });
     const b = text({ id: "b", coverage: 0.95 });
     const c = text({ id: "c", lastSegment: 1, pages: 3 });
-    const done = text({ id: "done", lastSegment: 3, pages: 3 });
+    const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
     // Two books in turn, stopped on the first page of the second: that one.
     const onPage1 = text({ id: "p", place: { segment: 0, char: 420 } });
     expect(readingState(onPage1).kind).toBe("reading");
@@ -71,7 +71,7 @@ describe("Today helpers", () => {
   it("Also reading holds the unfinished books but the one on the Continue card", () => {
     const x = text({ id: "x", lastSegment: 1, pages: 4 });
     const y = text({ id: "y", lastSegment: 2, pages: 4 });
-    const texts = [x, y, text({ id: "done", lastSegment: 4, pages: 4 })];
+    const texts = [x, y, text({ id: "done", lastSegment: 4, pages: 4, finishedAt: 1 })];
     const shelf = shelfRows(texts, [], "y").find((r) => r.id === "auto:reading")!;
     expect(pickContinue(texts, "y")?.text.id).toBe("y");
     expect(shelf.texts.map((t) => t.id)).toEqual(["x"]);
@@ -85,7 +85,10 @@ describe("Today helpers", () => {
       done: 1 / 5,
     });
     expect(pagesOf({ wordCount: 320, lastSegment: 1 })).toEqual({ pages: 3, page: 2, done: 1 / 3 });
-    expect(readingState({ wordCount: 320, lastSegment: 5, pages: 5 }).kind).toBe("done");
+    // Read to the last page before seen ranges were recorded.
+    expect(readingState({ wordCount: 320, lastSegment: 5, pages: 5, legacySegment: 5 }).kind).toBe(
+      "done",
+    );
     expect(
       libraryCoverage([
         text({ wordCount: 100, coverage: 1 }),

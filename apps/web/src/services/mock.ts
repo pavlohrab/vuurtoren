@@ -13,8 +13,15 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty, updateStaircase } from "@app/core";
-import type { ActivityEntry, Annotation, StoredText, SuggestedWord, WordInfo } from "@app/db";
+import { finishedAt, textDifficulty, updateStaircase } from "@app/core";
+import type {
+  ActivityEntry,
+  Annotation,
+  SeenRange,
+  StoredText,
+  SuggestedWord,
+  WordInfo,
+} from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
@@ -529,6 +536,20 @@ export function createMockServices(
 
   const texts = new Map<string, StoredText>();
   const lastSegments = new Map<string, number>();
+  /** Pages read before seen ranges (the demo's), which finish a text as they used to. */
+  const legacySegments = new Map<string, number>();
+  /** The ranges of each text seen for 2 s (recordSeen). */
+  const seen = new Map<string, SeenRange[]>();
+  /** What the database says about reading a text: its pages, and when it was finished. */
+  const readFields = (t: StoredText) => {
+    const done = finishedAt(seen.get(t.id) ?? [], t.content.length);
+    const legacy = legacySegments.get(t.id);
+    return {
+      lastSegment: lastSegments.get(t.id) ?? 0,
+      ...(done !== null ? { finishedAt: done } : {}),
+      ...(legacy ? { legacySegment: legacy } : {}),
+    };
+  };
   /** The reader's place inside a page (savePlace), until that page or a later one is finished. */
   const places = new Map<string, { segment: number; char: number }>();
   /** Highlights and bookmarks, by id, in memory only. */
@@ -686,7 +707,7 @@ export function createMockServices(
     return {
       ...summary,
       ...coverArtworkFor(summary, content),
-      lastSegment: lastSegments.get(t.id) ?? 0,
+      ...readFields(t),
       coverage,
       newTypes,
       pages: plans.length,
@@ -773,6 +794,7 @@ export function createMockServices(
     texts,
     addText,
     lastSegments,
+    legacySegments,
     demo: options.demoLibrary === true,
   });
   if (options.demoLibrary) {
@@ -930,7 +952,7 @@ export function createMockServices(
       return {
         text: {
           ...t,
-          lastSegment: lastSegments.get(t.id) ?? 0,
+          ...readFields(t),
           ...(places.has(t.id) ? { place: places.get(t.id)! } : {}),
         },
         tokens: t.tokens ?? [],
@@ -1244,6 +1266,18 @@ export function createMockServices(
     async markNotRead(textId) {
       places.delete(textId);
       lastSegments.delete(textId);
+      legacySegments.delete(textId);
+      seen.delete(textId);
+    },
+
+    async recordSeen(textId, start, end, at) {
+      await wait();
+      seen.set(textId, [...(seen.get(textId) ?? []), { textId, start, end, at }]);
+    },
+
+    async seenRanges(textId) {
+      await wait();
+      return [...(seen.get(textId) ?? [])].sort((a, b) => a.at - b.at);
     },
 
     async finishSegment(textId, segment, outcome) {

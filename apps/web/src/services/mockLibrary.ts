@@ -10,6 +10,8 @@ export interface MockLibraryDeps {
   texts: Map<string, StoredText>;
   addText: (title: string, content: string, kind: StoredText["sourceKind"], ref?: string) => string;
   lastSegments: Map<string, number>;
+  /** Pages read before seen ranges (the demo's texts read before): they finish a text. */
+  legacySegments: Map<string, number>;
   /** Seed demo texts, shelves and covers (the ?demo app). */
   demo?: boolean;
 }
@@ -141,7 +143,10 @@ export function createMockLibrary(
     const made = DEMO_TEXTS.map((d) => {
       const tid = deps.addText(d.title, d.content, d.kind, d.ref);
       patchText(tid, { ...d.meta, ...(d.cover ? { coverId: d.cover } : {}) });
-      if (d.segment) deps.lastSegments.set(tid, d.segment);
+      if (d.segment) {
+        deps.lastSegments.set(tid, d.segment);
+        deps.legacySegments.set(tid, d.segment);
+      }
       return tid;
     });
     const seed = (name: string, ids: string[]) => {

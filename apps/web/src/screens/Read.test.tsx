@@ -55,6 +55,8 @@ describe("Your texts logic", () => {
     createdAt: 2,
     coverage: 0.9,
     lastSegment: 2,
+    // Read to the end: its seen ranges cover 90% of it.
+    finishedAt: 1,
     sourceRef: "course:x:1",
     note: "De Opmaat p. 3",
   });
