@@ -3358,10 +3358,10 @@ button.hl-item:focus-visible {
     height: 44px;
   }
 }
-/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note, 12 px, in the
-   accent, in the margin right of the highlight's last line (the page's margin in Book), so it
-   never sits over a word and the lines never move. Beside a bookmark's ribbon on the same line
-   it stands right of the ribbon's button on a computer and under the ribbon on a phone. The button is a 24 x 32 target around it. */
+/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note in the accent, right
+   after the highlight's last character and raised like a footnote mark, in the gap between the
+   line above's tails and this line's tallest letters. HighlightLayer sizes it (8 to 12 px) to
+   that gap and sets its target: the gap's height, 24 px wide, so it never covers a letter. */
 .hl-notes {
   position: absolute;
   top: 0;
@@ -3371,8 +3371,6 @@ button.hl-item:focus-visible {
 }
 .note-mark {
   position: absolute;
-  width: 24px;
-  height: 32px;
   padding: 0;
   border: 0;
   background: none;
@@ -3394,11 +3392,6 @@ button.hl-item:focus-visible {
 }
 .note-mark svg {
   position: absolute;
-  left: 6px;
-  top: 10px;
-  width: 12px;
-  height: 12px;
-  stroke-width: 1.5;
 }
 .note-mark:focus-visible {
   outline: 2px solid var(--accent);

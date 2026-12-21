@@ -6,14 +6,14 @@ import type { Annotation, HighlightColor } from "@app/db";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../../App.js";
 import { LONG_PRESS_MS } from "../../../platform/useLongPress.js";
 import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
 import { fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
-import { clearOfRibbons, placeNoteMarks } from "./HighlightLayer.js";
+import { placeNoteMarks } from "./HighlightLayer.js";
 import { NotePop } from "./NotePop.js";
 
 const SLOW = { timeout: 4000 };
@@ -126,91 +126,108 @@ describe("NotePop", () => {
   });
 });
 
-describe("clearOfRibbons", () => {
-  // A note mark's target is 24 x 32, its 12 px icon 6 px in and 10 px down.
-  const icon = (at: { left: number; top: number }) => ({
-    left: at.left + 6,
-    right: at.left + 18,
-    top: at.top + 10,
-    bottom: at.top + 22,
-  });
-  const meets = (
-    a: { left: number; right: number; top: number; bottom: number },
-    b: { left: number; right: number; top: number; bottom: number },
-  ) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-  it("no ribbon on the line: the mark stays", () => {
-    const ribbon = { left: 413, right: 445, top: 200, bottom: 232, still: false };
-    expect(clearOfRibbons({ left: 402, top: 100 }, [ribbon])).toEqual({ left: 402, top: 100 });
-  });
-
-  it("a computer's ribbon button: the whole mark stands right of its target", () => {
-    const ribbon = { left: 413, right: 445, top: 100, bottom: 132, still: false };
-    const at = clearOfRibbons({ left: 402, top: 102 }, [ribbon]);
-    expect(at.left).toBeGreaterThanOrEqual(ribbon.right);
-    expect(at.top).toBe(102);
-  });
-
-  it("a phone's ribbon (no taps): the icon goes under it, never over it", () => {
-    const ribbon = { left: 397, right: 405, top: 110, bottom: 124, still: true };
-    const at = clearOfRibbons({ left: 392, top: 101 }, [ribbon]);
-    expect(meets(icon(at), ribbon)).toBe(false);
-    expect(icon(at).top).toBeGreaterThanOrEqual(ribbon.bottom);
-    expect(at.left).toBe(392);
-  });
-});
-
 describe("placeNoteMarks", () => {
-  // A mark's 24 x 32 target and its 12 px icon, 6 px in and 10 px down.
-  const target = (p: { left: number; top: number }) => ({
-    left: p.left,
-    right: p.left + 24,
-    top: p.top,
-    bottom: p.top + 32,
+  type Spot = ReturnType<typeof placeNoteMarks> extends Map<string, infer S> ? S : never;
+  const icon = (m: Spot) => ({
+    left: m.left + m.icon.x,
+    right: m.left + m.icon.x + m.icon.size,
+    top: m.top + m.icon.y,
+    bottom: m.top + m.icon.y + m.icon.size,
   });
-  const iconRight = (p: { left: number }) => p.left + 18;
-  const apart = (a: { left: number; top: number }, b: { left: number; top: number }) => {
-    const [x, y] = [target(a), target(b)];
-    return !(x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom);
-  };
+  const target = (m: Spot) => ({
+    left: m.left,
+    right: m.left + m.width,
+    top: m.top,
+    bottom: m.top + m.height,
+  });
+  type R = { left: number; right: number; top: number; bottom: number };
+  const meets = (a: R, b: R) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const inside = (a: R, b: R) =>
+    a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
+  // The band above a line's ink: from the line above's descenders to this line's ascenders.
+  const band = { top: 88, bottom: 101 };
 
-  it("two marks on one line with room in the margin: side by side, targets apart", () => {
+  it("a mark sits right after its highlight's last character, in the band above the ink", () => {
+    const m = placeNoteMarks([{ id: "a", x: 200, ...band, limit: 1000 }], []).get("a")!;
+    expect(icon(m).left).toBeGreaterThanOrEqual(200);
+    expect(icon(m).left).toBeLessThanOrEqual(203);
+    // Small, like a footnote mark, and never over a glyph of this line or the line above.
+    expect(m.icon.size).toBeGreaterThanOrEqual(8);
+    expect(m.icon.size).toBeLessThanOrEqual(12);
+    expect(inside(icon(m), { left: 0, right: 1000, ...band })).toBe(true);
+    // Its target is 24 px wide around the icon and takes only the band, never the ink.
+    expect(m.width).toBe(24);
+    expect(inside(target(m), { left: 0, right: 1000, ...band })).toBe(true);
+    expect(inside(icon(m), target(m))).toBe(true);
+  });
+
+  it("at a line's end the mark stays inside its limit (the screen, the other column, the next page)", () => {
+    const m = placeNoteMarks([{ id: "a", x: 346, ...band, limit: 360 }], []).get("a")!;
+    expect(target(m).right).toBeLessThanOrEqual(360);
+    expect(icon(m).right).toBeLessThanOrEqual(360);
+    // Still over the end of its own highlight's last word, not further back.
+    expect(icon(m).left).toBeGreaterThan(330);
+    expect(inside(target(m), { left: 0, right: 360, ...band })).toBe(true);
+  });
+
+  it("two marks on one line: each next to its own words, icons apart, each target its own", () => {
     const at = placeNoteMarks(
       [
-        { id: "a", left: 1000, top: 100, limit: 1200 },
-        { id: "b", left: 1000, top: 100, limit: 1200 },
+        { id: "a", x: 100, ...band, limit: 1000 },
+        { id: "b", x: 108, ...band, limit: 1000 },
       ],
       [],
     );
-    expect(at.get("a")).toEqual({ left: 1000, top: 100 });
-    expect(at.get("b")!.top).toBe(100);
-    expect(apart(at.get("a")!, at.get("b")!)).toBe(true);
+    const [a, b] = [at.get("a")!, at.get("b")!];
+    expect(meets(icon(a), icon(b))).toBe(false);
+    expect(meets(target(a), target(b))).toBe(false);
+    expect(inside(icon(a), target(a))).toBe(true);
+    expect(inside(icon(b), target(b))).toBe(true);
+    expect(icon(a).left).toBeGreaterThanOrEqual(100);
+    expect(icon(b).left).toBeGreaterThanOrEqual(108);
+    expect(icon(b).left).toBeLessThan(130);
   });
 
-  it("a narrow margin (a 360 px phone): the second mark stacks in the margin, on the screen", () => {
-    const wants = ["a", "b", "c"].map((id) => ({ id, left: 340, top: 100, limit: 360 }));
-    const at = placeNoteMarks(wants, []);
-    const ps = wants.map((w) => at.get(w.id)!);
-    for (const p of ps) {
-      expect(iconRight(p)).toBeLessThanOrEqual(360);
-      expect(p.left).toBe(340);
-    }
-    for (let i = 0; i < ps.length; i++)
-      for (let j = i + 1; j < ps.length; j++) expect(apart(ps[i]!, ps[j]!)).toBe(true);
-  });
-
-  it("a mark on the next line keeps its own place when the stack does not need it", () => {
+  it("two marks at a line's end: both inside the limit and apart", () => {
     const at = placeNoteMarks(
       [
-        { id: "a", left: 340, top: 100, limit: 360 },
-        { id: "b", left: 340, top: 100, limit: 360 },
-        { id: "c", left: 340, top: 200, limit: 360 },
+        { id: "a", x: 340, ...band, limit: 360 },
+        { id: "b", x: 346, ...band, limit: 360 },
       ],
       [],
     );
-    expect(at.get("c")).toEqual({ left: 340, top: 200 });
-    expect(apart(at.get("a")!, at.get("b")!)).toBe(true);
-    expect(apart(at.get("b")!, at.get("c")!)).toBe(true);
+    const [a, b] = [at.get("a")!, at.get("b")!];
+    for (const m of [a, b]) expect(target(m).right).toBeLessThanOrEqual(360);
+    expect(meets(icon(a), icon(b))).toBe(false);
+    expect(meets(target(a), target(b))).toBe(false);
+  });
+
+  it("a bookmark ribbon beside the line's end: the mark stays left of it", () => {
+    const ribbon = { left: 352, right: 366, top: 80, bottom: 112 };
+    const m = placeNoteMarks([{ id: "a", x: 346, ...band, limit: 400 }], [ribbon]).get("a")!;
+    expect(meets(target(m), ribbon)).toBe(false);
+    expect(meets(icon(m), ribbon)).toBe(false);
+  });
+
+  it("a ribbon on another line changes nothing", () => {
+    const ribbon = { left: 352, right: 366, top: 200, bottom: 232 };
+    const alone = placeNoteMarks([{ id: "a", x: 300, ...band, limit: 400 }], []).get("a");
+    expect(placeNoteMarks([{ id: "a", x: 300, ...band, limit: 400 }], [ribbon]).get("a")).toEqual(
+      alone,
+    );
+  });
+
+  it("marks on different lines keep their own places", () => {
+    const at = placeNoteMarks(
+      [
+        { id: "a", x: 100, ...band, limit: 1000 },
+        { id: "b", x: 100, top: 121, bottom: 134, limit: 1000 },
+      ],
+      [],
+    );
+    expect(icon(at.get("b")!).left).toBe(icon(at.get("a")!).left);
+    expect(at.get("b")!.top - at.get("a")!.top).toBe(33);
   });
 });
 
@@ -310,34 +327,42 @@ describe("Notes in the reader", () => {
     await waitFor(() => expect(marks()).toHaveLength(1));
   });
 
-  it("the mark sits in the margin right of the text column, on the highlight's last line", async () => {
-    // The column is wider than its words here: its right edge, not the words', decides.
+  it("the mark sits right after the highlight's last character, raised above its line's ink", async () => {
+    // A text area wider than its words (jsdom's words reach its edge): room right of them.
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
       const r = rect.call(this);
-      return this.classList.contains("k-reader")
+      return this.classList.contains("scroll-flow")
         ? ({
-            ...r.toJSON?.(),
-            top: 0,
-            bottom: 5000,
+            top: r.top,
+            bottom: r.bottom,
+            height: r.height,
+            y: r.y,
+            x: 0,
             left: 0,
-            right: 340,
-            width: 340,
-            height: 5000,
+            right: 400,
+            width: 400,
           } as DOMRect)
         : r;
     };
-    try {
-      await open([{ quote: "mijn zus op", note: "Mooi" }]);
-      const mark = marks()[0]!;
-      const op = word("op");
-      await waitFor(() => expect(parseFloat(mark.style.left)).toBeGreaterThanOrEqual(340));
-      // Centered on the last word's line.
-      const top = topOf(indexOf(op));
-      expect(parseFloat(mark.style.top) + 16).toBeCloseTo(top + LINE / 2, 0);
-    } finally {
+    onTestFinished(() => {
       Element.prototype.getBoundingClientRect = rect;
-    }
+    });
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    const mark = marks()[0]!;
+    const op = word("op");
+    // jsdom's words are 300 px wide boxes, one to a line (fakeFlowLayout).
+    const right = op.getBoundingClientRect().right;
+    const icon = mark.querySelector("svg")!;
+    await waitFor(() => expect(mark.hidden).toBe(false));
+    const iconLeft = parseFloat(mark.style.left) + parseFloat(icon.style.left);
+    expect(iconLeft).toBeGreaterThanOrEqual(right);
+    expect(iconLeft).toBeLessThanOrEqual(right + 3);
+    // In the gap above the line's ink: its target ends where the tallest letters begin.
+    const top = topOf(indexOf(op));
+    const bottom = parseFloat(mark.style.top) + parseFloat(mark.style.height);
+    expect(bottom).toBeLessThanOrEqual(top + LINE * 0.35);
+    expect(bottom).toBeGreaterThan(top - LINE * 0.2);
   });
 
   it("each mark is named from its quote and comes after the text, in reading order", async () => {

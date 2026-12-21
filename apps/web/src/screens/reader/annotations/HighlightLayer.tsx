@@ -4,8 +4,10 @@
  * and Scroll's scrolling, and a page turn's copy of the page carries it. The boxes are the
  * selection's line boxes (lineBoxes), from the words alone: never a word's English (Gloss), a
  * blank's answer (Cloze) or Side by side's English. A highlight with a note has a note mark, a
- * button in the margin right of its last line (the page's margin in Book), that opens the note:
- * never over a word, and the text's lines stay where they were.
+ * button right after its last character (after its full stop, if one follows) that opens the note.
+ * Like a footnote mark it is small and raised: it sits in the gap between the line above's
+ * descenders and this line's tallest letters, so it covers no letter, and the text's lines stay
+ * where they were.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
@@ -123,112 +125,204 @@ function wordRuns(root: HTMLElement, a: HTMLElement, b: HTMLElement): DOMRect[][
   return runs;
 }
 
-/** A note mark's target, in px: 24 wide, 32 high, the 12 px mark 6 px in and 10 px down. */
-const MARK = { w: 24, h: 32, icon: 12, x: 6, y: 10 };
-
 interface Box {
   left: number;
   right: number;
   top: number;
   bottom: number;
 }
-const meets = (a: Box, b: Box) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/**
- * Where a note mark goes (`at`, its target's top-left, on the screen) so that no bookmark ribbon
- * in Scroll's margin covers it: right of a ribbon's button (a computer's ribbon removes the
- * bookmark, so a click on the note never lands on it), or under a phone's ribbon (`still`, it
- * takes no taps), so the two never merge.
- */
-export function clearOfRibbons(
-  at: { left: number; top: number },
-  ribbons: readonly (Box & { still: boolean })[],
-): { left: number; top: number } {
-  let { left, top } = at;
-  for (let pass = 0; pass < 3; pass++) {
-    let moved = false;
-    for (const r of ribbons) {
-      const target = { left, right: left + MARK.w, top, bottom: top + MARK.h };
-      const icon = {
-        left: left + MARK.x - 1,
-        right: left + MARK.x + MARK.icon + 1,
-        top: top + MARK.y - 1,
-        bottom: top + MARK.y + MARK.icon + 1,
-      };
-      if (!r.still && meets(target, r)) {
-        left = r.right;
-        moved = true;
-      } else if (r.still && meets(icon, r)) {
-        top = r.bottom + 2 - MARK.y;
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  return { left, top };
+/** A note mark's target is this wide, around its icon. */
+const TARGET_W = 24;
+/** Between a highlight's last character and its mark's icon, and between two icons, in px. */
+const AFTER = 1;
+const APART = 3;
+
+/** Where a note mark is wanted: right of `x`, in the band from `top` to `bottom`, up to `limit`. */
+export interface NoteWant {
+  id: string;
+  /** The right edge of the highlight's last character (its full stop, if one follows). */
+  x: number;
+  /** The band above the line's ink: from the line above's descenders to this line's ascenders. */
+  top: number;
+  bottom: number;
+  /** The furthest right the mark may reach: the screen, the text area, the other column or page. */
+  limit: number;
+}
+
+/** A note mark's target (its top-left and size, on the screen) and its icon inside it. */
+export interface NoteSpot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  icon: { x: number; y: number; size: number };
 }
 
 /**
- * Where each note mark goes, on the screen. `wants` are in reading order: each starts right of its
- * line (`left`, `top`: its target's top-left) and its icon may reach as far right as `limit` (the
- * screen's edge, or the next page). A mark keeps clear of the ribbons (clearOfRibbons) and of the
- * marks placed before it: beside them while the margin has room, else stacked above or under them
- * in the margin, so every mark stays on the screen and no two targets overlap.
+ * Where each note mark goes. Its icon is as large as the band allows, 8 to 12 px, right after
+ * its highlight. Its target is the band's height (never over a letter) and 24 px wide. A ribbon
+ * beside the line keeps the mark left of it. Two marks on one line keep their icons apart, and
+ * where their targets would meet they split the space between their icons.
  */
 export function placeNoteMarks(
-  wants: readonly { id: string; left: number; top: number; limit: number }[],
-  ribbons: readonly (Box & { still: boolean })[],
-): Map<string, { left: number; top: number }> {
-  const out = new Map<string, { left: number; top: number }>();
-  const placed: Box[] = [];
-  const targetAt = (left: number, top: number) => ({
-    left,
-    right: left + MARK.w,
-    top,
-    bottom: top + MARK.h,
-  });
-  const free = (left: number, top: number) => {
-    const t = targetAt(left, top);
-    const icon = {
-      left: left + MARK.x - 1,
-      right: left + MARK.x + MARK.icon + 1,
-      top: top + MARK.y - 1,
-      bottom: top + MARK.y + MARK.icon + 1,
-    };
-    return placed.every((p) => !meets(t, p)) && ribbons.every((r) => !meets(r.still ? icon : t, r));
-  };
-  for (const w of wants) {
-    const base = clearOfRibbons({ left: w.left, top: w.top }, ribbons);
-    let at: { left: number; top: number } | null = null;
-    for (const dy of [0, MARK.h, -MARK.h, 2 * MARK.h, -2 * MARK.h, 3 * MARK.h, -3 * MARK.h]) {
-      for (let j = 0; !at; j++) {
-        const left = base.left + j * MARK.w;
-        if (j > 0 && left + MARK.x + MARK.icon > w.limit) break;
-        if (free(left, base.top + dy)) at = { left, top: base.top + dy };
-      }
-      if (at) break;
+  wants: readonly NoteWant[],
+  ribbons: readonly Box[],
+): Map<string, NoteSpot> {
+  const out = new Map<string, NoteSpot>();
+  const lines: NoteWant[][] = [];
+  for (const w of [...wants].sort((p, q) => p.top - q.top || p.x - q.x)) {
+    const line = lines.find((l) => Math.abs(l[0]!.top - w.top) < 1);
+    if (line) line.push(w);
+    else lines.push([w]);
+  }
+  for (const line of lines) {
+    line.sort((p, q) => p.x - q.x);
+    const { top, bottom } = line[0]!;
+    const height = bottom - top;
+    const size = Math.max(8, Math.min(12, Math.floor(height) - 2));
+    const pad = (TARGET_W - size) / 2;
+    const limits = line.map((w) =>
+      ribbons
+        .filter((r) => r.top < bottom && top < r.bottom && r.right > w.x)
+        .reduce((m, r) => Math.min(m, r.left), w.limit),
+    );
+    // Right after the words, clear of the icon before; then back inside the limits.
+    const lefts = line.map((w) => w.x + AFTER);
+    for (let k = 1; k < lefts.length; k++)
+      lefts[k] = Math.max(lefts[k]!, lefts[k - 1]! + size + APART);
+    for (let k = lefts.length - 1; k >= 0; k--) {
+      lefts[k] = Math.min(lefts[k]!, limits[k]! - size - pad);
+      if (k < lefts.length - 1) lefts[k] = Math.min(lefts[k]!, lefts[k + 1]! - size - APART);
     }
-    at ??= base;
-    placed.push(targetAt(at.left, at.top));
-    out.set(w.id, at);
+    const spans = lefts.map((l) => ({ left: l - pad, right: l + size + pad }));
+    for (let k = 1; k < spans.length; k++)
+      if (spans[k - 1]!.right > spans[k]!.left) {
+        const mid = (lefts[k - 1]! + size + lefts[k]!) / 2;
+        spans[k - 1]!.right = mid;
+        spans[k]!.left = mid;
+      }
+    line.forEach((w, k) =>
+      out.set(w.id, {
+        left: spans[k]!.left,
+        top,
+        width: spans[k]!.right - spans[k]!.left,
+        height,
+        icon: { x: lefts[k]! - spans[k]!.left, y: (height - size) / 2, size },
+      }),
+    );
   }
   return out;
 }
 
+/** Punctuation that closes a sentence or a quote: the note mark goes after it. */
+const CLOSING = /^[.,:;!?…”’»)\]]+/;
+
 /**
- * The right edge of the text column at word `b`: Book's page it is on, Side by side's Dutch
- * column, or the Reader's column.
+ * The right edge of the punctuation right after word `b` on its last line (`line`), or null when
+ * none follows there.
  */
-function columnRight(
+function closingEnd(b: HTMLElement, line: { top: number; bottom: number }): number | null {
+  const next = b.nextSibling;
+  if (!next) return null;
+  const m = CLOSING.exec(next.textContent ?? "");
+  if (!m) return null;
+  let r: DOMRect | undefined;
+  if (next.nodeType === Node.TEXT_NODE) {
+    const piece = document.createRange();
+    piece.setStart(next, 0);
+    piece.setEnd(next, m[0].length);
+    if (typeof piece.getClientRects !== "function") return null;
+    const rects = piece.getClientRects();
+    r = rects[rects.length - 1];
+  } else if (next instanceof HTMLElement) {
+    r = next.getBoundingClientRect();
+  }
+  if (!r || r.width === 0) return null;
+  const mid = (r.top + r.bottom) / 2;
+  return mid >= line.top && mid <= line.bottom ? r.right : null;
+}
+
+/** A font's heights, in px: its box above and under the baseline, its tallest letters, its tails. */
+interface Ink {
+  ascent: number;
+  descent: number;
+  tall: number;
+  tail: number;
+}
+const inks = new Map<string, Ink | null>();
+let pen: OffscreenCanvasRenderingContext2D | null | undefined;
+
+/** The heights of the font `font` (a CSS font), measured once; null where nothing measures. */
+function inkOf(font: string): Ink | null {
+  if (inks.has(font)) return inks.get(font)!;
+  let ink: Ink | null = null;
+  pen ??= typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1).getContext("2d") : null;
+  if (pen) {
+    pen.font = font;
+    const box = pen.measureText("Hg");
+    const tall = pen.measureText("bdfhkltéëBDHKLT");
+    const tail = pen.measureText("gjpqy");
+    if (box.fontBoundingBoxAscent > 0)
+      ink = {
+        ascent: box.fontBoundingBoxAscent,
+        descent: box.fontBoundingBoxDescent,
+        tall: tall.actualBoundingBoxAscent,
+        tail: tail.actualBoundingBoxDescent,
+      };
+  }
+  inks.set(font, ink);
+  return ink;
+}
+
+/**
+ * The band above the ink of the line whose text box is `line`, set in word `b`'s font: from the
+ * line above's tails to this line's tallest letters. Without a measured font (jsdom), the
+ * reading font's proportions.
+ */
+function bandAbove(b: HTMLElement, line: { top: number; bottom: number }): Box {
+  const cs = getComputedStyle(b);
+  const box = line.bottom - line.top;
+  const size = parseFloat(cs.fontSize) || box / 1.49;
+  const ink = inkOf(`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`) ?? {
+    ascent: box * 0.79,
+    descent: box * 0.21,
+    tall: size * 0.77,
+    tail: size * 0.26,
+  };
+  const leading = parseFloat(cs.lineHeight) || box * 1.14;
+  const baseline = line.top + ink.ascent;
+  return {
+    left: 0,
+    right: 0,
+    top: baseline - leading + ink.tail,
+    bottom: baseline - ink.tall,
+  };
+}
+
+/**
+ * How far right a note mark at word `b` may reach: the screen; in Book, half way to the next
+ * page's text (the spine, on a spread); in Side by side, the English column; else the text area.
+ */
+function limitAt(
   b: HTMLElement,
   root: HTMLElement,
   edges: ((p: number) => { left: number; right: number }) | null,
   page: number,
 ): number {
-  if (edges) return edges(page).right;
-  const col = b.closest(".k-sbs-nl") ?? root.querySelector(".k-reader") ?? root;
-  return col.getBoundingClientRect().right;
+  let limit = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity);
+  if (edges) {
+    const [here, next] = [edges(page), edges(page + 1)];
+    const book = root.closest<HTMLElement>(".book")!.getBoundingClientRect();
+    return Math.min(limit, book.right, (here.right + next.left) / 2 - 2);
+  }
+  const flow = root.closest<HTMLElement>(".scroll-flow")?.getBoundingClientRect();
+  if (flow) limit = Math.min(limit, flow.right);
+  const nl = b.closest(".k-sbs-nl");
+  const en = nl?.parentElement?.querySelector(".k-sbs-en")?.getBoundingClientRect();
+  if (nl && en && en.width > 0 && en.left >= nl.getBoundingClientRect().right - 1)
+    limit = Math.min(limit, en.left - 4);
+  return limit;
 }
 
 /** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
@@ -272,33 +366,19 @@ export function HighlightLayer(props: {
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
     if (!marks.length && !layer.children.length && !notes?.children.length) return;
-    // Scroll's bookmark ribbons, in the same margin.
+    // Scroll's bookmark ribbons, in the margin a mark at a line's end may reach.
     const ribbons = [
       ...(root.parentElement?.querySelectorAll<HTMLElement>(".margin-marks > .margin-mark") ?? []),
     ]
       .filter((r) => r.style.visibility !== "hidden")
-      .map((r) => {
-        const b = r.getBoundingClientRect();
-        return {
-          left: b.left,
-          right: b.right,
-          top: b.top,
-          bottom: b.bottom,
-          still: r.classList.contains("margin-mark--still"),
-        };
-      });
+      .map((r) => r.getBoundingClientRect());
     const book = root.closest<HTMLElement>(".book");
     const pageOf = pageAt(book ?? root);
     const edges = book ? pageEdges(book) : null;
     const origin = layer.getBoundingClientRect();
     const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
-    /** Where each note mark goes (by annId): in the margin, on its highlight's last line. */
-    const ends = new Map<string, { left: number; top: number }>();
-    /** The marks to place, on the screen: right of their line, as far right as `limit`. */
-    const wants: { id: string; left: number; top: number; limit: number }[] = [];
-    const bookRight = book?.getBoundingClientRect().right ?? Infinity;
-    const flowRight =
-      root.closest<HTMLElement>(".scroll-flow")?.getBoundingClientRect().right ?? Infinity;
+    /** The marks to place, on the screen: right after their highlight, above its last line. */
+    const wants: NoteWant[] = [];
     for (const h of marks) {
       let a: HTMLElement | null = null;
       let b: HTMLElement | null = null;
@@ -318,29 +398,17 @@ export function HighlightLayer(props: {
           });
         }
       if (h.note && end) {
-        const page = pageOf(end.right - 1);
-        const right = columnRight(b, root, edges, page);
-        // Never past the screen, the text area, or into the next page's words.
-        const limit = Math.min(
-          window.innerWidth,
-          edges ? Math.min(bookRight, edges(page + 1).left - 2) : flowRight,
-        );
+        const band = bandAbove(b, end);
         wants.push({
           id: h.note,
-          left: right + 2,
-          top: Math.round(end.top + (end.bottom - end.top - MARK.h) / 2),
-          limit,
+          x: closingEnd(b, end) ?? end.right,
+          top: band.top,
+          bottom: band.bottom,
+          limit: limitAt(b, root, edges, pageOf(end.right - 1)),
         });
       }
     }
-    // In reading order: line by line, then along the line.
-    const lastOf = new Map(marks.map((m) => [m.note, m.last]));
-    wants.sort((x, y) => x.top - y.top || lastOf.get(x.id)! - lastOf.get(y.id)!);
-    for (const [id, at] of placeNoteMarks(wants, ribbons))
-      ends.set(id, {
-        left: Math.round(at.left - origin.left),
-        top: Math.round(at.top - origin.top),
-      });
+    const ends = placeNoteMarks(wants, ribbons);
     // The marks: their icons first in the text (a page turn's copy keeps them), their buttons
     // last (NoteMarks), so they come after the text in the focus order.
     const buttons = root.querySelector(":scope > .hl-notes--marks");
@@ -348,7 +416,23 @@ export function HighlightLayer(props: {
       const el = m as HTMLElement;
       const at = ends.get(el.dataset["ann"] ?? "");
       el.hidden = !at;
-      if (at) Object.assign(el.style, { left: `${at.left}px`, top: `${at.top}px` });
+      if (!at) continue;
+      Object.assign(el.style, {
+        left: `${at.left - origin.left}px`,
+        top: `${at.top - origin.top}px`,
+        width: `${at.width}px`,
+        height: `${at.height}px`,
+      });
+      const icon = el.querySelector<SVGElement>("svg");
+      if (icon)
+        Object.assign(icon.style, {
+          left: `${at.icon.x}px`,
+          top: `${at.icon.y}px`,
+          width: `${at.icon.size}px`,
+          height: `${at.icon.size}px`,
+          // The same line on any size: 1.5 at 12 px.
+          strokeWidth: `${18 / at.icon.size}`,
+        });
     }
     while (layer.children.length > boxes.length) layer.lastElementChild!.remove();
     while (layer.children.length < boxes.length) {
