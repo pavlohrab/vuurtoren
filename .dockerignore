@@ -22,3 +22,5 @@ apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/sidecar/
 .plan/
 .superpowers/
+# measurement data (server/nlp/scripts/mt_bench.py), never needed in an image
+measurements/

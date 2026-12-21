@@ -47,8 +47,6 @@ export interface ReaderPrefs {
   clozeMeaning: boolean;
   /** Side by side: when a sentence's English shows. */
   english: (typeof ENGLISH_VISIBILITY)[number];
-  /** Side by side: the English comes from the AI provider (when one is set up). */
-  englishAI: boolean;
   /** Turn pages like a book, or scroll. */
   pages: (typeof PAGE_MODES)[number];
   /** Two pages side by side when the screen is wide enough. */
@@ -78,7 +76,6 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   theme: "app",
   clozeMeaning: true,
   english: "always",
-  englishAI: false,
   pages: "turn",
   spread: true,
   turn: "paper",
@@ -121,7 +118,6 @@ export function readPrefs(): ReaderPrefs {
         v["englishV"] === 2
           ? pick(v["english"], ENGLISH_VISIBILITY, "always")
           : pick(v["english"], ["always", "tap"] as const, "always"),
-      englishAI: v["englishAI"] === true,
       pages: pick(v["pages"], PAGE_MODES, "turn"),
       spread: bool("spread"),
       // "flip" (the 3D page turn) became "paper"; anything unknown is the default.

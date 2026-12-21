@@ -27,6 +27,25 @@ export function screenOfChar(
 }
 
 /**
+ * The screen (from 0) of each word, measured as `screenOfChar` measures the word it finds, so a
+ * search result's page is the page its jump goes to. Null for a missing word; empty before the
+ * layout.
+ */
+export function wordScreens(
+  stage: HTMLElement,
+  words: readonly (HTMLElement | null)[],
+  screens: number,
+): (number | null)[] {
+  if (words.length === 0) return [];
+  const flow = stage.querySelector<HTMLElement>(":scope > .book-inner .book-flow");
+  const px = (name: string) => parseFloat(stage.style.getPropertyValue(name));
+  const step = px("--book-per") * (px("--book-col") + px("--book-gap"));
+  if (!flow || !(step > 0)) return [];
+  const left = flow.getBoundingClientRect().left;
+  return words.map((w) => (w ? screenAt(wordStart(w).left - left, step, screens) : null));
+}
+
+/**
  * The screen (from 0) of each bookmarked paragraph (its start in `chars`), in the order asked:
  * the first screen that opens in that paragraph, which is the page the reader marked; when no
  * screen opens in it, the screen that holds its start. The scrub bar's ticks and the pages in

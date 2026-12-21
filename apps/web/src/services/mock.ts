@@ -13,8 +13,15 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty, updateStaircase } from "@app/core";
-import type { ActivityEntry, Annotation, StoredText, SuggestedWord, WordInfo } from "@app/db";
+import { textDifficulty, updateStaircase, withReadPrefix } from "@app/core";
+import type {
+  ActivityEntry,
+  Annotation,
+  SeenRange,
+  StoredText,
+  SuggestedWord,
+  WordInfo,
+} from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
@@ -529,6 +536,35 @@ export function createMockServices(
 
   const texts = new Map<string, StoredText>();
   const lastSegments = new Map<string, number>();
+  /** Pages read before seen ranges (the demo's), which finish a text as they used to. */
+  const legacySegments = new Map<string, number>();
+  /** The ranges of each text seen for 2 s (recordSeen). */
+  const seen = new Map<string, SeenRange[]>();
+  /** Texts with pages recorded by this app, which records seen ranges. */
+  const ranged = new Set<string>();
+  /** The pages this app recorded as read (not passed unseen), by text. */
+  const readSegs = new Map<string, Set<number>>();
+  /** The pages counted as read: the demo's pages read before seen ranges, and the app's. */
+  const readPages = (id: string) => {
+    const pages = new Set(readSegs.get(id));
+    for (let k = 0; k < (legacySegments.get(id) ?? 0); k++) pages.add(k);
+    return [...pages].sort((a, b) => a - b);
+  };
+  /** What the database says about reading a text: its pages, and when it was finished. */
+  const readFields = (t: StoredText) => {
+    const ranges = seen.get(t.id) ?? [];
+    const legacy = legacySegments.get(t.id);
+    // Pages read before seen ranges count as a seen start, as in the live services.
+    const prefix = legacy && ranges.length ? buildPlans(t)[legacy - 1]?.segment.charEnd : 0;
+    const { share, finishedAt: done } = withReadPrefix(ranges, prefix ?? 0, t.content.length);
+    return {
+      lastSegment: lastSegments.get(t.id) ?? 0,
+      ...(done !== null ? { finishedAt: done } : {}),
+      ...(legacy ? { legacySegment: legacy } : {}),
+      ...(ranges.length ? { seenShare: share } : {}),
+      ...(ranged.has(t.id) ? { rangesRecorded: true as const } : {}),
+    };
+  };
   /** The reader's place inside a page (savePlace), until that page or a later one is finished. */
   const places = new Map<string, { segment: number; char: number }>();
   /** Highlights and bookmarks, by id, in memory only. */
@@ -572,6 +608,7 @@ export function createMockServices(
     autoplayWord: true,
     autoplaySentence: true,
     audioRate: 1,
+    translationSource: "offline",
   };
   let staircase: StaircaseState = { targetCoverage: 0.98, newWordBudget: 3 };
   let lastSync: number | null = options.synced ? Date.now() - 60 * 60 * 1000 : null;
@@ -686,7 +723,7 @@ export function createMockServices(
     return {
       ...summary,
       ...coverArtworkFor(summary, content),
-      lastSegment: lastSegments.get(t.id) ?? 0,
+      ...readFields(t),
       coverage,
       newTypes,
       pages: plans.length,
@@ -773,6 +810,7 @@ export function createMockServices(
     texts,
     addText,
     lastSegments,
+    legacySegments,
     demo: options.demoLibrary === true,
   });
   if (options.demoLibrary) {
@@ -930,12 +968,13 @@ export function createMockServices(
       return {
         text: {
           ...t,
-          lastSegment: lastSegments.get(t.id) ?? 0,
+          ...readFields(t),
           ...(places.has(t.id) ? { place: places.get(t.id)! } : {}),
         },
         tokens: t.tokens ?? [],
         plans: buildPlans(t),
         staircase,
+        readPages: readPages(t.id),
       };
     },
 
@@ -989,7 +1028,7 @@ export function createMockServices(
       texts.delete(textId);
     },
 
-    async sentencePairs(textId, sentences, opts = {}) {
+    async sentencePairs(textId, sentences) {
       await wait();
       const t = texts.get(textId);
       const tokens = t?.tokens ?? [];
@@ -1012,7 +1051,6 @@ export function createMockServices(
           t?.content ?? "",
           sent,
           tokens.filter((x) => x.sent === sent),
-          opts.ai === true,
         );
       });
     },
@@ -1244,15 +1282,33 @@ export function createMockServices(
     async markNotRead(textId) {
       places.delete(textId);
       lastSegments.delete(textId);
+      legacySegments.delete(textId);
+      seen.delete(textId);
+      ranged.delete(textId);
+      readSegs.delete(textId);
+    },
+
+    async recordSeen(textId, start, end, at) {
+      await wait();
+      seen.set(textId, [...(seen.get(textId) ?? []), { textId, start, end, at }]);
+    },
+
+    async seenRanges(textId) {
+      await wait();
+      return [...(seen.get(textId) ?? [])].sort((a, b) => a.at - b.at);
     },
 
     async finishSegment(textId, segment, outcome) {
       await wait();
       // As in the database: a page before the place leaves the place.
       if ((places.get(textId)?.segment ?? 0) <= segment) places.delete(textId);
-      sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
-      lastSegments.set(textId, segment + 1);
+      lastSegments.set(textId, Math.max(lastSegments.get(textId) ?? 0, segment + 1));
+      ranged.add(textId);
+      // Passed without being seen: the place moves on, nothing was read.
+      if (outcome.seen === false) return staircase;
+      readSegs.set(textId, (readSegs.get(textId) ?? new Set()).add(segment));
+      sessionActivity.push({ kind: "page", at: Date.now() });
       // The app's own rule; the mock's planner still ignores the blank cut.
       staircase = updateStaircase(staircase, outcome);
       return staircase;

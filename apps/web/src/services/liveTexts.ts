@@ -24,6 +24,7 @@ import {
   tokenKey,
   updateStaircase,
   usualMeaning,
+  withReadPrefix,
   type OutlineEntry,
   cleanOutline,
   pasteOutline,
@@ -214,6 +215,8 @@ export interface LiveTextsDeps {
       tokens: readonly AnalyzedToken[],
     ) => Promise<ReadonlyMap<number, string> | undefined>;
     fillLater: () => void;
+    /** A text was just added on this device (English from AI is for these only). */
+    markAdded?: (textId: string) => Promise<void>;
   };
 }
 
@@ -263,6 +266,8 @@ export function createLiveTexts({
   // Text content never changes under an id within this client (imports get new ids); another
   // device's changes clear the cache through `autoSync`.
   const planCache = new Map<string, { version: number; view: ReadingView }>();
+  /** Bumped when a text changed (its extras, details or cover): a plan made before is not kept. */
+  const changedAt = new Map<string, number>();
   const inFlight = new Map<string, Promise<ReadingView | null>>();
 
   async function plannerOptions(m: LearnerModel): Promise<PlannerOptions> {
@@ -379,7 +384,9 @@ export function createLiveTexts({
   function view(textId: string): Promise<ReadingView | null> {
     const running = inFlight.get(textId);
     if (running) return running;
-    const p = computeView(textId).finally(() => inFlight.delete(textId));
+    const p: Promise<ReadingView | null> = computeView(textId).finally(() => {
+      if (inFlight.get(textId) === p) inFlight.delete(textId);
+    });
     inFlight.set(textId, p);
     return p;
   }
@@ -450,6 +457,7 @@ export function createLiveTexts({
   async function computeViews(texts: StoredText[]): Promise<ReadingView[]> {
     if (texts.length === 0) return [];
     const version = learner.version();
+    const at = new Map(texts.map((t) => [t.id, changedAt.get(t.id) ?? 0]));
     const m = await learner.model();
     const opts = await plannerOptions(m);
     const staircase = { targetCoverage: opts.targetCoverage, newWordBudget: opts.newWordBudget };
@@ -477,7 +485,9 @@ export function createLiveTexts({
     }
     const cacheable = await dropUnhintableClozes(views, m, englishHere).catch(() => false);
     if (cacheable && version === learner.version()) {
-      for (const v of views) if (!v.analysisPending) planCache.set(v.text.id, { version, view: v });
+      for (const v of views)
+        if (!v.analysisPending && at.get(v.text.id) === (changedAt.get(v.text.id) ?? 0))
+          planCache.set(v.text.id, { version, view: v });
     }
     return views;
   }
@@ -939,6 +949,10 @@ export function createLiveTexts({
       await repo.append({ type: "TextDeleted", textId });
       throw new ImportCancelledError();
     }
+    // Before its analysis is stored, which starts the background work on it.
+    await extras
+      ?.markAdded?.(textId)
+      .catch((e: unknown) => console.warn("Could not mark the text:", e));
     opts.onSaved?.(textId);
     // The text is in the library: the scan's photos leave the phone now, so Android closing
     // the app during the steps below can't leave it under Saved scans for a second Finish.
@@ -957,6 +971,49 @@ export function createLiveTexts({
     return textId;
   }
 
+  /**
+   * Texts read partly on an app from before seen ranges and read on with them: their old pages
+   * count as a seen start of the text (`withReadPrefix`), so the share seen and the finish add
+   * both up. The pages' last character comes from the text's segments, as the reader cuts them.
+   */
+  async function withReadPrefixes<T extends TextListItem>(items: T[]): Promise<T[]> {
+    const mixed = items.filter(
+      (t) =>
+        (t.legacySegment ?? 0) > 0 &&
+        (t.rangesRecorded || t.seenShare !== undefined) &&
+        t.finishedAt === undefined &&
+        !(t.pages != null && t.legacySegment! >= t.pages),
+    );
+    if (mixed.length === 0) return items;
+    const ranges = await repo.seenRanges();
+    const prefixed = new Map<string, { share: number; finishedAt: number | null }>();
+    for (const s of await fetchTexts(repo, mixed)) {
+      if (!s.tokens) continue;
+      const segments = segmentTokens(s.tokens, undefined, s.content);
+      const legacy = Math.min(segments.length, mixed.find((t) => t.id === s.id)!.legacySegment!);
+      const end = segments[legacy - 1]?.charEnd ?? 0;
+      prefixed.set(
+        s.id,
+        withReadPrefix(
+          ranges.filter((r) => r.textId === s.id),
+          end,
+          s.content.length,
+        ),
+      );
+    }
+    return items.map((t) => {
+      const p = prefixed.get(t.id);
+      if (!p) return t;
+      const { finishedAt: _old, ...rest } = t;
+      void _old;
+      return {
+        ...rest,
+        seenShare: p.share,
+        ...(p.finishedAt !== null ? { finishedAt: p.finishedAt } : {}),
+      } as T;
+    });
+  }
+
   const services: Pick<
     AppServices,
     | "listTexts"
@@ -969,6 +1026,8 @@ export function createLiveTexts({
     | "finishSegment"
     | "savePlace"
     | "markNotRead"
+    | "recordSeen"
+    | "seenRanges"
     | "annotations"
     | "addAnnotation"
     | "restoreAnnotation"
@@ -998,17 +1057,19 @@ export function createLiveTexts({
             s.tokens ? segmentTokens(s.tokens, undefined, s.content).length : null,
           ]),
         );
-        return texts.map(({ coverSample, ...t }) => {
-          const v = t.analyzed ? cachedView(t.id) : null;
-          const d = v ? textDifficulty(v.plans) : null;
-          return {
-            ...t,
-            ...coverArtworkFor(t, coverSample),
-            coverage: d?.coverage ?? null,
-            newTypes: d?.newTypes ?? null,
-            pages: v ? v.plans.length : (pagesOf.get(t.id) ?? null),
-          };
-        });
+        return withReadPrefixes(
+          texts.map(({ coverSample, ...t }) => {
+            const v = t.analyzed ? cachedView(t.id) : null;
+            const d = v ? textDifficulty(v.plans) : null;
+            return {
+              ...t,
+              ...coverArtworkFor(t, coverSample),
+              coverage: d?.coverage ?? null,
+              newTypes: d?.newTypes ?? null,
+              pages: v ? v.plans.length : (pagesOf.get(t.id) ?? null),
+            };
+          }),
+        );
       }
       // Batched text reads and one gloss lookup for the batch instead of several per text.
       const planned = new Map(
@@ -1024,23 +1085,29 @@ export function createLiveTexts({
           (g) => [g.textId, grammarLevel(g.topics.map((topic) => ({ topic })))] as const,
         ),
       );
-      return texts.map(({ coverSample, ...t }) => {
-        const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
-        const d = v ? textDifficulty(v.plans) : null;
-        return {
-          ...t,
-          ...coverArtworkFor(t, coverSample),
-          coverage: d?.coverage ?? null,
-          newTypes: d?.newTypes ?? null,
-          roughLevel: v && rank ? roughTextLevel(v.tokens, rank) : null,
-          grammarLevel: grammarOf.get(t.id) ?? null,
-          pages: v ? v.plans.length : null,
-          ...(waiting.has(t.id) && !v ? { planning: true } : {}),
-        };
-      });
+      return withReadPrefixes(
+        texts.map(({ coverSample, ...t }) => {
+          const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
+          const d = v ? textDifficulty(v.plans) : null;
+          return {
+            ...t,
+            ...coverArtworkFor(t, coverSample),
+            coverage: d?.coverage ?? null,
+            newTypes: d?.newTypes ?? null,
+            roughLevel: v && rank ? roughTextLevel(v.tokens, rank) : null,
+            grammarLevel: grammarOf.get(t.id) ?? null,
+            pages: v ? v.plans.length : null,
+            ...(waiting.has(t.id) && !v ? { planning: true } : {}),
+          };
+        }),
+      );
     },
 
-    getReading: view,
+    async getReading(textId) {
+      const v = await view(textId);
+      // Read fresh each time: the cached view does not follow the pages recorded since.
+      return v && { ...v, readPages: await repo.readPages(textId) };
+    },
 
     async importText(
       input: ImportInput,
@@ -1225,6 +1292,12 @@ export function createLiveTexts({
       planCache.delete(textId);
     },
 
+    async recordSeen(textId, start, end, at): Promise<void> {
+      await repo.append({ type: "TextRangeSeen", textId, start, end, at });
+    },
+
+    seenRanges: (textId) => repo.seenRanges(textId),
+
     async savePlace(textId, segment, char): Promise<void> {
       await repo.append({ type: "ReadingPlace", textId, segment, char });
       // The cached view keeps its text record: give it the new place too.
@@ -1261,18 +1334,23 @@ export function createLiveTexts({
     async finishSegment(textId, segment, outcome): Promise<StaircaseState> {
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
+      const page = {
+        type: "ReadingProgress",
+        textId,
+        segment,
+        clozeAccuracy: outcome.clozeAccuracy,
+        lookupsPer100: outcome.lookupsPer100,
+        // The seen ranges finish the text, not the pages.
+        rangesRecorded: true,
+      } as const;
+      // Passed without being seen: the place moves on, nothing was read.
+      if (outcome.seen === false) {
+        await repo.append({ ...page, unseen: true });
+        return current;
+      }
       const next = updateStaircase(current, outcome);
       // Both or neither: a page tried again after a failure must not be recorded twice.
-      await repo.appendAll([
-        {
-          type: "ReadingProgress",
-          textId,
-          segment,
-          clozeAccuracy: outcome.clozeAccuracy,
-          lookupsPer100: outcome.lookupsPer100,
-        },
-        { type: "StaircaseUpdated", lang, state: next },
-      ]);
+      await repo.appendAll([page, { type: "StaircaseUpdated", lang, state: next }]);
       learner.changed();
       return next;
     },
@@ -1286,8 +1364,12 @@ export function createLiveTexts({
     analyzeText,
     /** Plans depend on card glosses and shared data: recompute them (sync, another device). */
     clearPlans: () => planCache.clear(),
-    /** One text changed (its details or cover): plan it again. */
-    forget: (textId: string) => planCache.delete(textId),
+    /** One text changed (its extras, details or cover): plan it again. */
+    forget: (textId: string) => {
+      planCache.delete(textId);
+      inFlight.delete(textId);
+      changedAt.set(textId, (changedAt.get(textId) ?? 0) + 1);
+    },
     services,
   };
 }

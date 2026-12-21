@@ -373,6 +373,9 @@ class AlignItem(BaseModel):
         max_length=ALIGN_MAX_SPANS
     )
     """``[start, end)`` character ranges of words in ``text``."""
+    translation: Annotated[str, StringConstraints(max_length=MT_MAX_TEXT_CHARS)] | None = None
+    """An English translation to read the words' English from (forced decoding). Without it
+    the offline model translates the text."""
 
 
 class AlignRequest(BaseModel):
@@ -395,6 +398,8 @@ class AlignedWord(BaseModel):
 class AlignedText(BaseModel):
     text: str
     translation: str
+    source: Literal["mt", "given"]
+    """``mt``: the offline model's translation; ``given``: the request's translation."""
     words: list[AlignedWord]
 
 
@@ -453,6 +458,8 @@ class PairedText(BaseModel):
     """English; empty when the translation was rejected (then there are no pairs)."""
     source: Literal["mt", "given"]
     """``mt``: the offline model's translation; ``given``: the request's translation."""
+    flags: list[str] = []
+    """Checks that flag the English as likely bad; ``rejected`` when it is empty."""
     english: list[EnglishToken]
     words: list[PairedWord]
     pairs: list[WordPair]

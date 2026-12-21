@@ -405,9 +405,9 @@ class CourseOcr:
         self.check = check
         self.workers = workers or default_workers()
         self.cache_dir = default_cache_dir() if cache_dir is True else (cache_dir or None)
-        if self.workers > 1:
-            # The engines' own threads would oversubscribe the CPUs next to our workers.
-            os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+        # Each worker caps its own engine (rapid.limit_threads in _ocr) so the workers together
+        # do not oversubscribe the CPUs. Never set a thread limit for the whole process: an
+        # OMP_THREAD_LIMIT here broke CTranslate2's oneDNN path (AMD CPUs) in the same server.
         self.engine_threads = max(1, (os.cpu_count() or 2) // self.workers)
         self.jobs: dict[str, Job] = {}
         self.cache: OrderedDict[str, PageResult] = OrderedDict()

@@ -1,0 +1,40 @@
+{"id": "vuurtoren:70390584:0", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Accurate, slightly stiff and missing an article before \"navigational aid\"."}
+{"id": "vuurtoren:70390584:1", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Correct, slightly stiff without a comma or article."}
+{"id": "vuurtoren:70390584:12", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "vuurtoren:70390584:17", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "\"Does not shine around\" is an awkward rendering of shining in all directions, but the sense comes through."}
+{"id": "vuurtoren:70390584:22", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 2, "acceptable": false, "reason": "\"In terms of distance light\", \"group sparkle light\" and \"to which it can be recognized\" are wrong or unreadable."}
+{"id": "vuurtoren:70390584:23", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": "\"Verkenningslichten\" are navigation lights, not reconnaissance lights, and \"characters\" for light characteristics misleads."}
+{"id": "vuurtoren:70390584:27", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "\"Shall be visible\" turns a plain description into a regulation, otherwise correct."}
+{"id": "vuurtoren:70390584:39", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "\"Is characterized by\" is awkward for features, and the title is translated literally."}
+{"id": "vuurtoren:70390584:40", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "\"Long-term\" and \"contains\" are awkward for long-running and features, the sense holds."}
+{"id": "story:de-steenhouwer:42", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "story:op-hoop-van-zegen:22", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 4, "acceptable": false, "reason": "The name Kniertje is changed to the invented \"Kinderje\"."}
+{"id": "story:het-vrouwtje-van-stavoren:16", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "story:nachtdienst:72", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 3, "acceptable": true, "reason": "\"In the letters of an old man\" is a literal rendering of an old man's handwriting, still understandable."}
+{"id": "story:de-zeehond:26", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "story:de-boekenkist:70", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "story:eline-vere:4", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "\"Centerpiece\" is a slightly off word for the center of attention, otherwise correct."}
+{"id": "news:2026-12-16/verhaal-2026-12-16-b1:67", "judge": "fable-human-1", "rubric": 1, "complete": 2, "meaning": 4, "natural": 5, "acceptable": false, "reason": null}
+{"id": "news:2026-12-15/verhaal-2026-12-15-b1:4", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-19/verhaal-2026-12-19-a2:31", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-13/verhaal-2026-12-13-a2:23", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "news:2026-12-13/belgische-regering-is-gevallen:2", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": null}
+{"id": "news:2026-12-16/verhaal-2026-12-16-b1:14", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": null}
+{"id": "starter:1534", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "starter:2311", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "starter:1422", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Correct, only more casual than \"Do you want this shirt?\"."}
+{"id": "tatoeba:8300221", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "tatoeba:5462340", "judge": "fable-human-1", "rubric": 1, "complete": 4, "meaning": 4, "natural": 5, "acceptable": true, "reason": "\"Nog\" (yet) is dropped, the meaning barely shifts."}
+{"id": "tatoeba:3169613", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "tatoeba:7748586", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "tatoeba:3221768", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Complete and accurate, reads naturally."}
+{"id": "tatoeba:10015367", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 4, "acceptable": true, "reason": "Accurate, slightly stiff."}
+{"id": "story:saidjah-en-adinda:43", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "story:saidjah-en-adinda:11", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "\"Heads of the country\" is a literal rendering of the local chiefs but does not mislead."}
+{"id": "story:het-verdronken-land-van-saeftinghe:72", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "news:2026-12-20/controle-in-gevangenissen-is-niet-goed-genoeg:8", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": null}
+{"id": "news:2026-12-15/verhaal-2026-12-15-b1:8", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": null}
+{"id": "news:2026-12-15/nog-geen-meerderheid-voor-nieuwe-regels-voor-partijen:4", "judge": "fable-human-1", "rubric": 1, "complete": 4, "meaning": 3, "natural": 2, "acceptable": false, "reason": null}
+{"id": "tatoeba:8192573", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": "\"In de was zetten\" means to wax, rendered as a second \"washed\"."}
+{"id": "tatoeba:10788188", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 5, "natural": 5, "acceptable": true, "reason": "Faithful and natural."}
+{"id": "tatoeba:8102253", "judge": "fable-human-1", "rubric": 1, "complete": 5, "meaning": 3, "natural": 3, "acceptable": false, "reason": "\"Gesteven kraag\" is a starched collar, not a \"stabbed collar\"."}

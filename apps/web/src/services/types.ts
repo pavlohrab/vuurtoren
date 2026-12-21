@@ -16,6 +16,7 @@ import type {
 import type {
   Annotation,
   HighlightColor,
+  SeenRange,
   StoredText,
   SuggestedWord,
   TextSummary,
@@ -49,6 +50,11 @@ export interface ReadingView {
    * to trust; a separable verb's from its joined pair). Absent: the text has no extras.
    */
   english?: ReadonlyMap<number, string>;
+  /**
+   * The pages counted as read since the last Mark as not read, on any device. A page passed
+   * unseen is not one until it is read. Absent: the pages before the place count as read.
+   */
+  readPages?: readonly number[];
 }
 /** One word of the end-of-text review ("Words from this text"). */
 export interface TextWordItem {
@@ -135,6 +141,13 @@ export interface Settings {
   autoplaySentence: boolean;
   /** Playback speed of spoken words and sentences. */
   audioRate: number;
+  /**
+   * Where the English of the texts this device prepares comes from, for texts not opened yet:
+   * "ai" sends every sentence to the AI provider once. Absent means "offline".
+   */
+  translationSource?: "offline" | "ai";
+  /** When English from AI was turned on (ms): texts added since then get it. */
+  translationSourceSince?: number;
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;
@@ -517,6 +530,13 @@ export interface AppServices
   removeAnnotation?(annId: string): Promise<void>;
   /** "Mark as not read": the text's progress and place go back to the start (nothing else). */
   markNotRead?(textId: string): Promise<void>;
+  /**
+   * A range of the text's characters stayed on screen for 2 s; `at` is when the 2 s were up.
+   * Offsets are UTF-16 units into the content. These ranges, from every device, finish a text.
+   */
+  recordSeen?(textId: string, start: number, end: number, at: number): Promise<void>;
+  /** The ranges of a text seen for 2 s, from every device, oldest first. */
+  seenRanges?(textId: string): Promise<SeenRange[]>;
   finishSegment(textId: string, segment: number, outcome: ReadingOutcome): Promise<StaircaseState>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: Partial<Settings>): Promise<void>;
@@ -613,15 +633,11 @@ export interface AppServices
   storedGrammar?(textId: string): Promise<GrammarHit[] | null>;
   /**
    * Side by side: the English of the given sentences (`AnalyzedToken.sent`) of a text, with
-   * their word pairs, in the order asked. Offline translation by default; with `ai` (and a
-   * provider set up) the English comes from the provider and is paired by the offline model.
-   * A sentence without English (no model, a rejected translation) has `english` "".
+   * their word pairs, in the order asked: a bundled story's English, then the English stored
+   * with the text (offline or from the AI), then the language server's. Never calls an AI
+   * provider. A sentence without English (no model, a rejected translation) has `english` "".
    */
-  sentencePairs(
-    textId: string,
-    sentences: number[],
-    opts?: { ai?: boolean },
-  ): Promise<SentencePairs[]>;
+  sentencePairs(textId: string, sentences: number[]): Promise<SentencePairs[]>;
   /** Hit counts per topic over the analyzed texts in Your texts. */
   grammarOverview(): Promise<GrammarOverview>;
   /** Ids of the grammar topics whose practice was finished on any of the learner's devices. */

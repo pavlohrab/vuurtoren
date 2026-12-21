@@ -8,6 +8,9 @@ import {
   type StaircaseState,
   type WordState,
   answerEvidence,
+  FINISH_SHARE,
+  addRange,
+  finishedAt,
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
@@ -177,10 +180,11 @@ export async function writeTextExtras(driver: SqlDriver, x: TextExtras): Promise
       x.analyzerVersion ?? null,
       x.madeAt,
       JSON.stringify(
-        x.mtModel || x.glosses
+        x.mtModel || x.glosses || x.englishBy
           ? {
               sentences: x.sentences,
               ...(x.mtModel ? { mtModel: x.mtModel } : {}),
+              ...(x.englishBy ? { englishBy: x.englishBy } : {}),
               ...(x.glosses ? { glosses: x.glosses } : {}),
             }
           : x.sentences,
@@ -236,6 +240,42 @@ async function addEvidence(
   );
 }
 
+/** The merged seen ranges of each text, per database, with how many ranges they hold. */
+const seenUnions = new WeakMap<
+  SqlDriver,
+  Map<string, { ranges: [number, number][]; count: number }>
+>();
+
+/**
+ * The union of a text's `count` seen ranges, before the range being applied. Kept in memory while
+ * it holds as many ranges as the table says; else read again from `seen_ranges` (a new start, a
+ * rebuild, Mark as not read).
+ */
+async function mergedSeen(
+  driver: SqlDriver,
+  textId: string,
+  count: number,
+  length: number,
+): Promise<{ ranges: [number, number][]; count: number }> {
+  let byText = seenUnions.get(driver);
+  if (!byText) seenUnions.set(driver, (byText = new Map()));
+  const kept = byText.get(textId);
+  if (kept && kept.count === count) return kept;
+  const fresh = { ranges: [] as [number, number][], count };
+  if (count > 0) {
+    // Every range but the one just inserted (the newest rowid).
+    const rows = await driver.exec(
+      `SELECT start, "end" FROM seen_ranges WHERE text_id = ?
+        AND rowid < (SELECT max(rowid) FROM seen_ranges WHERE text_id = ?)`,
+      [textId, textId],
+    );
+    for (const r of rows)
+      addRange(fresh.ranges, { start: Number(r["start"]), end: Number(r["end"]) }, length);
+  }
+  byText.set(textId, fresh);
+  return fresh;
+}
+
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
   const e = ctx.event;
@@ -244,12 +284,13 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "TextImported": {
       const hash = contentHash(e.content);
       await driver.exec(
-        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline)
-         VALUES (?,?,?,?,?,?,?,?,?,?)
+        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline, char_count)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET title=excluded.title, lang=excluded.lang,
            source_kind=excluded.source_kind, source_ref=excluded.source_ref,
            content=excluded.content, content_hash=excluded.content_hash,
-           word_count=excluded.word_count, outline=excluded.outline`,
+           word_count=excluded.word_count, outline=excluded.outline,
+           char_count=excluded.char_count`,
         [
           e.textId,
           e.title,
@@ -261,6 +302,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           countWords(e.content),
           ctx.createdAt,
           e.outline ? JSON.stringify(e.outline) : null,
+          e.content.length,
         ],
       );
       // Tokens and grammar hits computed for different content are stale.
@@ -294,7 +336,10 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         "text_grammar",
         "text_extras",
         "reading_progress",
+        "read_pages",
         "reading_place",
+        "seen_ranges",
+        "text_seen",
         "annotations",
       ]) {
         await driver.exec(`DELETE FROM ${t} WHERE ${t === "texts" ? "id" : "text_id"} = ?`, [
@@ -409,12 +454,75 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       // is finished when last_segment >= its segment count (the UI clamps to the last one).
       // The furthest finished segment wins: reading an earlier page again (Read again, or another
       // device that was offline) never makes later pages unread. Same result in any order.
+      // `legacy_segment`: the same, from apps that do not record seen ranges. Those pages still
+      // finish a text (a text read to the end before seen ranges stays finished); the others not.
       await driver.exec(
-        `INSERT INTO reading_progress (text_id, last_segment, updated) VALUES (?,?,?)
+        `INSERT INTO reading_progress (text_id, last_segment, updated, legacy_segment, ranged)
+          VALUES (?,?,?,?,?)
           ON CONFLICT(text_id) DO UPDATE SET
             last_segment = max(last_segment, excluded.last_segment),
-            updated = max(updated, excluded.updated)`,
-        [e.textId, e.segment + 1, ctx.createdAt],
+            updated = max(updated, excluded.updated),
+            legacy_segment = max(legacy_segment, excluded.legacy_segment),
+            ranged = max(ranged, excluded.ranged)`,
+        [
+          e.textId,
+          e.segment + 1,
+          ctx.createdAt,
+          e.rangesRecorded ? 0 : e.segment + 1,
+          e.rangesRecorded ? 1 : 0,
+        ],
+      );
+      // A page counts as read once it is recorded as seen, also after it was passed unseen.
+      if (!e.unseen)
+        await driver.exec("INSERT OR IGNORE INTO read_pages (text_id, segment) VALUES (?,?)", [
+          e.textId,
+          e.segment,
+        ]);
+      return;
+    }
+    case "TextRangeSeen": {
+      const rows = await driver.exec("SELECT char_count FROM texts WHERE id = ?", [e.textId]);
+      if (rows.length === 0) return;
+      await driver.exec('INSERT INTO seen_ranges (text_id, start, "end", at) VALUES (?,?,?,?)', [
+        e.textId,
+        e.start,
+        e.end,
+        e.at,
+      ]);
+      // The union so far is kept merged in memory (`mergedSeen`), so a range costs one insert,
+      // not a recount. Finished at the range that first brought the union to 90%, by `at`: the
+      // same on every device. In time order (the usual case, and a rebuild) that is this range;
+      // once finished, a later range keeps it. A range seen earlier that comes in late counts
+      // again from the start, which can only move the finish earlier.
+      const length = Number(rows[0]!["char_count"]);
+      const old = (
+        await driver.exec("SELECT ranges, finished_at, max_at FROM text_seen WHERE text_id = ?", [
+          e.textId,
+        ])
+      )[0];
+      const count = old ? Number(old["ranges"]) : 0;
+      const merged = await mergedSeen(driver, e.textId, count, length);
+      addRange(merged.ranges, e, length);
+      merged.count = count + 1;
+      const covered = merged.ranges.reduce((n, [s, t]) => n + t - s, 0);
+      const share = length > 0 ? covered / length : 0;
+      const was = old?.["finished_at"] == null ? null : Number(old["finished_at"]);
+      const maxAt = old ? Number(old["max_at"]) : -Infinity;
+      let finished: number | null;
+      if (was !== null && e.at >= was) finished = was;
+      else if (e.at >= maxAt) finished = share >= FINISH_SHARE ? e.at : null;
+      else {
+        const ranges = (
+          await driver.exec('SELECT start, "end", at FROM seen_ranges WHERE text_id = ?', [
+            e.textId,
+          ])
+        ).map((r) => ({ start: Number(r["start"]), end: Number(r["end"]), at: Number(r["at"]) }));
+        finished = finishedAt(ranges, length);
+      }
+      await driver.exec(
+        `INSERT OR REPLACE INTO text_seen (text_id, share, finished_at, ranges, max_at)
+          VALUES (?,?,?,?,?)`,
+        [e.textId, share, finished, count + 1, Math.max(maxAt, e.at)],
       );
       return;
     }
@@ -430,7 +538,10 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "ReadingReset":
       // Unread again: later pages read raise it as usual. (Applied in log order on a rebuild.)
       await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM read_pages WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM reading_place WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM seen_ranges WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM text_seen WHERE text_id = ?", [e.textId]);
       return;
     case "StaircaseUpdated":
       await driver.exec("INSERT OR REPLACE INTO staircase (lang, state) VALUES (?,?)", [

@@ -1,8 +1,8 @@
 import type { AnalyzedToken } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { degradedEntries, resetDegraded } from "./degraded.js";
-import { createLivePairs, englishTokens } from "./livePairs.js";
+import { type LivePairsDeps, createLivePairs, englishTokens } from "./livePairs.js";
 import type { ReadingView } from "./types.js";
 
 const TEXT = "Hallo. Morgen bel ik op.";
@@ -64,8 +64,6 @@ describe("sentencePairs", () => {
     const pairs = createLivePairs({
       view: async () => view,
       nlp,
-      aiReady: () => false,
-      aiTranslate: vi.fn(),
     });
     const [s] = await pairs.sentencePairs("t", [1]);
     expect(calls[0]).toEqual([
@@ -84,81 +82,72 @@ describe("sentencePairs", () => {
     expect(s?.pairs[0]?.nl).toEqual([3, 5]); // "bel" and "op" in the whole text
   });
 
-  it("with the AI option sends the provider's English and marks it", async () => {
+  it("stored AI English shows as ai in side by side", async () => {
     const { calls, nlp } = fakeNlp();
-    const aiTranslate = vi.fn(async (s: string[]) => s.map(() => "Tomorrow I will call."));
     const pairs = createLivePairs({
       view: async () => view,
       nlp,
-      aiReady: () => true,
-      aiTranslate,
+      textPairs: async () =>
+        new Map([
+          [
+            1,
+            {
+              english: "Tomorrow I will call.",
+              pairs: [{ nl: [1, 3], en: [3], confidence: 0.9 }],
+              source: "ai" as const,
+            },
+          ],
+        ]),
     });
-    const [s] = await pairs.sentencePairs("t", [1], { ai: true });
-    expect(calls[0]?.[0]?.translation).toBe("Tomorrow I will call.");
-    expect(s).toMatchObject({ english: "Tomorrow I will call.", source: "ai" });
-    await pairs.sentencePairs("t", [1], { ai: true });
-    expect(aiTranslate).toHaveBeenCalledTimes(1); // one provider call per sentence
+    const [s] = await pairs.sentencePairs("t", [1]);
+    expect(s).toMatchObject({ sent: 1, english: "Tomorrow I will call.", source: "ai" });
+    expect(s?.pairs[0]?.nl).toEqual([3, 5]);
+    expect(calls).toHaveLength(0);
   });
 
-  it("keeps the offline English when the provider fails, and AI English without the server", async () => {
-    const off = fakeNlp();
-    const failing = createLivePairs({
+  it("reading never calls a provider", async () => {
+    const { calls, nlp } = fakeNlp();
+    const deps: LivePairsDeps = {
       view: async () => view,
-      nlp: off.nlp,
-      aiReady: () => true,
-      aiTranslate: async () => {
-        throw new Error("401");
-      },
-    });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const [a] = await failing.sentencePairs("t", [1], { ai: true });
-    expect(a).toMatchObject({ english: "Tomorrow I call.", source: "offline" });
+      nlp,
+      textPairs: async () =>
+        new Map([[1, { english: "Tomorrow I will call.", pairs: [], source: "ai" as const }]]),
+    };
+    // No AI dependency exists to pass.
+    expect(Object.keys(deps).some((k) => /^ai/i.test(k))).toBe(false);
+    const [hallo, s] = await createLivePairs(deps).sentencePairs("t", [0, 1]);
+    // Only the sentence without stored English is asked for, and only from the language server.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.map((it) => it.text)).toEqual(["Hallo."]);
+    expect(calls[0]?.[0]?.translation).toBeUndefined();
+    expect(hallo).toMatchObject({ source: "offline" });
+    expect(s).toMatchObject({ source: "ai" });
+  });
 
+  it("without the server a sentence with no stored English has none and is asked again", async () => {
     const down = fakeNlp(true);
-    const noServer = createLivePairs({
+    const pairs = createLivePairs({
       view: async () => view,
       nlp: down.nlp,
-      aiReady: () => true,
-      aiTranslate: async (s) => s.map(() => "Tomorrow I will call."),
+      alone: async () => true,
     });
-    const [b] = await noServer.sentencePairs("t", [1], { ai: true });
-    expect(b).toMatchObject({
-      english: "Tomorrow I will call.",
-      source: "ai",
-      pairs: [],
-      retry: true,
-    });
-    expect(a?.retry).toBeUndefined();
-    expect(b?.englishTokens.map((t) => t.text)).toEqual(["Tomorrow", "I", "will", "call", "."]);
+    const [s] = await pairs.sentencePairs("t", [1]);
+    expect(s).toMatchObject({ english: "", pairs: [], source: "offline", retry: true });
   });
 
   it("uses a bundled story's English: paired by the server, shown alone without it", async () => {
     const { calls, nlp } = fakeNlp();
-    const aiTranslate = vi.fn(async (s: string[]) => s.map(() => "AI English."));
     const storyLines = async () => new Map([[1, "Tomorrow I will ring."]]);
-    const pairs = createLivePairs({
-      view: async () => view,
-      nlp,
-      aiReady: () => true,
-      aiTranslate,
-      storyLines,
-    });
-    const [hallo, s] = await pairs.sentencePairs("t", [0, 1], { ai: true });
+    const pairs = createLivePairs({ view: async () => view, nlp, storyLines });
+    const [hallo, s] = await pairs.sentencePairs("t", [0, 1]);
     expect(calls[0]?.[1]?.translation).toBe("Tomorrow I will ring.");
     expect(s).toMatchObject({ english: "Tomorrow I will ring.", source: "story" });
     expect(s?.pairs[0]?.nl).toEqual([3, 5]);
-    // Only the sentence without the story's English goes to the provider.
-    expect(aiTranslate).toHaveBeenCalledWith(["Hallo."]);
-    expect(hallo).toMatchObject({ source: "ai" });
+    expect(calls[0]?.[0]?.translation).toBeUndefined();
+    expect(hallo).toMatchObject({ source: "offline" });
 
     const down = fakeNlp(true);
-    const offline = createLivePairs({
-      view: async () => view,
-      nlp: down.nlp,
-      aiReady: () => false,
-      aiTranslate,
-      storyLines,
-    });
+    const offline = createLivePairs({ view: async () => view, nlp: down.nlp, storyLines });
     const [t] = await offline.sentencePairs("t", [1]);
     expect(t).toMatchObject({ english: "Tomorrow I will ring.", source: "story", pairs: [] });
   });
@@ -168,8 +157,6 @@ describe("sentencePairs", () => {
     const pairs = createLivePairs({
       view: async () => view,
       nlp,
-      aiReady: () => false,
-      aiTranslate: vi.fn(),
       storyPairs: async () =>
         new Map([
           [1, { english: "Tomorrow I ring.", pairs: [{ nl: [1, 3], en: [2], confidence: 0.9 }] }],
@@ -189,8 +176,6 @@ describe("sentencePairs", () => {
     const offline = createLivePairs({
       view: async () => view,
       nlp: down.nlp,
-      aiReady: () => false,
-      aiTranslate: vi.fn(),
       storyPairs: async () => new Map([[1, { english: "Tomorrow I ring.", pairs: [] }]]),
     });
     const [t] = await offline.sentencePairs("t", [1]);
@@ -205,8 +190,6 @@ describe("a failed pairing", () => {
     const pairs = createLivePairs({
       view: async () => view,
       nlp: fakeNlp(true).nlp,
-      aiReady: () => false,
-      aiTranslate: vi.fn(),
       alone: async () => alone,
     });
     await pairs.sentencePairs("t", [1]);

@@ -294,4 +294,23 @@ describe("SideBySide", () => {
     expect(container.querySelectorAll(".k-sbs-row")).toHaveLength(1);
     expect(screen.queryAllByRole("heading")).toHaveLength(0);
   });
+
+  it("marks the highlighted Dutch words with data-hl; their states stay", () => {
+    const f = setup();
+    const bleven = f.tokens.find((t) => t.text === "bleven")!.i;
+    const { container } = render(
+      <SideBySide
+        text={TEXT}
+        tokens={f.tokens}
+        plan={f.plan}
+        pairs={f.pairs}
+        visibility="always"
+        highlighted={new Set([bleven])}
+      />,
+    );
+    const w = container.querySelector<HTMLElement>(`.k-sbs-nl [data-i="${bleven}"]`)!;
+    expect(w).toHaveAttribute("data-hl");
+    expect(w).toHaveAttribute("data-label", "new");
+    expect(container.querySelectorAll("[data-hl]")).toHaveLength(1);
+  });
 });

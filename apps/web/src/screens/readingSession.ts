@@ -3,9 +3,18 @@
  * answers of each page, and the reading speed. The pure rules come first; the service calls and
  * the state live in `useReadingSession`.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  type CharRange,
   contextGloss,
   expectedUnknown,
   type SegmentPlan,
@@ -19,10 +28,14 @@ import type { ReadingView } from "../services/types.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
+import { seenClock } from "./reader/seenClock.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
 const WPM_KEY = "vuurtoren-reading-wpm";
+
+/** The share of a page seen in a visit for it to count as read (stats, staircase). */
+const PAGE_SEEN = 0.5;
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 export const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
@@ -156,17 +169,20 @@ export const pageSpeed = (wpm: number, p: SegmentPlan, ms: number): number =>
 /** The saves of a visit's pages, each page once. */
 export interface PageSaves {
   /**
-   * Record page `seg` with `save`, unless it was recorded or `skip` says it is before the resume
-   * point. `save` calls `recorded` once the page is in, so a later step that fails does not send
-   * it again. A pass and Finish can meet on one page: the second waits for the save that is
+   * Record page `seg` with `save`, unless it was recorded or `skip` says it was read before.
+   * `save` calls `recorded` once the page is in, so a later step that fails does not send it
+   * again; `recorded(false)` says it went in as passed unseen, so a later pass saves it again once
+   * it is read. A pass and Finish can meet on one page: the second waits for the save that is
    * running, and saves the page itself only when that one failed. It returns false when the save
    * failed or recording stopped.
    */
   record(
     seg: number,
-    save: (recorded: () => void) => Promise<void>,
+    save: (recorded: (seen?: boolean) => void) => Promise<void>,
     skip?: boolean,
   ): Promise<boolean>;
+  /** Page `seg` went in as passed unseen in this visit, and is not read yet. */
+  unseen(seg: number): boolean;
   /** No page is recorded after this. It resolves when the saves in flight are in. */
   stop(): Promise<void>;
   /** Recording goes on after a stop. */
@@ -180,6 +196,7 @@ export interface PageSaves {
 export function pageSaves(report: (e: unknown) => void): PageSaves {
   const running = new Map<number, Promise<boolean>>();
   const done = new Set<number>();
+  const passed = new Set<number>();
   let stopped = false;
   return {
     async record(seg, save, skip = false) {
@@ -188,10 +205,16 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
         if (!(await run)) sharedFailed = true;
       if (stopped) return false;
       if (done.has(seg) || skip) return true;
-      const run: Promise<boolean> = save(() => done.add(seg))
+      let unseen = false;
+      const recorded = (seen = true) => {
+        unseen = !seen;
+        if (seen) done.add(seg);
+        else passed.add(seg);
+      };
+      const run: Promise<boolean> = save(recorded)
         .then(
           () => {
-            done.add(seg);
+            if (!unseen) done.add(seg);
             return true;
           },
           (e: unknown) => {
@@ -205,6 +228,7 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
       running.set(seg, run);
       return run;
     },
+    unseen: (seg) => passed.has(seg) && !done.has(seg),
     async stop() {
       stopped = true;
       await Promise.all(running.values());
@@ -237,6 +261,8 @@ export interface SessionDeps {
   startDone: boolean;
   /** The character the screen starts at, from Book or Scroll. */
   anchorChar: number | undefined;
+  /** The characters on screen once it settled, from the first word to the last; null when none. */
+  screen: CharRange | null;
   /** How page `seg` shows. Called only from events and effects, so the page may define it later. */
   view: (seg: number) => PageView;
   setSegment: (n: number) => void;
@@ -282,11 +308,51 @@ export function useReadingSession(deps: SessionDeps) {
   const [complete, setComplete] = useState(startDone);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
-  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm });
+  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm, complete });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
+
+  /** Counts the ranges written, so the minutes left follow them. */
+  const [seenWrites, wroteSeen] = useReducer((n: number) => n + 1, 0);
+  /**
+   * What counts as read: the range on screen, written once it stayed 2 s and the learner left it
+   * or the app hid. Pages a scrub, a jump or a fast scroll passes are not written.
+   */
+  const [seen] = useState(() =>
+    seenClock((start, end, at) => {
+      wroteSeen();
+      const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
+      // Tried once more before it is given up; then its page does not count as read.
+      return send()
+        ?.catch(() => send())
+        .catch((e: unknown) => {
+          console.warn("Could not record what was read:", e);
+          throw e;
+        });
+    }),
+  );
+  // A new list only when a range was written.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const visitSeen = useMemo(() => seen.ranges(), [seen, seenWrites]);
+  const shown = complete ? null : deps.screen;
+  useEffect(() => {
+    seen.show(shown);
+    // The range's ends say whether it moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen, shown?.start, shown?.end]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden) seen.hide();
+      else seen.show(latest.current.complete ? null : latest.current.screen);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      seen.hide();
+    };
+  }, [seen, latest]);
 
   /** When this page was opened, for the reading speed. */
   const pageStart = useRef(0);
@@ -387,8 +453,8 @@ export function useReadingSession(deps: SessionDeps) {
   type Session = typeof latest.current;
   /**
    * Record that segment `seg` was read (its stats, the reading speed, the resume point). A
-   * segment already recorded, or before the resume point, is not sent again: it would read as an
-   * "easy" signal with no stats.
+   * segment already counted as read is not sent again: it would read as an "easy" signal with no
+   * stats. One passed unseen, here or in an earlier visit, is sent once it is read.
    */
   const recordSegment = (s: Session, seg: number, p: SegmentPlan) => {
     const { data } = s;
@@ -396,7 +462,7 @@ export function useReadingSession(deps: SessionDeps) {
     return saves.record(
       seg,
       (recorded) => saveSegment(s, data, seg, p, recorded),
-      seg < data.text.lastSegment,
+      data.readPages ? data.readPages.includes(seg) : seg < data.text.lastSegment,
     );
   };
   const saveSegment = async (
@@ -404,7 +470,7 @@ export function useReadingSession(deps: SessionDeps) {
     data: ReadingView,
     seg: number,
     p: SegmentPlan,
-    recorded: () => void,
+    recorded: (seen?: boolean) => void,
   ) => {
     const { credits, revealed, mode } = s;
     const { blanks, english: shown } = s.view(seg);
@@ -421,6 +487,16 @@ export function useReadingSession(deps: SessionDeps) {
       .filter((i) => credits.has(i) || revealed.has(i))
       .map((i) => credits.get(i) ?? 0);
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
+    // The ranges of this page sent so far are saved, or given up and no longer count.
+    await seen.settled();
+    // Read only when this visit saw at least half of the page (from where it started reading)
+    // for 2 s; a page a scrub, a jump or a fast scroll passed only moves the place.
+    const read = seen.seenOf(p.segment.charStart, p.segment.charEnd) >= PAGE_SEEN;
+    // Passed unseen again, with the place already after it: nothing to send.
+    if (!read && (saves.unseen(seg) || seg < data.text.lastSegment)) {
+      recorded(false);
+      return;
+    }
     await s.services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
       lookupsPer100: per100(lookups.current.get(seg) ?? 0),
@@ -432,8 +508,9 @@ export function useReadingSession(deps: SessionDeps) {
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
+      seen: read,
     });
-    recorded();
+    recorded(read);
     lookups.current.delete(seg);
     plainLookups.current.delete(seg);
     // The reader's speed, for the time left: this page's words over the time it was open.
@@ -441,9 +518,18 @@ export function useReadingSession(deps: SessionDeps) {
     writeLocal(WPM_KEY, String(faster));
     setWpm(faster);
     pageStart.current = Date.now();
-    // Keep the cached resume point current so reopening the text does not use a stale one.
+    // Keep the cached resume point and pages read current, so reopening the text soon (on the
+    // cached view) neither uses a stale place nor counts this page again.
     s.qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-      d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
+      d
+        ? {
+            ...d,
+            text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) },
+            ...(read && d.readPages && !d.readPages.includes(seg)
+              ? { readPages: [...d.readPages, seg] }
+              : {}),
+          }
+        : d,
     );
     // The page moved the amount of help; the pages after it get plans with the new amount now, so
     // it shows at the turn. This page and the ones before keep theirs (nothing moves), and so does
@@ -520,8 +606,13 @@ export function useReadingSession(deps: SessionDeps) {
     const s = latest.current;
     if (!s.data || finishing) return;
     setFinishing(true);
+    // The screen on show counts first, if its 2 s are up, so its page is read.
+    seen.hide();
     try {
-      if (!(await recordUpTo(s, s.data.plans.length))) return;
+      if (!(await recordUpTo(s, s.data.plans.length))) {
+        seen.show(latest.current.screen);
+        return;
+      }
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
       setComplete(true);
@@ -536,11 +627,14 @@ export function useReadingSession(deps: SessionDeps) {
    * before the reset, so no page is recorded after it. Recording goes on when the reset fails.
    */
   const markNotRead = async () => {
+    // What was on screen is written before the reset, and nothing after it.
+    seen.stop();
     await saves.stop();
     try {
       await services.markNotRead!(textId);
     } catch (e) {
       saves.go();
+      seen.go();
       throw e;
     }
   };
@@ -561,6 +655,8 @@ export function useReadingSession(deps: SessionDeps) {
     finishFlow,
     markNotRead,
     replan,
+    /** What this visit has seen for 2 s and written (`seenClock`). */
+    visitSeen,
     /**
      * A jump moves the place (true), or it did not move after all (false): with true, the next
      * place moves the page and records nothing.

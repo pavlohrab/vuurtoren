@@ -54,7 +54,7 @@ export function MarginMarks({
     const origin = layer.getBoundingClientRect();
     const column = (text.querySelector(".k-reader, .k-sbs") ?? text).getBoundingClientRect();
     // A phone: the middle of the side space. A computer: GAP right of the text.
-    const centre = removable
+    const center = removable
       ? column.right - origin.left + GAP + size.w / 2
       : (column.right + origin.right) / 2 - origin.left;
     // The words' starts once per measure; each mark looks its word up in them.
@@ -66,7 +66,7 @@ export function MarginMarks({
       if (!word) continue;
       const line = wordStart(word);
       next.set(m.annId, {
-        left: Math.round(centre - box.w / 2),
+        left: Math.round(center - box.w / 2),
         top: Math.round(line.top - origin.top + (line.height - box.h) / 2),
       });
     }

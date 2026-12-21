@@ -2,7 +2,7 @@
  * A text's highlights and bookmarks (query key `["annotations", textId]`), and the changes to
  * them. A removal offers Undo in a toast; an addition shows none.
  */
-import type { Annotation } from "@app/db";
+import type { Annotation, HighlightColor } from "@app/db";
 import { useToast } from "@app/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
@@ -66,5 +66,35 @@ export function useAnnotations(textId: string) {
     [services, qc, key, refresh, failed, toast, restore],
   );
 
-  return { list, bookmarks, highlights, add, remove, restore };
+  /** A highlight in another color: on the screen at once, the services follow. */
+  const setColor = useCallback(
+    (a: Annotation, color: HighlightColor) => {
+      if (!services.setAnnotationColor || a.color === color) return;
+      qc.setQueryData<Annotation[]>(key, (old) =>
+        old?.map((x) => (x.annId === a.annId ? { ...x, color } : x)),
+      );
+      services.setAnnotationColor(a.annId, color).then(refresh, failed);
+    },
+    [services, qc, key, refresh, failed],
+  );
+
+  /** A highlight's note, or none for "": on the screen at once, the services follow. */
+  const setNote = useCallback(
+    (a: Annotation, note: string) => {
+      if (!services.setAnnotationNote || (a.note ?? "") === note) return;
+      qc.setQueryData<Annotation[]>(key, (old) =>
+        old?.map((x) => {
+          if (x.annId !== a.annId) return x;
+          const next = { ...x };
+          if (note) next.note = note;
+          else delete next.note;
+          return next;
+        }),
+      );
+      services.setAnnotationNote(a.annId, note).then(refresh, failed);
+    },
+    [services, qc, key, refresh, failed],
+  );
+
+  return { list, bookmarks, highlights, add, remove, restore, setColor, setNote };
 }

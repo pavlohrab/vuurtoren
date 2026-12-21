@@ -341,6 +341,38 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE INDEX annotations_text ON annotations (text_id, start)`,
   ],
   [
+    // What counts as read (TextRangeSeen): the ranges seen for 2 s, the share of a text's
+    // characters they cover (UTF-16 units, `char_count`) and when it first reached 90%.
+    // `legacy_segment`: the pages of apps without seen ranges, which still finish a text the old
+    // way; `ranged`: pages came from an app that records ranges.
+    `ALTER TABLE texts ADD COLUMN char_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE reading_progress ADD COLUMN legacy_segment INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE reading_progress ADD COLUMN ranged INTEGER NOT NULL DEFAULT 0`,
+    `CREATE TABLE seen_ranges (
+       text_id TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE INDEX seen_ranges_text ON seen_ranges (text_id, at)`,
+    `CREATE TABLE text_seen (
+       text_id TEXT PRIMARY KEY,
+       share REAL NOT NULL,
+       finished_at INTEGER,
+       ranges INTEGER NOT NULL,
+       max_at INTEGER NOT NULL
+     )`,
+  ],
+  [
+    // The pages of a text counted as read (ReadingProgress not passed unseen), so a page passed
+    // unseen and read later counts then.
+    `CREATE TABLE read_pages (
+       text_id TEXT NOT NULL,
+       segment INTEGER NOT NULL,
+       PRIMARY KEY (text_id, segment)
+     )`,
+  ],
+  [
     // Grammar topic answers (ExerciseAnswered v2): the page an answer was about, and whether it
     // came from a topic session. Older answers came from word practice.
     `ALTER TABLE practice_answers ADD COLUMN topic TEXT`,
@@ -368,7 +400,10 @@ export const PROJECTION_TABLES = [
   "practice_answers",
   "word_evidence",
   "reading_progress",
+  "read_pages",
   "reading_place",
+  "seen_ranges",
+  "text_seen",
   "annotations",
   "staircase",
   "settings",

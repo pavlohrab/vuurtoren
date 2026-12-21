@@ -138,8 +138,6 @@ export interface ModeSettings {
   blanks?: { on: boolean; onToggle: () => void };
   newWords: { value: string; onChange: (v: string) => void };
   marks: { on: boolean; onToggle: () => void };
-  /** Side by side: an AI provider is set up, so its English can be chosen. */
-  aiReady?: boolean;
 }
 
 const MODE_TITLE: Record<ModeSettings["mode"], string> = {
@@ -212,24 +210,13 @@ export function ReadingSettings({
             <Toggle label="Blanks" on={settings.blanks.on} onToggle={settings.blanks.onToggle} />
           ) : null}
           {settings.mode === "side" ? (
-            <>
-              <Choice
-                label="English"
-                value={prefs.english}
-                options={ENGLISH_VISIBILITY}
-                labels={ENGLISH_LABEL}
-                onChange={(english) => onChange({ english })}
-              />
-
-              {settings.aiReady ? (
-                <Toggle
-                  label="English from AI"
-
-                  on={prefs.englishAI}
-                  onToggle={() => onChange({ englishAI: !prefs.englishAI })}
-                />
-              ) : null}
-            </>
+            <Choice
+              label="English"
+              value={prefs.english}
+              options={ENGLISH_VISIBILITY}
+              labels={ENGLISH_LABEL}
+              onChange={(english) => onChange({ english })}
+            />
           ) : null}
           {settings.mode === "cloze" ? (
             <Toggle
@@ -358,7 +345,7 @@ export function ReadingSettings({
           />
           {prefs.pages === "scroll" ? (
             <Toggle
-              label="Highlight the paragraph I'm reading"
+              label="Fade the other paragraphs"
               on={prefs.highlightParagraph}
               onToggle={() => onChange({ highlightParagraph: !prefs.highlightParagraph })}
             />

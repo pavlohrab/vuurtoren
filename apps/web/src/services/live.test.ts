@@ -42,6 +42,7 @@ import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
 import { loadStarterWords } from "./starterWords.js";
+import { isFinished, minutesLeft } from "../textPages.js";
 import type { AppServices } from "./types.js";
 import {
   OLD_COMPUTER,
@@ -731,6 +732,118 @@ describe("live finishing a page", () => {
     const types = (await repo.events()).map((e) => e.event.type);
     expect(types.filter((t) => t === "ReadingProgress")).toHaveLength(1);
     expect(types.filter((t) => t === "StaircaseUpdated")).toHaveLength(1);
+  });
+});
+
+describe("live reading stats", () => {
+  it("a learner who reads page by page gets one page a page, and the resume point after it", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    const today = (await services.activity(1)).at(-1)!;
+    expect(today).toMatchObject({ pages, exercises: 0, added: 0 });
+    const item = (await services.listTexts()).find((t) => t.id === textId)!;
+    expect(item.lastSegment).toBe(pages);
+    expect(item.wordCount).toBeGreaterThan(0);
+  });
+
+  it("pages passed without being seen add no page and leave the staircase", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: 1, lookupsPer100: 0, seen: false };
+    const before = (await repo.staircase("nl")) ?? null;
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
+    expect(await repo.staircase("nl")).toEqual(before);
+    // The place moves on as before.
+    const item = (await services.listTexts()).find((t) => t.id === textId)!;
+    expect(item.lastSegment).toBe(pages);
+  });
+
+  it("the reading view names the pages read; a page passed unseen is one once it is read", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    await services.finishSegment(textId, 0, { ...outcome, seen: false });
+    await services.finishSegment(textId, 1, { ...outcome, seen: false });
+    expect((await services.getReading(textId))!.readPages).toEqual([]);
+    await services.finishSegment(textId, 0, { ...outcome, seen: true });
+    expect((await services.getReading(textId))!.readPages).toEqual([0]);
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 1 });
+  });
+
+  it("a book read halfway on 0.4.6 and on to the end on 0.4.7 is finished, with no minutes left", async () => {
+    const { repo, services } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const long = Array.from({ length: 30 }, () => TEXT).join("\n\n");
+    await repo.append({
+      type: "TextImported",
+      textId: "long",
+      title: "Lang",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: long,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "long",
+      contentHash: contentHash(long),
+      tokens: tokenize(long),
+    });
+    const plans = (await services.getReading("long"))!.plans;
+    expect(plans.length).toBeGreaterThanOrEqual(4);
+    const half = Math.floor(plans.length / 2);
+    // 0.4.6 recorded the first half's pages, with no ranges.
+    for (let seg = 0; seg < half; seg++)
+      await repo.append({
+        type: "ReadingProgress",
+        textId: "long",
+        segment: seg,
+        clozeAccuracy: null,
+        lookupsPer100: 0,
+      });
+    const item = async () => (await services.listTexts()).find((t) => t.id === "long")!;
+    const from = plans[half - 1]!.segment.charEnd;
+    // On 0.4.7, a quarter of the rest seen: the minutes of the other three quarters are left.
+    const quarter = from + Math.round((long.length - from) / 4);
+    await services.recordSeen!("long", from, quarter, 1000);
+    await services.finishSegment("long", half, { clozeAccuracy: null, lookupsPer100: 0 });
+    const partly = await item();
+    expect(isFinished(partly)).toBe(false);
+    expect(partly.seenShare).toBeCloseTo(quarter / long.length, 5);
+    expect(minutesLeft(partly, 100)).toBe(
+      minutesLeft({ ...partly, seenShare: quarter / long.length }, 100),
+    );
+    expect(minutesLeft(partly, 100)).toBeGreaterThan(0);
+    // The rest read: finished, nothing left.
+    await services.recordSeen!("long", quarter, long.length, 2000);
+    const done = await item();
+    expect(isFinished(done)).toBe(true);
+    expect(done.finishedAt).toBe(2000);
+    expect(minutesLeft(done, 100)).toBe(0);
+  });
+
+  it("pages recorded alone do not finish a text; its seen ranges do, at 90%", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    const item = async () => (await services.listTexts()).find((t) => t.id === textId)!;
+    expect((await item()).finishedAt).toBeUndefined();
+    expect(isFinished(await item())).toBe(false);
+    const cut = Math.ceil(TEXT.length * 0.9);
+    await services.recordSeen!(textId, 0, cut - 1, 1000);
+    expect(isFinished(await item())).toBe(false);
+    await services.recordSeen!(textId, cut - 1, cut, 2000);
+    expect((await item()).finishedAt).toBe(2000);
+    expect(await services.seenRanges!(textId)).toEqual([
+      { textId, start: 0, end: cut - 1, at: 1000 },
+      { textId, start: cut - 1, end: cut, at: 2000 },
+    ]);
   });
 });
 
@@ -3219,6 +3332,7 @@ describe("a phone paired with its computer", () => {
   async function phoneTexts(
     importNlp: () => Promise<{ client: NlpClient; computer: boolean }>,
     pageScanner?: () => PageScanner | null,
+    extras?: Parameters<typeof createLiveTexts>[0]["extras"],
   ) {
     const repo = await createRepository(await createNodeDriver());
     repoToClose = repo;
@@ -3236,9 +3350,25 @@ describe("a phone paired with its computer", () => {
       dictionary: {} as never,
       autoCover: async () => undefined,
       ...(pageScanner ? { pageScanner } : {}),
+      ...(extras ? { extras } : {}),
     });
     return { repo, texts };
   }
+
+  it("a text added here is marked for English from AI before its analysis is stored", async () => {
+    const marked: { id: string; analysed: boolean }[] = [];
+    const at: { repo?: VuurtorenRepository } = {};
+    const extras = {
+      seed: async () => undefined,
+      fillLater: () => undefined,
+      markAdded: async (id: string) =>
+        void marked.push({ id, analysed: !!(await at.repo!.getText(id))?.tokens }),
+    };
+    const phone = await phoneTexts(computer().importNlp, undefined, extras);
+    at.repo = phone.repo;
+    const id = await phone.texts.services.importText({ kind: "paste", content: TEXT });
+    expect(marked).toEqual([{ id, analysed: false }]);
+  });
 
   it("pastes a text through the computer", async () => {
     const pc = computer();
@@ -3635,5 +3765,54 @@ describe("a phone paired with its computer", () => {
         content: TEXT,
       }),
     ).rejects.toThrow(COMPUTER_UNPAIRED);
+  });
+});
+
+describe("live plans and a text's extras", () => {
+  it("a plan made before the text's extras changed is not kept", async () => {
+    const repo = await createRepository(await createNodeDriver());
+    repoToClose = repo;
+    await repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Tekst",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: TEXT,
+    });
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens: tokenize(TEXT),
+      analyzerVersion: "v1",
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const seed = vi.fn(async () => {
+      if (seed.mock.calls.length === 1) await gate;
+      return undefined;
+    });
+    const texts = createLiveTexts({
+      repo,
+      settings: async () => DEFAULT_SETTINGS,
+      nlp: async () => {
+        throw new Error("no language server");
+      },
+      learner: createLearnerCache(repo, async () => "nl" as const),
+      dictionary: { lookupGlosses: async () => new Map() } as never,
+      autoCover: async () => undefined,
+      extras: { seed, fillLater: () => undefined },
+    });
+    const first = texts.view("t1");
+    await vi.waitFor(() => expect(seed).toHaveBeenCalledTimes(1));
+    // The extras changed while the plan was being made (an AI pass saved its English).
+    texts.forget("t1");
+    release();
+    await first;
+    await texts.view("t1");
+    expect(seed).toHaveBeenCalledTimes(2);
+    // Planned with the new extras: kept.
+    await texts.view("t1");
+    expect(seed).toHaveBeenCalledTimes(2);
   });
 });

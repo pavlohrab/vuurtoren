@@ -63,7 +63,10 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   const vp = (await page.locator(".book-vp").boundingBox())!;
   await page.mouse.click(404, vp.y + vp.height / 2);
   await expect(page.locator(".text-done-check")).toBeVisible();
-  await expect(page.getByText(/You read all \d+ words/)).toBeVisible();
+  // Scrubbed to the end within 2 s of opening: nothing was on screen long enough to count.
+  await expect(
+    page.getByText("You reached the end. Some parts of the text are still unread."),
+  ).toBeVisible();
   // "Not chosen yet": the number is the way to the text's words, so it looks like a link.
   const num = page.locator(".text-done-learn a");
   await expect(num).toBeVisible();

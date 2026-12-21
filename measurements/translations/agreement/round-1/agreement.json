@@ -1,0 +1,115 @@
+{
+  "round": 1,
+  "run": "baseline",
+  "rater": "fable (2 passes, direct acceptable call)",
+  "rubric": 1,
+  "rated": 40,
+  "machine": {
+    "run-all": {
+      "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
+      "compute_type": "int8_float32",
+      "ct2_env": {}
+    }
+  },
+  "judges": {
+    "fable-5-2": {
+      "n": 40,
+      "agree": 37,
+      "rate": 0.925,
+      "kappa": 0.7561,
+      "confusion": {
+        "both_yes": 31,
+        "both_no": 6,
+        "a_yes_b_no": 3,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    },
+    "haiku-5-5": {
+      "n": 40,
+      "agree": 38,
+      "rate": 0.95,
+      "kappa": 0.8444,
+      "confusion": {
+        "both_yes": 31,
+        "both_no": 7,
+        "a_yes_b_no": 2,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    },
+    "sonnet-5-5": {
+      "n": 40,
+      "agree": 38,
+      "rate": 0.95,
+      "kappa": 0.8444,
+      "confusion": {
+        "both_yes": 31,
+        "both_no": 7,
+        "a_yes_b_no": 2,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    }
+  },
+  "judge_pairs": {
+    "fable-5-2|haiku-5-5": {
+      "n": 40,
+      "agree": 39,
+      "rate": 0.975,
+      "kappa": 0.9083,
+      "confusion": {
+        "both_yes": 33,
+        "both_no": 6,
+        "a_yes_b_no": 1,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    },
+    "fable-5-2|sonnet-5-5": {
+      "n": 40,
+      "agree": 39,
+      "rate": 0.975,
+      "kappa": 0.9083,
+      "confusion": {
+        "both_yes": 33,
+        "both_no": 6,
+        "a_yes_b_no": 1,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    },
+    "haiku-5-5|sonnet-5-5": {
+      "n": 40,
+      "agree": 40,
+      "rate": 1.0,
+      "kappa": 1.0,
+      "confusion": {
+        "both_yes": 33,
+        "both_no": 7,
+        "a_yes_b_no": 0,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    }
+  },
+  "passes": {
+    "judges": [
+      "fable-rater-1",
+      "fable-rater-2"
+    ],
+    "agreement": {
+      "n": 40,
+      "agree": 40,
+      "rate": 1.0,
+      "kappa": 1.0,
+      "confusion": {
+        "both_yes": 31,
+        "both_no": 9,
+        "a_yes_b_no": 0,
+        "a_no_b_yes": 0
+      },
+      "passed": true
+    }
+  }
+}

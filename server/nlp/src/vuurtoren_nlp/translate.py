@@ -18,7 +18,8 @@ import os
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -27,6 +28,7 @@ from wordfreq import zipf_frequency
 from vuurtoren_nlp.align import DISAGREE_FACTOR, AttentionResult, agrees, align_word
 from vuurtoren_nlp.datadir import data_path
 from vuurtoren_nlp.errors import ServiceError
+from vuurtoren_nlp.mt_checks import flags_for
 from vuurtoren_nlp.pairs import pair_sentence
 
 SUPPORTED_PAIRS = {("nl", "en")}
@@ -41,12 +43,33 @@ FETCH_HINT = (
 )
 
 
+@dataclass(frozen=True)
+class DecodeOptions:
+    """How the model searches for its translation (CTranslate2's ``translate_batch`` options)."""
+
+    beam_size: int = BEAM_SIZE
+    length_penalty: float = 1.0
+    repetition_penalty: float = 1.0
+    no_repeat_ngram_size: int = 0
+
+
+DEFAULT_DECODE = DecodeOptions()
+
+
 class Translator(Protocol):
     """Anything that translates a batch of sentences (the real engine or a test double)."""
 
-    def translate(self, texts: list[str]) -> list[str]: ...
+    def translate(self, texts: list[str], options: DecodeOptions = ...) -> list[str]: ...
 
-    def translate_attention(self, texts: list[str]) -> list[AttentionResult]: ...
+    def translate_attention(
+        self, texts: list[str], options: DecodeOptions = ...
+    ) -> list[AttentionResult]: ...
+
+    def encode(self, text: str) -> list[str]: ...
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: DecodeOptions = ...
+    ) -> list[AttentionResult]: ...
 
     def force_attention(self, texts: list[str], targets: list[str]) -> list[AttentionResult]: ...
 
@@ -54,6 +77,19 @@ class Translator(Protocol):
 def model_dir() -> Path:
     """Model location: ``$VUURTOREN_MT_DIR`` or ``server/nlp/data/mt-nl-en``."""
     return data_path("VUURTOREN_MT_DIR", "mt-nl-en")
+
+
+def _intra_threads(n: int) -> int:
+    """``n``, but never more than ``$OMP_THREAD_LIMIT`` allows.
+
+    CTranslate2's intra threads are OpenMP threads. On AMD CPUs it runs its matrix products in
+    oneDNN, which gives wrong translations when OpenMP may start fewer threads than asked for
+    (``OMP_THREAD_LIMIT=1`` with 4 intra threads broke 29 of 49 sentences of an article).
+    """
+    env = os.environ.get("OMP_THREAD_LIMIT", "").strip()
+    if env.isdigit() and int(env) > 0:
+        return min(n, int(env))
+    return n
 
 
 class MtEngine:
@@ -82,32 +118,49 @@ class MtEngine:
         except (OSError, ValueError):
             config = {}
         self._eos = [] if config.get("add_source_eos") else ["</s>"]
+        self.intra_threads = _intra_threads(intra_threads or min(4, os.cpu_count() or 1))
         self._model: Any = ctranslate2.Translator(
             str(path),
             device="cpu",
             compute_type="int8",  # the pack is int8 already; older float32 models quantise at load
             inter_threads=1,
-            intra_threads=intra_threads or min(4, os.cpu_count() or 1),
+            intra_threads=self.intra_threads,
         )
         self._lock = threading.Lock()
 
-    def translate(self, texts: list[str]) -> list[str]:
+    def translate(self, texts: list[str], options: DecodeOptions = DEFAULT_DECODE) -> list[str]:
         """Translate each text; blank texts map to ``""`` without touching the model."""
-        return [r.translation for r in self.translate_attention(texts)]
+        return [r.translation for r in self.translate_attention(texts, options)]
 
-    def translate_attention(self, texts: list[str]) -> list[AttentionResult]:
+    def encode(self, text: str) -> list[str]:
+        """The source subwords of ``text`` (stripped), as the model reads them."""
+        return self._src.encode(text.strip(), out_type=str)
+
+    def translate_attention(
+        self, texts: list[str], options: DecodeOptions = DEFAULT_DECODE
+    ) -> list[AttentionResult]:
         """Translate each text and keep the subwords and decoder attention of the best
         hypothesis (the translation is the same as without attention)."""
-        todo = [i for i, t in enumerate(texts) if t.strip()]
-        out = [AttentionResult("", [], [], []) for _ in texts]
+        return self.translate_pieces([self.encode(t) if t.strip() else [] for t in texts], options)
+
+    def translate_pieces(
+        self, pieces: list[list[str]], options: DecodeOptions = DEFAULT_DECODE
+    ) -> list[AttentionResult]:
+        """:meth:`translate_attention` of sources already split into subwords (by
+        :meth:`encode`); an empty source maps to an empty result without touching the model."""
+        todo = [i for i, p in enumerate(pieces) if p]
+        out = [AttentionResult("", [], [], []) for _ in pieces]
         if not todo:
             return out
-        sources = [self._src.encode(texts[i].strip(), out_type=str) for i in todo]
+        sources = [pieces[i] for i in todo]
         batch = [[*src, *self._eos] for src in sources]
         with self._lock:
             results = self._model.translate_batch(
                 batch,
-                beam_size=BEAM_SIZE,
+                beam_size=options.beam_size,
+                length_penalty=options.length_penalty,
+                repetition_penalty=options.repetition_penalty,
+                no_repeat_ngram_size=options.no_repeat_ngram_size,
                 max_input_length=MAX_INPUT_TOKENS,
                 max_decoding_length=MAX_OUTPUT_TOKENS,
                 batch_type="tokens",
@@ -273,25 +326,49 @@ def _forced(items: list[tuple[str, str]]) -> list[AttentionResult]:
     )
 
 
+def _own_or_forced(
+    texts: list[str], given: Sequence[str | None], extra: Sequence[str] = ()
+) -> tuple[list[AttentionResult], list[AttentionResult]]:
+    """Per text: the attention of its given English (forced decoding) when there is one, else
+    of the model's own translation. ``texts`` are cleaned sources. The ``extra`` texts are
+    translated by the model in the same batch as the texts without a given English; their
+    results come second."""
+    own = [i for i, en in enumerate(given) if not (en or "").strip()]
+    forced = [i for i, en in enumerate(given) if (en or "").strip()]
+    translated = _attention([texts[i] for i in own] + list(extra))
+    results: dict[int, AttentionResult] = dict(zip(own, translated, strict=False))
+    pairs = [(texts[i], (given[i] or "").strip()) for i in forced]
+    results.update(zip(forced, _forced(pairs), strict=True))
+    return [results[i] for i in range(len(texts))], translated[len(own) :]
+
+
 def align_texts(
-    source: str, target: str, items: list[tuple[str, list[tuple[int, int]]]]
+    source: str,
+    target: str,
+    items: list[tuple[str, list[tuple[int, int]]]],
+    translations: Sequence[str | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Translate each ``(text, spans)`` and give each character span its English.
 
-    Returns ``[{"text", "translation", "words": [{"start", "end", "text", "confidence"}]}]``;
-    a word's ``text`` is None when its alignment is unclear. The confidence is lowered when the
-    word translated on its own disagrees (see :mod:`vuurtoren_nlp.align`).
+    With a given English in ``translations`` (one per item, None for none) the words' English
+    comes from the model reading that English (forced decoding) instead of its own translation.
+
+    Returns ``[{"text", "translation", "source", "words": [{"start", "end", "text",
+    "confidence"}]}]``; ``source`` is ``"given"`` or ``"mt"``. A word's ``text`` is None when
+    its alignment is unclear. The confidence is lowered when the word translated on its own
+    disagrees (see :mod:`vuurtoren_nlp.align`).
 
     Raises:
         ServiceError: 422 for an unsupported pair, 503 if the model is not installed.
     """
     if (source, target) not in SUPPORTED_PAIRS:
         raise ServiceError(422, f"Unsupported language pair {source}->{target} (only nl->en).")
+    given = list(translations) if translations is not None else [None] * len(items)
     words = [text[a:b].strip() for text, spans in items for a, b in spans]
-    results = _attention([clean_source(text) for text, _ in items] + words)
-    alone = iter(r.translation for r in results[len(items) :])
+    sentences, words_alone = _own_or_forced([clean_source(text) for text, _ in items], given, words)
+    alone = iter(r.translation for r in words_alone)
     out: list[dict[str, Any]] = []
-    for (text, spans), res in zip(items, results[: len(items)], strict=True):
+    for (text, spans), res, english in zip(items, sentences, given, strict=True):
         found_words = []
         translation = clean_output(res.translation)
         ok = plausible(text, translation)
@@ -310,7 +387,14 @@ def align_texts(
                     "confidence": confidence,
                 }
             )
-        out.append({"text": text, "translation": translation if ok else "", "words": found_words})
+        out.append(
+            {
+                "text": text,
+                "translation": translation if ok else "",
+                "source": "given" if (english or "").strip() else "mt",
+                "words": found_words,
+            }
+        )
     return out
 
 
@@ -324,30 +408,28 @@ def pair_texts(
 
     Without a given English the model translates the sentence itself; with one, the pairs come
     from the model reading that English (forced decoding). A translation that fails
-    :func:`plausible` is dropped: no English, no pairs.
+    :func:`plausible` is dropped: no English, no pairs. ``flags`` lists the checks of
+    :mod:`vuurtoren_nlp.mt_checks` that fire on the English (``"rejected"`` when dropped).
 
     Raises:
         ServiceError: 422 for an unsupported pair, 503 if the model is not installed.
     """
     if (source, target) not in SUPPORTED_PAIRS:
         raise ServiceError(422, f"Unsupported language pair {source}->{target} (only nl->en).")
-    own = [i for i, it in enumerate(items) if not (it[3] or "").strip()]
-    given = [i for i, it in enumerate(items) if (it[3] or "").strip()]
-    results: dict[int, AttentionResult] = {}
-    results.update(zip(own, _attention([clean_source(items[i][0]) for i in own]), strict=True))
-    forced = _forced([(clean_source(items[i][0]), (items[i][3] or "").strip()) for i in given])
-    results.update(zip(given, forced, strict=True))
+    results, _ = _own_or_forced([clean_source(it[0]) for it in items], [it[3] for it in items])
     out: list[dict[str, Any]] = []
-    for k, (text, spans, joins, english) in enumerate(items):
-        res = results[k]
+    for (text, spans, joins, english), res in zip(items, results, strict=True):
         translation = clean_output(res.translation)
         ok = bool(res.target) and plausible(text, translation)
-        paired = pair_sentence(res, clean_source(text), translation if ok else "", spans, joins)
+        kept = translation if ok else ""
+        cleaned = clean_source(text)
+        paired = pair_sentence(res, cleaned, kept, spans, joins)
         out.append(
             {
                 "text": text,
-                "translation": translation if ok else "",
+                "translation": kept,
                 "source": "given" if (english or "").strip() else "mt",
+                "flags": flags_for(cleaned, res, kept),
                 **paired,
             }
         )

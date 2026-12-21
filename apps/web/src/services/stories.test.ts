@@ -597,10 +597,11 @@ describe("opening the news", () => {
     expect(await live.storyGrammar(stored!, stored!.tokens!)).toBeNull();
 
     let asked = 0;
+    // Some English comes back: extras where every sentence is rejected are not saved.
     const client = {
-      async pairs() {
+      async pairs(items: { text: string }[]) {
         asked++;
-        return [];
+        return items.map((it) => ({ text: it.text, translation: "EN", words: [], pairs: [] }));
       },
       async align() {
         return [];

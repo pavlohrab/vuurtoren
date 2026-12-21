@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
@@ -743,5 +743,38 @@ describe("the note on scanned pages read from the phone's words", () => {
     expect(scanNoteFor({ scanEngine: false, ocr: true }, true)).toBe(SCAN_WORDS_NO_SCANS_COMPUTER);
     // No answer: the import's own trouble line says what is needed.
     expect(scanNoteFor(null, false)).toBeNull();
+  });
+});
+
+describe("English from AI", () => {
+  it("translationSource defaults to offline", async () => {
+    const { config } = setup({}, (async () => ok()) as unknown as typeof fetch);
+    expect((await config.settings()).translationSource).toBe("offline");
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("records when it was turned on, and forgets it when turned off", async () => {
+    const saved: unknown[] = [];
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => null,
+        append: async (e: { value: unknown }) => void saved.push(e.value),
+      } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    await config.services.saveSettings({ translationSource: "ai" });
+    expect((await config.settings()).translationSourceSince).toBe(1000);
+    // Saving another setting keeps the time it was turned on.
+    vi.spyOn(Date, "now").mockReturnValue(2000);
+    await config.services.saveSettings({ translationSource: "ai", help: 0.5 });
+    expect((await config.settings()).translationSourceSince).toBe(1000);
+    await config.services.saveSettings({ translationSource: "offline" });
+    expect((await config.settings()).translationSourceSince).toBeUndefined();
   });
 });

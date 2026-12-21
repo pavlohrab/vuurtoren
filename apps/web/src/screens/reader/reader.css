@@ -294,7 +294,7 @@
   letter-spacing: -0.02em;
 }
 
-/* Highlight grammar chip in the bar: "Passive · 4 ‹ › ×" */
+/* Show grammar chip in the bar: "Passive · 4 ‹ › ×" */
 .gfocus {
   display: inline-flex;
   align-items: center;
@@ -391,7 +391,7 @@
   margin-top: var(--s-1);
 }
 
-/* Highlight grammar picker */
+/* Show grammar picker */
 .gpick {
   padding: 0 var(--s-1) var(--s-1);
 }
@@ -1442,7 +1442,7 @@ dl.card-meaning dd,
     font-size: 14px;
   }
 }
-/* "Highlight this" and "Open the topic" after a grammar note in the Sentence tab. */
+/* "Show in the text" and "Open the topic" after a grammar note in the Sentence tab. */
 .sentence-grammar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2409,7 +2409,7 @@ dl.card-meaning dd,
 }
 
 /* The bookmark ribbon (annotations/Ribbon.tsx): outlined without a bookmark, filled with one.
-   It stands right of ⋯, the same size and on its centre line, in the bar and in the float of the
+   It stands right of ⋯, the same size and on its center line, in the bar and in the float of the
    bars-down page, so it never moves when the bars come and go. */
 .ribbon {
   display: inline-grid;
@@ -2580,7 +2580,7 @@ dl.card-meaning dd,
   height: var(--float-ribbon-h);
 }
 /* The title's room ends 8 px before the placed buttons (--float-reserve, from the same measure);
-   on a computer it stays centred, so the left gives the same. */
+   on a computer it stays centered, so the left gives the same. */
 :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
   padding-left: var(--float-reserve);
   padding-right: var(--float-reserve);
@@ -2646,6 +2646,13 @@ dl.card-meaning dd,
 .reader-page[data-contents] {
   padding-left: 330px;
 }
+/* With Contents open a spread keeps its pages (BookPages counts the column in) and so has less
+   room at its sides: the paper's side inset shrinks to what is there, so the paper and its 2 px
+   rule stay inside the stage. The side is never under 32 px, so the inset stays at least 30. */
+.reader-page[data-contents] .book[data-spread] .book-paper {
+  left: max(2px, calc(var(--book-side) - 40px));
+  right: max(2px, calc(var(--book-side) - 40px));
+}
 .contents-grip {
   display: none;
 }
@@ -2658,6 +2665,51 @@ dl.card-meaning dd,
 }
 .contents-head-space {
   flex: 1;
+}
+/* Search this text (annotations/SearchBox.tsx): a .k-input with the icon inside on the left
+   and Clear on the right, as the mock has it. */
+.contents-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.contents-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  translate: 0 -50%;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.contents-search .k-input {
+  padding: 0 34px;
+}
+.contents-search .k-input::-webkit-search-cancel-button {
+  display: none;
+}
+.contents-search-clear {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.contents-search-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .contents-search-clear:hover {
+    color: var(--ink);
+  }
 }
 /* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
    site look's ruled tabs (siteLook.css) do not apply here. */
@@ -2710,6 +2762,18 @@ dl.card-meaning dd,
 }
 .contents-panel [role="tabpanel"][hidden] {
   display: none;
+}
+.contents-tabs[hidden] {
+  display: none;
+}
+/* The search's results, in the tabs' place: they scroll as a tab's panel does. */
+.contents-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-5);
+  scrollbar-width: thin;
 }
 .contents-panel [role="tabpanel"]:focus-visible {
   outline: 2px solid var(--accent);
@@ -2810,6 +2874,114 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   font-size: 14px;
 }
+/* The Highlights tab (HighlightsTab.tsx): the count and Export on top, then each heading's
+   highlights. The quote shows in its color, the app theme's --hl-* (the panel keeps it). */
+.hl-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+.hl-count,
+.hl-export-none {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.hl-group {
+  margin: var(--s-4) var(--s-4) var(--s-1);
+  color: var(--ink-muted);
+  font: 600 12px/1.3 var(--font-ui);
+}
+.hl-item {
+  display: block;
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+button.hl-item {
+  cursor: pointer;
+}
+.hl-quote {
+  display: block;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.hl-quote mark {
+  padding: 0 1px;
+  color: inherit;
+  box-decoration-break: clone;
+}
+.hl-quote mark[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-quote mark[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-quote mark[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-quote mark[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-quote mark[data-c="purple"] {
+  background: var(--hl-purple);
+}
+/* A search result: its paragraph's words round the match, and its page in Book. */
+.search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.search-snippet {
+  flex: 1;
+  min-width: 0;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.search-snippet mark {
+  padding: 0 1px;
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  color: inherit;
+  box-decoration-break: clone;
+}
+.search-page {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-hit[aria-current] {
+  background: var(--accent-soft);
+}
+.hl-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.hl-note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+button.hl-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.hl-item:hover {
+    background: var(--surface-2);
+  }
+}
 .contents-scrim {
   display: none;
 }
@@ -2822,7 +2994,9 @@ dl.card-meaning dd,
     top: auto;
     right: 0;
     width: auto;
-    height: min(88dvh, calc(100dvh - var(--safe-top, 0px) - var(--s-5)));
+    /* Above the keyboard (ContentsPanel sets the visual viewport's room while it is open). */
+    bottom: var(--contents-kb, 0px);
+    height: min(88dvh, calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5)));
     padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     border-right: 0;
     border-top: 1px solid var(--hairline);
@@ -2854,6 +3028,15 @@ dl.card-meaning dd,
   }
   .contents-head {
     padding-top: 0;
+  }
+  .contents-search .k-input {
+    height: 44px;
+  }
+  .contents-search-clear {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
   }
   .contents-panel .contents-tabs .k-tabs-trigger {
     min-height: 44px;
@@ -2907,5 +3090,472 @@ dl.card-meaning dd,
 @media (prefers-reduced-motion: reduce) {
   .reader-flash {
     animation: none;
+  }
+}
+
+/* Press and hold to select (annotations/useHoldSelect.ts). A long press is the reader's own, so
+   the phone opens no copy menu over a word. */
+.reader-turn .k-tok {
+  -webkit-touch-callout: none;
+}
+/* The hold cue: a line fills under the word over the hold, after a short wait so a tap shows
+   nothing. It is a background layer, so a glossed word keeps its English (its ::before) and a
+   grammar word its dots (their own layer, kept under the line). */
+@property --hold-w {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+.reader-turn .k-tok[data-pressing] {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: var(--hold-w) 2.5px;
+  animation: sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
+}
+.reader-turn .k-tok.k-tok--spot[data-pressing] {
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
+  background-repeat: no-repeat, repeat-x;
+  background-position:
+    left calc(100% - var(--gpad)),
+    1px 100%;
+  background-size:
+    var(--hold-w) 2.5px,
+    4px 3px;
+}
+.reader-turn .k-tok.k-tok--spot-current[data-pressing] {
+  background-image:
+    linear-gradient(var(--accent), var(--accent)),
+    radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
+}
+@keyframes sel-hold-line {
+  to {
+    --hold-w: 100%;
+  }
+}
+/* The learner's highlights (annotations/HighlightLayer.tsx): a layer under the words, first in
+   the text, so it moves with the text and a page turn's copy carries it. The text is its own
+   stacking context, so the layer sits on the paper and under every word, its states, its grammar
+   dots and the tapped word's square. */
+.reader-turn {
+  isolation: isolate;
+}
+.hl-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* One box per line of a highlight, from its first character to its last on that line. */
+.hl-box {
+  position: absolute;
+  border-radius: 2px;
+}
+.hl-box[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-box[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-box[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-box[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-box[data-c="purple"] {
+  background: var(--hl-purple);
+}
+/* Search (annotations/SearchBox.tsx): while the search is on every match has an accent line under
+   its words, and the one jumped to a strong mark until the next tap: the accent fill and an accent
+   edge. The faint line has no fill, so it never reads as a word's learning tint (Pavlo's ruling,
+   21 Dec). The matches' words give up their to-learn fill (data-found), as under a highlight. Over a
+   highlight the mark adds no fill either (the text would lose its contrast in the dark themes):
+   the highlight keeps its color. The line holds 3:1 on every theme's highlights. */
+/* A match's words give up their to-learn fill, as under a highlight; their line stays. */
+.reader-turn .k-tok[data-found][data-label="new"],
+.reader-turn .k-tok[data-found][data-label="introduce"] {
+  background-color: transparent;
+}
+.hl-box[data-c="found"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.hl-box[data-c="match"] {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    inset 0 0 0 1.5px var(--accent);
+}
+.hl-box[data-c="match"][data-on-hl] {
+  background: none;
+}
+/* A highlight's own color on its bar. */
+.sel-swatch[aria-pressed="true"] span {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+/* Remove: an icon alone, quieter than the words. */
+.sel-bar-remove {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  color: var(--ink-muted);
+}
+
+/* The selection (annotations/SelectionLayer.tsx): a box the size of the text area holds its tint
+   and its handles, so they never cover the bars when the text scrolls it away. Under the word
+   card and the bars. */
+.sel-clip {
+  position: fixed;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* One box per line, from the first selected character to the last on that line: the app's text
+   selection color, over the words. */
+.sel-box {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* The handles: a 44px wide hit area around a 2px bar, with a knob above the start and below
+   the end. */
+.sel-handle {
+  position: absolute;
+  width: 44px;
+  touch-action: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.sel-handle::before,
+.sel-handle::after {
+  content: "";
+  position: absolute;
+  background: var(--accent);
+}
+.sel-handle::before {
+  left: 21px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.sel-handle::after {
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.sel-handle[data-sel-handle="start"]::after {
+  top: -11px;
+}
+.sel-handle[data-sel-handle="end"]::after {
+  bottom: -11px;
+}
+/* The selection bar: the colors, then Note and Translate, on one row on a computer. */
+.sel-bar {
+  width: min(440px, calc(100vw - 16px));
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  overflow: hidden;
+}
+.sel-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.sel-bar-colors {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  padding: 0 var(--s-1);
+}
+.sel-swatch {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sel-swatch span {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.sel-swatch[data-c="yellow"] span {
+  background: var(--hl-yellow);
+}
+.sel-swatch[data-c="green"] span {
+  background: var(--hl-green);
+}
+.sel-swatch[data-c="blue"] span {
+  background: var(--hl-blue);
+}
+.sel-swatch[data-c="pink"] span {
+  background: var(--hl-pink);
+}
+.sel-swatch[data-c="purple"] span {
+  background: var(--hl-purple);
+}
+.sel-bar-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sel-bar-act[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+.sel-bar-act svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sel-swatch:hover span {
+    transform: scale(1.08);
+  }
+  .sel-bar-act:hover {
+    background: var(--surface-2);
+  }
+}
+/* A phone: the five colors take the first row (44px each), Note and Translate share the
+   second. */
+@media (max-width: 699px), (max-height: 559px) {
+  .sel-bar {
+    width: min(360px, calc(100vw - 16px));
+  }
+  .sel-bar-colors {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    padding: 0 var(--s-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .sel-swatch {
+    width: 44px;
+    height: 44px;
+  }
+  .sel-swatch span {
+    width: 24px;
+    height: 24px;
+  }
+  .sel-bar-act {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .sel-bar-act:first-of-type {
+    border-left: 0;
+  }
+  /* Remove keeps its 44px, as on a computer. */
+  .sel-bar-remove {
+    flex: none;
+  }
+}
+/* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
+   colors it and its Dutch in the text. */
+.sel-bar-pane {
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  padding: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+.tr-en {
+  margin: 0;
+  font-size: 15px;
+  /* 24 px lines: an English word on the line under another is still a 24 px target away. */
+  line-height: 1.6;
+}
+/* An English word, inline in its sentence. A short one gets a 24 px wide target from padding
+   and as much negative margin (TranslatePop sets --tr-pl and --tr-pr), so the text never moves;
+   the padded word sits over its neighbors' edges, never their middles, so all of it takes its
+   tap. */
+.tr-w {
+  padding: 0 var(--tr-pr, 0px) 0 var(--tr-pl, 0px);
+  margin: 0 calc(-1 * var(--tr-pr, 0px)) 0 calc(-1 * var(--tr-pl, 0px));
+  border: 0;
+  background: none;
+  /* The pair's color stays on the word, never on the padding over its neighbors. */
+  background-clip: content-box;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 3px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    text-decoration-color var(--dur-fast) var(--ease-out);
+}
+.tr-w[data-short] {
+  position: relative;
+}
+.tr-w:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tr-w:hover {
+    text-decoration-color: var(--accent);
+  }
+}
+.tr-w[data-c="yellow"] {
+  background-color: var(--hl-yellow);
+}
+.tr-w[data-c="green"] {
+  background-color: var(--hl-green);
+}
+.tr-w[data-c="blue"] {
+  background-color: var(--hl-blue);
+}
+.tr-w[data-c="pink"] {
+  background-color: var(--hl-pink);
+}
+.tr-w[data-c="purple"] {
+  background-color: var(--hl-purple);
+}
+.tr-none {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.tr-pane .k-sbs-wait {
+  width: 60%;
+}
+.tr-hint {
+  margin: var(--s-2) 0 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+/* With Translate or the note's pane open the bar keeps the side it had: it is no taller than
+   the room there (SelectionBar sets --bar-room), and the English or the note scrolls inside it. */
+.sel-bar--fit {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--bar-room);
+}
+.sel-bar--fit .sel-bar-row {
+  flex: none;
+}
+.sel-bar--fit .sel-bar-pane {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, on the far side
+   of the bar's row from the words (over the row when the bar is above them, under it below). */
+.sel-bar-note {
+  margin: 0;
+  max-height: min(30vh, 200px);
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  border-bottom: 1px solid var(--hairline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The hairline goes between the note (or its pane) and the row, on whichever side the row is. */
+.sel-bar--above .note-pane {
+  border-top: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.sel-bar--below .sel-bar-note {
+  border-bottom: 0;
+  border-top: 1px solid var(--hairline);
+}
+.note-pane .k-textarea {
+  display: block;
+  min-height: 76px;
+}
+.note-pane-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .note-pane-row .k-btn {
+    height: 44px;
+  }
+}
+/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note in the accent, right
+   after the highlight's last character and raised like a footnote mark, in the gap between the
+   line above's tails and this line's tallest letters. HighlightLayer sizes it (8 to 12 px) to
+   that gap and sets its target: the gap's height, 24 px wide, so it never covers a letter. */
+.hl-notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.note-mark {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-mark[hidden] {
+  display: none;
+}
+/* The icons first in the text show only on a page turn's copy; the live page shows the buttons. */
+.hl-notes--icons .note-mark {
+  visibility: hidden;
+  pointer-events: none;
+}
+.book-leaf .hl-notes--icons .note-mark {
+  visibility: visible;
+}
+.note-mark svg {
+  position: absolute;
+}
+.note-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-mark:hover {
+    color: var(--ink);
+  }
+}
+/* Read by a screen reader, not shown. */
+.tr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Translate's colors are on the words: the selection's tint and handles give way. */
+.sel-clip--quiet {
+  visibility: hidden;
+}
+/* Its selection scrolled out of view: the bar waits until it is back. */
+.sel-bar--away {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The same wait, then the whole line at once: a tap still shows nothing. */
+  .reader-turn .k-tok[data-pressing] {
+    animation: sel-hold-line 1ms linear 200ms both;
+  }
+  .sel-swatch span,
+  .tr-w {
+    transition: none;
   }
 }

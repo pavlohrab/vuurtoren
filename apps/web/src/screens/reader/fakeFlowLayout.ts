@@ -21,9 +21,9 @@ const liftOf = (el: Element) =>
 
 /**
  * Put the fake layout in place; returns the function that takes it away. `maxTop` is the furthest
- * the text scrolls, in px.
+ * the text scrolls, in px; `line` is the height of a line (a larger text has taller lines).
  */
-export function fakeFlowLayout(maxTop = Infinity): () => void {
+export function fakeFlowLayout(maxTop = Infinity, line = LINE): () => void {
   const rect = Element.prototype.getBoundingClientRect;
   const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
   Object.defineProperty(Element.prototype, "scrollTop", {
@@ -40,8 +40,8 @@ export function fakeFlowLayout(maxTop = Infinity): () => void {
     const scroller = this.closest<HTMLElement>(".scroll-flow");
     const index = this.dataset["i"] ?? this.dataset["blank"];
     if (!scroller || index === undefined) return rect.call(this);
-    const top = FADE_PX + Number(index) * LINE - scroller.scrollTop - liftOf(this);
-    return box(top, LINE);
+    const top = FADE_PX + Number(index) * line - scroller.scrollTop - liftOf(this);
+    return box(top, line);
   };
   return () => {
     Element.prototype.getBoundingClientRect = rect;
@@ -74,6 +74,15 @@ export function fakePhoneSheet(): void {
     },
   );
 }
+
+/** How far down a jump to a word (a highlight, a search result) puts it: 30% of the clear view. */
+export const WORD_JUMP_DOWN = Math.round(0.3 * (VIEW - FADE_PX));
+
+/** The first word whose line is at least partly in the clear view: the place Scroll reads. */
+export const firstWordInView = () =>
+  [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")].find(
+    (e) => Number(e.dataset["i"]) * LINE + LINE > flowScroller().scrollTop,
+  )!;
 
 export const flowScroller = () => document.querySelector<HTMLElement>(".scroll-flow")!;
 
