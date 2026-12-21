@@ -632,7 +632,10 @@ export interface AppServices
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */
   grammarExamples(detects: string[], opts?: { limit?: number }): Promise<TopicExamples>;
-  /** A practice session for one grammar topic, from sentences in which it was detected. */
+  /**
+   * A practice session for one grammar topic, from sentences in which it was detected. Empty
+   * because the language server could not be reached, it rejects with a ServerUnreachableError.
+   */
   startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]>;
   /**
    * True when the topic's session would have its five exercises (stored AI sentences count;

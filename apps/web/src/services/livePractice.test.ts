@@ -926,6 +926,9 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     await expect(make(FOUR).topicPracticeReady(READY)).rejects.toMatchObject({
       unreachable: true,
     });
+    await expect(make(FOUR).startTopicPractice(READY)).rejects.toMatchObject({
+      unreachable: true,
+    });
     // Five without the server: ready all the same.
     expect(await make([...FOUR, "Daarna leest hij een krant."]).topicPracticeReady(READY)).toBe(
       true,

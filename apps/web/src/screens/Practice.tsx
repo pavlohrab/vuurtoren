@@ -16,7 +16,8 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { useTopicReady } from "./grammar/GrammarCommon.js";
+import { NotReadyText, readWhy, useTopicReady } from "./grammar/GrammarCommon.js";
+import { serverUnreachable } from "../services/errors.js";
 import { topicReadyChanged } from "./grammar/topicReady.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
@@ -1326,7 +1327,10 @@ function Summary({
   ms,
   origin,
   left = 0,
+  topicTitle,
 }: {
+  /** A topic session: its title, under "Practice done". */
+  topicTitle?: string;
   /** Exercises left open when the lesson was ended early. */
   left?: number;
   /** Where the lesson began: text:<id> leads back to the text, read to Read. */
@@ -1342,7 +1346,7 @@ function Summary({
   onContinueDue?: () => void;
   reviewSkills?: Skill[];
   emptyTitle?: string;
-  emptyText?: string;
+  emptyText?: ReactNode;
   /** Replaces the default next steps (Practise again, Review, Talk, Next text). */
   actions?: ReactNode;
 }) {
@@ -1410,7 +1414,7 @@ function Summary({
         {answered.length > 0 ? <DoneRing correct={correct} total={answered.length} /> : null}
         <div className="done-head-text">
           <h1 className="page-title done-title" tabIndex={-1} ref={headRef}>
-            Lesson done
+            {topicTitle ? "Practice done" : "Lesson done"}
           </h1>
           {/* The ring is a picture: the result in words for screen readers. */}
           {answered.length > 0 ? (
@@ -1418,7 +1422,7 @@ function Summary({
               {correct} of {answered.length} correct.
             </p>
           ) : null}
-          {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
+          {topicTitle || bookTitle ? <p className="done-book">{topicTitle ?? bookTitle}</p> : null}
           {topicOnly ? null : (
             <p className="done-sub">
               {answered.length === 0
@@ -1431,7 +1435,11 @@ function Summary({
             </p>
           )}
           {left > 0 ? (
-            <p className="done-left">{plural(left, "exercise")} left in this lesson</p>
+            <p className="done-left">
+              {topicTitle
+                ? `You stopped with ${plural(left, "exercise")} left.`
+                : `${plural(left, "exercise")} left in this lesson`}
+            </p>
           ) : null}
         </div>
       </header>
@@ -1439,7 +1447,7 @@ function Summary({
       {again.length > 0 ? (
         <section className="done-list" aria-labelledby="done-again">
           <h2 id="done-again" className="done-list-title">
-            Practice again
+            {topicTitle ? "Words you missed" : "Practice again"}
           </h2>
           <ul>{again.map(wordRow)}</ul>
         </section>
@@ -1617,12 +1625,12 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const services = useServices();
   const client = useQueryClient();
   const topic = grammarTopic(topicId);
-  const appState = useBrowserAppState();
-  const quiet = appState === "alone" || appState === "unknown";
   usePageHeader(topic ? `Practice: ${topic.title}` : "Practice");
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  // Why an empty session is empty: the server was not reached, or the AI could not fill it.
+  const [emptyWhy, setEmptyWhy] = useState<"unreachable" | "ai-failed" | null>(null);
   const inspector = useWordInspector("reading");
   useSoundUnlock();
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
@@ -1638,6 +1646,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
     // Wait for the AI status so a topic with few hits can get AI sentences.
     if (!topic || !aiKnown) return;
     let cancelled = false;
+    let aiFailed = false;
     services
       .startTopicPractice({
         detects: topic.detects,
@@ -1648,10 +1657,12 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         // A short AI fill can leave the topic under five: its Practice button is checked again.
         onAISentences: (r) => {
           if (r.requested > 0) topicReadyChanged(client, topic.id);
+          if (r.error || (r.requested > 0 && r.accepted === 0)) aiFailed = true;
         },
       })
       .then((exercises) => {
         if (cancelled) return;
+        setEmptyWhy(!exercises.length && aiFailed ? "ai-failed" : null);
         setPhase(
           exercises.length
             ? { name: "session", exercises, listening: true }
@@ -1660,6 +1671,11 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
+        if (serverUnreachable(e)) {
+          setEmptyWhy(aiFailed ? "ai-failed" : "unreachable");
+          setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
         setPhase({ name: "start" });
       });
@@ -1738,7 +1754,8 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
-          emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when Vuurtoren can reach the server that prepares texts."}`}
+          emptyText={<NotReadyText why={emptyWhy ?? readWhy(topic, aiOn)} />}
+          topicTitle={topic.title}
           actions={phase.empty ? backOnly : back}
         />
       )}

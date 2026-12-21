@@ -164,6 +164,43 @@ export function PracticeWait({
 
 const NEEDS_SENTENCES = "This topic needs more sentences before you can practice it.";
 
+/** Why a topic has no session of five: the server, the AI provider, or too few sentences. */
+export type NotReadyWhy = "unreachable" | "ai-failed" | "ai-could-help" | "read";
+
+/** The line for `why`, on the topic page and in an empty topic session. */
+export function NotReadyText({ why }: { why: NotReadyWhy }) {
+  switch (why) {
+    case "unreachable":
+      return <>{PRACTICE_NEEDS_SERVER}</>;
+    case "ai-failed":
+      return (
+        <>
+          {NEEDS_SENTENCES} Your AI provider could not write them. Read a text that uses this topic,
+          or try again later.
+        </>
+      );
+    case "ai-could-help":
+      return (
+        <>
+          {NEEDS_SENTENCES} Read a text that uses it, or{" "}
+          <Link to="/settings" search={{ section: "ai" }} className="k-link topic-practice-link">
+            choose an AI provider in Settings → AI (optional)
+          </Link>
+          .
+        </>
+      );
+    case "read":
+      return <>{NEEDS_SENTENCES} Read a text that uses it, then come back here.</>;
+  }
+}
+
+/** "ai-could-help" when no AI provider is set and AI sentences could fill the topic. */
+export function readWhy(topic: GrammarTopic, aiConfigured: boolean): NotReadyWhy {
+  return !aiConfigured && aiCanFillTopic(topic.practice as ExerciseKind[])
+    ? "ai-could-help"
+    : "read";
+}
+
 /**
  * The Practice slot of a topic whose session would not reach five exercises: one line on why.
  * While the check runs, the invisible Practice keeps the slot's place.
@@ -183,24 +220,12 @@ export function PracticeNotReady({
   // The same query as useAIReady: the line waits for it, so it never changes once shown.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   if (check.isPending || ai.isPending) return <PracticeWait label={label} variant={variant} />;
-  // Settings → AI is offered only where AI sentences could fill the session.
-  const aiCouldHelp =
-    ai.data?.configured !== true && aiCanFillTopic(topic.practice as ExerciseKind[]);
+  const why = serverUnreachable(check.error)
+    ? "unreachable"
+    : readWhy(topic, ai.data?.configured === true);
   return (
     <p className="topic-practice-note">
-      {serverUnreachable(check.error) ? (
-        PRACTICE_NEEDS_SERVER
-      ) : aiCouldHelp ? (
-        <>
-          {NEEDS_SENTENCES} Read a text that uses it, or{" "}
-          <Link to="/settings" search={{ section: "ai" }} className="k-link">
-            choose an AI provider in Settings → AI (optional)
-          </Link>
-          .
-        </>
-      ) : (
-        `${NEEDS_SENTENCES} Read a text that uses it, then come back here.`
-      )}
+      <NotReadyText why={why} />
     </p>
   );
 }

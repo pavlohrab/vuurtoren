@@ -984,8 +984,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * A session for one grammar topic: the topic's exercise kinds, built only from sentences in
    * which the topic was detected (the learner's texts first, then Tatoeba).
    */
+  /** Empty because the server's examples could not be reached: a ServerUnreachableError. */
   async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
-    return (await topicSession(opts, false)).session;
+    const { session, unreachable } = await topicSession(opts, false);
+    if (session.length === 0 && unreachable) throw new ServerUnreachableError();
+    return session;
   }
 
   /**
