@@ -10,6 +10,7 @@ import { Button, useToast } from "@app/ui";
 import { Download } from "lucide-react";
 import { useId } from "react";
 import { saveFile } from "../../../saveFile.js";
+import { errorText } from "../../../services/errors.js";
 import { notesMarkdown, safeName } from "./exportNotes.js";
 
 export function ExportButton({
@@ -28,7 +29,12 @@ export function ExportButton({
   const none = !highlights.some((a) => a.kind === "highlight");
   const save = () => {
     const name = `${safeName(title)} - notes.md`;
-    saveFile(notesMarkdown(title, outline, highlights, content), name, "text/markdown");
+    try {
+      saveFile(notesMarkdown(title, outline, highlights, content), name, "text/markdown");
+    } catch (e) {
+      toast("Your highlights and notes could not be saved.", errorText(e));
+      return;
+    }
     toast(`Your highlights and notes are saved in ${name}.`);
   };
   return (

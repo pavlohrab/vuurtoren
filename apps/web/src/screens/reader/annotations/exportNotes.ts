@@ -6,27 +6,33 @@ import type { OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
 import { highlightGroups, LOST_GROUP } from "./highlightGroups.js";
 
-/** A quote as typed, with ">" at the start of each of its lines. */
+/**
+ * A line as plain text in Markdown: `<` and `&` get a backslash (no HTML), an indent is kept with
+ * no-break spaces (no code block), and a mark at the start that would make a heading, a quote, a
+ * list item, a rule, a heading underline or a fence gets a backslash.
+ */
+const plainLine = (line: string) =>
+  line
+    .replace(/[<&]/g, "\\$&")
+    .replace(/^[ \t]+/, (indent) => "\u00a0".repeat(indent.length))
+    .replace(/^(\s*)([-=*_])(?=(?:\s*\2)*\s*$)/, "$1\\$2")
+    .replace(
+      /^(\s*)(`{3,}|~{3,})/,
+      (_, pre: string, fence: string) => `${pre}${fence.replace(/./g, "\\$&")}`,
+    )
+    .replace(/^(\s*)([#>])/, "$1\\$2")
+    .replace(/^(\s*)([-*+])(?=\s|$)/, "$1\\$2")
+    .replace(/^(\s*)(\d+)([.)])(?=\s|$)/, "$1$2\\$3");
+
+/** A quote as typed, each line plain, with ">" at its start. */
 const quoted = (text: string) =>
   text
     .split("\n")
-    .map((line) => (line ? `> ${line}` : ">"))
+    .map((line) => (line ? `> ${plainLine(line)}` : ">"))
     .join("\n");
 
-/**
- * A note as plain text: a line Markdown would read as a heading, quote or list item gets a
- * backslash before its mark.
- */
-const plain = (text: string) =>
-  text
-    .split("\n")
-    .map((line) =>
-      line
-        .replace(/^(\s*)([#>])/, "$1\\$2")
-        .replace(/^(\s*)([-*+])(?=\s|$)/, "$1\\$2")
-        .replace(/^(\s*)(\d+)([.)])(?=\s|$)/, "$1$2\\$3"),
-    )
-    .join("\n");
+/** A note as typed, each line plain. */
+const plain = (text: string) => text.split("\n").map(plainLine).join("\n");
 
 /** `# title`, then each heading (`##` or `###`) with its highlights as quotes and their notes. */
 export function notesMarkdown(

@@ -72,9 +72,7 @@ describe("notesMarkdown", () => {
   it("a quote over more than one line gets > on each line", () => {
     const content = "Een.\nTwee.\n\nDrie.";
     const md = notesMarkdown("T", [], [hl(content, { content })], content);
-    expect(md).toBe(
-      "# T\n\nHighlights and notes from Vuurtoren.\n\n> Een.\n> Twee.\n>\n> Drie.\n",
-    );
+    expect(md).toBe("# T\n\nHighlights and notes from Vuurtoren.\n\n> Een.\n> Twee.\n>\n> Drie.\n");
   });
 
   it("keeps Markdown characters in a quote as typed", () => {
@@ -116,6 +114,42 @@ describe("notesMarkdown", () => {
     expect(md).toContain(
       "\n> kat\n\n\\# kop\n\\> citaat\n\\- punt\n\\* ster\n12\\. lijst\n-geen lijst\n2024 was goed.\n",
     );
+  });
+
+  it("a line that Markdown would read as a rule, a heading underline, a code block or a fence stays plain text", () => {
+    const lines = ["De trein", "---", "===", "***", "___", "```js", "~~~", "    code", "\tcode"];
+    const md = notesMarkdown("T", [], [hl("kat", { note: lines.join("\n") })], CONTENT);
+    const nb = "\u00a0";
+    expect(md).toContain(
+      [
+        "De trein",
+        "\\---",
+        "\\===",
+        "\\***",
+        "\\___",
+        "\\`\\`\\`js",
+        "\\~\\~\\~",
+        `${nb.repeat(4)}code`,
+        `${nb}code`,
+      ].join("\n"),
+    );
+  });
+
+  it("a quote's lines are kept plain the same way", () => {
+    const content = "Kop\n---\n# een\n    twee";
+    const md = notesMarkdown("T", [], [hl(content, { content })], content);
+    expect(md).toContain("\n> Kop\n> \\---\n> \\# een\n> \u00a0\u00a0\u00a0\u00a0twee\n");
+  });
+
+  it("HTML in a note or a quote shows as text", () => {
+    const content = "Een <b>vet</b> woord & meer.";
+    const md = notesMarkdown(
+      "T",
+      [],
+      [hl(content, { content, note: "<i>schuin</i> &amp;" })],
+      content,
+    );
+    expect(md).toContain("\n> Een \\<b>vet\\</b> woord \\& meer.\n\n\\<i>schuin\\</i> \\&amp;\n");
   });
 
   it("leaves bookmarks out", () => {

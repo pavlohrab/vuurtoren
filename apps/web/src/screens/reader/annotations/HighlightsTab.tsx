@@ -82,11 +82,10 @@ export function HighlightsTab({
   const tools =
     groups.total > 0 || footer ? (
       <div className="hl-tools">
+        {/* With no highlights the footer has the whole row (Export brings its own line). */}
         {groups.total > 0 ? (
           <span className="hl-count">{countLine(groups.total, groups.notes)}</span>
-        ) : (
-          <span className="hl-count-space" />
-        )}
+        ) : null}
         {footer}
       </div>
     ) : null;

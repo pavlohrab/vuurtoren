@@ -423,6 +423,12 @@ test.describe("computer 1440px: Export", () => {
       const exportBtn = page.getByRole("button", { name: "Export" });
       await expect(exportBtn).toBeDisabled();
       await expect(exportBtn).toHaveAccessibleDescription("You have no highlights to export.");
+      // The line starts where the hint under it does.
+      const why = await page.getByText("You have no highlights to export.").boundingBox();
+      const hint = await page
+        .getByText("Press and hold a word to highlight it or to add a note.")
+        .boundingBox();
+      expect(Math.abs(why!.x - hint!.x)).toBeLessThanOrEqual(1);
       await page.getByRole("button", { name: "Close Contents" }).click();
 
       // 35 one-word highlights: the first paragraph's 30 words, then 5 of the second's.

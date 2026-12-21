@@ -51,8 +51,23 @@ describe("ExportButton", () => {
       "text/markdown",
     );
     expect(
-      await screen.findByText("Your highlights and notes are saved in Zeeland- dag 1-2 - notes.md."),
+      await screen.findByText(
+        "Your highlights and notes are saved in Zeeland- dag 1-2 - notes.md.",
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("says it is saved only when the save went through", async () => {
+    vi.mocked(saveFile).mockImplementationOnce(() => {
+      throw new Error("The download was blocked.");
+    });
+    show([KAT]);
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(
+      await screen.findByText("Your highlights and notes could not be saved."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("The download was blocked.")).toBeInTheDocument();
+    expect(screen.queryByText(/are saved in/)).toBeNull();
   });
 
   it("with no highlights the button is off, and a line says why", async () => {

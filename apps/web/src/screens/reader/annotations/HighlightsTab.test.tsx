@@ -235,6 +235,14 @@ describe("HighlightsTab", () => {
     expect(document.querySelector(".hl-group")).toBeNull();
   });
 
+  it("with no highlights the footer has the whole row, so its line starts where the hint does", () => {
+    tab({ highlights: [], footer: <span className="hl-export-none">Nothing yet.</span> });
+    expect(document.querySelector(".hl-count-space")).toBeNull();
+    expect(document.querySelector(".hl-tools")?.firstElementChild).toHaveTextContent(
+      "Nothing yet.",
+    );
+  });
+
   it("shows the footer it is given, with or without highlights", () => {
     const { unmount } = render(
       <HighlightsTab
