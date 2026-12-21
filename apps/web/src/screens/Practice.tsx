@@ -16,7 +16,13 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { NotReadyText, readWhy, useTopicReady } from "./grammar/GrammarCommon.js";
+import {
+  NotReadyText,
+  type NotReadyWhy,
+  notReadyWhy,
+  useTopicReady,
+} from "./grammar/GrammarCommon.js";
+import { readyQuery } from "./grammar/topicReady.js";
 import { serverUnreachable } from "../services/errors.js";
 import { topicReadyChanged } from "./grammar/topicReady.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
@@ -1630,7 +1636,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
   // Why an empty session is empty: the server was not reached, or the AI could not fill it.
-  const [emptyWhy, setEmptyWhy] = useState<"unreachable" | "ai-failed" | null>(null);
+  const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
   const inspector = useWordInspector("reading");
   useSoundUnlock();
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
@@ -1660,14 +1666,24 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           if (r.error || (r.requested > 0 && r.accepted === 0)) aiFailed = true;
         },
       })
-      .then((exercises) => {
+      .then(async (exercises) => {
         if (cancelled) return;
-        setEmptyWhy(!exercises.length && aiFailed ? "ai-failed" : null);
-        setPhase(
-          exercises.length
-            ? { name: "session", exercises, listening: true }
-            : { name: "summary", answered: [], skipped: 0, empty: true },
-        );
+        if (exercises.length) {
+          setPhase({ name: "session", exercises, listening: true });
+          return;
+        }
+        // Empty: the AI could not fill it, or the ready check says why (as on the topic page).
+        let why: NotReadyWhy = "ai-failed";
+        if (!aiFailed) {
+          try {
+            why = notReadyWhy(null, await client.fetchQuery(readyQuery(services, topic)));
+          } catch (e) {
+            why = notReadyWhy(e, undefined);
+          }
+        }
+        if (cancelled) return;
+        setEmptyWhy(why);
+        setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -1754,7 +1770,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
-          emptyText={<NotReadyText why={emptyWhy ?? readWhy(topic, aiOn)} />}
+          emptyText={<NotReadyText why={emptyWhy} />}
           topicTitle={topic.title}
           actions={phase.empty ? backOnly : back}
         />

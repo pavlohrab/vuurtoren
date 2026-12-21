@@ -489,6 +489,7 @@ describe("Topic exercises", () => {
     setup("/grammar/inversion/practice", (s) => ({
       ...noAI(s),
       startTopicPractice: async () => [],
+      topicPracticeReady: async () => "needs-ai" as const,
     }));
     const lede = await emptyLede();
     expect(lede).toHaveTextContent(
@@ -498,8 +499,12 @@ describe("Topic exercises", () => {
       within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI (optional)" }),
     ).toHaveAttribute("href", "/settings?section=ai");
     cleanup();
-    // The topic cloze takes no AI sentence.
-    setup("/grammar/numbers/practice", (s) => ({ ...noAI(s), startTopicPractice: async () => [] }));
+    // The check says an AI provider would not fill it.
+    setup("/grammar/numbers/practice", (s) => ({
+      ...noAI(s),
+      startTopicPractice: async () => [],
+      topicPracticeReady: async () => false,
+    }));
     expect(await emptyLede()).toHaveTextContent(
       `${NEEDS} Read a text that uses it, then come back here.`,
     );
@@ -601,10 +606,14 @@ describe("Practice shows only with 5 items", () => {
       aiStatus: async () => ({ ...(await s.aiStatus()), configured }),
     });
   const withAI = aiSet(true);
-  async function notReady(wrap: (s: AppServices) => AppServices = aiSet(false), fail?: Error) {
+  async function notReady(
+    wrap: (s: AppServices) => AppServices = aiSet(false),
+    fail?: Error,
+    answer: false | "needs-ai" = "needs-ai",
+  ) {
     const ready = vi.fn(async () => {
       if (fail) throw fail;
-      return false;
+      return answer;
     });
     const out = setup("/grammar/inversion", (s) => ({ ...wrap(s), topicPracticeReady: ready }));
     await screen.findByRole("heading", { level: 1, name: "Inversion" });
@@ -621,12 +630,11 @@ describe("Practice shows only with 5 items", () => {
     expect(document.querySelector(".grammar-practice-wait")).toBeNull();
   });
 
-  it("a topic the AI can't feed sends no one to the AI settings", async () => {
-    // Numbers practises with the topic cloze only, de and het with a word kind: the session never
-    // asks the AI for their sentences.
-    for (const id of ["numbers", "de-het"]) {
-      expect(grammarTopic(id)!.practice).not.toContain("scramble");
-      const ready = vi.fn(async () => false);
+  it("a topic an AI provider would not fill sends no one to the AI settings", async () => {
+    // The check says so (false, not "needs-ai"): a topic-cloze or word-kind topic, or one that
+    // already holds AI sentences.
+    for (const id of ["numbers", "de-het", "inversion"]) {
+      const ready = vi.fn(async () => false as const);
       setup(`/grammar/${id}`, (s) => ({ ...aiSet(false)(s), topicPracticeReady: ready }));
       await screen.findByRole("heading", { level: 1, name: grammarTopic(id)!.title });
       await waitFor(() =>
@@ -649,7 +657,7 @@ describe("Practice shows only with 5 items", () => {
   });
 
   it("the button row says why there is no Practice: an AI provider is set up", async () => {
-    await notReady(withAI);
+    await notReady(withAI, undefined, false);
     await waitFor(() =>
       expect(note()).toHaveTextContent(`${NEEDS} Read a text that uses it, then come back here.`),
     );
@@ -676,7 +684,7 @@ describe("Practice shows only with 5 items", () => {
   });
 
   it("modal particles offers no Practice for a learner without texts", async () => {
-    let answer: Promise<boolean> | undefined;
+    let answer: Promise<boolean | "needs-ai"> | undefined;
     setup("/grammar/modal-particles", (s) => ({
       ...s,
       ...emptyLibrary(s),

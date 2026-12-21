@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
-import { type ExerciseKind, aiCanFillTopic } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
@@ -194,38 +193,29 @@ export function NotReadyText({ why }: { why: NotReadyWhy }) {
   }
 }
 
-/** "ai-could-help" when no AI provider is set and AI sentences could fill the topic. */
-export function readWhy(topic: GrammarTopic, aiConfigured: boolean): NotReadyWhy {
-  return !aiConfigured && aiCanFillTopic(topic.practice as ExerciseKind[])
-    ? "ai-could-help"
-    : "read";
-}
-
 /**
  * The Practice slot of a topic whose session would not reach five exercises: one line on why.
  * While the check runs, the invisible Practice keeps the slot's place.
  */
 export function PracticeNotReady({
   check,
-  topic,
   label,
   variant,
 }: {
-  check: { isPending: boolean; error: unknown };
-  topic: GrammarTopic;
+  check: { isPending: boolean; error: unknown; data?: boolean | "needs-ai" | undefined };
   label: string;
   variant: "primary" | "secondary";
 }) {
-  const services = useServices();
-  // The same query as useAIReady: the line waits for it, so it never changes once shown.
-  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
-  if (check.isPending || ai.isPending) return <PracticeWait label={label} variant={variant} />;
-  const why = serverUnreachable(check.error)
-    ? "unreachable"
-    : readWhy(topic, ai.data?.configured === true);
+  if (check.isPending) return <PracticeWait label={label} variant={variant} />;
   return (
     <p className="topic-practice-note">
-      <NotReadyText why={why} />
+      <NotReadyText why={notReadyWhy(check.error, check.data)} />
     </p>
   );
+}
+
+/** Why from the ready check: it could not reach the server, or an AI provider would fill it. */
+export function notReadyWhy(error: unknown, answer: boolean | "needs-ai" | undefined): NotReadyWhy {
+  if (serverUnreachable(error)) return "unreachable";
+  return answer === "needs-ai" ? "ai-could-help" : "read";
 }

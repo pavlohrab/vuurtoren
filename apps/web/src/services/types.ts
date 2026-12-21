@@ -640,13 +640,14 @@ export interface AppServices
   /**
    * True when the topic's session would have its five exercises (stored AI sentences count;
    * the AI provider is never asked). The topic page shows Practice only then. Short of five
-   * because the language server could not be reached, it rejects with a ServerUnreachableError.
+   * because the language server could not be reached, it rejects with a ServerUnreachableError;
+   * short of five where an AI provider, once set, would fill it, it says "needs-ai".
    */
   topicPracticeReady(opts: {
     detects: string[];
     kinds: ExerciseKind[];
     topicId: string;
-  }): Promise<boolean>;
+  }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
     /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */

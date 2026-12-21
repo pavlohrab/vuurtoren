@@ -997,11 +997,11 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
 
   it("the ready check counts stored AI sentences and never asks the AI provider", async () => {
     const fill = vi.fn(async () => ({ sentences: [[]], accepted: 0, rejected: 0, requested: 1 }));
-    // No AI provider: the session would ask for no AI sentences either.
+    // No AI provider: not ready, and an AI provider would fill it ("needs-ai").
     const { repo, practice } = await scramblePractice(FOUR, undefined, {
       aiSentences: { ready: () => false, fill },
     });
-    expect(await practice.topicPracticeReady(READY)).toBe(false);
+    expect(await practice.topicPracticeReady(READY)).toBe("needs-ai");
     expect(fill).not.toHaveBeenCalled();
     const text = "Daarna leest hij een krant.";
     await repo.append({
@@ -1033,7 +1033,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     const withoutAI = await scramblePractice([], undefined, {
       aiSentences: { ready: () => false, fill },
     });
-    expect(await withoutAI.practice.topicPracticeReady(opts)).toBe(false);
+    expect(await withoutAI.practice.topicPracticeReady(opts)).toBe("needs-ai");
     const noProvider = await scramblePractice([]);
     expect(await noProvider.practice.topicPracticeReady(opts)).toBe(false);
   });
@@ -1067,6 +1067,36 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       model: "fake",
     });
     expect(await practice.topicPracticeReady(READY)).toBe(false);
+    expect(fill).not.toHaveBeenCalled();
+  });
+
+  it("an AI provider would not help a topic that holds AI sentences or takes none", async () => {
+    const fill = vi.fn(async () => ({ sentences: [[]], accepted: 0, rejected: 0, requested: 1 }));
+    // No provider, one stored set: a session would reuse it and ask for no more.
+    const { repo, practice } = await scramblePractice(FOUR.slice(0, 3), undefined, {
+      aiSentences: { ready: () => false, fill },
+    });
+    await repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "",
+      topic: "inversion",
+      sentences: [{ text: "Daarna leest hij een krant.", marks: [[0, 6]], note: "verb second" }],
+      provider: "custom",
+      model: "fake",
+    });
+    expect(await practice.topicPracticeReady(READY)).toBe(false);
+    // The topic cloze takes no AI sentence.
+    const cloze = await scramblePractice([], undefined, {
+      aiSentences: { ready: () => false, fill },
+    });
+    expect(
+      await cloze.practice.topicPracticeReady({
+        detects: ["prepositions"],
+        kinds: ["topic-cloze"],
+        topicId: "prepositions",
+      }),
+    ).toBe(false);
     expect(fill).not.toHaveBeenCalled();
   });
 
