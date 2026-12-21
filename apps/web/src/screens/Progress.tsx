@@ -127,7 +127,9 @@ export function Progress() {
           A word is known when you still remember it three weeks later. Until then it's learning.
         </p>
       ) : null}
-      {activity.isPending ? (
+      {/* Day one is known only once the word counts are in too. Before that the week would show
+          its zeros for a moment and then give way to the line. */}
+      {activity.isPending || q.isPending ? (
         <Skeleton style={{ height: 160 }} />
       ) : dayOne ? (
         <p className="progress-note">Your weeks show here after your first lesson.</p>

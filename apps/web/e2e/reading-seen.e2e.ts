@@ -146,11 +146,16 @@ async function endCard(page: Page): Promise<void> {
   await expect(page.locator(".text-done-check")).toBeVisible({ timeout: 30_000 });
 }
 
-/** Pages read on Progress, once its count has stopped moving. */
+/**
+ * Pages read on Progress, once its count has stopped moving. A new learner with nothing done is
+ * on day one: Progress shows one line instead of the week, and only when no day has a page read.
+ */
 async function pagesRead(page: Page): Promise<number> {
   await page.goto("/progress");
   const stat = page.locator(".stat", { hasText: "Pages read" }).locator(".stat-value");
-  await expect(stat).toBeVisible();
+  const dayOne = page.getByText("Your weeks show here after your first lesson.");
+  await expect(stat.or(dayOne)).toBeVisible();
+  if (await dayOne.isVisible()) return 0;
   let last = "";
   await expect
     .poll(
