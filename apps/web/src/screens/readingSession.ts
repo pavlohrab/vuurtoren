@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  type CharRange,
   contextGloss,
   expectedUnknown,
   type SegmentPlan,
@@ -19,6 +20,7 @@ import type { ReadingView } from "../services/types.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
+import { seenClock } from "./reader/seenClock.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
@@ -237,6 +239,8 @@ export interface SessionDeps {
   startDone: boolean;
   /** The character the screen starts at, from Book or Scroll. */
   anchorChar: number | undefined;
+  /** The characters on screen once it settled, from the first word to the last; null when none. */
+  screen: CharRange | null;
   /** How page `seg` shows. Called only from events and effects, so the page may define it later. */
   view: (seg: number) => PageView;
   setSegment: (n: number) => void;
@@ -282,11 +286,40 @@ export function useReadingSession(deps: SessionDeps) {
   const [complete, setComplete] = useState(startDone);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
-  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm });
+  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm, complete });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
+
+  /**
+   * What counts as read: the range on screen, written once it stayed 2 s and the learner left it
+   * or the app hid. Pages a scrub, a jump or a fast scroll passes are not written.
+   */
+  const [seen] = useState(() =>
+    seenClock((start, end, at) => {
+      latest.current.services.recordSeen?.(textId, start, end, at).catch((e: unknown) => {
+        console.warn("Could not record what was read:", e);
+      });
+    }),
+  );
+  const shown = complete ? null : deps.screen;
+  useEffect(() => {
+    seen.show(shown);
+    // The range's ends say whether it moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen, shown?.start, shown?.end]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden) seen.hide();
+      else seen.show(latest.current.complete ? null : latest.current.screen);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      seen.hide();
+    };
+  }, [seen, latest]);
 
   /** When this page was opened, for the reading speed. */
   const pageStart = useRef(0);
@@ -536,11 +569,14 @@ export function useReadingSession(deps: SessionDeps) {
    * before the reset, so no page is recorded after it. Recording goes on when the reset fails.
    */
   const markNotRead = async () => {
+    // What was on screen is written before the reset, and nothing after it.
+    seen.stop();
     await saves.stop();
     try {
       await services.markNotRead!(textId);
     } catch (e) {
       saves.go();
+      seen.go();
       throw e;
     }
   };

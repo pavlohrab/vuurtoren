@@ -489,6 +489,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         bookmarking.current = false;
       });
   };
+  /** The characters on screen, from its first word to the end of its last. */
+  const screenRange = useMemo(() => {
+    const first = screenWords ? data?.tokens[screenWords.first] : undefined;
+    const last = screenWords ? data?.tokens[screenWords.last] : undefined;
+    return first && last ? { start: first.start, end: last.end } : null;
+  }, [screenWords, data?.tokens]);
   // The session calls these only from events and effects, so they may use what is defined below.
   const session = useReadingSession({
     textId,
@@ -498,6 +504,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     mode,
     startDone,
     anchorChar: at?.char,
+    screen: screenRange,
     view: (seg) => pageView(seg),
     setSegment,
     onFinished: () => {

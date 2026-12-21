@@ -25,6 +25,7 @@ import {
 } from "./screens/reader/fakeFlowLayout.js";
 import { readPrefs, writePrefs } from "./screens/reader/readerPrefs.js";
 import type { AppServices } from "./services/types.js";
+import { isFinished } from "./textPages.js";
 
 /** The shell's word panel (inert, i.e. closed and out of reach, until a word is chosen). */
 const inspector = () => screen.getByRole("complementary", { name: "Inspector", hidden: true });
@@ -1290,6 +1291,100 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
     await showAnswers();
     // «boek» is on the same page as «trein», below the screen.
     await waitFor(async () => expect(await openBlanks(services)).toEqual(["boek"]));
+  });
+});
+
+describe("ReaderPage: what counts as read", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+  });
+  afterEach(() => restoreLayout());
+
+  /** Open the story with its seen ranges watched; `seen` gets [start, end] of each. */
+  const open = () => {
+    const seen = vi.fn();
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      recordSeen: async (textId, start, end, at) => {
+        seen(start, end);
+        return s.recordSeen!(textId, start, end, at);
+      },
+    }));
+    const item = async () => (await services.listTexts()).find((t) => t.id === "t-utrecht")!;
+    return { seen, services, item };
+  };
+  const scrollTo = (top: number) => {
+    flowScroller().scrollTop = top;
+    fireEvent.scroll(flowScroller());
+  };
+  const finish = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+  };
+
+  it("a screen read for 2 s is recorded when the reader moves on; one passed in less is not", async () => {
+    const { seen } = open();
+    await screen.findByText("trein");
+    await passTime(2100);
+    expect(seen).not.toHaveBeenCalled();
+    scrollToWord("trein");
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    expect(seen.mock.calls[0]![0]).toBe(0);
+    // Gone on within 2 s: that screen is not recorded.
+    await passTime(1500);
+    scrollTo(10_000);
+    await passTime(300);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it("a fast scroll past the pages to the end and Finish record no page and finish nothing", async () => {
+    const { seen, item } = open();
+    await screen.findByText("trein");
+    scrollTo(10_000);
+    await passTime(300);
+    await finish();
+    expect(seen).not.toHaveBeenCalled();
+    const t = await item();
+    // The pages are recorded for the staircase and the stats as before; the text is not read.
+    expect(t.lastSegment).toBe(t.pages);
+    expect(isFinished(t)).toBe(false);
+  });
+
+  it("reading every screen for 2 s finishes the text", async () => {
+    const { seen, item } = open();
+    await screen.findByText("trein");
+    const words = document.querySelectorAll(".scroll-flow .k-tok[data-i]").length;
+    for (let top = 0; top < words * LINE; top += 100) {
+      scrollTo(top);
+      await passTime(2200);
+    }
+    await finish();
+    expect(seen).toHaveBeenCalled();
+    expect(isFinished(await item())).toBe(true);
+  });
+
+  it("Book: a scrub across the pages records none of them, only the page it rests on", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    restoreLayout();
+    // Four words a screen.
+    restoreLayout = fakeBookLayout();
+    const { seen } = open();
+    const scrub = await screen.findByRole("slider", { name: "Where in the text" });
+    await waitFor(() => expect(Number(scrub.getAttribute("max"))).toBeGreaterThan(4));
+    const pages = Number(scrub.getAttribute("max"));
+    fireEvent.change(scrub, { target: { value: String(pages - 1) } });
+    fireEvent.keyUp(scrub);
+    await waitFor(() => expect(scrub).toHaveValue(String(pages - 1)));
+    await passTime(2100);
+    expect(seen).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    // The four words of the screen it rested on, well past the first screens.
+    const [start, end] = seen.mock.calls[0]! as [number, number];
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
   });
 });
 
