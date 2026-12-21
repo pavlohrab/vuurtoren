@@ -161,6 +161,31 @@ describe("practice with AI sentences", () => {
     expect(fill).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the AI for no sentences on a topic that practices only with the topic cloze", async () => {
+    const { repo } = await setup([["fiets", "learning"]]);
+    const fill = vi.fn(async (): Promise<SentenceFill> => ({
+      sentences: [[]],
+      accepted: 0,
+      rejected: 0,
+      requested: 1,
+    }));
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async () => ({ sentences: [], words: [] }),
+      aiSentences: { ready: () => true, fill },
+    });
+    const base = { detects: ["prepositions"], topicId: "prepositions", aiSentences: true };
+    await practice.startTopicPractice({ ...base, kinds: ["topic-cloze"] });
+    expect(fill).not.toHaveBeenCalled();
+    await practice.startTopicPractice({ ...base, kinds: ["topic-cloze", "scramble"] });
+    expect(fill).toHaveBeenCalledTimes(1);
+  });
+
   it("an AI sentence's English is machine-made: no topic cloze, still a scramble", async () => {
     const { repo } = await setup([["fiets", "learning"]]);
     await repo.append({

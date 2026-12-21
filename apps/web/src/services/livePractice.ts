@@ -1075,7 +1075,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       rejected: 0,
       reused: sets.reduce((n, x) => n + x.sentences.length, 0),
     };
+    // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
+    // machine-made): don't spend the learner's AI on a page without one.
+    const usesAI = opts.kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
     if (
+      usesAI &&
       sets.length === 0 &&
       material.sentences.length < AI_TOPIC_FEW &&
       deps.aiSentences?.ready()
