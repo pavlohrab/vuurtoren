@@ -902,6 +902,39 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(await practice.topicPracticeReady(READY)).toBe(false);
   });
 
+  it("a short topic whose server examples can't be reached says so", async () => {
+    const { repo } = await setup();
+    const make = (texts: string[]) =>
+      createLivePractice({
+        repo,
+        lang: async () => "nl",
+        model: async () => repo.learnerModel("nl"),
+        dictionary: async () => ({}),
+        composeGlosses: () => ({ glosses: [], article: undefined }),
+        data,
+        topicMaterial: async () => ({
+          sentences: texts.map((text) => ({
+            text,
+            marks: [[0, text.indexOf(" ")]] as [number, number][],
+            source: "text" as const,
+            key: text,
+          })),
+          words: [],
+          unreachable: true,
+        }),
+      });
+    await expect(make(FOUR).topicPracticeReady(READY)).rejects.toMatchObject({
+      unreachable: true,
+    });
+    await expect(make(FOUR).startTopicPractice(READY)).rejects.toMatchObject({
+      unreachable: true,
+    });
+    // Five without the server: ready all the same.
+    expect(await make([...FOUR, "Daarna leest hij een krant."]).topicPracticeReady(READY)).toBe(
+      true,
+    );
+  });
+
   it("a topic with 5 items is ready for practice", async () => {
     const { practice } = await scramblePractice([...FOUR, "Daarna leest hij een krant."]);
     expect(await practice.topicPracticeReady(READY)).toBe(true);
@@ -964,11 +997,11 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
 
   it("the ready check counts stored AI sentences and never asks the AI provider", async () => {
     const fill = vi.fn(async () => ({ sentences: [[]], accepted: 0, rejected: 0, requested: 1 }));
-    // No AI provider: the session would ask for no AI sentences either.
+    // No AI provider: not ready, and an AI provider would fill it ("needs-ai").
     const { repo, practice } = await scramblePractice(FOUR, undefined, {
       aiSentences: { ready: () => false, fill },
     });
-    expect(await practice.topicPracticeReady(READY)).toBe(false);
+    expect(await practice.topicPracticeReady(READY)).toBe("needs-ai");
     expect(fill).not.toHaveBeenCalled();
     const text = "Daarna leest hij een krant.";
     await repo.append({
@@ -1000,7 +1033,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     const withoutAI = await scramblePractice([], undefined, {
       aiSentences: { ready: () => false, fill },
     });
-    expect(await withoutAI.practice.topicPracticeReady(opts)).toBe(false);
+    expect(await withoutAI.practice.topicPracticeReady(opts)).toBe("needs-ai");
     const noProvider = await scramblePractice([]);
     expect(await noProvider.practice.topicPracticeReady(opts)).toBe(false);
   });
@@ -1034,6 +1067,36 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       model: "fake",
     });
     expect(await practice.topicPracticeReady(READY)).toBe(false);
+    expect(fill).not.toHaveBeenCalled();
+  });
+
+  it("an AI provider would not help a topic that holds AI sentences or takes none", async () => {
+    const fill = vi.fn(async () => ({ sentences: [[]], accepted: 0, rejected: 0, requested: 1 }));
+    // No provider, one stored set: a session would reuse it and ask for no more.
+    const { repo, practice } = await scramblePractice(FOUR.slice(0, 3), undefined, {
+      aiSentences: { ready: () => false, fill },
+    });
+    await repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "",
+      topic: "inversion",
+      sentences: [{ text: "Daarna leest hij een krant.", marks: [[0, 6]], note: "verb second" }],
+      provider: "custom",
+      model: "fake",
+    });
+    expect(await practice.topicPracticeReady(READY)).toBe(false);
+    // The topic cloze takes no AI sentence.
+    const cloze = await scramblePractice([], undefined, {
+      aiSentences: { ready: () => false, fill },
+    });
+    expect(
+      await cloze.practice.topicPracticeReady({
+        detects: ["prepositions"],
+        kinds: ["topic-cloze"],
+        topicId: "prepositions",
+      }),
+    ).toBe(false);
     expect(fill).not.toHaveBeenCalled();
   });
 

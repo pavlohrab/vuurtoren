@@ -299,6 +299,31 @@ describe("live grammar", () => {
     expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
   });
 
+  it("topic material says when the server that prepares texts can't be reached", async () => {
+    const down = (status: number | null) =>
+      ({
+        url: "http://down",
+        grammarExamples: vi.fn(async () => {
+          throw new NlpError("NLP service unreachable at http://down", status);
+        }),
+      }) as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => down(null) }).topicMaterial([
+      "inversion",
+    ]);
+    expect(m.unreachable).toBe(true);
+    // It answered and refused: not an outage.
+    const refused = await grammar(chunkText, { nlp: async () => down(400) }).topicMaterial([
+      "inversion",
+    ]);
+    expect(refused.unreachable).toBeUndefined();
+    // No server is expected here (the browser app alone, a phone without one): not an outage.
+    const alone = await grammar(chunkText, {
+      nlp: async () => down(null),
+      noServer: async () => true,
+    }).topicMaterial(["inversion"]);
+    expect(alone.unreachable).toBeUndefined();
+  });
+
   it("remembers that a server allows only 10", async () => {
     const asked: number[] = [];
     const older = {

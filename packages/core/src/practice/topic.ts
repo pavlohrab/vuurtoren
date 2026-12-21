@@ -55,6 +55,14 @@ export const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>([
   "topic-cloze",
 ]);
 
+/**
+ * True when a topic session with these kinds can use AI sentences: a sentence kind other than the
+ * topic cloze (an AI sentence's English is machine-made, which the topic cloze shows).
+ */
+export function aiCanFillTopic(kinds: readonly ExerciseKind[]): boolean {
+  return kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
+}
+
 /** Same sentence? Whitespace and case do not count. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 

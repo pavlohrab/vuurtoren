@@ -22,6 +22,7 @@ import {
 import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import { nlpOutage } from "./liveSettings.js";
 import type {
   GrammarOverview,
   LibraryGrammarExample,
@@ -49,6 +50,8 @@ export interface TopicMaterial {
   sentences: TopicSentence[];
   /** Words of the hits with the hit sentence they occur in. */
   words: { key: string; lemma: string; pos: string; zipf: number; sentence: ExampleSentence }[];
+  /** The server's examples were asked for and the server could not be reached. */
+  unreachable?: true;
 }
 
 export interface LiveGrammarDeps {
@@ -65,6 +68,11 @@ export interface LiveGrammarDeps {
   storyLines?: (text: StoredText, tokens: readonly AnalyzedToken[]) => Promise<Map<number, string>>;
   /** A bundled story's precomputed hits for its analysed text, else null (see stories.ts). */
   storyGrammar?: (text: StoredText) => Promise<GrammarHit[] | null>;
+  /**
+   * True where no language server is expected (the browser app alone, a phone without one): a
+   * request that gets no answer there is no outage.
+   */
+  noServer?: () => Promise<boolean>;
   /** Tests only: the background round's rest between texts. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -310,9 +318,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   async function tatoeba(
     detects: string[],
     limit: number,
-  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean }> {
+  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean; unreachable?: true }> {
     const examples: TatoebaGrammarExample[] = [];
     let unavailable = false;
+    let unreachable = false;
     const client = await deps.nlp();
     const seen = new Set<string>();
     let n = oldServers.has(client.url) ? Math.min(limit, OLD_SERVER_EXAMPLES) : limit;
@@ -342,11 +351,12 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
       } catch (e) {
         // The screen shows "examples unavailable"; an outage shows in the degraded indicator.
         unavailable = true;
+        unreachable = nlpOutage(e) && !(await deps.noServer?.());
         reportGrammarFailure(e);
         break;
       }
     }
-    return { examples, unavailable };
+    return { examples, unavailable, ...(unreachable ? { unreachable: true as const } : {}) };
   }
 
   async function grammarExamples(
@@ -375,7 +385,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     const [lib, tat, model] = await Promise.all([
       librarySentences(wanted, 40),
       // Optional extra sentences; `unavailable` tells the screen, outages show in the indicator.
-      tatoeba(detects, examples).catch(() => ({ examples: [], unavailable: true })),
+      tatoeba(detects, examples).catch((): Awaited<ReturnType<typeof tatoeba>> => ({
+        examples: [],
+        unavailable: true,
+      })),
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);
@@ -448,7 +461,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         key: normalizeKey(e.text.slice(s, end)),
       });
     }
-    return { sentences, words };
+    return { sentences, words, ...(tat.unreachable ? { unreachable: true as const } : {}) };
   }
 
   /**

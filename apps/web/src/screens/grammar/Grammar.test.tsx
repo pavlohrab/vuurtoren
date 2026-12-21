@@ -8,6 +8,7 @@ import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
+import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer } from "./GrammarCommon.js";
@@ -402,6 +403,52 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
   });
 
+  it("ends a topic session with Practice done, the topic under it and its word lists", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("h");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    // schuur takes de (missed), boek takes het (right).
+    await userEvent.keyboard("h");
+    await userEvent.keyboard("{Enter}");
+    const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
+    expect(head.parentElement!.querySelector(".done-book")).toHaveTextContent(
+      grammarTopic("de-het")!.title,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Words you missed" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Words you got right" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Practice again" })).toBeInTheDocument();
+  });
+
+  it("a topic session left early says how many exercises were left", async () => {
+    const boek2 = { ...topicGender("boek"), id: "boek-again" };
+    for (const [list, line] of [
+      [[topicGender("schuur"), topicGender("boek")], "You stopped with 1 exercise left."],
+      [[topicGender("schuur"), topicGender("boek"), boek2], "You stopped with 2 exercises left."],
+    ] as const) {
+      setup("/grammar/de-het/practice", (s) => ({
+        ...s,
+        startTopicPractice: async () => [...list],
+      }));
+      await screen.findByText("schuur");
+      await userEvent.keyboard("h");
+      await userEvent.keyboard("{Enter}");
+      await screen.findByText("boek");
+      await userEvent.keyboard("{Escape}");
+      await userEvent.keyboard("{Enter}");
+      expect(await screen.findByText(line)).toBeInTheDocument();
+      expect(screen.queryByText(/left in this lesson/)).toBeNull();
+      cleanup();
+    }
+  });
+
   it("ends a topic session without the word-practice lines and the lesson count", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
@@ -421,10 +468,83 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("button", { name: "boek" })).toBeInTheDocument();
   });
 
+  const NEEDS = "This topic needs more sentences before you can practice it.";
+  const noAI = (s: AppServices): AppServices => ({
+    ...s,
+    aiStatus: async () => ({ ...(await s.aiStatus()), configured: false }),
+  });
+  /** The lede of an empty topic session. */
+  const emptyLede = async () => {
+    await screen.findByRole("link", { name: /^Back to / });
+    return document.querySelector(".page-lede") as HTMLElement;
+  };
+
   it("explains when there is nothing to practise", async () => {
     setup("/grammar/imperative/practice");
-    expect(await screen.findByText(/no sentences with this topic/)).toBeInTheDocument();
+    expect(await emptyLede()).toHaveTextContent(NEEDS);
     expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
+  });
+
+  it("an empty session sends to Settings → AI only where AI sentences could fill it", async () => {
+    setup("/grammar/inversion/practice", (s) => ({
+      ...noAI(s),
+      startTopicPractice: async () => [],
+      topicPracticeReady: async () => "needs-ai" as const,
+    }));
+    const lede = await emptyLede();
+    expect(lede).toHaveTextContent(
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+    );
+    expect(
+      within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI (optional)" }),
+    ).toHaveAttribute("href", "/settings?section=ai");
+    cleanup();
+    // The check says an AI provider would not fill it.
+    setup("/grammar/numbers/practice", (s) => ({
+      ...noAI(s),
+      startTopicPractice: async () => [],
+      topicPracticeReady: async () => false,
+    }));
+    expect(await emptyLede()).toHaveTextContent(
+      `${NEEDS} Read a text that uses it, then come back here.`,
+    );
+    cleanup();
+    // With a provider.
+    setup("/grammar/inversion/practice", (s) => ({ ...s, startTopicPractice: async () => [] }));
+    expect(await emptyLede()).toHaveTextContent(
+      `${NEEDS} Read a text that uses it, then come back here.`,
+    );
+  });
+
+  it("an empty session says when the server was not reached", async () => {
+    setup("/grammar/inversion/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => {
+        throw new ServerUnreachableError();
+      },
+    }));
+    expect(await emptyLede()).toHaveTextContent(
+      "Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("an empty session says when the AI provider could not write sentences", async () => {
+    const AI_FAILED = `${NEEDS} Your AI provider could not write them. Read a text that uses this topic, or try again later.`;
+    for (const report of [
+      { requested: 0, accepted: 0, rejected: 0, reused: 0, error: "HTTP 500" },
+      { requested: 5, accepted: 0, rejected: 5, reused: 0 },
+    ]) {
+      setup("/grammar/inversion/practice", (s) => ({
+        ...s,
+        startTopicPractice: async (opts) => {
+          opts.onAISentences?.(report);
+          return [];
+        },
+      }));
+      expect(await emptyLede()).toHaveTextContent(AI_FAILED);
+      cleanup();
+    }
   });
 });
 
@@ -476,24 +596,95 @@ describe("Practice shows only with 5 items", () => {
     expect(practiceLink("inversion")).toBeNull();
   });
 
-  it("the button row keeps its height after the check says no", async () => {
-    const ready = vi.fn(async () => false);
-    setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
-    await screen.findByRole("heading", { level: 1, name: "Inversion" });
-    await waitFor(() => expect(ready).toHaveBeenCalled());
-    await act(async () => {
-      await ready.mock.results[0]!.value;
+  const NEEDS = "This topic needs more sentences before you can practice it.";
+  const note = () => document.querySelector(".topic-practice-note");
+  /** The topic page after its check said no (or failed with `fail`). */
+  const aiSet =
+    (configured: boolean) =>
+    (s: AppServices): AppServices => ({
+      ...s,
+      aiStatus: async () => ({ ...(await s.aiStatus()), configured }),
     });
-    // The same invisible copy as while checking: nothing below the header moves.
-    const wait = document.querySelector(".grammar-practice-wait") as HTMLElement;
-    expect(wait).not.toBeNull();
-    expect(wait).toHaveClass("k-btn", "k-btn--primary");
-    expect(wait).toHaveAttribute("aria-hidden", "true");
+  const withAI = aiSet(true);
+  async function notReady(
+    wrap: (s: AppServices) => AppServices = aiSet(false),
+    fail?: Error,
+    answer: false | "needs-ai" = "needs-ai",
+  ) {
+    const ready = vi.fn(async () => {
+      if (fail) throw fail;
+      return answer;
+    });
+    const out = setup("/grammar/inversion", (s) => ({ ...wrap(s), topicPracticeReady: ready }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await waitFor(() => expect(note()).not.toBeNull());
+    return out;
+  }
+
+  it("the button row says why there is no Practice: no AI provider", async () => {
+    await notReady();
+    expect(note()).toHaveTextContent(
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+    );
     expect(practiceLink("inversion")).toBeNull();
+    expect(document.querySelector(".grammar-practice-wait")).toBeNull();
+  });
+
+  it("a topic an AI provider would not fill sends no one to the AI settings", async () => {
+    // The check says so (false, not "needs-ai"): a topic-cloze or word-kind topic, or one that
+    // already holds AI sentences.
+    for (const id of ["numbers", "de-het", "inversion"]) {
+      const ready = vi.fn(async () => false as const);
+      setup(`/grammar/${id}`, (s) => ({ ...aiSet(false)(s), topicPracticeReady: ready }));
+      await screen.findByRole("heading", { level: 1, name: grammarTopic(id)!.title });
+      await waitFor(() =>
+        expect(note()).toHaveTextContent(`${NEEDS} Read a text that uses it, then come back here.`),
+      );
+      expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("the no-provider line's link opens Settings at AI", async () => {
+    const { history } = await notReady();
+    const link = within(note() as HTMLElement).getByRole("link", {
+      name: "choose an AI provider in Settings → AI (optional)",
+    });
+    expect(link).toHaveAttribute("href", "/settings?section=ai");
+    await userEvent.click(link);
+    expect(await screen.findByLabelText("API key")).toBeInTheDocument();
+    expect(history.location.search).toContain("section=ai");
+  });
+
+  it("the button row says why there is no Practice: an AI provider is set up", async () => {
+    await notReady(withAI, undefined, false);
+    await waitFor(() =>
+      expect(note()).toHaveTextContent(`${NEEDS} Read a text that uses it, then come back here.`),
+    );
+    expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+  });
+
+  it("the button row says why there is no Practice: the server can't be reached", async () => {
+    await notReady(withAI, new ServerUnreachableError());
+    expect(note()).toHaveTextContent(
+      "Practice needs the server that prepares texts, and Vuurtoren can't reach it right now. Try again later.",
+    );
+    expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+  });
+
+  it("checking shows no line", async () => {
+    setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: () => new Promise<boolean>(() => undefined),
+    }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await act(async () => undefined);
+    expect(note()).toBeNull();
+    expect(document.querySelector(".grammar-practice-wait")).not.toBeNull();
   });
 
   it("modal particles offers no Practice for a learner without texts", async () => {
-    let answer: Promise<boolean> | undefined;
+    let answer: Promise<boolean | "needs-ai"> | undefined;
     setup("/grammar/modal-particles", (s) => ({
       ...s,
       ...emptyLibrary(s),
@@ -509,7 +700,9 @@ describe("Practice shows only with 5 items", () => {
 
   it("an empty topic session does not offer Practice again", async () => {
     setup("/grammar/imperative/practice");
-    expect(await screen.findByText(/no sentences with this topic/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This topic needs more sentences before you can practice it/),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Practice again" })).toBeNull();
   });
