@@ -10,28 +10,51 @@ import { ToastProvider } from "@app/ui";
 import { describe, expect, it } from "vitest";
 import { ServicesProvider } from "../services/context.js";
 import { createMockServices } from "../services/mock.js";
-import type { TextWordItem } from "../services/types.js";
+import type { AppServices, TextListItem, TextWordItem } from "../services/types.js";
 import { TextComplete } from "./TextComplete.js";
 
 function row(key: string, status: string) {
   return { key, lemma: key, entry: { anki: { status } } } as unknown as TextWordItem;
 }
 
-function show(statuses = ["absent", "absent", "present"]) {
+const item = (over: Partial<TextListItem>): TextListItem => ({
+  id: "t1",
+  title: "Een brief",
+  lang: "nl",
+  sourceKind: "paste",
+  createdAt: 0,
+  wordCount: 120,
+  analyzed: true,
+  lastSegment: 4,
+  coverage: 0.9,
+  newTypes: 3,
+  pages: 4,
+  ...over,
+});
+
+function show(
+  statuses = ["absent", "absent", "present"],
+  listTexts?: AppServices["listTexts"],
+  cached?: TextListItem[],
+) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
     textWords: async () => statuses.map((st, i) => row(`w${i}`, st)),
+    ...(listTexts ? { listTexts } : {}),
   };
   const Page = () => (
     <TextComplete textId="t1" title="Een brief" wordCount={120} onReadAgain={() => {}} />
   );
+  const client = new QueryClient();
+  // A list from before the finish, as the library leaves it in the cache.
+  if (cached) client.setQueryData(["texts"], cached);
   const router = createRouter({
     routeTree: createRootRoute({ component: Page }),
     history: createMemoryHistory(),
   });
   const { container } = render(
     <ServicesProvider services={services}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <ToastProvider>
           <RouterProvider router={router} />
         </ToastProvider>
@@ -70,5 +93,39 @@ describe("TextComplete", () => {
     const link = await screen.findByRole("link", { name: /0 words still to sort/ });
     expect(link).toHaveTextContent("0");
     expect(link).toHaveAttribute("href", "/read/t1/words");
+  });
+
+  it("says all the words were read when the text is finished", async () => {
+    show(undefined, async () => [item({ finishedAt: 1, seenShare: 0.95, rangesRecorded: true })]);
+    expect(await screen.findByText("You read all 120 words.")).toBeVisible();
+    expect(screen.queryByText(/You reached the end/)).toBeNull();
+  });
+
+  it("says the skipped pages are still unread when the end was reached without reading", async () => {
+    show(undefined, async () => [item({ seenShare: 0.2, rangesRecorded: true })]);
+    expect(
+      await screen.findByText("You reached the end. The pages you skipped are still unread."),
+    ).toBeVisible();
+    expect(screen.queryByText(/You read all/)).toBeNull();
+  });
+
+  it("says neither while the text list loads", async () => {
+    show(undefined, () => new Promise(() => {}));
+    await screen.findByText("Still to sort");
+    expect(screen.queryByText(/You read all/)).toBeNull();
+    expect(screen.queryByText(/You reached the end/)).toBeNull();
+  });
+
+  it("waits for the list after the finish, not the one cached before it", async () => {
+    let done!: () => void;
+    const fresh = new Promise<void>((r) => (done = r));
+    show(undefined, async () => {
+      await fresh;
+      return [item({ finishedAt: 1, seenShare: 0.95, rangesRecorded: true })];
+    }, [item({ seenShare: 0.5, rangesRecorded: true })]);
+    await screen.findByText("Still to sort");
+    expect(screen.queryByText(/You reached the end/)).toBeNull();
+    done();
+    expect(await screen.findByText("You read all 120 words.")).toBeVisible();
   });
 });
