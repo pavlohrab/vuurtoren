@@ -821,7 +821,7 @@ export interface TextGrammar {
 export interface TextExtraSentence {
   /** The sentence's index (`AnalyzedToken.sent`). */
   sent: number;
-  /** Its English (offline translation). */
+  /** Its English (see `source`). */
   english: string;
   /** Who made the English; absent in extras made before 0.4.8, which are offline. */
   source?: { kind: "offline" | "ai"; model: string };

@@ -49,12 +49,15 @@ function bySentence(tokens: readonly AnalyzedToken[]): Map<number, AnalyzedToken
   return out;
 }
 
-/** Ask the language server for the extras of analysed tokens. */
+/**
+ * Ask the language server for the extras of analysed tokens; null when it rejected its English
+ * for every sentence it was asked.
+ */
 async function makeExtras(
   client: NlpClient,
   content: string,
   tokens: readonly AnalyzedToken[],
-): Promise<TextExtraSentence[]> {
+): Promise<TextExtraSentence[] | null> {
   const sentences = [...bySentence(tokens)]
     .map(([sent, toks]) => ({ sent, ...pairItem(content, toks) }))
     .filter((s) => s.words.length > 0);
@@ -63,7 +66,7 @@ async function makeExtras(
   const aligned = await client.align(
     sentences.map((s) => ({ text: s.item.text, spans: s.item.spans })),
   );
-  return sentences.flatMap((s, k): TextExtraSentence[] => {
+  const made = sentences.flatMap((s, k): TextExtraSentence[] => {
     const p = paired[k];
     const a = aligned[k];
     const english = p?.translation ?? a?.translation ?? "";
@@ -85,6 +88,7 @@ async function makeExtras(
       },
     ];
   });
+  return made.length ? made : null;
 }
 
 /** Words per `/gloss` request when collecting a text's built meanings. */
@@ -132,12 +136,25 @@ export function createLiveExtras({
   bundledFor,
   pauseMs = 1500,
 }: LiveExtrasDeps) {
-  /** Make and store a text's extras; false when it has no analysis or the server is not there. */
+  /**
+   * Texts not to make again this session: every sentence came back rejected, or the stored
+   * extras were tried once already. The next session tries them again.
+   */
+  const skipped = new Set<string>();
+
+  /**
+   * Make and store a text's extras; false when it has no analysis, the server rejected the
+   * English of every sentence (nothing is saved), or the server is not there.
+   */
   async function make(textId: string): Promise<boolean> {
     const text = await repo.getText(textId);
     if (!text?.tokens) return false;
     const client = await nlp();
     const sentences = await makeExtras(client, text.content, text.tokens);
+    if (!sentences) {
+      skipped.add(textId);
+      return false;
+    }
     const glosses = await builtGlosses(client, text.tokens);
     return repo.saveTextExtras({
       textId,
@@ -156,16 +173,34 @@ export function createLiveExtras({
    * and pairs. A news text whose day is gone gets them made like any text.
    */
   const notNeeded = new Set<string>();
-  /** The next analysed text without extras that needs them, or null. */
+  /** Stored extras seen to have English this session (text id and when they were made). */
+  const fine = new Set<string>();
+  /**
+   * The next analysed text that needs extras made, or null: first a text without extras, then
+   * one whose extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug
+   * rejected every sentence), once a session.
+   */
   async function nextToMake(): Promise<string | null> {
-    for (const s of await repo.analysisStates()) {
-      if (s.extrasAt !== null || notNeeded.has(s.textId)) continue;
+    const states = (await repo.analysisStates()).filter(
+      (s) => !notNeeded.has(s.textId) && !skipped.has(s.textId),
+    );
+    for (const s of states) {
+      if (s.extrasAt !== null) continue;
       const text = await repo.getText(s.textId);
       if (text && (await bundledFor(text.sourceRef))) {
         notNeeded.add(s.textId);
         continue;
       }
       return s.textId;
+    }
+    for (const s of states) {
+      if (s.extrasAt === null || fine.has(`${s.textId}:${s.extrasAt}`)) continue;
+      const x = await repo.textExtras(s.textId);
+      if (x && !x.englishBy && x.sentences.length > 0 && x.sentences.every((t) => !t.english)) {
+        skipped.add(s.textId);
+        return s.textId;
+      }
+      fine.add(`${s.textId}:${s.extrasAt}`);
     }
     return null;
   }
@@ -174,15 +209,19 @@ export function createLiveExtras({
   /** After a failure (no language server), wait a while before trying again. */
   let restUntil = 0;
   const REST_MS = 3 * 60_000;
-  /** Make the extras of every analysed text that lacks them, in the background. */
-  function fillLater(): void {
-    if (Date.now() < restUntil) return;
-    running ??= (async () => {
+  /**
+   * Make the extras of every analysed text that lacks them, in the background. Resolves when
+   * the run ends.
+   */
+  function fillLater(): Promise<void> {
+    if (Date.now() < restUntil) return Promise.resolve();
+    return (running ??= (async () => {
       try {
         for (;;) {
           const next = await nextToMake();
           if (!next) return;
-          await make(next);
+          // Not stored (stale, or nothing to store): not again this session.
+          if (!(await make(next))) skipped.add(next);
           await new Promise((r) => setTimeout(r, pauseMs));
         }
       } catch {
@@ -191,7 +230,7 @@ export function createLiveExtras({
       } finally {
         running = null;
       }
-    })();
+    })());
   }
 
   /**

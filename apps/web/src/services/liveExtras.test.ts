@@ -11,10 +11,10 @@ import type { ReadingView } from "./types.js";
 
 const TEXT = "De kat slaapt. Morgen bel ik op.";
 
-function tokenize(): AnalyzedToken[] {
+function tokenize(text = TEXT): AnalyzedToken[] {
   const out: AnalyzedToken[] = [];
   let sent = 0;
-  for (const m of TEXT.matchAll(/\p{L}+|[.]/gu)) {
+  for (const m of text.matchAll(/\p{L}+|[.]/gu)) {
     const word = m[0] !== ".";
     out.push({
       i: out.length,
@@ -79,24 +79,47 @@ afterEach(async () => {
   for (const r of open.splice(0)) await r.close().catch(() => undefined);
 });
 
-async function repoWithText(): Promise<VuurtorenRepository> {
-  const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
-  open.push(repo);
+async function addText(repo: VuurtorenRepository, textId: string, content: string) {
   await repo.append({
     type: "TextImported",
-    textId: "t1",
+    textId,
     title: "Kat",
     lang: "nl",
     source: { kind: "paste" },
-    content: TEXT,
+    content,
   });
   await repo.saveTextAnalysis({
-    textId: "t1",
-    contentHash: contentHash(TEXT),
-    tokens: TOKENS,
+    textId,
+    contentHash: contentHash(content),
+    tokens: tokenize(content),
     analyzerVersion: "v1",
   });
+}
+
+async function repoWithText(): Promise<VuurtorenRepository> {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
+  open.push(repo);
+  await addText(repo, "t1", TEXT);
   return repo;
+}
+
+/** The fake server, rejecting its English for every sentence of TEXT. */
+function rejectingText() {
+  const server = fakeServer();
+  const theirs = new Set(["De kat slaapt.", "Morgen bel ik op."]);
+  const nlp = async () => {
+    const c = await server.nlp();
+    return {
+      ...c,
+      align: c.align.bind(c),
+      async pairs(items: PairItem[]) {
+        return (await c.pairs(items)).map((r, k) =>
+          theirs.has(items[k]!.text) ? { ...r, translation: "" } : r,
+        );
+      },
+    } as unknown as NlpClient;
+  };
+  return { asked: server.asked, nlp };
 }
 
 describe("text extras", () => {
@@ -432,7 +455,7 @@ describe("text extras", () => {
     expect(got.get(1)).toEqual({ english: "EN 1", pairs: [] });
   });
 
-  it("old extras without englishBy are not made again", async () => {
+  it("old extras with any English are not made again", async () => {
     // Re-making unopened texts waits for a change in the offline English (Gate 2 kept it).
     const repo = await repoWithText();
     await repo.saveTextExtras({
@@ -440,19 +463,93 @@ describe("text extras", () => {
       contentHash: contentHash(TEXT),
       analyzerVersion: "v1",
       madeAt: 5,
-      sentences: [{ sent: 0, english: "OLD", pairs: [], align: [] }],
+      sentences: [
+        { sent: 0, english: "", pairs: [], align: [] },
+        { sent: 1, english: "OLD", pairs: [], align: [] },
+      ],
     });
     const server = fakeServer();
-    createLiveExtras({
+    await createLiveExtras({
       repo,
       bundledFor: none,
       nlp: server.nlp,
       dictionary: { seedSentences: () => undefined },
       pauseMs: 0,
     }).fillLater();
-    await new Promise((r) => setTimeout(r, 20));
     expect(server.asked).toEqual({ pairs: 0, align: 0 });
-    expect((await repo.textExtras("t1"))?.sentences[0]?.english).toBe("OLD");
+    expect((await repo.textExtras("t1"))?.sentences[1]?.english).toBe("OLD");
+  });
+
+  it("a text whose every sentence is rejected saves nothing and is tried again next session", async () => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
+    open.push(repo);
+    // t0 is older, so it comes after t1.
+    await addText(repo, "t0", "Hallo daar.");
+    await addText(repo, "t1", TEXT);
+    const server = rejectingText();
+    const session = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      pauseMs: 0,
+    });
+    await session.fillLater();
+    expect(await repo.textExtras("t1")).toBeNull();
+    // The text behind it is made all the same.
+    expect((await repo.textExtras("t0"))?.sentences).toHaveLength(1);
+    expect(server.asked.pairs).toBe(2);
+    // Not asked again this session.
+    await session.fillLater();
+    expect(server.asked.pairs).toBe(2);
+    // The next session tries again.
+    const good = fakeServer();
+    await createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: good.nlp,
+      dictionary: { seedSentences: () => undefined },
+      pauseMs: 0,
+    }).fillLater();
+    expect(good.asked.pairs).toBe(1);
+    expect((await repo.textExtras("t1"))?.sentences.map((s) => s.english)).toEqual([
+      "EN 0",
+      "EN 1",
+    ]);
+  });
+
+  it("old extras with no English in any sentence are made again, once a session", async () => {
+    // Left by the 0.4.5 server bug that rejected every sentence.
+    const repo = await repoWithText();
+    const broken = [
+      { sent: 0, english: "", pairs: [], align: [] },
+      { sent: 1, english: "", pairs: [], align: [] },
+    ];
+    await repo.saveTextExtras({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      analyzerVersion: "v1",
+      madeAt: 5,
+      sentences: broken,
+    });
+    const deps = {
+      repo,
+      bundledFor: none,
+      dictionary: { seedSentences: () => undefined },
+      pauseMs: 0,
+    };
+    // Still rejected: the old row stays, and the text is not asked again this session.
+    const still = rejectingText();
+    const session = createLiveExtras({ ...deps, nlp: still.nlp });
+    await session.fillLater();
+    expect((await repo.textExtras("t1"))?.sentences).toEqual(broken);
+    await session.fillLater();
+    expect(still.asked.pairs).toBe(1);
+    // The next session, with the server mended.
+    await createLiveExtras({ ...deps, nlp: fakeServer().nlp }).fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.englishBy).toBe("offline");
+    expect(x.sentences.map((s) => s.english)).toEqual(["EN 0", "EN 1"]);
   });
 
   it("are not used for another analysis of the text", async () => {
