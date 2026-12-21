@@ -196,6 +196,34 @@ describe("text bundles", () => {
     expect(got?.mtModel).toBe("opus-mt-nl-en");
   });
 
+  it("extras source and englishBy survive save, read and a bundle", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 3, hits: HITS });
+    const source = { kind: "offline" as const, model: "opus-mt-nl-en" };
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: [{ ...SENTENCES[0]!, source }],
+      englishBy: "offline",
+    });
+    const mine = await a.textExtras("t1");
+    expect(mine?.englishBy).toBe("offline");
+    expect(mine?.sentences[0]?.source).toEqual(source);
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone" });
+    const got = await b.textExtras("t1");
+    expect(got?.englishBy).toBe("offline");
+    expect(got?.sentences[0]?.source).toEqual(source);
+  });
+
   it("keeps extras only for the analysis they index", async () => {
     const { a } = await twoDevices();
     await a.saveTextAnalysis({

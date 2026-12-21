@@ -821,8 +821,10 @@ export interface TextGrammar {
 export interface TextExtraSentence {
   /** The sentence's index (`AnalyzedToken.sent`). */
   sent: number;
-  /** Its English (offline translation). */
+  /** Its English (see `source`). */
   english: string;
+  /** Who made the English; absent in extras made before 0.4.8, which are offline. */
+  source?: { kind: "offline" | "ai"; model: string };
   /** Word pairs: `nl` = word indices within the sentence, `en` = English token indices. */
   pairs: { nl: number[]; en: number[]; confidence: number }[];
   /**
@@ -830,6 +832,11 @@ export interface TextExtraSentence {
    * the server was asked and had none (bundle format 2), so a phone doesn't ask again.
    */
   align: [number, string | null, number][];
+  /**
+   * `contentHash` of the sentence's Dutch, for AI English stored without words (an older
+   * server): a newer analysis keeps that English only for the same Dutch.
+   */
+  nlHash?: string;
 }
 
 /**
@@ -845,6 +852,8 @@ export interface TextExtras {
   sentences: TextExtraSentence[];
   /** The translation model that made the English ("opus-mt-nl-en"); absent in older extras. */
   mtModel?: string;
+  /** Who made the sentences' English; absent in extras made before 0.4.8. */
+  englishBy?: "offline" | "offline+ai";
   /**
    * Meanings the language server built from a word's parts (compounds, derivations), by lemma:
    * a phone's dictionary pack has none of these. The server's `/gloss` entries, as they came.

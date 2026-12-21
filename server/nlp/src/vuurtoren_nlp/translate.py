@@ -18,7 +18,7 @@ import os
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -28,6 +28,7 @@ from wordfreq import zipf_frequency
 from vuurtoren_nlp.align import DISAGREE_FACTOR, AttentionResult, agrees, align_word
 from vuurtoren_nlp.datadir import data_path
 from vuurtoren_nlp.errors import ServiceError
+from vuurtoren_nlp.mt_checks import flags_for
 from vuurtoren_nlp.pairs import pair_sentence
 
 SUPPORTED_PAIRS = {("nl", "en")}
@@ -325,25 +326,49 @@ def _forced(items: list[tuple[str, str]]) -> list[AttentionResult]:
     )
 
 
+def _own_or_forced(
+    texts: list[str], given: Sequence[str | None], extra: Sequence[str] = ()
+) -> tuple[list[AttentionResult], list[AttentionResult]]:
+    """Per text: the attention of its given English (forced decoding) when there is one, else
+    of the model's own translation. ``texts`` are cleaned sources. The ``extra`` texts are
+    translated by the model in the same batch as the texts without a given English; their
+    results come second."""
+    own = [i for i, en in enumerate(given) if not (en or "").strip()]
+    forced = [i for i, en in enumerate(given) if (en or "").strip()]
+    translated = _attention([texts[i] for i in own] + list(extra))
+    results: dict[int, AttentionResult] = dict(zip(own, translated, strict=False))
+    pairs = [(texts[i], (given[i] or "").strip()) for i in forced]
+    results.update(zip(forced, _forced(pairs), strict=True))
+    return [results[i] for i in range(len(texts))], translated[len(own) :]
+
+
 def align_texts(
-    source: str, target: str, items: list[tuple[str, list[tuple[int, int]]]]
+    source: str,
+    target: str,
+    items: list[tuple[str, list[tuple[int, int]]]],
+    translations: Sequence[str | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Translate each ``(text, spans)`` and give each character span its English.
 
-    Returns ``[{"text", "translation", "words": [{"start", "end", "text", "confidence"}]}]``;
-    a word's ``text`` is None when its alignment is unclear. The confidence is lowered when the
-    word translated on its own disagrees (see :mod:`vuurtoren_nlp.align`).
+    With a given English in ``translations`` (one per item, None for none) the words' English
+    comes from the model reading that English (forced decoding) instead of its own translation.
+
+    Returns ``[{"text", "translation", "source", "words": [{"start", "end", "text",
+    "confidence"}]}]``; ``source`` is ``"given"`` or ``"mt"``. A word's ``text`` is None when
+    its alignment is unclear. The confidence is lowered when the word translated on its own
+    disagrees (see :mod:`vuurtoren_nlp.align`).
 
     Raises:
         ServiceError: 422 for an unsupported pair, 503 if the model is not installed.
     """
     if (source, target) not in SUPPORTED_PAIRS:
         raise ServiceError(422, f"Unsupported language pair {source}->{target} (only nl->en).")
+    given = list(translations) if translations is not None else [None] * len(items)
     words = [text[a:b].strip() for text, spans in items for a, b in spans]
-    results = _attention([clean_source(text) for text, _ in items] + words)
-    alone = iter(r.translation for r in results[len(items) :])
+    sentences, words_alone = _own_or_forced([clean_source(text) for text, _ in items], given, words)
+    alone = iter(r.translation for r in words_alone)
     out: list[dict[str, Any]] = []
-    for (text, spans), res in zip(items, results[: len(items)], strict=True):
+    for (text, spans), res, english in zip(items, sentences, given, strict=True):
         found_words = []
         translation = clean_output(res.translation)
         ok = plausible(text, translation)
@@ -362,7 +387,14 @@ def align_texts(
                     "confidence": confidence,
                 }
             )
-        out.append({"text": text, "translation": translation if ok else "", "words": found_words})
+        out.append(
+            {
+                "text": text,
+                "translation": translation if ok else "",
+                "source": "given" if (english or "").strip() else "mt",
+                "words": found_words,
+            }
+        )
     return out
 
 
@@ -376,30 +408,28 @@ def pair_texts(
 
     Without a given English the model translates the sentence itself; with one, the pairs come
     from the model reading that English (forced decoding). A translation that fails
-    :func:`plausible` is dropped: no English, no pairs.
+    :func:`plausible` is dropped: no English, no pairs. ``flags`` lists the checks of
+    :mod:`vuurtoren_nlp.mt_checks` that fire on the English (``"rejected"`` when dropped).
 
     Raises:
         ServiceError: 422 for an unsupported pair, 503 if the model is not installed.
     """
     if (source, target) not in SUPPORTED_PAIRS:
         raise ServiceError(422, f"Unsupported language pair {source}->{target} (only nl->en).")
-    own = [i for i, it in enumerate(items) if not (it[3] or "").strip()]
-    given = [i for i, it in enumerate(items) if (it[3] or "").strip()]
-    results: dict[int, AttentionResult] = {}
-    results.update(zip(own, _attention([clean_source(items[i][0]) for i in own]), strict=True))
-    forced = _forced([(clean_source(items[i][0]), (items[i][3] or "").strip()) for i in given])
-    results.update(zip(given, forced, strict=True))
+    results, _ = _own_or_forced([clean_source(it[0]) for it in items], [it[3] for it in items])
     out: list[dict[str, Any]] = []
-    for k, (text, spans, joins, english) in enumerate(items):
-        res = results[k]
+    for (text, spans, joins, english), res in zip(items, results, strict=True):
         translation = clean_output(res.translation)
         ok = bool(res.target) and plausible(text, translation)
-        paired = pair_sentence(res, clean_source(text), translation if ok else "", spans, joins)
+        kept = translation if ok else ""
+        cleaned = clean_source(text)
+        paired = pair_sentence(res, cleaned, kept, spans, joins)
         out.append(
             {
                 "text": text,
-                "translation": translation if ok else "",
+                "translation": kept,
                 "source": "given" if (english or "").strip() else "mt",
+                "flags": flags_for(cleaned, res, kept),
                 **paired,
             }
         )

@@ -135,6 +135,51 @@ describe("Settings", () => {
     expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
+  describe("English from AI", () => {
+    const withAI = (ready: boolean) => {
+      const base = createMockServices({ latencyMs: 0 });
+      const saves: Partial<Settings>[] = [];
+      const services: AppServices = {
+        ...base,
+        aiStatus: async () => ({ ...(await base.aiStatus()), configured: ready }),
+        saveSettings: async (patch) => {
+          saves.push(patch);
+          return base.saveSettings(patch);
+        },
+      };
+      render(
+        <App
+          services={services}
+          history={createMemoryHistory({ initialEntries: ["/settings?section=reading"] })}
+        />,
+      );
+      return { saves, user: userEvent.setup() };
+    };
+    const hint =
+      "Texts you add from now on get their English from your AI provider. Each sentence is sent once with your own key, so this may cost you money.";
+
+    it("is hidden without an AI provider", async () => {
+      withAI(false);
+      await screen.findByRole("checkbox", { name: /Grammar marks/ });
+      expect(screen.queryByRole("checkbox", { name: /English from AI/ })).toBeNull();
+    });
+
+    it("is off by default with its hint shown, and turning it on saves ai", async () => {
+      const { saves, user } = withAI(true);
+      const box = await screen.findByRole("checkbox", { name: /English from AI/ });
+      expect(box).not.toBeChecked();
+      // The learner reads where the sentences go before turning it on.
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      await user.click(box);
+      await waitFor(() => expect(saves.at(-1)?.translationSource).toBe("ai"), { timeout: 2000 });
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      await user.click(box);
+      await waitFor(() => expect(saves.at(-1)?.translationSource).toBe("offline"), {
+        timeout: 2000,
+      });
+    });
+  });
+
   it("saves the voice, the speed and the autoplay choices", async () => {
     const { saves, user } = setup("/settings?section=reading");
     await user.click(await screen.findByRole("combobox", { name: "Recordings" }));

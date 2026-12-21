@@ -184,6 +184,8 @@ export interface AlignedMeaning {
 }
 
 const alignKey = (w: WordInSentence) => `${w.start}:${w.end}:${w.sentence}`;
+/** The sentence of an `alignKey`. */
+const sentenceOfKey = (k: string) => k.replace(/^\d+:\d+:/, "");
 
 export interface LiveDictionaryDeps {
   repo: VuurtorenRepository;
@@ -290,6 +292,15 @@ export function createLiveDictionary({
   const translationCache = new Map<string, string>();
   // English of a word in its sentence (confident alignments only); null = none.
   const alignCache = new Map<string, AlignedMeaning | null>();
+  // Empty answers (rejected sentences) per sentence, translate and align together; after
+  // MAX_EMPTY_ANSWERS the sentence is not asked again this session.
+  const emptyAnswers = new Map<string, number>();
+  const MAX_EMPTY_ANSWERS = 2;
+  const gaveUp = (sentence: string) => (emptyAnswers.get(sentence) ?? 0) >= MAX_EMPTY_ANSWERS;
+  function answered(sentence: string, translation: string): void {
+    if (translation) emptyAnswers.delete(sentence);
+    else emptyAnswers.set(sentence, (emptyAnswers.get(sentence) ?? 0) + 1);
+  }
 
   /**
    * Translations for (key, lemma, pos) items: the Anki card's gloss first, then the Wiktionary
@@ -394,7 +405,7 @@ export function createLiveDictionary({
    * the translation model is unavailable.
    */
   async function alignWords(words: WordInSentence[]): Promise<Map<string, AlignedMeaning>> {
-    const todo = words.filter((w) => !alignCache.has(alignKey(w)));
+    const todo = words.filter((w) => !alignCache.has(alignKey(w)) && !gaveUp(w.sentence));
     if (todo.length) {
       const bySentence = new Map<string, [number, number][]>();
       for (const w of todo) {
@@ -403,12 +414,29 @@ export function createLiveDictionary({
         bySentence.set(w.sentence, spans);
       }
       try {
+        // A sentence whose English is known (stored with the text, or asked this session): the
+        // words are read off that English, which stays the sentence's English everywhere.
         const res = await (
           await nlp()
-        ).align([...bySentence].map(([text, spans]) => ({ text, spans })));
+        ).align(
+          [...bySentence].map(([text, spans]) => {
+            const translation = translationCache.get(text);
+            return translation ? { text, spans, translation } : { text, spans };
+          }),
+        );
         clearDegraded("translate");
         for (const r of res) {
-          translationCache.set(r.text, r.translation);
+          const known = translationCache.get(r.text);
+          if (known) {
+            // An older server ignores the given English and translates: its words fit only
+            // when its English is the same.
+            if (r.source !== "given" && r.translation !== known) continue;
+          } else {
+            answered(r.text, r.translation);
+            // An empty English (the server rejected the sentence) is not kept: asked again.
+            if (!r.translation) continue;
+            translationCache.set(r.text, r.translation);
+          }
           for (const word of r.words) {
             alignCache.set(
               alignKey({ sentence: r.text, start: word.start, end: word.end }),
@@ -437,11 +465,16 @@ export function createLiveDictionary({
 
   /** Sentence translations (offline MT), cached; missing entries when the model is unavailable. */
   async function translateSentences(sentences: string[]): Promise<Map<string, string>> {
-    const todo = [...new Set(sentences.filter((s) => s.trim() && !translationCache.has(s)))];
+    const todo = [
+      ...new Set(sentences.filter((s) => s.trim() && !translationCache.has(s) && !gaveUp(s))),
+    ];
     if (todo.length) {
       try {
         const res = await (await nlp()).translate(todo, { source: "nl", target: "en" });
-        for (const r of res) translationCache.set(r.text, r.translation);
+        for (const r of res) {
+          answered(r.text, r.translation);
+          if (r.translation) translationCache.set(r.text, r.translation);
+        }
         clearDegraded("translate");
       } catch (e) {
         // optional: model not fetched (503) or server down
@@ -505,12 +538,18 @@ export function createLiveDictionary({
     }[],
   ): void {
     for (const it of items) {
-      if (it.english && !translationCache.has(it.sentence)) {
+      // The stored English wins over the session's, and so do its word meanings.
+      const stored = !!it.english;
+      if (stored && translationCache.get(it.sentence) !== it.english) {
+        for (const k of alignCache.keys()) {
+          if (sentenceOfKey(k) === it.sentence) alignCache.delete(k);
+        }
         translationCache.set(it.sentence, it.english);
       }
+      if (stored) emptyAnswers.delete(it.sentence);
       for (const w of it.words) {
         const k = alignKey({ sentence: it.sentence, start: w.start, end: w.end });
-        if (!alignCache.has(k)) {
+        if (stored || !alignCache.has(k)) {
           alignCache.set(
             k,
             w.text === null

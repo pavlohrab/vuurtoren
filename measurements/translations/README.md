@@ -45,6 +45,27 @@ Dutch sentences for measuring how well the app translates a sentence. Built by
   same for the human reference English. News rows have no reason here either.
 - `runs/<setting>/rater-<rater>.jsonl`: the calls of a rater pass (acceptable or not, and a
   short note; no note on a news sentence).
+- `checks/`: the candidate checks that would flag a bad English (`mt_bench.py checks`, code in
+  `server/nlp/scripts/mt_eval/candidates.py`), with the English of one run and one judge's
+  acceptable call as the label. `fit.json` holds each check's threshold, fitted on the build
+  half: the grid point with the highest recall that flags at most 5% of the acceptable
+  sentences. `scores.json` scores those thresholds once on the test half under the fixed
+  kept-rule. A check passes with a recall of at least 15% at a false rate of at most 5%, the
+  kept checks together may flag at most 8% of the acceptable sentences, and the round trip is
+  kept only when it adds 10 points of recall. Gate 3 kept none.
+  The round trip needs the English to Dutch model. `fetch_mt_model.py --pair en-nl` fetches
+  the pinned `opus-mt-en-nl` (opus-2019-12-04) to `server/nlp/data/mt-en-nl`, which is not
+  committed (or to `--output`), and `VUURTOREN_MT_EN_NL_DIR` points at it. It is for development only and is not a data pack.
+- `ai/<model>/`: AI English for the sentences of the test half and the Vuurtoren article that
+  a kept check flags or the model rejects (`mt_bench.py ai`). The AI English comes from a
+  translating subagent. No provider call is wired, so `ai` refuses to run when
+  `MT_AI_API_KEY` is set. The translate job goes to
+  `ai-jobs/<job>/`, `ai --merge` writes `english.jsonl` (not committed) and the judge job
+  `judging/<job>-judge`, and `judge-merge` writes the verdicts here. `summary.json` gives the
+  AI acceptable share on those sentences, which English the judge rates higher where both
+  are flagged, and the acceptable share of the English shown, offline alone and with the
+  fallback, for the test half and the article. On the baseline no check was kept and no
+  sentence was rejected, so nothing went to the AI.
 - `judging/<job>/`: `job.json` and `key.json` (which run and sentence each blind id stands
   for) for the controller, and one folder per judge with its batches, prompts and answers. Not
   committed, since the batches hold the news text.
@@ -55,14 +76,14 @@ Duplicates were removed on lower-cased text.
 
 ## The mix as built
 
-| Source | Short | Medium | Long | All |
-| --- | --- | --- | --- | --- |
-| Wikipedia article Vuurtoren | 11 | 27 | 11 | 49 |
-| Stories (A1 15, A2 20, B1 25, B2 46) | 75 | 15 | 16 | 106 |
-| News | 43 | 16 | 15 | 74 |
-| Starter list | 40 | 0 | 0 | 40 |
-| Tatoeba | 27 | 30 | 80 | 137 |
-| All | 196 | 88 | 122 | 406 |
+| Source                               | Short | Medium | Long | All |
+| ------------------------------------ | ----- | ------ | ---- | --- |
+| Wikipedia article Vuurtoren          | 11    | 27     | 11   | 49  |
+| Stories (A1 15, A2 20, B1 25, B2 46) | 75    | 15     | 16   | 106 |
+| News                                 | 43    | 16     | 15   | 74  |
+| Starter list                         | 40    | 0      | 0    | 40  |
+| Tatoeba                              | 27    | 30     | 80   | 137 |
+| All                                  | 196   | 88     | 122  | 406 |
 
 Every sentence of the article is in the set. The stories give 90 sentences by level, the
 news 60 sentences from the eight published days of 13 to 20 December, the starter list 40
@@ -87,14 +108,14 @@ picked once, before any result, as the one of `mt-split-2026-12-0` to `-999` tha
 closest to even halves overall and by length band, source and level (`mt_bench.py testset
 --pick-salt`, which now refuses to run once `runs/` holds a result). The paragraph that holds the two sentences above goes to build whole.
 
-| Source | Build | Test |
-| --- | --- | --- |
-| Wikipedia article (17 paragraphs: 8 build, 9 test) | 25 | 24 |
-| Stories (30 texts: 14 build, 16 test) | 51 | 55 |
-| News (31 texts: 15 build, 16 test) | 39 | 35 |
-| Starter list | 20 | 20 |
-| Tatoeba | 70 | 67 |
-| All | 205 | 201 |
+| Source                                             | Build | Test |
+| -------------------------------------------------- | ----- | ---- |
+| Wikipedia article (17 paragraphs: 8 build, 9 test) | 25    | 24   |
+| Stories (30 texts: 14 build, 16 test)              | 51    | 55   |
+| News (31 texts: 15 build, 16 test)                 | 39    | 35   |
+| Starter list                                       | 20    | 20   |
+| Tatoeba                                            | 70    | 67   |
+| All                                                | 205   | 201  |
 
 By length the build half has 98 short, 42 medium and 65 long sentences, the test half 98,
 46 and 57.
@@ -126,8 +147,7 @@ the judge cache.
 No provider output is committed except the judges' verdicts and reasons and the raters'
 calls and notes, which we made with our own Claude Code subagents. We read the provider's
 terms on 20 December 2026: the
-[Commercial Terms](https://www.anthropic.com/legal/commercial-terms) (effective 17 June
-2025) and the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (effective 8
+[Commercial Terms](https://www.anthropic.com/legal/commercial-terms) (effective 17 June 2025) and the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (effective 8
 October 2025) both assign the outputs to the customer, and the
 [Usage Policy](https://www.anthropic.com/legal/aup) (effective 8 December 2026) does not
 limit publishing them. Neither lets outputs train a model. Which of the two terms covers the

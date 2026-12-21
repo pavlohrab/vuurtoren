@@ -53,8 +53,6 @@ function livePairs(
   return createLivePairs({
     view: async () => view,
     nlp,
-    aiReady: () => false,
-    aiTranslate: vi.fn(),
     storyLines: (v) => stories.storyLines(v.text, v.tokens),
     storyPairs: (v) => stories.storyPairs(v.text, v.tokens),
   });
