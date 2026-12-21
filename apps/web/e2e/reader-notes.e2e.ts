@@ -442,17 +442,17 @@ test.describe("computer 1440px: Export", () => {
       expect(file.suggestedFilename()).toBe("Zeeland- dag 1-2 - notes.md");
       const md = await readFile((await file.path())!, "utf8");
       expect(md).toMatch(
-        /^# Zeeland: dag 1\/2\n\nHighlights and notes from Vuurtoren\.\n\n## Hoofdstuk 1\n\n> Vandaag\n\nNotitie 1\n\n> reis\n\n> ik\n\n> met\n\nNotitie 4\n\n/,
+        /^# Zeeland: dag 1\/2\n\nThese are your highlights and notes from Vuurtoren\.\n\n## Hoofdstuk 1\n\n> Vandaag\n\nNotitie 1\n\n> reis\n\n> ik\n\n> met\n\nNotitie 4\n\n/,
       );
       const second = md.indexOf("## Hoofdstuk 2\n");
       expect(second).toBeGreaterThan(0);
       expect(md.slice(second)).toMatch(/^## Hoofdstuk 2\n\n> Vandaag\n/);
       expect(md.match(/^> /gm)).toHaveLength(35);
       expect(md.match(/^Notitie \d+$/gm)).toHaveLength(12);
-      expect(md).not.toContain("not found in the text");
+      expect(md).not.toContain("These words are no longer in the text.");
       expect(md.endsWith("\n")).toBe(true);
       await expect(page.locator(".k-toast-title")).toHaveText(
-        "Your highlights and notes are saved in Zeeland- dag 1-2 - notes.md.",
+        "Your highlights and notes are saved as Zeeland- dag 1-2 - notes.md in your Downloads folder.",
       );
       await page.screenshot({ path: test.info().outputPath(`export-${mode.pages}.png`) });
     });

@@ -52,7 +52,7 @@ export function notesMarkdown(
   content: string,
 ): string {
   const { placed, lost } = highlightGroups(outline, highlights, content);
-  const blocks = [`# ${title}`, "Highlights and notes from Vuurtoren."];
+  const blocks = [`# ${title}`, "These are your highlights and notes from Vuurtoren."];
   const rows = (list: { a: Annotation }[]) => {
     for (const { a } of list) {
       blocks.push(quoted(a.quote));

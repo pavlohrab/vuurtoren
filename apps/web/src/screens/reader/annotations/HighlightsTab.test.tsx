@@ -167,7 +167,7 @@ describe("HighlightsTab", () => {
       "kat",
       "# Kop twee",
       "De hond",
-      "# not found in the text",
+      "# These words are no longer in the text.",
       "De muis piept",
       "De uil",
     ]);
@@ -182,7 +182,7 @@ describe("HighlightsTab", () => {
 
   it("only quotes the text no longer holds: the one group", () => {
     tab({ highlights: [hl("De muis piept", { start: 3 })] });
-    expect(listed()).toEqual(["# not found in the text", "De muis piept"]);
+    expect(listed()).toEqual(["# These words are no longer in the text.", "De muis piept"]);
   });
 
   it("bookmarks are not listed", () => {

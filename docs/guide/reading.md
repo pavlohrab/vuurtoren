@@ -89,8 +89,8 @@ to the paragraph.
 
 **Contents** (the list button at the top) has a search field and two tabs. **Contents** shows the
 text's headings, where you are, and your bookmarks under their heading. **Highlights** lists your
-highlights and their notes in text order. Tap a row to go to it. Highlights whose words are no
-longer in the text go last, under **not found in the text**.
+highlights and their notes in text order. Tap a row to go to it. Highlights whose words the
+text no longer has go last, under **These words are no longer in the text.**
 
 **Export** at the top of **Highlights** saves your highlights and their notes as a Markdown file
 named after the text, such as "Een weekend in Zeeland - notes.md", with each highlight as a quote

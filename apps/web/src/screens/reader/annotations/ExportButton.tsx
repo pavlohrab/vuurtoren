@@ -32,10 +32,13 @@ export function ExportButton({
     try {
       saveFile(notesMarkdown(title, outline, highlights, content), name, "text/markdown");
     } catch (e) {
-      toast("Your highlights and notes could not be saved.", errorText(e));
+      toast(
+        "Your highlights and notes could not be saved. Press Export to try again.",
+        errorText(e),
+      );
       return;
     }
-    toast(`Your highlights and notes are saved in ${name}.`);
+    toast(`Your highlights and notes are saved as ${name} in your Downloads folder.`);
   };
   return (
     <>

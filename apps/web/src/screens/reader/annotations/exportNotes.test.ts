@@ -44,7 +44,7 @@ describe("notesMarkdown", () => {
       [
         "# Een weekend",
         "",
-        "Highlights and notes from Vuurtoren.",
+        "These are your highlights and notes from Vuurtoren.",
         "",
         "## Kop een",
         "",
@@ -65,14 +65,16 @@ describe("notesMarkdown", () => {
   it("highlights before the first heading come right after the title", () => {
     const md = notesMarkdown("T", OUTLINE, [hl("De hond"), hl("Begin")], CONTENT);
     expect(md).toBe(
-      "# T\n\nHighlights and notes from Vuurtoren.\n\n> Begin\n\n### Kop twee\n\n> De hond\n",
+      "# T\n\nThese are your highlights and notes from Vuurtoren.\n\n> Begin\n\n### Kop twee\n\n> De hond\n",
     );
   });
 
   it("a quote over more than one line gets > on each line", () => {
     const content = "Een.\nTwee.\n\nDrie.";
     const md = notesMarkdown("T", [], [hl(content, { content })], content);
-    expect(md).toBe("# T\n\nHighlights and notes from Vuurtoren.\n\n> Een.\n> Twee.\n>\n> Drie.\n");
+    expect(md).toBe(
+      "# T\n\nThese are your highlights and notes from Vuurtoren.\n\n> Een.\n> Twee.\n>\n> Drie.\n",
+    );
   });
 
   it("keeps Markdown characters in a quote as typed", () => {
@@ -81,7 +83,7 @@ describe("notesMarkdown", () => {
     expect(md).toContain(`\n> ${content}\n`);
   });
 
-  it("highlights the text no longer holds go last, under «not found in the text»", () => {
+  it("highlights the text no longer holds go last, under «These words are no longer in the text.»", () => {
     const md = notesMarkdown(
       "T",
       OUTLINE,
@@ -92,13 +94,13 @@ describe("notesMarkdown", () => {
       [
         "# T",
         "",
-        "Highlights and notes from Vuurtoren.",
+        "These are your highlights and notes from Vuurtoren.",
         "",
         "## Kop een",
         "",
         "> kat",
         "",
-        "## not found in the text",
+        "## These words are no longer in the text.",
         "",
         "> De muis piept",
         "",

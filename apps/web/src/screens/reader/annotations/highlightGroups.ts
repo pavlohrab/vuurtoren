@@ -7,7 +7,7 @@ import type { Annotation } from "@app/db";
 import { headingAt } from "./places.js";
 
 /** The group heading of the highlights the text no longer holds (tab and export). */
-export const LOST_GROUP = "not found in the text";
+export const LOST_GROUP = "These words are no longer in the text.";
 
 export interface HighlightRow {
   a: Annotation;

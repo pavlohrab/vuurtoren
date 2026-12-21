@@ -52,7 +52,7 @@ describe("ExportButton", () => {
     );
     expect(
       await screen.findByText(
-        "Your highlights and notes are saved in Zeeland- dag 1-2 - notes.md.",
+        "Your highlights and notes are saved as Zeeland- dag 1-2 - notes.md in your Downloads folder.",
       ),
     ).toBeInTheDocument();
   });
@@ -64,10 +64,12 @@ describe("ExportButton", () => {
     show([KAT]);
     await userEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(
-      await screen.findByText("Your highlights and notes could not be saved."),
+      await screen.findByText(
+        "Your highlights and notes could not be saved. Press Export to try again.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("The download was blocked.")).toBeInTheDocument();
-    expect(screen.queryByText(/are saved in/)).toBeNull();
+    expect(screen.queryByText(/are saved as/)).toBeNull();
   });
 
   it("with no highlights the button is off, and a line says why", async () => {

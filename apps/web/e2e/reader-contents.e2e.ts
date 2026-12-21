@@ -211,7 +211,9 @@ for (const [name, size] of [
         await openPasted(page, { pages, turn: "none" }, LONG);
         // "dorp" ends each PARA: three under each of the 30 headings.
         await searchFor(page, "dorp");
-        await expect(page.locator(".contents-results .hl-count")).toHaveText("90 results");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText(
+          "“dorp” is in this text 90 times.",
+        );
         await expect(page.locator(".contents-tabs")).toBeHidden();
         const groups = page.locator(".search-group");
         await expect(groups).toHaveCount(30);
@@ -269,7 +271,9 @@ for (const [name, size] of [
       test("search: a match inside a heading, and none at all", async ({ page }) => {
         await openPasted(page, { pages, turn: "none" }, LONG);
         await searchFor(page, "hoofdstuk 7");
-        await expect(page.locator(".contents-results .hl-count")).toHaveText("1 result");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText(
+          "“hoofdstuk 7” is in this text 1 time.",
+        );
         // The heading is its own group.
         await expect(page.locator(".search-group")).toHaveText(["Hoofdstuk 7"]);
         await expect(hits(page).locator("mark")).toHaveText("Hoofdstuk 7");
@@ -288,7 +292,7 @@ for (const [name, size] of [
         if (size.hasTouch) await openContents(page);
         await searchField(page).fill("xyzzy");
         await expect(page.locator(".contents-results .contents-empty")).toHaveText(
-          "No results for “xyzzy” in this text.",
+          "“xyzzy” is not in this text.",
         );
         await expect(hits(page)).toHaveCount(0);
         await expect(tints(page)).toHaveCount(0);
@@ -304,13 +308,15 @@ for (const [name, size] of [
         // "dorp" is in the text 1,440 times.
         await searchFor(page, "dorp");
         await expect(page.locator(".contents-results .hl-count")).toHaveText(
-          "More than 200 results. Here are the first 200.",
+          "“dorp” is in this text more than 200 times. Here are the first 200.",
         );
         await expect(hits(page)).toHaveCount(200);
 
         // The last heading, near the text's end.
         await searchField(page).fill("hoofdstuk 160");
-        await expect(page.locator(".contents-results .hl-count")).toHaveText("1 result");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText(
+          "“hoofdstuk 160” is in this text 1 time.",
+        );
         const label =
           pages === "turn" ? await hits(page).locator(".search-page").textContent() : null;
         await hits(page).click();
