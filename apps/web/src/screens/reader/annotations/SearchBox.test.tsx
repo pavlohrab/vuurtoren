@@ -199,7 +199,7 @@ describe("SearchResults", () => {
 
   it("groups the results under their headings, with the count", () => {
     results("kat");
-    expect(screen.getByText("3 results")).toBeInTheDocument();
+    expect(screen.getByText("“kat” is in this text 3 times.")).toBeInTheDocument();
     expect(listed()).toEqual([
       "Begin hier met de kat.",
       "# Kop een",
@@ -226,21 +226,21 @@ describe("SearchResults", () => {
 
   it("the count and the no-results line are no live region: the panel's one status reads them", () => {
     const { unmount } = results("kat");
-    expect(screen.getByText("3 results")).toBeInTheDocument();
+    expect(screen.getByText("“kat” is in this text 3 times.")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
     unmount();
     results("vogel");
-    expect(screen.getByText("No results for “vogel” in this text.")).toBeInTheDocument();
+    expect(screen.getByText("“vogel” is not in this text.")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("searchStatus says what the visible line says, and nothing without a search", () => {
     expect(searchStatus(null)).toBe("");
-    expect(searchStatus(searched("kat"))).toBe("3 results");
-    expect(searchStatus(searched("slaapt"))).toBe("1 result");
-    expect(searchStatus(searched("vogel"))).toBe("No results for “vogel” in this text.");
+    expect(searchStatus(searched("kat"))).toBe("“kat” is in this text 3 times.");
+    expect(searchStatus(searched("slaapt"))).toBe("“slaapt” is in this text 1 time.");
+    expect(searchStatus(searched("vogel"))).toBe("“vogel” is not in this text.");
     expect(searchStatus(searched("kat", Array<string>(250).fill("kat").join(" ")))).toBe(
-      "More than 200 results. Here are the first 200.",
+      "“kat” is in this text more than 200 times. Here are the first 200.",
     );
   });
 
@@ -253,18 +253,20 @@ describe("SearchResults", () => {
 
   it("one result says so", () => {
     results("slaapt");
-    expect(screen.getByText("1 result")).toBeInTheDocument();
+    expect(screen.getByText("“slaapt” is in this text 1 time.")).toBeInTheDocument();
   });
 
   it("past 200 results the count says only the first 200 are listed", () => {
     const search = searched("kat", Array<string>(250).fill("kat").join(" "))!;
     render(<SearchResults search={search} lang="nl" onJump={() => {}} />);
-    expect(screen.getByText("More than 200 results. Here are the first 200.")).toBeInTheDocument();
+    expect(
+      screen.getByText("“kat” is in this text more than 200 times. Here are the first 200."),
+    ).toBeInTheDocument();
   });
 
   it("no results: one line says so, with the words searched", () => {
     results("vogel");
-    expect(screen.getByText("No results for “vogel” in this text.")).toBeInTheDocument();
+    expect(screen.getByText("“vogel” is not in this text.")).toBeInTheDocument();
     expect(document.querySelector(".search-hit")).toBeNull();
   });
 
@@ -291,7 +293,7 @@ describe("SearchResults", () => {
     results("kat");
     for (const s of document.querySelectorAll(".search-snippet, .search-group"))
       expect(s).toHaveAttribute("lang", "nl");
-    expect(screen.getByText("3 results")).not.toHaveAttribute("lang");
+    expect(screen.getByText("“kat” is in this text 3 times.")).not.toHaveAttribute("lang");
   });
 
   it("a tap on a result jumps to its match; the current one is marked", async () => {
@@ -571,7 +573,7 @@ describe("Search in the reader", () => {
     await userEvent.type(field(), "fiets");
     expect(
       await within(panel()).findByText(
-        "No results for “fiets” in this text.",
+        "“fiets” is not in this text.",
         { selector: ".contents-empty" },
         SLOW,
       ),
@@ -697,14 +699,14 @@ describe("Search in the reader", () => {
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status).toHaveTextContent(/^$/);
     await userEvent.type(field(), "trein");
-    await waitFor(() => expect(status).toHaveTextContent(/^2 results$/), SLOW);
+    await waitFor(
+      () => expect(status).toHaveTextContent(/^“trein” is in this text 2 times\.$/),
+      SLOW,
+    );
     expect(statuses()).toEqual([status]);
     await userEvent.clear(field());
     await userEvent.type(field(), "fiets");
-    await waitFor(
-      () => expect(status).toHaveTextContent(/^No results for “fiets” in this text\.$/),
-      SLOW,
-    );
+    await waitFor(() => expect(status).toHaveTextContent(/^“fiets” is not in this text\.$/), SLOW);
     expect(statuses()).toEqual([status]);
     await userEvent.clear(field());
     expect(status).toHaveTextContent(/^$/);
@@ -790,7 +792,7 @@ describe("Search in the reader", () => {
     await userEvent.type(field(), "groot");
     expect(
       await within(panel()).findByText(
-        "No results for “groot” in this text.",
+        "“groot” is not in this text.",
         { selector: ".contents-empty" },
         SLOW,
       ),

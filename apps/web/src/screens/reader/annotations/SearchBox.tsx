@@ -202,9 +202,9 @@ function snippet(content: string, hit: SearchHit): { before: string; after: stri
 
 const count = (s: TextSearch) =>
   s.more
-    ? `More than ${LIMIT} results. Here are the first ${LIMIT}.`
-    : `${s.total} result${s.total === 1 ? "" : "s"}`;
-const none = (s: TextSearch) => `No results for “${s.query}” in this text.`;
+    ? `“${s.query}” is in this text more than ${LIMIT} times. Here are the first ${LIMIT}.`
+    : `“${s.query}” is in this text ${s.total} time${s.total === 1 ? "" : "s"}.`;
+const none = (s: TextSearch) => `“${s.query}” is not in this text.`;
 
 /** What the panel's one status says: the count, that nothing was found, or nothing. */
 export const searchStatus = (s: TextSearch | null) =>

@@ -20,7 +20,15 @@ import {
   LINE,
   WORD_JUMP_DOWN,
 } from "../fakeFlowLayout.js";
+import { currentDevice } from "../../../platform/index.js";
+import { saveFile } from "../../../saveFile.js";
 import { HighlightsTab } from "./HighlightsTab.js";
+
+vi.mock("../../../saveFile.js", () => ({ saveFile: vi.fn() }));
+vi.mock("../../../platform/index.js", async (load) => {
+  const real = await load<typeof import("../../../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
 
 const SLOW = { timeout: 4000 };
 
@@ -159,7 +167,7 @@ describe("HighlightsTab", () => {
       "kat",
       "# Kop twee",
       "De hond",
-      "# not found in the text",
+      "# These words are no longer in the text.",
       "De muis piept",
       "De uil",
     ]);
@@ -174,7 +182,7 @@ describe("HighlightsTab", () => {
 
   it("only quotes the text no longer holds: the one group", () => {
     tab({ highlights: [hl("De muis piept", { start: 3 })] });
-    expect(listed()).toEqual(["# not found in the text", "De muis piept"]);
+    expect(listed()).toEqual(["# These words are no longer in the text.", "De muis piept"]);
   });
 
   it("bookmarks are not listed", () => {
@@ -227,6 +235,14 @@ describe("HighlightsTab", () => {
     expect(document.querySelector(".hl-group")).toBeNull();
   });
 
+  it("with no highlights the footer has the whole row, so its line starts where the hint does", () => {
+    tab({ highlights: [], footer: <span className="hl-export-none">Nothing yet.</span> });
+    expect(document.querySelector(".hl-count-space")).toBeNull();
+    expect(document.querySelector(".hl-tools")?.firstElementChild).toHaveTextContent(
+      "Nothing yet.",
+    );
+  });
+
   it("shows the footer it is given, with or without highlights", () => {
     const { unmount } = render(
       <HighlightsTab
@@ -248,8 +264,12 @@ describe("HighlightsTab", () => {
 describe("Highlights in the reader", () => {
   beforeAll(() => import("../../ReaderPage.js"), 30_000);
   let restoreLayout = () => {};
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(saveFile).mockClear();
+  });
   afterEach(() => {
+    vi.mocked(currentDevice).mockRestore();
     restoreLayout();
     restoreLayout = () => {};
     vi.unstubAllGlobals();
@@ -404,5 +424,33 @@ describe("Highlights in the reader", () => {
     await userEvent.click(within(panel()).getByRole("button", { name: /huis huis/ }));
     await new Promise((r) => setTimeout(r, 300));
     await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));
+  });
+
+  it("Export sits in the top row and saves the highlights under the headings the reader shows", async () => {
+    await open([{ quote: "Veel mensen", note: "Many people" }, { quote: "een boek" }]);
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights 2" }));
+    const row = panel().querySelector<HTMLElement>(".hl-tools")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Export" }));
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    const [md, name, type] = vi.mocked(saveFile).mock.calls[0]!;
+    expect(name).toBe("Met de trein - notes.md");
+    expect(type).toBe("text/markdown");
+    expect(md).toContain(
+      "## De reis\n\n> een boek\n\n## Het station\n\n> Veel mensen\n\nMany people\n",
+    );
+  });
+
+  it("the Android app has no Export (it cannot save the file there yet), and no empty top row", async () => {
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    await open([]);
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await userEvent.click(within(panel()).getByRole("tab", { name: /^Highlights/ }));
+    expect(
+      await within(panel()).findByText("Press and hold a word to highlight it or to add a note."),
+    ).toBeInTheDocument();
+    expect(within(panel()).queryByRole("button", { name: "Export" })).toBeNull();
+    expect(panel().querySelector(".hl-tools")).toBeNull();
   });
 });

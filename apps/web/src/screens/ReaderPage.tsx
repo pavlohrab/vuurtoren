@@ -24,6 +24,7 @@ import { useOutline } from "./reader/useOutline.js";
 import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { ExportButton } from "./reader/annotations/ExportButton.js";
 import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
 import {
   SearchField,
@@ -132,6 +133,7 @@ import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
+import { currentDevice } from "../platform/index.js";
 import { UpLink, useGoUp } from "../shell/UpLink.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
@@ -315,6 +317,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Headings: the text's outline, or the guess for an old imported text (never written).
   const outline = useOutline(data?.text);
   const headings = useMemo(() => (outline.length ? headingMap(outline) : undefined), [outline]);
+  // Export saves through a download, which saves nothing in the Android app yet: no Export there.
+  const [canExport] = useState(() => currentDevice().kind !== "android");
   // Wait for a settled (not refetching) result before starting, so a stale cached plan or
   // resume point is never used.
   const settled = data != null && !data.analysisPending && !reading.isFetching;
@@ -2729,6 +2733,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     content={data.text.content}
                     lang={data.text.lang}
                     onJump={(c) => jumpFromContents(c, { word: true })}
+                    footer={
+                      canExport ? (
+                        <ExportButton
+                          title={data.text.title}
+                          outline={outline}
+                          highlights={annotations.highlights}
+                          content={data.text.content}
+                        />
+                      ) : undefined
+                    }
                   />
                 ),
               },

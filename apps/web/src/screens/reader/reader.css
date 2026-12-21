@@ -2883,11 +2883,9 @@ dl.card-meaning dd,
   padding: var(--s-2) var(--s-4) var(--s-3);
 }
 .hl-count,
-.hl-count-space {
+.hl-export-none {
   flex: 1;
   min-width: 0;
-}
-.hl-count {
   color: var(--ink-muted);
   font-size: 13px;
 }
