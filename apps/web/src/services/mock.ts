@@ -1284,9 +1284,11 @@ export function createMockServices(
       await wait();
       // As in the database: a page before the place leaves the place.
       if ((places.get(textId)?.segment ?? 0) <= segment) places.delete(textId);
-      sessionActivity.push({ kind: "page", at: Date.now() });
       // Same semantic as the database projection: the NEXT segment to read.
-      lastSegments.set(textId, segment + 1);
+      lastSegments.set(textId, Math.max(lastSegments.get(textId) ?? 0, segment + 1));
+      // Passed without being seen: the place moves on, nothing was read.
+      if (outcome.seen === false) return staircase;
+      sessionActivity.push({ kind: "page", at: Date.now() });
       // The app's own rule; the mock's planner still ignores the blank cut.
       staircase = updateStaircase(staircase, outcome);
       return staircase;

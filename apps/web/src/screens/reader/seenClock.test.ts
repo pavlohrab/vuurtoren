@@ -98,4 +98,18 @@ describe("seenClock: what was on screen long enough", () => {
     clock.hide();
     expect(written).toHaveLength(2);
   });
+
+  it("tells how much of a page this visit has seen, from where the visit started reading", () => {
+    const { clock, pass } = setup();
+    expect(clock.seenOf(0, 1000)).toBe(0);
+    // Opened at character 400 (the saved place): the page before it counts from there.
+    clock.show(range(400, 700));
+    pass(2000);
+    clock.show(range(700, 1000));
+    expect(clock.seenOf(0, 1000)).toBe(0.5);
+    pass(2000);
+    clock.hide();
+    expect(clock.seenOf(0, 1000)).toBe(1);
+    expect(clock.seenOf(1000, 2000)).toBe(0);
+  });
 });

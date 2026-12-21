@@ -749,6 +749,20 @@ describe("live reading stats", () => {
     expect(item.wordCount).toBeGreaterThan(0);
   });
 
+  it("pages passed without being seen add no page and leave the staircase", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: 1, lookupsPer100: 0, seen: false };
+    const before = (await repo.staircase("nl")) ?? null;
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
+    expect(await repo.staircase("nl")).toEqual(before);
+    // The place moves on as before.
+    const item = (await services.listTexts()).find((t) => t.id === textId)!;
+    expect(item.lastSegment).toBe(pages);
+  });
+
   it("pages recorded alone do not finish a text; its seen ranges do, at 90%", async () => {
     const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
     repoToClose = repo;

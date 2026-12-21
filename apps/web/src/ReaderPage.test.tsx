@@ -1352,6 +1352,47 @@ describe("ReaderPage: what counts as read", () => {
     expect(isFinished(t)).toBe(false);
   });
 
+  it("a fast scroll and Finish add no page to the stats and leave the staircase", async () => {
+    const { services } = open();
+    await screen.findByText("trein");
+    const before = (await services.getReading("t-utrecht"))!.staircase;
+    scrollTo(10_000);
+    await passTime(300);
+    await finish();
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
+    expect((await services.getReading("t-utrecht"))!.staircase).toEqual(before);
+  });
+
+  it("Book: a scrub and Finish add no page to the stats and leave the staircase", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const { services } = open();
+    const scrub = await screen.findByRole("slider", { name: "Where in the text" });
+    await waitFor(() => expect(Number(scrub.getAttribute("max"))).toBeGreaterThan(4));
+    const before = (await services.getReading("t-utrecht"))!.staircase;
+    const pages = Number(scrub.getAttribute("max"));
+    fireEvent.change(scrub, { target: { value: String(pages) } });
+    fireEvent.keyUp(scrub);
+    await waitFor(() => expect(scrub).toHaveValue(String(pages)));
+    // Turning past the last screen finishes, as Finish does.
+    scrub.blur();
+    await userEvent.keyboard("{ArrowRight}");
+    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
+    expect((await services.getReading("t-utrecht"))!.staircase).toEqual(before);
+  });
+
+  it("reading page by page counts each page, as before", async () => {
+    const { services } = open();
+    await screen.findByText("trein");
+    await passTime(2100);
+    scrollToWord("trein");
+    await waitFor(async () =>
+      expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 1 }),
+    );
+  });
+
   it("reading every screen for 2 s finishes the text", async () => {
     const { seen, item } = open();
     await screen.findByText("trein");

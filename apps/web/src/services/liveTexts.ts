@@ -1269,20 +1269,23 @@ export function createLiveTexts({
     async finishSegment(textId, segment, outcome): Promise<StaircaseState> {
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
+      const page = {
+        type: "ReadingProgress",
+        textId,
+        segment,
+        clozeAccuracy: outcome.clozeAccuracy,
+        lookupsPer100: outcome.lookupsPer100,
+        // The seen ranges finish the text, not the pages.
+        rangesRecorded: true,
+      } as const;
+      // Passed without being seen: the place moves on, nothing was read.
+      if (outcome.seen === false) {
+        await repo.append({ ...page, unseen: true });
+        return current;
+      }
       const next = updateStaircase(current, outcome);
       // Both or neither: a page tried again after a failure must not be recorded twice.
-      await repo.appendAll([
-        {
-          type: "ReadingProgress",
-          textId,
-          segment,
-          clozeAccuracy: outcome.clozeAccuracy,
-          lookupsPer100: outcome.lookupsPer100,
-          // The seen ranges finish the text, not the pages.
-          rangesRecorded: true,
-        },
-        { type: "StaircaseUpdated", lang, state: next },
-      ]);
+      await repo.appendAll([page, { type: "StaircaseUpdated", lang, state: next }]);
       learner.changed();
       return next;
     },

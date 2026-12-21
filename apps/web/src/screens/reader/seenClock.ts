@@ -15,6 +15,11 @@ export interface SeenClock {
   /** Mark as not read: the range on screen counts as `hide` says, then nothing until `go`. */
   stop(): void;
   go(): void;
+  /**
+   * The share of characters `start` to `end` this visit has written, counted from where it
+   * started reading (a text opened at its saved place counts its page from there).
+   */
+  seenOf(start: number, end: number): number;
 }
 
 /**
@@ -61,6 +66,13 @@ export function seenClock(
     },
     go() {
       stopped = false;
+    },
+    seenOf(start, end) {
+      const from = Math.max(start, written[0]?.[0] ?? start);
+      if (end <= from) return 0;
+      let n = 0;
+      for (const [s, e] of written) n += Math.max(0, Math.min(e, end) - Math.max(s, from));
+      return n / (end - from);
     },
   };
 }

@@ -26,6 +26,9 @@ import { useStableHandler } from "../useStableHandler.js";
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
 const WPM_KEY = "vuurtoren-reading-wpm";
 
+/** The share of a page seen in a visit for it to count as read (stats, staircase). */
+const PAGE_SEEN = 0.5;
+
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 export const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
 
@@ -465,6 +468,9 @@ export function useReadingSession(deps: SessionDeps) {
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
+      // Read only when this visit saw at least half of the page (from where it started reading)
+      // for 2 s; a page a scrub, a jump or a fast scroll passed only moves the place.
+      seen: seen.seenOf(p.segment.charStart, p.segment.charEnd) >= PAGE_SEEN,
     });
     recorded();
     lookups.current.delete(seg);
@@ -553,8 +559,13 @@ export function useReadingSession(deps: SessionDeps) {
     const s = latest.current;
     if (!s.data || finishing) return;
     setFinishing(true);
+    // The screen on show counts first, if its 2 s are up, so its page is read.
+    seen.hide();
     try {
-      if (!(await recordUpTo(s, s.data.plans.length))) return;
+      if (!(await recordUpTo(s, s.data.plans.length))) {
+        seen.show(latest.current.screen);
+        return;
+      }
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
       setComplete(true);
