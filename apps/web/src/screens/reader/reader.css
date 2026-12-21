@@ -3276,9 +3276,9 @@ dl.card-meaning dd,
     height: 44px;
   }
 }
-/* A highlight with a note ends in its mark (HighlightLayer): Lucide sticky-note, 12 px, in the
-   accent, raised to the line's top, after the highlight's full stop. The button is a 24 x 32
-   target around it, over the words, so a tap on it never reaches a word. */
+/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note, 12 px, in the
+   accent, in the margin right of the highlight's last line (the page's margin in Book), so it
+   never sits over a word and the lines never move. The button is a 24 x 32 target around it. */
 .hl-notes {
   position: absolute;
   top: 0;

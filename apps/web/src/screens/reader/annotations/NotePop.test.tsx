@@ -168,7 +168,12 @@ describe("Notes in the reader", () => {
     expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Een stad"]);
     await waitFor(() => expect(marks()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(word("Utrecht")));
+    // As in the mock: the new highlight's bar opens, showing the note.
+    const hl = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(hl).getByText("Een stad")).toBeInTheDocument();
+    expect(within(hl).getByRole("button", { name: "Edit note" })).toBeInTheDocument();
+    await waitFor(() => expect(hl.contains(document.activeElement)).toBe(true));
+    expect(calls).toHaveLength(1);
   });
 
   it("Note on a highlight edits its note with one AnnotationNoteSet", async () => {
@@ -214,6 +219,36 @@ describe("Notes in the reader", () => {
       { quote: "Utrecht", color: "blue" },
     ]);
     await waitFor(() => expect(marks()).toHaveLength(1));
+  });
+
+  it("the mark sits in the margin right of the text column, on the highlight's last line", async () => {
+    // The column is wider than its words here: its right edge, not the words', decides.
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const r = rect.call(this);
+      return this.classList.contains("k-reader")
+        ? ({
+            ...r.toJSON?.(),
+            top: 0,
+            bottom: 5000,
+            left: 0,
+            right: 340,
+            width: 340,
+            height: 5000,
+          } as DOMRect)
+        : r;
+    };
+    try {
+      await open([{ quote: "mijn zus op", note: "Mooi" }]);
+      const mark = marks()[0]!;
+      const op = word("op");
+      await waitFor(() => expect(parseFloat(mark.style.left)).toBeGreaterThanOrEqual(340));
+      // Centered on the last word's line.
+      const top = topOf(indexOf(op));
+      expect(parseFloat(mark.style.top) + 16).toBeCloseTo(top + LINE / 2, 0);
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+    }
   });
 
   it("a tap on the mark opens the note", async () => {

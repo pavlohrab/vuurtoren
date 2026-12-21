@@ -3,8 +3,9 @@
  * words. The layer is the text's first child (`.reader-turn`), so it moves with Book's screens
  * and Scroll's scrolling, and a page turn's copy of the page carries it. The boxes are the
  * selection's line boxes (lineBoxes), from the words alone: never a word's English (Gloss), a
- * blank's answer (Cloze) or Side by side's English. A highlight with a note ends in a note mark,
- * a button after its last character (its full stop, if one follows) that opens the note.
+ * blank's answer (Cloze) or Side by side's English. A highlight with a note has a note mark, a
+ * button in the margin right of its last line (the page's margin in Book), that opens the note:
+ * never over a word, and the text's lines stay where they were.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
@@ -12,7 +13,7 @@ import type { Annotation, HighlightColor } from "@app/db";
 import { StickyNote } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { WORD_OR_BLANK } from "../flowAnchor.js";
-import { lineBoxes, pageAt } from "./SelectionLayer.js";
+import { lineBoxes, pageAt, pageEdges } from "./SelectionLayer.js";
 import type { PairMark } from "./TranslatePop.js";
 import { wordOrBlankEl } from "./wordIndex.js";
 
@@ -121,32 +122,22 @@ function wordRuns(root: HTMLElement, a: HTMLElement, b: HTMLElement): DOMRect[][
   return runs;
 }
 
-/** Punctuation that closes a sentence or a quote: the note mark goes after it. */
-const CLOSING = /^[.,:;!?…”’»)\]]+/;
+/** A note mark's target, in px: 24 wide, 32 high, the 12 px mark in its middle. */
+const MARK = { w: 24, h: 32 };
 
 /**
- * The right edge of the punctuation right after word `b` on its last line (`line`), or null when
- * none follows there.
+ * The right edge of the text column at word `b`: Book's page it is on, Side by side's Dutch
+ * column, or the Reader's column.
  */
-function closingEnd(b: HTMLElement, line: { top: number; bottom: number }): number | null {
-  const next = b.nextSibling;
-  if (!next) return null;
-  const m = CLOSING.exec(next.textContent ?? "");
-  if (!m) return null;
-  let r: DOMRect | undefined;
-  if (next.nodeType === Node.TEXT_NODE) {
-    const piece = document.createRange();
-    piece.setStart(next, 0);
-    piece.setEnd(next, m[0].length);
-    if (typeof piece.getClientRects !== "function") return null;
-    const rects = piece.getClientRects();
-    r = rects[rects.length - 1];
-  } else if (next instanceof HTMLElement) {
-    r = next.getBoundingClientRect();
-  }
-  if (!r || r.width === 0) return null;
-  const mid = (r.top + r.bottom) / 2;
-  return mid >= line.top && mid <= line.bottom ? r.right : null;
+function columnRight(
+  b: HTMLElement,
+  root: HTMLElement,
+  edges: ((p: number) => { left: number; right: number }) | null,
+  page: number,
+): number {
+  if (edges) return edges(page).right;
+  const col = b.closest(".k-sbs-nl") ?? root.querySelector(".k-reader") ?? root;
+  return col.getBoundingClientRect().right;
 }
 
 /** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
@@ -192,11 +183,15 @@ export function HighlightLayer(props: {
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
     if (!marks.length && !layer.children.length && !notes?.children.length) return;
-    const pageOf = pageAt(root.closest<HTMLElement>(".book") ?? root);
+    const book = root.closest<HTMLElement>(".book");
+    const pageOf = pageAt(book ?? root);
+    const edges = book ? pageEdges(book) : null;
     const origin = layer.getBoundingClientRect();
     const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
-    /** Where each note mark goes (by annId): after its highlight's last character. */
+    /** Where each note mark goes (by annId): in the margin, on its highlight's last line. */
     const ends = new Map<string, { left: number; top: number }>();
+    /** Marks already on a line: another one there stands beside them. */
+    const onLine = new Map<string, number>();
     for (const h of marks) {
       let a: HTMLElement | null = null;
       let b: HTMLElement | null = null;
@@ -215,18 +210,20 @@ export function HighlightLayer(props: {
             height: l.bottom - l.top,
           });
         }
-      if (h.note && end)
-        ends.set(h.note, {
-          left: (closingEnd(b, end) ?? end.right) - origin.left,
-          top: end.top - origin.top,
-        });
+      if (h.note && end) {
+        const right = columnRight(b, root, edges, pageOf(end.right - 1));
+        const top = Math.round(end.top + (end.bottom - end.top - MARK.h) / 2 - origin.top);
+        const key = `${Math.round(right)}|${top}`;
+        const k = onLine.get(key) ?? 0;
+        onLine.set(key, k + 1);
+        ends.set(h.note, { left: Math.round(right - origin.left) + 2 + k * 14, top });
+      }
     }
     for (const m of notes?.children ?? []) {
       const btn = m as HTMLElement;
       const at = ends.get(btn.dataset["ann"] ?? "");
       btn.hidden = !at;
-      // The 24 x 32 target: the 12 px mark sits 6 px in, raised to the line's top.
-      if (at) Object.assign(btn.style, { left: `${at.left - 3}px`, top: `${at.top - 9}px` });
+      if (at) Object.assign(btn.style, { left: `${at.left}px`, top: `${at.top}px` });
     }
     while (layer.children.length > boxes.length) layer.lastElementChild!.remove();
     while (layer.children.length < boxes.length) {

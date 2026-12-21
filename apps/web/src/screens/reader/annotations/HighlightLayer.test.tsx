@@ -346,11 +346,15 @@ describe("Scroll: highlights on the page", () => {
     let bar = await screen.findByRole("dialog", { name: "Selection" });
     await userEvent.click(within(bar).getByRole("button", { name: "Highlight in purple" }));
     await waitFor(() => expect(document.activeElement).toBe(word("Utrecht")));
-    // A note saved on a fresh selection (Note opens the note's pane, Save closes the bar).
+    // A note saved on a fresh selection (Note opens the note's pane; Save opens the new
+    // highlight's bar, and Esc there sends the focus to the word).
     await holdOn(word("grachten"), at("grachten"));
     bar = await screen.findByRole("dialog", { name: "Selection" });
     await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(hlBar()).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(word("grachten")));
     // Note on a highlight's bar opens the note's pane: Cancel closes it, the bar stays, and the
     // focus goes back to Note.

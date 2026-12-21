@@ -1633,14 +1633,22 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       .add({ textId, kind: "highlight", color, ...range })
       .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
   };
-  /** Note on a fresh selection: saved as a yellow highlight that carries the note. */
+  /**
+   * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
+   * highlight's bar opens on it, showing the note.
+   */
   const noteSel = (note: string) => {
     if (!sel || !data) return;
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    const at = sel.first;
     doneSel();
     annotations
       .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
-      .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
+      .then(
+        // Unless another bar opened meanwhile.
+        (annId) => setHlHeld((cur) => cur ?? { annId, i: at }),
+        (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
+      );
   };
   /** A tap on a note mark: the highlight's bar, with its note. */
   const openNote = (h: PlacedHighlight) => {
