@@ -25,7 +25,18 @@ scores 1, 1 and 1, not acceptable, with the reason "No translation."
 Each batch holds up to 25 items. The judge writes one JSON file per batch:
 
 ```json
-{"judgments": [{"id": "x001", "complete": 5, "meaning": 4, "natural": 4, "acceptable": true, "reason": "One short sentence."}]}
+{
+  "judgments": [
+    {
+      "id": "x001",
+      "complete": 5,
+      "meaning": 4,
+      "natural": 4,
+      "acceptable": true,
+      "reason": "One short sentence."
+    }
+  ]
+}
 ```
 
 The file is refused whole when an id of the batch is missing, an id is not in the batch or

@@ -572,6 +572,7 @@ export function createMockServices(
     autoplayWord: true,
     autoplaySentence: true,
     audioRate: 1,
+    translationSource: "offline",
   };
   let staircase: StaircaseState = { targetCoverage: 0.98, newWordBudget: 3 };
   let lastSync: number | null = options.synced ? Date.now() - 60 * 60 * 1000 : null;
@@ -989,7 +990,7 @@ export function createMockServices(
       texts.delete(textId);
     },
 
-    async sentencePairs(textId, sentences, opts = {}) {
+    async sentencePairs(textId, sentences) {
       await wait();
       const t = texts.get(textId);
       const tokens = t?.tokens ?? [];
@@ -1012,7 +1013,6 @@ export function createMockServices(
           t?.content ?? "",
           sent,
           tokens.filter((x) => x.sent === sent),
-          opts.ai === true,
         );
       });
     },

@@ -1,0 +1,32 @@
+{
+  "model": "sonnet-5-5",
+  "via": "claude-code-subagent",
+  "run": "baseline",
+  "judge": "sonnet-5-5",
+  "kept": [],
+  "scope": "test half, and every Vuurtoren article sentence",
+  "flagged_ids": [],
+  "flagged": 0,
+  "ai_judged": 0,
+  "ai_acceptable_on_flagged": null,
+  "both_flagged": {
+    "n": 0,
+    "ai_better": 0,
+    "offline_better": 0,
+    "same": 0
+  },
+  "both_fail_keep": "ai",
+  "projected": {
+    "test": {
+      "n": 201,
+      "offline": 0.8507,
+      "with_fallback": 0.8507
+    },
+    "article": {
+      "n": 49,
+      "offline": 0.8367,
+      "with_fallback": 0.8367
+    }
+  },
+  "note": "No check was kept and the model rejected no sentence in scope, so no sentence goes to the AI and the English shown is the offline English."
+}

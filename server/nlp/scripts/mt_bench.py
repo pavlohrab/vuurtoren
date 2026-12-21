@@ -9,6 +9,10 @@
     agree     each judge against Pavlo's (or a named stand-in rater's) answers for a round,
               and every judge pair; writes pavlo.json without news notes
     rater-label   a round's stand-in label from two rater passes (judge-batch --rater)
+    checks    fit the translation checks on the build half, score them on the test half
+              (checks/fit.json, checks/scores.json)
+    ai        AI English for the sentences the kept checks flag or the model rejects: the
+              translate job, then its judge job, then ai/<model>/summary.json
 
     uv run python scripts/mt_bench.py testset --wiki-revision 70390584 \\
         --out ../../measurements/translations
@@ -20,13 +24,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mt_eval import judge, run, sheet, testset  # noqa: E402
+from mt_eval import ai_english, checks_eval, judge, run, sheet, testset  # noqa: E402
 from mt_eval.settings import SETTINGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -59,19 +64,54 @@ def cmd_testset(args: argparse.Namespace) -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> None:
-    from vuurtoren_nlp.translate import get_engine, model_dir
+    from vuurtoren_nlp.translate import clean_source, get_engine, model_dir
 
     setting = SETTINGS[args.setting]
     items = _items(args)
     paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items, args.news_cache)
     if args.split != "all":
         items = [it for it in items if it.split == args.split]
+    if args.paired and setting.name == "baseline":
+        sys.exit("--paired times the baseline before a candidate: name a candidate setting")
     engine = get_engine()
+    if args.paired:
+        # One untimed batch first, so the baseline does not pay the engine's set-up alone.
+        warmup = [clean_source(it.nl) for it in items[: run.BATCH_SIZE]]
+        engine.translate(warmup)
+        load_before = os.getloadavg()[0]
+        start = time.perf_counter()
+        base_rows = run.run_setting(engine, items, paras, SETTINGS["baseline"])
+        base_s = time.perf_counter() - start
     start = time.perf_counter()
     rows = run.run_setting(engine, items, paras, setting)
     total_s = time.perf_counter() - start
     meta = run.machine_record(engine, setting, model_dir())
-    run.write_run(args.dir / "runs" / setting.name, setting, args.split, rows, total_s, meta)
+    run_dir = args.dir / "runs" / setting.name
+    run.write_run(run_dir, setting, args.split, rows, total_s, meta)
+    if args.paired:
+        # The baseline's rows are only timed: runs/baseline keeps the English that was judged.
+        judged = args.dir / "runs" / "baseline" / "translations.jsonl"
+        before = {r["id"]: r["en"] for r in _load_jsonl(judged)} if judged.exists() else {}
+        paired = {
+            "setting": setting.name,
+            "baseline": "baseline",
+            "split": args.split,
+            "n": len(rows),
+            "order": ["baseline", setting.name],
+            "warmup": len(warmup),
+            "loadavg_1m_before": round(load_before, 2),
+            **run.paired_check(base_s, total_s),
+            "baseline_english_changed": [
+                r["id"] for r in base_rows if r["id"] in before and before[r["id"]] != r["en"]
+            ],
+        }
+        paired.update((k, v) for k, v in meta.items() if k not in paired)
+        text = json.dumps(paired, indent=2) + "\n"
+        (run_dir / f"paired-{args.split}.json").write_text(text, encoding="utf-8")
+        print(
+            f"paired: baseline {base_s:.1f} s, {setting.name} {total_s:.1f} s, limit "
+            f"{paired['limit_s']:.1f} s ({'within' if paired['within_limit'] else 'over'})"
+        )
     rejected = [r for r in rows if r["rejected"]]
     empty = sum(1 for r in rejected if not r["mt"])
     print(f"{setting.name} {args.split}: {len(rows)} items in {total_s:.1f} s")
@@ -305,6 +345,222 @@ def cmd_agree(args: argparse.Namespace) -> None:
     print(text, end="")
 
 
+def _batched(fn, texts: list, size: int = run.BATCH_SIZE) -> list:
+    out: list = []
+    for k in range(0, len(texts), size):
+        out.extend(fn(texts[k : k + size]))
+    return out
+
+
+def cmd_checks(args: argparse.Namespace) -> None:
+    from mt_eval.candidates import CheckInput
+
+    from vuurtoren_nlp.translate import MtEngine, clean_output, clean_source, get_engine
+
+    setting = SETTINGS[args.run]
+    run_dir = args.dir / "runs" / setting.name
+    items = _items(args)
+    paras = testset.load_paragraphs(args.dir / "paragraphs.jsonl", items, args.news_cache)
+    english = {r["id"]: r["mt"] for r in _load_jsonl(run_dir / "translations.jsonl")}
+    verdicts = {
+        r["id"]: r["acceptable"] for r in _load_jsonl(run_dir / f"judge-{args.judge}.jsonl")
+    }
+    items = [it for it in items if it.id in english and it.id in verdicts]
+    engine = get_engine()
+    sources = [clean_source(it.nl) for it in items]
+    texts = [english[it.id] for it in items]
+    res = _batched(lambda b: engine.translate_attention(b, setting.decode), sources)
+    res_differs = sum(
+        1 for r, en in zip(res, texts, strict=True) if clean_output(r.translation) != en
+    )
+
+    # The other reading: the sentence alone when the run reads context, else the context English.
+    context_shipped = setting.context != "none"
+    other_setting = SETTINGS["baseline"] if context_shipped else SETTINGS[args.other]
+    computed = {r["id"]: r["mt"] for r in run.run_setting(engine, items, paras, other_setting)}
+    committed_path = args.dir / "runs" / other_setting.name / "translations.jsonl"
+    committed = (
+        {r["id"]: r["mt"] for r in _load_jsonl(committed_path)} if committed_path.exists() else {}
+    )
+    other = {it.id: committed.get(it.id, computed[it.id]) for it in items}
+    other_note = {
+        "setting": other_setting.name,
+        "from_committed_run": sum(1 for it in items if it.id in committed),
+        "computed_here_unjudged": sum(1 for it in items if it.id not in committed),
+        "committed_differs_from_recomputed": sum(
+            1 for i, en in committed.items() if i in computed and computed[i] != en
+        ),
+    }
+
+    back_dir = os.environ.get("VUURTOREN_MT_EN_NL_DIR", "").strip()
+    back: list[str | None] = [None] * len(items)
+    back_note: dict = {"measured": False}
+    if back_dir:
+        back_engine = MtEngine(Path(back_dir))
+        back = [clean_output(b) for b in _batched(lambda b: back_engine.translate(b), texts)]
+        back_note = {
+            "measured": True,
+            "model": Path(back_dir).name,
+            "files": run.machine_record(back_engine, setting, Path(back_dir))["model"]["files"],
+        }
+
+    rows = [
+        checks_eval.Row(
+            id=it.id,
+            split=it.split,
+            bad=not verdicts[it.id],
+            inp=CheckInput(it.nl, en, res=r, alone=other[it.id], back=b),
+        )
+        for it, en, r, b in zip(items, texts, res, back, strict=True)
+    ]
+    grids = {n: g for n, g in checks_eval.GRIDS.items() if n != "round_trip" or back_dir}
+    fits = {n: checks_eval.fit(rows, n, g) for n, g in grids.items()}
+    out = args.dir / "checks"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def counts(split: str) -> dict:
+        part = [r for r in rows if r.split == split]
+        return {"n": len(part), "bad": sum(r.bad for r in part)}
+
+    fit_doc = {
+        "run": setting.name,
+        "judge": args.judge,
+        "fitted_on": "build",
+        "max_false": checks_eval.MAX_FALSE,
+        "halves": {"build": counts("build"), "test": counts("test")},
+        "inputs": {
+            "translation": f"runs/{setting.name} mt (the model's cleaned output)",
+            "attention": "translate_attention of clean_source(nl), the run's decode",
+            "attention_translation_differs": res_differs,
+            "readings_other": other_note,
+            "round_trip": back_note,
+        },
+        "grids": grids,
+        "checks": fits,
+    }
+    (out / "fit.json").write_text(json.dumps(fit_doc, indent=2) + "\n", encoding="utf-8")
+
+    flags = {n: checks_eval.flag_of(n, f["params"]) for n, f in fits.items() if f is not None}
+    got = checks_eval.decide(rows, flags, context_shipped=context_shipped)
+    scores_doc = {
+        "run": setting.name,
+        "judge": args.judge,
+        "scored_on": "test",
+        "rule": {
+            "max_false": checks_eval.MAX_FALSE,
+            "min_recall": checks_eval.MIN_RECALL,
+            "max_union_false": checks_eval.MAX_UNION_FALSE,
+            "round_trip_gain": checks_eval.ROUND_TRIP_GAIN,
+            "readings_needs_context": True,
+        },
+        "context_shipped": context_shipped,
+        "checks": {
+            n: None
+            if fits[n] is None
+            else {
+                "params": fits[n]["params"],
+                "test": got["scores"][n],
+                "passes": n in got["passing"],
+                "kept": n in got["kept"],
+            }
+            for n in fits
+        },
+        "round_trip_measured": bool(back_dir),
+        "passing": got["passing"],
+        "dropped": got["dropped"],
+        "kept": got["kept"],
+        "union": got["union"],
+        "round_trip_gain": got["round_trip_gain"],
+    }
+    (out / "scores.json").write_text(json.dumps(scores_doc, indent=2) + "\n", encoding="utf-8")
+    for n, f in fits.items():
+        s = got["scores"].get(n)
+        line = (
+            "no grid point under the limit on build"
+            if f is None
+            else (f"{f['params']} test recall {s['recall']:.3f} false {s['false_rate']:.3f}")
+        )
+        print(f"{n:10} {line}")
+    print("kept:", got["kept"], "union:", got["union"])
+
+
+# Kept checks that read only the Dutch and the English, so they run on AI English as well.
+TEXT_CHECKS = ("plausible", "length", "repeat")
+
+
+def cmd_ai(args: argparse.Namespace) -> None:
+    from mt_eval.candidates import CHECKS, CheckInput, Thresholds
+
+    scores = json.loads((args.dir / "checks" / "scores.json").read_text(encoding="utf-8"))
+    kept: list[str] = scores["kept"]
+    other = [n for n in kept if n not in TEXT_CHECKS]
+    if other:
+        sys.exit(f"kept checks {other} need the model's attention, context or round trip")
+    ths = {n: Thresholds(**scores["checks"][n]["params"]) for n in kept}
+
+    def is_flagged(it: testset.Item, en: str) -> bool:
+        return any(CHECKS[n](CheckInput(it.nl, en), ths[n]) for n in kept)
+
+    run_dir = args.dir / "runs" / scores["run"]
+    items = _items(args)
+    by_id = {it.id: it for it in items}
+    rows = {r["id"]: r for r in _load_jsonl(run_dir / "translations.jsonl")}
+    flagged = ai_english.flagged_ids(items, rows, is_flagged)
+    out = args.dir / "ai" / args.model
+    english_path = out / "english.jsonl"
+    job = args.dir / "ai-jobs" / args.job
+
+    if args.merge:
+        print(json.dumps(judge.merge_translate_job(job, english_path, args.model), indent=2))
+        cands = [
+            judge.Candidate(f"ai/{args.model}", r["id"], by_id[r["id"]].nl, r["en"])
+            for r in _load_jsonl(english_path)
+        ]
+        cache = judge.JudgeCache(args.dir / "judge-cache.jsonl")
+        judge_job = args.dir / "judging" / f"{args.job}-judge"
+        judge.write_judge_job(judge_job, cands, args.judges.split(","), cache)
+        for p in sorted(judge_job.glob("*/prompt-*.txt")):
+            print(f"  {p}")
+        return
+    if flagged and not english_path.exists():
+        if os.environ.get("MT_AI_API_KEY"):
+            sys.exit("MT_AI_API_KEY is set, but this plan takes the AI English from a subagent")
+        judge.write_translate_job(job, [by_id[i] for i in flagged])
+        print(f"{len(flagged)} flagged sentences; translate job in {job}")
+        for p in sorted(job.glob("prompt-*.txt")):
+            print(f"  {p}")
+        return
+
+    def verdicts(path: Path) -> dict[str, judge.Verdict]:
+        return {r["id"]: judge._verdict(r) for r in _load_jsonl(path)} if path.exists() else {}
+
+    offline = verdicts(run_dir / f"judge-{scores['judge']}.jsonl")
+    ai_en = {r["id"]: r["en"] for r in _load_jsonl(english_path)} if flagged else {}
+    ai_verdicts = verdicts(out / f"judge-{scores['judge']}.jsonl")
+    if flagged and not ai_verdicts:
+        sys.exit(f"judge the AI English first: judge-merge --job {args.job}-judge")
+    ai_flagged = {i for i, en in ai_en.items() if not en or is_flagged(by_id[i], en)}
+    empty = {i for i in flagged if rows[i].get("rejected") or not rows[i]["en"]}
+    summary = {
+        "model": args.model,
+        "via": judge.VIA,
+        "run": scores["run"],
+        "judge": scores["judge"],
+        "kept": kept,
+        "scope": "test half, and every Vuurtoren article sentence",
+        "flagged_ids": flagged,
+        **ai_english.summarize_ai(items, offline, flagged, ai_en, ai_verdicts, ai_flagged, empty),
+    }
+    if not flagged:
+        summary["note"] = (
+            "No check was kept and the model rejected no sentence in scope, so no sentence "
+            "goes to the AI and the English shown is the offline English."
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+
+
 def _news_cache_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--news-cache",
@@ -334,6 +590,12 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--setting", required=True, choices=sorted(SETTINGS))
     r.add_argument("--split", required=True, choices=("build", "test", "all"))
     r.add_argument("--dir", type=Path, default=MEASUREMENTS, help="measurements/translations")
+    r.add_argument(
+        "--paired",
+        action="store_true",
+        help="time the baseline, then the setting, back-to-back; writes paired-<split>.json "
+        "(the baseline's rows are not written)",
+    )
     _news_cache_arg(r)
     r.set_defaults(func=cmd_run)
     jb = sub.add_parser("judge-batch", help="write blind judging batches for judge subagents")
@@ -399,6 +661,34 @@ def main(argv: list[str] | None = None) -> None:
     rl.add_argument("--rater", required=True, help="who the label comes from, as recorded")
     rl.add_argument("--dir", type=Path, default=MEASUREMENTS)
     rl.set_defaults(func=cmd_rater_label)
+    ck = sub.add_parser("checks", help="fit the checks on build, score them on test")
+    ck.add_argument("--run", required=True, choices=sorted(SETTINGS), help="the Gate 2 winner")
+    ck.add_argument("--judge", default="sonnet-5-5", help="whose acceptable call is the label")
+    ck.add_argument(
+        "--other",
+        default="ctx-prev",
+        choices=sorted(SETTINGS),
+        help="the context setting whose English is the other reading (run without context)",
+    )
+    ck.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(ck)
+    ck.set_defaults(func=cmd_checks)
+    ai = sub.add_parser("ai", help="AI English for flagged sentences, judged; the summary")
+    ai.add_argument("--model", default="sonnet-5-5", help="the AI's name with its version")
+    ai.add_argument(
+        "--job",
+        default="ai-1",
+        help="translate job under ai-jobs/; its judge job: judging/<job>-judge",
+    )
+    ai.add_argument(
+        "--merge",
+        action="store_true",
+        help="merge the translate job's answers into english.jsonl and write its judge job",
+    )
+    ai.add_argument("--judges", default="sonnet-5-5", help="judges of the AI English")
+    ai.add_argument("--dir", type=Path, default=MEASUREMENTS)
+    _news_cache_arg(ai)
+    ai.set_defaults(func=cmd_ai)
     args = ap.parse_args(argv)
     try:
         args.func(args)

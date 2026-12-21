@@ -1,8 +1,7 @@
 /**
  * Side by side for the mock services: hand-aligned English for the sample texts (what the
  * language server's `/translate/pairs` gives for them), so `?demo` and the UI tests show
- * pairs. Sentences without an entry have no English. With the AI option a sentence may have a
- * second, AI-style English.
+ * pairs. Sentences without an entry have no English.
  */
 import type { AnalyzedToken, SentencePairs } from "@app/core";
 import { englishTokens } from "./livePairs.js";
@@ -13,8 +12,6 @@ type PairSpec = [string, string];
 interface SentenceSpec {
   en: string;
   pairs: PairSpec[];
-  /** The English an AI provider might give, with its own pairs. */
-  ai?: { en: string; pairs: PairSpec[] };
 }
 
 const SENTENCES: Record<string, SentenceSpec> = {
@@ -27,16 +24,6 @@ const SENTENCES: Record<string, SentenceSpec> = {
       ["mijn", "my"],
       ["moeder", "mom"],
     ],
-    ai: {
-      en: "Tomorrow I will ring up my mother.",
-      pairs: [
-        ["Morgen", "Tomorrow"],
-        ["bel op", "will ring up"],
-        ["ik", "I"],
-        ["mijn", "my"],
-        ["moeder", "mother"],
-      ],
-    },
   },
   "Omdat het gisteren zo hard regende, bleven we binnen.": {
     en: "Because it rained so hard yesterday, we stayed inside.",
@@ -211,12 +198,10 @@ export function mockSentencePairs(
   content: string,
   sent: number,
   tokens: readonly AnalyzedToken[],
-  ai: boolean,
 ): SentencePairs {
   const start = tokens[0]?.start ?? 0;
   const text = content.slice(start, tokens[tokens.length - 1]?.end ?? start);
-  const spec = SENTENCES[text];
-  const use = ai && spec?.ai ? spec.ai : spec;
+  const use = SENTENCES[text];
   if (!use) return { sent, english: "", englishTokens: [], pairs: [], source: "offline" };
   const english = englishTokens(use.en);
   const nlUsed = new Set<number>();
@@ -236,6 +221,6 @@ export function mockSentencePairs(
     english: use.en,
     englishTokens: english,
     pairs,
-    source: use === spec ? "offline" : "ai",
+    source: "offline",
   };
 }
