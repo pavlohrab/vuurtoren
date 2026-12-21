@@ -478,7 +478,7 @@ describe("Practice shows only with 5 items", () => {
   });
 
   const NEEDS = "This topic needs more sentences before you can practice it.";
-  const note = () => document.querySelector(".practice-note");
+  const note = () => document.querySelector(".topic-practice-note");
   /** The topic page after its check said no (or failed with `fail`). */
   const aiSet =
     (configured: boolean) =>
@@ -505,6 +505,22 @@ describe("Practice shows only with 5 items", () => {
     );
     expect(practiceLink("inversion")).toBeNull();
     expect(document.querySelector(".grammar-practice-wait")).toBeNull();
+  });
+
+  it("a topic the AI can't feed sends no one to the AI settings", async () => {
+    // Numbers practises with the topic cloze only, de and het with a word kind: the session never
+    // asks the AI for their sentences.
+    for (const id of ["numbers", "de-het"]) {
+      expect(grammarTopic(id)!.practice).not.toContain("scramble");
+      const ready = vi.fn(async () => false);
+      setup(`/grammar/${id}`, (s) => ({ ...aiSet(false)(s), topicPracticeReady: ready }));
+      await screen.findByRole("heading", { level: 1, name: grammarTopic(id)!.title });
+      await waitFor(() =>
+        expect(note()).toHaveTextContent(`${NEEDS} Read a text that uses it, then come back here.`),
+      );
+      expect(within(note() as HTMLElement).queryByRole("link")).toBeNull();
+      cleanup();
+    }
   });
 
   it("the no-provider line's link opens Settings at AI", async () => {

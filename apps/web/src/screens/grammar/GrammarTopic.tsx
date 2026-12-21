@@ -153,7 +153,12 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
             {offer ? (
               <span className="grammar-practice-slot">
                 {offer === "practise" && ready.data !== true ? (
-                  <PracticeNotReady check={ready} label="Practice" variant="primary" />
+                  <PracticeNotReady
+                    check={ready}
+                    topic={topic}
+                    label="Practice"
+                    variant="primary"
+                  />
                 ) : (
                   <Link
                     to="/grammar/$topic/practice"

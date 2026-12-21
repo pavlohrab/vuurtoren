@@ -446,7 +446,7 @@
     align-self: start;
     width: 24rem;
   }
-  .grammar-practice-slot .practice-note {
+  .grammar-practice-slot .topic-practice-note {
     flex: 1 1 100%;
     max-width: none;
   }

@@ -6,6 +6,7 @@ import { sentence, word } from "./testutil.js";
 import {
   MAX_PER_KEY,
   MIN_TOPIC_ITEMS,
+  aiCanFillTopic,
   buildTopicSession,
   orderTopicSentences,
   sentencesWithHits,
@@ -360,5 +361,15 @@ describe("grammar hit helpers", () => {
     expect(hitsAtToken(hits, 6).map((h) => h.topic)).toEqual(["separable-verbs"]);
     expect(hitsInSentence(hits, 0)).toHaveLength(2);
     expect(countHits(hits)).toEqual({ inversion: 1, "separable-verbs": 1, negation: 1 });
+  });
+});
+
+describe("aiCanFillTopic", () => {
+  it("is true only for a sentence kind other than the topic cloze", () => {
+    expect(aiCanFillTopic(["scramble"])).toBe(true);
+    expect(aiCanFillTopic(["gender", "scramble"])).toBe(true);
+    expect(aiCanFillTopic(["topic-cloze"])).toBe(false);
+    expect(aiCanFillTopic(["gender"])).toBe(false);
+    expect(aiCanFillTopic([])).toBe(false);
   });
 });

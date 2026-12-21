@@ -48,6 +48,7 @@ import {
   anotherExample as engineAnotherExample,
   type GrammarPoint,
   type LessonInput,
+  aiCanFillTopic,
   buildTopicSession,
   MIN_TOPIC_ITEMS,
   SENTENCE_KINDS,
@@ -1115,7 +1116,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const set of sets) add(set.sentences);
     // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
     // machine-made): don't spend the learner's AI on a page without one.
-    const usesAI = opts.kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
+    const usesAI = aiCanFillTopic(opts.kinds);
     const asks =
       usesAI &&
       sets.length === 0 &&

@@ -1887,7 +1887,7 @@
 /* A topic's Practice slot when its session would not reach five exercises: why, in one muted
    line (GrammarCommon PracticeNotReady). Its link wraps with the sentence and keeps its
    underline, so it does not rest on color alone. */
-.practice-note {
+.topic-practice-note {
   margin: 0;
   max-width: 44ch;
   color: var(--ink-muted);
@@ -1895,7 +1895,7 @@
   line-height: 1.45;
   text-wrap: pretty;
 }
-.practice-note .k-link {
+.topic-practice-note .k-link {
   display: inline;
   font-size: inherit;
   white-space: normal;
