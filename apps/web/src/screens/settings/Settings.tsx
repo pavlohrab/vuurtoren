@@ -333,8 +333,8 @@ function ReadingSettings() {
           <span>
             English from AI
             <small>
-              Your AI provider translates every sentence of the texts you have not opened yet, using
-              your API key.
+              Texts you open from now on get their English from your AI provider. Each sentence is
+              sent once with your own key, so this may cost you money.
             </small>
           </span>
         </label>
