@@ -381,7 +381,10 @@ export const selected = (page: Page) =>
     ),
   );
 
-/** Where Book is: its page line and the first word on screen. */
+/**
+ * Where Book is: the page in its foot line ("Page 2 of 11", without the minutes left, which drop
+ * as pages are seen) and the first word on screen.
+ */
 export const bookAt = (page: Page) =>
   page.evaluate(() => {
     const vp = document.querySelector(".book-vp")!.getBoundingClientRect();
@@ -390,7 +393,8 @@ export const bookAt = (page: Page) =>
       const r = t.getBoundingClientRect();
       return r.left >= vp.left && r.right <= vp.right;
     });
-    return `${document.querySelector(".book-left")?.textContent} @${first?.dataset["i"]}`;
+    const where = document.querySelector(".book-left > span")?.textContent;
+    return `${where} @${first?.dataset["i"]}`;
   });
 
 /** The words of the text from token `a` to token `b`. */
