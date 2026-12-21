@@ -26,29 +26,55 @@ import {
 import { pairItem, pairedEnglish } from "./livePairs.js";
 import type { StorySentencePairs } from "./stories.js";
 
-const SHOWN_KEY = "vuurtoren.englishShown";
+/** A device's marks on texts, kept across sessions. */
+export interface TextMarks {
+  has: (textId: string) => boolean;
+  add: (textId: string) => void;
+  list: () => string[];
+}
 
-/** The texts whose English the reader has shown on this device, kept in its storage. */
-export function shownMarks(storage: Pick<KeyValueStorage, "getItem" | "setItem">) {
+/** Marks on texts kept in the device's storage under `key` (never synced). */
+export function shownMarks(
+  storage: Pick<KeyValueStorage, "getItem" | "setItem">,
+  key: string,
+): TextMarks {
   let ids: Set<string>;
   try {
-    ids = new Set(JSON.parse(storage.getItem(SHOWN_KEY) ?? "[]") as string[]);
+    ids = new Set(JSON.parse(storage.getItem(key) ?? "[]") as string[]);
   } catch {
-    // Unreadable: no marks (the texts' place still counts as opened).
+    // Unreadable: no marks.
     ids = new Set();
   }
   return {
-    has: (textId: string) => ids.has(textId),
-    add(textId: string) {
+    has: (textId) => ids.has(textId),
+    add(textId) {
       if (ids.has(textId)) return;
       ids.add(textId);
       try {
-        storage.setItem(SHOWN_KEY, JSON.stringify([...ids]));
+        storage.setItem(key, JSON.stringify([...ids]));
       } catch {
         // Storage full or blocked: the mark lasts for this session.
       }
     },
+    list: () => [...ids],
   };
+}
+
+const memMarks = (): TextMarks => {
+  const ids = new Set<string>();
+  return { has: (id) => ids.has(id), add: (id) => void ids.add(id), list: () => [...ids] };
+};
+
+/** Where the English comes from, by the settings. On with no switch-on time: nothing is sent. */
+export type EnglishSource = { kind: "offline" } | { kind: "ai"; since: number | null };
+
+export function englishSource(s: {
+  translationSource?: "offline" | "ai" | undefined;
+  translationSourceSince?: number | undefined;
+}): EnglishSource {
+  return s.translationSource === "ai"
+    ? { kind: "ai", since: s.translationSourceSince ?? null }
+    : { kind: "offline" };
 }
 
 /** The language server's offline translation model, the one that makes the extras' English. */
@@ -70,13 +96,15 @@ export interface LiveExtrasDeps {
    * Where the English comes from (Settings, Reading): the offline model, or the AI for texts
    * added since it was turned on (`since`, ms).
    */
-  source?: () => Promise<{ kind: "offline" } | { kind: "ai"; since: number }>;
-  /** Texts whose English the reader has shown on this device, kept across sessions. */
-  shown?: { has: (textId: string) => boolean; add: (textId: string) => void };
+  source?: () => Promise<EnglishSource>;
+  /** Texts added since English from AI was turned on whose English the reader has shown here. */
+  shown?: TextMarks;
+  /** Texts sent to the AI from this device: never sent again, whatever came back. */
+  sent?: TextMarks;
+  /** Texts added since English from AI was turned on whose extras this device made. */
+  prepared?: TextMarks;
   /** A text's stored extras changed: a plan made from the ones before is not kept. */
   changed?: (textId: string) => void;
-  /** How long the AI may take for one text in the background (ms). */
-  aiWaitMs?: number;
   /** How long a text's first opening waits for its running AI pass (ms). */
   openWaitMs?: number;
 }
@@ -226,9 +254,10 @@ export function createLiveExtras({
   pauseMs = 1500,
   ai,
   source = async () => ({ kind: "offline" }),
-  shown = new Set<string>(),
+  shown = memMarks(),
+  sent = memMarks(),
+  prepared = memMarks(),
   changed = () => undefined,
-  aiWaitMs = 60_000,
   openWaitMs = 3000,
 }: LiveExtrasDeps) {
   /**
@@ -244,7 +273,9 @@ export function createLiveExtras({
   /** Since when texts get English from AI, or null while they get none. */
   const aiSince = async () => {
     const src = await source();
-    return src.kind === "ai" && ai?.ready() && Date.now() >= aiRestUntil ? src.since : null;
+    return src.kind === "ai" && src.since !== null && ai?.ready() && Date.now() >= aiRestUntil
+      ? src.since
+      : null;
   };
 
   /**
@@ -264,20 +295,12 @@ export function createLiveExtras({
       .filter((s) => s.words.length > 0);
     if (ask.length === 0) return made;
     let answers: string[];
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      answers = await Promise.race([
-        ai!.translate(ask.map((s) => s.item.text)),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("AI too slow")), aiWaitMs);
-        }),
-      ]);
+      answers = await ai!.translate(ask.map((s) => s.item.text));
     } catch {
-      // Provider failure or no answer in time: the offline English, and a rest.
+      // Provider failure: the offline English, and a rest.
       aiRestUntil = Date.now() + REST_MS;
       return made;
-    } finally {
-      clearTimeout(timer);
     }
     const model = ai!.model();
     const given: KeptEnglish = new Map();
@@ -303,9 +326,9 @@ export function createLiveExtras({
 
   const isOpened = (t: { id: string; readAt?: number | undefined }) =>
     !!t.readAt || opened(t.id) || shown.has(t.id);
-  /** A text whose English comes from the AI: added since `since`, not a story or news. */
+  /** A text whose English comes from the AI: added since `since`, not a story, news or course unit. */
   const forAI = (t: { createdAt: number; sourceRef?: string | undefined }, since: number) =>
-    t.createdAt >= since && !/^(story|news):/.test(t.sourceRef ?? "");
+    t.createdAt >= since && !/^(story|news|course):/.test(t.sourceRef ?? "");
 
   /** Running AI passes, by text. */
   const aiRuns = new Map<string, Promise<boolean>>();
@@ -322,10 +345,13 @@ export function createLiveExtras({
       p = (async () => {
         const since = await aiSince();
         if (since === null) return false;
+        if (!prepared.has(textId) || sent.has(textId)) return false;
         const text = await repo.getText(textId);
         if (!text?.tokens || isOpened(text) || !forAI(text, since)) return false;
         const x = await extrasFor(repo, text);
         if (!x || x.englishBy === "offline+ai") return false;
+        // Sent once: a failure, an empty answer or a closed app is not paid for again.
+        sent.add(textId);
         const sentences = await withAI(await nlp(), text.content, text.tokens, x.sentences);
         if (sentences === x.sentences) return false;
         saving.add(textId);
@@ -367,7 +393,9 @@ export function createLiveExtras({
       ]);
       clearTimeout(timer);
     }
-    if ((await source()).kind === "ai") shown.add(textId);
+    const src = await source();
+    const text = src.kind === "ai" && src.since !== null ? await repo.getText(textId) : null;
+    if (text && src.kind === "ai" && forAI(text, src.since!)) shown.add(textId);
     // Past the opened check already: the save lands before the reader reads the extras.
     if (run && saving.has(textId)) done = await run;
     return done || (await repo.textExtras(textId))?.englishBy === "offline+ai";
@@ -386,8 +414,9 @@ export function createLiveExtras({
     const old = await repo.textExtras(textId);
     const sameContent = old?.contentHash === contentHash(text.content) ? old : null;
     const kept = sameContent ? keptEnglish(sameContent) : new Map();
-    // English from the offline model: stored AI English is made again.
-    if ((await source()).kind === "offline")
+    const src = await source();
+    // English from the offline model: an unopened text's AI English is made again.
+    if (src.kind === "offline" && !openedBefore)
       for (const [k, v] of kept) if (v.source?.kind === "ai") kept.delete(k);
     const client = await nlp();
     const sentences = await makeExtras(client, text.content, text.tokens, kept);
@@ -420,7 +449,10 @@ export function createLiveExtras({
       englishBy: sentences.some((s) => s.source?.kind === "ai") ? "offline+ai" : "offline",
       ...(Object.keys(glosses).length ? { glosses } : {}),
     });
-    if (saved) changed(textId);
+    if (saved) {
+      if (src.kind === "ai" && src.since !== null && forAI(text, src.since)) prepared.add(textId);
+      changed(textId);
+    }
     return saved;
   }
 
@@ -469,25 +501,25 @@ export function createLiveExtras({
       }
       fine.add(key);
     }
+    // Only texts this device prepared: another device's are left as they are.
     const since = await aiSince();
     const offline = (await source()).kind === "offline";
-    for (const s of states) {
-      if (s.extrasAt === null) continue;
-      if (since !== null && !aiTried.has(s.textId)) {
-        aiTried.add(s.textId);
-        const text = await repo.getText(s.textId);
+    for (const id of prepared.list()) {
+      if (skipped.has(id)) continue;
+      if (since !== null && !sent.has(id) && !aiTried.has(id)) {
+        aiTried.add(id);
+        const text = await repo.getText(id);
         if (!text || isOpened(text) || !forAI(text, since)) continue;
-        if ((await repo.textExtras(s.textId))?.englishBy !== "offline+ai")
-          return { id: s.textId, aiOnly: true };
+        const x = await extrasFor(repo, text);
+        if (x && x.englishBy !== "offline+ai") return { id, aiOnly: true };
       }
-      const key = `${s.textId}:${s.extrasAt}`;
-      if (offline && !fineOffline.has(key)) {
-        fineOffline.add(key);
-        if ((await repo.textExtras(s.textId))?.englishBy !== "offline+ai") continue;
-        const text = await repo.getText(s.textId);
+      if (offline && !fineOffline.has(id)) {
+        fineOffline.add(id);
+        if ((await repo.textExtras(id))?.englishBy !== "offline+ai") continue;
+        const text = await repo.getText(id);
         if (text && !isOpened(text)) {
-          skipped.add(s.textId);
-          return { id: s.textId };
+          skipped.add(id);
+          return { id };
         }
       }
     }

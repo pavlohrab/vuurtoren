@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
@@ -751,9 +751,9 @@ describe("English from AI", () => {
     const { config } = setup({}, (async () => ok()) as unknown as typeof fetch);
     expect((await config.settings()).translationSource).toBe("offline");
   });
-});
 
-describe("English from AI", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("records when it was turned on, and forgets it when turned off", async () => {
     const saved: unknown[] = [];
     const config = createLiveSettings({
@@ -776,6 +776,5 @@ describe("English from AI", () => {
     expect((await config.settings()).translationSourceSince).toBe(1000);
     await config.services.saveSettings({ translationSource: "offline" });
     expect((await config.settings()).translationSourceSince).toBeUndefined();
-    vi.restoreAllMocks();
   });
 });

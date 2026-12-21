@@ -13,7 +13,7 @@ import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
 import { composeGlosses, createLiveDictionary } from "./liveDictionary.js";
 import { createLiveExam } from "./liveExam.js";
-import { createLiveExtras, shownMarks } from "./liveExtras.js";
+import { createLiveExtras, englishSource, shownMarks } from "./liveExtras.js";
 import { createLiveGrammar } from "./liveGrammar.js";
 import { createLiveLibrary } from "./liveLibrary.js";
 import { createLiveNative } from "./liveNative.js";
@@ -125,13 +125,10 @@ export function createLiveServices(
       translate: (s) => ai.translateSentences(s),
       model: () => ai.aiModel(),
     },
-    source: async () => {
-      const s = await settings();
-      return s.translationSource === "ai"
-        ? { kind: "ai", since: s.translationSourceSince ?? 0 }
-        : { kind: "offline" };
-    },
-    shown: shownMarks(platform.storage),
+    source: async () => englishSource(await settings()),
+    shown: shownMarks(platform.storage, "vuurtoren.englishShown"),
+    sent: shownMarks(platform.storage, "vuurtoren.englishSent"),
+    prepared: shownMarks(platform.storage, "vuurtoren.englishPrepared"),
     // Resolved at call time: the texts are created next.
     changed: (textId) => texts.forget(textId),
   });

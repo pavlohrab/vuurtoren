@@ -4,7 +4,7 @@ import { createNodeDriver } from "@app/db/node";
 import type { AlignItem, AlignedText, NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveDictionary } from "./liveDictionary.js";
-import { createLiveExtras, shownMarks } from "./liveExtras.js";
+import { createLiveExtras, englishSource, shownMarks } from "./liveExtras.js";
 import { createLivePairs, englishTokens } from "./livePairs.js";
 import { storyRef } from "./stories.js";
 import type { ReadingView } from "./types.js";
@@ -817,10 +817,15 @@ async function savedText(englishBy: "offline" | "offline+ai"): Promise<Vuurtoren
   return repo;
 }
 
-/** A device's "English shown" marks, kept across sessions. */
-function shownStore() {
-  const ids = new Set<string>();
-  return { ids, has: (id: string) => ids.has(id), add: (id: string) => void ids.add(id) };
+/** A device's marks on texts (English shown, sent, prepared here), kept across sessions. */
+function marks(...start: string[]) {
+  const ids = new Set<string>(start);
+  return {
+    ids,
+    has: (id: string) => ids.has(id),
+    add: (id: string) => void ids.add(id),
+    list: () => [...ids],
+  };
 }
 
 describe("English from AI for texts added after it was turned on", () => {
@@ -920,7 +925,7 @@ describe("English from AI for texts added after it was turned on", () => {
         return s.map((t) => `AI ${t}`);
       },
     });
-    const shown = shownStore();
+    const shown = marks();
     const extras = createLiveExtras({
       ...base,
       repo,
@@ -1029,20 +1034,187 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(x.englishBy).toBe("offline+ai");
   });
 
-  it("an all-empty answer is asked again once a session, not sooner", async () => {
+  it("an all-empty answer is final: the text is not sent again, also next session", async () => {
     const repo = await repoWithText();
     const ai = fakeAI({ answer: async (s) => s.map(() => "") });
-    const session = createLiveExtras({
+    const sent = marks();
+    const prepared = marks();
+    const session = () =>
+      createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: on,
+        sent,
+        prepared,
+      });
+    const first = session();
+    await first.fillLater();
+    await first.fillLater();
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
+    await session().fillLater();
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("a failed pass is final: the text is not sent again, also next session", async () => {
+    const repo = await repoWithText();
+    const ai = fakeAI({
+      answer: async () => {
+        throw new Error("500");
+      },
+    });
+    const sent = marks();
+    const prepared = marks();
+    const session = () =>
+      createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: on,
+        sent,
+        prepared,
+      });
+    await session().fillLater();
+    await session().fillLater();
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("a pass cut short (the app closed) is not sent again", async () => {
+    const repo = await repoWithText();
+    const ai = fakeAI({ answer: () => new Promise<string[]>(() => undefined) });
+    const sent = marks();
+    const prepared = marks();
+    const session = () =>
+      createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: on,
+        sent,
+        prepared,
+      });
+    void session().fillLater();
+    await vi.waitFor(() => expect(ai.asked).toHaveLength(1));
+    // The next start of the app.
+    await session().fillLater();
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("a slow pass is waited for, however long: its answer is saved", async () => {
+    const repo = await repoWithText();
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    const ai = fakeAI({
+      answer: async (s) => {
+        await late;
+        return s.map((t) => `AI ${t}`);
+      },
+    });
+    vi.useFakeTimers();
+    try {
+      const run = createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: on,
+      }).fillLater();
+      while (ai.asked.length === 0) await vi.advanceTimersByTimeAsync(1);
+      // Two minutes pass while the provider answers.
+      await vi.advanceTimersByTimeAsync(120_000);
+      release();
+      await vi.runAllTimersAsync();
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline+ai");
+  });
+
+  it("an open during a pass that ends within the wait shows the AI English", async () => {
+    const repo = await repoWithText();
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    const ai = fakeAI({
+      answer: async (s) => {
+        await late;
+        return s.map((t) => `AI ${t}`);
+      },
+    });
+    const extras = createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer().nlp,
       ai: ai.ai,
       source: on,
     });
-    await session.fillLater();
-    await session.fillLater();
-    expect(ai.asked).toHaveLength(1);
-    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
+    const run = extras.fillLater();
+    await vi.waitFor(() => expect(ai.asked).toHaveLength(1));
+    const opening = extras.prepareOpen("t1");
+    release();
+    expect(await opening).toBe(true);
+    await run;
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline+ai");
+  });
+
+  it("no switch-on time: nothing is sent", async () => {
+    const repo = await repoWithText();
+    const ai = fakeAI();
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: async () => ({ kind: "ai" as const, since: null }),
+    }).fillLater();
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("settings on with no switch-on time send nothing until turned on again", () => {
+    expect(englishSource({ translationSource: "ai" })).toEqual({ kind: "ai", since: null });
+    expect(englishSource({ translationSource: "ai", translationSourceSince: 5 })).toEqual({
+      kind: "ai",
+      since: 5,
+    });
+    expect(englishSource({})).toEqual({ kind: "offline" });
+  });
+
+  it("a text whose extras another device made is never sent", async () => {
+    const repo = await savedText("offline");
+    const ai = fakeAI();
+    const extras = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: on,
+    });
+    await extras.fillLater();
+    await extras.prepareOpen("t1");
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("a course unit is never sent", async () => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
+    open.push(repo);
+    await repo.append({
+      type: "TextImported",
+      textId: "u1",
+      title: "Les 1",
+      lang: "nl",
+      source: { kind: "paste", ref: "course:demo:1" },
+      content: TEXT,
+    });
+    await repo.saveTextAnalysis({
+      textId: "u1",
+      contentHash: contentHash(TEXT),
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    const ai = fakeAI();
     await createLiveExtras({
       ...base,
       repo,
@@ -1050,7 +1222,42 @@ describe("English from AI for texts added after it was turned on", () => {
       ai: ai.ai,
       source: on,
     }).fillLater();
-    expect(ai.asked).toHaveLength(2);
+    expect((await repo.textExtras("u1"))?.englishBy).toBe("offline");
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("opening an older text leaves no mark", async () => {
+    const repo = await repoWithText();
+    const shown = marks();
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: onLater,
+      shown,
+    }).prepareOpen("t1");
+    expect(shown.ids.size).toBe(0);
+  });
+
+  it("turned off: an opened text keeps its AI English through a newer analysis", async () => {
+    const repo = await savedText("offline+ai");
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens: TOKENS,
+      analyzerVersion: "v2",
+    });
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: off,
+      opened: () => true,
+      prepared: marks("t1"),
+    }).fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v2");
+    expect(x.sentences.map((s) => s.english)).toEqual(["AI-0", "AI-1"]);
   });
 
   it("a provider failure keeps the offline English and rests", async () => {
@@ -1121,6 +1328,7 @@ describe("English from AI for texts added after it was turned on", () => {
       nlp: server.nlp,
       source: off,
       opened: (id) => id === "t2",
+      prepared: marks("t1", "t2"),
     });
     await session.fillLater();
     const x = (await repo.textExtras("t1"))!;
@@ -1179,7 +1387,7 @@ describe("English from AI for texts added after it was turned on", () => {
   });
 });
 
-describe("English shown marks", () => {
+describe("device marks on texts", () => {
   it("are kept in the device's storage across sessions", () => {
     const m = new Map<string, string>();
     const storage = {
@@ -1187,8 +1395,9 @@ describe("English shown marks", () => {
       setItem: (k: string, v: string) => void m.set(k, v),
       removeItem: (k: string) => void m.delete(k),
     };
-    shownMarks(storage).add("t1");
-    const later = shownMarks(storage);
+    shownMarks(storage, "k").add("t1");
+    const later = shownMarks(storage, "k");
+    expect(later.list()).toEqual(["t1"]);
     expect(later.has("t1")).toBe(true);
     expect(later.has("t2")).toBe(false);
   });
