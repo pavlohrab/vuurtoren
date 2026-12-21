@@ -15,7 +15,10 @@ import {
   MarkedSentence,
   groupTitle,
   topicCount,
+  PracticeNotReady,
+  practiceOffer,
   useGrammarOverview,
+  useTopicReady,
 } from "./GrammarCommon.js";
 import { plural } from "../../format.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -66,18 +69,6 @@ function bullets(md: string): string[] {
   return out;
 }
 
-/**
- * What the topic page offers for practice: the topic's exercises when a detector finds its
- * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
- * AI sentences are only kept when the topic's detector confirms them (packages/ai
- * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
- */
-export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
-  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
-  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
-  return aiReady && aiFill ? "ai" : null;
-}
-
 /** Route component for /grammar/$topic. */
 export function GrammarTopicRoute() {
   const { topic } = useParams({ from: "/grammar/$topic" });
@@ -100,6 +91,9 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   });
   const overview = useGrammarOverview();
   const aiReady = useAIReady();
+  const offer = topic ? practiceOffer(topic, aiReady) : null;
+  // Practice only when the session would have its five exercises (the AI offer is unchanged).
+  const ready = useTopicReady(offer === "practise" ? topic : undefined);
 
   if (!topic) {
     return (
@@ -121,7 +115,6 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const mistakes = bullets(section("common-mistakes")?.markdown ?? "").map(splitMistake);
   const count = topicCount(topic, overview.data);
   const related = topic.related.map((id) => grammarTopic(id)).filter((t): t is GrammarTopic => !!t);
-  const offer = practiceOffer(topic, aiReady);
   // Opened from the reader: its back link returns to the text.
   const fromReader = readerReturnFor(topic.id);
   // Opened from a lesson: its back link returns to the lesson, at the same exercise.
@@ -155,14 +148,22 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
         actions={
           <>
             <WriteStoryLink preset={{ grammarTopic: topic.id }} />
+            {/* Checking: the invisible copy keeps the header's layout. Not ready: why. The slot
+                has one width in every state, so the title never wraps anew (grammar.css). */}
             {offer ? (
-              <Link
-                to="/grammar/$topic/practice"
-                params={{ topic: topic.id }}
-                className="k-btn k-btn--primary"
-              >
-                {offer === "ai" ? "Practice with AI sentences" : "Practice"}
-              </Link>
+              <span className="grammar-practice-slot">
+                {offer === "practise" && ready.data !== true ? (
+                  <PracticeNotReady check={ready} label="Practice" variant="primary" />
+                ) : (
+                  <Link
+                    to="/grammar/$topic/practice"
+                    params={{ topic: topic.id }}
+                    className="k-btn k-btn--primary"
+                  >
+                    {offer === "ai" ? "Practice with AI sentences" : "Practice"}
+                  </Link>
+                )}
+              </span>
             ) : null}
           </>
         }

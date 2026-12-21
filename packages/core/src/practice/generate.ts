@@ -5,7 +5,7 @@
 import { distractors } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { pick, shuffle, type Rng } from "./rng.js";
-import { rankSentences, targetSurface, wordCount } from "./sentences.js";
+import { occurrences, rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
   SKILL_OF,
   type Exercise,
@@ -46,13 +46,6 @@ function clozePrompt(s: ExampleSentence): Exercise["prompt"] {
   };
   if (s.translation) prompt.translation = s.translation;
   return prompt;
-}
-
-/** Case-insensitive whole-word occurrences of `surface` in `text`. */
-function occurrences(text: string, surface: string): number {
-  const esc = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "giu"))]
-    .length;
 }
 
 /**
@@ -527,6 +520,8 @@ const GENERATORS: Record<ExerciseKind, Generator> = {
   pairs: () => null,
   write,
   use,
+  // Topic sessions make it from a hit sentence (topicCloze.ts); a word alone can't.
+  "topic-cloze": () => null,
 };
 
 /**

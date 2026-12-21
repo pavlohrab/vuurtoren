@@ -6,6 +6,7 @@ group: numbers
 order: 9
 summary: From 21 to 99 the ones come first (eenentwintig). Ordinals end in -de or -ste, and amounts, fractions and sums follow simple patterns.
 related: [dates-and-time, er, adjective-inflection]
+practice: [topic-cloze]
 detects: [numbers]
 sources:
   [

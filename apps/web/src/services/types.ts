@@ -240,8 +240,8 @@ export interface AnswerResult {
   note?: string;
   /** "Use it": the sentence put right, when it wasn't. */
   better?: string;
-  /** New scheduling state of the (word, skill) pair. */
-  next: ItemState;
+  /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
+  next?: ItemState;
 }
 
 /** Grammar hits over Your texts (the grammar index). */
@@ -286,8 +286,8 @@ export interface TopicPracticeOptions {
   kinds: ExerciseKind[];
   /** Number of exercises (default 10). */
   size?: number;
-  /** Grammar topic page id (needed for AI sentences). */
-  topicId?: string;
+  /** Grammar topic page id: every exercise carries it, and AI sentences are asked for it. */
+  topicId: string;
   /** Ask the AI provider for sentences when the topic has few hits (see docs/ai.md). */
   aiSentences?: boolean;
   onAISentences?: (report: AISentenceReport) => void;
@@ -632,8 +632,22 @@ export interface AppServices
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */
   grammarExamples(detects: string[], opts?: { limit?: number }): Promise<TopicExamples>;
-  /** A practice session for one grammar topic, from sentences in which it was detected. */
+  /**
+   * A practice session for one grammar topic, from sentences in which it was detected. Empty
+   * because the language server could not be reached, it rejects with a ServerUnreachableError.
+   */
   startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]>;
+  /**
+   * True when the topic's session would have its five exercises (stored AI sentences count;
+   * the AI provider is never asked). The topic page shows Practice only then. Short of five
+   * because the language server could not be reached, it rejects with a ServerUnreachableError;
+   * short of five where an AI provider, once set, would fill it, it says "needs-ai".
+   */
+  topicPracticeReady(opts: {
+    detects: string[];
+    kinds: ExerciseKind[];
+    topicId: string;
+  }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
     /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */

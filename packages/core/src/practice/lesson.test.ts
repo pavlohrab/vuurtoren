@@ -305,6 +305,69 @@ describe("a lesson (5.7)", () => {
     expect(ex.explanation).toMatch(/verb comes second/);
   });
 
+  it("a lesson never makes a topic-cloze", () => {
+    // Topic words whose sentences have English and a topic answer on file: still no topic cloze,
+    // and each word gets an exercise of another kind.
+    const topicWords = [
+      word("op", {
+        pos: "ADP",
+        state: "learning",
+        pKnown: 0.5,
+        glosses: ["on"],
+        sentences: [
+          sentence("De sleutels liggen op tafel.", "op", {
+            translation: "The keys are on the table.",
+          }),
+        ],
+      }),
+      word("naast", {
+        pos: "ADP",
+        state: "learning",
+        pKnown: 0.5,
+        glosses: ["next to"],
+        sentences: [
+          sentence("Wij wonen naast de bakker.", "naast", {
+            translation: "We live next to the baker.",
+          }),
+        ],
+      }),
+    ];
+    const adpPool = ["in", "aan", "bij", "met", "uit", "voor"].map((l) =>
+      word(l, { pos: "ADP", glosses: [`prep ${l}`] }),
+    );
+    const signals = topicWords.map((w) => sig(w.key));
+    const answers = topicWords.map((w) => ({
+      key: w.key,
+      kind: "topic-cloze" as const,
+      result: 1,
+      at: NOW - 1000,
+      fromTopic: true as const,
+    }));
+    for (let seed = 1; seed <= 20; seed++) {
+      const lesson = buildLesson(
+        { words: [...topicWords, ...adpPool], signals, states: [], answers, now: NOW },
+        createRng(seed),
+      );
+      expect(lesson.map((e) => e.kind)).not.toContain("topic-cloze");
+      for (const w of topicWords) expect(lesson.some((e) => e.key === w.key)).toBe(true);
+    }
+  });
+
+  it("meets a word answered only in a topic session, as a new word", () => {
+    const kat = word("kat", { state: "seen", pKnown: 0.2, glosses: ["cat"], article: "de" });
+    const lesson = buildLesson(
+      {
+        words: [kat, ...pool],
+        signals: [sig("kat", { state: "seen", hasCard: false, pKnown: 0.2, taps: 2 })],
+        states: [],
+        answers: [{ key: "kat", kind: "gender", result: 1, at: NOW - 1000, fromTopic: true }],
+        now: NOW,
+      },
+      createRng(10),
+    );
+    expect(lesson[0]).toMatchObject({ kind: "meet", key: "kat" });
+  });
+
   it("shows new words first and warms up with pairs when three or more words start at step 1", () => {
     const fresh = ["kat", "hond", "vis"].map((w, i) =>
       word(w, { state: "seen", pKnown: 0.2, glosses: [`animal ${i}`], article: "de" }),

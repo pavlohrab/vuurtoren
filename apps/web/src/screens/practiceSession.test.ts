@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, ExerciseKind } from "@app/core";
+import type { Exercise, ExerciseKind, ItemState } from "@app/core";
 import type { AnswerResult } from "../services/types.js";
 import {
   type Answered,
@@ -26,7 +26,7 @@ function result(correct: boolean, note?: string): AnswerResult {
     grade: correct ? "good" : "again",
     correct,
     ...(note ? { note } : {}),
-    next: {} as AnswerResult["next"],
+    next: {} as ItemState,
   };
 }
 

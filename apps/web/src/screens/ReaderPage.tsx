@@ -107,6 +107,7 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { UpLink, useGoUp } from "../shell/UpLink.js";
+import { topicsReadyChanged } from "./grammar/topicReady.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
@@ -884,6 +885,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     retry: 1,
     placeholderData: () => storedGrammarQ.data ?? undefined,
   });
+  // Fresh hits can make a grammar topic ready for practice.
+  const hitsAt = grammarQ.isSuccess && !grammarQ.isPlaceholderData ? grammarQ.dataUpdatedAt : 0;
+  useEffect(() => {
+    if (hitsAt) topicsReadyChanged(qc);
+  }, [hitsAt, qc]);
   // For a report sent from here: what this device shows, to compare with another's.
   useEffect(() => {
     if (!data || !plan) return;

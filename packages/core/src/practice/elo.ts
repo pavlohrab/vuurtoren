@@ -34,6 +34,8 @@ export const START_DIFFICULTY: Readonly<Record<ExerciseKind, number>> = {
   pairs: -3,
   write: 0.9,
   use: 1.2,
+  // Easier than cloze-choice and harder than word-choice, since the English is shown.
+  "topic-cloze": -1.4,
 };
 
 /** θ and d stay inside this range, so a long streak can't run away. */
@@ -104,6 +106,8 @@ export interface EloAnswer {
   at: number;
   /** "Use it": a grammar point the AI saw missed, though the word itself was right. */
   point?: GrammarPoint;
+  /** Answered in a grammar topic session: no rung and no grammar-point miss for the word. */
+  fromTopic?: true;
 }
 
 /** θ per word and d per kind, with how many answers each has. */

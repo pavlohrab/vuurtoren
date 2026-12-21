@@ -134,6 +134,11 @@ flowchart LR
 - **Writes** are events appended to the log (`TextImported`, `NoteAddedToAnki`, `ExerciseAnswered`,
   ...). Projections in `@app/db` turn them into tables. Nothing writes a table directly, except
   the analysis cache below.
+- **Event versions.** Each event is written with its payload version (`eventVersion` in
+  `packages/db/src/types.ts`). An app keeps an event newer than it understands in the log
+  without applying it, syncs it on, and applies it once updated (`canApply`, `unapplied_events`).
+  `ExerciseAnswered` is v2 for an answer from a grammar topic session (`fromTopic`): it has no
+  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.
   `saveTextAnalysis` and `saveTextGrammar` write them to `text_tokens` and `text_grammar` on
   this device. Sync sends this data separately from the event log, in [text

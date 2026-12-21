@@ -180,6 +180,8 @@ export function createMockPractice(wait: () => Promise<void>) {
     /** A missed word comes back (and "Another example"): another demo exercise with it. */
     async comeBack(missed: Exercise): Promise<Exercise | null> {
       await wait();
+      // As in the app: a topic exercise is not a lesson word.
+      if (missed.fromTopic) return null;
       const other =
         MOCK_EXERCISES.find((e) => e.key === missed.key && e.kind !== missed.kind) ?? missed;
       return { ...other, id: `${other.id}-again` };
@@ -187,6 +189,7 @@ export function createMockPractice(wait: () => Promise<void>) {
 
     async anotherExample(shown: Exercise): Promise<Exercise | null> {
       await wait();
+      if (shown.fromTopic) return null;
       const other = MOCK_EXERCISES.find(
         (e) =>
           e.key === shown.key && !!e.prompt.sentence && e.prompt.sentence !== shown.prompt.sentence,
@@ -198,10 +201,13 @@ export function createMockPractice(wait: () => Promise<void>) {
       await wait();
       const checked = checkAnswer(exercise, attempt.answer);
       const grade = gradeAttempt(exercise, { ...attempt, correct: checked.correct });
+      lastAnswer = Date.now();
+      // As in the app: a topic answer counts for the topic only, never a word's schedule.
+      if (exercise.fromTopic)
+        return { grade, correct: checked.correct, ...(checked.note ? { note: checked.note } : {}) };
       const id = `${exercise.key}|${exercise.skill}`;
       const next = review(items.get(id), exercise.key, exercise.skill, grade, Date.now());
       items.set(id, next);
-      lastAnswer = Date.now();
       return {
         grade,
         correct: checked.correct,

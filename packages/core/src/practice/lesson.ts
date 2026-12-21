@@ -293,8 +293,9 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   if (input.dueOnly) return spreadKinds(reviews);
   const lesson = [...spreadKinds(reviews), ...spreadKinds(extra)];
   // Words never practised and without a card are shown first ("meet it"); three or more words
-  // at step 1 get a match-pairs warm-up before the exercises.
-  const practised = new Set(input.answers.map((a) => a.key));
+  // at step 1 get a match-pairs warm-up before the exercises. A grammar topic answer is not word
+  // practice.
+  const practised = new Set(input.answers.filter((a) => !a.fromTopic).map((a) => a.key));
   const meets = [...new Set(lesson.map((ex) => ex.key))]
     .filter((key) => !sig.get(key)?.hasCard && !practised.has(key))
     .flatMap((key) => meetCard(byKey.get(key)!) ?? []);

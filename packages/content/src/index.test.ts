@@ -35,7 +35,14 @@ const EXERCISE_KINDS = new Set([
   "adjective-e",
   "scramble",
   "dictation",
+  "topic-cloze",
 ]);
+
+describe("exercise kinds", () => {
+  it("topic-cloze is a known kind", () => {
+    expect(EXERCISE_KINDS).toContain("topic-cloze");
+  });
+});
 
 describe("grammar topics", () => {
   const topics = grammarTopics("nl");

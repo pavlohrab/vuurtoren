@@ -167,6 +167,45 @@ describe("practice skill tuning", () => {
     expect(await tuning.autoTune("nl")).toEqual(["recall"]);
   });
 
+  /** `n` grammar topic answers in `skill`: no schedule, they count for the topic only. */
+  async function topicAnswers(r: VuurtorenRepository, skill: Skill, n: number, from = T0) {
+    for (let i = 0; i < n; i++)
+      await r.append({
+        type: "ExerciseAnswered",
+        lang: "nl",
+        key: `t${i}`,
+        skill,
+        kind: "cloze-typed",
+        grade: "good",
+        correct: true,
+        ms: 1000,
+        at: from + i * DAY,
+        topic: "perfect",
+        fromTopic: true,
+      });
+  }
+
+  it("does not count grammar topic answers toward the 400", async () => {
+    const r = await freshRepo();
+    const last = await answer(r, "recall", 79, 5); // 395 answers
+    await topicAnswers(r, "recall", 10);
+    const opt = fakeOptimizer({ trained: 0.3, current: 0.4 });
+    const tuning = createPracticeTuning({ repo: r, optimizer: opt.run, now: () => last + DAY });
+    expect(await tuning.autoTune("nl")).toEqual([]);
+    expect(opt.run).not.toHaveBeenCalled();
+  });
+
+  it("trains on word answers only, without the grammar topic answers", async () => {
+    const r = await freshRepo();
+    const last = await answer(r, "recall", 80, 5); // 400 answers
+    await topicAnswers(r, "recall", 10);
+    const opt = fakeOptimizer({ trained: 0.3, current: 0.4 });
+    const tuning = createPracticeTuning({ repo: r, optimizer: opt.run, now: () => last + DAY });
+    expect(await tuning.autoTune("nl")).toEqual(["recall"]);
+    expect(opt.calls[0]!.seqs).toHaveLength(80);
+    expect((await r.fsrsParams(practiceParamsKey("nl", "recall")))?.historySize).toBe(400);
+  });
+
   it("does nothing without an optimizer", async () => {
     const r = await freshRepo();
     await answer(r, "recall", 80, 5);

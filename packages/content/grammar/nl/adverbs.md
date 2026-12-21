@@ -6,6 +6,7 @@ group: adjectives
 order: 48
 summary: Most adjectives work as adverbs without any ending. Small words of degree, time and place (heel, al, nog, pas, hier, daar) are worth learning one by one.
 related: [comparison, time-manner-place, modal-particles, pronominal-adverbs]
+practice: [topic-cloze]
 detects: [adverbs]
 sources:
   [
