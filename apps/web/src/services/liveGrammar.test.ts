@@ -103,7 +103,7 @@ async function addText(id: string, content: string) {
 
 let pauses: number[];
 
-function grammar(chunk = chunkText) {
+function grammar(chunk = chunkText, more: Partial<Parameters<typeof createLiveGrammar>[0]> = {}) {
   return createLiveGrammar({
     repo,
     nlp: async () => nlp,
@@ -114,6 +114,7 @@ function grammar(chunk = chunkText) {
     pause: async (ms) => {
       pauses.push(ms);
     },
+    ...more,
   });
 }
 
@@ -260,6 +261,22 @@ describe("live grammar", () => {
       text: "Morgen ga ik naar school.",
       target: [7, 9],
     });
+  });
+
+  it("a story sentence keeps the story's English; machine English is marked", async () => {
+    await addText("t1", TEXT);
+    const translate = vi.fn(async (s: string[]) => new Map(s.map((x) => [x, `EN ${x}`])));
+    // Text t1 as a bundled story with English for its first sentence only.
+    const storyLines = vi.fn(async () => new Map([[0, "Tomorrow I am going to school."]]));
+    const m = await grammar(chunkText, { translate, storyLines }).topicMaterial(["inversion"]);
+    expect(m.sentences.map((s) => [s.text, s.translation, s.machineEnglish])).toEqual([
+      ["Morgen ga ik naar school.", "Tomorrow I am going to school.", undefined],
+      ["Gisteren kocht hij een fiets.", "EN Gisteren kocht hij een fiets.", true],
+      ["Vandaag werkt hij thuis.", "Today he works at home.", undefined],
+    ]);
+    expect(translate).toHaveBeenCalledWith(["Gisteren kocht hij een fiets."]);
+    // The word kinds keep the English too.
+    expect(m.words[0]?.sentence.translation).toBe("Tomorrow I am going to school.");
   });
 
   it("keeps showing older hits when the newer ones cannot be made (no language server)", async () => {

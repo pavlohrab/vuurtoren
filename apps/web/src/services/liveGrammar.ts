@@ -61,6 +61,8 @@ export interface LiveGrammarDeps {
   chunkText: (text: string, max?: number) => { start: number; text: string }[];
   /** Offline sentence translation; missing entries when unavailable. */
   translate: (sentences: string[]) => Promise<Map<string, string>>;
+  /** A bundled story's or news item's own English per analysed sentence, else empty. */
+  storyLines?: (text: StoredText, tokens: readonly AnalyzedToken[]) => Promise<Map<number, string>>;
   /** A bundled story's precomputed hits for its analysed text, else null (see stories.ts). */
   storyGrammar?: (text: StoredText) => Promise<GrammarHit[] | null>;
   /** Tests only: the background round's rest between texts. */
@@ -345,7 +347,21 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);
-    const translations = await deps.translate(lib.map((l) => l.example.sentence));
+    // A story's own English first; the offline translator only for the rest (marked as such).
+    const given = new Map<string, string>();
+    const lines = new Map<string, Promise<Map<number, string>>>();
+    for (const { example, hit, text } of lib) {
+      if (!deps.storyLines) break;
+      const tokens = text.tokens ?? [];
+      let byText = lines.get(text.id);
+      if (!byText) lines.set(text.id, (byText = deps.storyLines(text, tokens)));
+      const sent = tokens[hit.tokens[0] ?? -1]?.sent;
+      const en = sent == null ? undefined : (await byText).get(sent);
+      if (en) given.set(example.sentence, en);
+    }
+    const translations = await deps.translate(
+      lib.map((l) => l.example.sentence).filter((s) => !given.has(s)),
+    );
     const sentences: TopicSentence[] = [];
     const words: TopicMaterial["words"] = [];
     for (const { example, hit, text } of lib) {
@@ -367,8 +383,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         source: "text",
         key: first ? keyOf(first) : normalizeKey(example.sentence.split(/\s+/)[0] ?? ""),
       };
-      const tr = translations.get(example.sentence);
+      const fromStory = given.get(example.sentence);
+      const tr = fromStory ?? translations.get(example.sentence);
       if (tr) ts.translation = tr;
+      if (tr && !fromStory) ts.machineEnglish = true;
       sentences.push(ts);
       for (const t of candidates.values()) {
         if (!t.is_word || t.is_propn || !WORD_POS.has(t.pos)) continue;

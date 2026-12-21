@@ -3,6 +3,7 @@
  * and choices from the topic page's closed word family. Wrong choices come from the blank's class
  * (words that fit the same slot) but never from its meaning group, so only one choice is right.
  */
+import { normalizeKey } from "../match.js";
 import { shuffle, type Rng } from "./rng.js";
 import { occurrences } from "./sentences.js";
 import type { TopicSentence } from "./topic.js";
@@ -120,11 +121,12 @@ function classOf(family: ClozeFamily, word: string) {
 }
 
 /**
- * A topic cloze for one hit sentence, or null when it has no English, no mark fits the family,
- * or fewer than two wrong choices are left.
+ * A topic cloze for one hit sentence, or null when it has no English or only machine-made English,
+ * no mark fits the family, or fewer than two wrong choices are left. The English is what makes one
+ * choice right, so it has to be the sentence's own. The exercise is keyed by the blanked word.
  */
 export function topicCloze(s: TopicSentence, family: ClozeFamily, rng: Rng): Exercise | null {
-  if (!s.translation) return null;
+  if (!s.translation || s.machineEnglish) return null;
   let blank: { span: [number, number]; text: string; cls: readonly (readonly string[])[] } | null =
     null;
   for (const [start, end] of s.marks) {
@@ -149,12 +151,13 @@ export function topicCloze(s: TopicSentence, family: ClozeFamily, rng: Rng): Exe
   const shown = isCapitalized(blank.text) ? wrong.map(capitalize) : wrong;
 
   const [start, end] = blank.span;
-  const id = `topic-cloze:${s.key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
+  const key = normalizeKey(blank.text);
+  const id = `topic-cloze:${key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
   const ex: Exercise = {
     id,
     kind: "topic-cloze",
     skill: "recognition",
-    key: s.key,
+    key,
     instruction: "Choose the missing word",
     prompt: {
       text: s.text.slice(0, start) + BLANK + s.text.slice(end),

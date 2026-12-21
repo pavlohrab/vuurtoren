@@ -50,6 +50,37 @@ describe("topicCloze", () => {
     expect(ex!.choices).toContain("op");
   });
 
+  it("keys a dates hit that starts with «om» by its blanked word", () => {
+    const text = "Ik kom om drie uur.";
+    const s: TopicSentence = {
+      text,
+      translation: "I come at three o'clock.",
+      marks: [
+        [7, 9],
+        [10, 14],
+        [15, 18],
+      ],
+      source: "tatoeba",
+      key: "om",
+    };
+    const ex = topicCloze(s, TOPIC_CLOZE_FAMILIES["dates-and-time"]!, createRng(1));
+    expect(ex).toMatchObject({ key: "drie", answer: "drie" });
+    expect(ex!.id).toMatch(/^topic-cloze:drie:/);
+  });
+
+  it("keys a blank at the start of the sentence in lower case", () => {
+    const s = hit("Zondag kom ik.", "Zondag", "I am coming on Sunday.");
+    s.key = "op";
+    const ex = topicCloze(s, TOPIC_CLOZE_FAMILIES["dates-and-time"]!, createRng(1));
+    expect(ex).toMatchObject({ key: "zondag", answer: "Zondag" });
+  });
+
+  it("machine-made English gives no item", () => {
+    const s = hit("De sleutels liggen op tafel.", "op", "The keys are on the table.");
+    s.machineEnglish = true;
+    expect(topicCloze(s, PREPOSITIONS, createRng(1))).toBe(null);
+  });
+
   it("no English, no item", () => {
     expect(topicCloze(hit("De sleutels liggen op tafel.", "op"), PREPOSITIONS, createRng(1))).toBe(
       null,

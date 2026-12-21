@@ -17,12 +17,15 @@ import type { Exercise, ExampleSentence, ExerciseKind, WordData } from "./types.
 export interface TopicSentence {
   text: string;
   translation?: string;
+  /** The English came from the offline translator, not with the sentence (no topic cloze). */
+  machineEnglish?: boolean;
   /** [start, end) spans of the construction's words in `text` (UTF-16); at least one. */
   marks: [number, number][];
   /** The detector's note, shown after answering. */
   note?: string;
   source: "text" | "ai" | "tatoeba";
-  /** Practice key of the answer (normally the lemma of the first marked word). */
+  /** Practice key of the answer (normally the lemma of the first marked word; a topic cloze is
+   * keyed by its blanked word instead). */
   key: string;
 }
 
@@ -39,7 +42,7 @@ export interface TopicSessionInput {
 }
 
 /** Kinds built from a sentence alone (no word data needed). */
-const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>([
+export const SENTENCE_KINDS: ReadonlySet<ExerciseKind> = new Set<ExerciseKind>([
   "scramble",
   "topic-cloze",
 ]);
