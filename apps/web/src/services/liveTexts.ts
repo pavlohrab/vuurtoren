@@ -1090,7 +1090,11 @@ export function createLiveTexts({
       );
     },
 
-    getReading: view,
+    async getReading(textId) {
+      const v = await view(textId);
+      // Read fresh each time: the cached view does not follow the pages recorded since.
+      return v && { ...v, readPages: await repo.readPages(textId) };
+    },
 
     async importText(
       input: ImportInput,

@@ -1547,6 +1547,78 @@ describe("ReaderPage: what counts as read", () => {
     expect(await services.seenRanges!("t-utrecht")).toEqual([]);
   });
 
+  it("Book: a scrub past a page and back, then reading it, counts the page once", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    restoreLayout();
+    // Four words a screen.
+    restoreLayout = fakeBookLayout();
+    const pages: { seg: number; seen: boolean | undefined }[] = [];
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      finishSegment: async (textId, seg, outcome) => {
+        pages.push({ seg, seen: outcome.seen });
+        return s.finishSegment(textId, seg, outcome);
+      },
+    }));
+    const scrub = await screen.findByRole("slider", { name: "Where in the text" });
+    await waitFor(() => expect(Number(scrub.getAttribute("max"))).toBeGreaterThan(4));
+    const before = (await services.getReading("t-utrecht"))!.staircase;
+    const plans = (await services.getReading("t-utrecht"))!.plans;
+    // The first screen that starts on the second page, then one screen further: the scrub
+    // overshoots.
+    const second = Math.ceil(plans[1]!.segment.tokenStart / 4) + 1;
+    fireEvent.change(scrub, { target: { value: String(second + 1) } });
+    fireEvent.keyUp(scrub);
+    await waitFor(() => expect(pages).toEqual([{ seg: 0, seen: false }]));
+    // Back to the start, and every screen of the first page read for 2 s.
+    fireEvent.change(scrub, { target: { value: "1" } });
+    fireEvent.keyUp(scrub);
+    await waitFor(() => expect(scrub).toHaveValue("1"));
+    scrub.blur();
+    for (let n = 1; n < second; n++) {
+      await passTime(2100);
+      await userEvent.keyboard("{ArrowRight}");
+      await waitFor(() => expect(scrub).toHaveValue(String(n + 1)));
+    }
+    await waitFor(() =>
+      expect(pages).toEqual([
+        { seg: 0, seen: false },
+        { seg: 0, seen: true },
+      ]),
+    );
+    await waitFor(async () =>
+      expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 1 }),
+    );
+    expect((await services.getReading("t-utrecht"))!.staircase).not.toEqual(before);
+  });
+
+  it("a page passed unseen in an earlier visit counts once it is read", async () => {
+    const pages: { seg: number; seen: boolean | undefined }[] = [];
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      // An earlier visit passed the first two pages without seeing them: the place is after them.
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        return v && { ...v, text: { ...v.text, lastSegment: 2 }, readPages: [] };
+      },
+      finishSegment: async (textId, seg, outcome) => {
+        pages.push({ seg, seen: outcome.seen });
+        return s.finishSegment(textId, seg, outcome);
+      },
+    }));
+    await screen.findByText("trein");
+    // Opened at the place; back to the start once it settled, and read there for 2 s.
+    await passTime(2100);
+    scrollTo(0);
+    await passTime(1000);
+    await passTime(2100);
+    scrollToWord("trein");
+    await waitFor(() => expect(pages).toEqual([{ seg: 0, seen: true }]));
+    await waitFor(async () =>
+      expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 1 }),
+    );
+  });
+
   it("Book: a scrub across the pages records none of them, only the page it rests on", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     restoreLayout();

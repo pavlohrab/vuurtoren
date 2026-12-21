@@ -88,6 +88,19 @@ describe("pageSaves: each page is recorded once", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it("a page passed unseen is saved again by a later pass, and once it is read not again", async () => {
+    const saves = pageSaves(vi.fn());
+    const unseen = vi.fn(async (recorded: (seen?: boolean) => void) => recorded(false));
+    const read = vi.fn(async (recorded: (seen?: boolean) => void) => recorded());
+    expect(await saves.record(0, unseen)).toBe(true);
+    expect(saves.unseen(0)).toBe(true);
+    expect(await saves.record(0, read)).toBe(true);
+    expect(saves.unseen(0)).toBe(false);
+    expect(await saves.record(0, read)).toBe(true);
+    expect(unseen).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("a page before the resume point is not sent", async () => {
     const saves = pageSaves(vi.fn());
     const save = vi.fn(async () => {});

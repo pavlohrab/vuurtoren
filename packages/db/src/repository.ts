@@ -153,6 +153,11 @@ export interface VuurtorenRepository extends Repository {
    * is absent, from every device, oldest first. Offsets are UTF-16 units into the content.
    */
   seenRanges(textId?: string): Promise<SeenRange[]>;
+  /**
+   * The pages of a text counted as read (ReadingProgress not passed unseen) since its last Mark
+   * as not read, from every device, in order. A page passed unseen counts once it is read.
+   */
+  readPages(textId: string): Promise<number[]>;
   /** ConversationStarted / MessageAdded events in id order (fold with `projectConversations`). */
   conversationEvents(): Promise<StoredEvent[]>;
   /** Accepted AI example sentences of a language, one set per (key, topic) (see generated.ts). */
@@ -210,9 +215,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages.
  */
-export const PROJECTION_VERSION = 16;
+export const PROJECTION_VERSION = 17;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -694,6 +699,15 @@ export async function createRepository(
           end: Number(r["end"]),
           at: Number(r["at"]),
         })),
+      ),
+
+    readPages: (textId) =>
+      serial(async () =>
+        (
+          await driver.exec("SELECT segment FROM read_pages WHERE text_id = ? ORDER BY segment", [
+            textId,
+          ])
+        ).map((r) => Number(r["segment"])),
       ),
 
     annotations: (textId) =>

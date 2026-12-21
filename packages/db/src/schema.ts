@@ -363,6 +363,15 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        max_at INTEGER NOT NULL
      )`,
   ],
+  [
+    // The pages of a text counted as read (ReadingProgress not passed unseen), so a page passed
+    // unseen and read later counts then.
+    `CREATE TABLE read_pages (
+       text_id TEXT NOT NULL,
+       segment INTEGER NOT NULL,
+       PRIMARY KEY (text_id, segment)
+     )`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -385,6 +394,7 @@ export const PROJECTION_TABLES = [
   "practice_answers",
   "word_evidence",
   "reading_progress",
+  "read_pages",
   "reading_place",
   "seen_ranges",
   "text_seen",

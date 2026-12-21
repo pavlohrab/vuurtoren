@@ -335,6 +335,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         "text_grammar",
         "text_extras",
         "reading_progress",
+        "read_pages",
         "reading_place",
         "seen_ranges",
         "text_seen",
@@ -465,6 +466,12 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.rangesRecorded ? 1 : 0,
         ],
       );
+      // A page counts as read once it is recorded as seen, also after it was passed unseen.
+      if (!e.unseen)
+        await driver.exec("INSERT OR IGNORE INTO read_pages (text_id, segment) VALUES (?,?)", [
+          e.textId,
+          e.segment,
+        ]);
       return;
     }
     case "TextRangeSeen": {
@@ -525,6 +532,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "ReadingReset":
       // Unread again: later pages read raise it as usual. (Applied in log order on a rebuild.)
       await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM read_pages WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM reading_place WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM seen_ranges WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM text_seen WHERE text_id = ?", [e.textId]);

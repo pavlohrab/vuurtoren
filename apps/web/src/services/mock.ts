@@ -542,6 +542,14 @@ export function createMockServices(
   const seen = new Map<string, SeenRange[]>();
   /** Texts with pages recorded by this app, which records seen ranges. */
   const ranged = new Set<string>();
+  /** The pages this app recorded as read (not passed unseen), by text. */
+  const readSegs = new Map<string, Set<number>>();
+  /** The pages counted as read: the demo's pages read before seen ranges, and the app's. */
+  const readPages = (id: string) => {
+    const pages = new Set(readSegs.get(id));
+    for (let k = 0; k < (legacySegments.get(id) ?? 0); k++) pages.add(k);
+    return [...pages].sort((a, b) => a - b);
+  };
   /** What the database says about reading a text: its pages, and when it was finished. */
   const readFields = (t: StoredText) => {
     const ranges = seen.get(t.id) ?? [];
@@ -965,6 +973,7 @@ export function createMockServices(
         tokens: t.tokens ?? [],
         plans: buildPlans(t),
         staircase,
+        readPages: readPages(t.id),
       };
     },
 
@@ -1276,6 +1285,7 @@ export function createMockServices(
       legacySegments.delete(textId);
       seen.delete(textId);
       ranged.delete(textId);
+      readSegs.delete(textId);
     },
 
     async recordSeen(textId, start, end, at) {
@@ -1297,6 +1307,7 @@ export function createMockServices(
       ranged.add(textId);
       // Passed without being seen: the place moves on, nothing was read.
       if (outcome.seen === false) return staircase;
+      readSegs.set(textId, (readSegs.get(textId) ?? new Set()).add(segment));
       sessionActivity.push({ kind: "page", at: Date.now() });
       // The app's own rule; the mock's planner still ignores the blank cut.
       staircase = updateStaircase(staircase, outcome);
