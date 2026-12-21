@@ -137,8 +137,10 @@ async function scrollBy(page: Page, by: number): Promise<void> {
 }
 
 /**
- * The end of the text. It shows once Finish has written the pages, which took from 0.4 s to
- * over 10 s with the reader's other e2e files running at the same time.
+ * The end of the text. The app shows it in under 0.4 s (measured at 4x CPU throttle). The wait
+ * is Playwright's: each visibility check builds an accessibility tree of the whole page, which
+ * holds the whole text, on the page's own thread, and with other e2e files running at the same
+ * time that took over 10 s.
  */
 async function endCard(page: Page): Promise<void> {
   await expect(page.locator(".text-done-check")).toBeVisible({ timeout: 30_000 });
