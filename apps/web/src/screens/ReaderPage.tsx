@@ -16,6 +16,7 @@ import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { minutesFor } from "./reader/bookMath.js";
+import { minutesLeft } from "../textPages.js";
 import { type FlowAnchor, wordAtChar } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
@@ -63,6 +64,7 @@ import {
   hitsInSentence,
   paragraphStarts,
   relabelKey,
+  seenShare,
   type SegmentPlan,
   type SentencePairs,
   textDifficulty,
@@ -136,6 +138,9 @@ import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
 import { UpLink, useGoUp } from "../shell/UpLink.js";
 
+/** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
+const throughLine = (pct: number, minutes: number) =>
+  `You are ${pct}% through · ${minutes} min left`;
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
@@ -546,11 +551,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       left: `${minutesFor(left, wpm)} min left`,
     };
   }, [book, data, flowPlans, at?.i, bookAt.screen, bookAt.screens, wpm]);
-  // Scroll mode's one line: the share of the words before the first word on screen, and the
-  // time left.
+  // The ranges seen for 2 s on every device before this visit, for Scroll's minutes left. Not
+  // kept after the visit: the next one asks again, with this visit's ranges in it.
+  const seenBefore = useQuery({
+    queryKey: ["seenRanges", textId],
+    queryFn: async () => (await services.seenRanges?.(textId)) ?? [],
+    enabled: !book,
+    gcTime: 0,
+  });
+  const { visitSeen } = session;
+  // Scroll mode's one line: the share of the words before the first word on screen (the place,
+  // not what was read), and the minutes left as the library counts them, from the characters not
+  // seen yet. Pages read on an app from before seen ranges count as seen from the start.
   const flowChar = at?.char ?? flowStart?.char;
   const scrollLeft = useMemo(() => {
-    if (book || !data || flowChar === undefined) return null;
+    if (book || !data || flowChar === undefined || !seenBefore.data) return null;
     let words = 0;
     let before = 0;
     for (const p of flowPlans)
@@ -560,8 +575,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
       }
     const pct = words > 0 ? Math.round((before / words) * 100) : 0;
-    return `${pct}% read · ${minutesFor(words - before, wpm)} min left`;
-  }, [book, data, flowPlans, flowChar, wpm]);
+    const legacy = Math.min(data.text.legacySegment ?? 0, data.plans.length);
+    const legacyEnd = legacy > 0 ? (data.plans[legacy - 1]?.segment.charEnd ?? 0) : 0;
+    const share = seenShare(
+      [{ start: 0, end: legacyEnd }, ...seenBefore.data, ...visitSeen],
+      data.text.content.length,
+    );
+    const left = minutesLeft(
+      { ...data.text, pages: data.plans.length, seenShare: share, rangesRecorded: true },
+      wpm,
+    );
+    return throughLine(pct, left);
+  }, [book, data, flowPlans, flowChar, wpm, seenBefore.data, visitSeen]);
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
    * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin

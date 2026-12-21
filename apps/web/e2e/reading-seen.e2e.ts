@@ -259,6 +259,7 @@ for (const width of [412, 1440]) {
     page,
   }) => {
     const clock = await open(page, width, "scroll");
+    await expect(page.locator(".scroll-left")).toHaveText(/min left$/);
     const minutes = Number(
       /(\d+) min left/.exec((await page.locator(".scroll-left").textContent()) ?? "")?.[1],
     );

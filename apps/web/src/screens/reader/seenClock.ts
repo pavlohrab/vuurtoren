@@ -23,6 +23,8 @@ export interface SeenClock {
   seenOf(start: number, end: number): number;
   /** Once the writes sent so far are done: a range whose write gave up no longer counts. */
   settled(): Promise<void>;
+  /** The ranges this visit has written, in text order and merged. */
+  ranges(): CharRange[];
 }
 
 /** `ranges` without `start` to `end`. */
@@ -134,6 +136,9 @@ export function seenClock(
     },
     async settled() {
       await Promise.all([...pending]);
+    },
+    ranges() {
+      return written.map(([start, end]) => ({ start, end }));
     },
   };
 }

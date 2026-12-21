@@ -156,4 +156,16 @@ describe("seenClock: what was on screen long enough", () => {
     expect(clock.seenOf(0, 500)).toBe(0);
     expect(clock.seenOf(500, 1000)).toBe(1);
   });
+
+  it("gives the ranges this visit has written, merged", () => {
+    const { clock, pass } = setup();
+    clock.show(range(0, 500));
+    pass(2500);
+    clock.show(range(500, 1000));
+    pass(500);
+    clock.show(range(1000, 1500));
+    pass(2500);
+    clock.hide();
+    expect(clock.ranges()).toEqual([range(0, 500), range(1000, 1500)]);
+  });
 });

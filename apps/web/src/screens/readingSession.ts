@@ -3,7 +3,15 @@
  * answers of each page, and the reading speed. The pure rules come first; the service calls and
  * the state live in `useReadingSession`.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type CharRange,
@@ -295,12 +303,15 @@ export function useReadingSession(deps: SessionDeps) {
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
 
+  /** Counts the ranges written, so the minutes left follow them. */
+  const [seenWrites, wroteSeen] = useReducer((n: number) => n + 1, 0);
   /**
    * What counts as read: the range on screen, written once it stayed 2 s and the learner left it
    * or the app hid. Pages a scrub, a jump or a fast scroll passes are not written.
    */
   const [seen] = useState(() =>
     seenClock((start, end, at) => {
+      wroteSeen();
       const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
       // Tried once more before it is given up; then its page does not count as read.
       return send()
@@ -311,6 +322,9 @@ export function useReadingSession(deps: SessionDeps) {
         });
     }),
   );
+  // A new list only when a range was written.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const visitSeen = useMemo(() => seen.ranges(), [seen, seenWrites]);
   const shown = complete ? null : deps.screen;
   useEffect(() => {
     seen.show(shown);
@@ -615,6 +629,8 @@ export function useReadingSession(deps: SessionDeps) {
     finishFlow,
     markNotRead,
     replan,
+    /** What this visit has seen for 2 s and written (`seenClock`). */
+    visitSeen,
     /**
      * A jump moves the place (true), or it did not move after all (false): with true, the next
      * place moves the page and records nothing.
