@@ -22,7 +22,15 @@ describe("seen ranges", () => {
   });
 
   it("counts each character once, inside the text", () => {
-    expect(seenShare([{ start: 0, end: 60 }, { start: 40, end: 100 }], 200)).toBe(0.5);
+    expect(
+      seenShare(
+        [
+          { start: 0, end: 60 },
+          { start: 40, end: 100 },
+        ],
+        200,
+      ),
+    ).toBe(0.5);
     expect(seenShare([{ start: -10, end: 500 }], 200)).toBe(1);
     expect(seenShare([], 0)).toBe(0);
   });

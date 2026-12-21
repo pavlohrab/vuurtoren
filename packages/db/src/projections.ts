@@ -8,6 +8,7 @@ import {
   type StaircaseState,
   type WordState,
   answerEvidence,
+  finishedAt,
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
@@ -244,12 +245,13 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "TextImported": {
       const hash = contentHash(e.content);
       await driver.exec(
-        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline)
-         VALUES (?,?,?,?,?,?,?,?,?,?)
+        `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline, char_count)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET title=excluded.title, lang=excluded.lang,
            source_kind=excluded.source_kind, source_ref=excluded.source_ref,
            content=excluded.content, content_hash=excluded.content_hash,
-           word_count=excluded.word_count, outline=excluded.outline`,
+           word_count=excluded.word_count, outline=excluded.outline,
+           char_count=excluded.char_count`,
         [
           e.textId,
           e.title,
@@ -261,6 +263,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           countWords(e.content),
           ctx.createdAt,
           e.outline ? JSON.stringify(e.outline) : null,
+          e.content.length,
         ],
       );
       // Tokens and grammar hits computed for different content are stale.
@@ -295,6 +298,8 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         "text_extras",
         "reading_progress",
         "reading_place",
+        "seen_ranges",
+        "text_finished",
         "annotations",
       ]) {
         await driver.exec(`DELETE FROM ${t} WHERE ${t === "texts" ? "id" : "text_id"} = ?`, [
@@ -404,13 +409,39 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       // is finished when last_segment >= its segment count (the UI clamps to the last one).
       // The furthest finished segment wins: reading an earlier page again (Read again, or another
       // device that was offline) never makes later pages unread. Same result in any order.
+      // `legacy_segment`: the same, from apps that do not record seen ranges. Those pages still
+      // finish a text (a text read to the end before seen ranges stays finished); the others not.
       await driver.exec(
-        `INSERT INTO reading_progress (text_id, last_segment, updated) VALUES (?,?,?)
+        `INSERT INTO reading_progress (text_id, last_segment, updated, legacy_segment) VALUES (?,?,?,?)
           ON CONFLICT(text_id) DO UPDATE SET
             last_segment = max(last_segment, excluded.last_segment),
-            updated = max(updated, excluded.updated)`,
-        [e.textId, e.segment + 1, ctx.createdAt],
+            updated = max(updated, excluded.updated),
+            legacy_segment = max(legacy_segment, excluded.legacy_segment)`,
+        [e.textId, e.segment + 1, ctx.createdAt, e.rangesRecorded ? 0 : e.segment + 1],
       );
+      return;
+    }
+    case "TextRangeSeen": {
+      const rows = await driver.exec("SELECT char_count FROM texts WHERE id = ?", [e.textId]);
+      if (rows.length === 0) return;
+      await driver.exec('INSERT INTO seen_ranges (text_id, start, "end", at) VALUES (?,?,?,?)', [
+        e.textId,
+        e.start,
+        e.end,
+        e.at,
+      ]);
+      // Finished at the range that first brought the union to 90%, by `at`: the same on every
+      // device, whatever order the ranges came in.
+      const ranges = (
+        await driver.exec('SELECT start, "end", at FROM seen_ranges WHERE text_id = ?', [e.textId])
+      ).map((r) => ({ start: Number(r["start"]), end: Number(r["end"]), at: Number(r["at"]) }));
+      const at = finishedAt(ranges, Number(rows[0]!["char_count"]));
+      if (at === null) await driver.exec("DELETE FROM text_finished WHERE text_id = ?", [e.textId]);
+      else
+        await driver.exec("INSERT OR REPLACE INTO text_finished (text_id, at) VALUES (?,?)", [
+          e.textId,
+          at,
+        ]);
       return;
     }
     case "ReadingPlace": {
@@ -426,6 +457,8 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       // Unread again: later pages read raise it as usual. (Applied in log order on a rebuild.)
       await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM reading_place WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM seen_ranges WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM text_finished WHERE text_id = ?", [e.textId]);
       return;
     case "StaircaseUpdated":
       await driver.exec("INSERT OR REPLACE INTO staircase (lang, state) VALUES (?,?)", [

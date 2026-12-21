@@ -340,6 +340,24 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
     `CREATE INDEX annotations_text ON annotations (text_id, start)`,
   ],
+  [
+    // What counts as read (TextRangeSeen): the ranges seen for 2 s, and when a text's ranges
+    // first covered 90% of its characters (UTF-16 units, `char_count`). `legacy_segment`: the
+    // pages of apps without seen ranges, which still finish a text the old way.
+    `ALTER TABLE texts ADD COLUMN char_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE reading_progress ADD COLUMN legacy_segment INTEGER NOT NULL DEFAULT 0`,
+    `CREATE TABLE seen_ranges (
+       text_id TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE INDEX seen_ranges_text ON seen_ranges (text_id, at)`,
+    `CREATE TABLE text_finished (
+       text_id TEXT PRIMARY KEY,
+       at INTEGER NOT NULL
+     )`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -363,6 +381,8 @@ export const PROJECTION_TABLES = [
   "word_evidence",
   "reading_progress",
   "reading_place",
+  "seen_ranges",
+  "text_finished",
   "annotations",
   "staircase",
   "settings",
