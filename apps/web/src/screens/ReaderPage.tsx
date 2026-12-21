@@ -139,7 +139,7 @@ import { UpLink, useGoUp } from "../shell/UpLink.js";
 
 /** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
 const throughLine = (pct: number, minutes: number) =>
-  `You are ${pct}% through · ${minutes} min left`;
+  `You are at ${pct}% of the text · ${minutes} min left`;
 /** From this many tapped words, the end of the text offers to practice them. */
 const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
