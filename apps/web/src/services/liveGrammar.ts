@@ -293,6 +293,18 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return out;
   }
 
+  /** Example requests on their way, by topic and limit: topics sharing a detector ask once. */
+  const asking = new Map<string, ReturnType<NlpClient["grammarExamples"]>>();
+  function examplesOf(client: NlpClient, topic: string, limit: number) {
+    const key = `${topic}\u0000${limit}`;
+    let p = asking.get(key);
+    if (!p) {
+      p = client.grammarExamples(topic, limit).finally(() => asking.delete(key));
+      asking.set(key, p);
+    }
+    return p;
+  }
+
   async function tatoeba(
     detects: string[],
     limit: number,
@@ -306,12 +318,12 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
       try {
         let got;
         try {
-          got = await client.grammarExamples(topic, n);
+          got = await examplesOf(client, topic, n);
         } catch (e) {
           // An older server allows only 10: ask it once more, and for 10 from then on.
           if (!(e instanceof NlpError && e.status === 422 && n > OLD_SERVER_EXAMPLES)) throw e;
           n = OLD_SERVER_EXAMPLES;
-          got = await client.grammarExamples(topic, n);
+          got = await examplesOf(client, topic, n);
         }
         for (const e of got) {
           if (seen.has(e.text)) continue;

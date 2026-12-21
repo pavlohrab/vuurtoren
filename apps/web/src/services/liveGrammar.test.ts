@@ -311,6 +311,23 @@ describe("live grammar", () => {
     expect(asked).toEqual([10]);
   });
 
+  it("topics that share a detector ask the server once while the answer is on its way", async () => {
+    const asked: string[] = [];
+    const client = {
+      grammarExamples: vi.fn(async (topic: string, limit: number) => {
+        asked.push(`${topic}:${limit}`);
+        await new Promise((r) => setTimeout(r, 5));
+        return [];
+      }),
+    } as unknown as NlpClient;
+    const g = grammar(chunkText, { nlp: async () => client });
+    await Promise.all([g.topicMaterial(["inversion"], 10), g.topicMaterial(["inversion"], 10)]);
+    expect(asked).toEqual(["inversion:10"]);
+    // Once answered, a later check asks again (the server's cache may have grown).
+    await g.topicMaterial(["inversion"], 10);
+    expect(asked).toEqual(["inversion:10", "inversion:10"]);
+  });
+
   it("a story sentence keeps the story's English; machine English is marked", async () => {
     await addText("t1", TEXT);
     const translate = vi.fn(async (s: string[]) => new Map(s.map((x) => [x, `EN ${x}`])));
