@@ -351,13 +351,16 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     };
   }
 
-  /** Hit sentences and hit words for a topic session. */
-  async function topicMaterial(detects: string[]): Promise<TopicMaterial> {
+  /** Hit sentences and hit words for a topic session, with up to `examples` from the server. */
+  async function topicMaterial(
+    detects: string[],
+    examples: number = TOPIC_EXAMPLES,
+  ): Promise<TopicMaterial> {
     const wanted = new Set(detects);
     const [lib, tat, model] = await Promise.all([
       librarySentences(wanted, 40),
       // Optional extra sentences; `unavailable` tells the screen, outages show in the indicator.
-      tatoeba(detects, TOPIC_EXAMPLES).catch(() => ({ examples: [], unavailable: true })),
+      tatoeba(detects, examples).catch(() => ({ examples: [], unavailable: true })),
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);

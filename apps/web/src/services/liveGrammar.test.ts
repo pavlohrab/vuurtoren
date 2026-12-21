@@ -299,6 +299,18 @@ describe("live grammar", () => {
     expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
   });
 
+  it("asks the server for as many examples as the caller wants", async () => {
+    const asked: number[] = [];
+    const client = {
+      grammarExamples: vi.fn(async (_topic: string, limit: number) => {
+        asked.push(limit);
+        return [];
+      }),
+    } as unknown as NlpClient;
+    await grammar(chunkText, { nlp: async () => client }).topicMaterial(["inversion"], 10);
+    expect(asked).toEqual([10]);
+  });
+
   it("a story sentence keeps the story's English; machine English is marked", async () => {
     await addText("t1", TEXT);
     const translate = vi.fn(async (s: string[]) => new Map(s.map((x) => [x, `EN ${x}`])));

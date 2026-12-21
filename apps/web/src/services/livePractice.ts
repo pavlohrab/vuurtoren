@@ -102,7 +102,7 @@ export interface LivePracticeDeps {
   /** Offline sentence translation (cached); missing entries when it is unavailable. */
   translate?: (sentences: string[]) => Promise<Map<string, string>>;
   /** Hit sentences and words of a grammar topic (topic exercises). */
-  topicMaterial?: (detects: string[]) => Promise<TopicMaterial>;
+  topicMaterial?: (detects: string[], examples?: number) => Promise<TopicMaterial>;
   /** "Use it": the AI checks the learner's own sentence; absent or not ready = no such step. */
   aiUse?: {
     ready: () => boolean;
@@ -166,6 +166,8 @@ const goodSentences = (xs: readonly ExampleSentence[]) =>
   }).length;
 /** Distinct words a topic session looks up (forms, dictionary). */
 const TOPIC_WORDS = 40;
+/** Server examples the ready check asks for (the session asks for its full count). */
+const READY_EXAMPLES = 10;
 
 const DEFAULT_SIZE = 20;
 /** Most sentences translated for one lesson (the translator is local but not instant). */
@@ -994,7 +996,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<{ session: Exercise[]; aiFill: boolean }> {
     if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
-    const material = await deps.topicMaterial(opts.detects);
+    // The check needs 5 items: 10 server examples decide it (a session builds as much from 40).
+    const material = await deps.topicMaterial(opts.detects, check ? READY_EXAMPLES : undefined);
     const aiFill = await addTopicAI(lang, opts, material, check);
     const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<

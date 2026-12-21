@@ -907,6 +907,26 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(await practice.topicPracticeReady(READY)).toBe(true);
   });
 
+  it("the ready check asks for 10 examples, the session for its full count", async () => {
+    const { repo } = await setup();
+    const asked: (number | undefined)[] = [];
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async (_detects, examples) => {
+        asked.push(examples);
+        return { sentences: [], words: [] };
+      },
+    });
+    await practice.topicPracticeReady(READY);
+    await practice.startTopicPractice(READY);
+    expect(asked).toEqual([10, undefined]);
+  });
+
   it("modal particles is not ready for a learner without texts: Tatoeba gives no words", async () => {
     // cloze-choice is a word kind: it is built from hit words in the learner's texts only.
     const tatoeba = [
