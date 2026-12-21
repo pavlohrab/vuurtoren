@@ -126,6 +126,31 @@ describe("seen ranges", () => {
     expect(await repo.seenRanges()).toEqual([]);
   });
 
+  it("a page passed without being seen is no page in the stats", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(progress(0, true));
+    await repo.append({ ...progress(1, true), unseen: true } as AppEvent);
+    await repo.append(progress(2));
+    expect((await repo.activity(0)).filter((e) => e.kind === "page")).toHaveLength(2);
+    // The place still moves on.
+    expect((await summary(repo)).lastSegment).toBe(3);
+  });
+
+  it("tells how much of the text was seen, and that this app records ranges", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    expect((await summary(repo)).seenShare).toBeUndefined();
+    expect((await summary(repo)).rangesRecorded).toBeUndefined();
+    await repo.append(seen(0, 250, T0 + 10));
+    await repo.append(seen(200, 300, T0 + 20));
+    expect((await summary(repo)).seenShare).toBe(0.3);
+    await repo.append(progress(0));
+    expect((await summary(repo)).rangesRecorded).toBeUndefined();
+    await repo.append(progress(1, true));
+    expect((await summary(repo)).rangesRecorded).toBe(true);
+  });
+
   it("a range for a text this device does not have is dropped", async () => {
     const { repo } = await device("d");
     await repo.append(seen(0, 10, T0));

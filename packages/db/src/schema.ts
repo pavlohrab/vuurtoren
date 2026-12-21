@@ -341,11 +341,13 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `CREATE INDEX annotations_text ON annotations (text_id, start)`,
   ],
   [
-    // What counts as read (TextRangeSeen): the ranges seen for 2 s, and when a text's ranges
-    // first covered 90% of its characters (UTF-16 units, `char_count`). `legacy_segment`: the
-    // pages of apps without seen ranges, which still finish a text the old way.
+    // What counts as read (TextRangeSeen): the ranges seen for 2 s, the share of a text's
+    // characters they cover (UTF-16 units, `char_count`) and when it first reached 90%.
+    // `legacy_segment`: the pages of apps without seen ranges, which still finish a text the old
+    // way; `ranged`: pages came from an app that records ranges.
     `ALTER TABLE texts ADD COLUMN char_count INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE reading_progress ADD COLUMN legacy_segment INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE reading_progress ADD COLUMN ranged INTEGER NOT NULL DEFAULT 0`,
     `CREATE TABLE seen_ranges (
        text_id TEXT NOT NULL,
        start INTEGER NOT NULL,
@@ -353,9 +355,10 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        at INTEGER NOT NULL
      )`,
     `CREATE INDEX seen_ranges_text ON seen_ranges (text_id, at)`,
-    `CREATE TABLE text_finished (
+    `CREATE TABLE text_seen (
        text_id TEXT PRIMARY KEY,
-       at INTEGER NOT NULL
+       share REAL NOT NULL,
+       finished_at INTEGER
      )`,
   ],
 ];
@@ -382,7 +385,7 @@ export const PROJECTION_TABLES = [
   "reading_progress",
   "reading_place",
   "seen_ranges",
-  "text_finished",
+  "text_seen",
   "annotations",
   "staircase",
   "settings",

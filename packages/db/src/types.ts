@@ -233,6 +233,11 @@ export type AppEvent =
        * the text, only the seen ranges do. Pages without it (older apps) finish it as before.
        */
       rangesRecorded?: true;
+      /**
+       * The page was passed without being seen (a scrub, a jump, a fast scroll, Finish): it moves
+       * the place, and counts for no stats and no staircase.
+       */
+      unseen?: true;
     }
   | {
       /**
@@ -732,6 +737,10 @@ export interface TextSummary {
   readAt?: number;
   /** When its seen ranges first covered 90% of its characters (`finishedAt`), on any device. */
   finishedAt?: number;
+  /** The share of its characters seen (TextRangeSeen, every device); absent before any. */
+  seenShare?: number;
+  /** Pages were recorded by an app that records seen ranges: those tell how much was read. */
+  rangesRecorded?: true;
   /**
    * The next page to read by the pages of apps without seen ranges: a text read to its end
    * before them stays finished. Absent when there are none.

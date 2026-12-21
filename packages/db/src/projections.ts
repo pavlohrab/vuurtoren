@@ -9,6 +9,7 @@ import {
   type WordState,
   answerEvidence,
   finishedAt,
+  seenShare,
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
@@ -299,7 +300,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         "reading_progress",
         "reading_place",
         "seen_ranges",
-        "text_finished",
+        "text_seen",
         "annotations",
       ]) {
         await driver.exec(`DELETE FROM ${t} WHERE ${t === "texts" ? "id" : "text_id"} = ?`, [
@@ -412,12 +413,20 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       // `legacy_segment`: the same, from apps that do not record seen ranges. Those pages still
       // finish a text (a text read to the end before seen ranges stays finished); the others not.
       await driver.exec(
-        `INSERT INTO reading_progress (text_id, last_segment, updated, legacy_segment) VALUES (?,?,?,?)
+        `INSERT INTO reading_progress (text_id, last_segment, updated, legacy_segment, ranged)
+          VALUES (?,?,?,?,?)
           ON CONFLICT(text_id) DO UPDATE SET
             last_segment = max(last_segment, excluded.last_segment),
             updated = max(updated, excluded.updated),
-            legacy_segment = max(legacy_segment, excluded.legacy_segment)`,
-        [e.textId, e.segment + 1, ctx.createdAt, e.rangesRecorded ? 0 : e.segment + 1],
+            legacy_segment = max(legacy_segment, excluded.legacy_segment),
+            ranged = max(ranged, excluded.ranged)`,
+        [
+          e.textId,
+          e.segment + 1,
+          ctx.createdAt,
+          e.rangesRecorded ? 0 : e.segment + 1,
+          e.rangesRecorded ? 1 : 0,
+        ],
       );
       return;
     }
@@ -435,13 +444,11 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       const ranges = (
         await driver.exec('SELECT start, "end", at FROM seen_ranges WHERE text_id = ?', [e.textId])
       ).map((r) => ({ start: Number(r["start"]), end: Number(r["end"]), at: Number(r["at"]) }));
-      const at = finishedAt(ranges, Number(rows[0]!["char_count"]));
-      if (at === null) await driver.exec("DELETE FROM text_finished WHERE text_id = ?", [e.textId]);
-      else
-        await driver.exec("INSERT OR REPLACE INTO text_finished (text_id, at) VALUES (?,?)", [
-          e.textId,
-          at,
-        ]);
+      const length = Number(rows[0]!["char_count"]);
+      await driver.exec(
+        "INSERT OR REPLACE INTO text_seen (text_id, share, finished_at) VALUES (?,?,?)",
+        [e.textId, seenShare(ranges, length), finishedAt(ranges, length)],
+      );
       return;
     }
     case "ReadingPlace": {
@@ -458,7 +465,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM reading_place WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM seen_ranges WHERE text_id = ?", [e.textId]);
-      await driver.exec("DELETE FROM text_finished WHERE text_id = ?", [e.textId]);
+      await driver.exec("DELETE FROM text_seen WHERE text_id = ?", [e.textId]);
       return;
     case "StaircaseUpdated":
       await driver.exec("INSERT OR REPLACE INTO staircase (lang, state) VALUES (?,?)", [

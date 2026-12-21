@@ -210,7 +210,7 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges, texts.char_count, reading_progress.legacy_segment.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged.
  */
 export const PROJECTION_VERSION = 16;
 
@@ -257,13 +257,15 @@ function textSummary(r: Row): TextSummary {
       ? { readAt: Math.max(Number(r["pl_updated"] ?? 0), Number(r["rp_updated"] ?? 0)) }
       : {}),
     ...(r["finished_at"] != null ? { finishedAt: Number(r["finished_at"]) } : {}),
+    ...(r["seen_share"] != null ? { seenShare: Number(r["seen_share"]) } : {}),
+    ...(Number(r["ranged"] ?? 0) > 0 ? { rangesRecorded: true as const } : {}),
     ...(Number(r["legacy_segment"] ?? 0) > 0 ? { legacySegment: Number(r["legacy_segment"]) } : {}),
   };
 }
 
 const TEXT_COLS = `t.id, t.title, t.lang, t.source_kind, t.source_ref, t.created_at, t.word_count,
     tt.text_id AS analyzed, rp.last_segment, rp.updated AS rp_updated, rp.legacy_segment,
-    tf.at AS finished_at,
+    ts.finished_at, ts.share AS seen_share, rp.ranged,
     pl.segment AS pl_segment, pl.char AS pl_char, pl.updated AS pl_updated,
     m.title AS m_title, m.author AS m_author, m.note AS m_note, m.level AS m_level, m.cover AS m_cover,
     m.credit AS m_credit`;
@@ -272,7 +274,7 @@ const TEXT_FROM = `FROM texts t
   LEFT JOIN text_tokens tt ON tt.text_id = t.id
   LEFT JOIN reading_progress rp ON rp.text_id = t.id
   LEFT JOIN reading_place pl ON pl.text_id = t.id
-  LEFT JOIN text_finished tf ON tf.text_id = t.id`;
+  LEFT JOIN text_seen ts ON ts.text_id = t.id`;
 
 function textExtrasOf(r: Row): TextExtras {
   // `data` is the sentence list (older rows) or { sentences, mtModel }.
@@ -817,6 +819,8 @@ export async function createRepository(
             `SELECT type, created_at FROM events
               WHERE created_at >= ? AND type IN
                 ('ReadingProgress', 'ExerciseAnswered', 'ClozeAnswered', 'NoteAddedToAnki')
+                -- A page passed without being seen is no page read.
+                AND coalesce(json_extract(payload, '$.unseen'), 0) = 0
               ORDER BY created_at`,
             [Math.max(0, Math.floor(sinceMs))],
           )
