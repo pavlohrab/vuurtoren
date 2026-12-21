@@ -414,15 +414,29 @@ export function createLiveDictionary({
         bySentence.set(w.sentence, spans);
       }
       try {
+        // A sentence whose English is known (stored with the text, or asked this session): the
+        // words are read off that English, which stays the sentence's English everywhere.
         const res = await (
           await nlp()
-        ).align([...bySentence].map(([text, spans]) => ({ text, spans })));
+        ).align(
+          [...bySentence].map(([text, spans]) => {
+            const translation = translationCache.get(text);
+            return translation ? { text, spans, translation } : { text, spans };
+          }),
+        );
         clearDegraded("translate");
         for (const r of res) {
-          answered(r.text, r.translation);
-          // An empty English (the server rejected the sentence) is not kept: asked again next time.
-          if (!r.translation) continue;
-          translationCache.set(r.text, r.translation);
+          const known = translationCache.get(r.text);
+          if (known) {
+            // An older server ignores the given English and translates: its words fit only
+            // when its English is the same.
+            if (r.source !== "given" && r.translation !== known) continue;
+          } else {
+            answered(r.text, r.translation);
+            // An empty English (the server rejected the sentence) is not kept: asked again.
+            if (!r.translation) continue;
+            translationCache.set(r.text, r.translation);
+          }
           for (const word of r.words) {
             alignCache.set(
               alignKey({ sentence: r.text, start: word.start, end: word.end }),

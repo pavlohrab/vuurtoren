@@ -5,7 +5,9 @@ import { createLiveDictionary } from "./liveDictionary.js";
 
 function setup(server: {
   translate?: (texts: string[]) => Promise<Translation[]>;
-  align?: (items: { text: string; spans: [number, number][] }[]) => Promise<AlignedText[]>;
+  align?: (
+    items: { text: string; spans: [number, number][]; translation?: string }[],
+  ) => Promise<AlignedText[]>;
 }) {
   const translate = vi.fn(server.translate ?? (async () => []));
   const align = vi.fn(server.align ?? (async () => []));
@@ -120,5 +122,68 @@ describe("sentence translations in the session", () => {
     await dictionary.translateSentences(["Een huis."]);
     expect(align).toHaveBeenCalledTimes(1);
     expect(translate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a word missing from the stored alignment is read off the stored English", async () => {
+    const sentence = "De zeerotsen waren hoog.";
+    const { dictionary, align } = setup({
+      align: async (items) =>
+        items.map(({ text, translation }) => ({
+          text,
+          translation: translation ?? "The searocks were high.",
+          ...(translation ? { source: "given" as const } : {}),
+          words: [{ start: 13, end: 18, text: "were", confidence: 0.9 }],
+        })),
+    });
+    dictionary.seedSentences([
+      {
+        sentence,
+        english: "The sea rocks were high.",
+        words: [{ start: 3, end: 12, text: "sea rocks", confidence: 0.9 }],
+      },
+    ]);
+    const word = { sentence, start: 13, end: 18 };
+    const aligned = await dictionary.alignWords([word]);
+    expect(align.mock.calls[0]![0]).toEqual([
+      { text: sentence, spans: [[13, 18]], translation: "The sea rocks were high." },
+    ]);
+    expect(aligned.get(dictionary.alignKey(word))?.text).toBe("were");
+    expect((await dictionary.translateSentences([sentence])).get(sentence)).toBe(
+      "The sea rocks were high.",
+    );
+  });
+
+  it("an older server's own English does not replace the stored English or give words", async () => {
+    const sentence = "De zeerotsen waren hoog.";
+    const { dictionary } = setup({
+      // An older server ignores `translation`: its own English, no `source`.
+      align: async (items) =>
+        items.map(({ text }) => ({
+          text,
+          translation: "The searocks were high.",
+          words: [{ start: 13, end: 18, text: "were", confidence: 0.9 }],
+        })),
+    });
+    dictionary.seedSentences([{ sentence, english: "The sea rocks were high.", words: [] }]);
+    const word = { sentence, start: 13, end: 18 };
+    expect((await dictionary.alignWords([word])).has(dictionary.alignKey(word))).toBe(false);
+    expect((await dictionary.translateSentences([sentence])).get(sentence)).toBe(
+      "The sea rocks were high.",
+    );
+  });
+
+  it("an older server's words are kept when its English is the stored English", async () => {
+    const sentence = "De zeerotsen waren hoog.";
+    const { dictionary } = setup({
+      align: async (items) =>
+        items.map(({ text }) => ({
+          text,
+          translation: "The sea rocks were high.",
+          words: [{ start: 13, end: 18, text: "were", confidence: 0.9 }],
+        })),
+    });
+    dictionary.seedSentences([{ sentence, english: "The sea rocks were high.", words: [] }]);
+    const word = { sentence, start: 13, end: 18 };
+    expect((await dictionary.alignWords([word])).get(dictionary.alignKey(word))?.text).toBe("were");
   });
 });
