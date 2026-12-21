@@ -90,7 +90,7 @@ Each flag carries its position in the text and its box on the page, so the revie
 
 ## 2. Reading the Dutch
 
-**In short.** Before you read a text, the language server splits it with spaCy into sentences and words. It finds the dictionary form of every word and what kind of word it is, and it puts separable verbs back together, so _bel … op_ is read as _opbellen_. The meanings come from a dictionary built from open data, and a small translation model translates every sentence. All of this runs on your computer or on the Vuurtoren server you sync with, and no AI provider sees the text.
+**In short.** Before you read a text, the language server splits it with spaCy into sentences and words. It finds the dictionary form of every word and what kind of word it is, and it puts separable verbs back together, so _bel … op_ is read as _opbellen_. The meanings come from a dictionary built from open data, and a small translation model translates every sentence. All of this runs on your computer or on the Vuurtoren server you sync with. No AI provider sees the text unless you turn on **English from AI** (section 4.12).
 
 Vuurtoren's **language server** (`server/nlp`, in Python) analyzes texts and Anki headwords with the same pipeline.
 
@@ -150,7 +150,7 @@ Every sentence gets a machine translation. It is shown in the word inspector, sa
 
 The model is Helsinki-NLP `opus-mt-nl-en`, run with CTranslate2 on the CPU, with weights stored as int8 (converted from the original Marian release by `scripts/fetch_mt_model.py`) and beam size 4 (`server/nlp/src/vuurtoren_nlp/translate.py`). It is a small neural MT model (about 85 MB, the `mt-nl-en` data pack) that runs offline. It is not a chat model and never sees anything but the sentence.
 
-**Numbers.** Input up to 1024 subword tokens, output up to 512. Per request: at most 64 texts, 2,000 characters each, 20,000 characters in total (`models.py`). Only Dutch → English. Without the model the app shows no translation and no error.
+**Numbers.** Input up to 1024 subword tokens, output up to 512. Per request: at most 64 texts, 2,000 characters each, 20,000 characters in total (`models.py`). On `/translate/align` and `/translate/pairs` the total also counts the English an item brings. Only Dutch → English. Without the model the app shows no translation and no error.
 
 ### 2.6 Words the dictionary does not have
 
@@ -215,7 +215,7 @@ The compound takes the article of its head (`de souvenirwinkel` because `de wink
 
 **The sentence** (`align.py`, `POST /translate/align`). The translation of the sentence can say what the word means there. OPUS-MT's decoder attends to the source subwords it is translating, and CTranslate2 returns that attention for the best translation. A target word belongs to the Dutch word when one of its subwords attends most to one of the Dutch word's subwords. Neighboring target words form runs. The run that gives the Dutch word the most attention wins, trimmed of articles, possessives, `to` and the like at its edges, and with at most 3 words. A word copied unchanged from the Dutch is not a meaning. Attention alone hardly separates right from wrong, so the word is also translated on its own, and the alignment is confident only when the two share an English word stem.
 
-The app shows this meaning marked "in this sentence". A confident one comes before a compound guess, which then stays as the second meaning. After a derivation it is a second line, when it differs ("speechless · in this sentence"). A less confident one is used only for a word with no other meaning. Words the dictionary knows are never aligned. The alignment request also returns the sentence translation, so the inspector needs no second request.
+The app shows this meaning marked "in this sentence". A confident one comes before a compound guess, which then stays as the second meaning. After a derivation it is a second line, when it differs ("speechless · in this sentence"). A less confident one is used only for a word with no other meaning. Words the dictionary knows are never aligned. The alignment request also returns the sentence translation, so the inspector needs no second request. An item can bring its own English (`translation`). The words' English then comes from the model reading that English by forced decoding, as in section 4.7, and the answer's `source` is `given` instead of `mt`.
 
 **Numbers.** A test set of 244 Dutch words without a dictionary entry (192 derivations, 51 compounds and derived compounds, 1 other), each in a Tatoeba sentence, with the English meanings that count as right (`server/nlp/tests/fixtures/meanings-nl.tsv`, `test_meanings.py`):
 
@@ -592,7 +592,9 @@ The app sends each sentence, the character spans of its words and the separable-
 
 Results are cached per sentence on the server (256 sentences) and per page in the app.
 
-**English from an AI provider.** With a provider set up and "English from AI" on (in the Aa text menu of the reader bar), the provider translates the page's sentences, as one numbered list per request. The server then pairs that English instead of its own. The given English is the decoder's forced prefix (CTranslate2 `target_prefix`), so the attention is the model reading that exact English. When the provider fails, the offline English is used, and when the server is down, the AI English shows without pairs. The offline model stays the default and works without AI.
+Each answer also has `flags`, `["rejected"]` when the translation was dropped and `[]` otherwise. Gate 3 (December 2026) tried six checks that would flag a likely bad English on the test half of the measurement set. None caught 15% of the unacceptable translations, so none is kept (`mt_checks.py`). The six stay in `server/nlp/scripts/mt_eval/candidates.py` for measurement.
+
+**English from an AI provider.** A text added with **English from AI** on (section 4.12) can store English from the AI provider. The server then pairs that English instead of its own. The given English is the decoder's forced prefix (CTranslate2 `target_prefix`), so the attention is the model reading that exact English. The offline model stays the default and works without AI.
 
 **Precomputed for the bundled stories.** A story ships with its own English, one line per Dutch sentence, and the build pairs it once, exactly as the server would. `server/nlp/scripts/build_story_extras.py` (run by `check_stories.py --write`) takes every sentence of the story's bundled analysis, with its word spans, its separable-verb joins and the story's English. It sends them through the same `pair_texts` with forced decoding, and writes the pairs into `content/stories/stories.json` (per sentence `[Dutch word indices, English token indices, confidence]`, confidence to 2 decimals). It also writes the story's grammar hits from the same detectors (section 2.8).
 
@@ -646,6 +648,22 @@ The code is in `apps/web/src/screens/reader/annotations/exportNotes.ts`, `highli
 - **The file.** `# <title>`, one line, then `##` for headings of level 1 and 2 and `###` for level 3. Each highlight is a quote with `> ` on each of its lines, and its note follows as a paragraph. A line of the note that has another after it ends in a backslash, a line break in Markdown, so the note keeps its lines, and an empty line still starts a new paragraph. Markdown marks inside a line of a quote or a note (`*`, `_`, `` ` ``, `[…](…)`) are kept as typed, so a viewer may show them as emphasis, code or a link. At the start of a line, a mark that would make a heading, quote, list item, rule, heading underline or fence gets a backslash, and an indent is kept with no-break spaces. Every `<` and `&` gets a backslash, so a viewer shows no HTML.
 - **The name.** `<title> - notes.md`. In the title, each character a file name cannot hold (`\ / : * ? " < > |` and control characters) becomes "-", and the title is cut to 120 characters and 180 bytes in UTF-8, between characters.
 - **Saving.** `saveFile` downloads the file. The desktop app moves downloads to the Downloads folder (`on_download` in `desktop.rs`). The Android app has no download handler yet, so it shows no Export. The toast comes only when the save call returned without an error. A browser gives no signal when a download is canceled or blocked, so the toast still says the file is saved then.
+
+### 4.12 English from AI
+
+**English from AI** in Settings → Reading has the AI provider translate the texts you add. The switch shows only when a provider is ready. Turning it on stores the time it was turned on (`translationSourceSince`, `liveSettings.ts`), and turning it off removes that time. The choice syncs, but only the device that adds a text sends it. The code is in `apps/web/src/services/liveExtras.ts`.
+
+**Which texts.** When this device adds a text and the switch is on, it marks the text as added here (`markAdded`, called from `importWith` in `liveTexts.ts` before the analysis is stored). The mark stays on the device and never syncs (`vuurtoren.englishAdded`). A text is sent only when it has this mark, was added since the switch was last turned on, and has not been opened. Stories, news, course units and stories written by the AI are never sent, and neither are texts added on another device.
+
+**The background pass.** The offline extras come first, as for every text. Then every sentence with words goes to the provider as a numbered list, 40 sentences per request (`translateSentences` in `packages/ai/src/tasks.ts`), and each answer is matched to its sentence by its number. The language server pairs the given English and reads each word's English off it by forced decoding (section 4.7). The extras store that English with source `ai` and `englishBy: "offline+ai"`, and sync carries them to the other devices. A device that already took the offline extras asks for the newer bundle every 15 minutes while the text is unopened there, its English is not from the AI and it was added less than a day ago (`takesNewerBundle`, `newerBundle` in `syncOnce`). A device whose own analysis of the text is newer keeps its own analysis and English. A sentence the provider leaves out keeps its offline English.
+
+**Sent once.** The text is marked sent (`vuurtoren.englishSent`) just before the request, so a failure, an empty answer or an app closed during the request is final and is not paid for again. After a provider failure the provider is not asked again for 3 minutes. Without a language server nothing is sent, and the text is tried again later.
+
+**Opening a text.** The first time the reader opens a text in a session, it waits up to 3 s for an AI pass that is running for it (`prepareOpen`). If the pass ends in time, the reader shows the AI English. Otherwise it shows the offline English, and the AI's answer is not stored. Opening a text added here marks it shown on this device, whatever the switch says, and a saved reading place or a seen range from any device counts as opened too. The text's word list does not. The English of an opened text does not change after that. Reading never calls a provider.
+
+**Turning it off.** Each session, an unopened text added here that has AI English is made again with the offline English, and the AI English is not given to the language server. Opened texts and other devices' texts keep the English they have.
+
+**An older language server.** A server that cannot pair a given English returns no words for it. The AI English is then stored with a hash of its sentence's Dutch (`nlHash`), and after a newer analysis it is kept only for a sentence with the same Dutch.
 
 ---
 
@@ -1086,7 +1104,7 @@ A learner who started in native mode can move to Anki and keep going there. `mov
 
 Reading, flashcards and the regular exercises work without an AI provider, because the language server finds word forms, detects grammar and translates sentences with local models.
 
-With a provider configured, you can ask for new text or explanations. **Use it** sends the sentence you wrote to the provider, which checks how you used the target word. Vuurtoren uses the result when it schedules the next exercise (`livePractice.ts`, `answerExercise`). See the [AI guide](../ai.md) for what each feature sends.
+With a provider configured, you can ask for new text or explanations. **Use it** sends the sentence you wrote to the provider, which checks how you used the target word. Vuurtoren uses the result when it schedules the next exercise (`livePractice.ts`, `answerExercise`). With **English from AI** on, the texts you add go to the provider for their English (section 4.12). See the [AI guide](../ai.md) for what each feature sends.
 
 **How generated text is checked.** Vuurtoren validates generated material before using it (`packages/ai/src`).
 

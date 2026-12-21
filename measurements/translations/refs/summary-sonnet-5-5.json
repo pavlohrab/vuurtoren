@@ -1,0 +1,129 @@
+{
+  "all": {
+    "n": 177,
+    "judged": 177,
+    "missing": 0,
+    "acceptable": 0.9831,
+    "mean_min": 4.6497,
+    "complete_le_2": 0,
+    "rejected": 0
+  },
+  "vuurtoren": {
+    "n": 0,
+    "judged": 0,
+    "missing": 0,
+    "acceptable": null,
+    "mean_min": null,
+    "complete_le_2": 0,
+    "rejected": 0
+  },
+  "by_split": {
+    "build": {
+      "n": 90,
+      "judged": 90,
+      "missing": 0,
+      "acceptable": 0.9778,
+      "mean_min": 4.6333,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "test": {
+      "n": 87,
+      "judged": 87,
+      "missing": 0,
+      "acceptable": 0.9885,
+      "mean_min": 4.6667,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "by_source": {
+    "starter": {
+      "n": 40,
+      "judged": 40,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.95,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "tatoeba": {
+      "n": 137,
+      "judged": 137,
+      "missing": 0,
+      "acceptable": 0.9781,
+      "mean_min": 4.562,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "by_bucket": {
+    "long": {
+      "n": 80,
+      "judged": 80,
+      "missing": 0,
+      "acceptable": 0.975,
+      "mean_min": 4.5375,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "medium": {
+      "n": 30,
+      "judged": 30,
+      "missing": 0,
+      "acceptable": 0.9667,
+      "mean_min": 4.5667,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "short": {
+      "n": 67,
+      "judged": 67,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.8209,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "by_level": {
+    "1-1000": {
+      "n": 13,
+      "judged": 13,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 5.0,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "1001-2500": {
+      "n": 13,
+      "judged": 13,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.9231,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "2501-5000": {
+      "n": 14,
+      "judged": 14,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.9286,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "none": {
+      "n": 137,
+      "judged": 137,
+      "missing": 0,
+      "acceptable": 0.9781,
+      "mean_min": 4.562,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "judge": "sonnet-5-5",
+  "rubric": 1
+}

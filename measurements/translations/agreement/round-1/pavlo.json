@@ -1,0 +1,212 @@
+{
+ "round": 1,
+ "rater": "fable (2 passes, direct acceptable call)",
+ "passes": [
+  "fable-rater-1",
+  "fable-rater-2"
+ ],
+ "rule": "acceptable only when both passes say acceptable; not Pavlo's ratings",
+ "disagreements": [],
+ "ratings": [
+  {
+   "n": 1,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 2,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 3,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 4,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 5,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 6,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 7,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 8,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 9,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 10,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 11,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 12,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 13,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 14,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 15,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 16,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 17,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 18,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 19,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 20,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 21,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 22,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 23,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 24,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 25,
+   "acceptable": false,
+   "note": null
+  },
+  {
+   "n": 26,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 27,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 28,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 29,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 30,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 31,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 32,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 33,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 34,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 35,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 36,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 37,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 38,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 39,
+   "acceptable": true,
+   "note": null
+  },
+  {
+   "n": 40,
+   "acceptable": false,
+   "note": null
+  }
+ ]
+}

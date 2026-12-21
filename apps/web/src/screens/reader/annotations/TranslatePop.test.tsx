@@ -67,7 +67,7 @@ const none = (sent: number, retry = false): SentencePairs => ({
 function services(over: Partial<AppServices> = {}) {
   const calls = { sentencePairs: [] as unknown[][], translations: [] as string[][] };
   const s = {
-    sentencePairs: vi.fn(async (...args: [string, number[], { ai?: boolean }?]) => {
+    sentencePairs: vi.fn(async (...args: [string, number[]]) => {
       calls.sentencePairs.push(args);
       return args[1].map((n) => PAIRS[n] ?? none(n));
     }),
@@ -149,18 +149,11 @@ describe("TranslatePop", () => {
     expect(await screen.findByText("sister")).toBeTruthy();
     expect(screen.getByText("She")).toBeTruthy();
     expect(screen.queryByText(/Not asked for/)).toBeNull();
-    expect(calls.sentencePairs).toEqual([["t1", [3, 4], { ai: false }]]);
+    expect(calls.sentencePairs).toEqual([["t1", [3, 4]]]);
     expect(
       screen.getByText("Tap an English word to color its Dutch word in the text."),
     ).toBeTruthy();
     expect(calls.translations).toEqual([]);
-  });
-
-  it("asks the learner's AI only when the learner chose it", async () => {
-    const { s, calls } = services();
-    show(s, { sents: [3], ai: true });
-    await screen.findByText("sister");
-    expect(calls.sentencePairs).toEqual([["t1", [3], { ai: true }]]);
   });
 
   it("while the English is on its way, a screen reader hears Translating", async () => {

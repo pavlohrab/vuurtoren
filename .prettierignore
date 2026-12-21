@@ -19,3 +19,11 @@ content/stories/*/*.md
 # generated (pnpm site:docs) from docs/*.md
 site/docs/
 packages/core/src/nl/frames.fixture.json
+# generated (server/nlp/scripts/mt_bench.py); measurement data the scripts write
+measurements/translations/agreement/**/*.json
+measurements/translations/ai/**/*.json
+measurements/translations/checks/*.json
+measurements/translations/refs/*.json
+measurements/translations/runs/**/*.json
+# local agent notes, ignored by git
+.superpowers/sdd/

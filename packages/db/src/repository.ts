@@ -282,13 +282,14 @@ const TEXT_FROM = `FROM texts t
   LEFT JOIN text_seen ts ON ts.text_id = t.id`;
 
 function textExtrasOf(r: Row): TextExtras {
-  // `data` is the sentence list (older rows) or { sentences, mtModel }.
+  // `data` is the sentence list (older rows) or { sentences, mtModel, englishBy, glosses }.
   const data = json<
     | TextExtraSentence[]
-    | { sentences: TextExtraSentence[]; mtModel?: string; glosses?: TextExtras["glosses"] }
+    | ({ sentences: TextExtraSentence[] } & Pick<TextExtras, "mtModel" | "englishBy" | "glosses">)
   >(r["data"]);
   const sentences = Array.isArray(data) ? data : data.sentences;
   const mtModel = Array.isArray(data) ? undefined : data.mtModel;
+  const englishBy = Array.isArray(data) ? undefined : data.englishBy;
   const glosses = Array.isArray(data) ? undefined : data.glosses;
   return {
     textId: String(r["text_id"]),
@@ -297,6 +298,7 @@ function textExtrasOf(r: Row): TextExtras {
     madeAt: Number(r["made_at"]),
     sentences,
     ...(mtModel ? { mtModel } : {}),
+    ...(englishBy ? { englishBy } : {}),
     ...(glosses ? { glosses } : {}),
   };
 }
@@ -1008,6 +1010,7 @@ export async function createRepository(
                   madeAt: extras.madeAt,
                   sentences: extras.sentences,
                   ...(extras.mtModel ? { mtModel: extras.mtModel } : {}),
+                  ...(extras.englishBy ? { englishBy: extras.englishBy } : {}),
                   ...(extras.glosses ? { glosses: extras.glosses } : {}),
                 }
               : null,

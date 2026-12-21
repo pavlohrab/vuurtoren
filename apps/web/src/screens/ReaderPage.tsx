@@ -1023,7 +1023,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  const englishAI = prefs.englishAI && aiReady;
   // The segments that get their English, in the order they are asked for: the current one, three
   // ahead (a spread shows up to four), the one behind. Then the ones asked for before: a segment
   // behind the reader keeps its English, because dropping it moved the text after a turn. One
@@ -1036,7 +1035,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // lays the text out again anyway, and keeping the list would ask for all of it again at once.
   // A new text mounts a new ReaderPage (its key). "Read it again" keeps the list: those answers
   // are here.
-  const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning, englishAI].join();
+  const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning].join();
   const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
   const helpSegs = useMemo(() => {
     const before = asked.key === askKey ? asked.segs : [];
@@ -1124,13 +1123,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }));
   }, [plan, plans, current, helpSegs, side, data]);
   const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
-  const pairKey = (p: (typeof pairSets)[number]) => [
-    "pairs",
-    textId,
-    p.seg,
-    englishAI,
-    p.sents.join(","),
-  ];
+  const pairKey = (p: (typeof pairSets)[number]) => ["pairs", textId, p.seg, p.sents.join(",")];
   // The segment on screen first here too.
   const pairsHere = pairSets.find((p) => p.seg === current && p.sents.length > 0);
   const pairsReady = !pairsHere || qc.getQueryState(pairKey(pairsHere))?.status === "success";
@@ -1143,7 +1136,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const pairData = useQueries({
     queries: pairSets.map((p) => ({
       queryKey: pairKey(p),
-      queryFn: () => services.sentencePairs(textId, p.sents, { ai: englishAI }),
+      queryFn: () => services.sentencePairs(textId, p.sents),
       enabled: p.sents.length > 0 && (p.seg === current || pairsReady),
       staleTime: Infinity,
       // Without pairs because the language server was not ready: ask again until it answers;
@@ -1163,8 +1156,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // The Sentence tab's word pairs: the English lights up with the Dutch.
   const tabSent = entry && !opened ? data?.tokens[entry.tokenIndex]?.sent : undefined;
   const tabPairsQ = useQuery({
-    queryKey: ["pairs", textId, "tab", tabSent, englishAI],
-    queryFn: () => services.sentencePairs(textId, [tabSent as number], { ai: englishAI }),
+    queryKey: ["pairs", textId, "tab", tabSent],
+    queryFn: () => services.sentencePairs(textId, [tabSent as number]),
     enabled: tabSent !== undefined && !sentencePairs.has(tabSent),
     staleTime: Infinity,
   });
@@ -2291,7 +2284,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                         on: marksOn,
                         onToggle: () => saveSettings.mutate({ grammarMarks: !marksOn }),
                       },
-                      aiReady,
                     }}
                   />
                   <ReaderMenu
@@ -2485,7 +2477,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               textId={textId}
               sents={selSents}
               sentenceText={sentenceText}
-              ai={englishAI}
               colorsUnder={colorsUnder}
               onMarks={setPairMarks}
             />

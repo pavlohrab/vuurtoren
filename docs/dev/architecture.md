@@ -104,7 +104,7 @@ module gets only what it needs:
 | `liveTexts.ts`      | Import, analysis, the list of your texts, reading plans, lookups, cloze answers, finished segments.                                                                |
 | `liveLibrary.ts`    | Your texts: details, covers and shelves (`TextMetaUpdated`, `TextCoverSet`, `Shelf*`), cover images as blobs.                                                      |
 | `liveStories.ts`    | The bundled stories with your coverage, and opening one (or the daily news) as a text.                                                                             |
-| `liveExtras.ts`     | A text's extras (English, word pairs, meanings in the sentence), made once and synced in its bundle.                                                               |
+| `liveExtras.ts`     | A text's extras (English, word pairs, meanings in the sentence), made once per analysis and synced in its bundle.                                                  |
 | `livePairs.ts`      | Side by side: each sentence's English and its word pairs (`/translate/pairs`, or the provider's English).                                                          |
 | `liveWords.ts`      | Inspector entry, words of a text, word actions, Anki sync, Words list, suggestions.                                                                                |
 | `liveProfile.ts`    | Language profile, deck choices, Anki snapshot of the profile's sources.                                                                                            |
@@ -192,6 +192,8 @@ guess counts against the limiter that fits it, and a valid sync token is never c
 word pairs, in-context meanings) are derived data, never events. The device that made them puts
 them, sealed, in its own sync folder (`devices/<id>/analyses/`). A device with no analysis of a
 text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/services/liveExtras.ts`).
+A device that has them takes a newer bundle only for an unopened text that gets English from AI, in its first day
+(`newerBundle`, section 4.12 of algorithms.md).
 
 ## A phone and its computer
 

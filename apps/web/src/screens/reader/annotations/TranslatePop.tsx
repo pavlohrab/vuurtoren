@@ -68,8 +68,6 @@ export function TranslatePop(props: {
   sents: number[];
   /** A sentence's Dutch, for the plain sentence translation when it has no pairs. */
   sentenceText: (sent: number) => string;
-  /** The learner chose AI English (Settings): only then does a provider see the text. */
-  ai?: boolean;
   /** The colors of the highlights under these Dutch words: a new pair takes another one. */
   colorsUnder?: (tokens: number[]) => HighlightColor[];
   /** The pane's id, for Translate's aria-controls. */
@@ -79,11 +77,10 @@ export function TranslatePop(props: {
 }) {
   const services = useServices();
   const { textId, sents } = props;
-  const ai = props.ai === true;
 
   const pairsQ = useQuery({
-    queryKey: ["pairs", textId, "translate", ai, sents.join(",")],
-    queryFn: () => services.sentencePairs(textId, sents, { ai }),
+    queryKey: ["pairs", textId, "translate", sents.join(",")],
+    queryFn: () => services.sentencePairs(textId, sents),
     staleTime: Infinity,
     // The language server was not ready: ask again until it answers.
     refetchInterval: (q: { state: { data?: SentencePairs[] | undefined } }) =>

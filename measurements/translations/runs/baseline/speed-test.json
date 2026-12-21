@@ -1,0 +1,76 @@
+{
+  "setting": "baseline",
+  "split": "test",
+  "n": 201,
+  "how": "mt_bench.py run --setting baseline --split test, 3 repeats, each into a fresh copy of testset.jsonl, paragraphs.jsonl and sources/news (so runs/baseline keeps the English that was judged); wall-clock total_s of each run as run-test.json records it. The 201 test-half English of every repeat equal runs/baseline/translations.jsonl.",
+  "runs": [
+    {
+      "total_s": 10.8,
+      "median_ms": 57.489,
+      "p95_ms": 86.177,
+      "date": "2026-12-20T21:13:34+00:00",
+      "loadavg_1m_before": 10.5
+    },
+    {
+      "total_s": 10.77,
+      "median_ms": 60.158,
+      "p95_ms": 81.06,
+      "date": "2026-12-20T21:13:46+00:00",
+      "loadavg_1m_before": 9.57
+    },
+    {
+      "total_s": 10.833,
+      "median_ms": 60.745,
+      "p95_ms": 83.461,
+      "date": "2026-12-20T21:13:58+00:00",
+      "loadavg_1m_before": 8.28
+    }
+  ],
+  "median_total_s": 10.8,
+  "limit_factor": 1.5,
+  "limit_s": 16.2,
+  "arch": "x86_64",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
+  "cpu_flags": [
+    "avx",
+    "avx2",
+    "avx_vnni",
+    "fma"
+  ],
+  "ct2_env": {},
+  "ctranslate2": {
+    "version": "4.9.0",
+    "compute_types": [
+      "float32",
+      "int16",
+      "int8",
+      "int8_float32"
+    ]
+  },
+  "compute_type": "int8_float32",
+  "threads": 4,
+  "options": {
+    "name": "baseline",
+    "context": "none",
+    "cleanup": "v1"
+  },
+  "decode": {
+    "beam_size": 4,
+    "max_input_length": 1024,
+    "max_decoding_length": 512
+  },
+  "model": {
+    "name": "mt-nl-en",
+    "files": {
+      "config.json": "152eb448f1020eb55f90971d7b95f61896abee8415d555ca51ae7897ac0a0e68",
+      "model.bin": "c0bdf26523f2df48afb45bee720b1890805cab320726270b019fb71f8cee94e7",
+      "shared_vocabulary.json": "78c1ea4f71b7d582051c7250032d2d959e60c5d42078f5d540951153ad836774",
+      "source.spm": "f538d23d4b30641cd97c608d2a83890d503aa1286a5560f19ef949404a786e94",
+      "target.spm": "d05781fde84b8793191528a7a176e1b17f96265388f602379ee6ae3139f59141"
+    }
+  },
+  "commit": "81ec93adfc28461fd3a893fff6f2bc1e8ab86941",
+  "os": "Linux-6.18.67-1-lts-x86_64-with-glibc2.44",
+  "python": "3.12.15",
+  "sentencepiece": "0.2.3"
+}

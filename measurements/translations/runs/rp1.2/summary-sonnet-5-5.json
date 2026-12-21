@@ -1,0 +1,183 @@
+{
+  "all": {
+    "n": 205,
+    "judged": 205,
+    "missing": 0,
+    "acceptable": 0.8146,
+    "mean_min": 4.2098,
+    "complete_le_2": 2,
+    "rejected": 0
+  },
+  "vuurtoren": {
+    "n": 25,
+    "judged": 25,
+    "missing": 0,
+    "acceptable": 0.76,
+    "mean_min": 3.84,
+    "complete_le_2": 0,
+    "rejected": 0
+  },
+  "by_split": {
+    "build": {
+      "n": 205,
+      "judged": 205,
+      "missing": 0,
+      "acceptable": 0.8146,
+      "mean_min": 4.2098,
+      "complete_le_2": 2,
+      "rejected": 0
+    }
+  },
+  "by_source": {
+    "news": {
+      "n": 39,
+      "judged": 39,
+      "missing": 0,
+      "acceptable": 0.8462,
+      "mean_min": 4.359,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "starter": {
+      "n": 20,
+      "judged": 20,
+      "missing": 0,
+      "acceptable": 0.9,
+      "mean_min": 4.6,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "story": {
+      "n": 51,
+      "judged": 51,
+      "missing": 0,
+      "acceptable": 0.8627,
+      "mean_min": 4.4118,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "tatoeba": {
+      "n": 70,
+      "judged": 70,
+      "missing": 0,
+      "acceptable": 0.7571,
+      "mean_min": 4.0,
+      "complete_le_2": 2,
+      "rejected": 0
+    },
+    "vuurtoren": {
+      "n": 25,
+      "judged": 25,
+      "missing": 0,
+      "acceptable": 0.76,
+      "mean_min": 3.84,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "by_bucket": {
+    "long": {
+      "n": 65,
+      "judged": 65,
+      "missing": 0,
+      "acceptable": 0.7385,
+      "mean_min": 3.8769,
+      "complete_le_2": 2,
+      "rejected": 0
+    },
+    "medium": {
+      "n": 42,
+      "judged": 42,
+      "missing": 0,
+      "acceptable": 0.881,
+      "mean_min": 4.2381,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "short": {
+      "n": 98,
+      "judged": 98,
+      "missing": 0,
+      "acceptable": 0.8367,
+      "mean_min": 4.4184,
+      "complete_le_2": 0,
+      "rejected": 0
+    }
+  },
+  "by_level": {
+    "1-1000": {
+      "n": 8,
+      "judged": 8,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.875,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "1001-2500": {
+      "n": 5,
+      "judged": 5,
+      "missing": 0,
+      "acceptable": 0.8,
+      "mean_min": 4.0,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "2501-5000": {
+      "n": 7,
+      "judged": 7,
+      "missing": 0,
+      "acceptable": 0.8571,
+      "mean_min": 4.7143,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "A1": {
+      "n": 10,
+      "judged": 10,
+      "missing": 0,
+      "acceptable": 1.0,
+      "mean_min": 4.9,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "A2": {
+      "n": 28,
+      "judged": 28,
+      "missing": 0,
+      "acceptable": 0.8214,
+      "mean_min": 4.5,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "B1": {
+      "n": 29,
+      "judged": 29,
+      "missing": 0,
+      "acceptable": 0.8621,
+      "mean_min": 4.1724,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "B2": {
+      "n": 23,
+      "judged": 23,
+      "missing": 0,
+      "acceptable": 0.8261,
+      "mean_min": 4.3043,
+      "complete_le_2": 0,
+      "rejected": 0
+    },
+    "none": {
+      "n": 95,
+      "judged": 95,
+      "missing": 0,
+      "acceptable": 0.7579,
+      "mean_min": 3.9579,
+      "complete_le_2": 2,
+      "rejected": 0
+    }
+  },
+  "judge": "sonnet-5-5",
+  "rubric": 1
+}
