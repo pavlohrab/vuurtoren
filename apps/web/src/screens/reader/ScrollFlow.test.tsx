@@ -567,7 +567,7 @@ describe("ScrollFlow", () => {
     it("level with the paragraph's first line, and they scroll with the text", () => {
       const { container } = setup({ start: { char: 0 }, margin: margin(0, true) });
       const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
-      // Word 5 is 100 px below the first; the 32 px target is centred on its 20 px line.
+      // Word 5 is 100 px below the first; the 32 px target is centered on its 20 px line.
       expect(b.style.top).toBe("94px");
       expect(b.closest(".scroll-lift")).not.toBeNull();
     });

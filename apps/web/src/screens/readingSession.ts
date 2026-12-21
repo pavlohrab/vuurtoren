@@ -169,17 +169,20 @@ export const pageSpeed = (wpm: number, p: SegmentPlan, ms: number): number =>
 /** The saves of a visit's pages, each page once. */
 export interface PageSaves {
   /**
-   * Record page `seg` with `save`, unless it was recorded or `skip` says it is before the resume
-   * point. `save` calls `recorded` once the page is in, so a later step that fails does not send
-   * it again. A pass and Finish can meet on one page: the second waits for the save that is
+   * Record page `seg` with `save`, unless it was recorded or `skip` says it was read before.
+   * `save` calls `recorded` once the page is in, so a later step that fails does not send it
+   * again; `recorded(false)` says it went in as passed unseen, so a later pass saves it again once
+   * it is read. A pass and Finish can meet on one page: the second waits for the save that is
    * running, and saves the page itself only when that one failed. It returns false when the save
    * failed or recording stopped.
    */
   record(
     seg: number,
-    save: (recorded: () => void) => Promise<void>,
+    save: (recorded: (seen?: boolean) => void) => Promise<void>,
     skip?: boolean,
   ): Promise<boolean>;
+  /** Page `seg` went in as passed unseen in this visit, and is not read yet. */
+  unseen(seg: number): boolean;
   /** No page is recorded after this. It resolves when the saves in flight are in. */
   stop(): Promise<void>;
   /** Recording goes on after a stop. */
@@ -193,6 +196,7 @@ export interface PageSaves {
 export function pageSaves(report: (e: unknown) => void): PageSaves {
   const running = new Map<number, Promise<boolean>>();
   const done = new Set<number>();
+  const passed = new Set<number>();
   let stopped = false;
   return {
     async record(seg, save, skip = false) {
@@ -201,10 +205,16 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
         if (!(await run)) sharedFailed = true;
       if (stopped) return false;
       if (done.has(seg) || skip) return true;
-      const run: Promise<boolean> = save(() => done.add(seg))
+      let unseen = false;
+      const recorded = (seen = true) => {
+        unseen = !seen;
+        if (seen) done.add(seg);
+        else passed.add(seg);
+      };
+      const run: Promise<boolean> = save(recorded)
         .then(
           () => {
-            done.add(seg);
+            if (!unseen) done.add(seg);
             return true;
           },
           (e: unknown) => {
@@ -218,6 +228,7 @@ export function pageSaves(report: (e: unknown) => void): PageSaves {
       running.set(seg, run);
       return run;
     },
+    unseen: (seg) => passed.has(seg) && !done.has(seg),
     async stop() {
       stopped = true;
       await Promise.all(running.values());
@@ -442,8 +453,8 @@ export function useReadingSession(deps: SessionDeps) {
   type Session = typeof latest.current;
   /**
    * Record that segment `seg` was read (its stats, the reading speed, the resume point). A
-   * segment already recorded, or before the resume point, is not sent again: it would read as an
-   * "easy" signal with no stats.
+   * segment already counted as read is not sent again: it would read as an "easy" signal with no
+   * stats. One passed unseen, here or in an earlier visit, is sent once it is read.
    */
   const recordSegment = (s: Session, seg: number, p: SegmentPlan) => {
     const { data } = s;
@@ -451,7 +462,7 @@ export function useReadingSession(deps: SessionDeps) {
     return saves.record(
       seg,
       (recorded) => saveSegment(s, data, seg, p, recorded),
-      seg < data.text.lastSegment,
+      data.readPages ? data.readPages.includes(seg) : seg < data.text.lastSegment,
     );
   };
   const saveSegment = async (
@@ -459,7 +470,7 @@ export function useReadingSession(deps: SessionDeps) {
     data: ReadingView,
     seg: number,
     p: SegmentPlan,
-    recorded: () => void,
+    recorded: (seen?: boolean) => void,
   ) => {
     const { credits, revealed, mode } = s;
     const { blanks, english: shown } = s.view(seg);
@@ -478,6 +489,14 @@ export function useReadingSession(deps: SessionDeps) {
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
     // The ranges of this page sent so far are saved, or given up and no longer count.
     await seen.settled();
+    // Read only when this visit saw at least half of the page (from where it started reading)
+    // for 2 s; a page a scrub, a jump or a fast scroll passed only moves the place.
+    const read = seen.seenOf(p.segment.charStart, p.segment.charEnd) >= PAGE_SEEN;
+    // Passed unseen again, with the place already after it: nothing to send.
+    if (!read && (saves.unseen(seg) || seg < data.text.lastSegment)) {
+      recorded(false);
+      return;
+    }
     await s.services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
       lookupsPer100: per100(lookups.current.get(seg) ?? 0),
@@ -489,11 +508,9 @@ export function useReadingSession(deps: SessionDeps) {
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
-      // Read only when this visit saw at least half of the page (from where it started reading)
-      // for 2 s; a page a scrub, a jump or a fast scroll passed only moves the place.
-      seen: seen.seenOf(p.segment.charStart, p.segment.charEnd) >= PAGE_SEEN,
+      seen: read,
     });
-    recorded();
+    recorded(read);
     lookups.current.delete(seg);
     plainLookups.current.delete(seg);
     // The reader's speed, for the time left: this page's words over the time it was open.
@@ -501,9 +518,18 @@ export function useReadingSession(deps: SessionDeps) {
     writeLocal(WPM_KEY, String(faster));
     setWpm(faster);
     pageStart.current = Date.now();
-    // Keep the cached resume point current so reopening the text does not use a stale one.
+    // Keep the cached resume point and pages read current, so reopening the text soon (on the
+    // cached view) neither uses a stale place nor counts this page again.
     s.qc.setQueryData<ReadingView | null>(["reading", textId], (d) =>
-      d ? { ...d, text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) } } : d,
+      d
+        ? {
+            ...d,
+            text: { ...d.text, lastSegment: Math.max(d.text.lastSegment, seg + 1) },
+            ...(read && d.readPages && !d.readPages.includes(seg)
+              ? { readPages: [...d.readPages, seg] }
+              : {}),
+          }
+        : d,
     );
     // The page moved the amount of help; the pages after it get plans with the new amount now, so
     // it shows at the turn. This page and the ones before keep theirs (nothing moves), and so does

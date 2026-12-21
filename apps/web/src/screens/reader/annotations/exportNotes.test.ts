@@ -160,6 +160,21 @@ describe("notesMarkdown", () => {
     expect(md).toContain("\n> Een \\<b>vet\\</b> woord \\& meer.\n\n\\<i>schuin\\</i> \\&amp;\n");
   });
 
+  it("HTML in the title or a heading shows as text, and each stays on one line", () => {
+    const content = "Begin.\n\nKop <b>een</b> & meer\n\nDe kat slaapt.";
+    const outline: OutlineEntry[] = [
+      { level: 2, text: "Kop <b>een</b> & meer", char: content.indexOf("Kop") },
+    ];
+    const md = notesMarkdown(
+      "<img src=x onerror=alert(1)>\nTwee",
+      outline,
+      [hl("kat", { content })],
+      content,
+    );
+    expect(md.startsWith("# \\<img src=x onerror=alert(1)> Twee\n\n")).toBe(true);
+    expect(md).toContain("\n## Kop \\<b>een\\</b> \\& meer\n");
+  });
+
   it("leaves bookmarks out", () => {
     const bookmark: Annotation = { ...hl("De hond"), kind: "bookmark" };
     delete bookmark.color;

@@ -36,6 +36,7 @@ function show(
   statuses = ["absent", "absent", "present"],
   listTexts?: AppServices["listTexts"],
   cached?: TextListItem[],
+  client = new QueryClient(),
 ) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
@@ -45,7 +46,6 @@ function show(
   const Page = () => (
     <TextComplete textId="t1" title="Een brief" wordCount={120} onReadAgain={() => {}} />
   );
-  const client = new QueryClient();
   // A list from before the finish, as the library leaves it in the cache.
   if (cached) client.setQueryData(["texts"], cached);
   const router = createRouter({
@@ -104,7 +104,7 @@ describe("TextComplete", () => {
   it("says the skipped pages are still unread when the end was reached without reading", async () => {
     show(undefined, async () => [item({ seenShare: 0.2, rangesRecorded: true })]);
     expect(
-      await screen.findByText("You reached the end. The pages you skipped are still unread."),
+      await screen.findByText("You reached the end. Some parts of the text are still unread."),
     ).toBeVisible();
     expect(screen.queryByText(/You read all/)).toBeNull();
   });
@@ -126,6 +126,18 @@ describe("TextComplete", () => {
     await screen.findByText("Still to sort");
     expect(screen.queryByText(/You reached the end/)).toBeNull();
     done();
+    expect(await screen.findByText("You read all 120 words.")).toBeVisible();
+  });
+
+  it("asks for the list again even while the app still counts the cached one as fresh", async () => {
+    // The app's own client keeps a list fresh for 30 s (App.tsx).
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    show(
+      undefined,
+      async () => [item({ finishedAt: 1, seenShare: 0.95, rangesRecorded: true })],
+      [item({ seenShare: 0.5, rangesRecorded: true })],
+      client,
+    );
     expect(await screen.findByText("You read all 120 words.")).toBeVisible();
   });
 });

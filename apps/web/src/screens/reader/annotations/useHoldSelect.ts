@@ -155,7 +155,7 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       taken: boolean;
     } | null = null;
     /** Our own pointercancel is on its way to the book: let it through. */
-    let cancelling = false;
+    let canceling = false;
     const inBounds = (i: number) => {
       const b = latest.current.bounds;
       return b !== null && i >= b.min && i <= b.max;
@@ -186,11 +186,11 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       // The book's own cancel: it drops the swipe it was ready to start.
       const stage = latest.current.stage();
       if (stage) {
-        cancelling = true;
+        canceling = true;
         try {
           stage.dispatchEvent(cancelEvent(p.id));
         } finally {
-          cancelling = false;
+          canceling = false;
         }
       }
       swallowClickAfter(p.id);
@@ -226,7 +226,7 @@ export function useHoldSelect(opts: HoldSelectOptions): { busy: boolean } {
       end();
     };
     const onHeldCancel = (e: PointerEvent) => {
-      if (cancelling || !press || e.pointerId !== press.id) return;
+      if (canceling || !press || e.pointerId !== press.id) return;
       end();
     };
 

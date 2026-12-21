@@ -52,7 +52,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # Before Scroll the tests took 9 of the 10 minutes. Scroll brings 187 tests in all.
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

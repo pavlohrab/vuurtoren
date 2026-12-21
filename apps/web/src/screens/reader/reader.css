@@ -2409,7 +2409,7 @@ dl.card-meaning dd,
 }
 
 /* The bookmark ribbon (annotations/Ribbon.tsx): outlined without a bookmark, filled with one.
-   It stands right of ⋯, the same size and on its centre line, in the bar and in the float of the
+   It stands right of ⋯, the same size and on its center line, in the bar and in the float of the
    bars-down page, so it never moves when the bars come and go. */
 .ribbon {
   display: inline-grid;
@@ -2580,7 +2580,7 @@ dl.card-meaning dd,
   height: var(--float-ribbon-h);
 }
 /* The title's room ends 8 px before the placed buttons (--float-reserve, from the same measure);
-   on a computer it stays centred, so the left gives the same. */
+   on a computer it stays centered, so the left gives the same. */
 :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
   padding-left: var(--float-reserve);
   padding-right: var(--float-reserve);

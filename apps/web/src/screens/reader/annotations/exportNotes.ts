@@ -44,6 +44,9 @@ const plain = (text: string) => {
     .join("\n");
 };
 
+/** A title or heading as plain text on one line, like a quote's lines. */
+const headingLine = (text: string) => plainLine(text.replace(/\s+/g, " ").trim());
+
 /** `# title`, then each heading (`##` or `###`) with its highlights as quotes and their notes. */
 export function notesMarkdown(
   title: string,
@@ -52,7 +55,7 @@ export function notesMarkdown(
   content: string,
 ): string {
   const { placed, lost } = highlightGroups(outline, highlights, content);
-  const blocks = [`# ${title}`, "These are your highlights and notes from Vuurtoren."];
+  const blocks = [`# ${headingLine(title)}`, "These are your highlights and notes from Vuurtoren."];
   const rows = (list: { a: Annotation }[]) => {
     for (const { a } of list) {
       blocks.push(quoted(a.quote));
@@ -60,7 +63,7 @@ export function notesMarkdown(
     }
   };
   for (const { heading, rows: list } of placed) {
-    if (heading) blocks.push(`${heading.level === 3 ? "###" : "##"} ${heading.text}`);
+    if (heading) blocks.push(`${heading.level === 3 ? "###" : "##"} ${headingLine(heading.text)}`);
     rows(list);
   }
   if (lost.length > 0) {

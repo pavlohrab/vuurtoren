@@ -249,3 +249,78 @@ describe("seen ranges and older apps", () => {
     expect(t.finishedAt).toBeUndefined();
   });
 });
+
+describe("the pages counted as read", () => {
+  const unseen = (segment: number): AppEvent => ({
+    type: "ReadingProgress",
+    textId: "t1",
+    segment,
+    clozeAccuracy: null,
+    lookupsPer100: 0,
+    rangesRecorded: true,
+    unseen: true,
+  });
+
+  it("are the pages recorded as seen; a page passed unseen counts once it is recorded as seen", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(progress(0));
+    await repo.append(unseen(1));
+    await repo.append(unseen(2));
+    expect(await repo.readPages("t1")).toEqual([0]);
+    await repo.append(progress(2, true));
+    expect(await repo.readPages("t1")).toEqual([0, 2]);
+    // Passed unseen again after it was read: it stays read.
+    await repo.append(unseen(2));
+    expect(await repo.readPages("t1")).toEqual([0, 2]);
+  });
+
+  it("start again after Mark as not read and are gone with the text", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(progress(0, true));
+    await repo.append({ type: "ReadingReset", textId: "t1" });
+    expect(await repo.readPages("t1")).toEqual([]);
+    await repo.append(progress(1, true));
+    expect(await repo.readPages("t1")).toEqual([1]);
+    await repo.append({ type: "TextDeleted", textId: "t1" });
+    expect(await repo.readPages("t1")).toEqual([]);
+  });
+
+  it("are filled from the log when a 0.4.7 database opens on this version", async () => {
+    const driver = await createNodeDriver();
+    for (const step of MIGRATIONS.slice(0, 21)) for (const sql of step) await driver.exec(sql);
+    await driver.exec("PRAGMA user_version = 21");
+    const insert =
+      "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,1)";
+    const at = (n: number) => `${String(T0 + n).padStart(15, "0")}-00000-Z`;
+    await driver.exec(insert, [
+      "01JZZZZZZZZZZZZZZZZZZZZZZA",
+      "Z",
+      at(0),
+      "TextImported",
+      JSON.stringify(imported),
+      T0,
+    ]);
+    await driver.exec(insert, [
+      "01JZZZZZZZZZZZZZZZZZZZZZZB",
+      "Z",
+      at(1),
+      "ReadingProgress",
+      JSON.stringify(progress(0)),
+      T0 + 1,
+    ]);
+    await driver.exec(insert, [
+      "01JZZZZZZZZZZZZZZZZZZZZZZC",
+      "Z",
+      at(2),
+      "ReadingProgress",
+      JSON.stringify(unseen(1)),
+      T0 + 2,
+    ]);
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', '16')");
+    const repo = await createRepository(driver, { deviceId: "d", now: () => T0 + 10 });
+    open.push(repo);
+    expect(await repo.readPages("t1")).toEqual([0]);
+  });
+});

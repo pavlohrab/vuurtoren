@@ -24,7 +24,7 @@ import { UpLink } from "../shell/UpLink.js";
 const fmt = (n: number) => n.toLocaleString("en");
 
 /** The end reached with less than 90% of the text seen for 2 s (a scrub, a jump, a fast scroll). */
-const END_NOT_READ = "You reached the end. The pages you skipped are still unread.";
+const END_NOT_READ = "You reached the end. Some parts of the text are still unread.";
 
 export function TextComplete({
   textId,

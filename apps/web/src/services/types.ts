@@ -50,6 +50,11 @@ export interface ReadingView {
    * to trust; a separable verb's from its joined pair). Absent: the text has no extras.
    */
   english?: ReadonlyMap<number, string>;
+  /**
+   * The pages counted as read since the last Mark as not read, on any device. A page passed
+   * unseen is not one until it is read. Absent: the pages before the place count as read.
+   */
+  readPages?: readonly number[];
 }
 /** One word of the end-of-text review ("Words from this text"). */
 export interface TextWordItem {

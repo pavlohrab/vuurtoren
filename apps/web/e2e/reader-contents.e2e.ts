@@ -60,11 +60,11 @@ async function scrubPage(page: Page): Promise<number> {
   return Number(/Page (\d+)/.exec(text)?.[1] ?? NaN);
 }
 
-/** The scrub bar's track: where page 1's centre is and how far apart the pages are, in px. */
+/** The scrub bar's track: where page 1's center is and how far apart the pages are, in px. */
 async function track(page: Page): Promise<{ y: number; first: number; perPage: number }> {
   const box = (await scrub(page).boundingBox())!;
   const pages = Number(await scrub(page).getAttribute("max"));
-  // The thumb is 14 px: its centre runs 7 px in from each end (BookScrub.tsx).
+  // The thumb is 14 px: its center runs 7 px in from each end (BookScrub.tsx).
   return { y: box.y + box.height / 2, first: box.x + 7, perPage: (box.width - 14) / (pages - 1) };
 }
 
@@ -79,7 +79,7 @@ async function dragScrubTo(page: Page, x: number): Promise<void> {
   await page.waitForTimeout(500);
 }
 
-/** The centre of the one tick on the scrub bar, in px. */
+/** The center of the one tick on the scrub bar, in px. */
 async function tickX(page: Page): Promise<number> {
   await expect(ticks(page)).toHaveCount(1);
   const box = (await ticks(page).boundingBox())!;
@@ -374,7 +374,7 @@ for (const [name, size] of [
 test.describe("computer 1440px: Contents beside the word card", () => {
   test.use(COMPUTER);
   for (const pages of ["turn", "scroll"] as const) {
-    test(`${pages === "turn" ? "Book" : "Scroll"}: three columns, the footer centred on the text`, async ({
+    test(`${pages === "turn" ? "Book" : "Scroll"}: three columns, the footer centered on the text`, async ({
       page,
     }) => {
       await openPasted(page, { pages, turn: "none" }, withHeadings(8));
@@ -394,7 +394,7 @@ test.describe("computer 1440px: Contents beside the word card", () => {
       expect(text.x + text.width).toBeLessThanOrEqual(words.x + 1);
       expect(words.x + words.width).toBeLessThanOrEqual(1440 + 1);
       expect(text.width).toBeGreaterThan(300);
-      // The footer under the text stands on the text column's centre line.
+      // The footer under the text stands on the text column's center line.
       const foot = await boxOf(page, ".book-chrome");
       expect(Math.abs(foot.x + foot.width / 2 - (text.x + text.width / 2))).toBeLessThanOrEqual(2);
       await shot(page, SHOTS, `computer-${pages}-contents-and-card`);

@@ -698,7 +698,7 @@ describe("bookmark marks", () => {
     );
     const screens = Number(/of (\d+)/.exec(document.querySelector(".book-left")!.textContent!)![1]);
     const share = screen4 / (screens - 1);
-    // Where the thumb's centre is (the 14 px thumb), as the style reads it back.
+    // Where the thumb's center is (the 14 px thumb), as the style reads it back.
     const expected = document.createElement("span");
     expected.style.left = `calc(${share * 100}% + ${(0.5 - share) * 14}px)`;
     expect(document.querySelector<HTMLElement>(".book-scrub-tick")!.style.left).toBe(
@@ -763,7 +763,7 @@ describe("bookmark marks", () => {
       starts[5],
     ]);
 
-    /** Where the thumb's centre is at page `n` (from 1), as the style reads it back. */
+    /** Where the thumb's center is at page `n` (from 1), as the style reads it back. */
     const leftAt = (n: number, of: number) => {
       const share = (n - 1) / (of - 1);
       const s = document.createElement("span");

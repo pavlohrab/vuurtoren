@@ -763,6 +763,18 @@ describe("live reading stats", () => {
     expect(item.lastSegment).toBe(pages);
   });
 
+  it("the reading view names the pages read; a page passed unseen is one once it is read", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    await services.finishSegment(textId, 0, { ...outcome, seen: false });
+    await services.finishSegment(textId, 1, { ...outcome, seen: false });
+    expect((await services.getReading(textId))!.readPages).toEqual([]);
+    await services.finishSegment(textId, 0, { ...outcome, seen: true });
+    expect((await services.getReading(textId))!.readPages).toEqual([0]);
+    expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 1 });
+  });
+
   it("a book read halfway on 0.4.6 and on to the end on 0.4.7 is finished, with no minutes left", async () => {
     const { repo, services } = await setup(fakeBackend({}), KNOWN, []);
     repoToClose = repo;
