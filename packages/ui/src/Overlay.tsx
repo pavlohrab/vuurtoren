@@ -131,18 +131,40 @@ export function AnchoredPopover({
   const lastBox = useRef<DOMRect | null>(null);
   const shown = useRef<ReactNode>(children);
   if (anchor) shown.current = children;
-  const box = useRef<() => DOMRect>(() => new DOMRect());
-  box.current = () => {
+  // And the box it kept inside: a bar's page box goes with its selection, and a closing bar
+  // would shift to fit the window instead.
+  const boundary = useRef(collisionBoundary);
+  if (anchor) boundary.current = collisionBoundary;
+  const inside = anchor ? collisionBoundary : boundary.current;
+  const measureNow = () => {
     if (!anchor) return lastBox.current ?? new DOMRect();
     const r = measure ? measure() : anchor.getBoundingClientRect();
     if (r.width > 0 || r.height > 0 || r.x !== 0 || r.y !== 0) lastBox.current = r;
     return r;
   };
-  // One reference for the popover's life: a new one would place it from scratch for a frame.
+  const live = useRef(measureNow);
+  live.current = measureNow;
+  // A new reference when the anchor or its box changes (a new selection, a longer one), so Radix
+  // places the popover again; the same one otherwise, and while it closes, so it never starts
+  // over from the corner for a frame. Closed, it answers the last box (measureNow).
   const ref = useRef<{
     current: { getBoundingClientRect: () => DOMRect; contextElement?: Element };
-  }>({ current: { getBoundingClientRect: () => box.current() } }).current;
-  if (anchor) ref.current.contextElement = anchor;
+  }>({ current: { getBoundingClientRect: () => live.current() } }).current;
+  const placedFor = useRef<{ el: HTMLElement; box: DOMRect } | null>(null);
+  if (anchor) {
+    const box = measureNow();
+    const was = placedFor.current;
+    const same =
+      was?.el === anchor &&
+      was.box.x === box.x &&
+      was.box.y === box.y &&
+      was.box.width === box.width &&
+      was.box.height === box.height;
+    if (!same) {
+      ref.current = { getBoundingClientRect: () => live.current(), contextElement: anchor };
+      placedFor.current = { el: anchor, box };
+    }
+  }
   return (
     <RPopover.Root open={anchor !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <RPopover.Anchor virtualRef={ref} />
@@ -154,7 +176,7 @@ export function AnchoredPopover({
           align={align}
           sideOffset={8}
           collisionPadding={12}
-          {...(collisionBoundary ? { collisionBoundary } : {})}
+          {...(inside ? { collisionBoundary: inside } : {})}
           aria-label={label}
           {...(style ? { style } : {})}
           {...(closeOnPressOutside

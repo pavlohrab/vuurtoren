@@ -86,3 +86,54 @@ describe("AnchoredPopover, closing", () => {
     anchor.remove();
   });
 });
+
+describe("AnchoredPopover, open", () => {
+  for (const kind of ["element", "measure"] as const) {
+    it(`follows its anchor to a new place while open (${kind} anchor)`, async () => {
+      const there = new DOMRect(600, 150, 40, 20);
+      const a = document.createElement("span");
+      const b = document.createElement("span");
+      document.body.append(a, b);
+      a.getBoundingClientRect = () => AT;
+      b.getBoundingClientRect = () => there;
+      const view = (el: HTMLElement) => (
+        <AnchoredPopover
+          anchor={el}
+          onClose={() => {}}
+          label="Bar"
+          side="top"
+          {...(kind === "measure" ? { measure: () => el.getBoundingClientRect() } : {})}
+        >
+          <button type="button">In the bar</button>
+        </AnchoredPopover>
+      );
+      const { rerender } = render(view(a));
+      await screen.findByRole("dialog", { name: "Bar" });
+      await waitFor(() => expect(wrapper().style.transform).toMatch(/translate\(3\d\dpx/));
+      // A new selection: the same popover, a new anchor.
+      rerender(view(b));
+      await waitFor(() => expect(wrapper().style.transform).toMatch(/translate\(6\d\dpx/));
+      a.remove();
+      b.remove();
+    });
+  }
+});
+
+it("follows a measure that changes while open, with the same anchor (a longer selection)", async () => {
+  const a = document.createElement("span");
+  document.body.append(a);
+  a.getBoundingClientRect = () => AT;
+  let box = AT;
+  const view = (n: number) => (
+    <AnchoredPopover anchor={a} onClose={() => {}} label="Bar" side="top" measure={() => box}>
+      <button type="button">In the bar {n}</button>
+    </AnchoredPopover>
+  );
+  const { rerender } = render(view(1));
+  await screen.findByRole("dialog", { name: "Bar" });
+  await waitFor(() => expect(wrapper().style.transform).toMatch(/translate\(3\d\dpx/));
+  box = new DOMRect(600, 150, 40, 20);
+  rerender(view(2));
+  await waitFor(() => expect(wrapper().style.transform).toMatch(/translate\(6\d\dpx/));
+  a.remove();
+});
