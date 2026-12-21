@@ -263,6 +263,22 @@ describe("live grammar", () => {
     });
   });
 
+  it("the key of a Tatoeba sentence is its marked word in lower case", async () => {
+    const server = {
+      grammarExamples: vi.fn(async () => [
+        {
+          text: "In de zomer werkt hij thuis.",
+          translation: "In summer he works at home.",
+          marks: [[0, 2]] as [number, number][],
+          note: "a preposition",
+          source: "tatoeba" as const,
+        },
+      ]),
+    } as unknown as NlpClient;
+    const m = await grammar(chunkText, { nlp: async () => server }).topicMaterial(["prepositions"]);
+    expect(m.sentences.map((s) => [s.source, s.key])).toEqual([["tatoeba", "in"]]);
+  });
+
   it("asks again for 10 when the server allows only 10", async () => {
     const asked: number[] = [];
     const older = {

@@ -609,6 +609,33 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     degraded: () => false,
   };
   const TOPIC_TEXT = "Morgen ga ik met de fiets.";
+  const OTHER_HITS = [
+    "Gisteren kocht hij een lamp.",
+    "Vandaag werkt zij thuis.",
+    "Straks eten wij soep.",
+    "Daarna leest hij een krant.",
+  ].map((text) => ({
+    text,
+    marks: [[0, text.indexOf(" ")]] as [number, number][],
+    source: "text" as const,
+    key: text.split(" ")[2]!,
+  }));
+  /** Topic-cloze sentences with their own English, besides "op"; each blanks another word. */
+  const OTHER_CLOZES = [
+    ["Wij wonen naast de bakker.", "naast", "We live next to the baker."],
+    ["Hij loopt door het park.", "door", "He walks through the park."],
+    ["De kat zit onder de tafel.", "onder", "The cat sits under the table."],
+    ["Zij komt uit Spanje.", "uit", "She comes from Spain."],
+  ].map(([text, mark, translation]) => {
+    const at = text!.indexOf(` ${mark} `) + 1;
+    return {
+      text: text!,
+      translation: translation!,
+      marks: [[at, at + mark!.length]] as [number, number][],
+      source: "tatoeba" as const,
+      key: mark!,
+    };
+  });
 
   /** Live practice over the deck, with one hit sentence for the topic (its key: fiets). */
   async function topicSetup() {
@@ -636,16 +663,19 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
             source: "text",
             key: "fiets",
           },
+          // More hit sentences, so the session has its five items.
+          ...OTHER_HITS,
         ],
         words: [],
       }),
       evidence: () => ({ exercise }),
     });
-    const [ex] = await practice.startTopicPractice({
+    const exs = await practice.startTopicPractice({
       detects: ["inversion"],
       kinds: ["scramble"],
       topicId: "inversion",
     });
+    const ex = exs.find((e) => e.key === "fiets");
     expect(ex).toMatchObject({
       kind: "scramble",
       key: "fiets",
@@ -782,6 +812,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
             source: "tatoeba",
             key: "op",
           },
+          ...OTHER_CLOZES,
         ],
         words: [
           {
@@ -799,10 +830,70 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       kinds: ["topic-cloze"],
       topicId: "prepositions",
     });
-    expect(exs).toHaveLength(1);
+    expect(exs).toHaveLength(5);
     expect(dictionary).not.toHaveBeenCalled();
     expect(forms).not.toHaveBeenCalled();
     expect(listTexts).not.toHaveBeenCalled();
+  });
+
+  /** Live practice whose topic material is these scramble sentences (each keyed by its text). */
+  async function scrambleTopic(texts: string[]) {
+    const { repo } = await setup();
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
+      data,
+      topicMaterial: async () => ({
+        sentences: texts.map((text) => ({
+          text,
+          marks: [[0, text.indexOf(" ")]] as [number, number][],
+          source: "text" as const,
+          key: text,
+        })),
+        words: [],
+      }),
+    });
+    return (size?: number) =>
+      practice.startTopicPractice({
+        detects: ["inversion"],
+        kinds: ["scramble"],
+        topicId: "inversion",
+        ...(size ? { size } : {}),
+      });
+  }
+
+  it("a session of fewer than 5 is empty", async () => {
+    const start = await scrambleTopic([
+      "Morgen ga ik naar school.",
+      "Gisteren kocht hij een fiets.",
+      "Vandaag werkt zij thuis.",
+      "Straks eten wij samen.",
+    ]);
+    expect(await start()).toEqual([]);
+  });
+
+  it("a topic session starts with sentences of words the learner knows", async () => {
+    // huis, boom and boek are known (recall 0.95); fiets, tuin and brug are not (0.4).
+    const easy = [
+      "Daar is het huis.",
+      "Daar staat de boom.",
+      "Hier ligt het boek.",
+      "Nu zie ik de boom.",
+      "Toen las ik het boek.",
+    ];
+    const hard = [
+      "Morgen fietsen wij door de tuin naar de brug.",
+      "Gisteren stond mijn fiets bij de brug in de tuin.",
+      "Vandaag bouwen zij een brug over de tuinvijver.",
+      "Straks schilderen wij de fiets en de brug.",
+      "Daarna planten wij bomen in de tuin bij de brug.",
+    ];
+    const start = await scrambleTopic([...hard, ...easy]);
+    const out = await start(5);
+    expect(out.map((e) => e.answer).sort()).toEqual([...easy].sort());
   });
 
   it("KNOWN_KINDS keeps a topic-cloze answer in the Elo replay", async () => {
@@ -824,15 +915,17 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
             source: "text",
             key: "op",
           },
+          ...OTHER_CLOZES,
         ],
         words: [],
       }),
     });
-    const [ex] = await practice.startTopicPractice({
+    const exs = await practice.startTopicPractice({
       detects: ["prepositions"],
       kinds: ["topic-cloze"],
       topicId: "prepositions",
     });
+    const ex = exs.find((e) => e.key === "op");
     expect(ex).toMatchObject({ kind: "topic-cloze", key: "op", answer: "op", fromTopic: true });
     await practice.answerExercise(ex!, attempt("op"));
     expect(toEloAnswers(await repo.practiceAnswers("nl"), KNOWN_KINDS)).toEqual([

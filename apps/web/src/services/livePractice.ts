@@ -49,6 +49,7 @@ import {
   type GrammarPoint,
   type LessonInput,
   buildTopicSession,
+  MIN_TOPIC_ITEMS,
   SENTENCE_KINDS,
   score as lessonScore,
   unknownOthers,
@@ -1039,16 +1040,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (f) word.forms = f;
       return word;
     });
-    return buildTopicSession(
+    const model = await deps.model();
+    const session = buildTopicSession(
       {
         topicId: opts.topicId,
         kinds: opts.kinds,
         sentences: material.sentences,
         words,
         size: opts.size ?? 10,
+        known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
       },
       createRng(clock()),
     );
+    return session.length < MIN_TOPIC_ITEMS ? [] : session;
   }
 
   /** Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds). */

@@ -3,7 +3,14 @@ import { countHits, hitsAtToken, hitsInSentence, spotlightTokens } from "../read
 import type { GrammarHit } from "../reading/grammar.js";
 import { createRng } from "./rng.js";
 import { sentence, word } from "./testutil.js";
-import { buildTopicSession, sentencesWithHits, type TopicSentence } from "./topic.js";
+import {
+  MAX_PER_KEY,
+  MIN_TOPIC_ITEMS,
+  buildTopicSession,
+  orderTopicSentences,
+  sentencesWithHits,
+  type TopicSentence,
+} from "./topic.js";
 
 const topicSentence = (text: string, mark: string, key = mark): TopicSentence => {
   const at = text.indexOf(mark);
@@ -152,6 +159,70 @@ describe("buildTopicSession", () => {
     expect(new Set(scrambles).size).toBe(scrambles.length);
     expect(out.map((e) => e.kind)[0]).toBe("gender");
     expect(out.map((e) => e.kind)[1]).toBe("scramble");
+  });
+});
+
+describe("orderTopicSentences", () => {
+  // Only "zie" is known; every other word but the small ones is new.
+  const known = (form: string) => form === "zie";
+  const NOUNS = ["hond", "kat", "vis", "boom", "fiets", "raam"];
+  const EXTRA = ["groot", "rood", "snel", "mooi", "oud", "nieuw", "zwaar"];
+
+  it("prefers sentences with at most one unknown word", () => {
+    // One new word each: "Ik zie de hond." and so on.
+    const easy = NOUNS.map((n) => topicSentence(`Ik zie de ${n}.`, "zie"));
+    // Two to seven new words each.
+    const hard = NOUNS.map((n, i) =>
+      topicSentence(`Ik zie de ${n} ${EXTRA.slice(0, i + 1).join(" ")}.`, "zie"),
+    );
+    const order = orderTopicSentences([...hard].reverse().concat(easy), known, createRng(2));
+    expect(
+      order
+        .slice(0, 6)
+        .map((s) => s.text)
+        .sort(),
+    ).toEqual(easy.map((s) => s.text).sort());
+    // The rest by fewest unknown words.
+    expect(order.slice(6).map((s) => s.text)).toEqual(hard.map((s) => s.text));
+  });
+
+  it("samples, not the same first sentences", () => {
+    const words = [...NOUNS, ...EXTRA, "tafel", "stoel", "deur", "muur", "lamp", "bed", "kast"];
+    const many = [...words, ...words.map((w) => `${w}en`)]
+      .slice(0, 30)
+      .map((w) => topicSentence(`Ik zie ${w}.`, "zie"));
+    expect(many).toHaveLength(30);
+    const first5 = (seed: number) =>
+      orderTopicSentences(many, known, createRng(seed))
+        .slice(0, 5)
+        .map((s) => s.text);
+    expect(first5(1)).not.toEqual(first5(2));
+  });
+});
+
+describe("buildTopicSession: limits", () => {
+  it("exports the session limits", () => {
+    expect(MIN_TOPIC_ITEMS).toBe(5);
+    expect(MAX_PER_KEY).toBe(2);
+  });
+
+  it("at most two exercises per key", () => {
+    const sentences = [
+      "Ik woon in Utrecht.",
+      "Het boek ligt in de kast.",
+      "Wij zitten in de tuin.",
+      "Zij werkt in een winkel.",
+      "De melk staat in de koelkast.",
+      "Hij zwemt in de zee.",
+      "De kat slaapt in de mand.",
+      "Er staat water in het glas.",
+    ].map((t) => topicSentence(t, "in"));
+    const out = buildTopicSession(
+      { topicId: "prepositions", kinds: ["scramble"], sentences, words: [] },
+      createRng(6),
+    );
+    expect(out).toHaveLength(2);
+    expect(out.every((e) => e.key === "in")).toBe(true);
   });
 });
 

@@ -11,6 +11,9 @@ export { recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";
 export {
   buildTopicSession,
+  MAX_PER_KEY,
+  MIN_TOPIC_ITEMS,
+  orderTopicSentences,
   SENTENCE_KINDS,
   type TopicSentence,
   type TopicSessionInput,
