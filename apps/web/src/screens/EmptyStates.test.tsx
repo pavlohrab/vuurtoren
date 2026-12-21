@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
-import type { AppServices } from "../services/types.js";
+import type { AppServices, LearnerSummary } from "../services/types.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}, synced = false) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0, synced }), ...patch };
@@ -171,6 +171,28 @@ describe("empty states", () => {
     expect(screen.queryByRole("heading", { name: "Reviews per week" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Practice per week" })).toBeNull();
     expect(screen.queryByText("No reviews yet")).toBeNull();
+  });
+
+  it("Progress on day one: no week of zeros while the word counts are still on the way", async () => {
+    let counts!: (s: LearnerSummary) => void;
+    let activityAsked!: () => void;
+    const asked = new Promise<void>((r) => (activityAsked = r));
+    setup("/progress", {
+      learnerSummary: () => new Promise((r) => (counts = r)),
+      activity: async () => {
+        activityAsked();
+        return [];
+      },
+    });
+    await asked;
+    await screen.findByRole("heading", { name: "Progress" });
+    // The activity is in, the word counts are not: nothing says what week it is yet.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("heading", { name: "This week" })).toBeNull();
+    expect(screen.queryByText("Pages read")).toBeNull();
+    counts({ ...emptySummary, lastSync: Date.now() });
+    expect(await screen.findByText("Your weeks show here after your first lesson.")).toBeVisible();
+    expect(screen.queryByText("Pages read")).toBeNull();
   });
 
   it("the demo (synced) shows no Connect Anki banner", async () => {
