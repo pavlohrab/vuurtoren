@@ -13,7 +13,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { finishedAt, textDifficulty, updateStaircase } from "@app/core";
+import { finishedAt, seenShare, textDifficulty, updateStaircase } from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -540,14 +540,19 @@ export function createMockServices(
   const legacySegments = new Map<string, number>();
   /** The ranges of each text seen for 2 s (recordSeen). */
   const seen = new Map<string, SeenRange[]>();
+  /** Texts with pages recorded by this app, which records seen ranges. */
+  const ranged = new Set<string>();
   /** What the database says about reading a text: its pages, and when it was finished. */
   const readFields = (t: StoredText) => {
-    const done = finishedAt(seen.get(t.id) ?? [], t.content.length);
+    const ranges = seen.get(t.id) ?? [];
+    const done = finishedAt(ranges, t.content.length);
     const legacy = legacySegments.get(t.id);
     return {
       lastSegment: lastSegments.get(t.id) ?? 0,
       ...(done !== null ? { finishedAt: done } : {}),
       ...(legacy ? { legacySegment: legacy } : {}),
+      ...(ranges.length ? { seenShare: seenShare(ranges, t.content.length) } : {}),
+      ...(ranged.has(t.id) ? { rangesRecorded: true as const } : {}),
     };
   };
   /** The reader's place inside a page (savePlace), until that page or a later one is finished. */
@@ -1268,6 +1273,7 @@ export function createMockServices(
       lastSegments.delete(textId);
       legacySegments.delete(textId);
       seen.delete(textId);
+      ranged.delete(textId);
     },
 
     async recordSeen(textId, start, end, at) {
@@ -1286,6 +1292,7 @@ export function createMockServices(
       if ((places.get(textId)?.segment ?? 0) <= segment) places.delete(textId);
       // Same semantic as the database projection: the NEXT segment to read.
       lastSegments.set(textId, Math.max(lastSegments.get(textId) ?? 0, segment + 1));
+      ranged.add(textId);
       // Passed without being seen: the place moves on, nothing was read.
       if (outcome.seen === false) return staircase;
       sessionActivity.push({ kind: "page", at: Date.now() });

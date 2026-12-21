@@ -25,7 +25,7 @@ import {
 } from "./screens/reader/fakeFlowLayout.js";
 import { readPrefs, writePrefs } from "./screens/reader/readerPrefs.js";
 import type { AppServices } from "./services/types.js";
-import { isFinished } from "./textPages.js";
+import { isFinished, minutesLeft } from "./textPages.js";
 
 /** The shell's word panel (inert, i.e. closed and out of reach, until a word is chosen). */
 const inspector = () => screen.getByRole("complementary", { name: "Inspector", hidden: true });
@@ -1350,6 +1350,17 @@ describe("ReaderPage: what counts as read", () => {
     // The pages are recorded for the staircase and the stats as before; the text is not read.
     expect(t.lastSegment).toBe(t.pages);
     expect(isFinished(t)).toBe(false);
+  });
+
+  it("a fast scroll to the end and Finish leave the whole text's minutes to read", async () => {
+    const { item } = open();
+    await screen.findByText("trein");
+    const fresh = minutesLeft(await item(), 100);
+    expect(fresh).toBeGreaterThan(0);
+    scrollTo(10_000);
+    await passTime(300);
+    await finish();
+    expect(minutesLeft(await item(), 100)).toBe(fresh);
   });
 
   it("a fast scroll and Finish add no page to the stats and leave the staircase", async () => {

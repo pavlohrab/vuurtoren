@@ -10,6 +10,10 @@ type PageFields = Pick<TextListItem, "wordCount" | "lastSegment"> & {
   finishedAt?: number | undefined;
   /** The next page to read by the pages of apps without seen ranges. */
   legacySegment?: number | undefined;
+  /** The share of its characters seen for 2 s, on any device. */
+  seenShare?: number | undefined;
+  /** Its pages were recorded by an app that records seen ranges. */
+  rangesRecorded?: true | undefined;
   pages?: number | null | undefined;
   /** The reader's saved place: set once the learner moved on inside the text. */
   place?: { segment: number; char: number } | undefined;
@@ -37,8 +41,18 @@ export function readingWpm(): number {
  * change with the device and the text size, so Read does not show plan pages.
  */
 export function minutesLeft(t: PageFields, wpm: number): number {
-  const { done } = pagesOf(t);
-  return minutesFor(Math.round(t.wordCount * (1 - done)), wpm);
+  return minutesFor(Math.round(t.wordCount * (1 - readShare(t))), wpm);
+}
+
+/**
+ * The share of the text read. A text read with seen ranges counts the characters seen (and the
+ * pages read before them), so a jump to the end and Finish leaves the rest to read. A text read
+ * the old way counts its pages.
+ */
+export function readShare(t: PageFields): number {
+  if (!t.rangesRecorded && t.seenShare === undefined) return pagesOf(t).done;
+  const { pages } = pagesOf(t);
+  return Math.min(1, Math.max(t.seenShare ?? 0, (t.legacySegment ?? 0) / pages));
 }
 
 /**
