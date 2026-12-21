@@ -17,6 +17,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { useTopicReady } from "./grammar/GrammarCommon.js";
+import { topicReadyChanged } from "./grammar/topicReady.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
   Button,
@@ -1623,6 +1624,10 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         size: TOPIC_SESSION,
         topicId: topic.id,
         ...(aiOn ? { aiSentences: true } : {}),
+        // A short AI fill can leave the topic under five: its Practice button is checked again.
+        onAISentences: (r) => {
+          if (r.requested > 0) topicReadyChanged(client, topic.id);
+        },
       })
       .then((exercises) => {
         if (cancelled) return;
@@ -1641,7 +1646,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       cancelled = true;
     };
     // Bumping `run` starts a fresh session.
-  }, [services, topic, run, aiKnown, aiOn]);
+  }, [services, client, topic, run, aiKnown, aiOn]);
 
   if (!topic) {
     return (

@@ -507,6 +507,24 @@ describe("Practice shows only with 5 items", () => {
     await waitFor(() => expect(ready).toHaveBeenCalledTimes(2));
   });
 
+  it("a topic is checked again after its session asked the AI for sentences", async () => {
+    const ready = vi.fn(async () => true);
+    const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
+    const { history } = setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: ready,
+      startTopicPractice: async (opts) => {
+        opts.onAISentences?.({ requested: 5, accepted: 2, rejected: 3, reused: 0 });
+        return [gender];
+      },
+    }));
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
+    history.push("/grammar/inversion/practice");
+    await screen.findByText("schuur");
+    history.push("/grammar/inversion");
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(2));
+  });
+
   it("a topic is checked again after the AI settings are saved", async () => {
     const ready = vi.fn(async () => false);
     const { history } = setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
