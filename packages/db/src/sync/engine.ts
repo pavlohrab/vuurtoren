@@ -740,8 +740,9 @@ export async function syncOnce(
 }
 
 /**
- * Format of a text bundle file. Format 2 (empty alignments as null, `extras.mtModel`) only adds
- * to format 1, so it is still written as 1: older apps read it and skip what they don't know.
+ * Format of a text bundle file. Format 2 (empty alignments as null, `extras.mtModel`, and since
+ * 0.4.8 `extras.englishBy` and a `source` per sentence) only adds to format 1, so it is still
+ * written as 1: older apps read it and skip what they don't know.
  * Readers take 1 and 2.
  */
 interface BundleFile extends TextBundle {

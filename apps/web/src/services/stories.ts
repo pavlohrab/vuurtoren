@@ -253,6 +253,8 @@ function sameAnalysis(
 export interface StorySentencePairs {
   english: string;
   pairs: StoryPair[];
+  /** Who made the English of a text's stored extras; absent for a story and older extras. */
+  source?: "offline" | "ai";
 }
 
 /**
