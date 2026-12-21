@@ -301,9 +301,13 @@ export function useReadingSession(deps: SessionDeps) {
    */
   const [seen] = useState(() =>
     seenClock((start, end, at) => {
-      latest.current.services.recordSeen?.(textId, start, end, at).catch((e: unknown) => {
-        console.warn("Could not record what was read:", e);
-      });
+      const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
+      // Tried once more before it is given up (the visit counts it as written either way).
+      send()
+        ?.catch(() => send())
+        .catch((e: unknown) => {
+          console.warn("Could not record what was read:", e);
+        });
     }),
   );
   const shown = complete ? null : deps.screen;

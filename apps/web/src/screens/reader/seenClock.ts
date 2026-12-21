@@ -2,8 +2,9 @@
  * What was on screen long enough to count as read (`SEEN_MS`, packages/core reading/seen.ts).
  * Book and Scroll report the range of the text's characters on screen once it settles (the turn
  * finished, the scroll stopped). Its time starts then; it is written once, when the learner
- * leaves it or the app hides, and only if it stayed 2 s. A scrub, a jump or a fast scroll passes
- * its screens in less, so they are not written.
+ * leaves it or the app hides, and only if it stayed 2 s. After a small scroll the part still on
+ * screen keeps its time; only the newly shown part starts at 0. A scrub, a jump or a fast scroll
+ * passes its screens in less, so they are not written.
  */
 import { type CharRange, SEEN_MS, mergeRanges } from "@app/core";
 
@@ -31,16 +32,15 @@ export function seenClock(
   write: (start: number, end: number, at: number) => void,
   now: () => number = Date.now,
 ): SeenClock {
-  let shown: (CharRange & { since: number }) | null = null;
+  /** The parts on screen, in text order, each with the time it came on screen. */
+  let shown: (CharRange & { since: number })[] = [];
   let written: [number, number][] = [];
   let stopped = false;
 
-  const leave = () => {
-    const r = shown;
-    shown = null;
-    if (!r || now() - r.since < SEEN_MS) return;
+  /** A part left the screen: written if it stayed 2 s, only what this visit has not written. */
+  const leavePart = (r: CharRange & { since: number }) => {
+    if (r.end <= r.start || now() - r.since < SEEN_MS) return;
     const at = r.since + SEEN_MS;
-    // The parts of `r` this visit has not written yet.
     let from = r.start;
     for (const [s, e] of written) {
       if (e <= from) continue;
@@ -52,12 +52,37 @@ export function seenClock(
     written = mergeRanges([...written.map(([start, end]) => ({ start, end })), r]);
   };
 
+  const leave = () => {
+    const parts = shown;
+    shown = [];
+    for (const p of parts) leavePart(p);
+  };
+
   return {
     show(range) {
       if (stopped) return;
-      if (range && shown && range.start === shown.start && range.end === shown.end) return;
-      leave();
-      shown = range && range.end > range.start ? { ...range, since: now() } : null;
+      if (!range || range.end <= range.start) {
+        leave();
+        return;
+      }
+      const next: (CharRange & { since: number })[] = [];
+      let from = range.start;
+      for (const p of shown) {
+        // What of `p` is still on screen keeps its time; the rest of it left.
+        const start = Math.max(p.start, range.start);
+        const end = Math.min(p.end, range.end);
+        if (end <= start) {
+          leavePart(p);
+          continue;
+        }
+        leavePart({ start: p.start, end: start, since: p.since });
+        leavePart({ start: end, end: p.end, since: p.since });
+        if (start > from) next.push({ start: from, end: start, since: now() });
+        next.push({ start, end, since: p.since });
+        from = end;
+      }
+      if (from < range.end) next.push({ start: from, end: range.end, since: now() });
+      shown = next;
     },
     hide: leave,
     stop() {

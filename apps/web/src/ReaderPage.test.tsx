@@ -1347,7 +1347,7 @@ describe("ReaderPage: what counts as read", () => {
     await finish();
     expect(seen).not.toHaveBeenCalled();
     const t = await item();
-    // The pages are recorded for the staircase and the stats as before; the text is not read.
+    // The pages move the place to the end, as unseen pages; the text is not read.
     expect(t.lastSegment).toBe(t.pages);
     expect(isFinished(t)).toBe(false);
   });
@@ -1415,6 +1415,41 @@ describe("ReaderPage: what counts as read", () => {
     await finish();
     expect(seen).toHaveBeenCalled();
     expect(isFinished(await item())).toBe(true);
+  });
+
+  it("the app hidden writes the screen read for 2 s, and timing starts again on return", async () => {
+    const { seen } = open();
+    await screen.findByText("trein");
+    await passTime(2100);
+    let hidden = true;
+    const prop = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toHaveBeenCalledTimes(1);
+    hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    // Back for under 2 s, then away again: nothing more.
+    await passTime(1000);
+    hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toHaveBeenCalledTimes(1);
+    prop.mockRestore();
+  });
+
+  it("a range that could not be saved is tried once more", async () => {
+    const tries = vi.fn();
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      recordSeen: async (...args) => {
+        tries();
+        if (tries.mock.calls.length === 1) throw new Error("Disk is full");
+        return s.recordSeen!(...args);
+      },
+    }));
+    await screen.findByText("trein");
+    await passTime(2100);
+    scrollToWord("trein");
+    await waitFor(() => expect(tries).toHaveBeenCalledTimes(2));
+    expect(await services.seenRanges!("t-utrecht")).toHaveLength(1);
   });
 
   it("Mark as not read writes the screen read before the reset and nothing after it", async () => {

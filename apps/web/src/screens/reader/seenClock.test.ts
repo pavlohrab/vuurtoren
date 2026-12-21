@@ -75,9 +75,11 @@ describe("seenClock: what was on screen long enough", () => {
     stay(800, 1200);
     stay(0, 600);
     clock.show(null);
+    // Each character once; a part that left the screen first is written first.
     expect(written.map(([s, e]) => [s, e])).toEqual([
       [0, 500],
-      [500, 1000],
+      [500, 800],
+      [800, 1000],
       [1000, 1200],
     ]);
   });
@@ -111,5 +113,29 @@ describe("seenClock: what was on screen long enough", () => {
     clock.hide();
     expect(clock.seenOf(0, 1000)).toBe(1);
     expect(clock.seenOf(1000, 2000)).toBe(0);
+  });
+
+  it("a small scroll keeps the time of what stays on screen; only the new part starts at 0", () => {
+    const { clock, written, pass } = setup();
+    clock.show(range(0, 500));
+    pass(1500);
+    clock.show(range(100, 600));
+    // 0 to 100 left after 1.5 s: not written.
+    expect(written).toEqual([]);
+    pass(1000);
+    clock.show(null);
+    // 100 to 500 stayed 2.5 s, from the first show; 500 to 600 only 1 s.
+    expect(written).toEqual([[100, 500, 3000]]);
+  });
+
+  it("nudging the text every second still counts what stays on screen", () => {
+    const { clock, written, pass } = setup();
+    for (let k = 0; k < 6; k++) {
+      clock.show(range(k * 20, k * 20 + 400));
+      pass(1000);
+    }
+    clock.hide();
+    expect(written.length).toBeGreaterThan(0);
+    expect(written[0]![0]).toBeLessThanOrEqual(60);
   });
 });
