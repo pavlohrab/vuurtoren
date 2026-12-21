@@ -7,7 +7,7 @@
  * button right after its last character (after its full stop, if one follows) that opens the note.
  * Like a footnote mark it is small and raised: it sits in the gap between the line above's
  * descenders and this line's tallest letters, so it covers no letter, and the text's lines stay
- * where they were.
+ * where they were. The search match jumped to has boxes of its own, drawn last, and no mark.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
@@ -40,26 +40,38 @@ export function placeHighlights(
   for (const a of highlights) {
     if (a.kind !== "highlight") continue;
     const at = locateAnnotation(content, a);
-    if (!at) continue;
-    let first: number | null = null;
-    let last: number | null = null;
-    // The tokens are in text order: the first that ends after the start, found by halving.
-    let lo = 0;
-    let hi = tokens.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (tokens[mid]!.end <= at.start) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let k = lo; k < tokens.length && tokens[k]!.start < at.end; k++) {
-      const t = tokens[k]!;
-      if (!t.is_word) continue;
-      first ??= t.i;
-      last = t.i;
-    }
-    if (first !== null && last !== null) out.push({ a, first, last });
+    const span = at ? wordSpan(tokens, at.start, at.end) : null;
+    if (span) out.push({ a, ...span });
   }
   return out.sort((x, y) => x.a.createdAt - y.a.createdAt);
+}
+
+/**
+ * The first and last word token that `start`..`end` (UTF-16 offsets in the text) touches, or null
+ * when it touches no word.
+ */
+export function wordSpan(
+  tokens: readonly AnalyzedToken[],
+  start: number,
+  end: number,
+): { first: number; last: number } | null {
+  let first: number | null = null;
+  let last: number | null = null;
+  // The tokens are in text order: the first that ends after the start, found by halving.
+  let lo = 0;
+  let hi = tokens.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (tokens[mid]!.end <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let k = lo; k < tokens.length && tokens[k]!.start < end; k++) {
+    const t = tokens[k]!;
+    if (!t.is_word) continue;
+    first ??= t.i;
+    last = t.i;
+  }
+  return first !== null && last !== null ? { first, last } : null;
 }
 
 /** The tokens in any highlight. */
@@ -340,6 +352,8 @@ export function HighlightLayer(props: {
   highlights: readonly PlacedHighlight[];
   /** Translate's colored pairs: drawn over the highlights, never saved. */
   pairs?: readonly PairMark[];
+  /** The search match jumped to: its words, marked over the rest, never saved. */
+  match?: { first: number; last: number } | null;
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
   layoutKey: string;
 }) {
@@ -354,7 +368,8 @@ export function HighlightLayer(props: {
     const layer = layerRef.current;
     const root = layer?.parentElement;
     if (!layer || !root) return;
-    const marks: { c: HighlightColor; first: number; last: number; note?: string }[] = [
+    const match = latest.current.match;
+    const marks: { c: HighlightColor | "match"; first: number; last: number; note?: string }[] = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
         first: h.first,
@@ -362,6 +377,7 @@ export function HighlightLayer(props: {
         ...(h.a.note ? { note: h.a.annId } : {}),
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
+      ...(match ? [{ c: "match" as const, ...match }] : []),
     ];
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
@@ -458,7 +474,7 @@ export function HighlightLayer(props: {
 
   useLayoutEffect(() => {
     drawRef.current();
-  }, [props.highlights, props.pairs, props.layoutKey]);
+  }, [props.highlights, props.pairs, props.match, props.layoutKey]);
 
   // The text changes under the boxes on its own too: a resize, a font that loads, the English
   // that arrives in Gloss, a blank answered. Drawn again on the next frame.

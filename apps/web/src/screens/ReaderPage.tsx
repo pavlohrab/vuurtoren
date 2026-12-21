@@ -21,10 +21,11 @@ import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
-import { bookmarkScreens } from "./reader/annotations/bookPlace.js";
+import { bookmarkScreens, charScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
 import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
+import { SearchField, SearchResults, useTextSearch } from "./reader/annotations/SearchBox.js";
 import { useJump } from "./reader/annotations/useJump.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
@@ -40,6 +41,7 @@ import {
   NoteMarks,
   type PlacedHighlight,
   placeHighlights,
+  wordSpan,
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
@@ -1503,6 +1505,56 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // Already on show: the reader is at it. Refused during a turn: not yet.
     setJumpedTo(book && jumpHere.current ? { char, screen: bookAt.screen } : null);
   };
+  // Search in this text, on top of Contents. A result's jump goes to the screen that holds the
+  // match's first word, as a highlight's does, and marks the match there until the next tap.
+  const [searchQuery, setSearchQuery] = useState("");
+  const search = useTextSearch(data?.text.content ?? "", outline, searchQuery);
+  /** The result jumped to last (its start), marked in the list. */
+  const [searchAt, setSearchAt] = useState<number | null>(null);
+  /** Its words, marked in the text until the next tap. Never saved. */
+  const [searchMark, setSearchMark] = useState<{ first: number; last: number } | null>(null);
+  /** Where a hit's jump goes: its first word's start (the start of a match inside a word). */
+  const hitChar = useCallback(
+    (hit: { start: number; end: number }) => {
+      const span = tokens ? wordSpan(tokens, hit.start, hit.end) : null;
+      return span ? tokens![span.first]!.start : hit.start;
+    },
+    [tokens],
+  );
+  const jumpToHit = (hit: { start: number; end: number }) => {
+    setSearchAt(hit.start);
+    setSearchMark(tokens ? wordSpan(tokens, hit.start, hit.end) : null);
+    jumpFromContents(hitChar(hit), { word: true });
+  };
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!searchMark || !page) return;
+    const off = () => setSearchMark(null);
+    page.addEventListener("pointerdown", off, true);
+    page.addEventListener("click", off, true);
+    return () => {
+      page.removeEventListener("pointerdown", off, true);
+      page.removeEventListener("click", off, true);
+    };
+  }, [searchMark]);
+  /** Book: the page (from 1) of each result, by its start, while Contents shows them. */
+  const pagedHits = useMemo(
+    () => (book && contentsOpen && search ? search.groups.flatMap((g) => g.hits) : []),
+    [book, contentsOpen, search],
+  );
+  const [hitPages, setHitPages] = useState<ReadonlyMap<number, number>>(new Map());
+  useLayoutEffect(() => {
+    const stage =
+      pagedHits.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    const screens = stage
+      ? charScreens(stage, pagedHits.map(hitChar), charOfToken, bookAt.screens)
+      : [];
+    const pages = new Map(screens.map((screen, k) => [pagedHits[k]!.start, screen + 1]));
+    setHitPages((was) =>
+      was.size === pages.size && [...pages].every(([c, p]) => was.get(c) === p) ? was : pages,
+    );
+  }, [pagedHits, hitChar, charOfToken, bookAt.screens, bookLayout, bookLayoutKey]);
+
   useEffect(() => {
     const char = focusAfterJump.current;
     if (char === null || !at || (book && jumpedTo?.screen == null)) return;
@@ -1904,7 +1956,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
-        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
+        <HighlightLayer
+          highlights={placedHighlights}
+          pairs={pairMarks}
+          match={searchMark}
+          layoutKey={hlLayoutKey}
+        />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -2515,6 +2572,30 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             open={contentsOpen}
             onClose={() => setContentsOpen(false)}
             modal={phoneWide()}
+            search={
+              <SearchField
+                value={searchQuery}
+                onChange={(q) => {
+                  setSearchQuery(q);
+                  setSearchAt(null);
+                }}
+                onEnter={() => {
+                  const first = search?.groups[0]?.hits[0];
+                  if (first) jumpToHit(first);
+                }}
+              />
+            }
+            results={
+              search ? (
+                <SearchResults
+                  search={search}
+                  lang={data.text.lang}
+                  current={searchAt}
+                  {...(book ? { pageOf: (c: number) => hitPages.get(c) ?? null } : {})}
+                  onJump={jumpToHit}
+                />
+              ) : null
+            }
             returnFocus={() =>
               document
                 .querySelector<HTMLElement>(

@@ -47,6 +47,7 @@ export function ContentsPanel({
   onClose,
   tabs,
   search,
+  results,
   modal = false,
   returnFocus = () => {},
 }: {
@@ -54,6 +55,8 @@ export function ContentsPanel({
   onClose(): void;
   tabs: readonly ContentsPanelTab[];
   search?: ReactNode;
+  /** The search's results: shown in the tabs' place while there are any to show. */
+  results?: ReactNode;
   /** A phone: the sheet covers the page, as a modal dialog; the rest of the page is inert. */
   modal?: boolean;
   /** Where the focus goes when the panel closes (the Contents button). */
@@ -72,13 +75,18 @@ export function ContentsPanel({
   useEffect(() => {
     const panel = ref.current;
     if (!open || !panel) return;
-    // The row where the reader is, else the first row, else the close button.
-    const first =
-      panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
-      panel.querySelector<HTMLElement>(
-        "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump, button.hl-item)",
-      ) ??
-      panel.querySelector<HTMLElement>(".contents-head button");
+    // The row where the reader is, else the first row, else the close button. While searching,
+    // the result jumped to, else the first result, else the search field.
+    const found = panel.querySelector<HTMLElement>(".contents-results");
+    const first = found
+      ? (found.querySelector<HTMLElement>(".search-hit[aria-current]") ??
+        found.querySelector<HTMLElement>(".search-hit") ??
+        panel.querySelector<HTMLElement>(".contents-search input"))
+      : (panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
+        panel.querySelector<HTMLElement>(
+          "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump, button.hl-item)",
+        ) ??
+        panel.querySelector<HTMLElement>(".contents-head button"));
     first?.focus({ preventScroll: true });
     first?.scrollIntoView?.({ block: "center" });
     const inert = modal ? around(panel) : [];
@@ -148,8 +156,10 @@ export function ContentsPanel({
             <X size={16} aria-hidden />
           </Button>
         </div>
-        {/* Fills the rest of the panel, so the tab's panel scrolls inside it. */}
-        <div className="contents-tabs">
+        {results ? <div className="contents-results">{results}</div> : null}
+        {/* Fills the rest of the panel, so the tab's panel scrolls inside it. Kept while the
+            results show, so the tab in use stays. */}
+        <div className="contents-tabs" hidden={!!results}>
           <Tabs
             aria-label="Contents"
             items={tabs.map((t) => ({

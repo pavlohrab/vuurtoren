@@ -45,7 +45,7 @@ function folded(content: string): ReturnType<typeof fold> {
   return last.folded;
 }
 
-interface SearchHit {
+export interface SearchHit {
   start: number;
   end: number;
   before: string;
@@ -53,7 +53,7 @@ interface SearchHit {
   after: string;
 }
 
-interface SearchGroup {
+export interface SearchGroup {
   heading: OutlineEntry | null;
   hits: SearchHit[];
 }

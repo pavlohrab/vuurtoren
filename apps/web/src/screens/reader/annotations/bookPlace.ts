@@ -27,6 +27,31 @@ export function screenOfChar(
 }
 
 /**
+ * The screen (from 0) that holds the word at each of `chars`, in one sweep over the words: what
+ * `screenOfChar` gives for each, so a search result's page is the page its jump goes to. Empty
+ * before the layout.
+ */
+export function charScreens(
+  stage: HTMLElement,
+  chars: readonly number[],
+  charOf: (i: number) => number | undefined,
+  screens: number,
+): number[] {
+  if (chars.length === 0) return [];
+  const flow = stage.querySelector<HTMLElement>(":scope > .book-inner .book-flow");
+  const px = (name: string) => parseFloat(stage.style.getPropertyValue(name));
+  const step = px("--book-per") * (px("--book-col") + px("--book-gap"));
+  if (!flow || !(step > 0)) return [];
+  const words = flow.querySelectorAll<HTMLElement>(WORD);
+  if (words.length === 0) return [];
+  const starts = Array.from(words, (el) => charOf(Number(el.dataset["i"])) ?? 0);
+  const left = flow.getBoundingClientRect().left;
+  return chars.map((c) =>
+    screenAt(wordStart(words[itemAtChar(starts, c)]!).left - left, step, screens),
+  );
+}
+
+/**
  * The screen (from 0) of each bookmarked paragraph (its start in `chars`), in the order asked:
  * the first screen that opens in that paragraph, which is the page the reader marked; when no
  * screen opens in it, the screen that holds its start. The scrub bar's ticks and the pages in

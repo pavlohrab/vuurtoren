@@ -1,0 +1,213 @@
+/**
+ * Search in this text: the field on top of Contents and the results that take the tabs' place
+ * while it holds two characters or more. Results are grouped under their headings, each a snippet
+ * of its paragraph with the match marked, and its page in Book. A tap jumps to the match.
+ */
+import type { OutlineEntry } from "@app/core";
+import { Search, X } from "lucide-react";
+import { useMemo, useRef } from "react";
+import { useDebounced } from "../../../useDebounced.js";
+import { fold, type SearchGroup, type SearchHit, searchText } from "./search.js";
+
+/** The most results listed. */
+const LIMIT = 200;
+/** How long the typing has to stop before the text is searched, in ms. */
+const WAIT_MS = 150;
+
+export interface TextSearch {
+  /** The words searched, as typed (trimmed). */
+  query: string;
+  /** The text searched. */
+  content: string;
+  groups: SearchGroup[];
+  total: number;
+  /** There are more than LIMIT results; the first LIMIT are in `groups`. */
+  more: boolean;
+}
+
+/** Two characters or more once folded, as `searchText` asks. */
+const enough = (q: string) => fold(q).text.trim().length >= 2;
+
+/**
+ * The search for `query`, once the typing has stopped for `wait` ms. Null under two characters,
+ * at once, so the tabs come back as soon as the field is cleared.
+ */
+export function useTextSearch(
+  content: string,
+  outline: readonly OutlineEntry[],
+  query: string,
+  wait = WAIT_MS,
+): TextSearch | null {
+  const typed = query.trim();
+  const settled = useDebounced(typed, wait);
+  const q = wait === 0 ? typed : settled;
+  const found = useMemo(() => {
+    if (!enough(q)) return null;
+    const groups = searchText(content, outline, q, LIMIT + 1);
+    let total = groups.reduce((n, g) => n + g.hits.length, 0);
+    const more = total > LIMIT;
+    if (more) {
+      const last = groups.at(-1)!;
+      last.hits.pop();
+      if (last.hits.length === 0) groups.pop();
+      total = LIMIT;
+    }
+    return { query: q, content, groups, total, more };
+  }, [content, outline, q]);
+  return enough(typed) ? found : null;
+}
+
+export function SearchField({
+  value,
+  onChange,
+  onEnter,
+}: {
+  value: string;
+  onChange(value: string): void;
+  /** Enter: go to the first result. */
+  onEnter?: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <label className="contents-search">
+      <Search className="contents-search-icon" size={16} aria-hidden />
+      <input
+        ref={input}
+        className="k-input"
+        type="search"
+        value={value}
+        placeholder="Search this text"
+        aria-label="Search this text"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onEnter?.();
+        }}
+      />
+      {value ? (
+        <button
+          type="button"
+          className="contents-search-clear"
+          aria-label="Clear the search"
+          onClick={(e) => {
+            e.preventDefault();
+            onChange("");
+            input.current?.focus();
+          }}
+        >
+          <X size={15} aria-hidden />
+        </button>
+      ) : null}
+    </label>
+  );
+}
+
+const PARAGRAPH = /\n[^\S\n]*\n/;
+const SPACES = /\s+/g;
+
+/** The paragraph has words in `s` (its part beyond the snippet): the snippet cuts it there. */
+const runsOn = (s: string) => s.trim() !== "";
+
+/**
+ * The hit's snippet in its own paragraph, on one line: a cut at a paragraph break shows nothing,
+ * a cut inside the paragraph shows as "…".
+ */
+function snippet(content: string, hit: SearchHit): { before: string; after: string } {
+  let before = hit.before;
+  let after = hit.after;
+  const b = before.split(PARAGRAPH);
+  const a = after.split(PARAGRAPH);
+  let lead = false;
+  let tail = false;
+  if (b.length > 1) before = b.at(-1)!.trimStart();
+  else {
+    const from = hit.start - before.length;
+    // The words before the snippet, up to the last paragraph break.
+    lead =
+      from > 0 &&
+      runsOn(
+        content
+          .slice(Math.max(0, from - 200), from)
+          .split(PARAGRAPH)
+          .at(-1)!,
+      );
+  }
+  if (a.length > 1) after = a[0]!.trimEnd();
+  else {
+    const to = hit.end + after.length;
+    tail = to < content.length && runsOn(content.slice(to, to + 200).split(PARAGRAPH)[0]!);
+  }
+  const line = (s: string) => s.replace(SPACES, " ");
+  return {
+    before: (lead ? "…" : "") + line(before),
+    after: line(after) + (tail ? "…" : ""),
+  };
+}
+
+const count = (s: TextSearch) =>
+  s.more
+    ? `More than ${LIMIT} results. Here are the first ${LIMIT}.`
+    : `${s.total} result${s.total === 1 ? "" : "s"}`;
+
+export function SearchResults({
+  search,
+  lang,
+  pageOf,
+  current,
+  onJump,
+}: {
+  search: TextSearch;
+  /** The text's language, for its headings and snippets. */
+  lang: string;
+  /** Book: the page (from 1) of the hit that starts at `char`. */
+  pageOf?: (char: number) => number | null;
+  /** The start of the hit jumped to last. */
+  current?: number | null;
+  onJump(hit: { start: number; end: number }): void;
+}) {
+  if (search.total === 0)
+    return (
+      <div className="search-results">
+        <p className="contents-empty">No results for “{search.query}” in this text.</p>
+      </div>
+    );
+  return (
+    <div className="search-results">
+      <div className="hl-tools">
+        <span className="hl-count">{count(search)}</span>
+      </div>
+      {search.groups.map(({ heading, hits }) => (
+        <section key={`${heading?.char ?? "top"}-${hits[0]!.start}`} className="hl-section">
+          {heading ? (
+            <h3 className="hl-group search-group" lang={lang}>
+              {heading.text}
+            </h3>
+          ) : null}
+          {hits.map((hit) => {
+            const { before, after } = snippet(search.content, hit);
+            const page = pageOf?.(hit.start) ?? null;
+            return (
+              <button
+                key={hit.start}
+                type="button"
+                className="hl-item search-hit"
+                {...(current === hit.start ? { "aria-current": "true" as const } : {})}
+                onClick={() => onJump({ start: hit.start, end: hit.end })}
+              >
+                <span className="search-snippet" lang={lang}>
+                  {before}
+                  <mark>{hit.match}</mark>
+                  {after}
+                </span>
+                {page === null ? null : <span className="search-page">Page {page}</span>}
+              </button>
+            );
+          })}
+        </section>
+      ))}
+    </div>
+  );
+}
