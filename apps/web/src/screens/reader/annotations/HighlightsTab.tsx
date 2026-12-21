@@ -1,7 +1,7 @@
 /**
  * The Highlights tab: the text's highlights and their notes in text order under their headings.
- * A row jumps to its highlight where the text has it now; one the text no longer holds stays under
- * the heading it was saved under, says so and has no jump.
+ * A row jumps to its highlight where the text has it now. Those the text no longer holds go last,
+ * under one group that says so, and have no jump (as in the Markdown export).
  */
 import { locateAnnotation, type OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
@@ -38,21 +38,56 @@ export function HighlightsTab({
   /** Sits next to the count (Export). */
   footer?: ReactNode;
 }) {
-  // Each highlight where the text has it now (null: not found), in text order, under its heading.
+  // Each highlight where the text has it now, in text order, under its heading; those not found
+  // last, in the order they were saved in the text.
   const groups = useMemo(() => {
-    const placed = highlights
+    const all = highlights
       .filter((a) => a.kind === "highlight")
-      .map((a) => ({ a, at: locateAnnotation(content, a)?.start ?? null }))
-      .sort((x, y) => (x.at ?? x.a.start) - (y.at ?? y.a.start));
-    const out: { heading: OutlineEntry | null; rows: typeof placed }[] = [];
+      .map((a) => ({ a, at: locateAnnotation(content, a)?.start ?? null }));
+    const placed = all
+      .flatMap((r) => (r.at === null ? [] : [{ a: r.a, at: r.at }]))
+      .sort((x, y) => x.at - y.at);
+    const lost = all.filter((r) => r.at === null).sort((x, y) => x.a.start - y.a.start);
+    const out: { heading: OutlineEntry | null; rows: { a: Annotation; at: number | null }[] }[] =
+      [];
     for (const row of placed) {
-      const heading = headingAt(outline, row.at ?? row.a.start);
+      const heading = headingAt(outline, row.at);
       const last = out.at(-1);
       if (last && last.heading === heading) last.rows.push(row);
       else out.push({ heading, rows: [row] });
     }
-    return { out, total: placed.length, notes: placed.filter((p) => p.a.note).length };
+    return {
+      out,
+      lost,
+      total: all.length,
+      notes: all.filter((r) => r.a.note).length,
+    };
   }, [highlights, content, outline]);
+
+  const row = ({ a, at }: { a: Annotation; at: number | null }) => {
+    const inner = (
+      <>
+        <span className="hl-quote" lang={lang}>
+          <mark data-c={a.color ?? "yellow"}>{a.quote}</mark>
+        </span>
+        {a.note ? (
+          <span className="hl-note">
+            <Pencil size={14} aria-hidden />
+            <span>{a.note}</span>
+          </span>
+        ) : null}
+      </>
+    );
+    return at === null ? (
+      <div key={a.annId} className="hl-item" data-lost="">
+        {inner}
+      </div>
+    ) : (
+      <button key={a.annId} type="button" className="hl-item" onClick={() => onJump(at)}>
+        {inner}
+      </button>
+    );
+  };
 
   const tools =
     groups.total > 0 || footer ? (
@@ -79,33 +114,15 @@ export function HighlightsTab({
               {heading.text}
             </h3>
           ) : null}
-          {rows.map(({ a, at }) => {
-            const inner = (
-              <>
-                <span className="hl-quote" lang={lang}>
-                  <mark data-c={a.color ?? "yellow"}>{a.quote}</mark>
-                </span>
-                {a.note ? (
-                  <span className="hl-note">
-                    <Pencil size={14} aria-hidden />
-                    <span>{a.note}</span>
-                  </span>
-                ) : null}
-              </>
-            );
-            return at === null ? (
-              <div key={a.annId} className="hl-item" data-lost="">
-                {inner}
-                <span className="hl-lost">not found in the text</span>
-              </div>
-            ) : (
-              <button key={a.annId} type="button" className="hl-item" onClick={() => onJump(at)}>
-                {inner}
-              </button>
-            );
-          })}
+          {rows.map(row)}
         </section>
       ))}
+      {groups.lost.length > 0 ? (
+        <section className="hl-section">
+          <h3 className="hl-group">not found in the text</h3>
+          {groups.lost.map(row)}
+        </section>
+      ) : null}
     </div>
   );
 }

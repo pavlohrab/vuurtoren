@@ -2517,6 +2517,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               {
                 id: "highlights",
                 label: "Highlights",
+                count: annotations.highlights.length,
                 panel: (
                   <HighlightsTab
                     outline={outline}

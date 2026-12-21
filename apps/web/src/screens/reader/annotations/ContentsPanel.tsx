@@ -37,6 +37,8 @@ const OWN_ESCAPE = "[role=menu],[role=listbox],[role=option],[role=combobox],[ro
 export interface ContentsPanelTab {
   id: "contents" | "highlights";
   label: string;
+  /** Shown after the label (Highlights 3). */
+  count?: number;
   panel: ReactNode;
 }
 
@@ -150,7 +152,12 @@ export function ContentsPanel({
         <div className="contents-tabs">
           <Tabs
             aria-label="Contents"
-            items={tabs.map((t) => ({ value: t.id, label: t.label, content: t.panel }))}
+            items={tabs.map((t) => ({
+              value: t.id,
+              label: t.label,
+              ...(t.count === undefined ? {} : { count: t.count }),
+              content: t.panel,
+            }))}
             value={tab}
             onValueChange={(v) => setTab(v as ContentsPanelTab["id"])}
           />

@@ -2890,12 +2890,6 @@ button.hl-item {
   margin-top: 3px;
   color: var(--ink-muted);
 }
-.hl-lost {
-  display: block;
-  margin-top: 4px;
-  color: var(--ink-muted);
-  font-size: 13px;
-}
 .hl-item[data-lost] .hl-quote {
   color: var(--ink-muted);
 }

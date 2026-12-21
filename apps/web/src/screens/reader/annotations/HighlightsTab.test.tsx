@@ -125,22 +125,36 @@ describe("HighlightsTab", () => {
     expect(onJump).toHaveBeenCalledWith(CONTENT.indexOf("De hond"));
   });
 
-  it("a quote the text no longer holds shows the line and has no jump", () => {
+  it("quotes the text no longer holds go last, under one group, with no jump", () => {
     const { onJump } = tab({
       highlights: [
-        hl("De muis piept", { start: CONTENT.indexOf("De hond"), note: "Weg" }),
+        hl("De muis piept", { start: CONTENT.indexOf("Begin"), note: "Weg" }),
+        hl("De hond"),
+        hl("De uil", { start: CONTENT.indexOf("kat") }),
         hl("kat"),
       ],
     });
-    expect(listed()).toEqual(["# Kop een", "kat", "# Kop twee", "De muis piept"]);
-    const lost = document.querySelectorAll<HTMLElement>(".hl-item")[1]!;
-    expect(within(lost).getByText("not found in the text")).toBeInTheDocument();
+    expect(listed()).toEqual([
+      "# Kop een",
+      "kat",
+      "# Kop twee",
+      "De hond",
+      "# not found in the text",
+      "De muis piept",
+      "De uil",
+    ]);
+    const lost = document.querySelectorAll<HTMLElement>(".hl-item")[2]!;
     expect(within(lost).getByText("Weg")).toBeInTheDocument();
     expect(lost.tagName).not.toBe("BUTTON");
     expect(within(lost).queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("button", { name: /De muis/ })).toBeNull();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /De muis|De uil/ })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
     expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it("only quotes the text no longer holds: the one group", () => {
+    tab({ highlights: [hl("De muis piept", { start: 3 })] });
+    expect(listed()).toEqual(["# not found in the text", "De muis piept"]);
   });
 
   it("bookmarks are not listed", () => {
@@ -288,7 +302,8 @@ describe("Highlights in the reader", () => {
       calls,
     );
     await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
-    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights" }));
+    // The tab shows how many there are.
+    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights 2" }));
     await waitFor(() =>
       expect(listed()).toEqual(["# De reis", "een boek", "# Het station", "Veel mensen"]),
     );
@@ -310,7 +325,7 @@ describe("Highlights in the reader", () => {
     await open([{ quote: "een boek" }]);
     const button = document.querySelector<HTMLElement>(".rbar-contents--desk")!;
     await userEvent.click(button);
-    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights" }));
+    await userEvent.click(within(panel()).getByRole("tab", { name: "Highlights 1" }));
     await waitFor(() => expect(listed()).toEqual(["# De reis", "een boek"]));
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
