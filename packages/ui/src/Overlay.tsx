@@ -105,7 +105,8 @@ export interface AnchoredPopoverProps {
 
 /**
  * A popover opened by the app (not by a trigger it owns), placed next to `anchor`. Esc and
- * outside clicks close it, and focus goes back to the anchor.
+ * outside clicks close it, and focus goes back to the anchor. A null anchor closes it where it
+ * was, as it was.
  */
 export function AnchoredPopover({
   anchor,
@@ -120,18 +121,31 @@ export function AnchoredPopover({
   collisionBoundary,
   children,
 }: AnchoredPopoverProps) {
-  const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
   const escaped = useRef(false);
   // The anchor is already null when the popover finishes closing: keep the last one.
   const last = useRef<HTMLElement | null>(null);
   if (anchor) last.current = anchor;
+  // Its last box and what it showed too: a closing popover stays where it was, as it was, until
+  // its close animation ends, never at the window's top-left corner (where an empty box would
+  // put it) and never a size smaller (a pane that closed with it).
+  const lastBox = useRef<DOMRect | null>(null);
+  const shown = useRef<ReactNode>(children);
+  if (anchor) shown.current = children;
+  const box = useRef<() => DOMRect>(() => new DOMRect());
+  box.current = () => {
+    if (!anchor) return lastBox.current ?? new DOMRect();
+    const r = measure ? measure() : anchor.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0 || r.x !== 0 || r.y !== 0) lastBox.current = r;
+    return r;
+  };
+  // One reference for the popover's life: a new one would place it from scratch for a frame.
+  const ref = useRef<{
+    current: { getBoundingClientRect: () => DOMRect; contextElement?: Element };
+  }>({ current: { getBoundingClientRect: () => box.current() } }).current;
+  if (anchor) ref.current.contextElement = anchor;
   return (
     <RPopover.Root open={anchor !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      {anchor ? (
-        <RPopover.Anchor
-          virtualRef={ref as { current: { getBoundingClientRect: () => DOMRect } }}
-        />
-      ) : null}
+      <RPopover.Anchor virtualRef={ref} />
       <RPopover.Portal>
         <RPopover.Content
           className={className ? `k-popover ${className}` : "k-popover"}
@@ -156,7 +170,7 @@ export function AnchoredPopover({
             escaped.current = false;
           }}
         >
-          {children}
+          {anchor ? children : shown.current}
         </RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>

@@ -3278,7 +3278,8 @@ dl.card-meaning dd,
 }
 /* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note, 12 px, in the
    accent, in the margin right of the highlight's last line (the page's margin in Book), so it
-   never sits over a word and the lines never move. The button is a 24 x 32 target around it. */
+   never sits over a word and the lines never move. Beside a bookmark's ribbon on the same line
+   it stands right of the ribbon's button on a computer and under the ribbon on a phone. The button is a 24 x 32 target around it. */
 .hl-notes {
   position: absolute;
   top: 0;
@@ -3300,6 +3301,14 @@ dl.card-meaning dd,
 }
 .note-mark[hidden] {
   display: none;
+}
+/* The icons first in the text show only on a page turn's copy; the live page shows the buttons. */
+.hl-notes--icons .note-mark {
+  visibility: hidden;
+  pointer-events: none;
+}
+.book-leaf .hl-notes--icons .note-mark {
+  visibility: visible;
 }
 .note-mark svg {
   position: absolute;

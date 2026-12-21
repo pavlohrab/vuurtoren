@@ -13,6 +13,7 @@ import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
 import { fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
+import { clearOfRibbons } from "./HighlightLayer.js";
 import { NotePop } from "./NotePop.js";
 
 const SLOW = { timeout: 4000 };
@@ -37,7 +38,7 @@ const boxes = () =>
   [...document.querySelectorAll<HTMLElement>(".reader-turn .hl-box")]
     .filter((b) => !b.closest(".book-leaves"))
     .map((b) => b.dataset["c"]);
-const marks = () => screen.queryAllByRole("button", { name: "Open the note" });
+const marks = () => screen.queryAllByRole("button", { name: /^Open the note at / });
 
 /** A touch held on `el` past the long press, then lifted, with the click a phone sends after. */
 async function holdOn(el: HTMLElement) {
@@ -122,6 +123,40 @@ describe("NotePop", () => {
   it("starts empty without a highlight", () => {
     render(<NotePop onSave={() => {}} onClose={() => {}} />);
     expect(noteBox()).toHaveValue("");
+  });
+});
+
+describe("clearOfRibbons", () => {
+  // A note mark's target is 24 x 32, its 12 px icon 6 px in and 10 px down.
+  const icon = (at: { left: number; top: number }) => ({
+    left: at.left + 6,
+    right: at.left + 18,
+    top: at.top + 10,
+    bottom: at.top + 22,
+  });
+  const meets = (
+    a: { left: number; right: number; top: number; bottom: number },
+    b: { left: number; right: number; top: number; bottom: number },
+  ) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it("no ribbon on the line: the mark stays", () => {
+    const ribbon = { left: 413, right: 445, top: 200, bottom: 232, still: false };
+    expect(clearOfRibbons({ left: 402, top: 100 }, [ribbon])).toEqual({ left: 402, top: 100 });
+  });
+
+  it("a computer's ribbon button: the whole mark stands right of its target", () => {
+    const ribbon = { left: 413, right: 445, top: 100, bottom: 132, still: false };
+    const at = clearOfRibbons({ left: 402, top: 102 }, [ribbon]);
+    expect(at.left).toBeGreaterThanOrEqual(ribbon.right);
+    expect(at.top).toBe(102);
+  });
+
+  it("a phone's ribbon (no taps): the icon goes under it, never over it", () => {
+    const ribbon = { left: 397, right: 405, top: 110, bottom: 124, still: true };
+    const at = clearOfRibbons({ left: 392, top: 101 }, [ribbon]);
+    expect(meets(icon(at), ribbon)).toBe(false);
+    expect(icon(at).top).toBeGreaterThanOrEqual(ribbon.bottom);
+    expect(at.left).toBe(392);
   });
 });
 
@@ -249,6 +284,24 @@ describe("Notes in the reader", () => {
     } finally {
       Element.prototype.getBoundingClientRect = rect;
     }
+  });
+
+  it("each mark is named from its quote and comes after the text, in reading order", async () => {
+    // Saved out of reading order: the later highlight first.
+    await open([
+      { quote: "Utrecht", note: "Stad" },
+      { quote: "mijn zus op", note: "Mooi" },
+    ]);
+    await waitFor(() => expect(marks()).toHaveLength(2));
+    expect(marks().map((m) => m.getAttribute("aria-label"))).toEqual([
+      "Open the note at mijn zus op",
+      "Open the note at Utrecht",
+    ]);
+    // In the focus sequence after every word of the text, never before the first one.
+    const words = [...document.querySelectorAll<HTMLElement>(".reader-turn .k-tok[data-i]")];
+    for (const m of marks())
+      for (const w of words)
+        expect(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("a tap on the mark opens the note", async () => {

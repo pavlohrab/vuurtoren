@@ -36,6 +36,7 @@ import {
   highlightAt,
   highlightedTokens,
   HighlightLayer,
+  NoteMarks,
   type PlacedHighlight,
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
@@ -1883,12 +1884,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
-        <HighlightLayer
-          highlights={placedHighlights}
-          pairs={pairMarks}
-          layoutKey={hlLayoutKey}
-          onNote={openNote}
-        />
+        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -1932,6 +1928,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onClozeAnswer={session.onClozeAnswer}
           />
         )}
+        {/* Last, so the note marks come after the text in the focus order. */}
+        <NoteMarks highlights={placedHighlights} onNote={openNote} />
       </div>
       {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
           credits on the finish screen instead. */}

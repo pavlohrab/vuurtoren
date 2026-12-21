@@ -13,6 +13,7 @@ import type { Annotation, HighlightColor } from "@app/db";
 import { StickyNote } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { WORD_OR_BLANK } from "../flowAnchor.js";
+import { noteMarkLabel } from "./places.js";
 import { lineBoxes, pageAt, pageEdges } from "./SelectionLayer.js";
 import type { PairMark } from "./TranslatePop.js";
 import { wordOrBlankEl } from "./wordIndex.js";
@@ -122,8 +123,51 @@ function wordRuns(root: HTMLElement, a: HTMLElement, b: HTMLElement): DOMRect[][
   return runs;
 }
 
-/** A note mark's target, in px: 24 wide, 32 high, the 12 px mark in its middle. */
-const MARK = { w: 24, h: 32 };
+/** A note mark's target, in px: 24 wide, 32 high, the 12 px mark 6 px in and 10 px down. */
+const MARK = { w: 24, h: 32, icon: 12, x: 6, y: 10 };
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+const meets = (a: Box, b: Box) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Where a note mark goes (`at`, its target's top-left, on the screen) so that no bookmark ribbon
+ * in Scroll's margin covers it: right of a ribbon's button (a computer's ribbon removes the
+ * bookmark, so a click on the note never lands on it), or under a phone's ribbon (`still`, it
+ * takes no taps), so the two never merge.
+ */
+export function clearOfRibbons(
+  at: { left: number; top: number },
+  ribbons: readonly (Box & { still: boolean })[],
+): { left: number; top: number } {
+  let { left, top } = at;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const r of ribbons) {
+      const target = { left, right: left + MARK.w, top, bottom: top + MARK.h };
+      const icon = {
+        left: left + MARK.x - 1,
+        right: left + MARK.x + MARK.icon + 1,
+        top: top + MARK.y - 1,
+        bottom: top + MARK.y + MARK.icon + 1,
+      };
+      if (!r.still && meets(target, r)) {
+        left = r.right;
+        moved = true;
+      } else if (r.still && meets(icon, r)) {
+        top = r.bottom + 2 - MARK.y;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return { left, top };
+}
 
 /**
  * The right edge of the text column at word `b`: Book's page it is on, Side by side's Dutch
@@ -157,8 +201,6 @@ export function HighlightLayer(props: {
   pairs?: readonly PairMark[];
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
   layoutKey: string;
-  /** A tap on a highlight's note mark. */
-  onNote?: (h: PlacedHighlight) => void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
@@ -183,6 +225,21 @@ export function HighlightLayer(props: {
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
     if (!marks.length && !layer.children.length && !notes?.children.length) return;
+    // Scroll's bookmark ribbons, in the same margin.
+    const ribbons = [
+      ...(root.parentElement?.querySelectorAll<HTMLElement>(".margin-marks > .margin-mark") ?? []),
+    ]
+      .filter((r) => r.style.visibility !== "hidden")
+      .map((r) => {
+        const b = r.getBoundingClientRect();
+        return {
+          left: b.left,
+          right: b.right,
+          top: b.top,
+          bottom: b.bottom,
+          still: r.classList.contains("margin-mark--still"),
+        };
+      });
     const book = root.closest<HTMLElement>(".book");
     const pageOf = pageAt(book ?? root);
     const edges = book ? pageEdges(book) : null;
@@ -216,14 +273,21 @@ export function HighlightLayer(props: {
         const key = `${Math.round(right)}|${top}`;
         const k = onLine.get(key) ?? 0;
         onLine.set(key, k + 1);
-        ends.set(h.note, { left: Math.round(right - origin.left) + 2 + k * 14, top });
+        const at = clearOfRibbons({ left: right + 2 + k * 14, top: top + origin.top }, ribbons);
+        ends.set(h.note, {
+          left: Math.round(at.left - origin.left),
+          top: Math.round(at.top - origin.top),
+        });
       }
     }
-    for (const m of notes?.children ?? []) {
-      const btn = m as HTMLElement;
-      const at = ends.get(btn.dataset["ann"] ?? "");
-      btn.hidden = !at;
-      if (at) Object.assign(btn.style, { left: `${at.left}px`, top: `${at.top}px` });
+    // The marks: their icons first in the text (a page turn's copy keeps them), their buttons
+    // last (NoteMarks), so they come after the text in the focus order.
+    const buttons = root.querySelector(":scope > .hl-notes--marks");
+    for (const m of [...(notes?.children ?? []), ...(buttons?.children ?? [])]) {
+      const el = m as HTMLElement;
+      const at = ends.get(el.dataset["ann"] ?? "");
+      el.hidden = !at;
+      if (at) Object.assign(el.style, { left: `${at.left}px`, top: `${at.top}px` });
     }
     while (layer.children.length > boxes.length) layer.lastElementChild!.remove();
     while (layer.children.length < boxes.length) {
@@ -265,11 +329,25 @@ export function HighlightLayer(props: {
         drawRef.current();
       });
     };
-    const notes = notesRef.current;
+    const ours = (n: Node) =>
+      layer.contains(n) || (n instanceof Element && !!n.closest(".hl-notes"));
     const mo = new MutationObserver((list) => {
-      if (list.some((m) => !layer.contains(m.target) && !notes?.contains(m.target))) soon();
+      if (list.some((m) => !ours(m.target))) soon();
     });
     mo.observe(root, { childList: true, subtree: true, characterData: true });
+    // Scroll's bookmark ribbons are placed after the text: the note marks keep clear of them.
+    const lift = root.parentElement;
+    const ribbons = new MutationObserver((list) => {
+      if (list.some((m) => m.target instanceof Element && m.target.closest(".margin-marks")))
+        soon();
+    });
+    if (lift)
+      ribbons.observe(lift, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["style"],
+      });
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
     ro?.observe(root);
     const fonts = (document as { fonts?: FontFaceSet }).fonts;
@@ -278,6 +356,7 @@ export function HighlightLayer(props: {
     return () => {
       window.cancelAnimationFrame(frame);
       mo.disconnect();
+      ribbons.disconnect();
       ro?.disconnect();
       fonts?.removeEventListener?.("loadingdone", soon);
       window.removeEventListener("resize", soon);
@@ -288,22 +367,45 @@ export function HighlightLayer(props: {
   return (
     <>
       <div ref={layerRef} className="hl-layer" aria-hidden />
-      <div ref={notesRef} className="hl-notes">
+      {/* The marks' icons, for a page turn's copy (the live page shows NoteMarks' buttons). */}
+      <div ref={notesRef} className="hl-notes hl-notes--icons" aria-hidden>
         {withNote.map((h) => (
-          <button
-            key={h.a.annId}
-            type="button"
-            className="note-mark"
-            data-ann={h.a.annId}
-            aria-label="Open the note"
-            title="Open the note"
-            hidden
-            onClick={() => props.onNote?.(h)}
-          >
-            <StickyNote aria-hidden />
-          </button>
+          <span key={h.a.annId} className="note-mark" data-ann={h.a.annId} hidden>
+            <StickyNote />
+          </span>
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * The note marks' buttons, the text's last child: after the text in the focus order, in reading
+ * order, each named from its highlight. HighlightLayer places them.
+ */
+export function NoteMarks(props: {
+  highlights: readonly PlacedHighlight[];
+  onNote: (h: PlacedHighlight) => void;
+}) {
+  const withNote = props.highlights
+    .filter((h) => h.a.note)
+    .sort((x, y) => x.last - y.last || x.first - y.first);
+  return (
+    <div className="hl-notes hl-notes--marks">
+      {withNote.map((h) => (
+        <button
+          key={h.a.annId}
+          type="button"
+          className="note-mark"
+          data-ann={h.a.annId}
+          aria-label={noteMarkLabel(h.a.quote)}
+          title="Open the note"
+          hidden
+          onClick={() => props.onNote(h)}
+        >
+          <StickyNote aria-hidden />
+        </button>
+      ))}
+    </div>
   );
 }
