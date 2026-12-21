@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { FINISH_SHARE, SEEN_MS, finishedAt, mergeRanges, seenShare } from "./seen.js";
+
+describe("seen ranges", () => {
+  it("a range counts after 2 s on screen, and a text is finished at 90% of its characters", () => {
+    expect(SEEN_MS).toBe(2000);
+    expect(FINISH_SHARE).toBe(0.9);
+  });
+
+  it("merges ranges that overlap or touch, in text order", () => {
+    expect(
+      mergeRanges([
+        { start: 50, end: 80 },
+        { start: 0, end: 20 },
+        { start: 20, end: 30 },
+        { start: 60, end: 100 },
+      ]),
+    ).toEqual([
+      [0, 30],
+      [50, 100],
+    ]);
+  });
+
+  it("counts each character once, inside the text", () => {
+    expect(seenShare([{ start: 0, end: 60 }, { start: 40, end: 100 }], 200)).toBe(0.5);
+    expect(seenShare([{ start: -10, end: 500 }], 200)).toBe(1);
+    expect(seenShare([], 0)).toBe(0);
+  });
+
+  it("finishes the text at the range that first brings the union to 90%", () => {
+    const ranges = [
+      { start: 0, end: 800, at: 10 },
+      { start: 800, end: 900, at: 20 },
+      { start: 0, end: 1000, at: 30 },
+    ];
+    expect(finishedAt(ranges, 1000)).toBe(20);
+    // Same answer in any order the ranges arrive in (another device's come later).
+    expect(finishedAt([...ranges].reverse(), 1000)).toBe(20);
+  });
+
+  it("the same words seen twice do not finish a text", () => {
+    const twice = [
+      { start: 0, end: 500, at: 1 },
+      { start: 0, end: 500, at: 2 },
+      { start: 100, end: 600, at: 3 },
+    ];
+    expect(finishedAt(twice, 1000)).toBeNull();
+  });
+
+  it("an empty text is never finished", () => {
+    expect(finishedAt([{ start: 0, end: 0, at: 1 }], 0)).toBeNull();
+  });
+});
