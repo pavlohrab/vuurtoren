@@ -333,7 +333,7 @@ function ReadingSettings() {
           <span>
             English from AI
             <small>
-              Texts you open from now on get their English from your AI provider. Each sentence is
+              Texts you add from now on get their English from your AI provider. Each sentence is
               sent once with your own key, so this may cost you money.
             </small>
           </span>

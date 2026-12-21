@@ -156,7 +156,7 @@ describe("Settings", () => {
       return { saves, user: userEvent.setup() };
     };
     const hint =
-      "Texts you open from now on get their English from your AI provider. Each sentence is sent once with your own key, so this may cost you money.";
+      "Texts you add from now on get their English from your AI provider. Each sentence is sent once with your own key, so this may cost you money.";
 
     it("is hidden without an AI provider", async () => {
       withAI(false);
