@@ -119,6 +119,13 @@ export function createLiveServices(
     dictionary,
     bundledFor: (ref) => stories.bundledFor(ref),
     opened: (textId) => readerOpened.has(textId),
+    // Resolved at call time: the AI is created below.
+    ai: {
+      ready: () => ai.aiReady(),
+      translate: (s) => ai.translateSentences(s),
+      model: () => ai.aiModel(),
+    },
+    source: async () => (await settings()).translationSource ?? "offline",
   });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;

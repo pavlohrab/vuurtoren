@@ -165,7 +165,7 @@ export function createLivePairs(deps: LivePairsDeps) {
         source: "story",
       });
     }
-    // Stored with the text (offline English): no request either, unless the AI's is wanted.
+    // Stored with the text (its English offline or from the AI): no request either, unless the AI's is wanted.
     const useAIFirst = opts.ai === true && deps.aiReady();
     const storedAll =
       fromStory.size === all.length
@@ -181,7 +181,7 @@ export function createLivePairs(deps: LivePairsDeps) {
         english: r.english,
         englishTokens: englishTokens(r.english),
         pairs: onTokens(s.words, r.pairs),
-        source: "offline",
+        source: r.source ?? "offline",
       });
     }
     const asked = all.filter((s) => !fromStory.has(s.sent));
@@ -218,7 +218,7 @@ export function createLivePairs(deps: LivePairsDeps) {
             english: kept.english,
             englishTokens: englishTokens(kept.english),
             pairs: onTokens(s.words, kept.pairs),
-            source: "offline",
+            source: kept.source ?? "offline",
           };
         // No server: the story's or the AI's English alone, without pairs.
         return {

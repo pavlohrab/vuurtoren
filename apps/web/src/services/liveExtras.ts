@@ -38,6 +38,10 @@ export interface LiveExtrasDeps {
   opened?: (textId: string) => boolean;
   /** Wait between two texts of the background run (ms). */
   pauseMs?: number;
+  /** The AI provider (Settings, AI): English for every sentence when the learner chose it. */
+  ai?: { ready: () => boolean; translate: (s: string[]) => Promise<string[]>; model: () => string };
+  /** Where the English comes from (Settings, Reading): the offline model, or the AI. */
+  source?: () => Promise<"offline" | "ai">;
 }
 
 /** The tokens of each sentence, by sentence index, in order. */
@@ -183,12 +187,66 @@ export function createLiveExtras({
   bundledFor,
   opened = () => false,
   pauseMs = 1500,
+  ai,
+  source = async () => "offline",
 }: LiveExtrasDeps) {
   /**
    * Texts not to make again this session: every sentence came back rejected, or the stored
    * extras were tried once already. The next session tries them again.
    */
   const skipped = new Set<string>();
+  /** How long to wait after a failure of the language server or the AI provider. */
+  const REST_MS = 3 * 60_000;
+
+  /** After a provider failure, the AI is not asked again until then. */
+  let aiRestUntil = 0;
+  const aiOn = async () => (await source()) === "ai" && !!ai?.ready() && Date.now() >= aiRestUntil;
+
+  /**
+   * The made sentences with each sentence's English from the AI where it gave one, their pairs
+   * and word meanings read off that English. A sentence already from the AI is not asked again.
+   */
+  async function withAI(
+    client: NlpClient,
+    content: string,
+    tokens: readonly AnalyzedToken[],
+    made: TextExtraSentence[],
+  ): Promise<TextExtraSentence[]> {
+    const fromAI = new Set(made.filter((s) => s.source?.kind === "ai").map((s) => s.sent));
+    const ask = [...bySentence(tokens)]
+      .filter(([sent]) => !fromAI.has(sent))
+      .map(([, toks]) => pairItem(content, toks))
+      .filter((s) => s.words.length > 0);
+    if (ask.length === 0) return made;
+    let answers: string[];
+    try {
+      answers = await ai!.translate(ask.map((s) => s.item.text));
+    } catch {
+      // Provider failure (no key, limit, offline): the offline English, and a rest.
+      aiRestUntil = Date.now() + REST_MS;
+      return made;
+    }
+    const model = ai!.model();
+    const given: KeptEnglish = new Map();
+    ask.forEach((s, k) => {
+      const english = answers[k]?.trim();
+      if (english)
+        given.set(wordsKey(s.words.map((t) => t.i)), { english, source: { kind: "ai", model } });
+    });
+    if (given.size === 0) return made;
+    const sents = new Set(
+      ask.filter((s) => given.has(wordsKey(s.words.map((t) => t.i)))).map((s) => s.words[0]!.sent),
+    );
+    const redone = await makeExtras(
+      client,
+      content,
+      tokens.filter((t) => sents.has(t.sent)),
+      given,
+    );
+    const bySent = new Map(made.map((s) => [s.sent, s]));
+    for (const s of redone ?? []) bySent.set(s.sent, s);
+    return [...bySent.values()].sort((a, b) => a.sent - b.sent);
+  }
 
   /**
    * Make and store a text's extras; false when it has no analysis, the server rejected the
@@ -204,11 +262,22 @@ export function createLiveExtras({
     const old = await repo.textExtras(textId);
     const sameContent = old?.contentHash === contentHash(text.content) ? old : null;
     const kept = sameContent ? keptEnglish(sameContent) : new Map();
+    const useAI = await aiOn();
+    // English from the offline model: stored AI English is made again.
+    if ((await source()) === "offline")
+      for (const [k, v] of kept) if (v.source?.kind === "ai") kept.delete(k);
     const client = await nlp();
-    const sentences = await makeExtras(client, text.content, text.tokens, kept);
-    if (!sentences) {
+    const offline = await makeExtras(client, text.content, text.tokens, kept);
+    if (!offline) {
       skipped.add(textId);
       return false;
+    }
+    let sentences =
+      useAI && !openedBefore ? await withAI(client, text.content, text.tokens, offline) : offline;
+    // Opened while the AI answered: the learner keeps the offline English (RF3).
+    if (sentences !== offline) {
+      const now = await repo.getText(textId);
+      if (now && isOpened(now)) sentences = offline;
     }
     const glosses = await builtGlosses(client, text.tokens);
     // Opened while this was made: the English the learner saw stays (first extras always save).
@@ -244,11 +313,14 @@ export function createLiveExtras({
   const notNeeded = new Set<string>();
   /** Stored extras seen to have English this session (text id and when they were made). */
   const fine = new Set<string>();
+  /** Stored extras seen to have English from the chosen source this session. */
+  const fineSource = new Set<string>();
   /**
    * The next analysed text that needs extras made, or null: first a text without extras, then,
    * once a session, one whose extras index an older analysis (stale, opened or not) or whose
    * extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug rejected
-   * every sentence).
+   * every sentence). Last, once a session, an unopened text whose English is not from the
+   * source chosen in Settings (AI English made offline again, or offline English from the AI).
    */
   async function nextToMake(): Promise<string | null> {
     const states = (await repo.analysisStates()).filter(
@@ -276,13 +348,27 @@ export function createLiveExtras({
       }
       fine.add(key);
     }
+    // English from another source than the one chosen: an unopened text is made again, once.
+    const want = (await aiOn()) ? "offline+ai" : (await source()) === "offline" ? "offline" : null;
+    if (!want) return null;
+    for (const s of states) {
+      const key = `${want}:${s.textId}:${s.extrasAt}`;
+      if (s.extrasAt === null || fineSource.has(key)) continue;
+      const x = await repo.textExtras(s.textId);
+      const other = want === "offline+ai" ? x?.englishBy !== want : x?.englishBy === "offline+ai";
+      const text = x && other && !opened(s.textId) ? await repo.getText(s.textId) : null;
+      if (text && !text.readAt) {
+        skipped.add(s.textId);
+        return s.textId;
+      }
+      fineSource.add(key);
+    }
     return null;
   }
 
   let running: Promise<void> | null = null;
   /** After a failure (no language server), wait a while before trying again. */
   let restUntil = 0;
-  const REST_MS = 3 * 60_000;
   /**
    * Make the extras of every analysed text that lacks them, in the background. Resolves when
    * the run ends.
