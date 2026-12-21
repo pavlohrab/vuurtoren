@@ -306,7 +306,13 @@ describe("Topic page helpers", () => {
   });
 
   it("offers Practice on the topic cloze pages, and modal particles keeps its cloze choice", () => {
-    for (const id of ["numbers", "dates-and-time", "prepositions", "indefinite-pronouns", "adverbs"]) {
+    for (const id of [
+      "numbers",
+      "dates-and-time",
+      "prepositions",
+      "indefinite-pronouns",
+      "adverbs",
+    ]) {
       const t = grammarTopic(id)!;
       expect(t.practice, id).toEqual(["topic-cloze"]);
       expect(practiceOffer(t, false), id).toBe("practise");
@@ -387,6 +393,25 @@ describe("Topic exercises", () => {
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/missed\./)).toBeNull();
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
+  });
+
+  it("ends a topic session without the word-practice lines and the lesson count", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("h");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("link", { name: /Back to/ });
+    expect(screen.queryByText(/to practice again/)).toBeNull();
+    expect(screen.queryByText(/lessons? today/)).toBeNull();
+    // The words it asked are still listed.
+    expect(screen.getByRole("button", { name: "schuur" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "boek" })).toBeInTheDocument();
   });
 
   it("explains when there is nothing to practise", async () => {

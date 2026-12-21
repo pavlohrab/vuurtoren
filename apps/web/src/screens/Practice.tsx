@@ -1361,6 +1361,8 @@ function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
+  // A topic session moves no word and is no lesson: no word-practice line, no lesson count.
+  const topicOnly = answered.length > 0 && answered.every((a) => a.exercise.fromTopic);
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -1390,15 +1392,17 @@ function Summary({
             </p>
           ) : null}
           {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-          <p className="done-sub">
-            {answered.length === 0
-              ? "No exercises were answered."
-              : again.length
-                ? `${plural(again.length, "word")} to practice again`
-                : left > 0
-                  ? "No mistakes"
-                  : "Every word right"}
-          </p>
+          {topicOnly ? null : (
+            <p className="done-sub">
+              {answered.length === 0
+                ? "No exercises were answered."
+                : again.length
+                  ? `${plural(again.length, "word")} to practice again`
+                  : left > 0
+                    ? "No mistakes"
+                    : "Every word right"}
+            </p>
+          )}
           {left > 0 ? (
             <p className="done-left">{plural(left, "exercise")} left in this lesson</p>
           ) : null}
@@ -1421,10 +1425,10 @@ function Summary({
           <ul>{right.map(wordRow)}</ul>
         </section>
       ) : null}
-      {answered.length > 0 ? (
+      {answered.length > 0 && !(topicOnly && ms === undefined) ? (
         <p className="k-hint practice-note">
-          <TodayCount />
-          {ms === undefined ? null : ` · ${minutes} min`}
+          {topicOnly ? null : <TodayCount />}
+          {ms === undefined ? null : `${topicOnly ? "" : " · "}${minutes} min`}
         </p>
       ) : null}
       {weak ? (
