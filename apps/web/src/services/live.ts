@@ -355,7 +355,10 @@ export function createLiveServices(
     fillGrammar: grammar.fillGrammar,
     grammarExamples: grammar.grammarExamples,
     ...texts.services,
-    getReading: (textId) => {
+    getReading: async (textId) => {
+      // Opened the first time with English from AI: the AI's English before any is shown
+      // (the plan reads each word's English in its sentence, so it is planned again).
+      if (!readerOpened.has(textId) && (await extras.prepareOpen(textId))) texts.forget(textId);
       readerOpened.add(textId);
       return texts.services.getReading(textId);
     },

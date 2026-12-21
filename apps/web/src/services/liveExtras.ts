@@ -42,6 +42,8 @@ export interface LiveExtrasDeps {
   ai?: { ready: () => boolean; translate: (s: string[]) => Promise<string[]>; model: () => string };
   /** Where the English comes from (Settings, Reading): the offline model, or the AI. */
   source?: () => Promise<"offline" | "ai">;
+  /** How long a text's first opening waits for the AI English before keeping the offline (ms). */
+  aiWaitMs?: number;
 }
 
 /** The tokens of each sentence, by sentence index, in order. */
@@ -189,6 +191,7 @@ export function createLiveExtras({
   pauseMs = 1500,
   ai,
   source = async () => "offline",
+  aiWaitMs = 20_000,
 }: LiveExtrasDeps) {
   /**
    * Texts not to make again this session: every sentence came back rejected, or the stored
@@ -219,12 +222,20 @@ export function createLiveExtras({
       .filter((s) => s.words.length > 0);
     if (ask.length === 0) return made;
     let answers: string[];
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      answers = await ai!.translate(ask.map((s) => s.item.text));
+      answers = await Promise.race([
+        ai!.translate(ask.map((s) => s.item.text)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("AI too slow")), aiWaitMs);
+        }),
+      ]);
     } catch {
-      // Provider failure (no key, limit, offline): the offline English, and a rest.
+      // Provider failure or no answer in time: the offline English, and a rest.
       aiRestUntil = Date.now() + REST_MS;
       return made;
+    } finally {
+      clearTimeout(timer);
     }
     const model = ai!.model();
     const given: KeptEnglish = new Map();
@@ -248,6 +259,42 @@ export function createLiveExtras({
     return [...bySent.values()].sort((a, b) => a.sent - b.sent);
   }
 
+  const isOpened = (t: { id: string; readAt?: number | undefined }) => !!t.readAt || opened(t.id);
+  const preparing = new Map<string, Promise<boolean>>();
+
+  /**
+   * Before a text is shown the first time, with English from AI chosen and the AI ready: its
+   * sentences' English from the AI, stored with the extras (made first if the text has none).
+   * True when AI English was stored. Within `aiWaitMs`, or the offline English stays for good:
+   * the text is opened from then on.
+   */
+  function prepareOpen(textId: string): Promise<boolean> {
+    let p = preparing.get(textId);
+    if (!p) {
+      p = (async () => {
+        if (!(await aiOn())) return false;
+        let text = await repo.getText(textId);
+        if (!text?.tokens || isOpened(text)) return false;
+        if (!(await extrasFor(repo, text)) && !(await make(textId))) return false;
+        text = (await repo.getText(textId))!;
+        const x = await extrasFor(repo, text);
+        if (!x || x.englishBy === "offline+ai") return false;
+        const sentences = await withAI(await nlp(), text.content, text.tokens!, x.sentences);
+        if (sentences === x.sentences) return false;
+        return repo.saveTextExtras({
+          ...x,
+          madeAt: Date.now(),
+          sentences,
+          englishBy: "offline+ai",
+        });
+      })()
+        .catch(() => false)
+        .finally(() => preparing.delete(textId));
+      preparing.set(textId, p);
+    }
+    return p;
+  }
+
   /**
    * Make and store a text's extras; false when it has no analysis, the server rejected the
    * English of every sentence (nothing is saved), or the server is not there.
@@ -255,29 +302,17 @@ export function createLiveExtras({
   async function make(textId: string): Promise<boolean> {
     const text = await repo.getText(textId);
     if (!text?.tokens) return false;
-    const isOpened = (t: { id: string; readAt?: number | undefined }) => !!t.readAt || opened(t.id);
     const openedBefore = isOpened(text);
     // Stored extras of the same content (a newer analyzer made them stale): each unchanged
     // sentence keeps its English.
     const old = await repo.textExtras(textId);
     const sameContent = old?.contentHash === contentHash(text.content) ? old : null;
     const kept = sameContent ? keptEnglish(sameContent) : new Map();
-    const useAI = await aiOn();
-    // English from the offline model: stored AI English is made again.
-    if ((await source()) === "offline")
-      for (const [k, v] of kept) if (v.source?.kind === "ai") kept.delete(k);
     const client = await nlp();
-    const offline = await makeExtras(client, text.content, text.tokens, kept);
-    if (!offline) {
+    const sentences = await makeExtras(client, text.content, text.tokens, kept);
+    if (!sentences) {
       skipped.add(textId);
       return false;
-    }
-    let sentences =
-      useAI && !openedBefore ? await withAI(client, text.content, text.tokens, offline) : offline;
-    // Opened while the AI answered: the learner keeps the offline English (RF3).
-    if (sentences !== offline) {
-      const now = await repo.getText(textId);
-      if (now && isOpened(now)) sentences = offline;
     }
     const glosses = await builtGlosses(client, text.tokens);
     // Opened while this was made: the English the learner saw stays (first extras always save).
@@ -313,14 +348,11 @@ export function createLiveExtras({
   const notNeeded = new Set<string>();
   /** Stored extras seen to have English this session (text id and when they were made). */
   const fine = new Set<string>();
-  /** Stored extras seen to have English from the chosen source this session. */
-  const fineSource = new Set<string>();
   /**
    * The next analysed text that needs extras made, or null: first a text without extras, then,
    * once a session, one whose extras index an older analysis (stale, opened or not) or whose
    * extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug rejected
-   * every sentence). Last, once a session, an unopened text whose English is not from the
-   * source chosen in Settings (AI English made offline again, or offline English from the AI).
+   * every sentence).
    */
   async function nextToMake(): Promise<string | null> {
     const states = (await repo.analysisStates()).filter(
@@ -347,21 +379,6 @@ export function createLiveExtras({
         return s.textId;
       }
       fine.add(key);
-    }
-    // English from another source than the one chosen: an unopened text is made again, once.
-    const want = (await aiOn()) ? "offline+ai" : (await source()) === "offline" ? "offline" : null;
-    if (!want) return null;
-    for (const s of states) {
-      const key = `${want}:${s.textId}:${s.extrasAt}`;
-      if (s.extrasAt === null || fineSource.has(key)) continue;
-      const x = await repo.textExtras(s.textId);
-      const other = want === "offline+ai" ? x?.englishBy !== want : x?.englishBy === "offline+ai";
-      const text = x && other && !opened(s.textId) ? await repo.getText(s.textId) : null;
-      if (text && !text.readAt) {
-        skipped.add(s.textId);
-        return s.textId;
-      }
-      fineSource.add(key);
     }
     return null;
   }
@@ -489,5 +506,5 @@ export function createLiveExtras({
     return out;
   }
 
-  return { make, fillLater, seed, pairs, joinedAlign };
+  return { make, prepareOpen, fillLater, seed, pairs, joinedAlign };
 }

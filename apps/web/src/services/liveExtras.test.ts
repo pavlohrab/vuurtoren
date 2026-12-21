@@ -791,11 +791,6 @@ function fakeAI(
   };
 }
 
-/** TEXT with no extras yet, on a fresh repository. */
-async function freshText(): Promise<VuurtorenRepository> {
-  return repoWithText();
-}
-
 /** TEXT's extras as saved by `englishBy`: "offline" (OLD n) or "offline+ai" (AI-n). */
 async function savedText(englishBy: "offline" | "offline+ai"): Promise<VuurtorenRepository> {
   const repo = await repoWithText();
@@ -822,51 +817,124 @@ async function savedText(englishBy: "offline" | "offline+ai"): Promise<Vuurtoren
   return repo;
 }
 
-describe("English from AI", () => {
+describe("English from AI, made when a text is first opened", () => {
   const base = { bundledFor: none, dictionary: { seedSentences: () => undefined }, pauseMs: 0 };
+  const AI_TEXT = ["AI De kat slaapt.", "AI Morgen bel ik op."];
 
-  it("offline source never calls the AI", async () => {
-    const repo = await freshText();
+  it("opening an unopened text sends its sentences once and stores the AI English", async () => {
+    const repo = await savedText("offline");
+    const ai = fakeAI();
+    const extras = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: async () => "ai",
+    });
+    expect(await extras.prepareOpen("t1")).toBe(true);
+    expect(ai.asked).toEqual([["De kat slaapt.", "Morgen bel ik op."]]);
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.englishBy).toBe("offline+ai");
+    expect(x.sentences.map((s) => [s.english, s.source])).toEqual([
+      [AI_TEXT[0], { kind: "ai", model: "claude-test" }],
+      [AI_TEXT[1], { kind: "ai", model: "claude-test" }],
+    ]);
+    // What the reader shows: the AI English.
+    const got = await extras.pairs((await repo.getText("t1"))!);
+    expect([...got.values()].map((p) => p.english)).toEqual(AI_TEXT);
+    // Once.
+    expect(await extras.prepareOpen("t1")).toBe(false);
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("two calls for the same opening share one AI call", async () => {
+    const repo = await savedText("offline");
+    const ai = fakeAI();
+    const extras = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: async () => "ai",
+    });
+    await Promise.all([extras.prepareOpen("t1"), extras.prepareOpen("t1")]);
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("a text without extras gets its offline extras first, then the AI English", async () => {
+    const repo = await repoWithText();
+    const ai = fakeAI();
+    const server = forcingServer();
+    expect(
+      await createLiveExtras({
+        ...base,
+        repo,
+        nlp: server.nlp,
+        ai: ai.ai,
+        source: async () => "ai",
+      }).prepareOpen("t1"),
+    ).toBe(true);
+    expect(server.asked.pairs[0]!.map((it) => it.translation)).toEqual([undefined, undefined]);
+    expect((await repo.textExtras("t1"))!.sentences.map((s) => s.english)).toEqual(AI_TEXT);
+  });
+
+  it("a text never opened sends nothing: the background run stays offline", async () => {
+    const repo = await repoWithText();
     const ai = fakeAI();
     await createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer().nlp,
       ai: ai.ai,
-      source: async () => "offline",
+      source: async () => "ai",
     }).fillLater();
     expect(ai.asked).toHaveLength(0);
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline");
-    expect(x.sentences.map((s) => s.english)).toEqual(["EN 0", "EN 1"]);
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
   });
 
-  it("every sentence goes to the AI once and is stored with source ai", async () => {
-    const repo = await freshText();
+  it("offline source never calls the AI", async () => {
+    const repo = await savedText("offline");
     const ai = fakeAI();
-    const server = forcingServer();
-    const session = createLiveExtras({
+    expect(
+      await createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: async () => "offline",
+      }).prepareOpen("t1"),
+    ).toBe(false);
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("an opened text is never sent", async () => {
+    const repo = await savedText("offline");
+    const ai = fakeAI();
+    const extras = createLiveExtras({
       ...base,
       repo,
-      nlp: server.nlp,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: async () => "ai",
+      opened: () => true,
+    });
+    expect(await extras.prepareOpen("t1")).toBe(false);
+    expect(ai.asked).toHaveLength(0);
+    // A place saved on another session also counts as opened.
+    await repo.append({ type: "ReadingPlace", textId: "t1", segment: 0, char: 4 });
+    const later = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
       ai: ai.ai,
       source: async () => "ai",
     });
-    await session.fillLater();
-    expect(ai.asked).toEqual([["De kat slaapt.", "Morgen bel ik op."]]);
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline+ai");
-    expect(x.sentences.map((s) => [s.english, s.source])).toEqual([
-      ["AI De kat slaapt.", { kind: "ai", model: "claude-test" }],
-      ["AI Morgen bel ik op.", { kind: "ai", model: "claude-test" }],
-    ]);
-    // Once: the next run asks nothing.
-    await session.fillLater();
-    expect(ai.asked).toHaveLength(1);
+    expect(await later.prepareOpen("t1")).toBe(false);
+    expect(ai.asked).toHaveLength(0);
   });
 
   it("word meanings and pairs are read off the AI English", async () => {
-    const repo = await freshText();
+    const repo = await savedText("offline");
     const server = forcingServer();
     await createLiveExtras({
       ...base,
@@ -874,187 +942,125 @@ describe("English from AI", () => {
       nlp: server.nlp,
       ai: fakeAI().ai,
       source: async () => "ai",
-    }).fillLater();
-    // The offline pass first, then the AI English given to pairs and align (forced decoding).
-    expect(server.asked.pairs.at(-1)!.map((it) => it.translation)).toEqual([
-      "AI De kat slaapt.",
-      "AI Morgen bel ik op.",
-    ]);
-    expect(server.asked.align.at(-1)!.map((it) => it.translation)).toEqual([
-      "AI De kat slaapt.",
-      "AI Morgen bel ik op.",
-    ]);
+    }).prepareOpen("t1");
+    expect(server.asked.pairs.at(-1)!.map((it) => it.translation)).toEqual(AI_TEXT);
+    expect(server.asked.align.at(-1)!.map((it) => it.translation)).toEqual(AI_TEXT);
     const x = (await repo.textExtras("t1"))!;
     expect(x.sentences[0]!.pairs).toEqual([{ nl: [0], en: [0], confidence: 0.8 }]);
     expect(x.sentences[0]!.align[0]).toEqual([0, "w0", 0.9]);
   });
 
   it("an older server keeps the AI English and leaves its words empty", async () => {
-    const repo = await freshText();
+    const repo = await savedText("offline");
     await createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer({ alignGiven: false }).nlp,
       ai: fakeAI().ai,
       source: async () => "ai",
-    }).fillLater();
+    }).prepareOpen("t1");
     const x = (await repo.textExtras("t1"))!;
-    expect(x.sentences.map((s) => s.english)).toEqual([
-      "AI De kat slaapt.",
-      "AI Morgen bel ik op.",
-    ]);
+    expect(x.sentences.map((s) => s.english)).toEqual(AI_TEXT);
     expect(x.sentences.every((s) => s.align.length === 0)).toBe(true);
   });
 
   it("a sentence the AI leaves out keeps its offline English", async () => {
-    const repo = await freshText();
-    const ai = fakeAI({ answer: async () => ["", "B."] });
+    const repo = await savedText("offline");
     await createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer().nlp,
-      ai: ai.ai,
+      ai: fakeAI({ answer: async () => ["", "B."] }).ai,
       source: async () => "ai",
-    }).fillLater();
+    }).prepareOpen("t1");
     const x = (await repo.textExtras("t1"))!;
     expect(x.sentences.map((s) => [s.english, s.source?.kind])).toEqual([
-      ["EN 0", "offline"],
+      ["OLD 0", "offline"],
       ["B.", "ai"],
     ]);
     expect(x.englishBy).toBe("offline+ai");
   });
 
-  it("a provider failure saves the offline English and rests", async () => {
-    const repo = await freshText();
+  it("a slow AI keeps the offline English, and its late answer is never swapped in", async () => {
+    const repo = await savedText("offline");
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    const ai = fakeAI({
+      answer: async (s) => {
+        await late;
+        return s.map((t) => `AI ${t}`);
+      },
+    });
+    const opened = new Set<string>();
+    const extras = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: async () => "ai",
+      opened: (id) => opened.has(id),
+      aiWaitMs: 20,
+    });
+    expect(await extras.prepareOpen("t1")).toBe(false);
+    opened.add("t1");
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.englishBy).toBe("offline");
+    expect(x.sentences.map((s) => s.english)).toEqual(["OLD 0", "OLD 1"]);
+    expect(x.madeAt).toBe(5);
+  });
+
+  it("a provider failure keeps the offline English and rests", async () => {
+    const repo = await savedText("offline");
+    await addText(repo, "t2", "Hij komt.");
     const ai = fakeAI({
       answer: async () => {
         throw new Error("429");
       },
     });
-    const session = createLiveExtras({
+    const extras = createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer().nlp,
       ai: ai.ai,
       source: async () => "ai",
     });
-    await session.fillLater();
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline");
-    expect(x.sentences.map((s) => s.english)).toEqual(["EN 0", "EN 1"]);
-    // Resting: a new text is made offline, and the AI is not asked again.
-    await addText(repo, "t2", "Hij komt.");
-    await session.fillLater();
-    expect((await repo.textExtras("t2"))?.englishBy).toBe("offline");
+    expect(await extras.prepareOpen("t1")).toBe(false);
+    expect((await repo.textExtras("t1"))!.madeAt).toBe(5);
+    // Resting: the next text opened is not sent.
+    expect(await extras.prepareOpen("t2")).toBe(false);
     expect(ai.asked).toHaveLength(1);
   });
 
-  it("an opened text gets no AI English", async () => {
-    const repo = await freshText();
-    const ai = fakeAI();
-    await createLiveExtras({
-      ...base,
-      repo,
-      nlp: forcingServer().nlp,
-      ai: ai.ai,
-      source: async () => "ai",
-      opened: () => true,
-    }).fillLater();
-    expect(ai.asked).toHaveLength(0);
-    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
-  });
-
-  it("a text opened while the AI answers is saved with the offline English", async () => {
-    const repo = await freshText();
-    let opened = false;
-    let release!: () => void;
-    const pending = new Promise<void>((r) => (release = r));
-    const ai = fakeAI({
-      answer: async (s) => {
-        await pending;
-        return s.map((t) => `AI ${t}`);
-      },
-    });
-    const run = createLiveExtras({
-      ...base,
-      repo,
-      nlp: forcingServer().nlp,
-      ai: ai.ai,
-      source: async () => "ai",
-      opened: () => opened,
-    }).fillLater();
-    await vi.waitFor(() => expect(ai.asked).toHaveLength(1));
-    opened = true;
-    release();
-    await run;
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline");
-    expect(x.sentences.map((s) => s.english)).toEqual(["EN 0", "EN 1"]);
-  });
-
   it("no language server: nothing goes to the AI", async () => {
-    const repo = await freshText();
+    const repo = await repoWithText();
     const ai = fakeAI();
-    await createLiveExtras({
-      ...base,
-      repo,
-      nlp: down,
-      ai: ai.ai,
-      source: async () => "ai",
-    }).fillLater();
+    expect(
+      await createLiveExtras({
+        ...base,
+        repo,
+        nlp: down,
+        ai: ai.ai,
+        source: async () => "ai",
+      }).prepareOpen("t1"),
+    ).toBe(false);
     expect(ai.asked).toHaveLength(0);
   });
 
   it("AI not ready: nothing goes to the AI", async () => {
-    const repo = await freshText();
+    const repo = await savedText("offline");
     const ai = fakeAI({ ready: false });
-    await createLiveExtras({
-      ...base,
-      repo,
-      nlp: forcingServer().nlp,
-      ai: ai.ai,
-      source: async () => "ai",
-    }).fillLater();
+    expect(
+      await createLiveExtras({
+        ...base,
+        repo,
+        nlp: forcingServer().nlp,
+        ai: ai.ai,
+        source: async () => "ai",
+      }).prepareOpen("t1"),
+    ).toBe(false);
     expect(ai.asked).toHaveLength(0);
-    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
-  });
-
-  it("switching to AI re-makes an unopened text once", async () => {
-    const repo = await savedText("offline");
-    const ai = fakeAI();
-    const session = createLiveExtras({
-      ...base,
-      repo,
-      nlp: forcingServer().nlp,
-      ai: ai.ai,
-      source: async () => "ai",
-    });
-    await session.fillLater();
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline+ai");
-    expect(x.sentences.map((s) => s.english)).toEqual([
-      "AI De kat slaapt.",
-      "AI Morgen bel ik op.",
-    ]);
-    await session.fillLater();
-    expect(ai.asked).toHaveLength(1);
-  });
-
-  it("switching to AI leaves an opened text as it is", async () => {
-    const repo = await savedText("offline");
-    const ai = fakeAI();
-    const server = forcingServer();
-    await createLiveExtras({
-      ...base,
-      repo,
-      nlp: server.nlp,
-      ai: ai.ai,
-      source: async () => "ai",
-      opened: () => true,
-    }).fillLater();
-    expect(ai.asked).toHaveLength(0);
-    expect(server.asked.pairs).toHaveLength(0);
-    expect((await repo.textExtras("t1"))!.madeAt).toBe(5);
   });
 
   it("the stored AI English is what side by side, Translate and the word card show", async () => {
@@ -1082,31 +1088,6 @@ describe("English from AI", () => {
       ["AI-0", "ai"],
       ["AI-1", "ai"],
     ]);
-    expect(ai.asked).toHaveLength(0);
-  });
-
-  it("switching back to offline re-makes an unopened AI text once", async () => {
-    const repo = await savedText("offline+ai");
-    const ai = fakeAI();
-    const server = forcingServer();
-    const session = createLiveExtras({
-      ...base,
-      repo,
-      nlp: server.nlp,
-      ai: ai.ai,
-      source: async () => "offline",
-    });
-    await session.fillLater();
-    const x = (await repo.textExtras("t1"))!;
-    expect(x.englishBy).toBe("offline");
-    expect(x.sentences.map((s) => [s.english, s.source?.kind])).toEqual([
-      ["EN 0", "offline"],
-      ["EN 1", "offline"],
-    ]);
-    // The AI English is not given back to the server.
-    expect(server.asked.pairs[0]!.map((it) => it.translation)).toEqual([undefined, undefined]);
-    await session.fillLater();
-    expect(server.asked.pairs).toHaveLength(1);
     expect(ai.asked).toHaveLength(0);
   });
 });
