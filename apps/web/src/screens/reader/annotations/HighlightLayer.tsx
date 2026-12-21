@@ -170,6 +170,53 @@ export function clearOfRibbons(
 }
 
 /**
+ * Where each note mark goes, on the screen. `wants` are in reading order: each starts right of its
+ * line (`left`, `top`: its target's top-left) and its icon may reach as far right as `limit` (the
+ * screen's edge, or the next page). A mark keeps clear of the ribbons (clearOfRibbons) and of the
+ * marks placed before it: beside them while the margin has room, else stacked above or under them
+ * in the margin, so every mark stays on the screen and no two targets overlap.
+ */
+export function placeNoteMarks(
+  wants: readonly { id: string; left: number; top: number; limit: number }[],
+  ribbons: readonly (Box & { still: boolean })[],
+): Map<string, { left: number; top: number }> {
+  const out = new Map<string, { left: number; top: number }>();
+  const placed: Box[] = [];
+  const targetAt = (left: number, top: number) => ({
+    left,
+    right: left + MARK.w,
+    top,
+    bottom: top + MARK.h,
+  });
+  const free = (left: number, top: number) => {
+    const t = targetAt(left, top);
+    const icon = {
+      left: left + MARK.x - 1,
+      right: left + MARK.x + MARK.icon + 1,
+      top: top + MARK.y - 1,
+      bottom: top + MARK.y + MARK.icon + 1,
+    };
+    return placed.every((p) => !meets(t, p)) && ribbons.every((r) => !meets(r.still ? icon : t, r));
+  };
+  for (const w of wants) {
+    const base = clearOfRibbons({ left: w.left, top: w.top }, ribbons);
+    let at: { left: number; top: number } | null = null;
+    for (const dy of [0, MARK.h, -MARK.h, 2 * MARK.h, -2 * MARK.h, 3 * MARK.h, -3 * MARK.h]) {
+      for (let j = 0; !at; j++) {
+        const left = base.left + j * MARK.w;
+        if (j > 0 && left + MARK.x + MARK.icon > w.limit) break;
+        if (free(left, base.top + dy)) at = { left, top: base.top + dy };
+      }
+      if (at) break;
+    }
+    at ??= base;
+    placed.push(targetAt(at.left, at.top));
+    out.set(w.id, at);
+  }
+  return out;
+}
+
+/**
  * The right edge of the text column at word `b`: Book's page it is on, Side by side's Dutch
  * column, or the Reader's column.
  */
@@ -247,8 +294,11 @@ export function HighlightLayer(props: {
     const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
     /** Where each note mark goes (by annId): in the margin, on its highlight's last line. */
     const ends = new Map<string, { left: number; top: number }>();
-    /** Marks already on a line: another one there stands beside them. */
-    const onLine = new Map<string, number>();
+    /** The marks to place, on the screen: right of their line, as far right as `limit`. */
+    const wants: { id: string; left: number; top: number; limit: number }[] = [];
+    const bookRight = book?.getBoundingClientRect().right ?? Infinity;
+    const flowRight =
+      root.closest<HTMLElement>(".scroll-flow")?.getBoundingClientRect().right ?? Infinity;
     for (const h of marks) {
       let a: HTMLElement | null = null;
       let b: HTMLElement | null = null;
@@ -268,18 +318,29 @@ export function HighlightLayer(props: {
           });
         }
       if (h.note && end) {
-        const right = columnRight(b, root, edges, pageOf(end.right - 1));
-        const top = Math.round(end.top + (end.bottom - end.top - MARK.h) / 2 - origin.top);
-        const key = `${Math.round(right)}|${top}`;
-        const k = onLine.get(key) ?? 0;
-        onLine.set(key, k + 1);
-        const at = clearOfRibbons({ left: right + 2 + k * 14, top: top + origin.top }, ribbons);
-        ends.set(h.note, {
-          left: Math.round(at.left - origin.left),
-          top: Math.round(at.top - origin.top),
+        const page = pageOf(end.right - 1);
+        const right = columnRight(b, root, edges, page);
+        // Never past the screen, the text area, or into the next page's words.
+        const limit = Math.min(
+          window.innerWidth,
+          edges ? Math.min(bookRight, edges(page + 1).left - 2) : flowRight,
+        );
+        wants.push({
+          id: h.note,
+          left: right + 2,
+          top: Math.round(end.top + (end.bottom - end.top - MARK.h) / 2),
+          limit,
         });
       }
     }
+    // In reading order: line by line, then along the line.
+    const lastOf = new Map(marks.map((m) => [m.note, m.last]));
+    wants.sort((x, y) => x.top - y.top || lastOf.get(x.id)! - lastOf.get(y.id)!);
+    for (const [id, at] of placeNoteMarks(wants, ribbons))
+      ends.set(id, {
+        left: Math.round(at.left - origin.left),
+        top: Math.round(at.top - origin.top),
+      });
     // The marks: their icons first in the text (a page turn's copy keeps them), their buttons
     // last (NoteMarks), so they come after the text in the focus order.
     const buttons = root.querySelector(":scope > .hl-notes--marks");

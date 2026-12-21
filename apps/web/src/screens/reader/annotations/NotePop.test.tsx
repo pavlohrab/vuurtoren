@@ -13,7 +13,7 @@ import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
 import { fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
-import { clearOfRibbons } from "./HighlightLayer.js";
+import { clearOfRibbons, placeNoteMarks } from "./HighlightLayer.js";
 import { NotePop } from "./NotePop.js";
 
 const SLOW = { timeout: 4000 };
@@ -157,6 +157,60 @@ describe("clearOfRibbons", () => {
     expect(meets(icon(at), ribbon)).toBe(false);
     expect(icon(at).top).toBeGreaterThanOrEqual(ribbon.bottom);
     expect(at.left).toBe(392);
+  });
+});
+
+describe("placeNoteMarks", () => {
+  // A mark's 24 x 32 target and its 12 px icon, 6 px in and 10 px down.
+  const target = (p: { left: number; top: number }) => ({
+    left: p.left,
+    right: p.left + 24,
+    top: p.top,
+    bottom: p.top + 32,
+  });
+  const iconRight = (p: { left: number }) => p.left + 18;
+  const apart = (a: { left: number; top: number }, b: { left: number; top: number }) => {
+    const [x, y] = [target(a), target(b)];
+    return !(x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom);
+  };
+
+  it("two marks on one line with room in the margin: side by side, targets apart", () => {
+    const at = placeNoteMarks(
+      [
+        { id: "a", left: 1000, top: 100, limit: 1200 },
+        { id: "b", left: 1000, top: 100, limit: 1200 },
+      ],
+      [],
+    );
+    expect(at.get("a")).toEqual({ left: 1000, top: 100 });
+    expect(at.get("b")!.top).toBe(100);
+    expect(apart(at.get("a")!, at.get("b")!)).toBe(true);
+  });
+
+  it("a narrow margin (a 360 px phone): the second mark stacks in the margin, on the screen", () => {
+    const wants = ["a", "b", "c"].map((id) => ({ id, left: 340, top: 100, limit: 360 }));
+    const at = placeNoteMarks(wants, []);
+    const ps = wants.map((w) => at.get(w.id)!);
+    for (const p of ps) {
+      expect(iconRight(p)).toBeLessThanOrEqual(360);
+      expect(p.left).toBe(340);
+    }
+    for (let i = 0; i < ps.length; i++)
+      for (let j = i + 1; j < ps.length; j++) expect(apart(ps[i]!, ps[j]!)).toBe(true);
+  });
+
+  it("a mark on the next line keeps its own place when the stack does not need it", () => {
+    const at = placeNoteMarks(
+      [
+        { id: "a", left: 340, top: 100, limit: 360 },
+        { id: "b", left: 340, top: 100, limit: 360 },
+        { id: "c", left: 340, top: 200, limit: 360 },
+      ],
+      [],
+    );
+    expect(at.get("c")).toEqual({ left: 340, top: 200 });
+    expect(apart(at.get("a")!, at.get("b")!)).toBe(true);
+    expect(apart(at.get("b")!, at.get("c")!)).toBe(true);
   });
 });
 
