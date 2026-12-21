@@ -134,6 +134,28 @@ export function ContentsPanel({
     };
   }, [open, modal, close, back]);
 
+  // The phone's sheet ends above the keyboard. A WebView that does not resize for the keyboard
+  // still shrinks its visual viewport: the sheet takes that room, and sits on the keyboard.
+  useEffect(() => {
+    const panel = ref.current;
+    const vv = window.visualViewport;
+    if (!open || !modal || !panel || !vv) return;
+    const fit = () => {
+      const kb = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
+      panel.style.setProperty("--contents-vv-h", `${vv.height}px`);
+      panel.style.setProperty("--contents-kb", `${kb}px`);
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+      panel.style.removeProperty("--contents-vv-h");
+      panel.style.removeProperty("--contents-kb");
+    };
+  }, [open, modal]);
+
   return (
     // A div, so the phone's sheet may be a dialog (an aside may not); a landmark on a computer.
     <div

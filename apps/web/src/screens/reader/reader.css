@@ -2996,7 +2996,9 @@ button.hl-item:focus-visible {
     top: auto;
     right: 0;
     width: auto;
-    height: min(88dvh, calc(100dvh - var(--safe-top, 0px) - var(--s-5)));
+    /* Above the keyboard (ContentsPanel sets the visual viewport's room while it is open). */
+    bottom: var(--contents-kb, 0px);
+    height: min(88dvh, calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5)));
     padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     border-right: 0;
     border-top: 1px solid var(--hairline);

@@ -240,6 +240,58 @@ describe("ContentsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close Contents" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  describe("the phone sheet and the keyboard", () => {
+    /** A visual viewport, as a WebView reports it with the keyboard up. */
+    function viewport(height: number, offsetTop = 0) {
+      const vv = Object.assign(new EventTarget(), { height, offsetTop });
+      vi.stubGlobal("visualViewport", vv);
+      vi.stubGlobal("innerHeight", 760);
+      return vv;
+    }
+    const sheet = () => document.getElementById("reader-contents")!;
+    const vars = () => ({
+      h: sheet().style.getPropertyValue("--contents-vv-h"),
+      kb: sheet().style.getPropertyValue("--contents-kb"),
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("ends above the keyboard: its room follows the visual viewport as it changes", () => {
+      const vv = viewport(760);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "760px", kb: "0px" });
+      // The keyboard comes up over the bottom 320 px.
+      act(() => {
+        Object.assign(vv, { height: 440 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "440px", kb: "320px" });
+      // Panned up by 40 px: the keyboard covers what is under the visual viewport's bottom.
+      act(() => {
+        Object.assign(vv, { offsetTop: 40 });
+        vv.dispatchEvent(new Event("scroll"));
+      });
+      expect(vars()).toEqual({ h: "440px", kb: "280px" });
+    });
+
+    it("closed, or on a computer, it leaves its size to the stylesheet", () => {
+      viewport(440);
+      const view = render(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+      view.rerender(<ContentsPanel open modal={false} onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+      view.rerender(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars().kb).toBe("320px");
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
+
+    it("without a visual viewport, nothing is set", () => {
+      vi.stubGlobal("visualViewport", undefined);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
+  });
 });
 
 describe("useJump", () => {
