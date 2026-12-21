@@ -1055,6 +1055,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return session.length < MIN_TOPIC_ITEMS ? [] : session;
   }
 
+  /**
+   * True when a topic session would have its five items: the same build as the session, with
+   * the stored AI sentences, but the AI provider is never asked.
+   */
+  async function topicPracticeReady(
+    opts: Pick<TopicPracticeOptions, "detects" | "kinds" | "topicId">,
+  ): Promise<boolean> {
+    const session = await startTopicPractice({
+      detects: opts.detects,
+      kinds: opts.kinds,
+      topicId: opts.topicId,
+      size: 10,
+    });
+    return session.length >= MIN_TOPIC_ITEMS;
+  }
+
   /** Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds). */
   async function addTopicAI(
     lang: string,
@@ -1208,6 +1224,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     practiceLadder,
     startPractice,
     startTopicPractice,
+    topicPracticeReady,
     answerExercise,
     comeBack,
     anotherExample,

@@ -9,6 +9,7 @@ import {
   type GrammarHit,
   type TopicSentence,
   type WordData,
+  MIN_TOPIC_ITEMS,
   buildTopicSession,
   countHits,
   createRng,
@@ -344,50 +345,58 @@ export function createMockGrammar(
       };
     },
 
-    async startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
-      await wait();
-      const set = new Set(opts.detects);
-      const sentences: TopicSentence[] = [
-        ...library(set).map((e) => ({
-          text: e.sentence,
-          marks: e.marks,
-          note: e.note,
-          source: "text" as const,
-          key: e.sentence.slice(...(e.marks[0] ?? [0, 0])).toLowerCase(),
-        })),
-        ...tatoeba(set).map((e) => ({
-          text: e.text,
-          translation: e.translation,
-          marks: e.marks,
-          note: e.note,
-          source: "tatoeba" as const,
-          key: e.text.slice(...(e.marks[0] ?? [0, 0])).toLowerCase(),
-        })),
-      ];
-      // Nouns of the hits for gender exercises (articles from the demo lexicon or -je = het).
-      const words: WordData[] = [];
-      for (const s of sentences) {
-        for (const [a, b] of s.marks) {
-          const lemma = s.text.slice(a, b).toLowerCase();
-          const article = /je$/.test(lemma) ? "het" : articles(lemma);
-          if (!article || words.some((w) => w.key === lemma)) continue;
-          words.push({
-            key: lemma,
-            lemma,
-            pos: "NOUN",
-            article: article as "de" | "het",
-            glosses: [],
-            zipf: 4,
-            state: "learning",
-            pKnown: 0.5,
-            sentences: [{ text: s.text, target: [a, b], source: s.source }],
-          });
-        }
-      }
-      return buildTopicSession(
-        { topicId: opts.topicId, kinds: opts.kinds, sentences, words, size: opts.size ?? 10 },
-        createRng(42),
-      );
+    startTopicPractice,
+
+    async topicPracticeReady(opts: Pick<TopicPracticeOptions, "detects" | "kinds" | "topicId">) {
+      const session = await startTopicPractice({ ...opts, size: 10 });
+      return session.length >= MIN_TOPIC_ITEMS;
     },
   };
+
+  async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
+    await wait();
+    const set = new Set(opts.detects);
+    const sentences: TopicSentence[] = [
+      ...library(set).map((e) => ({
+        text: e.sentence,
+        marks: e.marks,
+        note: e.note,
+        source: "text" as const,
+        key: e.sentence.slice(...(e.marks[0] ?? [0, 0])).toLowerCase(),
+      })),
+      ...tatoeba(set).map((e) => ({
+        text: e.text,
+        translation: e.translation,
+        marks: e.marks,
+        note: e.note,
+        source: "tatoeba" as const,
+        key: e.text.slice(...(e.marks[0] ?? [0, 0])).toLowerCase(),
+      })),
+    ];
+    // Nouns of the hits for gender exercises (articles from the demo lexicon or -je = het).
+    const words: WordData[] = [];
+    for (const s of sentences) {
+      for (const [a, b] of s.marks) {
+        const lemma = s.text.slice(a, b).toLowerCase();
+        const article = /je$/.test(lemma) ? "het" : articles(lemma);
+        if (!article || words.some((w) => w.key === lemma)) continue;
+        words.push({
+          key: lemma,
+          lemma,
+          pos: "NOUN",
+          article: article as "de" | "het",
+          glosses: [],
+          zipf: 4,
+          state: "learning",
+          pKnown: 0.5,
+          sentences: [{ text: s.text, target: [a, b], source: s.source }],
+        });
+      }
+    }
+    const session = buildTopicSession(
+      { topicId: opts.topicId, kinds: opts.kinds, sentences, words, size: opts.size ?? 10 },
+      createRng(42),
+    );
+    return session.length < MIN_TOPIC_ITEMS ? [] : session;
+  }
 }

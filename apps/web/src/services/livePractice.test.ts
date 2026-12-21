@@ -837,7 +837,11 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
   });
 
   /** Live practice whose topic material is these scramble sentences (keyed by text or `mark`). */
-  async function scrambleTopic(texts: string[], mark?: string) {
+  async function scramblePractice(
+    texts: string[],
+    mark?: string,
+    extra: Partial<Parameters<typeof createLivePractice>[0]> = {},
+  ) {
     const { repo } = await setup();
     const practice = createLivePractice({
       repo,
@@ -846,6 +850,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       dictionary: async () => ({}),
       composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
       data,
+      ...extra,
       topicMaterial: async () => ({
         sentences: texts.map((text) => {
           const at = mark ? text.indexOf(mark) : 0;
@@ -860,6 +865,11 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         words: [],
       }),
     });
+    return { repo, practice };
+  }
+
+  async function scrambleTopic(texts: string[], mark?: string) {
+    const { practice } = await scramblePractice(texts, mark);
     return (size?: number) =>
       practice.startTopicPractice({
         detects: ["inversion"],
@@ -877,6 +887,80 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
       "Straks eten wij samen.",
     ]);
     expect(await start()).toEqual([]);
+  });
+
+  const FOUR = [
+    "Morgen ga ik naar school.",
+    "Gisteren kocht hij een fiets.",
+    "Vandaag werkt zij thuis.",
+    "Straks eten wij samen.",
+  ];
+  const READY = { detects: ["inversion"], kinds: ["scramble" as const], topicId: "inversion" };
+
+  it("a topic with 4 items is not ready for practice", async () => {
+    const { practice } = await scramblePractice(FOUR);
+    expect(await practice.topicPracticeReady(READY)).toBe(false);
+  });
+
+  it("a topic with 5 items is ready for practice", async () => {
+    const { practice } = await scramblePractice([...FOUR, "Daarna leest hij een krant."]);
+    expect(await practice.topicPracticeReady(READY)).toBe(true);
+  });
+
+  it("modal particles is not ready for a learner without texts: Tatoeba gives no words", async () => {
+    // cloze-choice is a word kind: it is built from hit words in the learner's texts only.
+    const tatoeba = [
+      "Kom maar binnen.",
+      "Doe toch niet zo raar.",
+      "Dat weet je toch wel.",
+      "Zeg het eens.",
+      "Het is wel mooi.",
+      "Wacht even.",
+    ].map((text) => ({
+      text,
+      translation: "(en)",
+      marks: [[0, text.indexOf(" ")]] as [number, number][],
+      source: "tatoeba" as const,
+      key: text.split(" ")[1]!,
+    }));
+    const { repo } = await setup();
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async () => ({ sentences: tatoeba, words: [] }),
+    });
+    const opts = {
+      detects: ["modal-particles"],
+      kinds: ["cloze-choice" as const],
+      topicId: "modal-particles",
+    };
+    expect(await practice.topicPracticeReady(opts)).toBe(false);
+    expect(await practice.startTopicPractice(opts)).toEqual([]);
+  });
+
+  it("the ready check counts stored AI sentences and never asks the AI provider", async () => {
+    const fill = vi.fn(async () => ({ sentences: [[]], accepted: 0, rejected: 0, requested: 1 }));
+    const { repo, practice } = await scramblePractice(FOUR, undefined, {
+      aiSentences: { ready: () => true, fill },
+    });
+    expect(await practice.topicPracticeReady(READY)).toBe(false);
+    expect(fill).not.toHaveBeenCalled();
+    const text = "Daarna leest hij een krant.";
+    await repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "",
+      topic: "inversion",
+      sentences: [{ text, marks: [[0, 6]], note: "verb second" }],
+      provider: "custom",
+      model: "fake",
+    });
+    expect(await practice.topicPracticeReady(READY)).toBe(true);
+    expect(fill).not.toHaveBeenCalled();
   });
 
   it("a negation session whose sentences are all marked niet is full", async () => {

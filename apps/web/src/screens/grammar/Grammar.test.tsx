@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { configure, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
@@ -9,7 +9,7 @@ import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { matchTopic, topicToPractise } from "./Grammar.js";
+import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer, splitMistake } from "./GrammarTopic.js";
 
 // The routes are code-split: load the screens once up front, so the first test of the file
@@ -35,6 +35,9 @@ async function shelf(name: RegExp | string): Promise<HTMLElement> {
 const rowTitles = (section: HTMLElement) =>
   [...section.querySelectorAll(".grammar-row-title")].map((e) => e.textContent);
 
+/** Every topic's session would have its five exercises (the demo texts have few hits). */
+const allReady = (s: AppServices): AppServices => ({ ...s, topicPracticeReady: async () => true });
+
 function setup(path: string, wrap?: (s: AppServices) => AppServices) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const base = createMockServices({ latencyMs: 0 });
@@ -54,7 +57,7 @@ describe("Grammar index", () => {
     const [first] = practisable();
     // The path starts with topics that have no exercises: Next skips them.
     expect(curriculum()[0]).not.toBe(first);
-    setup("/grammar");
+    setup("/grammar", allReady);
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(first!.title);
   });
@@ -64,7 +67,7 @@ describe("Grammar index", () => {
     const base = createMockServices({ latencyMs: 0 });
     await base.markTopicPractised(first!.id);
     const history = createMemoryHistory({ initialEntries: ["/grammar"] });
-    render(<App services={base} history={history} />);
+    render(<App services={allReady(base)} history={history} />);
     await waitFor(() => expect(nextRows()).toHaveLength(1));
     expect(nextRows()[0]!.querySelector(".grammar-row-title")?.textContent).toBe(second!.title);
   });
@@ -75,7 +78,10 @@ describe("Grammar index", () => {
     const base = createMockServices({ latencyMs: 0 });
     const history = createMemoryHistory({ initialEntries: [`/grammar/${first!.id}/practice`] });
     render(
-      <App services={{ ...base, startTopicPractice: async () => [gender] }} history={history} />,
+      <App
+        services={{ ...allReady(base), startTopicPractice: async () => [gender] }}
+        history={history}
+      />,
     );
     await screen.findByText("schuur");
     await userEvent.keyboard("d");
@@ -167,7 +173,7 @@ describe("Grammar index", () => {
 
 describe("Grammar topic page", () => {
   it("renders the page, your examples before Tatoeba, and a Practise link", async () => {
-    setup("/grammar/separable-verbs");
+    setup("/grammar/separable-verbs", allReady);
     expect(
       (await screen.findAllByRole("heading", { level: 1, name: "Separable verbs" })).length,
     ).toBeGreaterThan(0);
@@ -420,6 +426,139 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
   });
 });
+
+describe("Practice shows only with 5 items", () => {
+  const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
+  /** The topic page's Practice button (the side bar has a Practice link too). */
+  const practiceLink = (id: string) =>
+    screen
+      .queryAllByRole("link", { name: "Practice" })
+      .find((a) => a.getAttribute("href") === `/grammar/${id}/practice`) ?? null;
+  const nextTitle = () =>
+    [...document.querySelectorAll(".grammar-row")]
+      .find((r) => within(r as HTMLElement).queryByText("Next"))
+      ?.querySelector(".grammar-row-title")?.textContent;
+
+  it("no Practice button below 5 items", async () => {
+    const ready = vi.fn(async () => false);
+    setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    await waitFor(() => expect(ready).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector(".grammar-practice-wait")).toBeNull());
+    expect(practiceLink("inversion")).toBeNull();
+    expect(ready).toHaveBeenCalledWith({
+      detects: ["inversion"],
+      kinds: ["scramble"],
+      topicId: "inversion",
+    });
+  });
+
+  it("Practice button with 5 items", async () => {
+    setup("/grammar/inversion", allReady);
+    await waitFor(() => expect(practiceLink("inversion")).not.toBeNull());
+  });
+
+  it("the button row keeps its height while checking", async () => {
+    setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: () => new Promise<boolean>(() => undefined),
+    }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    const wait = document.querySelector(".grammar-practice-wait") as HTMLElement;
+    expect(wait).not.toBeNull();
+    // Same size as the button: the same button classes, hidden from sight and screen readers.
+    expect(wait).toHaveClass("k-btn", "k-btn--primary");
+    expect(wait).toHaveAttribute("aria-hidden", "true");
+    expect(wait.style.visibility).toBe("hidden");
+    expect(practiceLink("inversion")).toBeNull();
+  });
+
+  it("modal particles offers no Practice for a learner without texts", async () => {
+    setup("/grammar/modal-particles", (s) => ({ ...s, ...emptyLibrary(s) }));
+    await screen.findByRole("heading", { level: 1, name: grammarTopic("modal-particles")!.title });
+    await waitFor(() => expect(document.querySelector(".grammar-practice-wait")).toBeNull());
+    expect(practiceLink("modal-particles")).toBeNull();
+  });
+
+  it("an empty topic session does not offer Practice again", async () => {
+    setup("/grammar/imperative/practice");
+    expect(await screen.findByText(/no sentences with this topic/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Practice again" })).toBeNull();
+  });
+
+  it("Practise grammar skips a topic that is not ready", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const overview = await base.grammarOverview();
+    const [usual, then] = topicsToPractise(curriculum(), overview);
+    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
+    const services: AppServices = {
+      ...base,
+      topicPracticeReady: async (o) => o.topicId !== usual!.id,
+    };
+    render(<App services={services} history={history} />);
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Practice grammar" })).toHaveAttribute(
+        "href",
+        `/grammar/${then!.id}/practice`,
+      ),
+    );
+  });
+
+  it("Practise grammar is not shown when no topic is ready", async () => {
+    setup("/grammar", (s) => ({ ...s, topicPracticeReady: async () => false }));
+    await shelf(/A1\s+Beginner/);
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Practice grammar" })).toBeNull(),
+    );
+    expect(screen.queryByText("Next")).toBeNull();
+  });
+
+  it("the path's Next skips a topic that is not ready", async () => {
+    const [first, second] = practisable();
+    setup("/grammar", (s) => ({
+      ...s,
+      topicPracticeReady: async (o) => o.topicId !== first!.id,
+    }));
+    await waitFor(() => expect(nextTitle()).toBe(second!.title));
+  });
+
+  it("the weak-topic card skips a topic that is not ready", async () => {
+    const weak =
+      (ready: boolean) =>
+      (s: AppServices): AppServices => ({
+        ...s,
+        lessonSources: async () => ({
+          page: null,
+          mistakes: [],
+          weak: { topic: "de-het", misses: 3 },
+          tomorrow: [],
+        }),
+        topicPracticeReady: async () => ready,
+      });
+    setup("/practice", weak(true));
+    expect(await screen.findByText("Grammar · 3 misses this week")).toBeInTheDocument();
+    cleanup();
+    const ready = vi.fn(async () => false);
+    setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
+    await screen.findByRole("link", { name: /Progress/ });
+    await waitFor(() => expect(ready).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
+  });
+});
+
+/** A learner without texts: no library sentences, no hits. */
+function emptyLibrary(s: AppServices): Partial<AppServices> {
+  return {
+    listTexts: async () => [],
+    grammarOverview: async () => ({ counts: {}, textCounts: {}, texts: 0, missing: 0 }),
+    grammarExamples: async (detects, opts) => ({
+      ...(await s.grammarExamples(detects, opts)),
+      library: [],
+    }),
+  };
+}
 
 /** The reader's token for a surface (the inspector may show the same text). */
 const tok = (text: string) =>

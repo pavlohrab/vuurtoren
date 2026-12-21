@@ -16,6 +16,7 @@ import {
   groupTitle,
   topicCount,
   useGrammarOverview,
+  useTopicReady,
 } from "./GrammarCommon.js";
 import { plural } from "../../format.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -100,6 +101,9 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   });
   const overview = useGrammarOverview();
   const aiReady = useAIReady();
+  const offer = topic ? practiceOffer(topic, aiReady) : null;
+  // Practice only when the session would have its five exercises (the AI offer is unchanged).
+  const ready = useTopicReady(offer === "practise" ? topic : undefined);
 
   if (!topic) {
     return (
@@ -121,7 +125,6 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const mistakes = bullets(section("common-mistakes")?.markdown ?? "").map(splitMistake);
   const count = topicCount(topic, overview.data);
   const related = topic.related.map((id) => grammarTopic(id)).filter((t): t is GrammarTopic => !!t);
-  const offer = practiceOffer(topic, aiReady);
   // Opened from the reader: its back link returns to the text.
   const fromReader = readerReturnFor(topic.id);
   // Opened from a lesson: its back link returns to the lesson, at the same exercise.
@@ -155,7 +158,16 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
         actions={
           <>
             <WriteStoryLink preset={{ grammarTopic: topic.id }} />
-            {offer ? (
+            {offer === "practise" && ready.isPending ? (
+              // Checking: an invisible button keeps the row's height.
+              <span
+                className="k-btn k-btn--primary grammar-practice-wait"
+                aria-hidden="true"
+                style={{ visibility: "hidden" }}
+              >
+                Practice
+              </span>
+            ) : offer === "ai" || (offer === "practise" && ready.data === true) ? (
               <Link
                 to="/grammar/$topic/practice"
                 params={{ topic: topic.id }}

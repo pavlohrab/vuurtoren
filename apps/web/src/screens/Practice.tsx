@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
+import { useTopicReady } from "./grammar/GrammarCommon.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
   Button,
@@ -485,6 +486,10 @@ function StartView({
     );
 
   const src = sources.data;
+  // The weak grammar topic's card only when its session would have its five exercises.
+  const weakTopic = src?.weak ? grammarTopic(src.weak.topic) : undefined;
+  const weakReady = useTopicReady(weakTopic).data === true;
+  const weak = weakReady && src?.weak ? { ...src.weak, title: weakTopic!.title } : null;
   const practise = (keys: string[]) =>
     void navigate({ to: "/practice", search: { words: keys.join(","), start: "1" } });
   // Enter starts the first lesson (the main card) on a computer.
@@ -684,7 +689,7 @@ function StartView({
             {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
-            (src?.weak && grammarTopic(src.weak.topic)) ? (
+            weak ? (
               <div className="lessons" role="group" aria-labelledby="lessons-also-h">
                 <h2 id="lessons-also-h" className="lessons-h">
                   Also
@@ -723,15 +728,15 @@ function StartView({
                     onClick={() => practise(src.mistakes)}
                   />
                 ) : null}
-                {src?.weak && grammarTopic(src.weak.topic) ? (
+                {weak ? (
                   <LessonCard
                     icon={<MessagesSquare size={18} aria-hidden />}
-                    title={grammarTopic(src.weak.topic)!.title}
-                    sub={`Grammar · ${plural(src.weak.misses, "miss", "misses")} this week`}
+                    title={weak.title}
+                    sub={`Grammar · ${plural(weak.misses, "miss", "misses")} this week`}
                     onClick={() =>
                       void navigate({
                         to: "/grammar/$topic/practice",
-                        params: { topic: src.weak!.topic },
+                        params: { topic: weak.topic },
                       })
                     }
                   />
@@ -1648,16 +1653,21 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       </div>
     );
   }
+  const backLink = (
+    <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
+      Back to {topic.title}
+    </UpLink>
+  );
   const back = (
     <div className="practice-actions">
       <Button variant="primary" onClick={again}>
         Practice again
       </Button>
-      <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
-        Back to {topic.title}
-      </UpLink>
+      {backLink}
     </div>
   );
+  // Nothing to practice: trying again would build the same empty session.
+  const backOnly = <div className="practice-actions">{backLink}</div>;
   return (
     <div className="page page--narrow practice">
       {phase.name === "loading" || phase.name === "start" ? (
@@ -1703,7 +1713,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
           emptyText={`There are no sentences with this topic to practice yet. Read a text that uses it${quiet ? "." : ", or try again when Vuurtoren can reach the server that prepares texts."}`}
-          actions={back}
+          actions={phase.empty ? backOnly : back}
         />
       )}
       {inspector.portal}

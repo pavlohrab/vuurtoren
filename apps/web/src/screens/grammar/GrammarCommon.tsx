@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ExerciseKind } from "@app/core";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import { useServices } from "../../services/context.js";
-import type { GrammarOverview } from "../../services/types.js";
+import type { AppServices, GrammarOverview } from "../../services/types.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
   A1: "Beginner",
@@ -34,6 +35,55 @@ export function usePractisedTopics() {
   return useQuery({
     queryKey: ["grammar", "practised"],
     queryFn: () => services.practisedTopics(),
+  });
+}
+
+/** How long a topic's "ready for practice" answer is kept. */
+const READY_STALE_MS = 10 * 60_000;
+
+function readyQuery(services: AppServices, topic: GrammarTopic) {
+  return {
+    queryKey: ["grammar", "ready", topic.id],
+    queryFn: () =>
+      services.topicPracticeReady({
+        detects: topic.detects,
+        kinds: topic.practice as ExerciseKind[],
+        topicId: topic.id,
+      }),
+    staleTime: READY_STALE_MS,
+  };
+}
+
+/** True once the topic's session would have its five exercises (Practice shows only then). */
+export function useTopicReady(topic: GrammarTopic | undefined) {
+  const services = useServices();
+  const query = topic ? readyQuery(services, topic) : null;
+  return useQuery({
+    queryKey: query?.queryKey ?? ["grammar", "ready", null],
+    queryFn: query?.queryFn ?? (async () => false),
+    staleTime: READY_STALE_MS,
+    enabled: !!topic,
+  });
+}
+
+/**
+ * The first of `topics` that is ready for practice, checked one by one (each answer is shared
+ * with the topic page), or null when none is. Waits while `topics` is undefined.
+ */
+export function useFirstReady(topics: readonly GrammarTopic[] | undefined) {
+  const services = useServices();
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["grammar", "first-ready", topics?.map((t) => t.id) ?? null],
+    queryFn: async () => {
+      for (const t of topics ?? []) {
+        const ready = await client.fetchQuery(readyQuery(services, t)).catch(() => false);
+        if (ready) return t.id;
+      }
+      return null;
+    },
+    staleTime: READY_STALE_MS,
+    enabled: !!topics,
   });
 }
 

@@ -634,6 +634,15 @@ export interface AppServices
   grammarExamples(detects: string[], opts?: { limit?: number }): Promise<TopicExamples>;
   /** A practice session for one grammar topic, from sentences in which it was detected. */
   startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]>;
+  /**
+   * True when the topic's session would have its five exercises (stored AI sentences count;
+   * the AI provider is never asked). The topic page shows Practice only then.
+   */
+  topicPracticeReady(opts: {
+    detects: string[];
+    kinds: ExerciseKind[];
+    topicId: string;
+  }): Promise<boolean>;
   words(opts?: {
     state?: WordState;
     /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
