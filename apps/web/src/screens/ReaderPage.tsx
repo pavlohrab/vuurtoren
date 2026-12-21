@@ -1508,11 +1508,30 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Search in this text, on top of Contents. A result's jump goes to the screen that holds the
   // match's first word, as a highlight's does, and marks the match there until the next tap.
   const [searchQuery, setSearchQuery] = useState("");
-  const search = useTextSearch(data?.text.content ?? "", outline, searchQuery);
+  const { search, flush: flushSearch } = useTextSearch(
+    data?.text.content ?? "",
+    outline,
+    searchQuery,
+  );
   /** The result jumped to last (its start), marked in the list. */
   const [searchAt, setSearchAt] = useState<number | null>(null);
   /** Its words, marked in the text until the next tap. Never saved. */
   const [searchMark, setSearchMark] = useState<{ first: number; last: number } | null>(null);
+  /** Every match's words, tinted while the search is on, but the one marked. Never saved. */
+  const searchTint = useMemo(() => {
+    if (!search || !tokens) return [];
+    const out: { first: number; last: number }[] = [];
+    for (const g of search.groups)
+      for (const hit of g.hits) {
+        const span = wordSpan(tokens, hit.start, hit.end);
+        if (
+          span &&
+          !(searchMark && span.first === searchMark.first && span.last === searchMark.last)
+        )
+          out.push(span);
+      }
+    return out;
+  }, [search, tokens, searchMark]);
   /** Where a hit's jump goes: its first word's start (the start of a match inside a word). */
   const hitChar = useCallback(
     (hit: { start: number; end: number }) => {
@@ -1959,6 +1978,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         <HighlightLayer
           highlights={placedHighlights}
           pairs={pairMarks}
+          found={searchTint}
           match={searchMark}
           layoutKey={hlLayoutKey}
         />
@@ -2580,7 +2600,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   setSearchAt(null);
                 }}
                 onEnter={() => {
-                  const first = search?.groups[0]?.hits[0];
+                  // What is typed now, not the search still waiting for the typing to stop.
+                  const first = flushSearch()?.groups[0]?.hits[0];
                   if (first) jumpToHit(first);
                 }}
               />

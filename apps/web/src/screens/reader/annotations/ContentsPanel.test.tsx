@@ -368,6 +368,14 @@ describe("useJump", () => {
     expect(moved).toBe(false);
   });
 
+  it("Scroll: a jump to a word (a highlight, a search result) puts it 30% down; a heading stays at the top", () => {
+    const { jump, scroll } = hook("scroll", [0]);
+    act(() => void jump(50, { word: true }));
+    expect(scroll.goTo).toHaveBeenLastCalledWith(50, { down: 0.3 });
+    act(() => void jump(30));
+    expect(scroll.goTo).toHaveBeenLastCalledWith(30);
+  });
+
   it("the section flashes, and not under reduced motion", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
     const { jump, page } = hook("scroll", [0]);

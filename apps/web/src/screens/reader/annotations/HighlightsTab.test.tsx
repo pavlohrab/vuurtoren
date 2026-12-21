@@ -11,7 +11,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { App } from "../../../App.js";
 import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
-import { fakeBookLayout, fakeFlowLayout, flowScroller, flowWord, LINE } from "../fakeFlowLayout.js";
+import {
+  fakeBookLayout,
+  fakeFlowLayout,
+  firstWordInView,
+  flowScroller,
+  flowWord,
+  LINE,
+  WORD_JUMP_DOWN,
+} from "../fakeFlowLayout.js";
 import { HighlightsTab } from "./HighlightsTab.js";
 
 const SLOW = { timeout: 4000 };
@@ -322,12 +330,16 @@ describe("Highlights in the reader", () => {
     expect(within(panel()).getByText("Many people")).toBeInTheDocument();
     calls.length = 0;
     await userEvent.click(within(panel()).getByRole("button", { name: /Veel mensen/ }));
+    // The highlight goes 30% down the view (Pavlo's ruling, 21 Dec: as the mock).
     const veel = flowWord("Veel");
-    expect(flowScroller().scrollTop).toBe(Number(veel.dataset["i"]) * LINE);
+    expect(flowScroller().scrollTop).toBe(Number(veel.dataset["i"]) * LINE - WORD_JUMP_DOWN);
     expect(veel.closest("p")).toHaveClass("reader-flash");
+    // The place saved is the first word on screen, as after any move in Scroll.
     const at = content.indexOf("Veel mensen");
+    const first = content.lastIndexOf(firstWordInView().textContent!, at);
+    expect(first).toBeLessThan(at);
     await waitFor(
-      async () => expect((await services.getReading("t-trein"))?.text.place?.char).toBe(at),
+      async () => expect((await services.getReading("t-trein"))?.text.place?.char).toBe(first),
       SLOW,
     );
     expect(calls.filter((c) => EVIDENCE.includes(c))).toEqual([]);

@@ -4,14 +4,23 @@
  */
 import type { OutlineEntry } from "@app/core";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../App.js";
 import { createMockServices } from "../../../services/mock.js";
 import type { AppServices } from "../../../services/types.js";
-import { fakeBookLayout, fakeFlowLayout, flowScroller, flowWord, LINE } from "../fakeFlowLayout.js";
+import {
+  fakeBookLayout,
+  fakeFlowLayout,
+  firstWordInView,
+  flowScroller,
+  flowWord,
+  LINE,
+  WORD_JUMP_DOWN,
+} from "../fakeFlowLayout.js";
+import { FADE_PX } from "../ScrollFlow.js";
 import { SearchField, SearchResults, type TextSearch, useTextSearch } from "./SearchBox.js";
 
 const SLOW = { timeout: 4000 };
@@ -26,7 +35,7 @@ const OUTLINE: OutlineEntry[] = [
 /** The search for `query` at once (no wait). */
 function searched(query: string, content = CONTENT): TextSearch | null {
   const { result } = renderHook(() => useTextSearch(content, OUTLINE, query, 0));
-  return result.current;
+  return result.current.search;
 }
 
 /** The results as read: group headings, rows (the snippet) and their pages. */
@@ -80,14 +89,32 @@ describe("useTextSearch", () => {
       initialProps: { q: "" },
     });
     rerender({ q: "ka" });
-    expect(result.current).toBeNull();
-    await waitFor(() => expect(result.current?.query).toBe("ka"));
+    expect(result.current.search).toBeNull();
+    await waitFor(() => expect(result.current.search?.query).toBe("ka"));
     rerender({ q: "kat" });
-    expect(result.current?.query).toBe("ka");
-    await waitFor(() => expect(result.current?.query).toBe("kat"));
+    expect(result.current.search?.query).toBe("ka");
+    await waitFor(() => expect(result.current.search?.query).toBe("kat"));
     // Under two characters the tabs come back at once.
     rerender({ q: "k" });
-    expect(result.current).toBeNull();
+    expect(result.current.search).toBeNull();
+  });
+
+  it("flush: the search for what is typed now, without the wait, also on show", () => {
+    const { result, rerender } = renderHook(({ q }) => useTextSearch(CONTENT, OUTLINE, q, 10_000), {
+      initialProps: { q: "" },
+    });
+    rerender({ q: "kat" });
+    expect(result.current.search).toBeNull();
+    let now: TextSearch | null = null;
+    act(() => {
+      now = result.current.flush();
+    });
+    expect(now!.query).toBe("kat");
+    expect(now!.total).toBe(3);
+    expect(result.current.search?.query).toBe("kat");
+    // Under two characters there is nothing to flush.
+    rerender({ q: "k" });
+    expect(result.current.flush()).toBeNull();
   });
 
   it("past 200 results it keeps the first 200 and says there are more", () => {
@@ -220,8 +247,20 @@ describe("Search in the reader", () => {
       },
     });
 
-  async function open(calls: string[] = []) {
+  async function open(calls: string[] = [], highlight?: string) {
     const services = createMockServices({ latencyMs: 0, demoLibrary: true });
+    if (highlight) {
+      const start = (await services.getReading("t-trein"))!.text.content.indexOf(highlight);
+      await services.addAnnotation!({
+        textId: "t-trein",
+        kind: "highlight",
+        start,
+        end: start + highlight.length,
+        segment: 0,
+        quote: highlight,
+        color: "purple",
+      });
+    }
     render(
       <App
         services={noting(calls)(services)}
@@ -234,10 +273,15 @@ describe("Search in the reader", () => {
   }
   const panel = () => screen.getByRole("complementary", { name: "Contents" });
   const field = () => within(panel()).getByRole("searchbox", { name: "Search this text" });
-  const matchBoxes = () =>
-    [...document.querySelectorAll<HTMLElement>(".reader-turn .hl-box[data-c='match']")].filter(
+  const boxesOf = (c: string) =>
+    [...document.querySelectorAll<HTMLElement>(`.reader-turn .hl-box[data-c='${c}']`)].filter(
       (b) => !b.closest(".book-leaves"),
     );
+  /** The tapped match's strong mark; the other matches' faint tint. */
+  const matchBoxes = () => boxesOf("match");
+  const foundBoxes = () => boxesOf("found");
+  /** Scroll: a word jumped to sits WORD_JUMP_DOWN under the clear top. */
+  const jumpedTop = (word: HTMLElement) => Number(word.dataset["i"]) * LINE - WORD_JUMP_DOWN;
 
   it("search sits on top of Contents; results take the tabs' place, and Clear brings them back", async () => {
     await open();
@@ -266,8 +310,62 @@ describe("Search in the reader", () => {
     await userEvent.type(field(), "{Enter}");
     const words = [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")];
     const trein = words.find((w) => w.textContent === "trein")!;
-    expect(flowScroller().scrollTop).toBe(Number(trein.dataset["i"]) * LINE);
+    expect(flowScroller().scrollTop).toBe(jumpedTop(trein));
     await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
+  });
+
+  it("Enter right after typing searches what is typed now, never the last search", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    await userEvent.type(field(), "Amsterdam");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    // «Amsterdam» first shows in De reis; «groot» only in Het station.
+    await userEvent.clear(field());
+    await userEvent.type(field(), "groot{Enter}");
+    expect(flowScroller().scrollTop).toBe(jumpedTop(flowWord("groot")));
+    expect(listed()).toEqual(["# Het station", expect.stringContaining("groot")]);
+  });
+
+  it("every match has a faint tint while the search is on; the tapped one the strong mark; Clear takes them away", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const calls: string[] = [];
+    await open(calls);
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    // Each «trein» is one word on one line: one box each.
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2));
+    expect(matchBoxes()).toHaveLength(0);
+    calls.length = 0;
+    await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
+    await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+    // The tapped one is not tinted under its mark too.
+    expect(foundBoxes()).toHaveLength(1);
+    // The next tap (here beside the words) takes the strong mark; the tint stays while the
+    // search is on.
+    await userEvent.click(flowWord("station").closest("p")!);
+    await waitFor(() => expect(matchBoxes()).toHaveLength(0));
+    expect(foundBoxes()).toHaveLength(2);
+    await userEvent.click(within(panel()).getByRole("button", { name: "Clear the search" }));
+    await waitFor(() => expect(foundBoxes()).toHaveLength(0));
+    // Nothing is saved for a tint or a mark.
+    expect(calls.filter((c) => EVIDENCE.includes(c))).toEqual([]);
+  });
+
+  it("on a highlight the tint and the mark keep the highlight's color: no fill, only their line", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open([], "de trein naar");
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2), SLOW);
+    // The first «trein» is under the highlight, the second is not.
+    expect(foundBoxes().map((b) => b.hasAttribute("data-on-hl"))).toEqual([true, false]);
+    await userEvent.click(within(panel()).getByRole("button", { name: /met de trein/ }));
+    await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+    expect(matchBoxes()[0]).toHaveAttribute("data-on-hl");
+    // The highlight's own box is still drawn.
+    expect(boxesOf("purple").length).toBeGreaterThan(0);
   });
 
   it("no results: the line says so", async () => {
@@ -288,17 +386,23 @@ describe("Search in the reader", () => {
     expect(panel().querySelector(".search-page")).toBeNull();
     calls.length = 0;
     await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
-    // The match starts at «hun»: that word goes to the top.
+    // The match starts at «hun»: that word goes 30% down the view, and the mark is on it.
     const hun = flowWord("hun");
-    expect(flowScroller().scrollTop).toBe(Number(hun.dataset["i"]) * LINE);
+    expect(flowScroller().scrollTop).toBe(jumpedTop(hun));
     await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
+    expect(parseFloat(matchBoxes()[0]!.style.top)).toBe(FADE_PX + WORD_JUMP_DOWN);
+    // The place saved is the first word on screen, as after any move in Scroll.
     const at = content.indexOf("hun trein");
+    const first = content.lastIndexOf(firstWordInView().textContent!, at);
     await waitFor(
-      async () => expect((await services.getReading("t-trein"))?.text.place?.char).toBe(at),
+      async () => expect((await services.getReading("t-trein"))?.text.place?.char).toBe(first),
       SLOW,
     );
     expect(calls.filter((c) => EVIDENCE.includes(c))).toEqual([]);
-    expect(document.querySelector(".hl-box:not([data-c='match'])")).toBeNull();
+    // No highlight: only the mark and the tint.
+    expect(
+      document.querySelector(".hl-box:not([data-c='match']):not([data-c='found'])"),
+    ).toBeNull();
     // The result jumped to is marked in the list.
     expect(within(panel()).getByRole("button", { name: /hun trein/ })).toHaveAttribute(
       "aria-current",
@@ -313,19 +417,16 @@ describe("Search in the reader", () => {
   it("a match inside a word marks that word and jumps to it", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     restoreLayout = fakeFlowLayout();
-    const { services, content } = await open();
+    await open();
     await userEvent.type(field(), "terdam is");
     await waitFor(() => expect(listed()).toHaveLength(2), SLOW);
     await userEvent.click(within(panel()).getByRole("button", { name: /Amsterdam is groot/ }));
     const words = [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")];
     const amsterdam = words.filter((w) => w.textContent === "Amsterdam")[1]!;
-    expect(flowScroller().scrollTop).toBe(Number(amsterdam.dataset["i"]) * LINE);
+    expect(flowScroller().scrollTop).toBe(jumpedTop(amsterdam));
     await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
-    const at = content.indexOf("Amsterdam is");
-    await waitFor(
-      async () => expect((await services.getReading("t-trein"))?.text.place?.char).toBe(at),
-      SLOW,
-    );
+    // The mark starts on «Amsterdam», the word the match starts in.
+    expect(parseFloat(matchBoxes()[0]!.style.top)).toBe(FADE_PX + WORD_JUMP_DOWN);
   });
 
   it("Book: each result shows its page, and a tap goes to that page", async () => {

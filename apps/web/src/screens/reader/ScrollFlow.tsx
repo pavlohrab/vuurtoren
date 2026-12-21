@@ -36,9 +36,10 @@ export interface ScrollHandle {
   /**
    * Jump: the first word at or after `char` to the clear top, as the flow opens on `start`. The
    * reader moved, so the place is read again once it settles. False when the word was already
-   * there and nothing moved.
+   * there and nothing moved. `down`: the word goes that share of the clear area down instead
+   * (0.3 for a highlight or a search result), or as far as the text's start allows.
    */
-  goTo: (char: number) => boolean;
+  goTo: (char: number, to?: { down?: number }) => boolean;
 }
 
 interface Props {
@@ -366,7 +367,7 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     // A press during a step goes on from where that step ends.
     stepTowards(root, (stepTo.current ?? root.scrollTop) + dir * screen);
   });
-  const goTo = useStableHandler((char: number): boolean => {
+  const goTo = useStableHandler((char: number, to?: { down?: number }): boolean => {
     const root = rootRef.current;
     const el = root ? wordAtChar(root, char, props.charOf) : null;
     if (!root || !el) return false;
@@ -374,7 +375,11 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     const from = root.scrollTop;
     // The first word of the text goes to the very top, with what sits above it in view.
     if (el === root.querySelector(WORD)) root.scrollTop = 0;
-    else root.scrollTop += below(root, wordStart(el));
+    else {
+      const box = root.getBoundingClientRect();
+      const down = to?.down ? Math.round(to.down * (box.bottom - viewTop(root))) : 0;
+      root.scrollTop = Math.max(0, root.scrollTop + below(root, wordStart(el)) - down);
+    }
     keepWord(root, el);
     if (Math.abs(root.scrollTop - from) < 1) return false;
     settleSoon();

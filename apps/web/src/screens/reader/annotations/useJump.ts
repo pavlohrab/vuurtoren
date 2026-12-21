@@ -1,7 +1,8 @@
 /**
  * The jump from Contents: Book goes to the screen, Scroll puts the word at the top. Then the
  * section flashes once, not under reduced motion. A heading or a bookmark goes to its paragraph's
- * bookmark page; a word (a highlight) to the screen that holds it.
+ * bookmark page; a word (a highlight, a search result) to the screen that holds it. In Scroll a
+ * word goes 30% down the view, as the mock has it, and a heading or a bookmark to the top.
  */
 import type { RefObject } from "react";
 import { useStableHandler } from "../../../useStableHandler.js";
@@ -11,6 +12,8 @@ import type { ScrollHandle } from "../ScrollFlow.js";
 import { bookmarkScreens, screenOfChar } from "./bookPlace.js";
 
 const FLASH = "reader-flash";
+/** Scroll: how far down the view a word jumped to sits. */
+const WORD_DOWN = 0.3;
 
 export function useJump(
   mode: "book" | "scroll",
@@ -48,7 +51,8 @@ export function useJump(
       // The book does not take it during a turn.
       moved = screen !== shown && (bookRef.current?.go(screen) ?? false);
     } else {
-      moved = scrollRef.current?.goTo(char) ?? false;
+      const flow = scrollRef.current;
+      moved = (to?.word ? flow?.goTo(char, { down: WORD_DOWN }) : flow?.goTo(char)) ?? false;
     }
     if (page) flash(page, char, measure.charOf);
     return moved;

@@ -3169,11 +3169,26 @@ button.hl-item:focus-visible {
 .hl-box[data-c="purple"] {
   background: var(--hl-purple);
 }
-/* The search match jumped to: the accent under its words, a line under them, until the next tap.
-   Clear enough to show a highlight under it. */
+/* Search (annotations/SearchBox.tsx), as the mock: every match faintly tinted while the search is
+   on, the one jumped to marked strongly until the next tap. Over a highlight they add no fill (the
+   text would lose its contrast in the dark themes): the faint tint is the accent line alone, the
+   mark the line and an accent edge. The line holds 3:1 on every theme's highlights. */
+.hl-box[data-c="found"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
 .hl-box[data-c="match"] {
   background: color-mix(in srgb, var(--accent) 34%, transparent);
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+.hl-box[data-c="found"][data-on-hl] {
+  background: none;
+}
+.hl-box[data-c="match"][data-on-hl] {
+  background: none;
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    inset 0 0 0 1.5px var(--accent);
 }
 /* A highlight's own color on its bar. */
 .sel-swatch[aria-pressed="true"] span {

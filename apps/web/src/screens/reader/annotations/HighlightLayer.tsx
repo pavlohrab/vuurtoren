@@ -7,7 +7,8 @@
  * button right after its last character (after its full stop, if one follows) that opens the note.
  * Like a footnote mark it is small and raised: it sits in the gap between the line above's
  * descenders and this line's tallest letters, so it covers no letter, and the text's lines stay
- * where they were. The search match jumped to has boxes of its own, drawn last, and no mark.
+ * where they were. While a search is on, its matches have a faint tint and the one jumped to a
+ * strong mark, drawn last and with no note mark. Neither is saved.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
@@ -337,6 +338,25 @@ function limitAt(
   return limit;
 }
 
+/**
+ * A search tint or mark in runs: the words under a highlight or a Translate pair apart (`onHl`),
+ * so there it draws only its line and the highlight keeps its color and the text its contrast.
+ */
+function apart(
+  span: { first: number; last: number },
+  colored: readonly { first: number; last: number }[],
+  c: "found" | "match",
+): { c: "found" | "match"; first: number; last: number; onHl?: boolean }[] {
+  const out: { c: "found" | "match"; first: number; last: number; onHl?: boolean }[] = [];
+  for (let i = span.first; i <= span.last; i++) {
+    const onHl = colored.some((h) => i >= h.first && i <= h.last);
+    const run = out.at(-1);
+    if (run && !!run.onHl === onHl) run.last = i;
+    else out.push({ c, first: i, last: i, ...(onHl ? { onHl } : {}) });
+  }
+  return out;
+}
+
 /** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
 function runsOf(m: PairMark): { c: HighlightColor; first: number; last: number }[] {
   const out: { c: HighlightColor; first: number; last: number }[] = [];
@@ -352,6 +372,8 @@ export function HighlightLayer(props: {
   highlights: readonly PlacedHighlight[];
   /** Translate's colored pairs: drawn over the highlights, never saved. */
   pairs?: readonly PairMark[];
+  /** The search's other matches: their words, faintly tinted, never saved. */
+  found?: readonly { first: number; last: number }[];
   /** The search match jumped to: its words, marked over the rest, never saved. */
   match?: { first: number; last: number } | null;
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
@@ -369,7 +391,17 @@ export function HighlightLayer(props: {
     const root = layer?.parentElement;
     if (!layer || !root) return;
     const match = latest.current.match;
-    const marks: { c: HighlightColor | "match"; first: number; last: number; note?: string }[] = [
+    const colored: { first: number; last: number }[] = [
+      ...latest.current.highlights,
+      ...(latest.current.pairs ?? []).flatMap(runsOf),
+    ];
+    const marks: {
+      c: HighlightColor | "found" | "match";
+      first: number;
+      last: number;
+      note?: string;
+      onHl?: boolean;
+    }[] = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
         first: h.first,
@@ -377,7 +409,8 @@ export function HighlightLayer(props: {
         ...(h.a.note ? { note: h.a.annId } : {}),
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
-      ...(match ? [{ c: "match" as const, ...match }] : []),
+      ...(latest.current.found ?? []).flatMap((f) => apart(f, colored, "found")),
+      ...(match ? apart(match, colored, "match") : []),
     ];
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
@@ -392,7 +425,14 @@ export function HighlightLayer(props: {
     const pageOf = pageAt(book ?? root);
     const edges = book ? pageEdges(book) : null;
     const origin = layer.getBoundingClientRect();
-    const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
+    const boxes: {
+      c: string;
+      onHl?: boolean;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }[] = [];
     /** The marks to place, on the screen: right after their highlight, above its last line. */
     const wants: NoteWant[] = [];
     for (const h of marks) {
@@ -407,6 +447,7 @@ export function HighlightLayer(props: {
           end = l;
           boxes.push({
             c: h.c,
+            ...(h.onHl ? { onHl: true } : {}),
             left: l.left - origin.left,
             top: l.top - origin.top,
             width: l.right - l.left,
@@ -459,6 +500,7 @@ export function HighlightLayer(props: {
     boxes.forEach((b, k) => {
       const box = layer.children[k] as HTMLElement;
       box.dataset["c"] = b.c;
+      box.toggleAttribute("data-on-hl", !!b.onHl);
       Object.assign(box.style, {
         left: `${b.left}px`,
         top: `${b.top}px`,
@@ -474,7 +516,7 @@ export function HighlightLayer(props: {
 
   useLayoutEffect(() => {
     drawRef.current();
-  }, [props.highlights, props.pairs, props.match, props.layoutKey]);
+  }, [props.highlights, props.pairs, props.found, props.match, props.layoutKey]);
 
   // The text changes under the boxes on its own too: a resize, a font that loads, the English
   // that arrives in Gloss, a blank answered. Drawn again on the next frame.

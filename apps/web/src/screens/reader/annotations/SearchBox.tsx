@@ -5,7 +5,7 @@
  */
 import type { OutlineEntry } from "@app/core";
 import { Search, X } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDebounced } from "../../../useDebounced.js";
 import { fold, type SearchGroup, type SearchHit, searchText } from "./search.js";
 
@@ -28,33 +28,43 @@ export interface TextSearch {
 /** Two characters or more once folded, as `searchText` asks. */
 const enough = (q: string) => fold(q).text.trim().length >= 2;
 
+/** The search for `q` (enough characters), cut to LIMIT results. */
+function run(content: string, outline: readonly OutlineEntry[], q: string): TextSearch {
+  const groups = searchText(content, outline, q, LIMIT + 1);
+  let total = groups.reduce((n, g) => n + g.hits.length, 0);
+  const more = total > LIMIT;
+  if (more) {
+    const last = groups.at(-1)!;
+    last.hits.pop();
+    if (last.hits.length === 0) groups.pop();
+    total = LIMIT;
+  }
+  return { query: q, content, groups, total, more };
+}
+
 /**
  * The search for `query`, once the typing has stopped for `wait` ms. Null under two characters,
- * at once, so the tabs come back as soon as the field is cleared.
+ * at once, so the tabs come back as soon as the field is cleared. `flush` searches what is typed
+ * now, without the wait (Enter), shows it, and returns it.
  */
 export function useTextSearch(
   content: string,
   outline: readonly OutlineEntry[],
   query: string,
   wait = WAIT_MS,
-): TextSearch | null {
+): { search: TextSearch | null; flush: () => TextSearch | null } {
   const typed = query.trim();
   const settled = useDebounced(typed, wait);
-  const q = wait === 0 ? typed : settled;
-  const found = useMemo(() => {
-    if (!enough(q)) return null;
-    const groups = searchText(content, outline, q, LIMIT + 1);
-    let total = groups.reduce((n, g) => n + g.hits.length, 0);
-    const more = total > LIMIT;
-    if (more) {
-      const last = groups.at(-1)!;
-      last.hits.pop();
-      if (last.hits.length === 0) groups.pop();
-      total = LIMIT;
-    }
-    return { query: q, content, groups, total, more };
-  }, [content, outline, q]);
-  return enough(typed) ? found : null;
+  /** What a flush searched: shown at once while it is still what is typed. */
+  const [flushed, setFlushed] = useState<string | null>(null);
+  const q = wait === 0 || flushed === typed ? typed : settled;
+  const found = useMemo(() => (enough(q) ? run(content, outline, q) : null), [content, outline, q]);
+  const flush = () => {
+    if (!enough(typed)) return null;
+    setFlushed(typed);
+    return q === typed && found ? found : run(content, outline, typed);
+  };
+  return { search: enough(typed) ? found : null, flush };
 }
 
 export function SearchField({
