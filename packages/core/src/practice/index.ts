@@ -9,7 +9,12 @@ export { buildSession } from "./session.js";
 export { gradeAttempt } from "./grade.js";
 export { recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";
-export { buildTopicSession, type TopicSentence, type TopicSessionInput } from "./topic.js";
+export {
+  buildTopicSession,
+  SENTENCE_KINDS,
+  type TopicSentence,
+  type TopicSessionInput,
+} from "./topic.js";
 export { TOPIC_CLOZE_FAMILIES, topicCloze, type ClozeFamily } from "./topicCloze.js";
 export {
   START_DIFFICULTY,

@@ -49,6 +49,7 @@ import {
   type GrammarPoint,
   type LessonInput,
   buildTopicSession,
+  SENTENCE_KINDS,
   score as lessonScore,
   unknownOthers,
 } from "@app/core";
@@ -979,7 +980,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const lang = await deps.lang();
     const material = await deps.topicMaterial(opts.detects);
     await addTopicAI(lang, opts, material);
-    const needWords = opts.kinds.some((k) => k !== "scramble");
+    const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<
       string,
       { lemma: string; pos: string; zipf: number; sentences: ExampleSentence[] }

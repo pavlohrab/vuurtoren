@@ -760,6 +760,51 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect((await services.practiceOverview()).due).toBe(1);
   });
 
+  it("a topic-cloze session asks for no word data", async () => {
+    const { repo } = await setup();
+    const TEXT = "De sleutels liggen op tafel.";
+    const dictionary = vi.fn(async () => ({}));
+    const forms = vi.fn(async () => ({}));
+    const listTexts = vi.spyOn(repo, "listTexts");
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary,
+      composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: undefined }),
+      data: { ...data, forms },
+      topicMaterial: async () => ({
+        sentences: [
+          {
+            text: TEXT,
+            translation: "The keys are on the table.",
+            marks: [[19, 21]],
+            source: "tatoeba",
+            key: "op",
+          },
+        ],
+        words: [
+          {
+            key: "tafel",
+            lemma: "tafel",
+            pos: "NOUN",
+            zipf: 5,
+            sentence: { text: TEXT, target: [22, 27], source: "text" },
+          },
+        ],
+      }),
+    });
+    const exs = await practice.startTopicPractice({
+      detects: ["prepositions"],
+      kinds: ["topic-cloze"],
+      topicId: "prepositions",
+    });
+    expect(exs).toHaveLength(1);
+    expect(dictionary).not.toHaveBeenCalled();
+    expect(forms).not.toHaveBeenCalled();
+    expect(listTexts).not.toHaveBeenCalled();
+  });
+
   it("KNOWN_KINDS keeps a topic-cloze answer in the Elo replay", async () => {
     const { repo } = await setup();
     const TEXT = "De sleutels liggen op tafel.";
