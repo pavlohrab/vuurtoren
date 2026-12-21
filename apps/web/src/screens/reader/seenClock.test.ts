@@ -5,7 +5,10 @@ import { seenClock } from "./seenClock.js";
 function setup() {
   let t = 1000;
   const written: [number, number, number][] = [];
-  const clock = seenClock((start, end, at) => written.push([start, end, at]), () => t);
+  const clock = seenClock(
+    (start, end, at) => written.push([start, end, at]),
+    () => t,
+  );
   return { clock, written, pass: (ms: number) => (t += ms) };
 }
 const range = (start: number, end: number) => ({ start, end });
