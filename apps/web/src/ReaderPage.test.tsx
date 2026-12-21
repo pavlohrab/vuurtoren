@@ -1394,6 +1394,27 @@ describe("ReaderPage: what counts as read", () => {
     );
   });
 
+  it("Book's minutes left count what is not seen yet: a scrub to the last screen leaves them", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
+    localStorage.setItem("vuurtoren-reading-wpm", "10");
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const { item } = open();
+    const scrub = await screen.findByRole("slider", { name: "Where in the text" });
+    await waitFor(() => expect(Number(scrub.getAttribute("max"))).toBeGreaterThan(4));
+    const bookMinutes = () =>
+      Number(/(\d+) min left/.exec(document.querySelector(".book-left")?.textContent ?? "")?.[1]);
+    const minutes = minutesLeft(await item(), 10);
+    await waitFor(() => expect(bookMinutes()).toBe(minutes));
+    expect(minutes).toBeGreaterThan(2);
+    const pages = Number(scrub.getAttribute("max"));
+    fireEvent.change(scrub, { target: { value: String(pages) } });
+    fireEvent.keyUp(scrub);
+    await waitFor(() => expect(scrub).toHaveValue(String(pages)));
+    await passTime(300);
+    expect(bookMinutes()).toBe(minutes);
+  });
+
   it("Scroll's minutes drop as screens are read for 2 s", async () => {
     localStorage.setItem("vuurtoren-reading-wpm", "10");
     open();
