@@ -221,8 +221,6 @@ describe("text extras", () => {
     const pairs = createLivePairs({
       view: async () => view,
       nlp: down,
-      aiReady: () => false,
-      aiTranslate: async () => [],
       textPairs: (v) => extras.pairs(v.text),
     });
     const got = await pairs.sentencePairs("t1", [0, 1]);
@@ -1517,8 +1515,6 @@ describe("English from AI for texts added after it was turned on", () => {
     const pairs = createLivePairs({
       view: async () => view,
       nlp: down,
-      aiReady: () => true,
-      aiTranslate: (s) => ai.ai.translate(s),
       textPairs: (v) => extras.pairs(v.text),
     });
     const got = await pairs.sentencePairs("t1", [0, 1]);

@@ -33,7 +33,7 @@ import {
   loadKey,
   modelOptions,
   presetFor,
-  translateSentences as aiTranslateSentences,
+  translateSentences as providerTranslateSentences,
   runTurn,
   saveKey,
   selectKnownLemmas,
@@ -559,7 +559,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       };
     },
     translateSentences: async (sentences: string[]) =>
-      aiTranslateSentences(await provider(), sentences),
+      providerTranslateSentences(await provider(), sentences),
     generateUnitExercises: makeUnitExercises,
     async storyTargets(source) {
       const { lang } = await deps.settings();

@@ -615,15 +615,11 @@ export interface AppServices
   textGrammar(textId: string): Promise<GrammarHit[]>;
   /**
    * Side by side: the English of the given sentences (`AnalyzedToken.sent`) of a text, with
-   * their word pairs, in the order asked. Offline translation by default; with `ai` (and a
-   * provider set up) the English comes from the provider and is paired by the offline model.
-   * A sentence without English (no model, a rejected translation) has `english` "".
+   * their word pairs, in the order asked: a bundled story's English, then the English stored
+   * with the text (offline or from the AI), then the language server's. Never calls an AI
+   * provider. A sentence without English (no model, a rejected translation) has `english` "".
    */
-  sentencePairs(
-    textId: string,
-    sentences: number[],
-    opts?: { ai?: boolean },
-  ): Promise<SentencePairs[]>;
+  sentencePairs(textId: string, sentences: number[]): Promise<SentencePairs[]>;
   /** Hit counts per topic over the analyzed texts in Your texts. */
   grammarOverview(): Promise<GrammarOverview>;
   /** Ids of the grammar topics whose practice was finished on any of the learner's devices. */

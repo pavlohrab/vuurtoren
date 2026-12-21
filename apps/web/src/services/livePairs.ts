@@ -1,12 +1,11 @@
 /**
  * Side by side: each sentence's English and its word pairs, from the language server's
- * `/translate/pairs` (offline OPUS-MT attention). With the AI option the English comes from the
- * learner's provider and the server pairs that English (forced decoding). Both are optional:
- * without the server a sentence has no English; without the provider the offline English is
- * used. A bundled story brings its own English (see stories.ts), which beats both, and its
- * pairs, computed at build time exactly as the server pairs that English: those sentences need
- * no request at all, so side by side works offline. The server pairs the rest; without it the
- * story's English is shown alone.
+ * `/translate/pairs` (offline OPUS-MT attention). A bundled story brings its own English (see
+ * stories.ts) and its pairs, computed at build time exactly as the server pairs that English:
+ * those sentences need no request at all, so side by side works offline. Next comes the English
+ * stored with the text (its extras: offline, or from the AI when the text was added with English
+ * from AI on). The server pairs the rest; without it the story's English is shown alone and a
+ * sentence with no English has none. Reading never calls an AI provider.
  */
 import type { AnalyzedToken, SentencePairs, WordPair } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
@@ -19,17 +18,14 @@ import type { ReadingView } from "./types.js";
 export interface LivePairsDeps {
   view: (textId: string) => Promise<ReadingView | null>;
   nlp: () => Promise<NlpClient>;
-  /** Whether an AI provider is set up and unlocked. */
-  aiReady: () => boolean;
-  /** English from the AI provider, one per sentence ("" when it left one out). */
-  aiTranslate: (sentences: string[]) => Promise<string[]>;
   /** A bundled story's English per sentence of the text (empty for other texts). */
   storyLines?: (view: ReadingView) => Promise<Map<number, string>>;
   /** A bundled story's precomputed English and pairs per sentence (empty for other texts). */
   storyPairs?: (view: ReadingView) => Promise<Map<number, StorySentencePairs>>;
   /**
-   * The offline English and pairs stored with the text (its extras, made on a device with a
-   * language server, maybe another one): used when there is no story English, before asking.
+   * The English and pairs stored with the text (its extras, made on a device with a language
+   * server, maybe another one; offline or from the AI): used when there is no story English,
+   * before asking.
    */
   textPairs?: (view: ReadingView) => Promise<Map<number, StorySentencePairs>>;
   /** The browser app with no server: its failures are not reported. */
@@ -116,29 +112,7 @@ function onTokens(words: readonly AnalyzedToken[], pairs: readonly StoryPair[]):
 }
 
 export function createLivePairs(deps: LivePairsDeps) {
-  /** AI English per Dutch sentence, for this session (each costs a provider call). */
-  const aiEnglish = new Map<string, string>();
-
-  async function fromAI(texts: string[]): Promise<void> {
-    const todo = [...new Set(texts.filter((t) => !aiEnglish.has(t)))];
-    if (!todo.length) return;
-    try {
-      const out = await deps.aiTranslate(todo);
-      todo.forEach((t, k) => {
-        const en = out[k]?.trim();
-        if (en) aiEnglish.set(t, en);
-      });
-    } catch (e) {
-      // The provider failed (key, rate limit, network): the offline English is used instead.
-      console.warn("AI translation failed; using the offline translation:", e);
-    }
-  }
-
-  async function sentencePairs(
-    textId: string,
-    sentences: number[],
-    opts: { ai?: boolean } = {},
-  ): Promise<SentencePairs[]> {
+  async function sentencePairs(textId: string, sentences: number[]): Promise<SentencePairs[]> {
     const v = await deps.view(textId);
     if (!v) return [];
     const bySent = new Map<number, AnalyzedToken[]>();
@@ -165,14 +139,11 @@ export function createLivePairs(deps: LivePairsDeps) {
         source: "story",
       });
     }
-    // Stored with the text (its English offline or from the AI): no request either, unless the AI's is wanted.
-    const useAIFirst = opts.ai === true && deps.aiReady();
-    const storedAll =
+    // Stored with the text (its English offline or from the AI): no request either.
+    const stored =
       fromStory.size === all.length
         ? new Map<number, StorySentencePairs>()
         : ((await deps.textPairs?.(v)) ?? new Map<number, StorySentencePairs>());
-    // With the AI's English wanted, the stored English waits: it fills in when the AI can't.
-    const stored = useAIFirst ? new Map<number, StorySentencePairs>() : storedAll;
     for (const s of all) {
       const r = stored.get(s.sent);
       if (!r || fromStory.has(s.sent)) continue;
@@ -188,13 +159,10 @@ export function createLivePairs(deps: LivePairsDeps) {
     const story = asked.length
       ? ((await deps.storyLines?.(v)) ?? new Map<number, string>())
       : new Map<number, string>();
-    const useAI = opts.ai === true && deps.aiReady();
-    if (useAI) await fromAI(asked.filter((s) => !story.has(s.sent)).map((s) => s.item.text));
     const items = asked.map((s) => {
-      const en = story.get(s.sent) ?? (useAI ? aiEnglish.get(s.item.text) : undefined);
+      const en = story.get(s.sent);
       return en ? { ...s.item, translation: en } : s.item;
     });
-    const sourceOf = (sent: number): SentencePairs["source"] => (story.has(sent) ? "story" : "ai");
     let paired: PairedText[] = [];
     let failed = false;
     try {
@@ -209,33 +177,22 @@ export function createLivePairs(deps: LivePairsDeps) {
     const answered = asked.map((s, k): SentencePairs => {
       const r = paired[k];
       const given = items[k]?.translation;
-      if (!r) {
-        // No server and no AI English: the English stored with the text, with its pairs.
-        const kept = given ? undefined : storedAll.get(s.sent);
-        if (kept)
-          return {
-            sent: s.sent,
-            english: kept.english,
-            englishTokens: englishTokens(kept.english),
-            pairs: onTokens(s.words, kept.pairs),
-            source: kept.source ?? "offline",
-          };
-        // No server: the story's or the AI's English alone, without pairs.
+      if (!r)
+        // No server: the story's English alone, without pairs.
         return {
           sent: s.sent,
           english: given ?? "",
           englishTokens: given ? englishTokens(given) : [],
           pairs: [],
-          source: given ? sourceOf(s.sent) : "offline",
+          source: given ? "story" : "offline",
           ...(failed ? { retry: true } : {}),
         };
-      }
       return {
         sent: s.sent,
         english: r.translation,
         englishTokens: r.english,
         pairs: onTokens(s.words, r.pairs),
-        source: r.source === "given" ? sourceOf(s.sent) : "offline",
+        source: r.source === "given" ? "story" : "offline",
       };
     });
     const bySentence = new Map(answered.map((p) => [p.sent, p]));

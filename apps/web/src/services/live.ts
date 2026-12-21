@@ -285,8 +285,6 @@ export function createLiveServices(
     view: texts.view,
     nlp,
     alone,
-    aiReady: ai.aiReady,
-    aiTranslate: ai.translateSentences,
     storyLines: (v) => stories.storyLines(v.text, v.tokens),
     storyPairs: (v) => stories.storyPairs(v.text, v.tokens),
     textPairs: (v) => extras.pairs(v.text),

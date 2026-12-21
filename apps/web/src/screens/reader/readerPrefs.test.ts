@@ -52,6 +52,15 @@ describe("book settings", () => {
   });
 });
 
+describe("old prefs", () => {
+  it("old prefs with englishAI still load", () => {
+    localStorage.setItem(KEY, JSON.stringify({ englishAI: true, pages: "scroll" }));
+    const prefs = readPrefs();
+    expect(prefs.pages).toBe("scroll");
+    expect("englishAI" in prefs).toBe(false);
+  });
+});
+
 describe("the Daily switch", () => {
   it("is on by default and keeps a stored off", () => {
     expect(readPrefs().daily).toBe(true);

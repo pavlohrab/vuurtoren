@@ -990,7 +990,7 @@ export function createMockServices(
       texts.delete(textId);
     },
 
-    async sentencePairs(textId, sentences, opts = {}) {
+    async sentencePairs(textId, sentences) {
       await wait();
       const t = texts.get(textId);
       const tokens = t?.tokens ?? [];
@@ -1013,7 +1013,6 @@ export function createMockServices(
           t?.content ?? "",
           sent,
           tokens.filter((x) => x.sent === sent),
-          opts.ai === true,
         );
       });
     },
