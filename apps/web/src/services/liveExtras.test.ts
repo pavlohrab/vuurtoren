@@ -576,3 +576,196 @@ describe("text extras", () => {
     expect((await extras.pairs((await repo.getText("t1"))!)).size).toBe(0);
   });
 });
+
+const THREE = "De kat slaapt. Morgen bel ik op. Hij komt.";
+
+/**
+ * The server for a re-make: a given English comes back as it was (forced decoding); without
+ * one, sentence k becomes "EN k". `align.given` false: an older align that ignores it.
+ */
+function forcingServer(opts: { alignGiven?: boolean; pairsPending?: Promise<void> } = {}) {
+  const asked = { pairs: [] as PairItem[][], align: [] as AlignItem[][] };
+  const client = {
+    async pairs(items: PairItem[]): Promise<PairedText[]> {
+      asked.pairs.push(items);
+      await opts.pairsPending;
+      return items.map((it, k) => {
+        const english = it.translation ?? `EN ${k}`;
+        return {
+          text: it.text,
+          translation: english,
+          source: it.translation ? "given" : "mt",
+          english: englishTokens(english),
+          words: [],
+          pairs: [{ nl: [0], en: [0], confidence: 0.8 }],
+        };
+      });
+    },
+    async align(items: AlignItem[]): Promise<AlignedText[]> {
+      asked.align.push(items);
+      return items.map((it, k) => {
+        const given = opts.alignGiven !== false && it.translation;
+        return {
+          text: it.text,
+          translation: given ? it.translation! : `MT ${k}`,
+          ...(given ? { source: "given" as const } : {}),
+          words: it.spans.map(([start, end]) => ({
+            start,
+            end,
+            text: `w${start}`,
+            confidence: 0.9,
+          })),
+        };
+      });
+    },
+  } as unknown as NlpClient;
+  return { asked, nlp: async () => client };
+}
+
+/** THREE's extras by analyzer v1: each sentence's English "OLD <n>", its words aligned. */
+async function staleText(): Promise<VuurtorenRepository> {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "pc" });
+  open.push(repo);
+  await addText(repo, "t1", THREE);
+  const tokens = tokenize(THREE);
+  await repo.saveTextExtras({
+    textId: "t1",
+    contentHash: contentHash(THREE),
+    analyzerVersion: "v1",
+    madeAt: 5,
+    mtModel: "opus-mt-nl-en",
+    englishBy: "offline",
+    sentences: [0, 1, 2].map((sent) => ({
+      sent,
+      english: `OLD ${sent}`,
+      source: { kind: "offline" as const, model: "opus-mt-nl-en" },
+      pairs: [],
+      align: tokens
+        .filter((t) => t.sent === sent && t.is_word)
+        .map((t): [number, string, number] => [t.i, `old${t.i}`, 0.9]),
+    })),
+  });
+  return repo;
+}
+
+/** THREE analysed again by v2, which reads sentences 1 and 2 as one ("op. Hij"). */
+async function reanalyse(repo: VuurtorenRepository, merge = true): Promise<void> {
+  const tokens = tokenize(THREE).map((t) => (merge && t.sent === 2 ? { ...t, sent: 1 } : t));
+  await repo.saveTextAnalysis({
+    textId: "t1",
+    contentHash: contentHash(THREE),
+    tokens,
+    analyzerVersion: "v2",
+  });
+}
+
+describe("stale extras (a newer analyzer)", () => {
+  it("a stale opened text keeps its English for unchanged sentences, new English for changed ones", async () => {
+    const repo = await staleText();
+    await reanalyse(repo);
+    const server = forcingServer();
+    const session = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      opened: () => true,
+      pauseMs: 0,
+    });
+    await session.fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v2");
+    expect(x.sentences.map((s) => [s.sent, s.english])).toEqual([
+      [0, "OLD 0"],
+      [1, "EN 1"],
+    ]);
+    expect(x.sentences[0]!.source).toEqual({ kind: "offline", model: "opus-mt-nl-en" });
+    // Pairs and word meanings of the kept sentence are read off its English.
+    expect(server.asked.pairs[0]!.map((it) => it.translation)).toEqual(["OLD 0", undefined]);
+    expect(server.asked.align[0]![0]!.translation).toBe("OLD 0");
+    expect(x.sentences[0]!.pairs).toEqual([{ nl: [0], en: [0], confidence: 0.8 }]);
+    expect(x.sentences[0]!.align[0]).toEqual([0, "w0", 0.9]);
+    // Once: the next run asks nothing.
+    await session.fillLater();
+    expect(server.asked.pairs).toHaveLength(1);
+  });
+
+  it("an up-to-date text is not touched", async () => {
+    const repo = await staleText();
+    const server = forcingServer();
+    await createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      opened: () => true,
+      pauseMs: 0,
+    }).fillLater();
+    expect(server.asked.pairs).toHaveLength(0);
+    expect((await repo.textExtras("t1"))!.madeAt).toBe(5);
+  });
+
+  it("an older align that ignores the given English keeps the English, without its words", async () => {
+    const repo = await staleText();
+    await reanalyse(repo, false);
+    await createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: forcingServer({ alignGiven: false }).nlp,
+      dictionary: { seedSentences: () => undefined },
+      pauseMs: 0,
+    }).fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v2");
+    expect(x.sentences.map((s) => s.english)).toEqual(["OLD 0", "OLD 1", "OLD 2"]);
+    expect(x.sentences.every((s) => s.align.length === 0)).toBe(true);
+  });
+
+  it("opened while being made: nothing is saved when English would change", async () => {
+    const repo = await staleText();
+    await reanalyse(repo);
+    let opened = false;
+    let release!: () => void;
+    const pending = new Promise<void>((r) => (release = r));
+    const server = forcingServer({ pairsPending: pending });
+    const run = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      opened: () => opened,
+      pauseMs: 0,
+    }).fillLater();
+    await vi.waitFor(() => expect(server.asked.pairs).toHaveLength(1));
+    opened = true;
+    release();
+    await run;
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v1");
+    expect(x.sentences.map((s) => s.english)).toEqual(["OLD 0", "OLD 1", "OLD 2"]);
+  });
+
+  it("opened while being made: saved when every sentence keeps its English", async () => {
+    const repo = await staleText();
+    await reanalyse(repo, false);
+    let opened = false;
+    let release!: () => void;
+    const pending = new Promise<void>((r) => (release = r));
+    const server = forcingServer({ pairsPending: pending });
+    const run = createLiveExtras({
+      repo,
+      bundledFor: none,
+      nlp: server.nlp,
+      dictionary: { seedSentences: () => undefined },
+      opened: () => opened,
+      pauseMs: 0,
+    }).fillLater();
+    await vi.waitFor(() => expect(server.asked.pairs).toHaveLength(1));
+    opened = true;
+    release();
+    await run;
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v2");
+    expect(x.sentences.map((s) => s.english)).toEqual(["OLD 0", "OLD 1", "OLD 2"]);
+  });
+});

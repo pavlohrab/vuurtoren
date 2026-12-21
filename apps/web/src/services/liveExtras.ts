@@ -34,6 +34,8 @@ export interface LiveExtrasDeps {
   dictionary: Pick<LiveDictionary, "seedSentences"> & Partial<Pick<LiveDictionary, "seedGlosses">>;
   /** The bundled story or cached news item of a text's source ref, or null. */
   bundledFor: (ref: string | undefined) => Promise<unknown>;
+  /** Whether the reader showed the text this session (a `readAt` also counts as opened). */
+  opened?: (textId: string) => boolean;
   /** Wait between two texts of the background run (ms). */
   pauseMs?: number;
 }
@@ -49,42 +51,87 @@ function bySentence(tokens: readonly AnalyzedToken[]): Map<number, AnalyzedToken
   return out;
 }
 
+/** A sentence's stored English to keep, by the token indices of its words ("0,1,2"). */
+type KeptEnglish = Map<string, Pick<TextExtraSentence, "english" | "source">>;
+
+const wordsKey = (indices: readonly number[]) => indices.join(",");
+
+/**
+ * The English of stored extras that a new analysis of the same content can keep: a sentence
+ * whose words are the same tokens as before (its Dutch is unchanged). Extras from before 0.4.8
+ * have no source; their English is offline.
+ */
+function keptEnglish(old: TextExtras): KeptEnglish {
+  const out: KeptEnglish = new Map();
+  for (const s of old.sentences) {
+    if (!s.english || s.align.length === 0) continue;
+    out.set(wordsKey(s.align.map(([i]) => i)), {
+      english: s.english,
+      source: s.source ?? { kind: "offline", model: old.mtModel ?? MT_MODEL },
+    });
+  }
+  return out;
+}
+
 /**
  * Ask the language server for the extras of analysed tokens; null when it rejected its English
- * for every sentence it was asked.
+ * for every sentence it was asked. A sentence in `kept` keeps that English: its pairs and word
+ * meanings are read off it (forced decoding).
  */
 async function makeExtras(
   client: NlpClient,
   content: string,
   tokens: readonly AnalyzedToken[],
+  kept: KeptEnglish = new Map(),
 ): Promise<TextExtraSentence[] | null> {
   const sentences = [...bySentence(tokens)]
-    .map(([sent, toks]) => ({ sent, ...pairItem(content, toks) }))
+    .map(([sent, toks]) => {
+      const s = { sent, ...pairItem(content, toks) };
+      return { ...s, kept: kept.get(wordsKey(s.words.map((t) => t.i))) };
+    })
     .filter((s) => s.words.length > 0);
   if (sentences.length === 0) return [];
-  const paired = await client.pairs(sentences.map((s) => s.item));
+  const paired = await client.pairs(
+    sentences.map((s) => (s.kept ? { ...s.item, translation: s.kept.english } : s.item)),
+  );
+  // The words' English is read off the sentence's English, so the two agree.
+  const englishOf = sentences.map((s, k) => s.kept?.english ?? paired[k]?.translation ?? "");
   const aligned = await client.align(
-    sentences.map((s) => ({ text: s.item.text, spans: s.item.spans })),
+    sentences.map((s, k) => ({
+      text: s.item.text,
+      spans: s.item.spans,
+      ...(englishOf[k] ? { translation: englishOf[k] } : {}),
+    })),
   );
   const made = sentences.flatMap((s, k): TextExtraSentence[] => {
     const p = paired[k];
     const a = aligned[k];
-    const english = p?.translation ?? a?.translation ?? "";
+    const english = s.kept?.english ?? p?.translation ?? a?.translation ?? "";
     // Rejected (no English): left out, so the reader asks again instead of keeping nothing.
     if (!english) return [];
+    // A kept English's pairs count only when the server paired that English; an older align
+    // ignores the given English, and its words then fit only when its English is the same.
+    const pairsFit = !s.kept || p?.source === "given";
+    const alignFit = a?.source === "given" || a?.translation === english;
     const tokenAt = new Map(s.item.spans.map(([b, e], j) => [`${b}:${e}`, s.words[j]!.i]));
     return [
       {
         sent: s.sent,
         english,
-        source: { kind: "offline", model: MT_MODEL },
-        pairs: (p?.pairs ?? []).map((w) => ({ nl: w.nl, en: w.en, confidence: w.confidence })),
+        source: s.kept?.source ?? { kind: "offline", model: MT_MODEL },
+        pairs: (pairsFit ? (p?.pairs ?? []) : []).map((w) => ({
+          nl: w.nl,
+          en: w.en,
+          confidence: w.confidence,
+        })),
         // A word with no English is kept as [i, null, 0]: asked, nothing (format 2).
-        align: (a?.words ?? []).flatMap((w): [number, string | null, number][] => {
-          const i = tokenAt.get(`${w.start}:${w.end}`);
-          if (i === undefined) return [];
-          return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
-        }),
+        align: (alignFit ? (a?.words ?? []) : []).flatMap(
+          (w): [number, string | null, number][] => {
+            const i = tokenAt.get(`${w.start}:${w.end}`);
+            if (i === undefined) return [];
+            return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
+          },
+        ),
       },
     ];
   });
@@ -134,6 +181,7 @@ export function createLiveExtras({
   nlp,
   dictionary,
   bundledFor,
+  opened = () => false,
   pauseMs = 1500,
 }: LiveExtrasDeps) {
   /**
@@ -149,13 +197,34 @@ export function createLiveExtras({
   async function make(textId: string): Promise<boolean> {
     const text = await repo.getText(textId);
     if (!text?.tokens) return false;
+    const isOpened = (t: { id: string; readAt?: number | undefined }) => !!t.readAt || opened(t.id);
+    const openedBefore = isOpened(text);
+    // Stored extras of the same content (a newer analyzer made them stale): each unchanged
+    // sentence keeps its English.
+    const old = await repo.textExtras(textId);
+    const sameContent = old?.contentHash === contentHash(text.content) ? old : null;
+    const kept = sameContent ? keptEnglish(sameContent) : new Map();
     const client = await nlp();
-    const sentences = await makeExtras(client, text.content, text.tokens);
+    const sentences = await makeExtras(client, text.content, text.tokens, kept);
     if (!sentences) {
       skipped.add(textId);
       return false;
     }
     const glosses = await builtGlosses(client, text.tokens);
+    // Opened while this was made: the English the learner saw stays (first extras always save).
+    const storedEnglish = sameContent?.sentences.filter((s) => s.english).length ?? 0;
+    const keptSents = new Set(
+      [...bySentence(text.tokens)].flatMap(([sent, toks]) =>
+        kept.has(wordsKey(toks.filter((t) => t.is_word).map((t) => t.i))) ? [sent] : [],
+      ),
+    );
+    const keptCount = sentences.filter((s) => keptSents.has(s.sent)).length;
+    const changes =
+      storedEnglish > 0 && (keptCount < storedEnglish || keptCount < sentences.length);
+    if (changes && !openedBefore) {
+      const now = await repo.getText(textId);
+      if (now && isOpened(now)) return false;
+    }
     return repo.saveTextExtras({
       textId,
       contentHash: contentHash(text.content),
@@ -163,7 +232,7 @@ export function createLiveExtras({
       madeAt: Date.now(),
       sentences,
       mtModel: MT_MODEL,
-      englishBy: "offline",
+      englishBy: sentences.some((s) => s.source?.kind === "ai") ? "offline+ai" : "offline",
       ...(Object.keys(glosses).length ? { glosses } : {}),
     });
   }
@@ -176,9 +245,10 @@ export function createLiveExtras({
   /** Stored extras seen to have English this session (text id and when they were made). */
   const fine = new Set<string>();
   /**
-   * The next analysed text that needs extras made, or null: first a text without extras, then
-   * one whose extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug
-   * rejected every sentence), once a session.
+   * The next analysed text that needs extras made, or null: first a text without extras, then,
+   * once a session, one whose extras index an older analysis (stale, opened or not) or whose
+   * extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug rejected
+   * every sentence).
    */
   async function nextToMake(): Promise<string | null> {
     const states = (await repo.analysisStates()).filter(
@@ -194,13 +264,17 @@ export function createLiveExtras({
       return s.textId;
     }
     for (const s of states) {
-      if (s.extrasAt === null || fine.has(`${s.textId}:${s.extrasAt}`)) continue;
+      const key = `${s.textId}:${s.extrasAt}:${s.analyzerVersion}`;
+      if (s.extrasAt === null || fine.has(key)) continue;
       const x = await repo.textExtras(s.textId);
-      if (x && !x.englishBy && x.sentences.length > 0 && x.sentences.every((t) => !t.english)) {
+      const stale = !!x && (x.analyzerVersion ?? null) !== s.analyzerVersion;
+      const noEnglish =
+        !!x && !x.englishBy && x.sentences.length > 0 && x.sentences.every((t) => !t.english);
+      if (stale || noEnglish) {
         skipped.add(s.textId);
         return s.textId;
       }
-      fine.add(`${s.textId}:${s.extrasAt}`);
+      fine.add(key);
     }
     return null;
   }

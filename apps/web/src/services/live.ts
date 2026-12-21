@@ -110,11 +110,15 @@ export function createLiveServices(
   // A text's English and in-context meanings, made where there is a language server and
   // synced with the text's analysis (liveExtras.ts).
   // Resolved at call time: the stories are created below.
+  // Texts the reader showed this session (`getReading`), never ones only planned: a re-make
+  // keeps the English the learner saw.
+  const readerOpened = new Set<string>();
   const extras = createLiveExtras({
     repo,
     nlp,
     dictionary,
     bundledFor: (ref) => stories.bundledFor(ref),
+    opened: (textId) => readerOpened.has(textId),
   });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;
@@ -344,6 +348,10 @@ export function createLiveServices(
     fillGrammar: grammar.fillGrammar,
     grammarExamples: grammar.grammarExamples,
     ...texts.services,
+    getReading: (textId) => {
+      readerOpened.add(textId);
+      return texts.services.getReading(textId);
+    },
     ...words.services,
     ...config.services,
 
