@@ -734,6 +734,21 @@ describe("live finishing a page", () => {
   });
 });
 
+describe("live reading stats", () => {
+  it("a learner who reads page by page gets one page a page, and the resume point after it", async () => {
+    const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
+    repoToClose = repo;
+    const outcome = { clozeAccuracy: null, lookupsPer100: 0 };
+    const pages = (await services.getReading(textId))!.plans.length;
+    for (let seg = 0; seg < pages; seg++) await services.finishSegment(textId, seg, outcome);
+    const today = (await services.activity(1)).at(-1)!;
+    expect(today).toMatchObject({ pages, exercises: 0, added: 0 });
+    const item = (await services.listTexts()).find((t) => t.id === textId)!;
+    expect(item.lastSegment).toBe(pages);
+    expect(item.wordCount).toBeGreaterThan(0);
+  });
+});
+
 describe("live annotations", () => {
   it("annotations round-trip through the live services and write only annotation events", async () => {
     const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);
