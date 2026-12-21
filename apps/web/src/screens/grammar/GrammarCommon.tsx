@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ExerciseKind } from "@app/core";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import { useServices } from "../../services/context.js";
-import type { AppServices, GrammarOverview } from "../../services/types.js";
+import type { GrammarOverview } from "../../services/types.js";
+import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
   A1: "Beginner",
@@ -38,22 +38,6 @@ export function usePractisedTopics() {
   });
 }
 
-/** How long a topic's "ready for practice" answer is kept. */
-const READY_STALE_MS = 10 * 60_000;
-
-function readyQuery(services: AppServices, topic: GrammarTopic) {
-  return {
-    queryKey: ["grammar", "ready", topic.id],
-    queryFn: () =>
-      services.topicPracticeReady({
-        detects: topic.detects,
-        kinds: topic.practice as ExerciseKind[],
-        topicId: topic.id,
-      }),
-    staleTime: READY_STALE_MS,
-  };
-}
-
 /** True once the topic's session would have its five exercises (Practice shows only then). */
 export function useTopicReady(topic: GrammarTopic | undefined) {
   const services = useServices();
@@ -66,8 +50,11 @@ export function useTopicReady(topic: GrammarTopic | undefined) {
   });
 }
 
+/** Topic checks the index runs at once (each asks the server). */
+const SCAN_AT_ONCE = 4;
+
 /**
- * The first of `topics` that is ready for practice, checked one by one (each answer is shared
+ * The first of `topics` that is ready for practice, checked a few at a time (each answer is shared
  * with the topic page), or null when none is. Waits while `topics` is undefined.
  */
 export function useFirstReady(topics: readonly GrammarTopic[] | undefined) {
@@ -76,9 +63,15 @@ export function useFirstReady(topics: readonly GrammarTopic[] | undefined) {
   return useQuery({
     queryKey: ["grammar", "first-ready", topics?.map((t) => t.id) ?? null],
     queryFn: async () => {
-      for (const t of topics ?? []) {
-        const ready = await client.fetchQuery(readyQuery(services, t)).catch(() => false);
-        if (ready) return t.id;
+      // A few checks at a time, in order: the first ready one by position wins.
+      const list = topics ?? [];
+      for (let i = 0; i < list.length; i += SCAN_AT_ONCE) {
+        const batch = list.slice(i, i + SCAN_AT_ONCE);
+        const ready = await Promise.all(
+          batch.map((t) => client.fetchQuery(readyQuery(services, t)).catch(() => false)),
+        );
+        const at = ready.indexOf(true);
+        if (at >= 0) return batch[at]!.id;
       }
       return null;
     },
@@ -128,4 +121,23 @@ export function MarkedSentence({ text, marks }: { text: string; marks: [number, 
   }
   if (at < text.length) parts.push(text.slice(at));
   return <>{parts}</>;
+}
+
+/** While a Practice button's check runs: an invisible copy of the button keeps its row's height. */
+export function PracticeWait({
+  label,
+  variant,
+}: {
+  label: string;
+  variant: "primary" | "secondary";
+}) {
+  return (
+    <span
+      className={`k-btn k-btn--${variant} grammar-practice-wait`}
+      aria-hidden="true"
+      style={{ visibility: "hidden" }}
+    >
+      {label}
+    </span>
+  );
 }

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
@@ -487,6 +487,38 @@ describe("Practice shows only with 5 items", () => {
     expect(screen.queryByRole("button", { name: "Practice again" })).toBeNull();
   });
 
+  it("a topic is checked again after a text's grammar is stored", async () => {
+    const ready = vi.fn(async () => false);
+    let stored = false;
+    const { history } = setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: ready,
+      textGrammar: async (id) => {
+        const hits = await s.textGrammar(id);
+        stored = true;
+        return hits;
+      },
+    }));
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
+    history.push("/read/t-utrecht");
+    await waitFor(() => expect(stored).toBe(true));
+    await act(async () => undefined);
+    history.push("/grammar/inversion");
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(2));
+  });
+
+  it("a topic is checked again after the AI settings are saved", async () => {
+    const ready = vi.fn(async () => false);
+    const { history } = setup("/grammar/inversion", (s) => ({ ...s, topicPracticeReady: ready }));
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
+    history.push("/settings?section=ai");
+    await userEvent.type(await screen.findByLabelText("API key"), "sk-test");
+    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save key" })).toBeNull());
+    history.push("/grammar/inversion");
+    await waitFor(() => expect(ready).toHaveBeenCalledTimes(2));
+  });
+
   it("Practise grammar skips a topic that is not ready", async () => {
     const base = createMockServices({ latencyMs: 0 });
     const overview = await base.grammarOverview();
@@ -512,6 +544,27 @@ describe("Practice shows only with 5 items", () => {
       expect(screen.queryByRole("link", { name: "Practice grammar" })).toBeNull(),
     );
     expect(screen.queryByText("Next")).toBeNull();
+  });
+
+  it("the index checks up to 4 topics at a time and still picks by position", async () => {
+    let open = 0;
+    let most = 0;
+    const [, , , , fifth] = practisable();
+    setup("/grammar", (s) => ({
+      ...s,
+      practisedTopics: async () => [],
+      topicPracticeReady: async (o) => {
+        open++;
+        most = Math.max(most, open);
+        await new Promise((r) => setTimeout(r, 5));
+        open--;
+        return o.topicId === fifth!.id;
+      },
+    }));
+    await waitFor(() => expect(nextTitle()).toBe(fifth!.title));
+    // Two scans run (Next and Practise grammar), each with at most 4 checks open.
+    expect(most).toBeGreaterThan(2);
+    expect(most).toBeLessThanOrEqual(8);
   });
 
   it("the path's Next skips a topic that is not ready", async () => {
@@ -543,7 +596,10 @@ describe("Practice shows only with 5 items", () => {
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
     await screen.findByRole("link", { name: /Progress/ });
     await waitFor(() => expect(ready).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 50));
+    // The check has answered and the page has rendered that answer.
+    await act(async () => {
+      await ready.mock.results[0]!.value;
+    });
     expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
   });
 });

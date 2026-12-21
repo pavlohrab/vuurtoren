@@ -15,6 +15,7 @@ import {
   MarkedSentence,
   groupTitle,
   topicCount,
+  PracticeWait,
   useGrammarOverview,
   useTopicReady,
 } from "./GrammarCommon.js";
@@ -159,14 +160,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
           <>
             <WriteStoryLink preset={{ grammarTopic: topic.id }} />
             {offer === "practise" && ready.isPending ? (
-              // Checking: an invisible button keeps the row's height.
-              <span
-                className="k-btn k-btn--primary grammar-practice-wait"
-                aria-hidden="true"
-                style={{ visibility: "hidden" }}
-              >
-                Practice
-              </span>
+              <PracticeWait label="Practice" variant="primary" />
             ) : offer === "ai" || (offer === "practise" && ready.data === true) ? (
               <Link
                 to="/grammar/$topic/practice"

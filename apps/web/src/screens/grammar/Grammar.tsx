@@ -20,6 +20,7 @@ import {
   LEVEL_LINE,
   topicCount,
   useFirstReady,
+  PracticeWait,
   useGrammarOverview,
   usePractisedTopics,
 } from "./GrammarCommon.js";
@@ -139,14 +140,7 @@ export function Grammar() {
         title="Grammar"
         actions={
           !practiseReady.isSuccess ? (
-            // Checking: an invisible button keeps the header's height.
-            <span
-              className="k-btn k-btn--secondary grammar-practice-wait"
-              aria-hidden="true"
-              style={{ visibility: "hidden" }}
-            >
-              Practice grammar
-            </span>
+            <PracticeWait label="Practice grammar" variant="secondary" />
           ) : practise ? (
             <Link
               to="/grammar/$topic/practice"

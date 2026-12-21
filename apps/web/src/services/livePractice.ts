@@ -981,10 +981,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * which the topic was detected (the learner's texts first, then Tatoeba).
    */
   async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
-    if (!deps.topicMaterial || opts.detects.length === 0) return [];
+    return (await topicSession(opts, false)).session;
+  }
+
+  /**
+   * The topic session, and whether it asks the AI provider for sentences. With `check` the
+   * provider is never asked: `aiFill` says the session would ask it.
+   */
+  async function topicSession(
+    opts: TopicPracticeOptions,
+    check: boolean,
+  ): Promise<{ session: Exercise[]; aiFill: boolean }> {
+    if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
     const material = await deps.topicMaterial(opts.detects);
-    await addTopicAI(lang, opts, material);
+    const aiFill = await addTopicAI(lang, opts, material, check);
     const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<
       string,
@@ -1052,31 +1063,34 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       createRng(clock()),
     );
-    return session.length < MIN_TOPIC_ITEMS ? [] : session;
+    return { session: session.length < MIN_TOPIC_ITEMS ? [] : session, aiFill };
   }
 
   /**
    * True when a topic session would have its five items: the same build as the session, with
-   * the stored AI sentences, but the AI provider is never asked.
+   * the stored AI sentences, or when the session would ask the AI provider to fill it (the
+   * page starts it with AI sentences when a provider is set). The check never asks the provider.
    */
   async function topicPracticeReady(
     opts: Pick<TopicPracticeOptions, "detects" | "kinds" | "topicId">,
   ): Promise<boolean> {
-    const session = await startTopicPractice({
-      detects: opts.detects,
-      kinds: opts.kinds,
-      topicId: opts.topicId,
-      size: 10,
-    });
-    return session.length >= MIN_TOPIC_ITEMS;
+    const { session, aiFill } = await topicSession(
+      { detects: opts.detects, kinds: opts.kinds, topicId: opts.topicId, size: 10 },
+      true,
+    );
+    return session.length >= MIN_TOPIC_ITEMS || aiFill;
   }
 
-  /** Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds). */
+  /**
+   * Earlier AI sentences of the topic, and new ones when the topic has few hits (scramble kinds).
+   * True when it asks (with `check`: would ask) the AI provider for sentences.
+   */
   async function addTopicAI(
     lang: string,
     opts: TopicPracticeOptions,
     material: TopicMaterial,
-  ): Promise<void> {
+    check = false,
+  ): Promise<boolean> {
     const sets = (await repo.generatedSentences(lang)).filter((x) => x.topic === opts.topicId);
     const have = new Set(material.sentences.map((x) => x.text));
     const add = (gs: GeneratedSentence[]) => {
@@ -1088,22 +1102,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
       }
     };
     for (const set of sets) add(set.sentences);
-    if (!opts.aiSentences) return;
+    // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
+    // machine-made): don't spend the learner's AI on a page without one.
+    const usesAI = opts.kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
+    const asks =
+      usesAI &&
+      sets.length === 0 &&
+      material.sentences.length < AI_TOPIC_FEW &&
+      deps.aiSentences?.ready() === true;
+    if (check) return asks;
+    if (!opts.aiSentences) return false;
     const report: AISentenceReport = {
       requested: 0,
       accepted: 0,
       rejected: 0,
       reused: sets.reduce((n, x) => n + x.sentences.length, 0),
     };
-    // Only a sentence kind other than the topic cloze can use an AI sentence (its English is
-    // machine-made): don't spend the learner's AI on a page without one.
-    const usesAI = opts.kinds.some((k) => SENTENCE_KINDS.has(k) && k !== "topic-cloze");
-    if (
-      usesAI &&
-      sets.length === 0 &&
-      material.sentences.length < AI_TOPIC_FEW &&
-      deps.aiSentences?.ready()
-    ) {
+    if (asks && deps.aiSentences) {
       const fill = await deps.aiSentences.fill(
         lang,
         [{ key: "", topicId: opts.topicId!, existing: [...have] }],
@@ -1118,6 +1133,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       });
     }
     opts.onAISentences?.(report);
+    return asks;
   }
 
   async function answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
