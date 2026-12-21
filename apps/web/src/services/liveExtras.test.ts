@@ -1307,10 +1307,65 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(ai.asked).toHaveLength(1);
   });
 
+  it("an older server's AI English is stored with its sentence's Dutch", async () => {
+    const repo = await repoWithText();
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer({ alignGiven: false }).nlp,
+      ai: fakeAI().ai,
+      source: on,
+    }).fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.sentences.map((t) => t.nlHash)).toEqual([
+      contentHash("De kat slaapt."),
+      contentHash("Morgen bel ik op."),
+    ]);
+  });
+
+  it("an older server's AI English goes when the analysis splits the sentences anew", async () => {
+    const repo = await savedText("offline+ai");
+    const x = (await repo.textExtras("t1"))!;
+    await repo.saveTextExtras({
+      ...x,
+      sentences: x.sentences.map((t, k) => ({
+        ...t,
+        align: [],
+        nlHash: contentHash(["De kat slaapt.", "Morgen bel ik op."][k]!),
+      })),
+    });
+    // v2 reads the text as one sentence: sentence 0 is now both, sentence 1 is gone.
+    await repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens: TOKENS.map((t) => ({ ...t, sent: 0 })),
+      analyzerVersion: "v2",
+    });
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: on,
+      opened: () => true,
+    }).fillLater();
+    const y = (await repo.textExtras("t1"))!;
+    expect(y.analyzerVersion).toBe("v2");
+    expect(y.sentences.map((t) => [t.sent, t.english, t.source?.kind])).toEqual([
+      [0, "EN 0", "offline"],
+    ]);
+  });
+
   it("AI English saved through an older server stays through a newer analysis", async () => {
     const repo = await savedText("offline+ai");
     const x = (await repo.textExtras("t1"))!;
-    await repo.saveTextExtras({ ...x, sentences: x.sentences.map((t) => ({ ...t, align: [] })) });
+    await repo.saveTextExtras({
+      ...x,
+      sentences: x.sentences.map((t, k) => ({
+        ...t,
+        align: [],
+        nlHash: contentHash(["De kat slaapt.", "Morgen bel ik op."][k]!),
+      })),
+    });
     await newerAnalysis(repo);
     await createLiveExtras({
       ...base,

@@ -832,6 +832,11 @@ export interface TextExtraSentence {
    * the server was asked and had none (bundle format 2), so a phone doesn't ask again.
    */
   align: [number, string | null, number][];
+  /**
+   * `contentHash` of the sentence's Dutch, for AI English stored without words (an older
+   * server): a newer analysis keeps that English only for the same Dutch.
+   */
+  nlHash?: string;
 }
 
 /**

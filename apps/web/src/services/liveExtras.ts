@@ -124,7 +124,7 @@ function bySentence(tokens: readonly AnalyzedToken[]): Map<number, AnalyzedToken
 type KeptEnglish = Map<string, Pick<TextExtraSentence, "english" | "source">>;
 
 const wordsKey = (indices: readonly number[]) => indices.join(",");
-const sentKey = (sent: number) => `s${sent}`;
+const nlKey = (hash: string) => `nl:${hash}`;
 
 /**
  * The English of stored extras that a new analysis of the same content can keep: a sentence
@@ -136,9 +136,10 @@ function keptEnglish(old: TextExtras): KeptEnglish {
   for (const s of old.sentences) {
     if (!s.english) continue;
     const source = s.source ?? { kind: "offline" as const, model: old.mtModel ?? MT_MODEL };
-    // AI English from an older server has no words: kept by its sentence number.
+    // AI English from an older server has no words: kept by its sentence's Dutch.
     if (s.align.length === 0) {
-      if (source.kind === "ai") out.set(sentKey(s.sent), { english: s.english, source });
+      if (source.kind === "ai" && s.nlHash)
+        out.set(nlKey(s.nlHash), { english: s.english, source });
       continue;
     }
     out.set(wordsKey(s.align.map(([i]) => i)), { english: s.english, source });
@@ -162,7 +163,8 @@ async function makeExtras(
       const s = { sent, ...pairItem(content, toks) };
       return {
         ...s,
-        kept: kept.get(wordsKey(s.words.map((t) => t.i))) ?? kept.get(sentKey(sent)),
+        kept:
+          kept.get(wordsKey(s.words.map((t) => t.i))) ?? kept.get(nlKey(contentHash(s.item.text))),
       };
     })
     .filter((s) => s.words.length > 0);
@@ -190,24 +192,28 @@ async function makeExtras(
     const pairsFit = !s.kept || p?.source === "given";
     const alignFit = a?.source === "given" || a?.translation === english;
     const tokenAt = new Map(s.item.spans.map(([b, e], j) => [`${b}:${e}`, s.words[j]!.i]));
+    const source = s.kept?.source ?? { kind: "offline" as const, model: MT_MODEL };
+    // A word with no English is kept as [i, null, 0]: asked, nothing (format 2).
+    const align = (alignFit ? (a?.words ?? []) : []).flatMap(
+      (w): [number, string | null, number][] => {
+        const i = tokenAt.get(`${w.start}:${w.end}`);
+        if (i === undefined) return [];
+        return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
+      },
+    );
     return [
       {
         sent: s.sent,
         english,
-        source: s.kept?.source ?? { kind: "offline", model: MT_MODEL },
+        source,
         pairs: (pairsFit ? (p?.pairs ?? []) : []).map((w) => ({
           nl: w.nl,
           en: w.en,
           confidence: w.confidence,
         })),
-        // A word with no English is kept as [i, null, 0]: asked, nothing (format 2).
-        align: (alignFit ? (a?.words ?? []) : []).flatMap(
-          (w): [number, string | null, number][] => {
-            const i = tokenAt.get(`${w.start}:${w.end}`);
-            if (i === undefined) return [];
-            return [w.text ? [i, w.text, w.confidence] : [i, null, 0]];
-          },
-        ),
+        align,
+        // AI English without words: kept at a newer analysis only for the same Dutch.
+        ...(source.kind === "ai" && align.length === 0 ? { nlHash: contentHash(s.item.text) } : {}),
       },
     ];
   });
@@ -437,7 +443,8 @@ export function createLiveExtras({
     const storedEnglish = sameContent?.sentences.filter((s) => s.english).length ?? 0;
     const keptSents = new Set(
       [...bySentence(text.tokens)].flatMap(([sent, toks]) =>
-        kept.has(wordsKey(toks.filter((t) => t.is_word).map((t) => t.i))) || kept.has(sentKey(sent))
+        kept.has(wordsKey(toks.filter((t) => t.is_word).map((t) => t.i))) ||
+        kept.has(nlKey(contentHash(pairItem(text.content, toks).item.text)))
           ? [sent]
           : [],
       ),
