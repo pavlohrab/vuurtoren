@@ -4,8 +4,8 @@ You can read, review your cards and do regular Practice lessons without an AI ke
 from your provider if you want to use these features.
 
 - **Talk** lets you chat in Dutch and get corrections.
-- In the reader, ask for a sentence explanation, a simpler version of the page or an AI
-  translation in **Side by side**.
+- In the reader, ask for a sentence explanation or a simpler version of the page.
+- **English from AI** in **Settings → Reading** has your provider translate the texts you add.
 - **Write with AI** makes a new text about a topic you choose.
 - **Practice** can make new example sentences and check a sentence you wrote in **Use it**.
 - **Exam** can give feedback on your writing and speaking.
@@ -51,7 +51,10 @@ you want, you can lock it with a passphrase too.
 
 What your provider receives depends on what you ask Vuurtoren to do. A story request can include
 your topic, words to practice and a sample of the words you know. If you ask it to explain a
-sentence, it gets the sentence. Simplifying or translating a page sends that page's text.
+sentence, it gets the sentence. Simplifying a page sends that page's text. With **English from
+AI** on, every sentence of each text you add goes to your provider once, with your key. Stories,
+news, course units, texts you added before turning it on and texts added on your other devices
+are never sent.
 **Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
 want checked. **Make the sentences better with AI** on **Add text** sends the photo of each page and
 the text Vuurtoren read from it.
