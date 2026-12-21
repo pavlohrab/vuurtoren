@@ -1,0 +1,250 @@
+/**
+ * Notes: Note on a fresh selection saves a yellow highlight with the note, Note on a highlight
+ * edits it, an empty save clears it, and a highlight with a note ends in a mark that opens it.
+ */
+import type { Annotation, HighlightColor } from "@app/db";
+import { createMemoryHistory } from "@tanstack/react-router";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../../App.js";
+import { LONG_PRESS_MS } from "../../../platform/useLongPress.js";
+import { createMockServices } from "../../../services/mock.js";
+import type { AppServices } from "../../../services/types.js";
+import { fakeFlowLayout, LINE } from "../fakeFlowLayout.js";
+import { FADE_PX } from "../ScrollFlow.js";
+import { NotePop } from "./NotePop.js";
+
+const SLOW = { timeout: 4000 };
+const TEXT = "t-utrecht";
+
+function ptr(type: string, x: number, y: number, id = 1) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+  Object.defineProperty(e, "pointerId", { value: id });
+  Object.defineProperty(e, "isPrimary", { value: true });
+  Object.defineProperty(e, "pointerType", { value: "touch" });
+  return e;
+}
+const fire = (el: EventTarget, e: Event) => act(() => void el.dispatchEvent(e));
+const wait = (ms: number) => act(() => new Promise<void>((r) => window.setTimeout(r, ms)));
+const word = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>(".reader-turn .k-tok[data-i]")].find(
+    (e) => e.textContent === text && !e.closest(".book-leaves"),
+  )!;
+const indexOf = (el: HTMLElement) => Number(el.dataset["i"]);
+const topOf = (i: number) => FADE_PX + i * LINE;
+const boxes = () =>
+  [...document.querySelectorAll<HTMLElement>(".reader-turn .hl-box")]
+    .filter((b) => !b.closest(".book-leaves"))
+    .map((b) => b.dataset["c"]);
+const marks = () => screen.queryAllByRole("button", { name: "Open the note" });
+
+/** A touch held on `el` past the long press, then lifted, with the click a phone sends after. */
+async function holdOn(el: HTMLElement) {
+  const y = topOf(indexOf(el)) + LINE / 2;
+  fire(el, ptr("pointerdown", 100, y));
+  await wait(LONG_PRESS_MS + 60);
+  fire(el, ptr("pointerup", 100, y));
+  fire(el, new MouseEvent("click", { bubbles: true, cancelable: true }));
+}
+
+type Call = { name: string; args: unknown[] };
+const WATCHED = ["addAnnotation", "setAnnotationNote", "setAnnotationColor", "removeAnnotation"];
+const noting =
+  (calls: Call[]) =>
+  (s: AppServices): AppServices =>
+    new Proxy(s, {
+      get(target, key, receiver) {
+        const v = Reflect.get(target, key, receiver) as unknown;
+        if (typeof v !== "function" || !WATCHED.includes(String(key))) return v;
+        return (...args: unknown[]) => {
+          calls.push({ name: String(key), args });
+          return (v as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+
+type Mark = { quote: string; color?: HighlightColor; note?: string };
+
+/** Open the Utrecht text with these highlights saved; calls to the services land in `calls`. */
+async function open(saved: Mark[], calls: Call[] = []) {
+  const base = createMockServices({ latencyMs: 0, demoLibrary: true });
+  const content = (await base.getReading(TEXT))!.text.content;
+  const ids: string[] = [];
+  for (const m of saved) {
+    const start = content.indexOf(m.quote);
+    ids.push(
+      await base.addAnnotation!({
+        textId: TEXT,
+        kind: "highlight",
+        start,
+        end: start + m.quote.length,
+        segment: 0,
+        quote: m.quote,
+        color: m.color ?? "yellow",
+        ...(m.note ? { note: m.note } : {}),
+      }),
+    );
+  }
+  render(
+    <App
+      services={noting(calls)(base)}
+      history={createMemoryHistory({ initialEntries: [`/read/${TEXT}`] })}
+    />,
+  );
+  await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
+  if (saved.length) await waitFor(() => expect(boxes().length).toBeGreaterThan(0));
+  return { services: base, content, ids };
+}
+
+const noteBox = () => screen.getByRole("textbox", { name: "Note" });
+
+describe("NotePop", () => {
+  it("is a .k-textarea with the note in it, Save sends it trimmed, Cancel only closes", async () => {
+    const onSave = vi.fn();
+    const onClose = vi.fn();
+    const a = { note: "Mooi" } as Annotation;
+    render(<NotePop a={a} onSave={onSave} onClose={onClose} />);
+    const box = noteBox();
+    expect(box).toHaveClass("k-textarea");
+    expect(box).toHaveValue("Mooi");
+    expect(box).toHaveAttribute("placeholder", "Write a note");
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+    await userEvent.clear(box);
+    await userEvent.type(box, "  Heel mooi  ");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith("Heel mooi");
+  });
+
+  it("starts empty without a highlight", () => {
+    render(<NotePop onSave={() => {}} onClose={() => {}} />);
+    expect(noteBox()).toHaveValue("");
+  });
+});
+
+describe("Notes in the reader", () => {
+  let restore = () => {};
+  beforeAll(() => import("../../ReaderPage.js"), 30_000);
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restore = fakeFlowLayout();
+  });
+  afterEach(() => restore());
+
+  it("Note on a fresh selection saves one yellow highlight that carries the note", async () => {
+    const calls: Call[] = [];
+    const { services, content } = await open([], calls);
+    await holdOn(word("Utrecht"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    const note = within(bar).getByRole("button", { name: "Note" });
+    await userEvent.click(note);
+    expect(note).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(document.activeElement).toBe(noteBox()));
+    await userEvent.type(noteBox(), "Een stad");
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(boxes()).toEqual(["yellow"]));
+    const start = content.indexOf("Utrecht");
+    expect(calls).toEqual([
+      {
+        name: "addAnnotation",
+        args: [
+          {
+            textId: TEXT,
+            kind: "highlight",
+            color: "yellow",
+            note: "Een stad",
+            start,
+            end: start + "Utrecht".length,
+            segment: 0,
+            quote: "Utrecht",
+          },
+        ],
+      },
+    ]);
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Een stad"]);
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(word("Utrecht")));
+  });
+
+  it("Note on a highlight edits its note with one AnnotationNoteSet", async () => {
+    const calls: Call[] = [];
+    const { services, ids } = await open([{ quote: "mijn zus op", note: "Mooi" }], calls);
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(bar).getByText("Mooi")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Edit note" }));
+    expect(noteBox()).toHaveValue("Mooi");
+    await userEvent.clear(noteBox());
+    await userEvent.type(noteBox(), "Heel mooi");
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(bar).getByText("Heel mooi")).toBeInTheDocument());
+    expect(calls).toEqual([{ name: "setAnnotationNote", args: [ids[0], "Heel mooi"] }]);
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Heel mooi"]);
+    // The bar stays; the focus goes back to its Edit note.
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Edit note" })),
+    );
+  });
+
+  it("an empty save clears the note, and its mark goes", async () => {
+    const calls: Call[] = [];
+    const { services, ids } = await open([{ quote: "mijn zus op", note: "Mooi" }], calls);
+    expect(marks()).toHaveLength(1);
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Edit note" }));
+    await userEvent.clear(noteBox());
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(marks()).toHaveLength(0));
+    expect(calls).toEqual([{ name: "setAnnotationNote", args: [ids[0], ""] }]);
+    expect((await services.annotations!(TEXT))[0]!.note).toBeUndefined();
+    expect(within(bar).getByRole("button", { name: "Note" })).toBeInTheDocument();
+    expect(boxes()).toEqual(["yellow", "yellow", "yellow"]);
+  });
+
+  it("the mark shows only on a highlight with a note", async () => {
+    await open([
+      { quote: "mijn zus op", note: "Mooi" },
+      { quote: "Utrecht", color: "blue" },
+    ]);
+    await waitFor(() => expect(marks()).toHaveLength(1));
+  });
+
+  it("a tap on the mark opens the note", async () => {
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await userEvent.click(marks()[0]!);
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(bar).getByText("Mooi")).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Edit note" })).toBeInTheDocument();
+  });
+
+  it("remove and Undo bring the note back", async () => {
+    const { services } = await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Remove the highlight" }));
+    await waitFor(() => expect(marks()).toHaveLength(0));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Mooi"]);
+    await userEvent.click(marks()[0]!);
+    const back = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(back).getByText("Mooi")).toBeInTheDocument();
+  });
+
+  it("a note with Markdown characters shows as typed", async () => {
+    const typed = "**vet** _schuin_ # kop [link](x) `code`";
+    await open([{ quote: "mijn zus op", note: typed }]);
+    await userEvent.click(marks()[0]!);
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    const shown = bar.querySelector(".sel-bar-note");
+    expect(shown?.textContent).toBe(typed);
+    expect(shown?.querySelector("strong, em, h1, a, code")).toBeNull();
+  });
+});

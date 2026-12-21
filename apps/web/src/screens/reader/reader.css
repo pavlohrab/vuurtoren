@@ -3250,6 +3250,74 @@ dl.card-meaning dd,
   flex: 0 1 auto;
   min-height: 0;
 }
+/* Notes (annotations/NotePop.tsx): the note as typed over the highlight bar's row, and the pane
+   that writes it under the row. */
+.sel-bar-note {
+  margin: 0;
+  max-height: min(30vh, 200px);
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  border-bottom: 1px solid var(--hairline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-pane .k-textarea {
+  display: block;
+  min-height: 76px;
+}
+.note-pane-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .note-pane-row .k-btn {
+    height: 44px;
+  }
+}
+/* A highlight with a note ends in its mark (HighlightLayer): Lucide sticky-note, 12 px, in the
+   accent, raised to the line's top, after the highlight's full stop. The button is a 24 x 32
+   target around it, over the words, so a tap on it never reaches a word. */
+.hl-notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.note-mark {
+  position: absolute;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-mark[hidden] {
+  display: none;
+}
+.note-mark svg {
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.5;
+}
+.note-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-mark:hover {
+    color: var(--ink);
+  }
+}
 /* Read by a screen reader, not shown. */
 .tr-sr {
   position: absolute;

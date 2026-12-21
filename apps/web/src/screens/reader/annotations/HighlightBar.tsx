@@ -1,12 +1,13 @@
 /**
- * The bar a hold on a highlight opens: its five colors (its own pressed), Note, and Remove. It
- * sits above the word held to open it, or below it when there is no room above (a highlight can
- * run over two pages).
+ * The bar a hold on a highlight opens: its note, if it has one, then its five colors (its own
+ * pressed), Note (Edit note when it has one), and Remove. It sits above the word held to open
+ * it, or below it when there is no room above (a highlight can run over two pages).
  */
 import type { Annotation, HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Pencil, Trash2 } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useNoteButton } from "./NotePop.js";
 import type { Sel } from "./selection.js";
 import { selBox, Swatches, usePageBoundary } from "./SelectionBar.js";
 import { wordEl } from "./wordIndex.js";
@@ -20,6 +21,9 @@ export function HighlightBar(props: {
   sel: Sel | null;
   onColor: (c: HighlightColor) => void;
   onNote: () => void;
+  /** The note's pane is open: it (`children`) sits under the row. */
+  noting?: boolean;
+  children?: ReactNode;
   onRemove: () => void;
   onClose: () => void;
   /** The text area: the bar stays inside it, so it never covers the bars above the text. */
@@ -32,6 +36,7 @@ export function HighlightBar(props: {
   const area = props.area ?? null;
   // In a spread the bar stays on the held word's page.
   const page = usePageBoundary(el, a && sel ? sel.first : undefined, area);
+  const noteRef = useNoteButton(!!props.noting, !!a);
   return (
     <AnchoredPopover
       anchor={first}
@@ -45,11 +50,19 @@ export function HighlightBar(props: {
       {...(props.style ? { style: props.style } : {})}
     >
       {page.node}
+      {/* The note as typed: plain text, never Markdown. */}
+      {a?.note && !props.noting ? <p className="sel-bar-note">{a.note}</p> : null}
       <div className="sel-bar-row">
         <Swatches current={a?.color ?? "yellow"} onColor={props.onColor} />
-        <button type="button" className="sel-bar-act" onClick={props.onNote}>
+        <button
+          ref={noteRef}
+          type="button"
+          className="sel-bar-act"
+          aria-expanded={!!props.noting}
+          onClick={props.onNote}
+        >
           <Pencil aria-hidden />
-          Note
+          {a?.note ? "Edit note" : "Note"}
         </button>
         <button
           type="button"
@@ -61,6 +74,7 @@ export function HighlightBar(props: {
           <Trash2 aria-hidden />
         </button>
       </div>
+      {props.noting ? props.children : null}
     </AnchoredPopover>
   );
 }

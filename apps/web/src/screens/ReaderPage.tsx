@@ -31,10 +31,12 @@ import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
 import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
 import { HighlightBar } from "./reader/annotations/HighlightBar.js";
+import { NotePop } from "./reader/annotations/NotePop.js";
 import {
   highlightAt,
   highlightedTokens,
   HighlightLayer,
+  type PlacedHighlight,
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
@@ -1541,6 +1543,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Translate is open on this selection (a new selection closes it). */
   const [translateFor, setTranslateFor] = useState<Sel | null>(null);
   const translating = sel !== null && translateFor === sel;
+  /** The note's pane is open on this selection (a new selection closes it). */
+  const [noteFor, setNoteFor] = useState<Sel | null>(null);
+  const notingSel = sel !== null && noteFor === sel;
   /** Translate's colored pairs: on the words while its pane is open, never saved. */
   const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
   const trPaneId = useId();
@@ -1581,6 +1586,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
   const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
   const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
+  /** The note's pane is open on the highlight bar (another highlight's bar closes it). */
+  const [notingHl, setNotingHl] = useState<{ annId: string; i: number } | null>(null);
+  const notingOpenHl = notingHl !== null && notingHl === hlHeld;
   const hold = useHoldSelect({
     root: turnEl,
     stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
@@ -1624,6 +1632,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     annotations
       .add({ textId, kind: "highlight", color, ...range })
       .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
+  };
+  /** Note on a fresh selection: saved as a yellow highlight that carries the note. */
+  const noteSel = (note: string) => {
+    if (!sel || !data) return;
+    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    doneSel();
+    annotations
+      .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
+      .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
+  };
+  /** A tap on a note mark: the highlight's bar, with its note. */
+  const openNote = (h: PlacedHighlight) => {
+    setSel(null);
+    setHlHeld({ annId: h.a.annId, i: h.last });
   };
   /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
   const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
@@ -1853,7 +1875,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
-        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
+        <HighlightLayer
+          highlights={placedHighlights}
+          pairs={pairMarks}
+          layoutKey={hlLayoutKey}
+          onNote={openNote}
+        />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -2224,8 +2251,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           sel={hold.busy || selDragging ? null : sel}
           onColor={highlightSel}
           {...(selHeld !== undefined ? { held: selHeld } : {})}
-          onNote={doneSel}
-          onTranslate={() => setTranslateFor(translating ? null : sel)}
+          onNote={() => {
+            setTranslateFor(null);
+            setNoteFor(notingSel ? null : sel);
+          }}
+          noting={notingSel}
+          onTranslate={() => {
+            setNoteFor(null);
+            setTranslateFor(translating ? null : sel);
+          }}
           translating={translating}
           paneId={trPaneId}
           {...(trAround ? { around: trAround } : {})}
@@ -2244,6 +2278,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               colorsUnder={colorsUnder}
               onMarks={setPairMarks}
             />
+          ) : notingSel ? (
+            <NotePop onSave={noteSel} onClose={() => setNoteFor(null)} />
           ) : null}
         </SelectionBar>
         <HighlightBar
@@ -2251,7 +2287,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           a={hold.busy || !hlOpen ? null : hlOpen.a}
           sel={hlHeld ? { first: hlHeld.i, last: hlHeld.i } : null}
           onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
-          onNote={doneHl}
+          onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
+          noting={notingOpenHl}
           onRemove={() => {
             if (!hlOpen) return;
             doneHl();
@@ -2260,7 +2297,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onClose={closeHl}
           area={hlOpen ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
-        />
+        >
+          {notingOpenHl && hlOpen ? (
+            <NotePop
+              a={hlOpen.a}
+              onSave={(note) => {
+                annotations.setNote(hlOpen.a, note);
+                setNotingHl(null);
+              }}
+              onClose={() => setNotingHl(null)}
+            />
+          ) : null}
+        </HighlightBar>
         <AnchoredPopover
           anchor={openMarkData ? (openMark?.el ?? null) : null}
           onClose={() => setOpenMark(null)}

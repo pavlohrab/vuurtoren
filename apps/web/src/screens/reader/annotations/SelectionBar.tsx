@@ -18,6 +18,7 @@ import {
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { followLayout } from "./followLayout.js";
+import { useNoteButton } from "./NotePop.js";
 import { pageAt, pageEdges } from "./SelectionLayer.js";
 import { wordEl } from "./wordIndex.js";
 
@@ -214,6 +215,8 @@ export function SelectionBar(props: {
   held?: number;
   onColor: (c: HighlightColor) => void;
   onNote: () => void;
+  /** The note's pane is open: it (`children`) sits under the row. */
+  noting?: boolean;
   onTranslate: () => void;
   /** Translate is open: its pane (`children`) sits under the row. */
   translating?: boolean;
@@ -294,6 +297,7 @@ export function SelectionBar(props: {
     ...(tr ? ({ "--bar-room": `${tr.room}px` } as CSSProperties) : {}),
   };
   const classes = ["sel-bar", props.away && "sel-bar--away", tr && "sel-bar--tr"];
+  const noteRef = useNoteButton(!!props.noting, !!sel);
   return (
     <AnchoredPopover
       anchor={first}
@@ -311,7 +315,13 @@ export function SelectionBar(props: {
       {page.node}
       <div className="sel-bar-row">
         <Swatches onColor={props.onColor} />
-        <button type="button" className="sel-bar-act" onClick={props.onNote}>
+        <button
+          ref={noteRef}
+          type="button"
+          className="sel-bar-act"
+          aria-expanded={!!props.noting}
+          onClick={props.onNote}
+        >
           <Pencil aria-hidden />
           Note
         </button>
@@ -329,7 +339,7 @@ export function SelectionBar(props: {
           Translate
         </button>
       </div>
-      {props.translating ? props.children : null}
+      {props.translating || props.noting ? props.children : null}
     </AnchoredPopover>
   );
 }

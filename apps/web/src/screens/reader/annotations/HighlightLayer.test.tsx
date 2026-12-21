@@ -337,7 +337,7 @@ describe("Scroll: highlights on the page", () => {
     expect(back.map((a) => [a.color, a.note])).toEqual([["pink", "Mooi"]]);
   });
 
-  it("after a swatch, Note or Remove the focus goes to the first selected word, as Esc does", async () => {
+  it("after a swatch, a saved note or Remove the focus goes to the first selected word, as Esc does", async () => {
     await open([{ quote: "mijn zus op", color: "green" }]);
     await waitFor(() => expect(boxes()).toHaveLength(3));
     const at = (w: string) => topOf(indexOf(word(w))) + LINE / 2;
@@ -346,16 +346,24 @@ describe("Scroll: highlights on the page", () => {
     let bar = await screen.findByRole("dialog", { name: "Selection" });
     await userEvent.click(within(bar).getByRole("button", { name: "Highlight in purple" }));
     await waitFor(() => expect(document.activeElement).toBe(word("Utrecht")));
-    // Note on a fresh selection.
+    // A note saved on a fresh selection (Note opens the note's pane, Save closes the bar).
     await holdOn(word("grachten"), at("grachten"));
     bar = await screen.findByRole("dialog", { name: "Selection" });
     await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(document.activeElement).toBe(word("grachten")));
-    // Note and Remove on a highlight's bar.
+    // Note on a highlight's bar opens the note's pane: Cancel closes it, the bar stays, and the
+    // focus goes back to Note.
     await holdOn(word("zus"), at("zus"));
     bar = await screen.findByRole("dialog", { name: "Highlight" });
     await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
-    await waitFor(() => expect(document.activeElement).toBe(word("zus")));
+    await userEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Note" })),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(hlBar()).toBeNull());
+    // Remove on a highlight's bar.
     await holdOn(word("zus"), at("zus"));
     bar = await screen.findByRole("dialog", { name: "Highlight" });
     await userEvent.click(within(bar).getByRole("button", { name: "Remove the highlight" }));

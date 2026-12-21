@@ -16,9 +16,9 @@ interface Index {
 
 const indexes = new WeakMap<HTMLElement, Index>();
 
-/** A change that adds or takes away words: anything but the highlight layer's own boxes. */
+/** A change that adds or takes away words: anything but the highlight layer's boxes and marks. */
 const movesWords = (list: MutationRecord[]) =>
-  list.some((m) => !(m.target instanceof Element && m.target.closest(".hl-layer")));
+  list.some((m) => !(m.target instanceof Element && m.target.closest(".hl-layer, .hl-notes")));
 
 function indexOfRoot(root: HTMLElement): Index {
   let ix = indexes.get(root);

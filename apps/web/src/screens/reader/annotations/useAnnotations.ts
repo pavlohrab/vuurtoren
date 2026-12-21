@@ -78,5 +78,23 @@ export function useAnnotations(textId: string) {
     [services, qc, key, refresh, failed],
   );
 
-  return { list, bookmarks, highlights, add, remove, restore, setColor };
+  /** A highlight's note, or none for "": on the screen at once, the services follow. */
+  const setNote = useCallback(
+    (a: Annotation, note: string) => {
+      if (!services.setAnnotationNote || (a.note ?? "") === note) return;
+      qc.setQueryData<Annotation[]>(key, (old) =>
+        old?.map((x) => {
+          if (x.annId !== a.annId) return x;
+          const next = { ...x };
+          if (note) next.note = note;
+          else delete next.note;
+          return next;
+        }),
+      );
+      services.setAnnotationNote(a.annId, note).then(refresh, failed);
+    },
+    [services, qc, key, refresh, failed],
+  );
+
+  return { list, bookmarks, highlights, add, remove, restore, setColor, setNote };
 }

@@ -3,11 +3,13 @@
  * words. The layer is the text's first child (`.reader-turn`), so it moves with Book's screens
  * and Scroll's scrolling, and a page turn's copy of the page carries it. The boxes are the
  * selection's line boxes (lineBoxes), from the words alone: never a word's English (Gloss), a
- * blank's answer (Cloze) or Side by side's English.
+ * blank's answer (Cloze) or Side by side's English. A highlight with a note ends in a note mark,
+ * a button after its last character (its full stop, if one follows) that opens the note.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
 import type { Annotation, HighlightColor } from "@app/db";
+import { StickyNote } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { WORD_OR_BLANK } from "../flowAnchor.js";
 import { lineBoxes, pageAt } from "./SelectionLayer.js";
@@ -119,6 +121,34 @@ function wordRuns(root: HTMLElement, a: HTMLElement, b: HTMLElement): DOMRect[][
   return runs;
 }
 
+/** Punctuation that closes a sentence or a quote: the note mark goes after it. */
+const CLOSING = /^[.,:;!?…”’»)\]]+/;
+
+/**
+ * The right edge of the punctuation right after word `b` on its last line (`line`), or null when
+ * none follows there.
+ */
+function closingEnd(b: HTMLElement, line: { top: number; bottom: number }): number | null {
+  const next = b.nextSibling;
+  if (!next) return null;
+  const m = CLOSING.exec(next.textContent ?? "");
+  if (!m) return null;
+  let r: DOMRect | undefined;
+  if (next.nodeType === Node.TEXT_NODE) {
+    const piece = document.createRange();
+    piece.setStart(next, 0);
+    piece.setEnd(next, m[0].length);
+    if (typeof piece.getClientRects !== "function") return null;
+    const rects = piece.getClientRects();
+    r = rects[rects.length - 1];
+  } else if (next instanceof HTMLElement) {
+    r = next.getBoundingClientRect();
+  }
+  if (!r || r.width === 0) return null;
+  const mid = (r.top + r.bottom) / 2;
+  return mid >= line.top && mid <= line.bottom ? r.right : null;
+}
+
 /** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
 function runsOf(m: PairMark): { c: HighlightColor; first: number; last: number }[] {
   const out: { c: HighlightColor; first: number; last: number }[] = [];
@@ -136,8 +166,11 @@ export function HighlightLayer(props: {
   pairs?: readonly PairMark[];
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
   layoutKey: string;
+  /** A tap on a highlight's note mark. */
+  onNote?: (h: PlacedHighlight) => void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -147,27 +180,33 @@ export function HighlightLayer(props: {
     const layer = layerRef.current;
     const root = layer?.parentElement;
     if (!layer || !root) return;
-    const marks = [
+    const marks: { c: HighlightColor; first: number; last: number; note?: string }[] = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
         first: h.first,
         last: h.last,
+        ...(h.a.note ? { note: h.a.annId } : {}),
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
     ];
+    const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
-    if (!marks.length && !layer.children.length) return;
+    if (!marks.length && !layer.children.length && !notes?.children.length) return;
     const pageOf = pageAt(root.closest<HTMLElement>(".book") ?? root);
     const origin = layer.getBoundingClientRect();
     const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
+    /** Where each note mark goes (by annId): after its highlight's last character. */
+    const ends = new Map<string, { left: number; top: number }>();
     for (const h of marks) {
       let a: HTMLElement | null = null;
       let b: HTMLElement | null = null;
       for (let i = h.first; i <= h.last && !a; i++) a = wordOrBlankEl(root, i);
       for (let i = h.last; i >= h.first && !b; i--) b = wordOrBlankEl(root, i);
       if (!a || !b) continue;
+      let end: { left: number; right: number; top: number; bottom: number } | null = null;
       for (const r of wordRuns(root, a, b))
-        for (const l of lineBoxes(r, pageOf))
+        for (const l of lineBoxes(r, pageOf)) {
+          end = l;
           boxes.push({
             c: h.c,
             left: l.left - origin.left,
@@ -175,6 +214,19 @@ export function HighlightLayer(props: {
             width: l.right - l.left,
             height: l.bottom - l.top,
           });
+        }
+      if (h.note && end)
+        ends.set(h.note, {
+          left: (closingEnd(b, end) ?? end.right) - origin.left,
+          top: end.top - origin.top,
+        });
+    }
+    for (const m of notes?.children ?? []) {
+      const btn = m as HTMLElement;
+      const at = ends.get(btn.dataset["ann"] ?? "");
+      btn.hidden = !at;
+      // The 24 x 32 target: the 12 px mark sits 6 px in, raised to the line's top.
+      if (at) Object.assign(btn.style, { left: `${at.left - 3}px`, top: `${at.top - 9}px` });
     }
     while (layer.children.length > boxes.length) layer.lastElementChild!.remove();
     while (layer.children.length < boxes.length) {
@@ -216,8 +268,9 @@ export function HighlightLayer(props: {
         drawRef.current();
       });
     };
+    const notes = notesRef.current;
     const mo = new MutationObserver((list) => {
-      if (list.some((m) => !layer.contains(m.target))) soon();
+      if (list.some((m) => !layer.contains(m.target) && !notes?.contains(m.target))) soon();
     });
     mo.observe(root, { childList: true, subtree: true, characterData: true });
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
@@ -234,5 +287,26 @@ export function HighlightLayer(props: {
     };
   }, []);
 
-  return <div ref={layerRef} className="hl-layer" aria-hidden />;
+  const withNote = props.highlights.filter((h) => h.a.note);
+  return (
+    <>
+      <div ref={layerRef} className="hl-layer" aria-hidden />
+      <div ref={notesRef} className="hl-notes">
+        {withNote.map((h) => (
+          <button
+            key={h.a.annId}
+            type="button"
+            className="note-mark"
+            data-ann={h.a.annId}
+            aria-label="Open the note"
+            title="Open the note"
+            hidden
+            onClick={() => props.onNote?.(h)}
+          >
+            <StickyNote aria-hidden />
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
