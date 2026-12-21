@@ -152,19 +152,22 @@ describe("seen ranges", () => {
   });
 
   it("2000 ranges apply in well under a second", async () => {
+    // CPU time of this process, so a loaded machine (the whole suite at once) does not count.
+    const cpuMs = async (fn: () => Promise<unknown>) => {
+      const before = process.cpuUsage();
+      await fn();
+      const used = process.cpuUsage(before);
+      return (used.user + used.system) / 1000;
+    };
     const { repo } = await device("d");
     const long = "a".repeat(20_000);
     await repo.append({ ...imported, content: long } as AppEvent);
     // Apart from each other, so none merge: the worst case.
     const many = Array.from({ length: 2000 }, (_, k) => seen(k * 10, k * 10 + 5, T0 + k));
-    const start = performance.now();
-    await repo.appendAll(many);
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(await cpuMs(() => repo.appendAll(many))).toBeLessThan(1000);
     expect((await summary(repo)).seenShare).toBe(0.5);
     // A rebuild applies them again just as fast.
-    const again = performance.now();
-    await repo.rebuild();
-    expect(performance.now() - again).toBeLessThan(1000);
+    expect(await cpuMs(() => repo.rebuild())).toBeLessThan(1000);
     expect((await summary(repo)).seenShare).toBe(0.5);
   });
 
