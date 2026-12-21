@@ -16,7 +16,7 @@ export const indexOf = (el: HTMLElement): number => Number(el.dataset["i"] ?? el
 
 /** Taps on these are the element's own (a word, a blank, a link, the practice card). */
 const OWN_TAP =
-  ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true]";
+  ".k-tok, [data-tok], a, button, input, textarea, select, label, [role=button], [role=slider], .k-gmark, .page-end, .k-popover, [contenteditable=true], [data-sel-handle]";
 
 /** The tap belongs to what was tapped, or it ended a selection of text. */
 export const isOwnTap = (target: Element): boolean =>

@@ -1,0 +1,176 @@
+/**
+ * Translate on a selection, on a phone in Scroll: with the pane open the bar sits above or below
+ * the selected sentences, never over them, so a Dutch word a tap colors stays in view; and
+ * opening Translate keeps the bar on the side it had.
+ */
+import { type Page, expect, test } from "@playwright/test";
+
+/** The demo's "Een dag in Utrecht" (pairs from the mock), in Scroll. */
+async function open(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 412, height: 900 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
+  await page.goto("/?demo");
+  await page.goto("/read/t-utrecht");
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(600);
+}
+
+const word = (page: Page, text: string) =>
+  page
+    .locator(".reader-turn .k-reader .k-tok[data-i]", { hasText: new RegExp(`^${text}$`) })
+    .first();
+
+/** A mouse held on the word past the long press. */
+async function hold(page: Page, text: string): Promise<void> {
+  const b = (await word(page, text).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+}
+
+/**
+ * The words of the held word's sentence (from the text's punctuation between words) and the
+ * colored pairs that lie under the bar.
+ */
+async function underBar(page: Page, held: number): Promise<string[]> {
+  return page.evaluate((held) => {
+    const bar = document.querySelector(".sel-bar")!.getBoundingClientRect();
+    const over = (r: DOMRect) =>
+      r.width > 0 &&
+      r.left < bar.right &&
+      r.right > bar.left &&
+      r.top < bar.bottom &&
+      r.bottom > bar.top;
+    const words = [
+      ...document.querySelectorAll<HTMLElement>(".reader-turn .k-reader .k-tok[data-i]"),
+    ];
+    const between = (a: HTMLElement, b: HTMLElement) => {
+      const r = document.createRange();
+      r.setStartAfter(a);
+      r.setEndBefore(b);
+      return /[.!?]/.test(r.toString());
+    };
+    const at = words.findIndex((w) => Number(w.dataset["i"]) === held);
+    let a = at;
+    while (a > 0 && !between(words[a - 1]!, words[a]!)) a--;
+    let b = at;
+    while (b < words.length - 1 && !between(words[b]!, words[b + 1]!)) b++;
+    const out: string[] = [];
+    for (let k = a; k <= b; k++)
+      if (over(words[k]!.getBoundingClientRect())) out.push(words[k]!.textContent ?? "");
+    for (const box of document.querySelectorAll<HTMLElement>(".reader-turn .hl-box"))
+      if (over(box.getBoundingClientRect())) out.push(`box ${box.dataset["c"]}`);
+    return out;
+  }, held);
+}
+
+const side = (page: Page) => page.locator(".sel-bar").getAttribute("data-side");
+
+test("a sentence over two lines, the bar below it: Translate never covers its Dutch", async ({
+  page,
+}) => {
+  await open(page);
+  await hold(page, "Utrecht");
+  const bar = page.getByRole("dialog", { name: "Selection" });
+  await expect(bar).toBeVisible();
+  const before = await side(page);
+  await bar.getByRole("button", { name: "Translate" }).click();
+  await expect(bar.locator(".tr-en")).toContainText("canals");
+  for (const w of await bar.locator(".tr-w").all()) await w.click();
+  await page.waitForTimeout(400);
+  expect(await side(page)).toBe(before);
+  expect(await page.locator(".reader-turn .hl-box").count()).toBeGreaterThan(0);
+  const utrecht = Number(await word(page, "Utrecht").getAttribute("data-i"));
+  expect(await underBar(page, utrecht)).toEqual([]);
+});
+
+test("the bar above the selection stays above when Translate opens", async ({ page }) => {
+  // A long text, so the held word's sentence sits low on the screen with room above it.
+  await page.setViewportSize({ width: 412, height: 900 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
+  await page.goto("/?demo");
+  await page.goto("/library");
+  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page
+    .getByRole("button", { name: /Eline Vere/ })
+    .first()
+    .click();
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(800);
+  // A word two thirds down the text area.
+  const held = await page.evaluate(() => {
+    const area = document.querySelector(".scroll-flow")!.getBoundingClientRect();
+    const y = area.top + area.height * 0.66;
+    const w = [...document.querySelectorAll<HTMLElement>(".reader-turn .k-reader .k-tok[data-i]")]
+      .filter((e) => !e.closest(".k-head"))
+      .find((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top <= y && r.bottom >= y && r.left > 60 && r.right < area.right - 60;
+      })!;
+    const r = w.getBoundingClientRect();
+    return { i: Number(w.dataset["i"]), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const bar = page.getByRole("dialog", { name: "Selection" });
+  await expect(bar).toBeVisible();
+  expect(await side(page), "before Translate").toBe("top");
+  await bar.getByRole("button", { name: "Translate" }).click();
+  await expect(bar.locator(".tr-pane")).toBeVisible();
+  await expect(bar.locator(".tr-pane [role=status]")).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(await side(page), "with Translate open").toBe("top");
+  expect(await underBar(page, held.i)).toEqual([]);
+});
+
+test("each English word is a target at least 24 px wide, and the English does not move", async ({
+  page,
+}) => {
+  await open(page);
+  await hold(page, "Utrecht");
+  const bar = page.getByRole("dialog", { name: "Selection" });
+  await bar.getByRole("button", { name: "Translate" }).click();
+  await expect(bar.locator(".tr-en")).toContainText("canals");
+  const got = await page.evaluate(() => {
+    const en = document.querySelector(".tr-en")!;
+    const words = [...en.querySelectorAll<HTMLElement>(".tr-w")];
+    /** Where each piece of the English text is on the screen. */
+    const textAt = () => {
+      const out: number[] = [];
+      const walker = document.createTreeWalker(en, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        for (const b of r.getClientRects())
+          out.push(Math.round(b.left * 10), Math.round(b.top * 10));
+      }
+      return out;
+    };
+    const padded = textAt();
+    const widths = words.map((w) => ({ w: w.textContent, width: w.getBoundingClientRect().width }));
+    const pads = words.map((w) => w.getAttribute("style") ?? "");
+    for (const w of words) w.removeAttribute("style");
+    const bare = textAt();
+    words.forEach((w, k) => w.setAttribute("style", pads[k]!));
+    return {
+      widths,
+      moved: JSON.stringify(padded) !== JSON.stringify(bare),
+      short: pads.filter(Boolean).length,
+    };
+  });
+  expect(got.short, "the English has short words").toBeGreaterThan(0);
+  for (const { w, width } of got.widths) expect(width, `"${w}"`).toBeGreaterThanOrEqual(23.9);
+  expect(got.moved).toBe(false);
+  await page.screenshot({ path: test.info().outputPath("translate-targets.png") });
+});

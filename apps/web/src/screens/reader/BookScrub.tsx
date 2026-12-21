@@ -6,12 +6,12 @@
 import { useRef, useState } from "react";
 import { snapToTick } from "./annotations/places.js";
 
-/** The thumb's width in reader.css, in px: its centre runs half of it in from each end. */
+/** The thumb's width in reader.css, in px: its center runs half of it in from each end. */
 const THUMB = 14;
 /** A drag this close to a tick lands on it, in px. */
 const SNAP_PX = 8;
 
-/** Where the thumb's centre is at `share` of the track. */
+/** Where the thumb's center is at `share` of the track. */
 const at = (share: number) => `calc(${share * 100}% + ${(0.5 - share) * THUMB}px)`;
 
 export function BookScrub({
@@ -92,7 +92,7 @@ export function BookScrub({
         onBlur={commit}
       />
       {drag !== null ? (
-        // Over the thumb, and inside the bar at its ends: centred in the middle, hanging right of
+        // Over the thumb, and inside the bar at its ends: centered in the middle, hanging right of
         // the first page and left of the last.
         <output
           className="book-scrub-bubble"

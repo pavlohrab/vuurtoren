@@ -45,6 +45,8 @@ export interface SideBySideProps {
    * Dutch side of that paragraph is drawn as a heading.
    */
   headings?: ReadonlyMap<number, 1 | 2 | 3>;
+  /** Dutch tokens in one of the learner's highlights: they carry `data-hl`. */
+  highlighted?: ReadonlySet<number>;
 }
 
 /** The pair a word belongs to: its sentence and the pair's index there. */
@@ -97,6 +99,7 @@ export function SideBySide({
   onSentenceOpen,
   sentenceAction,
   headings,
+  highlighted,
 }: SideBySideProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<PairRef | null>(null);
@@ -312,6 +315,7 @@ export function SideBySide({
           data-i={t.i}
           data-sent={s.sent}
           data-label={labelOf(t, p)}
+          {...(highlighted?.has(t.i) ? { "data-hl": "" } : {})}
           data-selected={selectedGroup.has(t.i)}
           tabIndex={t.i === tabStop ? 0 : -1}
           {...(en ? { "aria-label": `${surface} (English: ${en})` } : {})}

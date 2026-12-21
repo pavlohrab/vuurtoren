@@ -27,6 +27,12 @@ export interface ReadingThemeTokens {
   grammar: string;
   success: string;
   danger: string;
+  /** The learner's highlight colors (Reader highlights); ink and every mark stay readable on each. */
+  hlYellow: string;
+  hlGreen: string;
+  hlBlue: string;
+  hlPink: string;
+  hlPurple: string;
 }
 
 export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> = {
@@ -51,6 +57,11 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     grammar: "#566f99",
     success: "#3d6a45",
     danger: "#a83a31",
+    hlYellow: "#f6e48c",
+    hlGreen: "#c6e1b5",
+    hlBlue: "#cddff0",
+    hlPink: "#f5cdd9",
+    hlPurple: "#dcd2f6",
   },
   sepia: {
     scheme: "light",
@@ -73,6 +84,11 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     grammar: "#52678c",
     success: "#3a6040",
     danger: "#9e352c",
+    hlYellow: "#ecd267",
+    hlGreen: "#bcd6a2",
+    hlBlue: "#c3d4dd",
+    hlPink: "#ecc0c4",
+    hlPurple: "#d1c2df",
   },
   night: {
     scheme: "dark",
@@ -95,6 +111,11 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     grammar: "#8a9dc2",
     success: "#88aa85",
     danger: "#dc8274",
+    hlYellow: "#4f4622",
+    hlGreen: "#38472c",
+    hlBlue: "#2b3946",
+    hlPink: "#583541",
+    hlPurple: "#544671",
   },
 };
 
@@ -127,5 +148,10 @@ export function readingThemeStyle(name: ReadingThemeName): Record<string, string
     "--state-learning-line": `color-mix(in srgb, ${t.known} 80%, ${t.muted})`,
     "--state-gloss-line": t.accent,
     "--state-grammar-line": t.grammar,
+    "--hl-yellow": t.hlYellow,
+    "--hl-green": t.hlGreen,
+    "--hl-blue": t.hlBlue,
+    "--hl-pink": t.hlPink,
+    "--hl-purple": t.hlPurple,
   };
 }

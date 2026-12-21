@@ -43,6 +43,7 @@ import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { EVENT_VERSIONS, canApply } from "./types.js";
 import type {
   Annotation,
+  SeenRange,
   AnnotationKind,
   AnkiWordEntry,
   AppEvent,
@@ -147,6 +148,16 @@ export interface VuurtorenRepository extends Repository {
   getTexts(ids: string[]): Promise<StoredText[]>;
   /** Highlights and bookmarks of a text, by start, then created_at. */
   annotations(textId: string): Promise<Annotation[]>;
+  /**
+   * The ranges of a text's characters seen for 2 s (TextRangeSeen), of every text when `textId`
+   * is absent, from every device, oldest first. Offsets are UTF-16 units into the content.
+   */
+  seenRanges(textId?: string): Promise<SeenRange[]>;
+  /**
+   * The pages of a text counted as read (ReadingProgress not passed unseen) since its last Mark
+   * as not read, from every device, in order. A page passed unseen counts once it is read.
+   */
+  readPages(textId: string): Promise<number[]>;
   /** ConversationStarted / MessageAdded events in id order (fold with `projectConversations`). */
   conversationEvents(): Promise<StoredEvent[]>;
   /** Accepted AI example sentences of a language, one set per (key, topic) (see generated.ts). */
@@ -204,9 +215,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages.
  */
-export const PROJECTION_VERSION = 15;
+export const PROJECTION_VERSION = 17;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -250,11 +261,16 @@ function textSummary(r: Row): TextSummary {
     ...(r["pl_updated"] != null || r["rp_updated"] != null
       ? { readAt: Math.max(Number(r["pl_updated"] ?? 0), Number(r["rp_updated"] ?? 0)) }
       : {}),
+    ...(r["finished_at"] != null ? { finishedAt: Number(r["finished_at"]) } : {}),
+    ...(r["seen_share"] != null ? { seenShare: Number(r["seen_share"]) } : {}),
+    ...(Number(r["ranged"] ?? 0) > 0 ? { rangesRecorded: true as const } : {}),
+    ...(Number(r["legacy_segment"] ?? 0) > 0 ? { legacySegment: Number(r["legacy_segment"]) } : {}),
   };
 }
 
 const TEXT_COLS = `t.id, t.title, t.lang, t.source_kind, t.source_ref, t.created_at, t.word_count,
-    tt.text_id AS analyzed, rp.last_segment, rp.updated AS rp_updated,
+    tt.text_id AS analyzed, rp.last_segment, rp.updated AS rp_updated, rp.legacy_segment,
+    ts.finished_at, ts.share AS seen_share, rp.ranged,
     pl.segment AS pl_segment, pl.char AS pl_char, pl.updated AS pl_updated,
     m.title AS m_title, m.author AS m_author, m.note AS m_note, m.level AS m_level, m.cover AS m_cover,
     m.credit AS m_credit`;
@@ -262,7 +278,8 @@ const TEXT_FROM = `FROM texts t
   LEFT JOIN text_meta m ON m.text_id = t.id
   LEFT JOIN text_tokens tt ON tt.text_id = t.id
   LEFT JOIN reading_progress rp ON rp.text_id = t.id
-  LEFT JOIN reading_place pl ON pl.text_id = t.id`;
+  LEFT JOIN reading_place pl ON pl.text_id = t.id
+  LEFT JOIN text_seen ts ON ts.text_id = t.id`;
 
 function textExtrasOf(r: Row): TextExtras {
   // `data` is the sentence list (older rows) or { sentences, mtModel, englishBy, glosses }.
@@ -669,6 +686,32 @@ export async function createRepository(
 
     getTexts: (ids) => serial(() => loadTexts(ids)),
 
+    seenRanges: (textId) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT text_id, start, "end", at FROM seen_ranges
+              ${textId === undefined ? "" : "WHERE text_id = ?"}
+              ORDER BY at, text_id, start, "end"`,
+            textId === undefined ? [] : [textId],
+          )
+        ).map((r) => ({
+          textId: String(r["text_id"]),
+          start: Number(r["start"]),
+          end: Number(r["end"]),
+          at: Number(r["at"]),
+        })),
+      ),
+
+    readPages: (textId) =>
+      serial(async () =>
+        (
+          await driver.exec("SELECT segment FROM read_pages WHERE text_id = ? ORDER BY segment", [
+            textId,
+          ])
+        ).map((r) => Number(r["segment"])),
+      ),
+
     annotations: (textId) =>
       serial(async () =>
         (
@@ -792,6 +835,8 @@ export async function createRepository(
             `SELECT type, created_at FROM events
               WHERE created_at >= ? AND type IN
                 ('ReadingProgress', 'ExerciseAnswered', 'ClozeAnswered', 'NoteAddedToAnki')
+                -- A page passed without being seen is no page read.
+                AND coalesce(json_extract(payload, '$.unseen'), 0) = 0
               ORDER BY created_at`,
             [Math.max(0, Math.floor(sinceMs))],
           )

@@ -60,6 +60,8 @@ export interface ReaderProps {
    * `paragraphStarts`). That paragraph is drawn as a heading; its words stay words.
    */
   headings?: ReadonlyMap<number, 1 | 2 | 3>;
+  /** Tokens in one of the learner's highlights: they and their blanks carry `data-hl`. */
+  highlighted?: ReadonlySet<number>;
 }
 
 /** Letter hint: the first `shown` letters, then one underscore per remaining letter. */
@@ -116,6 +118,7 @@ function ReaderView({
   onMarkClick,
   focusParagraphs = false,
   headings,
+  highlighted,
 }: ReaderProps) {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [hints, setHints] = useState<Record<number, number>>({});
@@ -277,6 +280,7 @@ function ReaderView({
     const label = labelOf(t);
     const gloss = glosses?.[t.i];
     const isSelected = selectedGroup.has(t.i);
+    const hl = highlighted?.has(t.i) ? { "data-hl": "" } : {};
 
     const showBlanks = blanks ?? (mode === undefined || mode === "cloze");
     if (label === "cloze" && showBlanks) {
@@ -304,6 +308,7 @@ function ReaderView({
             <input
               data-tok=""
               data-blank={t.i}
+              {...hl}
               className="k-cloze"
               type="text"
               size={Math.max(3, surface.length + 1)}
@@ -360,6 +365,7 @@ function ReaderView({
           data-tok=""
           data-i={t.i}
           data-label="cloze"
+          {...hl}
           {...(result ? { "data-result": result } : {})}
           data-selected={isSelected}
           className="k-tok"
@@ -395,6 +401,7 @@ function ReaderView({
         data-tok=""
         data-i={t.i}
         data-label={shownLabel}
+        {...hl}
         data-pos={t.pos}
         {...(repeat ? { "data-repeat": "" } : {})}
         {...(probable ? { "data-probable": "" } : {})}

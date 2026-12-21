@@ -6,6 +6,14 @@ import { readLocal } from "./storage/local.js";
 const WORDS_PER_PAGE = 150;
 
 type PageFields = Pick<TextListItem, "wordCount" | "lastSegment"> & {
+  /** When its seen ranges first covered 90% of its characters, on any device. */
+  finishedAt?: number | undefined;
+  /** The next page to read by the pages of apps without seen ranges. */
+  legacySegment?: number | undefined;
+  /** The share of its characters seen for 2 s, on any device. */
+  seenShare?: number | undefined;
+  /** Its pages were recorded by an app that records seen ranges. */
+  rangesRecorded?: true | undefined;
   pages?: number | null | undefined;
   /** The reader's saved place: set once the learner moved on inside the text. */
   place?: { segment: number; char: number } | undefined;
@@ -33,8 +41,28 @@ export function readingWpm(): number {
  * change with the device and the text size, so Read does not show plan pages.
  */
 export function minutesLeft(t: PageFields, wpm: number): number {
-  const { done } = pagesOf(t);
-  return minutesFor(Math.round(t.wordCount * (1 - done)), wpm);
+  return minutesFor(Math.round(t.wordCount * (1 - readShare(t))), wpm);
+}
+
+/**
+ * The share of the text read. A text read with seen ranges counts the characters seen (and the
+ * pages read before them), so a jump to the end and Finish leaves the rest to read. A text read
+ * the old way counts its pages.
+ */
+export function readShare(t: PageFields): number {
+  if (!t.rangesRecorded && t.seenShare === undefined) return pagesOf(t).done;
+  const { pages } = pagesOf(t);
+  return Math.min(1, Math.max(t.seenShare ?? 0, (t.legacySegment ?? 0) / pages));
+}
+
+/**
+ * Read to the end: its seen ranges, from every device, cover 90% of its characters. A text read
+ * to its last page before the app recorded seen ranges stays finished.
+ */
+export function isFinished(t: PageFields): boolean {
+  if (t.finishedAt !== undefined) return true;
+  const legacy = t.legacySegment ?? 0;
+  return legacy > 0 && legacy >= pagesOf(t).pages;
 }
 
 /** Where a text stands: not started, in progress (page to continue on) or finished. */
@@ -43,8 +71,8 @@ export function readingState(
 ): { kind: "new" } | { kind: "reading"; page: number; pages: number } | { kind: "done" } {
   const { page, pages } = pagesOf(t);
   // A place saved on the first page is reading too: a book is one flow, its first page long.
+  if (isFinished(t)) return { kind: "done" };
   if (t.lastSegment <= 0 && !t.place) return { kind: "new" };
-  if (t.lastSegment >= pages) return { kind: "done" };
   return { kind: "reading", page, pages };
 }
 

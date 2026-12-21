@@ -29,6 +29,7 @@ import {
   bookLayout,
   firstOnScreen,
   firstPast,
+  fitsSpread,
   lastOnScreen,
   screenAt,
   screenCount,
@@ -105,6 +106,11 @@ interface Props {
   onMiddle: () => void;
   /** Lift the text by this much, so a word stays above the word sheet (px). */
   lift: number;
+  /**
+   * The px a side column open now takes from the stage (Contents on a computer). Whether the
+   * book is a spread counts them in, so opening the column keeps two pages (narrower ones).
+   */
+  aside?: number;
   handle: RefObject<BookHandle | null>;
   children: ReactNode;
 }
@@ -280,13 +286,15 @@ export function BookPages(props: Props) {
       wide &&
       !phone &&
       spreadFits({
-        stage: w,
+        stage: w + (latest.current.aside ?? 0),
         height: window.innerHeight,
         fontPx: TEXT_SIZES[p.size] ?? 19.5,
         fold: FOLD,
         margin,
         minPage: MIN_SPREAD_PAGE,
-      });
+      }) &&
+      // With a side column open, each page still gets MIN_SPREAD_PAGE px of its own.
+      (!latest.current.aside || fitsSpread(w, MIN_SPREAD_PAGE, FOLD, margin));
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
     const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;

@@ -246,7 +246,7 @@ export function Converse() {
       }),
     onSuccess: async (textId, c) => {
       setSavedAs({ conv: c.id, textId });
-      toast("Saved to Your texts", "Read it again later, with its new words highlighted.");
+      toast("Saved to Your texts", "Read it again later, with its new words underlined.");
       await qc.invalidateQueries({ queryKey: ["texts"] });
     },
     onError: (e) => toast("Could not save the conversation", errorText(e)),

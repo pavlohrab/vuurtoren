@@ -237,8 +237,110 @@ describe("ContentsPanel", () => {
     expect(panel).not.toHaveAttribute("inert");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Contents" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Close contents" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close Contents" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  describe("the phone sheet and the keyboard", () => {
+    /** A visual viewport, as a WebView reports it with the keyboard up. */
+    function viewport(height: number, offsetTop = 0) {
+      const vv = Object.assign(new EventTarget(), { height, offsetTop });
+      vi.stubGlobal("visualViewport", vv);
+      vi.stubGlobal("innerHeight", 760);
+      return vv;
+    }
+    const sheet = () => document.getElementById("reader-contents")!;
+    const vars = () => ({
+      h: sheet().style.getPropertyValue("--contents-vv-h"),
+      kb: sheet().style.getPropertyValue("--contents-kb"),
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("ends above the keyboard: its room follows the visual viewport as it changes", () => {
+      const vv = viewport(760);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "760px", kb: "0px" });
+      // The keyboard comes up over the bottom 320 px.
+      act(() => {
+        Object.assign(vv, { height: 440 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "440px", kb: "320px" });
+      // Panned up by 40 px: the keyboard covers what is under the visual viewport's bottom.
+      act(() => {
+        Object.assign(vv, { offsetTop: 40 });
+        vv.dispatchEvent(new Event("scroll"));
+      });
+      expect(vars()).toEqual({ h: "440px", kb: "280px" });
+    });
+
+    it("closed, or on a computer, it leaves its size to the stylesheet", () => {
+      viewport(440);
+      const view = render(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+      view.rerender(<ContentsPanel open modal={false} onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+      view.rerender(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars().kb).toBe("320px");
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
+
+    it("closed, it keeps its size and follows the keyboard until it has slid down", () => {
+      const vv = viewport(440);
+      const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "440px", kb: "320px" });
+      // The keyboard goes down while the sheet slides.
+      act(() => {
+        Object.assign(vv, { height: 760 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "760px", kb: "0px" });
+      // A child's transition is not the sheet's.
+      fireEvent.transitionEnd(sheet().querySelector(".contents-in")!, {
+        propertyName: "transform",
+      });
+      expect(vars().h).toBe("760px");
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
+
+    it("closed with no slide (reduced motion), it lets go of its size soon after", () => {
+      vi.useFakeTimers();
+      try {
+        viewport(440);
+        const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+        view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+        expect(vars().kb).toBe("320px");
+        act(() => vi.advanceTimersByTime(1000));
+        expect(vars()).toEqual({ h: "", kb: "" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("opened again while it slides down, it keeps following the keyboard", () => {
+      const vv = viewport(440);
+      const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      // The first close's end does not take the size from the open sheet.
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
+      expect(vars().kb).toBe("320px");
+      act(() => {
+        Object.assign(vv, { height: 400 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "400px", kb: "360px" });
+    });
+
+    it("without a visual viewport, nothing is set", () => {
+      vi.stubGlobal("visualViewport", undefined);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
   });
 });
 
@@ -347,6 +449,12 @@ describe("useJump", () => {
     expect(book.go).toHaveBeenCalledWith(2);
   });
 
+  it("Book: a jump to a word (a highlight) at a paragraph's start goes to the screen that holds it", () => {
+    const { jump, book } = hook("book", [0, 30, 70]);
+    act(() => jump(30, { word: true }));
+    expect(book.go).toHaveBeenCalledWith(1);
+  });
+
   it("Scroll: the flow scrolls the word to the top", () => {
     const { jump, book, scroll } = hook("scroll", [0]);
     let moved = false;
@@ -360,6 +468,14 @@ describe("useJump", () => {
       moved = jump(0);
     });
     expect(moved).toBe(false);
+  });
+
+  it("Scroll: a jump to a word (a highlight, a search result) puts it 30% down; a heading stays at the top", () => {
+    const { jump, scroll } = hook("scroll", [0]);
+    act(() => void jump(50, { word: true }));
+    expect(scroll.goTo).toHaveBeenLastCalledWith(50, { down: 0.3 });
+    act(() => void jump(30));
+    expect(scroll.goTo).toHaveBeenLastCalledWith(30);
   });
 
   it("the section flashes, and not under reduced motion", () => {
@@ -654,7 +770,7 @@ describe("Contents in the reader", () => {
     expect(aside).not.toHaveAttribute("data-open");
     expect(button).toHaveFocus();
     await userEvent.click(button);
-    await userEvent.click(within(panel()).getByRole("button", { name: "Close contents" }));
+    await userEvent.click(within(panel()).getByRole("button", { name: "Close Contents" }));
     expect(button).toHaveFocus();
   });
 
@@ -761,7 +877,7 @@ describe("Contents in the reader", () => {
       // Closed without a jump, the focus goes back to the button.
       await userEvent.click(button);
       await userEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Close contents" }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Close Contents" }),
       );
       expect(button).toHaveFocus();
     } finally {

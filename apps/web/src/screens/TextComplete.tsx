@@ -11,7 +11,7 @@ import { ArrowRight, Dumbbell, MessagesSquare, RotateCcw } from "lucide-react";
 import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
-import { pickContinue } from "../textPages.js";
+import { isFinished, pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
@@ -22,6 +22,9 @@ import { plural } from "../format.js";
 import { UpLink } from "../shell/UpLink.js";
 
 const fmt = (n: number) => n.toLocaleString("en");
+
+/** The end reached with less than 90% of the text seen for 2 s (a scrub, a jump, a fast scroll). */
+const END_NOT_READ = "You reached the end. Some parts of the text are still unread.";
 
 export function TextComplete({
   textId,
@@ -43,8 +46,17 @@ export function TextComplete({
     queryFn: () => services.textWords(textId),
     retry: false,
   });
-  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
+  // Asked again on every end card: the list cached before the finish does not have it yet.
+  const texts = useQuery({
+    queryKey: ["texts"],
+    queryFn: () => services.listTexts(),
+    refetchOnMount: "always",
+  });
   const others = (texts.data ?? []).filter((t) => t.id !== textId);
+  // Read to the end by the seen ranges, from the list (it counts pages read on older apps too).
+  // Undefined until the list asked after the finish is in, so the line never flips.
+  const self = texts.isFetchedAfterMount ? texts.data?.find((t) => t.id === textId) : undefined;
+  const finished = self ? isFinished(self) : undefined;
   const last = readLastText();
   const next = pickContinue(others, last === textId ? null : last);
   const stories = useStoryShelf();
@@ -79,7 +91,11 @@ export function TextComplete({
       <h2 id="text-done-h" className="text-done-title">
         {title}
       </h2>
-      <p className="text-done-lede">You read all {fmt(wordCount)} words.</p>
+      {finished === undefined ? null : (
+        <p className="text-done-lede">
+          {finished ? `You read all ${fmt(wordCount)} words.` : END_NOT_READ}
+        </p>
+      )}
       {/* Reading: the next story or text, or the way back; Back to library always. */}
       {story || next ? (
         <div className="text-done-nextcard">

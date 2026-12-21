@@ -468,7 +468,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     ]);
     if (unitWords.length === 0) throw new Error("This unit has no words yet.");
     onProgress?.("Looking at the unit's grammar…");
-    // Highlight grammar is optional; a language-server outage shows in the degraded indicator.
+    // Show grammar is optional; a language-server outage shows in the degraded indicator.
     const topics = deps.unitGrammar ? await deps.unitGrammar(courseId, unitN).catch(() => []) : [];
     const topic = topics[0] ? grammarTopic(topics[0].topicId, course.lang) : undefined;
     // The kinds the book uses in this unit; gap fill and matching at least.

@@ -1,7 +1,7 @@
 import * as RDialog from "@radix-ui/react-dialog";
 import * as RPopover from "@radix-ui/react-popover";
 import * as RTooltip from "@radix-ui/react-tooltip";
-import { type ReactNode, useRef } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 
 export interface DialogProps {
   open: boolean;
@@ -91,12 +91,24 @@ export interface AnchoredPopoverProps {
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   className?: string;
+  /** Custom properties for the popover (e.g. the reading theme of the text it sits on). */
+  style?: CSSProperties;
+  /**
+   * A press outside closes the popover (the default). False when the caller decides itself
+   * (a press that becomes a scroll should leave it open).
+   */
+  closeOnPressOutside?: boolean;
+  /** The popover stays inside this element (flipping side if it must), not only the window. */
+  collisionBoundary?: Element | null;
+  /** The id of what describes the popover (its `aria-describedby`). */
+  describedBy?: string;
   children: ReactNode;
 }
 
 /**
  * A popover opened by the app (not by a trigger it owns), placed next to `anchor`. Esc and
- * outside clicks close it, and focus goes back to the anchor.
+ * outside clicks close it, and focus goes back to the anchor. A null anchor closes it where it
+ * was, as it was.
  */
 export function AnchoredPopover({
   anchor,
@@ -106,20 +118,59 @@ export function AnchoredPopover({
   side = "right",
   align = "start",
   className,
+  style,
+  closeOnPressOutside = true,
+  collisionBoundary,
+  describedBy,
   children,
 }: AnchoredPopoverProps) {
-  const ref = { current: measure ? { getBoundingClientRect: measure } : anchor };
   const escaped = useRef(false);
   // The anchor is already null when the popover finishes closing: keep the last one.
   const last = useRef<HTMLElement | null>(null);
   if (anchor) last.current = anchor;
+  // Its last box and what it showed too: a closing popover stays where it was, as it was, until
+  // its close animation ends, never at the window's top-left corner (where an empty box would
+  // put it) and never a size smaller (a pane that closed with it).
+  const lastBox = useRef<DOMRect | null>(null);
+  const shown = useRef<ReactNode>(children);
+  if (anchor) shown.current = children;
+  // And the box it kept inside: a bar's page box goes with its selection, and a closing bar
+  // would shift to fit the window instead.
+  const boundary = useRef(collisionBoundary);
+  if (anchor) boundary.current = collisionBoundary;
+  const inside = anchor ? collisionBoundary : boundary.current;
+  const measureNow = () => {
+    if (!anchor) return lastBox.current ?? new DOMRect();
+    const r = measure ? measure() : anchor.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0 || r.x !== 0 || r.y !== 0) lastBox.current = r;
+    return r;
+  };
+  const live = useRef(measureNow);
+  live.current = measureNow;
+  // A new reference when the anchor or its box changes (a new selection, a longer one), so Radix
+  // places the popover again; the same one otherwise, and while it closes, so it never starts
+  // over from the corner for a frame. Closed, it answers the last box (measureNow).
+  const ref = useRef<{
+    current: { getBoundingClientRect: () => DOMRect; contextElement?: Element };
+  }>({ current: { getBoundingClientRect: () => live.current() } }).current;
+  const placedFor = useRef<{ el: HTMLElement; box: DOMRect } | null>(null);
+  if (anchor) {
+    const box = measureNow();
+    const was = placedFor.current;
+    const same =
+      was?.el === anchor &&
+      was.box.x === box.x &&
+      was.box.y === box.y &&
+      was.box.width === box.width &&
+      was.box.height === box.height;
+    if (!same) {
+      ref.current = { getBoundingClientRect: () => live.current(), contextElement: anchor };
+      placedFor.current = { el: anchor, box };
+    }
+  }
   return (
     <RPopover.Root open={anchor !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      {anchor ? (
-        <RPopover.Anchor
-          virtualRef={ref as { current: { getBoundingClientRect: () => DOMRect } }}
-        />
-      ) : null}
+      <RPopover.Anchor virtualRef={ref} />
       <RPopover.Portal>
         <RPopover.Content
           className={className ? `k-popover ${className}` : "k-popover"}
@@ -128,7 +179,13 @@ export function AnchoredPopover({
           align={align}
           sideOffset={8}
           collisionPadding={12}
+          {...(inside ? { collisionBoundary: inside } : {})}
           aria-label={label}
+          {...(describedBy ? { "aria-describedby": describedBy } : {})}
+          {...(style ? { style } : {})}
+          {...(closeOnPressOutside
+            ? {}
+            : { onPointerDownOutside: (e: Event) => e.preventDefault() })}
           onEscapeKeyDown={() => {
             escaped.current = true;
           }}
@@ -139,7 +196,7 @@ export function AnchoredPopover({
             escaped.current = false;
           }}
         >
-          {children}
+          {anchor ? children : shown.current}
         </RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>

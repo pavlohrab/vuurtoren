@@ -21,7 +21,7 @@ export const WORD_STATE_LABEL: Record<WordStateKind, string> = {
 const WORD_STATE_HINT: Partial<Record<WordStateKind, string>> = {
   known: "You know this word",
   learning: "You are learning this word",
-  toLearn: "A new word worth learning now; highlighted in the reader",
+  toLearn: "Vuurtoren picked this word for you to learn",
   unknown: "A word you have not learned yet",
   seen: "Met while reading, not learned yet",
 };

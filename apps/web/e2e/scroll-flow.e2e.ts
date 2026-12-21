@@ -6,7 +6,15 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { expectTextStill, noun, pullSheetUpAndDown } from "./reader.js";
+import {
+  expectTextStill,
+  noun,
+  pullSheetUpAndDown,
+  setPages,
+  settled,
+  showControls,
+  tab,
+} from "./reader.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
 /** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
@@ -28,69 +36,6 @@ async function open(page: Page, pages: Mode, extra: object = {}): Promise<void> 
   await page.goto("/?demo");
   await page.goto("/read/t-regen");
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-  await settled(page);
-}
-
-/** The fonts are in and the words have stopped moving (the same box on two frames). */
-async function settled(page: Page): Promise<void> {
-  await page.evaluate(() => document.fonts.ready);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          new Promise<boolean>((done) => {
-            const box = () => {
-              const t = document.querySelector(".k-reader .k-tok")?.getBoundingClientRect();
-              const e = document.querySelector(".k-reader")?.getBoundingClientRect();
-              return `${t?.top},${t?.left},${e?.height}`;
-            };
-            const first = box();
-            requestAnimationFrame(() => requestAnimationFrame(() => done(first === box())));
-          }),
-      ),
-    )
-    .toBe(true);
-}
-
-/**
- * Show the reading controls. A phone hides them on opening and 4 s after the last touch on them
- * (CONTROLS_IDLE_MS, ReaderPage.tsx); hidden is `data-book-bare` on the page. The bar still
- * counts as visible while it slides away, so its visibility does not say whether it is going,
- * and controls that are shown may go at any moment. So on a phone they are let go first and
- * then shown with Reading controls (⋯), which gives the next steps the full 4 s. A computer
- * hides them only on a tap in the middle of the page.
- */
-async function showControls(page: Page): Promise<void> {
-  const html = page.locator("html");
-  const phone = await page.evaluate(
-    () => matchMedia("(max-width: 699px), (max-height: 559px)").matches,
-  );
-  if (phone) await expect(html).toHaveAttribute("data-book-bare", "");
-  if ((await html.getAttribute("data-book-bare")) !== null)
-    await page.getByRole("button", { name: "Reading controls" }).click();
-  await expect(html).not.toHaveAttribute("data-book-bare");
-}
-
-async function tab(page: Page, name: string): Promise<void> {
-  const tabEl = page.getByRole("tab", { name });
-  if (await tabEl.isVisible()) await tabEl.click();
-  else {
-    // A phone has the modes in a menu.
-    const modeBtn = page.getByRole("button", { name: /^Reading mode:/ });
-    await showControls(page);
-    await modeBtn.click();
-    await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
-  }
-  await settled(page);
-}
-
-/** Switch the page mode in the reading settings. */
-async function setPages(page: Page, name: "Book" | "Scroll"): Promise<void> {
-  const settings = page.getByRole("button", { name: "Reading settings" });
-  await showControls(page);
-  await settings.click();
-  await page.getByRole("radio", { name }).click();
-  await page.keyboard.press("Escape");
   await settled(page);
 }
 
@@ -371,7 +316,7 @@ const firstInView = (page: Page) =>
 async function onward(page: Page, pages: Mode): Promise<void> {
   if (pages === "scroll") {
     await scrollTo(page, 900);
-    await expect(page.locator(".scroll-left")).not.toHaveText(/^0%/);
+    await expect(page.locator(".scroll-left")).toHaveText(/^You are at [1-9]/);
     return;
   }
   const where = page.locator(".book-left");
@@ -600,7 +545,7 @@ test.describe("a long text", () => {
       await openStory(page, "scroll", { size: 4 });
       await scrollTo(page, 1e6);
       const left = page.locator(".scroll-left");
-      await expect(left).not.toHaveText(/^0%/);
+      await expect(left).toHaveText(/^You are at [1-9]/);
       await settled(page);
       const top = (await topLine(page))!;
       const line = await left.textContent();
@@ -774,7 +719,7 @@ test.describe("a long text", () => {
         await openStory(page, "scroll", { size: 4, spread: false });
         await scrollTo(page, 900);
         // The place is read once the scrolling settles; wait for the progress line to move.
-        await expect(page.locator(".scroll-left")).not.toHaveText(/^0%/);
+        await expect(page.locator(".scroll-left")).toHaveText(/^You are at [1-9]/);
         const word = (await topLine(page))!.i;
         await setPages(page, "Book");
         await expect(page.locator(".book .k-tok").first()).toBeVisible();

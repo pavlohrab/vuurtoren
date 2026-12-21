@@ -1,6 +1,6 @@
 /**
  * The bookmark ribbon: outlined without a bookmark, filled with one. It stands right of ⋯ in the
- * reader bar and in the bars-down float, the size of ⋯ and on its centre line.
+ * reader bar and in the bars-down float, the size of ⋯ and on its center line.
  */
 import type { MouseEvent } from "react";
 

@@ -48,8 +48,8 @@ the computer. You can also add a text on your computer and sync it to the phone.
 
 ## The new words
 
-The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
+The words with a thick line under them are the ones the app picked for you to learn. Try
+guessing the meaning from the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
 words you look up can change how many words the app picks. To set the number yourself, open
 **Aa → New words to learn per 150 words**.
 
@@ -64,8 +64,47 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
-word to hide the bars. **Highlight the paragraph I'm reading**, also under **Aa → Pages**, fades the
-other paragraphs.
+word to hide the bars. To fade every paragraph except the one you are reading, turn on **Fade the
+other paragraphs**, also under **Aa → Pages**.
+
+A part of a text counts as read after it has been on screen for 2 seconds, and a text is finished
+when you have seen 90% of it.
+
+## Highlights and notes
+
+Press and hold a word, then move your finger to take in more words. On a computer you can also
+drag over the words with the mouse. A bar opens with five colors, **Note** and **Translate**. Tap a
+color to highlight the words. **Translate** shows the English of the sentences you selected.
+
+**Note** opens a box where you write a note on the words. When you press **Save**, the words are
+highlighted in yellow and keep your note. A small note mark after them opens the note again.
+
+A tap on a highlighted word still shows what it means. Press and hold it to change its color, to
+write or change its note with **Note** or **Edit note**, or to remove it. Saving an empty note
+deletes the note and keeps the highlight. After you remove a highlight, **Undo** brings it back
+with its note.
+
+## Bookmarks and Contents
+
+The ribbon at the top of the page, or the B key, bookmarks the page in Book and the paragraph in
+Scroll. Press it again to remove the bookmark. In Scroll the ribbon also shows in the margin next
+to the paragraph.
+
+**Contents** (the list button at the top) has a search field and two tabs. **Contents** shows the
+text's headings, where you are, and your bookmarks under their heading. **Highlights** lists your
+highlights and their notes in text order. Tap a row to go to it. Highlights whose words the
+text no longer has go last, under **These words are no longer in the text.**
+
+**Export** at the top of **Highlights** saves your highlights and their notes as a Markdown file
+named after the text, such as "Een weekend in Zeeland - notes.md", with each highlight as a quote
+under its heading. The desktop app puts the file in your Downloads folder, and in a browser it is
+saved like any other download. Export is not in the Android app yet.
+
+To search the text, type two letters or more in **Search this text**. Accents and capitals don't
+matter. The results show under their headings, with the page in Book, and the list stops at 200.
+Every match has a line under it in the text while you search. Tap a result to go there, and it
+stays marked until your next tap. In Cloze the search skips the words in the blanks. On a
+computer the / key takes you to the search field, and Esc empties it.
 
 ## Four ways to read
 

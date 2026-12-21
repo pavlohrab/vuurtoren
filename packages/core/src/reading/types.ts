@@ -165,6 +165,11 @@ export interface ReadingOutcome {
   signal?: { lookupsPer100: number; expectedPer100: number };
   /** Credit of each blank shown, in page order (1 right, 0.5 and 0.25 with hints, 0 missed). */
   blankCredits?: number[];
+  /**
+   * False when the page was passed without being seen for 2 s (a scrub, a jump, a fast scroll,
+   * Finish): it moves the place only, with no stats and no staircase. Absent: seen.
+   */
+  seen?: boolean;
 }
 
 /** A Dutch word group and the English words it became (side-by-side reader). */
