@@ -18,6 +18,7 @@ import {
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { followLayout } from "./followLayout.js";
+import { useNoteButton } from "./NotePop.js";
 import { pageAt, pageEdges } from "./SelectionLayer.js";
 import { wordEl } from "./wordIndex.js";
 
@@ -101,6 +102,14 @@ export function sentenceRun(
 /** The popover's gap to its anchor (sideOffset 8) and to the edge (collisionPadding 12). */
 const GAP = 20;
 
+/** The room for a bar above and under `box`, inside `bounds`. */
+function roomAround(box: DOMRect, bounds: { top: number; bottom: number }) {
+  return {
+    top: Math.floor(box.top - bounds.top - GAP),
+    bottom: Math.floor(bounds.bottom - box.bottom - GAP),
+  };
+}
+
 /**
  * The side of the sentences' box the bar with Translate opens on, and the height it has there.
  * It keeps the side it had (`current`) when `need` fits there, so opening Translate never moves
@@ -112,13 +121,95 @@ export function translateSide(
   current: "top" | "bottom",
   need: number,
 ): { side: "top" | "bottom"; room: number } {
-  const room = {
-    top: Math.floor(box.top - bounds.top - GAP),
-    bottom: Math.floor(bounds.bottom - box.bottom - GAP),
-  };
+  const room = roomAround(box, bounds);
   const other = current === "top" ? "bottom" : "top";
   const side = room[current] >= need || room[current] >= room[other] ? current : other;
   return { side, room: room[side] };
+}
+
+/**
+ * The side of the words' box a bar opens on: above them when the bar fits there with its note's
+ * pane open (`need`), else under them when it fits there, else the side with more room. The bar
+ * keeps that side while it is open, so Note never moves it across the words.
+ */
+export function openSide(
+  box: DOMRect,
+  bounds: { top: number; bottom: number },
+  need: number,
+): "top" | "bottom" {
+  const room = roomAround(box, bounds);
+  if (room.top >= need) return "top";
+  if (room.bottom >= need) return "bottom";
+  return room.top >= room.bottom ? "top" : "bottom";
+}
+
+/** A phone: the bar's colors take a row of their own (reader.css). */
+const PHONE = "(max-width: 699px), (max-height: 559px)";
+/**
+ * A bar's height with its note's pane open, in px: its row (two on a phone) and the pane (the
+ * note box, Cancel and Save), as reader.css draws them.
+ */
+const barNeed = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 156;
+/** The least a bar with its note's pane takes: its row and the pane with a short note box. */
+const barLeast = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 110;
+
+/** The box a bar stays inside: its text area within the window. */
+function boundsOf(area: HTMLElement | null) {
+  const r = area?.getBoundingClientRect();
+  return {
+    top: Math.max(r?.top ?? 0, 0),
+    bottom: Math.min(r?.bottom ?? window.innerHeight, window.innerHeight),
+  };
+}
+
+/**
+ * The side a bar opened on (openSide), kept while it stays open on `key` (its selection or its
+ * highlight) and while it closes. `prefer` is a side handed over, as from the selection's bar to
+ * the highlight's bar a note saved.
+ */
+export function useOpenSide(
+  key: object | null,
+  box: () => DOMRect,
+  area: HTMLElement | null,
+  prefer?: "top" | "bottom",
+): "top" | "bottom" {
+  const [kept, setKept] = useState<{ key: object; side: "top" | "bottom" } | null>(null);
+  if (key && kept?.key !== key) {
+    const next = { key, side: prefer ?? openSide(box(), boundsOf(area), barNeed()) };
+    setKept(next);
+    return next.side;
+  }
+  return kept?.side ?? "top";
+}
+
+/**
+ * With its note's pane open a bar is no taller than the room on its side (`--bar-room`), so it
+ * never flips across the words; the room follows the text as it scrolls. Null while closed.
+ */
+export function useNoteRoom(
+  noting: boolean,
+  side: "top" | "bottom",
+  box: () => DOMRect,
+  el: HTMLElement | null,
+  area: HTMLElement | null,
+): number | null {
+  const [room, setRoom] = useState<number | null>(null);
+  const latest = useRef(box);
+  useLayoutEffect(() => {
+    latest.current = box;
+  });
+  useLayoutEffect(() => {
+    if (!noting || !el) return;
+    const least = barLeast();
+    // followLayout places once at once, then again as the text moves.
+    const f = followLayout(area ? [el, area] : [el], () => {
+      const r = Math.max(roomAround(latest.current(), boundsOf(area))[side], least);
+      setRoom((cur) => (cur !== null && Math.abs(cur - r) < 1 ? cur : r));
+      return r;
+    });
+    return f.stop;
+  }, [noting, side, el, area]);
+  return noting ? room : null;
 }
 
 /** Puts `box` over the page word `at` is on (see usePageBoundary). */
@@ -214,11 +305,15 @@ export function SelectionBar(props: {
   held?: number;
   onColor: (c: HighlightColor) => void;
   onNote: () => void;
+  /** The note's pane is open: it (`children`) sits under the row. */
+  noting?: boolean;
   onTranslate: () => void;
   /** Translate is open: its pane (`children`) sits under the row. */
   translating?: boolean;
   /** The pane's id (Translate controls it). */
   paneId?: string;
+  /** The note's pane's id (Note controls it). */
+  notePaneId?: string;
   /** The selected sentences: with Translate open the bar sits against them. */
   around?: Sel;
   children?: ReactNode;
@@ -229,6 +324,8 @@ export function SelectionBar(props: {
   away?: boolean;
   /** The reading theme's custom properties: the bar sits on the text. */
   style?: CSSProperties;
+  /** Told the side the bar sits on (above or under the words), as it opens and when it moves. */
+  onSide?: (side: "top" | "bottom") => void;
 }) {
   const { root: el, sel } = props;
   const first = sel && el ? wordEl(el, sel.first) : null;
@@ -248,13 +345,16 @@ export function SelectionBar(props: {
   const area = props.area ?? null;
   const held = sel ? Math.min(Math.max(props.held ?? sel.first, sel.first), sel.last) : undefined;
   const page = usePageBoundary(el, held, area);
-  const bounds = () => {
-    const r = area?.getBoundingClientRect();
-    return {
-      top: Math.max(r?.top ?? 0, 0),
-      bottom: Math.min(r?.bottom ?? window.innerHeight, window.innerHeight),
-    };
-  };
+  const bounds = () => boundsOf(area);
+  // The side it opened on, kept while the note's pane opens and closes.
+  const opensOn = useOpenSide(sel, () => selBox(el, sel, props.held), area);
+  const noting = !!props.noting && !!sel && !translating;
+  const noteRoom = useNoteRoom(noting, opensOn, () => selBox(el, sel, props.held), el, area);
+  const barSide = tr?.side ?? opensOn;
+  const onSide = props.onSide;
+  useLayoutEffect(() => {
+    if (sel) onSide?.(barSide);
+  }, [sel, barSide, onSide]);
   const boundsRef = useRef(bounds);
   useLayoutEffect(() => {
     boundsRef.current = bounds;
@@ -266,7 +366,7 @@ export function SelectionBar(props: {
     // the hint and its margin).
     const need = row + 78;
     const least = row + 50;
-    const current = bar?.dataset["side"] === "bottom" ? "bottom" : "top";
+    const current = opensOn;
     const around = props.around ?? sel;
     const { side, room } = translateSide(selBox(el, around, props.held), bounds(), current, need);
     setOpened({ side, room: Math.max(room, least), least });
@@ -289,18 +389,28 @@ export function SelectionBar(props: {
     });
     return f.stop;
   }, [side, least, el, area]);
+  const room = tr?.room ?? (noting ? noteRoom : null);
   const style: CSSProperties = {
     ...props.style,
-    ...(tr ? ({ "--bar-room": `${tr.room}px` } as CSSProperties) : {}),
+    ...(room !== null ? ({ "--bar-room": `${room}px` } as CSSProperties) : {}),
   };
-  const classes = ["sel-bar", props.away && "sel-bar--away", tr && "sel-bar--tr"];
+  const classes = [
+    "sel-bar",
+    barSide === "top" ? "sel-bar--above" : "sel-bar--below",
+    props.away && "sel-bar--away",
+    room !== null && "sel-bar--fit",
+  ];
+  // The row stays next to the words: the note's pane opens on the far side of it.
+  const pane = props.translating || props.noting ? props.children : null;
+  const paneFirst = noting && barSide === "top";
+  const noteRef = useNoteButton(!!props.noting, !!sel);
   return (
     <AnchoredPopover
       anchor={first}
       onClose={props.onClose}
       label="Selection"
       measure={() => latest.current()}
-      side={tr?.side ?? "top"}
+      side={barSide}
       align="center"
       className={classes.filter(Boolean).join(" ")}
       // The selection decides: a tap outside closes it, a scroll does not.
@@ -309,9 +419,17 @@ export function SelectionBar(props: {
       style={style}
     >
       {page.node}
+      {paneFirst ? pane : null}
       <div className="sel-bar-row">
         <Swatches onColor={props.onColor} />
-        <button type="button" className="sel-bar-act" onClick={props.onNote}>
+        <button
+          ref={noteRef}
+          type="button"
+          className="sel-bar-act"
+          aria-expanded={!!props.noting}
+          {...(props.noting && props.notePaneId ? { "aria-controls": props.notePaneId } : {})}
+          onClick={props.onNote}
+        >
           <Pencil aria-hidden />
           Note
         </button>
@@ -329,7 +447,7 @@ export function SelectionBar(props: {
           Translate
         </button>
       </div>
-      {props.translating ? props.children : null}
+      {paneFirst ? null : pane}
     </AnchoredPopover>
   );
 }

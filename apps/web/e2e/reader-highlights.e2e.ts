@@ -143,6 +143,28 @@ const pixelsOf = (width: number, height: number, inset: number): [number, number
   return out;
 };
 
+/** Note where the selection bar is on each frame, until tracedBar. */
+const traceBar = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { boxes: { x: number; y: number }[]; tracing: boolean };
+    w.boxes = [];
+    w.tracing = true;
+    const step = () => {
+      for (const d of document.querySelectorAll('[role="dialog"][aria-label="Selection"]')) {
+        const r = d.getBoundingClientRect();
+        w.boxes.push({ x: r.x, y: r.y });
+      }
+      if (w.tracing) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+const tracedBar = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { boxes: { x: number; y: number }[]; tracing: boolean };
+    w.tracing = false;
+    return w.boxes;
+  });
+
 /** Select from word `a` to word `b`: a finger held then moved, or a mouse drag. */
 async function select(page: Page, input: Input, a: Word, b: Word): Promise<void> {
   if (input === "touch") {
@@ -339,6 +361,74 @@ test.describe("computer 1440px", () => {
         }
       }
       await page.screenshot({ path: test.info().outputPath(`book-${theme}.png`) });
+    });
+
+  for (const pages of ["scroll", "turn"] as const)
+    test(`${pages === "turn" ? "Book" : "Scroll"}: a new selection while the bar is open moves the bar to it`, async ({
+      page,
+    }) => {
+      await openStory(page, { pages });
+      // The first two words of a line near the top, and of a line at least four lines lower.
+      const [first, second] = await page.evaluate(() => {
+        const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+        const lines = new Map<number, { i: number; x: number; y: number; top: number }[]>();
+        for (const el of document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")) {
+          if (el.closest(".k-head, .book-leaves")) continue;
+          const rs = el.getClientRects();
+          if (rs.length !== 1) continue;
+          const r = rs[0]!;
+          if (r.width === 0 || r.top < area.top + 40 || r.bottom > area.bottom - 40) continue;
+          if (r.left > area.left + area.width / 2 && document.querySelector(".book-vp")) continue;
+          const key = Math.round(r.top);
+          const w = {
+            i: Number(el.dataset["i"]),
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+            top: r.top,
+          };
+          lines.set(key, [...(lines.get(key) ?? []), w]);
+        }
+        const rows = [...lines.values()]
+          .filter((l) => l.length >= 2)
+          .sort((a, b) => a[0]!.top - b[0]!.top);
+        return [rows[0]!, rows[Math.min(rows.length - 1, 5)]!];
+      });
+      await select(page, "mouse", first[0]!, first[1]!);
+      await expect(selBar(page)).toBeVisible();
+      await page.waitForTimeout(300);
+      await traceBar(page);
+      await select(page, "mouse", second[0]!, second[1]!);
+      await expect(selBar(page)).toBeVisible();
+      await page.waitForTimeout(400);
+      // On its way there it never shows at the window's top-left corner.
+      expect((await tracedBar(page)).filter((b) => b.x < 60 && b.y < 60)).toEqual([]);
+      const bar = (await selBar(page).boundingBox())!;
+      const line = second[0]!.top;
+      // Over the new line (or under it), never still over the old one.
+      const near = Math.abs(bar.y + bar.height - (line - 16)) < 40 || bar.y > line;
+      expect(near, `bar ${bar.y}-${bar.y + bar.height}, new line at ${line}`).toBe(true);
+    });
+
+  for (const pages of ["scroll", "turn"] as const)
+    test(`${pages === "turn" ? "Book" : "Scroll"}: the closing selection bar fades where it stood`, async ({
+      page,
+    }) => {
+      await openStory(page, { pages });
+      const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      await select(page, "mouse", a, c);
+      await expect(selBar(page)).toBeVisible();
+      await page.waitForTimeout(300);
+      const open = (await selBar(page).boundingBox())!;
+      // Where the bar is on each frame while it closes.
+      await traceBar(page);
+      await selBar(page).getByRole("button", { name: "Highlight in green" }).click();
+      await expect(selBar(page)).toHaveCount(0);
+      const boxes = await tracedBar(page);
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const b of boxes) {
+        expect(Math.abs(b.x - open.x)).toBeLessThan(1);
+        expect(Math.abs(b.y - open.y)).toBeLessThan(1);
+      }
     });
 
   test("Book: Translate on a selection colors a pair, and the page stays", async ({ page }) => {

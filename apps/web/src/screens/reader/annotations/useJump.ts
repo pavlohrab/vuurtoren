@@ -1,6 +1,7 @@
 /**
  * The jump from Contents: Book goes to the screen, Scroll puts the word at the top. Then the
- * section flashes once, not under reduced motion.
+ * section flashes once, not under reduced motion. A heading or a bookmark goes to its paragraph's
+ * bookmark page; a word (a highlight) to the screen that holds it.
  */
 import type { RefObject } from "react";
 import { useStableHandler } from "../../../useStableHandler.js";
@@ -28,9 +29,9 @@ export function useJump(
     /** Book: the target is on the screen on show (not a jump the book refused). */
     onHere?: () => void;
   },
-): (char: number) => boolean {
+): (char: number, to?: { word?: boolean }) => boolean {
   /** Jump to `char`; false when the text was there already and nothing moved. */
-  return useStableHandler((char: number): boolean => {
+  return useStableHandler((char: number, to?: { word?: boolean }): boolean => {
     const page = stageRef.current;
     let moved: boolean;
     if (mode === "book") {
@@ -38,9 +39,10 @@ export function useJump(
       if (!stage) return false;
       const { charOf, screens, screen: shown, paragraphs } = measure;
       // A paragraph goes to its bookmark page, the page its row and its tick show.
-      const screen = paragraphs.includes(char)
-        ? bookmarkScreens(stage, [char], paragraphs, charOf, screens)[0]
-        : screenOfChar(stage, char, charOf, screens);
+      const screen =
+        !to?.word && paragraphs.includes(char)
+          ? bookmarkScreens(stage, [char], paragraphs, charOf, screens)[0]
+          : screenOfChar(stage, char, charOf, screens);
       if (screen == null) return false;
       if (screen === shown) measure.onHere?.();
       // The book does not take it during a turn.

@@ -650,6 +650,11 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 .k-tabs-short {
   display: none;
 }
+.k-tabs-count {
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 899px) {
   .k-tabs-long {
     display: none;

@@ -24,6 +24,7 @@ import { useOutline } from "./reader/useOutline.js";
 import { bookmarkScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
 import { useJump } from "./reader/annotations/useJump.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
@@ -31,10 +32,13 @@ import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
 import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
 import { HighlightBar } from "./reader/annotations/HighlightBar.js";
+import { NotePop } from "./reader/annotations/NotePop.js";
 import {
   highlightAt,
   highlightedTokens,
   HighlightLayer,
+  NoteMarks,
+  type PlacedHighlight,
   placeHighlights,
 } from "./reader/annotations/HighlightLayer.js";
 import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
@@ -1480,7 +1484,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       jumpHere.current = true;
     },
   });
-  const jumpFromContents = (char: number) => {
+  /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
+  const jumpFromContents = (char: number, to?: { word?: boolean }) => {
     const phone = phoneWide();
     // On a phone the sheet goes, so the text shows.
     if (phone) setContentsOpen(false);
@@ -1490,7 +1495,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setJumpedTo(book ? { char, screen: null } : null);
     jumpHere.current = false;
     focusAfterJump.current = null;
-    if (jump(char)) {
+    if (jump(char, to)) {
       if (phone) focusAfterJump.current = char;
       return;
     }
@@ -1541,9 +1546,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Translate is open on this selection (a new selection closes it). */
   const [translateFor, setTranslateFor] = useState<Sel | null>(null);
   const translating = sel !== null && translateFor === sel;
+  /** The note's pane is open on this selection (a new selection closes it). */
+  const [noteFor, setNoteFor] = useState<Sel | null>(null);
+  const notingSel = sel !== null && noteFor === sel;
   /** Translate's colored pairs: on the words while its pane is open, never saved. */
   const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
   const trPaneId = useId();
+  const notePaneId = useId();
   /** The selected sentences: with Translate open the bar sits against them, never over them. */
   const trAround = useMemo(
     () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
@@ -1577,10 +1586,29 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
       .map((p) => p.a.color ?? "yellow");
   /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
-  const [hlHeld, setHlHeld] = useState<{ annId: string; i: number } | null>(null);
+  const [hlHeld, setHlHeld] = useState<{
+    annId: string;
+    i: number;
+    /** A note saved on a selection: the bar sits on all its words, on the side the bar had. */
+    last?: number;
+    side?: "top" | "bottom";
+  } | null>(null);
+  /** The side the selection's bar sits on: the highlight's bar a note saved opens there too. */
+  const selBarSide = useRef<"top" | "bottom">("top");
+  const onSelBarSide = useCallback((s: "top" | "bottom") => {
+    selBarSide.current = s;
+  }, []);
   /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
   const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
   const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
+  /** The words the highlight's bar sits on: one object while it stays open on them. */
+  const hlSel = useMemo(
+    () => (hlHeld ? { first: hlHeld.i, last: hlHeld.last ?? hlHeld.i } : null),
+    [hlHeld],
+  );
+  /** The note's pane is open on the highlight bar (another highlight's bar closes it). */
+  const [notingHl, setNotingHl] = useState<{ annId: string; i: number } | null>(null);
+  const notingOpenHl = notingHl !== null && notingHl === hlHeld;
   const hold = useHoldSelect({
     root: turnEl,
     stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
@@ -1624,6 +1652,29 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     annotations
       .add({ textId, kind: "highlight", color, ...range })
       .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
+  };
+  /**
+   * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
+   * highlight's bar opens on it, showing the note.
+   */
+  const noteSel = (note: string) => {
+    if (!sel || !data) return;
+    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    const { first, last } = sel;
+    const side = selBarSide.current;
+    doneSel();
+    annotations
+      .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
+      .then(
+        // Unless another bar opened meanwhile. Where the selection's bar was, on the same side.
+        (annId) => setHlHeld((cur) => cur ?? { annId, i: first, last, side }),
+        (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
+      );
+  };
+  /** A tap on a note mark: the highlight's bar, with its note. */
+  const openNote = (h: PlacedHighlight) => {
+    setSel(null);
+    setHlHeld({ annId: h.a.annId, i: h.last });
   };
   /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
   const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
@@ -1897,6 +1948,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onClozeAnswer={session.onClozeAnswer}
           />
         )}
+        {/* Last, so the note marks come after the text in the focus order. */}
+        <NoteMarks highlights={placedHighlights} onNote={openNote} />
       </div>
       {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
           credits on the finish screen instead. */}
@@ -2224,12 +2277,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           sel={hold.busy || selDragging ? null : sel}
           onColor={highlightSel}
           {...(selHeld !== undefined ? { held: selHeld } : {})}
-          onNote={doneSel}
-          onTranslate={() => setTranslateFor(translating ? null : sel)}
+          onNote={() => {
+            setTranslateFor(null);
+            setNoteFor(notingSel ? null : sel);
+          }}
+          noting={notingSel}
+          onTranslate={() => {
+            setNoteFor(null);
+            setTranslateFor(translating ? null : sel);
+          }}
           translating={translating}
           paneId={trPaneId}
+          notePaneId={notePaneId}
           {...(trAround ? { around: trAround } : {})}
           onClose={closeSel}
+          onSide={onSelBarSide}
           away={selAway}
           area={sel ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
@@ -2244,14 +2306,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               colorsUnder={colorsUnder}
               onMarks={setPairMarks}
             />
+          ) : notingSel ? (
+            <NotePop id={notePaneId} onSave={noteSel} onClose={() => setNoteFor(null)} />
           ) : null}
         </SelectionBar>
         <HighlightBar
           root={turnEl}
           a={hold.busy || !hlOpen ? null : hlOpen.a}
-          sel={hlHeld ? { first: hlHeld.i, last: hlHeld.i } : null}
+          sel={hlSel}
+          {...(hlHeld?.side ? { side: hlHeld.side } : {})}
+          paneId={notePaneId}
           onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
-          onNote={doneHl}
+          onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
+          noting={notingOpenHl}
           onRemove={() => {
             if (!hlOpen) return;
             doneHl();
@@ -2260,7 +2327,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onClose={closeHl}
           area={hlOpen ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
-        />
+        >
+          {notingOpenHl && hlOpen ? (
+            <NotePop
+              id={notePaneId}
+              a={hlOpen.a}
+              onSave={(note) => {
+                annotations.setNote(hlOpen.a, note);
+                setNotingHl(null);
+              }}
+              onClose={() => setNotingHl(null)}
+            />
+          ) : null}
+        </HighlightBar>
         <AnchoredPopover
           anchor={openMarkData ? (openMark?.el ?? null) : null}
           onClose={() => setOpenMark(null)}
@@ -2456,6 +2535,20 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
                     onJump={jumpFromContents}
                     onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}
+                  />
+                ),
+              },
+              {
+                id: "highlights",
+                label: "Highlights",
+                count: annotations.highlights.length,
+                panel: (
+                  <HighlightsTab
+                    outline={outline}
+                    highlights={annotations.highlights}
+                    content={data.text.content}
+                    lang={data.text.lang}
+                    onJump={(c) => jumpFromContents(c, { word: true })}
                   />
                 ),
               },

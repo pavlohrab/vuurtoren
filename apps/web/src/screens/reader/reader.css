@@ -2817,6 +2817,88 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   font-size: 14px;
 }
+/* The Highlights tab (HighlightsTab.tsx): the count and Export on top, then each heading's
+   highlights. The quote shows in its color, the app theme's --hl-* (the panel keeps it). */
+.hl-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+.hl-count,
+.hl-count-space {
+  flex: 1;
+  min-width: 0;
+}
+.hl-count {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.hl-group {
+  margin: var(--s-4) var(--s-4) var(--s-1);
+  color: var(--ink-muted);
+  font: 600 12px/1.3 var(--font-ui);
+}
+.hl-item {
+  display: block;
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+button.hl-item {
+  cursor: pointer;
+}
+.hl-quote {
+  display: block;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.hl-quote mark {
+  padding: 0 1px;
+  color: inherit;
+  box-decoration-break: clone;
+}
+.hl-quote mark[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-quote mark[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-quote mark[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-quote mark[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-quote mark[data-c="purple"] {
+  background: var(--hl-purple);
+}
+.hl-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.hl-note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+button.hl-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.hl-item:hover {
+    background: var(--surface-2);
+  }
+}
 .contents-scrim {
   display: none;
 }
@@ -3162,6 +3244,10 @@ dl.card-meaning dd,
   .sel-bar-act:first-of-type {
     border-left: 0;
   }
+  /* Remove keeps its 44px, as on a computer. */
+  .sel-bar-remove {
+    flex: none;
+  }
 }
 /* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
    colors it and its Dutch in the text. */
@@ -3236,19 +3322,98 @@ dl.card-meaning dd,
   color: var(--ink-muted);
   font-size: 12px;
 }
-/* With Translate open the bar keeps the side it had: it is no taller than the room there
-   (SelectionBar sets --bar-room), and the English scrolls inside it. */
-.sel-bar--tr {
+/* With Translate or the note's pane open the bar keeps the side it had: it is no taller than
+   the room there (SelectionBar sets --bar-room), and the English or the note scrolls inside it. */
+.sel-bar--fit {
   display: flex;
   flex-direction: column;
   max-height: var(--bar-room);
 }
-.sel-bar--tr .sel-bar-row {
+.sel-bar--fit .sel-bar-row {
   flex: none;
 }
-.sel-bar--tr .sel-bar-pane {
+.sel-bar--fit .sel-bar-pane {
   flex: 0 1 auto;
   min-height: 0;
+}
+/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, on the far side
+   of the bar's row from the words (over the row when the bar is above them, under it below). */
+.sel-bar-note {
+  margin: 0;
+  max-height: min(30vh, 200px);
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  border-bottom: 1px solid var(--hairline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The hairline goes between the note (or its pane) and the row, on whichever side the row is. */
+.sel-bar--above .note-pane {
+  border-top: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.sel-bar--below .sel-bar-note {
+  border-bottom: 0;
+  border-top: 1px solid var(--hairline);
+}
+.note-pane .k-textarea {
+  display: block;
+  min-height: 76px;
+}
+.note-pane-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .note-pane-row .k-btn {
+    height: 44px;
+  }
+}
+/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note in the accent, right
+   after the highlight's last character and raised like a footnote mark, in the gap between the
+   line above's tails and this line's tallest letters. HighlightLayer sizes it (8 to 12 px) to
+   that gap and sets its target: the gap's height, 24 px wide, so it never covers a letter. */
+.hl-notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.note-mark {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-mark[hidden] {
+  display: none;
+}
+/* The icons first in the text show only on a page turn's copy; the live page shows the buttons. */
+.hl-notes--icons .note-mark {
+  visibility: hidden;
+  pointer-events: none;
+}
+.book-leaf .hl-notes--icons .note-mark {
+  visibility: visible;
+}
+.note-mark svg {
+  position: absolute;
+}
+.note-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-mark:hover {
+    color: var(--ink);
+  }
 }
 /* Read by a screen reader, not shown. */
 .tr-sr {

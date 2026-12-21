@@ -347,6 +347,12 @@ describe("useJump", () => {
     expect(book.go).toHaveBeenCalledWith(2);
   });
 
+  it("Book: a jump to a word (a highlight) at a paragraph's start goes to the screen that holds it", () => {
+    const { jump, book } = hook("book", [0, 30, 70]);
+    act(() => jump(30, { word: true }));
+    expect(book.go).toHaveBeenCalledWith(1);
+  });
+
   it("Scroll: the flow scrolls the word to the top", () => {
     const { jump, book, scroll } = hook("scroll", [0]);
     let moved = false;

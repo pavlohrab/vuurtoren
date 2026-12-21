@@ -58,3 +58,7 @@ export function snapToTick(
 /** A remove button's name: the bookmark's first six words, so each one can be told apart. */
 export const removeBookmarkLabel = (quote: string): string =>
   `Remove the bookmark at ${quote.trim().split(/\s+/).slice(0, 6).join(" ")}`;
+
+/** A note mark's name: the start of its highlight, as a bookmark's mark names its paragraph. */
+export const noteMarkLabel = (quote: string): string =>
+  `Open the note at ${quote.trim().split(/\s+/).slice(0, 6).join(" ")}`;

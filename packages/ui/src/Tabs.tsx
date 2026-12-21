@@ -7,6 +7,8 @@ export interface TabItem {
   label: string;
   /** A shorter label for narrow screens (below 900px); the tab's name stays `label`. */
   short?: string;
+  /** A count after the label (Highlights 3); none when 0 or absent. It is part of the tab's name. */
+  count?: number;
   /** Panel content; omit to use the tabs purely as a segmented control. */
   content?: ReactNode;
 }
@@ -54,6 +56,12 @@ export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: T
             ) : (
               t.label
             )}
+            {t.count ? (
+              <>
+                {" "}
+                <span className="k-tabs-count">{t.count}</span>
+              </>
+            ) : null}
           </RTabs.Trigger>
         ))}
       </RTabs.List>

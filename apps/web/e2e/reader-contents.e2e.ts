@@ -173,7 +173,10 @@ for (const [name, size] of [
           "This text has no headings or bookmarks.",
         );
         await expect(page.locator(".contents-row, .contents-bm")).toHaveCount(0);
-        await expect(page.locator(".contents-panel").getByRole("tab")).toHaveText(["Contents"]);
+        await expect(page.locator(".contents-panel").getByRole("tab")).toHaveText([
+          "Contents",
+          "Highlights",
+        ]);
         await expect(ticks(page)).toHaveCount(0);
         await expect(page.locator(".margin-mark")).toHaveCount(0);
         await expect(ribbon(page)).toHaveAttribute("aria-pressed", "false");

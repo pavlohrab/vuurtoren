@@ -67,6 +67,30 @@ If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, ta
 word to hide the bars. To fade every paragraph except the one you are reading, turn on **Fade the
 other paragraphs**, also under **Aa → Pages**.
 
+## Highlights and notes
+
+Press and hold a word, then move your finger to take in more words. On a computer you can also
+drag over the words with the mouse. A bar opens with five colors, **Note** and **Translate**. Tap a
+color to highlight the words. **Translate** shows the English of the sentences you selected.
+
+**Note** opens a box where you write a note on the words. When you press **Save**, the words are
+highlighted in yellow and keep your note. A small note mark after them opens the note again.
+
+A tap on a highlighted word still shows what it means. Press and hold it to change its color, to
+write or change its note with **Note** or **Edit note**, or to remove it. Saving an empty note
+deletes the note and keeps the highlight. After you remove a highlight, **Undo** brings it back
+with its note.
+
+## Bookmarks and Contents
+
+The ribbon at the top of the page, or the B key, bookmarks the page in Book and the paragraph in
+Scroll. Press it again to remove the bookmark. In Scroll the ribbon also shows in the margin next
+to the paragraph.
+
+**Contents** (the list button at the top) has two tabs. **Contents** shows the text's headings, where
+you are, and your bookmarks under their heading. **Highlights** lists your highlights and their
+notes in text order. Tap a row to go to it.
+
 ## Four ways to read
 
 You choose how you read at the top of the page.

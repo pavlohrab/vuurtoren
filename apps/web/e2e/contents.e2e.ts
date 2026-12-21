@@ -29,7 +29,7 @@ for (const [name, size] of [
     test("the last of 30 headings can be reached inside the panel", async ({ page }) => {
       await openPasted(page, { pages: "scroll" }, withHeadings(30));
       await openContents(page);
-      const panel = page.locator(".contents-panel [role=tabpanel]");
+      const panel = page.locator(".contents-panel [role=tabpanel]:not([hidden])");
       const last = page.locator(".contents-row", { hasText: /^Hoofdstuk 30/ });
       await expect(page.locator(".contents-row")).toHaveCount(30);
       // What shows of the list: the panel below its head, on the screen.
