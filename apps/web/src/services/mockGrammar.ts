@@ -278,6 +278,13 @@ const TATOEBA: ExampleSpec[] = [
     "«derde» is the ordinal of «drie».",
   ],
   [
+    "numbers",
+    "Een week heeft zeven dagen.",
+    ["zeven"],
+    "A week has seven days.",
+    "«zeven» is seven.",
+  ],
+  [
     "dates-and-time",
     "Op maandag ga ik naar de sportschool.",
     ["maandag"],
@@ -344,7 +351,7 @@ const TATOEBA: ExampleSpec[] = [
     "indefinite-pronouns",
     "Ik heb niets gegeten.",
     ["niets"],
-    "I have eaten nothing.",
+    "I haven't eaten anything.",
     "«niets» means nothing.",
   ],
   [
@@ -371,7 +378,7 @@ const TATOEBA: ExampleSpec[] = [
   ["adverbs", "Het is vandaag erg warm.", ["erg"], "It is very warm today.", "«erg» means very."],
   [
     "adverbs",
-    "Ik ben nooit in Japan geweest.",
+    "Ik ben nog nooit in Japan geweest.",
     ["nooit"],
     "I have never been to Japan.",
     "«nooit» means never.",
