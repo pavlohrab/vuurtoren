@@ -55,14 +55,30 @@ export function useTextSearch(
 ): { search: TextSearch | null; flush: () => TextSearch | null } {
   const typed = query.trim();
   const settled = useDebounced(typed, wait);
-  /** What a flush searched: shown at once while it is still what is typed. */
-  const [flushed, setFlushed] = useState<string | null>(null);
-  const q = wait === 0 || flushed === typed ? typed : settled;
-  const found = useMemo(() => (enough(q) ? run(content, outline, q) : null), [content, outline, q]);
+  /** What a flush searched, and where: shown at once while it is still what is typed. */
+  const [flushed, setFlushed] = useState<{
+    outline: readonly OutlineEntry[];
+    r: TextSearch;
+  } | null>(null);
+  const held =
+    flushed &&
+    flushed.r.query === typed &&
+    flushed.r.content === content &&
+    flushed.outline === outline
+      ? flushed.r
+      : null;
+  const q = wait === 0 || held ? typed : settled;
+  // A flush's results are shown as they are, not searched again.
+  const found = useMemo(
+    () => (!enough(q) ? null : held?.query === q ? held : run(content, outline, q)),
+    [content, outline, q, held],
+  );
   const flush = () => {
     if (!enough(typed)) return null;
-    setFlushed(typed);
-    return q === typed && found ? found : run(content, outline, typed);
+    if (q === typed && found) return found;
+    const r = run(content, outline, typed);
+    setFlushed({ outline, r });
+    return r;
   };
   return { search: enough(typed) ? found : null, flush };
 }
@@ -181,13 +197,17 @@ export function SearchResults({
   if (search.total === 0)
     return (
       <div className="search-results">
-        <p className="contents-empty">No results for “{search.query}” in this text.</p>
+        <p className="contents-empty" role="status" aria-live="polite">
+          No results for “{search.query}” in this text.
+        </p>
       </div>
     );
   return (
     <div className="search-results">
       <div className="hl-tools">
-        <span className="hl-count">{count(search)}</span>
+        <span className="hl-count" role="status" aria-live="polite">
+          {count(search)}
+        </span>
       </div>
       {search.groups.map(({ heading, hits }) => (
         <section key={`${heading?.char ?? "top"}-${hits[0]!.start}`} className="hl-section">

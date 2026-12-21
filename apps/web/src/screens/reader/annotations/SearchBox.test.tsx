@@ -22,6 +22,13 @@ import {
 } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
 import { SearchField, SearchResults, type TextSearch, useTextSearch } from "./SearchBox.js";
+import * as searchModule from "./search.js";
+
+// The real search, counted: Enter must search once.
+vi.mock("./search.js", async (real) => {
+  const mod = await real<typeof import("./search.js")>();
+  return { ...mod, searchText: vi.fn(mod.searchText) };
+});
 
 const SLOW = { timeout: 4000 };
 
@@ -99,6 +106,21 @@ describe("useTextSearch", () => {
     expect(result.current.search).toBeNull();
   });
 
+  it("flush searches once: the results it shows are the ones it returned", () => {
+    const { result, rerender } = renderHook(({ q }) => useTextSearch(CONTENT, OUTLINE, q, 10_000), {
+      initialProps: { q: "" },
+    });
+    rerender({ q: "kat" });
+    const spy = vi.mocked(searchModule.searchText);
+    spy.mockClear();
+    let now: TextSearch | null = null;
+    act(() => {
+      now = result.current.flush();
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(result.current.search).toBe(now);
+  });
+
   it("flush: the search for what is typed now, without the wait, also on show", () => {
     const { result, rerender } = renderHook(({ q }) => useTextSearch(CONTENT, OUTLINE, q, 10_000), {
       initialProps: { q: "" },
@@ -128,8 +150,10 @@ describe("useTextSearch", () => {
 describe("SearchResults", () => {
   function results(query: string, props: Partial<React.ComponentProps<typeof SearchResults>> = {}) {
     const onJump = vi.fn();
-    render(<SearchResults search={searched(query)!} lang="nl" onJump={onJump} {...props} />);
-    return { onJump };
+    const view = render(
+      <SearchResults search={searched(query)!} lang="nl" onJump={onJump} {...props} />,
+    );
+    return { onJump, unmount: view.unmount };
   }
 
   it("groups the results under their headings, with the count", () => {
@@ -157,6 +181,15 @@ describe("SearchResults", () => {
     expect(marks).toEqual(["kat", "kat", "kat"]);
     for (const s of document.querySelectorAll(".search-snippet"))
       expect(s.textContent).not.toMatch(/\n|\s\s/);
+  });
+
+  it("the count is a polite status, so a screen reader hears it; so is the no-results line", () => {
+    const { unmount } = results("kat");
+    expect(screen.getByRole("status")).toHaveTextContent("3 results");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    unmount();
+    results("vogel");
+    expect(screen.getByRole("status")).toHaveTextContent("No results for “vogel” in this text.");
   });
 
   it("one result says so", () => {
