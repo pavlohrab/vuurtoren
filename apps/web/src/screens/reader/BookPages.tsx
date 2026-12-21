@@ -29,6 +29,7 @@ import {
   bookLayout,
   firstOnScreen,
   firstPast,
+  fitsSpread,
   lastOnScreen,
   screenAt,
   screenCount,
@@ -81,8 +82,8 @@ export interface BookScreen {
 export interface BookHandle {
   /** One screen on (1) or back (-1). Past the last screen the text is done. */
   turn(dir: 1 | -1): void;
-  /** Straight to screen `n` (the scrub bar), in one move. */
-  go(n: number): void;
+  /** Straight to screen `n` (the scrub bar), in one move. False when it did not move. */
+  go(n: number): boolean;
 }
 
 interface Props {
@@ -105,6 +106,11 @@ interface Props {
   onMiddle: () => void;
   /** Lift the text by this much, so a word stays above the word sheet (px). */
   lift: number;
+  /**
+   * The px a side column open now takes from the stage (Contents on a computer). Whether the
+   * book is a spread counts them in, so opening the column keeps two pages (narrower ones).
+   */
+  aside?: number;
   handle: RefObject<BookHandle | null>;
   children: ReactNode;
 }
@@ -280,13 +286,15 @@ export function BookPages(props: Props) {
       wide &&
       !phone &&
       spreadFits({
-        stage: w,
+        stage: w + (latest.current.aside ?? 0),
         height: window.innerHeight,
         fontPx: TEXT_SIZES[p.size] ?? 19.5,
         fold: FOLD,
         margin,
         minPage: MIN_SPREAD_PAGE,
-      });
+      }) &&
+      // With a side column open, each page still gets MIN_SPREAD_PAGE px of its own.
+      (!latest.current.aside || fitsSpread(w, MIN_SPREAD_PAGE, FOLD, margin));
     const maxPage = spread ? SPREAD_PAGES[p.margins] : phone ? w : remPx(MEASURES[p.margins]);
     const l = bookLayout({ stage: w, spread, margin, maxPage, fold: FOLD });
     s.layout = l;
@@ -726,9 +734,9 @@ export function BookPages(props: Props) {
     turn: (dir) => turn(dir),
     go: (n) => {
       const s = st.current;
-      if (s.busy || !s.layout) return;
+      if (s.busy || !s.layout) return false;
       const to = Math.max(0, Math.min(s.screens - 1, n));
-      if (to === s.screen) return;
+      if (to === s.screen) return false;
       const flow = flowRef.current;
       clearWaiting();
       s.screen = to;
@@ -736,6 +744,7 @@ export function BookPages(props: Props) {
       if (flow && style() !== "none")
         void play(flow, [{ opacity: 0.4 }, { opacity: 1 }], FADE_MS, "linear");
       settle();
+      return true;
     },
   }));
 

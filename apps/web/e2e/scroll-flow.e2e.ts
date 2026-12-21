@@ -6,7 +6,15 @@ import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { expectTextStill, noun, pullSheetUpAndDown } from "./reader.js";
+import {
+  expectTextStill,
+  noun,
+  pullSheetUpAndDown,
+  setPages,
+  settled,
+  showControls,
+  tab,
+} from "./reader.js";
 
 const SHOTS = process.env["SCROLL_SHOTS"];
 /** The reader page saves the place this long after the scroll settles (usePlaceSave.ts). */
@@ -28,52 +36,6 @@ async function open(page: Page, pages: Mode, extra: object = {}): Promise<void> 
   await page.goto("/?demo");
   await page.goto("/read/t-regen");
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-  await settled(page);
-}
-
-/** The fonts are in and the words have stopped moving (the same box on two frames). */
-async function settled(page: Page): Promise<void> {
-  await page.evaluate(() => document.fonts.ready);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          new Promise<boolean>((done) => {
-            const box = () => {
-              const t = document.querySelector(".k-reader .k-tok")?.getBoundingClientRect();
-              const e = document.querySelector(".k-reader")?.getBoundingClientRect();
-              return `${t?.top},${t?.left},${e?.height}`;
-            };
-            const first = box();
-            requestAnimationFrame(() => requestAnimationFrame(() => done(first === box())));
-          }),
-      ),
-    )
-    .toBe(true);
-}
-
-async function tab(page: Page, name: string): Promise<void> {
-  const tabEl = page.getByRole("tab", { name });
-  if (await tabEl.isVisible()) await tabEl.click();
-  else {
-    // A phone has the modes in a menu.
-    const modeBtn = page.getByRole("button", { name: /^Reading mode:/ });
-    if (!(await modeBtn.isVisible()))
-      await page.getByRole("button", { name: "Reading controls" }).click();
-    await modeBtn.click();
-    await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
-  }
-  await settled(page);
-}
-
-/** Switch the page mode in the reading settings. */
-async function setPages(page: Page, name: "Book" | "Scroll"): Promise<void> {
-  const settings = page.getByRole("button", { name: "Reading settings" });
-  if (!(await settings.isVisible()))
-    await page.getByRole("button", { name: "Reading controls" }).click();
-  await settings.click();
-  await page.getByRole("radio", { name }).click();
-  await page.keyboard.press("Escape");
   await settled(page);
 }
 
@@ -511,8 +473,7 @@ test.describe("a long text", () => {
       await expect(note).toBeInViewport({ ratio: 1 });
       // The mode stays when the text is opened again from Read.
       const bar = page.getByRole("link", { name: "Back to library" }).first();
-      if (!(await bar.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       const url = page.url();
       const entries = await page.evaluate(() => history.length);
       await bar.click();
@@ -541,8 +502,7 @@ test.describe("a long text", () => {
       const index = () =>
         page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
       const reader = await index();
-      if (!(await bar.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       await bar.click();
       await expect(page).toHaveURL(library);
       expect(await index()).toBe(reader - 1);
@@ -797,8 +757,7 @@ test.describe("a long text", () => {
       expect(word).toBeGreaterThan(0);
       await page.locator(".k-reader").evaluate((el) => el.setAttribute("data-old", ""));
       const settings = page.getByRole("button", { name: "Reading settings" });
-      if (!(await settings.isVisible()))
-        await page.getByRole("button", { name: "Reading controls" }).click();
+      await showControls(page);
       await settings.click();
       await page.getByRole("combobox", { name: "New words to learn per 150 words" }).click();
       await page.getByRole("option", { name: "2", exact: true }).click();
@@ -940,8 +899,7 @@ for (const size of SIZES)
       /** Press Show answers. The blanks on screen open, the others and the place stay. */
       const press = async () => {
         const more = page.getByRole("button", { name: "More reading options" });
-        if (!(await more.isVisible()))
-          await page.getByRole("button", { name: "Reading controls" }).click();
+        await showControls(page);
         await settled(page);
         const before = await openBlanks(page);
         await more.click();

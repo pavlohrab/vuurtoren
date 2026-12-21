@@ -25,6 +25,27 @@ describe("toasts", () => {
     fireEvent.animationEnd(toast);
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
+  it("leaves no timer behind when the page goes while a closed toast waits to leave", () => {
+    // A timer that outlives the page fires after a test's DOM is gone ("window is not defined").
+    vi.useFakeTimers();
+    try {
+      const view = render(
+        <ToastProvider>
+          <Push title="Saved" />
+        </ToastProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "push" }));
+      const toast = screen.getByText("Saved").closest(".k-toast")!;
+      act(() => {
+        toast.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(toast).toHaveAttribute("data-state", "closed");
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("toasts are marked to keep their fade under reduced motion, and carry their id", async () => {
     render(
       <ToastProvider>

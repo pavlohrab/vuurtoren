@@ -74,7 +74,7 @@ describe("grammar margin marks", () => {
     expect(mark).toHaveFocus();
   });
 
-  it("'Highlight this' marks the topic all through the text, with a count and ‹ ›", async () => {
+  it("'Show in the text' marks the topic all through the text, with a count and ‹ ›", async () => {
     // The scroll reader: the marks cover the pages near the reader, here the whole text. The
     // count is for the screen, which holds the first hit only.
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
@@ -83,12 +83,12 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     expect(
-      screen.getByRole("button", { name: "Highlighting: Separable verbs. Change" }),
+      screen.getByRole("button", { name: "Show grammar: Separable verbs. Change" }),
     ).toBeInTheDocument();
     const status = () =>
-      within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
+      within(screen.getByRole("group", { name: "Show grammar" })).getByRole("status");
     expect(status()).toHaveTextContent("1 on screen");
     // In focus, margin marks step aside.
     expect(screen.queryByRole("button", { name: /^Grammar: / })).toBeNull();
@@ -115,7 +115,7 @@ describe("grammar margin marks", () => {
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(tok("neemt")).not.toHaveClass("k-tok--spot"));
-    expect(screen.queryByRole("group", { name: "Highlight grammar" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Show grammar" })).toBeNull();
   });
 
   it("the next page has its marks too, in Scroll and in Book", async () => {
@@ -168,7 +168,7 @@ describe("grammar margin marks", () => {
     },
   });
   const highlightStatus = () =>
-    within(screen.getByRole("group", { name: "Highlight grammar" })).getByRole("status");
+    within(screen.getByRole("group", { name: "Show grammar" })).getByRole("status");
 
   it("in Scroll the hit jumped to stays the same one as the pages near the reader change", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
@@ -179,7 +179,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «neemt» is on screen. «staat», before the screen, is marked too.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("staat")).toHaveClass("k-tok--spot");
@@ -208,7 +208,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «staat» is on the screen, «neemt» is further on.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("neemt")).toHaveClass("k-tok--spot");
@@ -230,7 +230,7 @@ describe("grammar margin marks", () => {
     await userEvent.click(
       (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Highlight this" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
     // «bel … op» is on screen; «staat … op» and «neemt … mee» are further down.
     expect(highlightStatus()).toHaveTextContent("1 on screen");
     expect(tok("neemt")).toHaveClass("k-tok--spot");
@@ -253,7 +253,7 @@ describe("grammar margin marks", () => {
     await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW);
     await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Highlight grammar: off. Choose" }),
+      await screen.findByRole("menuitem", { name: "Show grammar: off. Choose" }),
     );
     const pop = await screen.findByRole("dialog", { name: "Choose a grammar topic" });
     expect(within(pop).getByText("Suggested")).toBeInTheDocument();
@@ -262,7 +262,7 @@ describe("grammar margin marks", () => {
     const option = within(pop).getByRole("option", { name: /Subordinate clauses/ });
     await userEvent.click(option);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const focus = screen.getByRole("group", { name: "Highlight grammar" });
+    const focus = screen.getByRole("group", { name: "Show grammar" });
     expect(tok("omdat")).toHaveClass("k-tok--spot");
     expect(within(focus).getByRole("status")).toHaveTextContent("None on screen");
     scrollToWord("omdat");
@@ -351,7 +351,7 @@ describe("reading comforts", () => {
     expect(flow.hasAttribute("data-justify")).toBe(!before);
   });
 
-  it("highlighting the paragraph is off by default and the Aa menu turns it on and off (Scroll)", async () => {
+  it("Fade the other paragraphs is off by default and the Aa menu turns it on and off (Scroll)", async () => {
     expect(DEFAULT_PREFS.highlightParagraph).toBe(false);
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
     setup();
@@ -359,7 +359,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const toggle = within(pop).getByRole("button", { name: "Highlight the paragraph I'm reading" });
+    const toggle = within(pop).getByRole("button", { name: "Fade the other paragraphs" });
     await userEvent.click(toggle);
     expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
@@ -380,9 +380,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    expect(
-      within(pop).queryByRole("button", { name: "Highlight the paragraph I'm reading" }),
-    ).toBeNull();
+    expect(within(pop).queryByRole("button", { name: "Fade the other paragraphs" })).toBeNull();
   });
 });
 
@@ -483,5 +481,310 @@ describe("headings", () => {
     }));
     await screen.findAllByText("Zandvoort", { selector: "[data-tok]" }, SLOW);
     expect(document.querySelector(".k-head")).toBeNull();
+  });
+});
+
+describe("bookmark ribbon", () => {
+  const CONTENT_P1 = "Vandaag staat zij vroeg op";
+  /** The text's bookmarks, as the services hold them. */
+  const bookmarks = async (s: AppServices) =>
+    (await s.annotations!("t-utrecht")).filter((a) => a.kind === "bookmark");
+  /** Services that count recordLookup calls. */
+  const counting = (calls: string[]) => (s: AppServices) => ({
+    ...s,
+    recordLookup: async (textId: string, key: string) => {
+      calls.push(key);
+      return s.recordLookup(textId, key);
+    },
+  });
+
+  it("Scroll: a tap bookmarks the paragraph of the top word, a second tap removes it with Undo", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const lookups: string[] = [];
+    const { services } = setup(counting(lookups));
+    const content = (await services.getReading("t-utrecht"))!.text.content;
+    const p1 = content.indexOf(CONTENT_P1);
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this paragraph" }, SLOW);
+    expect(ribbon).toHaveAttribute("aria-pressed", "false");
+
+    // At the top: the first paragraph.
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    // Adding shows no toast: the filled ribbon is the answer.
+    expect(screen.queryByText("You removed the bookmark.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    // Further down, in the second paragraph: not bookmarked yet.
+    scrollToWord("trein");
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    const both = await bookmarks(services);
+    expect(both.map((a) => [a.start, a.end])).toEqual([
+      [0, 0],
+      [p1, p1],
+    ]);
+    expect(both[0]!.quote).toBe(
+      "Ik bel mijn zus op. Ze woont in Utrecht, een mooie stad met veel grachten.",
+    );
+    expect(both[1]!.quote).toBe(content.slice(p1, p1 + 80));
+    const added = both[1]!;
+
+    // The second tap removes it; Undo brings the same bookmark back.
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect((await bookmarks(services)).map((a) => a.start)).toEqual([0]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).find((a) => a.start === p1)?.annId).toBe(added.annId);
+
+    // Bookmarking is not looking a word up.
+    expect(lookups).toEqual([]);
+  });
+
+  it("Book: a tap bookmarks the paragraph of the page's first word, and the page before shows it too", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
+    // A screen starts at «omdat», in the middle of the second paragraph.
+    restoreLayout = fakeBookLayout(word("omdat").i);
+    const { services } = setup((s) => ({
+      ...s,
+      getReading: async (id: string) => {
+        const r = await s.getReading(id);
+        return r && { ...r, text: { ...r.text, place: { segment: 0, char: word("omdat").start } } };
+      },
+    }));
+    const p1 = v.text.content.indexOf(CONTENT_P1);
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    expect(ribbon).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => [a.start, a.end])).toEqual([[p1, p1]]);
+
+    // Four words a screen: «staat zij vroeg op», then «veel grachten. Vandaag», then «een
+    // mooie stad met». The first two hold the paragraph, the third does not.
+    const pageLine = () => document.querySelector(".book-left")!.textContent;
+    const back = async () => {
+      const before = pageLine();
+      act(() => document.body.focus());
+      fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+      await waitFor(() => expect(pageLine()).not.toBe(before));
+      return screen.getByRole("button", { name: "Bookmark this page" });
+    };
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "true");
+    expect(await back()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("Book: one tap on a screen with two bookmarks removes both, and Undo brings both back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const word = (w: string) => v.tokens.find((t) => v.text.content.slice(t.start, t.end) === w)!;
+    const p1 = v.text.content.indexOf(CONTENT_P1);
+    // Four words a screen; the one opened holds «veel grachten. Vandaag»: the end of the first
+    // paragraph and the start of the second, each bookmarked.
+    restoreLayout = fakeBookLayout(word("omdat").i);
+    const { services } = setup((s) => {
+      for (const start of [0, p1])
+        void s.addAnnotation!({
+          textId: "t-utrecht",
+          kind: "bookmark",
+          start,
+          end: start,
+          segment: 0,
+          quote: v.text.content.slice(start, start + 20),
+        });
+      return {
+        ...s,
+        getReading: async (id: string) => {
+          const r = await s.getReading(id);
+          return (
+            r && { ...r, text: { ...r.text, place: { segment: 0, char: word("veel").start } } }
+          );
+        },
+      };
+    });
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    const before = (await bookmarks(services)).map((a) => a.annId).sort();
+    expect(before).toHaveLength(2);
+
+    await userEvent.click(ribbon);
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await bookmarks(services)).toEqual([]);
+    // One toast for both.
+    expect(await screen.findAllByText("You removed the bookmark.")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => a.annId).sort()).toEqual(before);
+  });
+
+  it("key B bookmarks and removes on a computer", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup();
+    const ribbon = await screen.findByRole("button", { name: "Bookmark this paragraph" }, SLOW);
+    act(() => document.body.focus());
+    fireEvent.keyDown(document.body, { key: "b" });
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "true"));
+    expect((await bookmarks(services)).map((a) => a.start)).toEqual([0]);
+    fireEvent.keyDown(document.body, { key: "B" });
+    await waitFor(() => expect(ribbon).toHaveAttribute("aria-pressed", "false"));
+    expect(await bookmarks(services)).toEqual([]);
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    // The shortcuts list names it.
+    fireEvent.keyDown(document.body, { key: "?" });
+    const keys = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(keys).getByText("B")).toBeInTheDocument();
+    expect(within(keys).getByText("Bookmark this page or paragraph")).toBeInTheDocument();
+  });
+});
+
+describe("bookmark marks", () => {
+  const CONTENT_P1 = "Vandaag staat zij vroeg op";
+  const bookmarks = async (s: AppServices) =>
+    (await s.annotations!("t-utrecht")).filter((a) => a.kind === "bookmark");
+  /** Services with a bookmark on the second paragraph, which starts at `start`. */
+  const marked = (start: number) => (s: AppServices) => {
+    void s.addAnnotation!({
+      textId: "t-utrecht",
+      kind: "bookmark",
+      start,
+      end: start,
+      segment: 0,
+      quote: CONTENT_P1,
+    });
+    return s;
+  };
+  const p1 = async () =>
+    (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!.text.content.indexOf(
+      CONTENT_P1,
+    );
+
+  it("Scroll on a computer: a bookmark below the top has a margin mark; a click removes it with Undo", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    const { services } = setup(marked(await p1()));
+    const mark = await screen.findByRole("button", { name: /^Remove the bookmark at / }, SLOW);
+    const before = await bookmarks(services);
+    expect(before).toHaveLength(1);
+    await userEvent.click(mark);
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect(await bookmarks(services)).toEqual([]);
+    expect(screen.queryByRole("button", { name: /^Remove the bookmark at / })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(
+      await screen.findByRole("button", { name: /^Remove the bookmark at / }),
+    ).toBeInTheDocument();
+    expect((await bookmarks(services)).map((a) => a.annId)).toEqual(before.map((a) => a.annId));
+  });
+
+  it("Book: a tick on the scrub bar at the bookmark's screen, and no margin marks", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    const v = (await createMockServices({ latencyMs: 0 }).getReading("t-utrecht"))!;
+    const first = v.tokens.find((t) => t.start === v.text.content.indexOf(CONTENT_P1))!;
+    restoreLayout = fakeBookLayout();
+    setup(marked(await p1()));
+    // Four words a screen. «Vandaag» is not the first word of its screen, and its paragraph runs on:
+    // the tick is on the next screen, the first that opens in the paragraph.
+    expect(first.i % 4).not.toBe(0);
+    const screen4 = Math.floor(first.i / 4) + 1;
+    await waitFor(
+      () => expect(document.querySelectorAll(".book-scrub-tick")).toHaveLength(1),
+      SLOW,
+    );
+    const screens = Number(/of (\d+)/.exec(document.querySelector(".book-left")!.textContent!)![1]);
+    const share = screen4 / (screens - 1);
+    // Where the thumb's centre is (the 14 px thumb), as the style reads it back.
+    const expected = document.createElement("span");
+    expected.style.left = `calc(${share * 100}% + ${(0.5 - share) * 14}px)`;
+    expect(document.querySelector<HTMLElement>(".book-scrub-tick")!.style.left).toBe(
+      expected.style.left,
+    );
+    expect(document.querySelector(".margin-mark")).toBeNull();
+  });
+
+  it("Book: a tick on the page that was marked, also one that opens mid-paragraph and the last; a paragraph over two pages fills both and ticks the first; a text size change keeps the rule", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
+    restoreLayout = fakeBookLayout();
+    // Six paragraphs of 2, 8, 8, 2, 2 and 6 words, no punctuation: four words a screen, so pages
+    // 1-7 open on words 0, 4, 8, …, 24. Page 2 opens in the second paragraph (it started on page
+    // 1), page 3 too; page 4 opens in the middle of the third; page 6 in the fifth; page 7 (the
+    // last) in the sixth, which started on page 6.
+    const words = ["boom", "huis", "kat", "fiets", "brood", "water"];
+    const sizes = [2, 8, 8, 2, 2, 6];
+    const content = sizes.map((n, p) => Array<string>(n).fill(words[p]!).join(" ")).join("\n\n");
+    const services = createMockServices({ latencyMs: 0 });
+    const id = await services.importText({
+      kind: "paste",
+      title: "Zes alinea's",
+      content,
+      ref: "story:ticks",
+    });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
+      />,
+    );
+    const ribbon = () => screen.getByRole("button", { name: "Bookmark this page" });
+    await screen.findByRole("button", { name: "Bookmark this page" }, SLOW);
+    const pageLine = () => document.querySelector(".book-left")!.textContent!;
+    const screensNow = () => Number(/of (\d+)/.exec(pageLine())![1]);
+    const pageNow = () => Number(/Page (\d+)/.exec(pageLine())![1]);
+    await waitFor(() => expect(screensNow()).toBe(7));
+    const goTo = async (n: number) => {
+      while (pageNow() !== n) {
+        const before = pageLine();
+        act(() => document.body.focus());
+        fireEvent.keyDown(document.body, { key: pageNow() < n ? "ArrowRight" : "ArrowLeft" });
+        await waitFor(() => expect(pageLine()).not.toBe(before));
+      }
+    };
+    const marked = [2, 4, 6, 7];
+    for (const p of marked) {
+      await goTo(p);
+      // Not marked yet: outlined.
+      expect([p, ribbon().getAttribute("aria-pressed")]).toEqual([p, "false"]);
+      await userEvent.click(ribbon());
+      await waitFor(() => expect(ribbon()).toHaveAttribute("aria-pressed", "true"));
+    }
+    // Each is stored at its paragraph's start.
+    const starts = content
+      .split("\n\n")
+      .map((_, p, all) => all.slice(0, p).reduce((n, x) => n + x.length + 2, 0));
+    expect((await services.annotations!(id)).map((a) => a.start).sort((a, b) => a - b)).toEqual([
+      starts[1],
+      starts[2],
+      starts[4],
+      starts[5],
+    ]);
+
+    /** Where the thumb's centre is at page `n` (from 1), as the style reads it back. */
+    const leftAt = (n: number, of: number) => {
+      const share = (n - 1) / (of - 1);
+      const s = document.createElement("span");
+      s.style.left = `calc(${share * 100}% + ${(0.5 - share) * 14}px)`;
+      return s.style.left;
+    };
+    const ticks = () =>
+      [...document.querySelectorAll<HTMLElement>(".book-scrub-tick")].map((t) => t.style.left);
+    await waitFor(() => expect(ticks()).toEqual(marked.map((p) => leftAt(p, 7))));
+    // Page 3 opens in the second paragraph too: filled, but no tick of its own.
+    await goTo(3);
+    expect(ribbon()).toHaveAttribute("aria-pressed", "true");
+
+    // Larger text: the screens now open on words 0, 1, 5, 9, …, eight of them. The paragraphs
+    // open pages 3, 5, 7 and 8.
+    restoreLayout();
+    restoreLayout = fakeBookLayout(1);
+    await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
+    const pop = await screen.findByRole("dialog", { name: "Reading settings" });
+    await userEvent.click(within(pop).getByRole("button", { name: "Larger text" }));
+    await waitFor(() => expect(screensNow()).toBe(8));
+    await waitFor(() => expect(ticks()).toEqual([3, 5, 7, 8].map((p) => leftAt(p, 8))));
   });
 });

@@ -731,10 +731,18 @@ for (const size of SIZES) {
       await swipe(page, [right, y], [left, y]);
       await expect(page.getByRole("status").filter({ hasText: "Kept for learning" })).toBeVisible();
       await expect.poll(word).not.toBe(first);
-      // A short drag springs back: still the same card.
+      // A short slow drag springs back: still the same card. Without the pause each step comes
+      // a few ms after the last, which is a flick (FLICK_SPEED) and an answer.
       const second = await word();
-      await swipe(page, [box.x + box.width / 2, y], [box.x + box.width / 2 + 40, y]);
-      await page.waitForTimeout(400);
+      await swipe(page, [box.x + box.width / 2, y], [box.x + box.width / 2 + 40, y], {
+        pause: 40,
+      });
+      // Sprung back: the card is in place and its transition has ended.
+      await expect
+        .poll(() =>
+          card.evaluate((el) => el.style.transform === "" && el.getAnimations().length === 0),
+        )
+        .toBe(true);
       expect(await word()).toBe(second);
     });
 

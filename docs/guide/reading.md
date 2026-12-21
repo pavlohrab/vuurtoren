@@ -30,8 +30,7 @@ can read photos.
 If you added your own AI key, you can tick **Make the sentences better with AI** before you scan
 pages or add a photo. The tick shows only when the AI model you chose reads images, and for a photo
 only when the server that prepares your texts has the layout detector. Your device then sends the
-photo of each page and the text Vuurtoren read from it to your AI provider, with your key. The photo
-and the key go from your device straight to your AI provider. No Vuurtoren server sees the key or
+photo of each page and the text Vuurtoren read from it to your AI provider, with your key. No Vuurtoren server sees the key or
 passes a photo on. Without the tick, no photo goes to your AI provider.
 
 **Check the text** also shows the headings Vuurtoren found, above the text. Press **Not a heading**
@@ -49,8 +48,8 @@ the computer. You can also add a text on your computer and sync it to the phone.
 
 ## The new words
 
-The highlighted words are ones the app picked for you to learn. Try guessing the meaning from
-the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
+The words with a thick line under them are the ones the app picked for you to learn. Try
+guessing the meaning from the sentence, then tap the word to check. With **New words to learn per 150 words** set to **Auto**, how many
 words you look up can change how many words the app picks. To set the number yourself, open
 **Aa → New words to learn per 150 words**.
 
@@ -65,8 +64,32 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to hide the bars around it.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, tap the text away from a
-word to hide the bars. **Highlight the paragraph I'm reading**, also under **Aa → Pages**, fades the
-other paragraphs.
+word to hide the bars. To fade every paragraph except the one you are reading, turn on **Fade the
+other paragraphs**, also under **Aa → Pages**.
+
+## Highlights and notes
+
+Press and hold a word, then move your finger to take in more words. On a computer you can also
+drag over the words with the mouse. A bar opens with five colors, **Note** and **Translate**. Tap a
+color to highlight the words. **Translate** shows the English of the sentences you selected.
+
+**Note** opens a box where you write a note on the words. When you press **Save**, the words are
+highlighted in yellow and keep your note. A small note mark after them opens the note again.
+
+A tap on a highlighted word still shows what it means. Press and hold it to change its color, to
+write or change its note with **Note** or **Edit note**, or to remove it. Saving an empty note
+deletes the note and keeps the highlight. After you remove a highlight, **Undo** brings it back
+with its note.
+
+## Bookmarks and Contents
+
+The ribbon at the top of the page, or the B key, bookmarks the page in Book and the paragraph in
+Scroll. Press it again to remove the bookmark. In Scroll the ribbon also shows in the margin next
+to the paragraph.
+
+**Contents** (the list button at the top) has two tabs. **Contents** shows the text's headings, where
+you are, and your bookmarks under their heading. **Highlights** lists your highlights and their
+notes in text order. Tap a row to go to it.
 
 ## Four ways to read
 

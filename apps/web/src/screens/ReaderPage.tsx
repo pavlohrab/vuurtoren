@@ -8,18 +8,44 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, Maximize2, MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { HighlightColor } from "@app/db";
 import { createPortal } from "react-dom";
 import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { BookScrub } from "./reader/BookScrub.js";
 import { minutesFor } from "./reader/bookMath.js";
-import type { FlowAnchor } from "./reader/flowAnchor.js";
+import { type FlowAnchor, wordAtChar } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
+import { bookmarkScreens } from "./reader/annotations/bookPlace.js";
+import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
+import { ContentsTab } from "./reader/annotations/ContentsTab.js";
+import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
+import { useJump } from "./reader/annotations/useJump.js";
+import { MarginMarks } from "./reader/annotations/MarginMarks.js";
+import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
+import { Ribbon } from "./reader/annotations/Ribbon.js";
+import { useAnnotations } from "./reader/annotations/useAnnotations.js";
+import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
+import { HighlightBar } from "./reader/annotations/HighlightBar.js";
+import { NotePop } from "./reader/annotations/NotePop.js";
+import {
+  highlightAt,
+  highlightedTokens,
+  HighlightLayer,
+  NoteMarks,
+  type PlacedHighlight,
+  placeHighlights,
+} from "./reader/annotations/HighlightLayer.js";
+import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
+import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
+import { wordEl } from "./reader/annotations/wordIndex.js";
+import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
+import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
 import {
   formLine,
   glossTargets,
@@ -27,6 +53,7 @@ import {
   type HelpLevel,
   helpLevel,
   hitsInSentence,
+  paragraphStarts,
   relabelKey,
   type SegmentPlan,
   type SentencePairs,
@@ -39,6 +66,7 @@ import {
   Button,
   EmptyState,
   Reader,
+  readingThemeStyle,
   type ReaderMode,
   scrollBehavior,
   SideBySide,
@@ -119,6 +147,14 @@ const READING_KEYS = new Set([
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/** Contents' column on a computer (reader.css, .contents-panel). */
+const CONTENTS_W = 330;
+/**
+ * Contents and the word card both open leave the text this much room at least, or opening one
+ * closes the other: a 480 px column and its margins (1440 px keeps both, 1024 px does not).
+ */
+const ROOM_FOR_BOTH = 480 + 44;
+
 /** A menu or a sheet is open, so the bar stays. */
 const toolsInUse = () =>
   document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
@@ -145,19 +181,27 @@ const MODES = [
   { value: "side", label: "Side by side", short: "Side" },
 ] as const;
 
-/** Elements whose own keyboard handling the reader's global shortcuts must not steal. */
+/**
+ * Elements that use the arrow keys themselves, so ← → do not turn the page there. A plain button
+ * (the ribbon, ⋯, Contents, a row in it) does not: after a click on one the arrows still turn.
+ */
 const WIDGET_SELECTOR = [
   "input",
   "textarea",
   "select",
-  "button",
+  "[contenteditable=true]",
   "[data-tok]",
   "[role=dialog]",
   "[role=slider]",
   "[role=tab]",
+  "[role=radio]",
+  "[role=menuitem]",
+  "[role=menuitemradio]",
+  "[role=menuitemcheckbox]",
   "[role=listbox]",
   "[role=option]",
   "[role=combobox]",
+  "[role=spinbutton]",
 ].join(",");
 /** Overlays that own Esc (closing them must not also clear the selection). */
 const OVERLAY_SELECTOR = "[role=dialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
@@ -378,6 +422,59 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Where the flow opens: the saved word, else the start of the resume segment. */
   const flowStart = plan ? { char: startPlace?.char ?? plan.segment.charStart } : null;
   const { onOpen, savePlaceSoon, onPass, forgetPlace } = usePlaceSave(textId, plans, current);
+
+  // Bookmarks: the ribbon marks the paragraph at the top (Scroll) or the page's first paragraph
+  // (Book), and shows filled while the screen holds a bookmarked paragraph.
+  const annotations = useAnnotations(textId);
+  const canBookmark = services.addAnnotation != null && services.removeAnnotation != null;
+  const content = data?.text.content;
+  const starts = useMemo(() => (content ? paragraphStarts(content) : []), [content]);
+  const charOf = (i: number) => data?.tokens[i]?.start;
+  /** The words on screen; in Scroll the opening place until the reader scrolls. */
+  const ribbonAnchor: FlowAnchor | null =
+    at ?? (flowStart ? { first: null, i: -1, char: flowStart.char, last: null } : null);
+  const ribbonPlace = ribbonAnchor
+    ? bookmarkPlace(starts, ribbonAnchor, book ? "book" : "scroll", charOf)
+    : null;
+  const screenEnd = book && ribbonAnchor?.last != null ? charOf(ribbonAnchor.last) : undefined;
+  const bookmarksHere =
+    ribbonPlace === null
+      ? []
+      : annotations.bookmarks.filter((a) =>
+          screenEnd !== undefined
+            ? a.start >= ribbonPlace && a.start <= screenEnd
+            : a.start === ribbonPlace,
+        );
+  const ribbonLabel = book ? "Bookmark this page" : "Bookmark this paragraph";
+  /** A bookmark being saved: a quick second tap waits for it. */
+  const bookmarking = useRef(false);
+  const toggleBookmark = () => {
+    if (!canBookmark || ribbonPlace === null || content === undefined || bookmarking.current)
+      return;
+    // Every bookmark on the screen goes, as one removal with one Undo.
+    if (bookmarksHere.length > 0) {
+      annotations.remove(bookmarksHere, "You removed the bookmark.");
+      return;
+    }
+    const end = starts.find((s) => s > ribbonPlace) ?? content.length;
+    const segment = plans?.findIndex(
+      (p) => ribbonPlace >= p.segment.charStart && ribbonPlace < p.segment.charEnd,
+    );
+    bookmarking.current = true;
+    annotations
+      .add({
+        textId,
+        kind: "bookmark",
+        start: ribbonPlace,
+        end: ribbonPlace,
+        segment: segment === undefined || segment < 0 ? current : segment,
+        quote: content.slice(ribbonPlace, end).trimEnd().slice(0, 80),
+      })
+      .catch((e: unknown) => toast("The bookmark could not be saved.", errorText(e)))
+      .finally(() => {
+        bookmarking.current = false;
+      });
+  };
   // The session calls these only from events and effects, so they may use what is defined below.
   const session = useReadingSession({
     textId,
@@ -405,7 +502,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   usePageHeader(data?.text.title ?? "Reading", {
     reader: !complete && !data?.analysisPending,
-    heading: !data?.analysisPending,
+    // While the text is open the bar's own title is the h1 (it stands after Contents).
+    heading: !data?.analysisPending && complete,
   });
 
   // The whole text's coverage: once per change of the plans, not on every render.
@@ -463,6 +561,65 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["bookBare"];
     };
   }, [flow, bare, complete]);
+  // Bars down: ⋯ and the ribbon float exactly where the bar has them, so nothing moves. The bar
+  // keeps its layout while it is slid away, so its buttons are measured there, its slide taken off.
+  const marginRef = useRef<HTMLDivElement>(null);
+  const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!flow || !bare || complete) return;
+    /** How far an element is moved by its slide or fade-in right now. */
+    const shift = (el: Element) => {
+      const t = getComputedStyle(el).transform;
+      const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : null;
+      return { x: m?.m41 ?? 0, y: m?.m42 ?? 0 };
+    };
+    const place = () => {
+      const el = marginRef.current;
+      const bar = document.querySelector<HTMLElement>(".topbar");
+      if (!el || !bar) return;
+      const s = shift(el);
+      const box = el.getBoundingClientRect();
+      const margin = { left: box.left - s.x, top: box.top - s.y };
+      const slide = shift(bar);
+      const vars: Record<string, string> = {};
+      let leftmost = box.width;
+      for (const [name, selector] of [
+        ["more", '.rbar-tools [aria-label="More reading options"]'],
+        ["ribbon", ".rbar-tools > .ribbon"],
+      ] as const) {
+        const button = bar.querySelector(selector);
+        // No ribbon without bookmarks on this device.
+        if (!button) continue;
+        const r = button.getBoundingClientRect();
+        // Not laid out (focus mode, no layout): the float keeps its own corner.
+        if (!r.width) {
+          setFloatAt(null);
+          return;
+        }
+        vars[`--float-${name}-x`] = `${r.left - slide.x - margin.left}px`;
+        vars[`--float-${name}-y`] = `${r.top - slide.y - margin.top}px`;
+        vars[`--float-${name}-w`] = `${r.width}px`;
+        vars[`--float-${name}-h`] = `${r.height}px`;
+        leftmost = Math.min(leftmost, r.left - slide.x - margin.left);
+      }
+      // The title's room ends 8 px before the float's first button.
+      vars["--float-reserve"] = `${box.width - leftmost + 8}px`;
+      setFloatAt(vars);
+    };
+    place();
+    // Again when the bar's buttons settle: the window or the bar resized, the fonts loaded.
+    window.addEventListener("resize", place);
+    const bar = document.querySelector(".topbar");
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (bar) seen?.observe(bar);
+    let live = true;
+    void document.fonts?.ready.then(() => live && place());
+    return () => {
+      live = false;
+      window.removeEventListener("resize", place);
+      seen?.disconnect();
+    };
+  }, [flow, bare, complete, book, readingFocus, canBookmark, toolbarEl, plan]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
   // or a sheet of theirs is open.
   useEffect(() => {
@@ -554,7 +711,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
-  // Esc steps back one layer: the selected word, then the highlighting, then focus mode.
+  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
   // j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
   // toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
   // are left alone.
@@ -576,6 +733,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   });
   /** Turns the page (set below, once the page's navigation is known). */
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
+  /** The ribbon's tap, for the B key: only while the text is open, not on the finish screen. */
+  const bookmarkRef = useRef(toggleBookmark);
+  useEffect(() => {
+    bookmarkRef.current = flow && !complete ? toggleBookmark : () => {};
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -617,6 +779,19 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ) {
         e.preventDefault();
         setReadingFocus((v) => !v);
+        return;
+      }
+      if (
+        (e.key === "b" || e.key === "B") &&
+        !typing &&
+        !t?.closest(OVERLAY_SELECTOR) &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        // Held down, the key repeats: one press is one toggle.
+        if (!e.repeat) bookmarkRef.current();
         return;
       }
       if (e.key === "?" && !typing && !t?.closest(OVERLAY_SELECTOR)) {
@@ -1026,7 +1201,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setRecent(readRecentTopics());
     }
   };
-  /** "Highlight this" from the Sentence tab: the phone has no margin marks. */
+  /** "Show in the text" from the Sentence tab: the phone has no margin marks. */
   const focusTopicById = (id: string) => {
     const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
     if (!t) return;
@@ -1102,12 +1277,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     };
   }, [flow, selected, inspectorOpen]);
 
+  // Contents: a column on the left on a computer, a sheet on a phone.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  /** The room the text would have beside Contents and the word card, on a computer. */
+  const roomForBoth = () => {
+    const page = pageRef.current?.clientWidth ?? 0;
+    const shell = document.querySelector(".shell");
+    const card = shell ? parseFloat(getComputedStyle(shell).getPropertyValue("--inspector-w")) : 0;
+    // The page's width holds Contents' column as padding when it is open, and is already
+    // narrowed by the card when that is open.
+    return page - CONTENTS_W - (inspectorOpen ? 0 : card || 0);
+  };
   /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
   const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
+    // A narrow computer has no room for Contents beside the card: the column goes.
+    if (contentsOpen && !inspectorOpen && roomForBoth() < ROOM_FOR_BOTH) setContentsOpen(false);
     setInspectorOpen(true);
     // On a phone the inspector is a bottom sheet: the text lifts so the word stays above it
     // (the effect above).
@@ -1146,12 +1335,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return takeVolumeKeys((dir) => stepRef.current(dir));
   }, [volumeOn]);
 
-  const charOfToken = useCallback((i: number) => data?.tokens[i]?.start, [data]);
+  // Kept while the tokens are the same: saving the place refetches the text, not its words.
+  const tokens = data?.tokens;
+  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   const onFlowOpen = (a: FlowAnchor) => {
     onOpen(a);
     showWords(a);
   };
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
+    // A jump that left the same word first did not move the place: nothing to wait for.
+    if (anchor?.char === at?.char) session.setJumping(false);
+    // The screen a jump landed on; leaving it, the place is the screen's first word again.
+    setJumpedTo((j) => (j && (j.screen === null || j.screen === screen) ? { ...j, screen } : null));
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
@@ -1164,6 +1359,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   };
   /** Scroll mode: the words on screen, reported once the scrolling settles. */
   const onScrollAnchor = (a: FlowAnchor, byLift: boolean) => {
+    // A jump that left the same word at the top did not move the place: nothing to wait for.
+    if (a.char === at?.char) session.setJumping(false);
     setAt(a);
     showWords(a);
     // The same word again (a small scroll): the place did not move.
@@ -1172,6 +1369,342 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (phoneWide() && !byLift) setBare(true);
     savePlaceSoon(a.char);
   };
+  const bookLayoutKey = [
+    prefs.size,
+    prefs.leading,
+    prefs.font,
+    prefs.margins,
+    prefs.spread,
+    prefs.justify,
+    prefs.english,
+  ].join("-");
+  /**
+   * Book's layout as BookPages set it on the stage (column, gap, screens). A page turn leaves it;
+   * a relayout or a resize changes it.
+   */
+  const [bookLayout, setBookLayout] = useState("");
+  const readBookLayout = useStableHandler(() => {
+    const stage = pageRef.current?.querySelector<HTMLElement>(".book");
+    const v = (name: string) => stage?.style.getPropertyValue(name) ?? "";
+    const next = stage
+      ? [v("--book-col"), v("--book-gap"), v("--book-vw"), v("--book-per")].join("/")
+      : "";
+    setBookLayout(next);
+  });
+  useEffect(() => {
+    const stage = book ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    if (!stage) return;
+    readBookLayout();
+    const mo = new MutationObserver(() => readBookLayout());
+    mo.observe(stage, { attributes: true, attributeFilter: ["style"] });
+    return () => mo.disconnect();
+  }, [book, epoch, plan, readBookLayout]);
+  // Book: the screen of each bookmark, and of each heading while Contents is open, in one sweep
+  // over the words. It is measured when they or the layout change, not on a page turn.
+  const placeChars = useMemo(
+    () =>
+      book
+        ? [
+            ...annotations.bookmarks.map((a) => a.start),
+            ...(contentsOpen ? outline.map((h) => h.char) : []),
+          ]
+        : [],
+    [book, annotations.bookmarks, contentsOpen, outline],
+  );
+  const [placed, setPlaced] = useState<{ chars: number[]; screens: number[]; marks: number }>({
+    chars: [],
+    screens: [],
+    marks: 0,
+  });
+  useLayoutEffect(() => {
+    const stage =
+      placeChars.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
+    const screens = stage
+      ? bookmarkScreens(stage, placeChars, starts, charOfToken, bookAt.screens)
+      : [];
+    setPlaced((was) =>
+      was.chars.join() === placeChars.join() && was.screens.join() === screens.join()
+        ? was
+        : { chars: placeChars, screens, marks: annotations.bookmarks.length },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the bookmarks come in placeChars
+  }, [placeChars, starts, charOfToken, bookAt.screens, bookLayout, bookLayoutKey]);
+  /** Book: a tick on the scrub bar for each screen with a bookmark. */
+  const ticks = useMemo(
+    () => [...new Set(placed.screens.slice(0, placed.marks))].sort((a, b) => a - b),
+    [placed],
+  );
+  /** Book: the page (from 1) of each heading and bookmark in Contents. */
+  const contentsPages = useMemo(
+    () => new Map(placed.screens.map((screen, k) => [placed.chars[k]!, screen + 1])),
+    [placed],
+  );
+  // Scroll: a mark in the margin beside each bookmarked paragraph.
+  const bookmarkMarks = useMemo(
+    () => annotations.bookmarks.map((a) => ({ char: a.start, annId: a.annId, quote: a.quote })),
+    [annotations.bookmarks],
+  );
+  const removeMark = (annId: string) =>
+    annotations.remove(
+      annotations.bookmarks.filter((a) => a.annId === annId),
+      "You removed the bookmark.",
+    );
+  const toggleContents = () => {
+    // On a phone the sheet takes the word sheet's place; on a narrow computer the column does.
+    if (!contentsOpen && inspectorOpen && (phoneWide() || roomForBoth() < ROOM_FOR_BOTH))
+      setInspectorOpen(false);
+    setContentsOpen((v) => !v);
+  };
+  /**
+   * Book: the place a jump from Contents went to, and the screen it landed on (null until the book
+   * reports it). While that screen shows, the reader is there, not at the screen's first word.
+   */
+  const [jumpedTo, setJumpedTo] = useState<{ char: number; screen: number | null } | null>(null);
+  /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
+  const placeChar =
+    book && jumpedTo?.screen === bookAt.screen
+      ? jumpedTo.char
+      : book && at?.first != null
+        ? charOfToken(at.first)
+        : ribbonAnchor?.char;
+  const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
+  /** Book: the last jump's target was on the screen on show. */
+  const jumpHere = useRef(false);
+  /**
+   * A phone jump that moved the text: closing gave the focus to the Contents button; if the bars
+   * went down with it, the focus goes to the word jumped to once the text has landed there.
+   */
+  const focusAfterJump = useRef<number | null>(null);
+  const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
+    charOf: charOfToken,
+    screens: bookAt.screens,
+    screen: bookAt.screen,
+    paragraphs: starts,
+    onHere: () => {
+      jumpHere.current = true;
+    },
+  });
+  /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
+  const jumpFromContents = (char: number, to?: { word?: boolean }) => {
+    const phone = phoneWide();
+    // On a phone the sheet goes, so the text shows.
+    if (phone) setContentsOpen(false);
+    // Only pages the learner sees count: the pages a jump skips are not recorded as read.
+    session.setJumping(true);
+    // Set first: the book may report the screen it lands on during the jump.
+    setJumpedTo(book ? { char, screen: null } : null);
+    jumpHere.current = false;
+    focusAfterJump.current = null;
+    if (jump(char, to)) {
+      if (phone) focusAfterJump.current = char;
+      return;
+    }
+    session.setJumping(false);
+    // Already on show: the reader is at it. Refused during a turn: not yet.
+    setJumpedTo(book && jumpHere.current ? { char, screen: bookAt.screen } : null);
+  };
+  useEffect(() => {
+    const char = focusAfterJump.current;
+    if (char === null || !at || (book && jumpedTo?.screen == null)) return;
+    focusAfterJump.current = null;
+    // The bars stayed up: the Contents button has the focus (returnFocus).
+    if (!bare) return;
+    const flow = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
+    let word = flow ? wordAtChar(flow, char, charOfToken) : null;
+    // A Book jump to a paragraph can land on the page it runs on to: the screen's first word.
+    if (book && word && at.first != null && Number(word.dataset["i"]) < at.first)
+      word = flow?.querySelector<HTMLElement>(`[data-i="${at.first}"]`) ?? word;
+    word?.focus({ preventScroll: true });
+  }, [at, book, jumpedTo, charOfToken, bare]);
+
+  // Press and hold a word to select it; the selection bar opens on the selection.
+  const [turnEl, setTurnEl] = useState<HTMLDivElement | null>(null);
+  const [sel, setSel] = useState<Sel | null>(null);
+  /** A selection handle is being dragged: the bar waits. */
+  const [selDragging, setSelDragging] = useState(false);
+  /** The selection is scrolled out of the text area: the bar hides until it is back. */
+  const [selAway, setSelAway] = useState(false);
+  const tokenCount = data?.tokens.length ?? 0;
+  /**
+   * The words a selection may cover. In Book the words on screen, and none until the book has
+   * reported them, so a selection never reaches a hidden page.
+   */
+  const selBounds = useMemo(
+    () =>
+      !book
+        ? pageBounds({ first: null, i: 0, char: 0, last: null }, tokenCount, "scroll")
+        : screenWords
+          ? pageBounds({ ...screenWords, i: screenWords.first, char: 0 }, tokenCount, "book")
+          : null,
+    [book, screenWords, tokenCount],
+  );
+  // The learner's highlights, where they are in the text now.
+  const placedHighlights = useMemo(
+    () => (data ? placeHighlights(annotations.highlights, data.text.content, data.tokens) : []),
+    [annotations.highlights, data],
+  );
+  /** Translate is open on this selection (a new selection closes it). */
+  const [translateFor, setTranslateFor] = useState<Sel | null>(null);
+  const translating = sel !== null && translateFor === sel;
+  /** The note's pane is open on this selection (a new selection closes it). */
+  const [noteFor, setNoteFor] = useState<Sel | null>(null);
+  const notingSel = sel !== null && noteFor === sel;
+  /** Translate's colored pairs: on the words while its pane is open, never saved. */
+  const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
+  const trPaneId = useId();
+  const notePaneId = useId();
+  /** The selected sentences: with Translate open the bar sits against them, never over them. */
+  const trAround = useMemo(
+    () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
+    [data, sel],
+  );
+  const highlighted = useMemo(() => {
+    const s = highlightedTokens(placedHighlights);
+    if (!pairMarks.length) return s;
+    const all = new Set(s);
+    for (const m of pairMarks) for (const i of m.tokens) all.add(i);
+    return all;
+  }, [placedHighlights, pairMarks]);
+  /** The selected sentences, in text order. */
+  const selSents = useMemo(() => {
+    if (!sel || !data) return [];
+    const out = new Set<number>();
+    for (let i = sel.first; i <= sel.last; i++) {
+      const t = data.tokens[i];
+      if (t) out.add(t.sent);
+    }
+    return [...out];
+  }, [sel, data]);
+  /** A sentence's Dutch, from its first token to its last. */
+  const sentenceText = (n: number) => {
+    const ts = data?.tokens.filter((t) => t.sent === n) ?? [];
+    return ts.length ? data!.text.content.slice(ts[0]!.start, ts[ts.length - 1]!.end) : "";
+  };
+  /** The colors of the highlights over these tokens. */
+  const colorsUnder = (tokens: number[]) =>
+    placedHighlights
+      .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
+      .map((p) => p.a.color ?? "yellow");
+  /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
+  const [hlHeld, setHlHeld] = useState<{
+    annId: string;
+    i: number;
+    /** A note saved on a selection: the bar sits on all its words, on the side the bar had. */
+    last?: number;
+    side?: "top" | "bottom";
+  } | null>(null);
+  /** The side the selection's bar sits on: the highlight's bar a note saved opens there too. */
+  const selBarSide = useRef<"top" | "bottom">("top");
+  const onSelBarSide = useCallback((s: "top" | "bottom") => {
+    selBarSide.current = s;
+  }, []);
+  /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
+  const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
+  const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
+  /** The words the highlight's bar sits on: one object while it stays open on them. */
+  const hlSel = useMemo(
+    () => (hlHeld ? { first: hlHeld.i, last: hlHeld.last ?? hlHeld.i } : null),
+    [hlHeld],
+  );
+  /** The note's pane is open on the highlight bar (another highlight's bar closes it). */
+  const [notingHl, setNotingHl] = useState<{ annId: string; i: number } | null>(null);
+  const notingOpenHl = notingHl !== null && notingHl === hlHeld;
+  const hold = useHoldSelect({
+    root: turnEl,
+    stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
+    enabled: flow && !complete,
+    bounds: selBounds,
+    onSelect: (s) => {
+      setHlHeld(null);
+      // A hold starts on one word; the held finger then extends from it.
+      if (s.first === s.last) setSelHeld(s.first);
+      setSel(s);
+    },
+    // A hold on a highlight opens its bar instead of a new selection.
+    takeHold: (i) => {
+      const h = highlightAt(placedHighlights, i);
+      if (!h) return false;
+      setSel(null);
+      setHlHeld({ annId: h.a.annId, i });
+      return true;
+    },
+  });
+  const closeSel = useCallback(() => setSel(null), []);
+  const closeHl = useCallback(() => setHlHeld(null), []);
+  /** The focus goes back to word `i` as the bar closes (as Esc does), not to the page's top. */
+  const focusWord = (i: number | undefined) => {
+    if (turnEl && i !== undefined) wordEl(turnEl, i)?.focus({ preventScroll: true });
+  };
+  /** A bar's button closes it: the focus goes to the first selected word. */
+  const doneSel = () => {
+    focusWord(sel?.first);
+    setSel(null);
+  };
+  const doneHl = () => {
+    focusWord(hlHeld?.i);
+    setHlHeld(null);
+  };
+  /** A swatch on a fresh selection saves it as a highlight in that color. */
+  const highlightSel = (color: HighlightColor) => {
+    if (!sel || !data) return;
+    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    doneSel();
+    annotations
+      .add({ textId, kind: "highlight", color, ...range })
+      .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
+  };
+  /**
+   * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
+   * highlight's bar opens on it, showing the note.
+   */
+  const noteSel = (note: string) => {
+    if (!sel || !data) return;
+    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
+    const { first, last } = sel;
+    const side = selBarSide.current;
+    doneSel();
+    annotations
+      .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
+      .then(
+        // Unless another bar opened meanwhile. Where the selection's bar was, on the same side.
+        (annId) => setHlHeld((cur) => cur ?? { annId, i: first, last, side }),
+        (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
+      );
+  };
+  /** A tap on a note mark: the highlight's bar, with its note. */
+  const openNote = (h: PlacedHighlight) => {
+    setSel(null);
+    setHlHeld({ annId: h.a.annId, i: h.last });
+  };
+  /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
+  const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
+  /** The bar and the handles sit on the text, so they wear its reading theme. */
+  const selStyle = useMemo(
+    () => (prefs.theme !== "app" ? readingThemeStyle(prefs.theme) : undefined),
+    [prefs.theme],
+  );
+  // A page turn, a relayout or another view takes the selection away.
+  const selKey = [bookAt.screen, bookLayout, bookLayoutKey, epoch, book, mode].join("|");
+  /**
+   * The text laid out again (its screens counted again, a blank answered): the highlights are
+   * measured again. A page turn moves them with the text, so it is not one.
+   */
+  const hlLayoutKey = [
+    bookLayout,
+    bookLayoutKey,
+    epoch,
+    book,
+    mode,
+    bookAt.screens,
+    blanks,
+    prefs.pages,
+  ].join("|");
+  const [selShownAt, setSelShownAt] = useState(selKey);
+  if (selShownAt !== selKey) {
+    setSelShownAt(selKey);
+    setSel(null);
+    setHlHeld(null);
+  }
   if (reading.isError && !reading.data && waitingForComputer) {
     return (
       <div className="page">
@@ -1369,7 +1902,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           Cloze hides only words you know well, and this text has none yet.
         </p>
       ) : null}
-      <div key="flow" className="reader-turn">
+      <div key="flow" ref={setTurnEl} className="reader-turn">
+        {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
+        <HighlightLayer highlights={placedHighlights} pairs={pairMarks} layoutKey={hlLayoutKey} />
         {side ? (
           <SideBySide
             key={`flow-${epoch}`}
@@ -1387,6 +1922,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             }}
             sentenceAction={audio.sentenceButton}
             {...(headings ? { headings } : {})}
+            highlighted={highlighted}
           />
         ) : (
           <Reader
@@ -1407,10 +1943,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMarkClick={onMarkClick}
             focusParagraphs={!book && prefs.highlightParagraph}
             {...(headings ? { headings } : {})}
+            highlighted={highlighted}
             onTokenClick={onTokenClick}
             onClozeAnswer={session.onClozeAnswer}
           />
         )}
+        {/* Last, so the note marks come after the text in the focus order. */}
+        <NoteMarks highlights={placedHighlights} onNote={openNote} />
       </div>
       {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
           credits on the finish screen instead. */}
@@ -1449,19 +1988,40 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     </>
   );
 
+  const showContents = flow && !complete;
+  const contentsButton = (where: "desk" | "phone") => (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      className={`rbar-contents rbar-contents--${where}`}
+      aria-label="Contents"
+      title="Contents"
+      aria-expanded={contentsOpen}
+      aria-controls="reader-contents"
+      onClick={toggleContents}
+    >
+      <TableOfContents size={16} aria-hidden />
+    </Button>
+  );
+
   return (
     <ReaderLeave.Provider value={leaveFor}>
       <div
+        ref={pageRef}
         className="reader-page"
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
         {...(helpNote ? { "data-help-note": "" } : {})}
+        {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
       >
         {toolbarEl
           ? createPortal(
               <>
+                {/* Contents: on a computer first, right after the sidebar button. */}
+                {showContents ? contentsButton("desk") : null}
                 {/* The reader on a phone has no tab bar: the way back to Read. */}
                 {flow ? (
                   <UpLink
@@ -1471,10 +2031,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     title="Back to library"
                   >
                     <ChevronLeft size={20} aria-hidden />
-                    <span className="rbar-back-label">Library</span>
                   </UpLink>
                 ) : null}
-                {flow ? <span className="rbar-title">{data.text.title}</span> : null}
+                {flow ? <h1 className="rbar-title">{data.text.title}</h1> : null}
                 <span className="rbar-known" title={knownTitle}>
                   {known}% known
                 </span>
@@ -1502,6 +2061,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   />
                 </span>
                 <ModeMenu modes={MODES} value={mode} onChange={(v) => setMode(v as ReaderMode)} />
+                {/* On a phone beside the mode menu. */}
+                {showContents ? contentsButton("phone") : null}
                 <span className="rbar-tools">
                   {/* Focus mode (full screen), easy to find. */}
                   <Button
@@ -1595,6 +2156,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                     }
                     onShortcuts={() => setShortcutsOpen(true)}
                   />
+                  {flow && canBookmark ? (
+                    <Ribbon
+                      marked={bookmarksHere.length > 0}
+                      label={ribbonLabel}
+                      onToggle={toggleBookmark}
+                    />
+                  ) : null}
                 </span>
                 {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
                 <UpLink to="/" className="rbar-home">
@@ -1627,15 +2195,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}
-            layoutKey={[
-              prefs.size,
-              prefs.leading,
-              prefs.font,
-              prefs.margins,
-              prefs.spread,
-              prefs.justify,
-              prefs.english,
-            ].join("-")}
+            layoutKey={bookLayoutKey}
             prefs={prefs}
             lang={data.text.lang}
             start={flowStart}
@@ -1647,6 +2207,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onScreen={onBookScreen}
             onMiddle={() => setBare((v) => !v)}
             lift={inspectorOpen ? lift : 0}
+            // Contents' column keeps the spread a spread (its pages narrower).
+            aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
             handle={bookRef}
           >
             {pageBody}
@@ -1670,6 +2232,17 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             margins={prefs.margins}
             justify={prefs.justify}
             lang={data.text.lang}
+            margin={
+              bookmarkMarks.length > 0 && ribbonPlace !== null ? (
+                <MarginMarks
+                  marks={bookmarkMarks}
+                  topChar={ribbonPlace}
+                  removable={canBookmark && !phoneWide()}
+                  onRemove={removeMark}
+                  charOf={charOfToken}
+                />
+              ) : null
+            }
           >
             {pageBody}
           </ScrollFlow>
@@ -1685,6 +2258,88 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
           </div>
         ) : null}
+        {sel && turnEl && selBounds ? (
+          <SelectionLayer
+            root={turnEl}
+            sel={sel}
+            bounds={selBounds}
+            onChange={setSel}
+            onDrag={setSelDragging}
+            onClose={closeSel}
+            area={selArea}
+            onAway={setSelAway}
+            quiet={translating && pairMarks.length > 0}
+            {...(selStyle ? { style: selStyle } : {})}
+          />
+        ) : null}
+        <SelectionBar
+          root={turnEl}
+          sel={hold.busy || selDragging ? null : sel}
+          onColor={highlightSel}
+          {...(selHeld !== undefined ? { held: selHeld } : {})}
+          onNote={() => {
+            setTranslateFor(null);
+            setNoteFor(notingSel ? null : sel);
+          }}
+          noting={notingSel}
+          onTranslate={() => {
+            setNoteFor(null);
+            setTranslateFor(translating ? null : sel);
+          }}
+          translating={translating}
+          paneId={trPaneId}
+          notePaneId={notePaneId}
+          {...(trAround ? { around: trAround } : {})}
+          onClose={closeSel}
+          onSide={onSelBarSide}
+          away={selAway}
+          area={sel ? selArea() : null}
+          {...(selStyle ? { style: selStyle } : {})}
+        >
+          {translating ? (
+            <TranslatePop
+              id={trPaneId}
+              textId={textId}
+              sents={selSents}
+              sentenceText={sentenceText}
+              ai={englishAI}
+              colorsUnder={colorsUnder}
+              onMarks={setPairMarks}
+            />
+          ) : notingSel ? (
+            <NotePop id={notePaneId} onSave={noteSel} onClose={() => setNoteFor(null)} />
+          ) : null}
+        </SelectionBar>
+        <HighlightBar
+          root={turnEl}
+          a={hold.busy || !hlOpen ? null : hlOpen.a}
+          sel={hlSel}
+          {...(hlHeld?.side ? { side: hlHeld.side } : {})}
+          paneId={notePaneId}
+          onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
+          onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
+          noting={notingOpenHl}
+          onRemove={() => {
+            if (!hlOpen) return;
+            doneHl();
+            annotations.remove([hlOpen.a], "You removed the highlight.");
+          }}
+          onClose={closeHl}
+          area={hlOpen ? selArea() : null}
+          {...(selStyle ? { style: selStyle } : {})}
+        >
+          {notingOpenHl && hlOpen ? (
+            <NotePop
+              id={notePaneId}
+              a={hlOpen.a}
+              onSave={(note) => {
+                annotations.setNote(hlOpen.a, note);
+                setNotingHl(null);
+              }}
+              onClose={() => setNotingHl(null)}
+            />
+          ) : null}
+        </HighlightBar>
         <AnchoredPopover
           anchor={openMarkData ? (openMark?.el ?? null) : null}
           onClose={() => setOpenMark(null)}
@@ -1702,7 +2357,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           ) : null}
         </AnchoredPopover>
         {flow ? (
-          <div className="book-margin" aria-hidden={!bare}>
+          <div
+            ref={marginRef}
+            className="book-margin"
+            aria-hidden={!bare}
+            {...(floatAt ? { "data-placed": "", style: floatAt } : {})}
+          >
             {/* The phone's way back while the controls are hidden. */}
             <UpLink to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
               <span aria-hidden>‹</span> Library
@@ -1718,6 +2378,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             >
               <MoreHorizontal size={18} aria-hidden />
             </button>
+            {canBookmark ? (
+              <Ribbon
+                className="book-margin-ribbon"
+                marked={bookmarksHere.length > 0}
+                label={ribbonLabel}
+                onToggle={toggleBookmark}
+                tabIndex={bare ? 0 : -1}
+              />
+            ) : null}
           </div>
         ) : null}
         {book ? (
@@ -1728,6 +2397,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               current={bookAt.screen}
               onJump={(n) => bookRef.current?.go(n)}
               label={(n) => `Page ${n + 1} of ${Math.max(1, bookAt.screens)}`}
+              ticks={ticks}
             />
             {timeLeft ? (
               <p className="book-left" aria-live="polite">
@@ -1837,6 +2507,58 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             )
           : null}
       </div>
+      {/* Beside the page, not in it: the panel keeps the app theme, as the bar and the word card
+          do. Until the highlights come it has one tab. */}
+      {showContents ? (
+        <>
+          <ContentsPanel
+            open={contentsOpen}
+            onClose={() => setContentsOpen(false)}
+            modal={phoneWide()}
+            returnFocus={() =>
+              document
+                .querySelector<HTMLElement>(
+                  phoneWide() ? ".rbar-contents--phone" : ".rbar-contents--desk",
+                )
+                ?.focus({ preventScroll: true })
+            }
+            tabs={[
+              {
+                id: "contents",
+                label: "Contents",
+                panel: (
+                  <ContentsTab
+                    outline={outline}
+                    bookmarks={annotations.bookmarks}
+                    current={currentHeading}
+                    lang={data.text.lang}
+                    {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
+                    onJump={jumpFromContents}
+                    onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}
+                  />
+                ),
+              },
+              {
+                id: "highlights",
+                label: "Highlights",
+                count: annotations.highlights.length,
+                panel: (
+                  <HighlightsTab
+                    outline={outline}
+                    highlights={annotations.highlights}
+                    content={data.text.content}
+                    lang={data.text.lang}
+                    onJump={(c) => jumpFromContents(c, { word: true })}
+                  />
+                ),
+              },
+            ]}
+          />
+          {contentsOpen ? (
+            <div className="contents-scrim" aria-hidden onClick={() => setContentsOpen(false)} />
+          ) : null}
+        </>
+      ) : null}
     </ReaderLeave.Provider>
   );
 }

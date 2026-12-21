@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -58,6 +59,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const close = (id: number) =>
     setItems((cur) => cur.map((x) => (x.id === id ? { ...x, open: false } : x)));
   const drop = (id: number) => setItems((cur) => cur.filter((x) => x.id !== id));
+  // The timers that take closed toasts away, cleared when the provider goes, so none fires on
+  // a page that is gone.
+  const drops = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = drops.current;
+    return () => {
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+    };
+  }, []);
 
   // The stack moves by FLIP: a toast that arrives or leaves moves the others, from where they
   // are drawn now (an earlier move included). It animates `translate`, so a swipe's `transform`
@@ -105,7 +116,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onOpenChange={(open) => {
               if (open) return;
               close(t.id);
-              setTimeout(() => drop(t.id), MOTION.slow + 200);
+              const timer = setTimeout(() => {
+                drops.current.delete(timer);
+                drop(t.id);
+              }, MOTION.slow + 200);
+              drops.current.add(timer);
             }}
             onAnimationEnd={(e) => {
               if (!t.open && e.target === e.currentTarget) drop(t.id);

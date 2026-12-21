@@ -1,22 +1,19 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, configure, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
 import { createLiveLibrary } from "../services/liveLibrary.js";
 import { createMockServices } from "../services/mock.js";
+import { loadStories } from "../services/stories.js";
 import type { AppServices, TextListItem } from "../services/types.js";
 import { cropFor } from "./library/coverImage.js";
 import { dayMonth } from "../format.js";
 import { localDate } from "../services/activity.js";
 import { readPrefs, writePrefs } from "./reader/readerPrefs.js";
 import { bySource, courseUnitOf, searchTexts, shelfRows, sortTexts } from "./library/shelving.js";
-
-// The stories test takes about 1 s alone, the Testing Library default wait; a parallel
-// `pnpm test` tips it over. A passing wait returns as soon as the element is there.
-configure({ asyncUtilTimeout: 5000 });
 
 const text = (over: Partial<TextListItem>): TextListItem => ({
   id: "t",
@@ -119,6 +116,13 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string)
 };
 
 describe("Read screen", () => {
+  // The first test would otherwise spend its findBy waits on one-time loads: the Read and reader
+  // chunks, and the bundled stories (3.2 MB of JSON) behind the Stories shelf. Under a full
+  // parallel run that took 2.5 s of the 5 s a findBy waits.
+  beforeAll(
+    () => Promise.all([import("./Read.js"), import("./ReaderPage.js"), loadStories()]),
+    30_000,
+  );
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
     const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });

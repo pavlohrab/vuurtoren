@@ -279,6 +279,21 @@ describe("Reader", () => {
     expect(matchAnswer("bal", "bel")).toBe("incorrect");
   });
 
+  describe("highlighted", () => {
+    it("marks the highlighted words and blanks with data-hl; their states stay", () => {
+      // "bel" is new, "morgen" a blank, "huis" plain.
+      const f = fixture(TEXT, { 1: "new", 3: "cloze" });
+      const { container } = render(<Reader {...f} mode="cloze" highlighted={new Set([1, 3])} />);
+      const bel = screen.getByText("bel");
+      expect(bel).toHaveAttribute("data-hl");
+      expect(bel).toHaveAttribute("data-label", "new");
+      const blank = container.querySelector<HTMLInputElement>('.k-cloze[data-blank="3"]')!;
+      expect(blank).toHaveAttribute("data-hl");
+      expect(screen.getByText("Ik")).not.toHaveAttribute("data-hl");
+      expect(container.querySelectorAll("[data-hl]")).toHaveLength(2);
+    });
+  });
+
   describe("headings", () => {
     const HEAD = "De trein\n\nIk reis morgen naar huis.\n\nHet huis is groot.";
     const level2 = new Map([[0, 2 as const]]);

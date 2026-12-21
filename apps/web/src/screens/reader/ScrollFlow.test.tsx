@@ -2,6 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAtChar } from "./bookMath.js";
+import { MarginMarks } from "./annotations/MarginMarks.js";
 import { FADE_PX, ScrollFlow, type ScrollHandle } from "./ScrollFlow.js";
 
 const VIEW = 200;
@@ -56,7 +57,14 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
   const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
-  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, scroller, change, ...view };
+  const goTo = (char: number) => {
+    let moved = false;
+    act(() => {
+      moved = handle.current!.goTo(char);
+    });
+    return moved;
+  };
+  return { onAnchor, onOpen, onReflow, onLift, onMiddle, step, goTo, scroller, change, ...view };
 }
 
 /** Scroll like a finger: several events, then the quiet that settles. */
@@ -381,6 +389,33 @@ describe("ScrollFlow", () => {
     });
   });
 
+  describe("goTo, a jump from Contents", () => {
+    it("puts the word at the clear top, as the flow opens on start, and reads it as the place", () => {
+      const { scroller, onAnchor, goTo } = setup({ start: { char: 0 } });
+      onAnchor.mockClear();
+      expect(goTo(250)).toBe(true);
+      // The first word at or after 250 is word 25, at 25 * 20.
+      expect(scroller.scrollTop).toBe(500);
+      act(() => void vi.advanceTimersByTime(500));
+      // The jump moved the reader: the new place is read, once.
+      expect(onAnchor).toHaveBeenCalledTimes(1);
+      expect(onAnchor.mock.lastCall![0]).toMatchObject({ first: 25, i: 25, char: 250 });
+    });
+
+    it("back to the first word goes to the very top", () => {
+      const { scroller, goTo } = setup({ start: { char: 200 } });
+      expect(scroller.scrollTop).toBe(400);
+      goTo(0);
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    it("says when the word is already at the top, so nothing moved", () => {
+      const { goTo } = setup({ start: { char: 200 } });
+      expect(goTo(200)).toBe(false);
+      expect(goTo(999)).toBe(true);
+    });
+  });
+
   describe("the lift above the word sheet", () => {
     const wrapper = (scroller: HTMLElement) => scroller.querySelector<HTMLElement>(".scroll-lift")!;
 
@@ -488,6 +523,67 @@ describe("ScrollFlow", () => {
       scroller.scrollTo = to as never;
       step(1);
       expect(to).toHaveBeenCalledWith({ top: 168, behavior: "auto" });
+    });
+  });
+
+  describe("margin marks", () => {
+    // Paragraphs start at words 0, 5 and 12 (chars 0, 50, 120); each is bookmarked.
+    const marks = [
+      { char: 0, annId: "a", quote: "Het begin van de reis" },
+      { char: 50, annId: "b", quote: "Op het perron staan veel mensen te wachten" },
+      { char: 120, annId: "c", quote: "Het station" },
+    ];
+    const margin = (topChar: number, removable: boolean, onRemove = vi.fn()) => (
+      <MarginMarks
+        marks={marks}
+        topChar={topChar}
+        removable={removable}
+        onRemove={onRemove}
+        charOf={charOf}
+      />
+    );
+    const shown = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLElement>(".margin-mark")].map((m) => m.dataset["ann"]);
+
+    it("a mark beside each bookmarked paragraph but the one at the top", () => {
+      const { container, change } = setup({ start: { char: 0 }, margin: margin(0, true) });
+      expect(shown(container)).toEqual(["b", "c"]);
+      change({ margin: margin(50, true) });
+      expect(shown(container)).toEqual(["a", "c"]);
+    });
+
+    it("level with the paragraph's first line, and they scroll with the text", () => {
+      const { container } = setup({ start: { char: 0 }, margin: margin(0, true) });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      // Word 5 is 100 px below the first; the 32 px target is centred on its 20 px line.
+      expect(b.style.top).toBe("94px");
+      expect(b.closest(".scroll-lift")).not.toBeNull();
+    });
+
+    it("on a phone a mark takes no taps", () => {
+      const { container } = setup({ start: { char: 0 }, margin: margin(0, false) });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      expect(b.tagName).toBe("SPAN");
+      expect(b).toHaveClass("margin-mark--still");
+      expect(container.querySelector(".margin-mark button, button.margin-mark")).toBeNull();
+    });
+
+    it("on a computer a click removes that bookmark and does not hide the bars", () => {
+      const onRemove = vi.fn();
+      const { container, onMiddle } = setup({
+        start: { char: 0 },
+        margin: margin(0, true, onRemove),
+      });
+      const b = container.querySelector<HTMLElement>('[data-ann="b"]')!;
+      expect(b.tagName).toBe("BUTTON");
+      expect(b).toHaveAttribute(
+        "aria-label",
+        "Remove the bookmark at Op het perron staan veel mensen",
+      );
+      expect(b).not.toHaveClass("margin-mark--still");
+      fireEvent.click(b);
+      expect(onRemove).toHaveBeenCalledWith("b");
+      expect(onMiddle).not.toHaveBeenCalled();
     });
   });
 });

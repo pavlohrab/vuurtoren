@@ -56,6 +56,19 @@ def model_dir() -> Path:
     return data_path("VUURTOREN_MT_DIR", "mt-nl-en")
 
 
+def _intra_threads(n: int) -> int:
+    """``n``, but never more than ``$OMP_THREAD_LIMIT`` allows.
+
+    CTranslate2's intra threads are OpenMP threads. On AMD CPUs it runs its matrix products in
+    oneDNN, which gives wrong translations when OpenMP may start fewer threads than asked for
+    (``OMP_THREAD_LIMIT=1`` with 4 intra threads broke 29 of 49 sentences of an article).
+    """
+    env = os.environ.get("OMP_THREAD_LIMIT", "").strip()
+    if env.isdigit() and int(env) > 0:
+        return min(n, int(env))
+    return n
+
+
 class MtEngine:
     """CTranslate2 + SentencePiece translator for one language pair.
 
@@ -87,7 +100,7 @@ class MtEngine:
             device="cpu",
             compute_type="int8",  # the pack is int8 already; older float32 models quantise at load
             inter_threads=1,
-            intra_threads=intra_threads or min(4, os.cpu_count() or 1),
+            intra_threads=_intra_threads(intra_threads or min(4, os.cpu_count() or 1)),
         )
         self._lock = threading.Lock()
 

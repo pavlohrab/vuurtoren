@@ -83,6 +83,36 @@ describe("OcrReview pages", () => {
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
   });
 
+  it("the word to correct is selected as its box opens, not a frame later", async () => {
+    // A frame that comes late (a loaded device): it would select the letters typed so far.
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    try {
+      const user = userEvent.setup();
+      const flag: OcrFlag = {
+        start: 4,
+        end: 7,
+        word: "zin",
+        reason: "unknown",
+        conf: 0.5,
+        suggestions: ["zon"],
+        box: { page: 1, x: 0.1, y: 0.1, w: 0.1, h: 0.05 },
+      };
+      render(<Pages flags={[flag]} />);
+      const selected = () => {
+        const box = screen.getByLabelText<HTMLInputElement>("Correct word");
+        return [box.value, box.selectionStart, box.selectionEnd];
+      };
+      await user.keyboard("e");
+      expect(selected()).toEqual(["zin", 0, 3]);
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      expect(selected()).toEqual(["zin", 0, 3]);
+    } finally {
+      window.requestAnimationFrame = raf;
+    }
+  });
+
   it("keeps the page in view after the learner edits the whole text", async () => {
     const user = userEvent.setup();
     function Edit() {
@@ -565,6 +595,10 @@ describe("OcrReview outline and left-out blocks", () => {
     const labels = reasons.map((r) => reasonLabel(r));
     expect(labels).not.toContain(reasonLabel("something new"));
     expect(new Set(labels).size).toBe(reasons.length);
+  });
+
+  it("a reason the app does not know reads Other", () => {
+    expect(reasonLabel("something new")).toBe("Other");
   });
 });
 
