@@ -7,7 +7,15 @@ import type { OutlineEntry } from "@app/core";
 import { Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useDebounced } from "../../../useDebounced.js";
-import { fold, type SearchGroup, type SearchHit, searchText } from "./search.js";
+import {
+  fold,
+  type Folder,
+  folder,
+  matchSpans,
+  type SearchGroup,
+  type SearchHit,
+  searchText,
+} from "./search.js";
 
 /** The most results listed. */
 const LIMIT = 200;
@@ -23,14 +31,21 @@ export interface TextSearch {
   total: number;
   /** There are more than LIMIT results; the first LIMIT are in `groups`. */
   more: boolean;
+  /** Every match, past LIMIT too: the text marks them all. */
+  all: { start: number; end: number }[];
 }
 
 /** Two characters or more once folded, as `searchText` asks. */
 const enough = (q: string) => fold(q).text.trim().length >= 2;
 
-/** The search for `q` (enough characters), cut to LIMIT results. */
-function run(content: string, outline: readonly OutlineEntry[], q: string): TextSearch {
-  const groups = searchText(content, outline, q, LIMIT + 1);
+/** The search for `q` (enough characters), its list cut to LIMIT results. */
+function run(
+  content: string,
+  outline: readonly OutlineEntry[],
+  q: string,
+  foldOf: Folder,
+): TextSearch {
+  const groups = searchText(content, outline, q, LIMIT + 1, foldOf);
   let total = groups.reduce((n, g) => n + g.hits.length, 0);
   const more = total > LIMIT;
   if (more) {
@@ -39,7 +54,7 @@ function run(content: string, outline: readonly OutlineEntry[], q: string): Text
     if (last.hits.length === 0) groups.pop();
     total = LIMIT;
   }
-  return { query: q, content, groups, total, more };
+  return { query: q, content, groups, total, more, all: matchSpans(content, q, foldOf) };
 }
 
 /**
@@ -54,6 +69,8 @@ export function useTextSearch(
   wait = WAIT_MS,
 ): { search: TextSearch | null; flush: () => TextSearch | null } {
   const typed = query.trim();
+  /** The folded text, kept while the search is in use and let go with it. */
+  const [foldOf] = useState(folder);
   const settled = useDebounced(typed, wait);
   /** What a flush searched, and where: shown at once while it is still what is typed. */
   const [flushed, setFlushed] = useState<{
@@ -70,13 +87,13 @@ export function useTextSearch(
   const q = wait === 0 || held ? typed : settled;
   // A flush's results are shown as they are, not searched again.
   const found = useMemo(
-    () => (!enough(q) ? null : held?.query === q ? held : run(content, outline, q)),
-    [content, outline, q, held],
+    () => (!enough(q) ? null : held?.query === q ? held : run(content, outline, q, foldOf)),
+    [content, outline, q, held, foldOf],
   );
   const flush = () => {
     if (!enough(typed)) return null;
     if (q === typed && found) return found;
-    const r = run(content, outline, typed);
+    const r = run(content, outline, typed, foldOf);
     setFlushed({ outline, r });
     return r;
   };
@@ -108,7 +125,15 @@ export function SearchField({
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          if (e.nativeEvent.isComposing) return;
+          // Escape empties a filled field first; Contents closes on the next one.
+          if (e.key === "Escape" && value) {
+            e.preventDefault();
+            e.stopPropagation();
+            onChange("");
+            return;
+          }
+          if (e.key !== "Enter") return;
           e.preventDefault();
           onEnter?.();
         }}
@@ -132,6 +157,8 @@ export function SearchField({
 }
 
 const PARAGRAPH = /\n[^\S\n]*\n/;
+/** A sentence's end, with any closing quote or bracket: no "…" after it. */
+const ENDS = /[.!?…]["'”’»)\]]*$/u;
 const SPACES = /\s+/g;
 
 /** The paragraph has words in `s` (its part beyond the snippet): the snippet cuts it there. */
@@ -169,7 +196,7 @@ function snippet(content: string, hit: SearchHit): { before: string; after: stri
   const line = (s: string) => s.replace(SPACES, " ");
   return {
     before: (lead ? "…" : "") + line(before),
-    after: line(after) + (tail ? "…" : ""),
+    after: line(after) + (tail && !ENDS.test(after) ? "…" : ""),
   };
 }
 
@@ -177,6 +204,11 @@ const count = (s: TextSearch) =>
   s.more
     ? `More than ${LIMIT} results. Here are the first ${LIMIT}.`
     : `${s.total} result${s.total === 1 ? "" : "s"}`;
+const none = (s: TextSearch) => `No results for “${s.query}” in this text.`;
+
+/** What the panel's one status says: the count, that nothing was found, or nothing. */
+export const searchStatus = (s: TextSearch | null) =>
+  !s ? "" : s.total === 0 ? none(s) : count(s);
 
 export function SearchResults({
   search,
@@ -197,17 +229,13 @@ export function SearchResults({
   if (search.total === 0)
     return (
       <div className="search-results">
-        <p className="contents-empty" role="status" aria-live="polite">
-          No results for “{search.query}” in this text.
-        </p>
+        <p className="contents-empty">{none(search)}</p>
       </div>
     );
   return (
     <div className="search-results">
       <div className="hl-tools">
-        <span className="hl-count" role="status" aria-live="polite">
-          {count(search)}
-        </span>
+        <span className="hl-count">{count(search)}</span>
       </div>
       {search.groups.map(({ heading, hits }) => (
         <section key={`${heading?.char ?? "top"}-${hits[0]!.start}`} className="hl-section">

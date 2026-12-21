@@ -283,7 +283,57 @@ describe("ContentsPanel", () => {
       view.rerender(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
       expect(vars().kb).toBe("320px");
       view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
       expect(vars()).toEqual({ h: "", kb: "" });
+    });
+
+    it("closed, it keeps its size and follows the keyboard until it has slid down", () => {
+      const vv = viewport(440);
+      const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      expect(vars()).toEqual({ h: "440px", kb: "320px" });
+      // The keyboard goes down while the sheet slides.
+      act(() => {
+        Object.assign(vv, { height: 760 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "760px", kb: "0px" });
+      // A child's transition is not the sheet's.
+      fireEvent.transitionEnd(sheet().querySelector(".contents-in")!, {
+        propertyName: "transform",
+      });
+      expect(vars().h).toBe("760px");
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
+      expect(vars()).toEqual({ h: "", kb: "" });
+    });
+
+    it("closed with no slide (reduced motion), it lets go of its size soon after", () => {
+      vi.useFakeTimers();
+      try {
+        viewport(440);
+        const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+        view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+        expect(vars().kb).toBe("320px");
+        act(() => vi.advanceTimersByTime(1000));
+        expect(vars()).toEqual({ h: "", kb: "" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("opened again while it slides down, it keeps following the keyboard", () => {
+      const vv = viewport(440);
+      const view = render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open={false} modal onClose={() => {}} tabs={two} />);
+      view.rerender(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      // The first close's end does not take the size from the open sheet.
+      fireEvent.transitionEnd(sheet(), { propertyName: "transform" });
+      expect(vars().kb).toBe("320px");
+      act(() => {
+        Object.assign(vv, { height: 400 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(vars()).toEqual({ h: "400px", kb: "360px" });
     });
 
     it("without a visual viewport, nothing is set", () => {

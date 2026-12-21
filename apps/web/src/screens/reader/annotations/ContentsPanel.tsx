@@ -1,8 +1,9 @@
 /**
  * The Contents panel: a column on the left on a computer, a sheet on a phone. Search on top (when
  * there is one), then the tabs, which take the arrow keys. Closed, it is hidden and out of reach.
- * Opening it puts the focus on the row where the reader is; Escape closes it from anywhere, and
- * closing gives the focus back. On a phone the sheet is a modal dialog: what is behind it is inert.
+ * Opening it puts the focus on the row where the reader is, or on the search field when asked;
+ * Escape closes it from anywhere (a filled search field is emptied first), and closing gives the
+ * focus back. On a phone the sheet is a modal dialog: what is behind it is inert.
  */
 import { Button, Tabs } from "@app/ui";
 import { X } from "lucide-react";
@@ -31,6 +32,9 @@ function around(panel: HTMLElement): HTMLElement[] {
 /** What Tab stops on in the panel. */
 const FOCUSABLE = 'button:not([disabled]), a[href], input, [tabindex]:not([tabindex="-1"])';
 
+/** The longest the phone's sheet takes to slide down (--dur, with room to spare). */
+const CLOSE_MS = 600;
+
 /** Menus, lists and other dialogs over the reader keep their own Escape. */
 const OWN_ESCAPE = "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog]";
 
@@ -48,6 +52,8 @@ export function ContentsPanel({
   tabs,
   search,
   results,
+  status = "",
+  startAt = "row",
   modal = false,
   returnFocus = () => {},
 }: {
@@ -57,6 +63,10 @@ export function ContentsPanel({
   search?: ReactNode;
   /** The search's results: shown in the tabs' place while there are any to show. */
   results?: ReactNode;
+  /** The search's count, or that nothing was found: read out by a screen reader as it changes. */
+  status?: string;
+  /** Where the focus goes as it opens: the row where the reader is, or the search field. */
+  startAt?: "row" | "search";
   /** A phone: the sheet covers the page, as a modal dialog; the rest of the page is inert. */
   modal?: boolean;
   /** Where the focus goes when the panel closes (the Contents button). */
@@ -69,6 +79,10 @@ export function ContentsPanel({
   useLayoutEffect(() => {
     openRef.current = open;
   });
+  const startRef = useRef(startAt);
+  useLayoutEffect(() => {
+    startRef.current = startAt;
+  });
   const close = useStableHandler(onClose);
   const back = useStableHandler(returnFocus);
 
@@ -78,15 +92,19 @@ export function ContentsPanel({
     // The row where the reader is, else the first row, else the close button. While searching,
     // the result jumped to, else the first result, else the search field.
     const found = panel.querySelector<HTMLElement>(".contents-results");
-    const first = found
-      ? (found.querySelector<HTMLElement>(".search-hit[aria-current]") ??
-        found.querySelector<HTMLElement>(".search-hit") ??
-        panel.querySelector<HTMLElement>(".contents-search input"))
-      : (panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
-        panel.querySelector<HTMLElement>(
-          "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump, button.hl-item)",
-        ) ??
-        panel.querySelector<HTMLElement>(".contents-head button"));
+    const field = panel.querySelector<HTMLElement>(".contents-search input");
+    const first =
+      startRef.current === "search" && field
+        ? field
+        : found
+          ? (found.querySelector<HTMLElement>(".search-hit[aria-current]") ??
+            found.querySelector<HTMLElement>(".search-hit") ??
+            panel.querySelector<HTMLElement>(".contents-search input"))
+          : (panel.querySelector<HTMLElement>("[role=tabpanel]:not([hidden]) [aria-current]") ??
+            panel.querySelector<HTMLElement>(
+              "[role=tabpanel]:not([hidden]) :is(.contents-row, .contents-bm-jump, button.hl-item)",
+            ) ??
+            panel.querySelector<HTMLElement>(".contents-head button"));
     first?.focus({ preventScroll: true });
     first?.scrollIntoView?.({ block: "center" });
     const inert = modal ? around(panel) : [];
@@ -117,6 +135,9 @@ export function ContentsPanel({
       const t = e.target instanceof Element ? e.target : null;
       const own = t?.closest(OWN_ESCAPE);
       if (own && own !== panel) return;
+      // A filled search field empties itself first (SearchField).
+      if (t instanceof HTMLInputElement && t.type === "search" && t.value && panel.contains(t))
+        return;
       e.preventDefault();
       e.stopPropagation();
       close();
@@ -135,11 +156,15 @@ export function ContentsPanel({
   }, [open, modal, close, back]);
 
   // The phone's sheet ends above the keyboard. A WebView that does not resize for the keyboard
-  // still shrinks its visual viewport: the sheet takes that room, and sits on the keyboard.
+  // still shrinks its visual viewport: the sheet takes that room, and sits on the keyboard. Closed,
+  // it keeps following it until it has slid down.
+  /** Stops a sheet's sizing still running (its close not yet over). */
+  const unsize = useRef<(() => void) | null>(null);
   useEffect(() => {
     const panel = ref.current;
     const vv = window.visualViewport;
     if (!open || !modal || !panel || !vv) return;
+    unsize.current?.();
     const fit = () => {
       const kb = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
       panel.style.setProperty("--contents-vv-h", `${vv.height}px`);
@@ -148,13 +173,28 @@ export function ContentsPanel({
     fit();
     vv.addEventListener("resize", fit);
     vv.addEventListener("scroll", fit);
-    return () => {
+    let timer = 0;
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target === panel && e.propertyName === "transform") stop();
+    };
+    const stop = () => {
       vv.removeEventListener("resize", fit);
       vv.removeEventListener("scroll", fit);
+      panel.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(timer);
       panel.style.removeProperty("--contents-vv-h");
       panel.style.removeProperty("--contents-kb");
+      if (unsize.current === stop) unsize.current = null;
+    };
+    unsize.current = stop;
+    return () => {
+      // Left, or now a computer: at once. Closed: once the slide down ends (or no slide runs).
+      if (openRef.current) return stop();
+      panel.addEventListener("transitionend", onEnd);
+      timer = window.setTimeout(stop, CLOSE_MS);
     };
   }, [open, modal]);
+  useEffect(() => () => unsize.current?.(), []);
 
   return (
     // A div, so the phone's sheet may be a dialog (an aside may not); a landmark on a computer.
@@ -178,6 +218,10 @@ export function ContentsPanel({
             <X size={16} aria-hidden />
           </Button>
         </div>
+        {/* One status, there all along, so its changes are read out. */}
+        <p className="k-sr" role="status" aria-live="polite">
+          {status}
+        </p>
         {results ? <div className="contents-results">{results}</div> : null}
         {/* Fills the rest of the panel, so the tab's panel scrolls inside it. Kept while the
             results show, so the tab in use stays. */}

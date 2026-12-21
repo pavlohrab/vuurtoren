@@ -21,7 +21,13 @@ import {
   WORD_JUMP_DOWN,
 } from "../fakeFlowLayout.js";
 import { FADE_PX } from "../ScrollFlow.js";
-import { SearchField, SearchResults, type TextSearch, useTextSearch } from "./SearchBox.js";
+import {
+  SearchField,
+  SearchResults,
+  searchStatus,
+  type TextSearch,
+  useTextSearch,
+} from "./SearchBox.js";
 import * as searchModule from "./search.js";
 
 // The real search, counted: Enter must search once.
@@ -156,6 +162,29 @@ describe("useTextSearch", () => {
     expect(s.total).toBe(200);
     expect(s.more).toBe(true);
     expect(s.groups.flatMap((g) => g.hits)).toHaveLength(200);
+    // The text marks every match: the 200 are for the list only.
+    expect(s.all).toHaveLength(250);
+  });
+
+  it("keeps the folded text while it is in use and lets it go with the reader", () => {
+    const content = "één kat, één hond. ".repeat(50);
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      const first = renderHook(({ q }) => useTextSearch(content, OUTLINE, q, 0), {
+        initialProps: { q: "een" },
+      });
+      const once = normalize.mock.calls.length;
+      expect(once).toBeGreaterThanOrEqual(200);
+      first.rerender({ q: "hond" });
+      expect(normalize.mock.calls.length - once).toBeLessThanOrEqual(4);
+      first.unmount();
+      // A new reader folds the text again: nothing was kept after the last one went.
+      const before = normalize.mock.calls.length;
+      renderHook(() => useTextSearch(content, OUTLINE, "een", 0));
+      expect(normalize.mock.calls.length - before).toBeGreaterThanOrEqual(200);
+    } finally {
+      normalize.mockRestore();
+    }
   });
 });
 
@@ -195,13 +224,31 @@ describe("SearchResults", () => {
       expect(s.textContent).not.toMatch(/\n|\s\s/);
   });
 
-  it("the count is a polite status, so a screen reader hears it; so is the no-results line", () => {
+  it("the count and the no-results line are no live region: the panel's one status reads them", () => {
     const { unmount } = results("kat");
-    expect(screen.getByRole("status")).toHaveTextContent("3 results");
-    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText("3 results")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
     unmount();
     results("vogel");
-    expect(screen.getByRole("status")).toHaveTextContent("No results for “vogel” in this text.");
+    expect(screen.getByText("No results for “vogel” in this text.")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("searchStatus says what the visible line says, and nothing without a search", () => {
+    expect(searchStatus(null)).toBe("");
+    expect(searchStatus(searched("kat"))).toBe("3 results");
+    expect(searchStatus(searched("slaapt"))).toBe("1 result");
+    expect(searchStatus(searched("vogel"))).toBe("No results for “vogel” in this text.");
+    expect(searchStatus(searched("kat", Array<string>(250).fill("kat").join(" ")))).toBe(
+      "More than 200 results. Here are the first 200.",
+    );
+  });
+
+  it("a snippet cut right after a sentence's end shows no … after it", () => {
+    const text = `de kat ${"x ".repeat(15)}woont. ${Array<string>(20).fill("boom").join(" ")}`;
+    render(<SearchResults search={searched("kat", text)!} lang="nl" onJump={() => {}} />);
+    const snippet = document.querySelector(".search-snippet")!.textContent!;
+    expect(snippet).toMatch(/woont\.$/);
   });
 
   it("one result says so", () => {
@@ -292,12 +339,31 @@ describe("Search in the reader", () => {
       },
     });
 
-  async function open(calls: string[] = [], highlight?: string) {
+  async function open(
+    calls: string[] = [],
+    highlight?: string,
+    {
+      wrap = (s) => s,
+      contents = true,
+      text = "t-trein",
+    }: {
+      /** Changes what the services give (a blank in Cloze). */
+      wrap?: (s: AppServices) => AppServices;
+      /** Opens Contents (on a computer). */
+      contents?: boolean;
+      /** The text to open, or the words of a pasted one. */
+      text?: string | { paste: string };
+    } = {},
+  ) {
     const services = createMockServices({ latencyMs: 0, demoLibrary: true });
+    const id =
+      typeof text === "string"
+        ? text
+        : await services.importText({ kind: "paste", content: text.paste, title: "Katten" });
     if (highlight) {
-      const start = (await services.getReading("t-trein"))!.text.content.indexOf(highlight);
+      const start = (await services.getReading(id))!.text.content.indexOf(highlight);
       await services.addAnnotation!({
-        textId: "t-trein",
+        textId: id,
         kind: "highlight",
         start,
         end: start + highlight.length,
@@ -308,14 +374,41 @@ describe("Search in the reader", () => {
     }
     render(
       <App
-        services={noting(calls)(services)}
-        history={createMemoryHistory({ initialEntries: ["/read/t-trein"] })}
+        services={noting(calls)(wrap(services))}
+        history={createMemoryHistory({ initialEntries: [`/read/${id}`] })}
       />,
     );
     await screen.findAllByRole("button", { name: "Contents" }, SLOW);
-    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
-    return { services, content: (await services.getReading("t-trein"))!.text.content };
+    if (contents)
+      await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    return { services, content: (await services.getReading(id))!.text.content };
   }
+  /** The text's open blank on `word`, wherever it falls (Cloze). */
+  const blanking =
+    (word: string) =>
+    (s: AppServices): AppServices => ({
+      ...s,
+      getReading: async (id: string) => {
+        const v = await s.getReading(id);
+        if (!v) return v;
+        const i = v.tokens.find((t) => v.text.content.slice(t.start, t.end) === word)!.i;
+        return {
+          ...v,
+          plans: v.plans.map((p) => ({
+            ...p,
+            clozes: p.tokens.some((t) => t.i === i) ? [i] : [],
+            tokens: p.tokens.map((t) =>
+              t.i === i
+                ? { ...t, label: "cloze" as const }
+                : t.label === "cloze"
+                  ? { ...t, label: "known" as const }
+                  : t,
+            ),
+          })),
+        };
+      },
+    });
+  const contentsEl = () => document.getElementById("reader-contents")!;
   const panel = () => screen.getByRole("complementary", { name: "Contents" });
   const field = () => within(panel()).getByRole("searchbox", { name: "Search this text" });
   const boxesOf = (c: string) =>
@@ -477,7 +570,11 @@ describe("Search in the reader", () => {
     await open();
     await userEvent.type(field(), "fiets");
     expect(
-      await within(panel()).findByText("No results for “fiets” in this text.", {}, SLOW),
+      await within(panel()).findByText(
+        "No results for “fiets” in this text.",
+        { selector: ".contents-empty" },
+        SLOW,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -554,5 +651,155 @@ describe("Search in the reader", () => {
     await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
     await waitFor(() => expect(pageLine()).toMatch(new RegExp(`^Page ${treins[1]} of`)), SLOW);
     await waitFor(() => expect(matchBoxes().length).toBeGreaterThan(0));
+  });
+
+  it("every match has its line in the text, also past the 200 the list shows", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open([], undefined, {
+      text: { paste: Array<string>(210).fill("De kat slaapt.").join("\n\n") },
+    });
+    await userEvent.type(field(), "kat");
+    await waitFor(() => expect(document.querySelectorAll(".search-hit")).toHaveLength(200), SLOW);
+    const kats = [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")].filter(
+      (w) => w.textContent === "kat",
+    );
+    expect(kats).toHaveLength(210);
+    await waitFor(() => expect(kats.at(-1)).toHaveAttribute("data-found"));
+    expect(kats.every((w) => w.hasAttribute("data-found"))).toBe(true);
+    // Each «kat» is one word on one line: one line each.
+    expect(foundBoxes()).toHaveLength(210);
+  });
+
+  it("any change to the words searched takes the strong mark away", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    await userEvent.click(within(panel()).getByRole("button", { name: /hun trein/ }));
+    await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+    // Back in the field by the keyboard, so no tap in the page: one more letter.
+    field().focus();
+    await userEvent.keyboard("{End}x");
+    await waitFor(() => expect(matchBoxes()).toHaveLength(0));
+    // And back: the words match again, but the mark stays gone; the tints come back.
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2), SLOW);
+    expect(matchBoxes()).toHaveLength(0);
+  });
+
+  it("one status in the panel says the count or that nothing was found: it stays while the panel is open, only its text changes", async () => {
+    await open();
+    const statuses = () => within(contentsEl()).getAllByRole("status");
+    expect(statuses()).toHaveLength(1);
+    const status = statuses()[0]!;
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent(/^$/);
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(status).toHaveTextContent(/^2 results$/), SLOW);
+    expect(statuses()).toEqual([status]);
+    await userEvent.clear(field());
+    await userEvent.type(field(), "fiets");
+    await waitFor(
+      () => expect(status).toHaveTextContent(/^No results for “fiets” in this text\.$/),
+      SLOW,
+    );
+    expect(statuses()).toEqual([status]);
+    await userEvent.clear(field());
+    expect(status).toHaveTextContent(/^$/);
+    expect(statuses()).toEqual([status]);
+  });
+
+  it("Escape in a filled field empties it first; a second Escape closes Contents", async () => {
+    await open();
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    await userEvent.keyboard("{Escape}");
+    expect(field()).toHaveValue("");
+    expect(document.activeElement).toBe(field());
+    expect(contentsEl()).toHaveAttribute("data-open");
+    await userEvent.keyboard("{Escape}");
+    expect(contentsEl()).not.toHaveAttribute("data-open");
+  });
+
+  it("/ opens Contents with the focus in the search field; the Contents button still starts on the row", async () => {
+    await open([], undefined, { contents: false });
+    expect(contentsEl()).not.toHaveAttribute("data-open");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("/");
+    await waitFor(() => expect(contentsEl()).toHaveAttribute("data-open"));
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+    expect(field()).toHaveValue("");
+    // Already open, from a row: / goes to the field too.
+    await userEvent.keyboard("{Escape}");
+    expect(contentsEl()).not.toHaveAttribute("data-open");
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await waitFor(() => expect(contentsEl()).toHaveAttribute("data-open"));
+    expect(document.activeElement).not.toBe(field());
+    expect(contentsEl().contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("/");
+    expect(document.activeElement).toBe(field());
+    expect(field()).toHaveValue("");
+    // The shortcuts list names it.
+    await userEvent.keyboard("{Escape}");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("?");
+    const keys = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(keys).getByText("/")).toBeInTheDocument();
+    expect(within(keys).getByText("Search this text")).toBeInTheDocument();
+  });
+
+  it("on a computer, closing Contents takes the tints away; opening it again brings them back", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open();
+    await userEvent.type(field(), "trein");
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2), SLOW);
+    await userEvent.click(within(panel()).getByRole("button", { name: "Close Contents" }));
+    await waitFor(() => expect(foundBoxes()).toHaveLength(0));
+    expect(document.querySelector("[data-found]")).toBeNull();
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await waitFor(() => expect(foundBoxes()).toHaveLength(2));
+  });
+
+  it("on a phone the tints stay after the sheet closes on a jump", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    await open([], undefined, { contents: false });
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--phone")!);
+    const sheet = screen.getByRole("dialog", { name: "Contents" });
+    await userEvent.type(within(sheet).getByRole("searchbox"), "trein");
+    await waitFor(() => expect(listed()).toHaveLength(4), SLOW);
+    await userEvent.click(within(sheet).getByRole("button", { name: /hun trein/ }));
+    expect(contentsEl()).not.toHaveAttribute("data-open");
+    await waitFor(() => expect(matchBoxes()).toHaveLength(1));
+    expect(foundBoxes()).toHaveLength(1);
+  });
+
+  it("Cloze: an open blank's word is not found, and a snippet over the blank does not show it", async () => {
+    await open([], undefined, { wrap: blanking("groot") });
+    await userEvent.click(await screen.findByRole("tab", { name: "Cloze" }));
+    await waitFor(() => expect(document.querySelector("input.k-cloze")).not.toBeNull(), SLOW);
+    await userEvent.type(field(), "groot");
+    expect(
+      await within(panel()).findByText(
+        "No results for “groot” in this text.",
+        { selector: ".contents-empty" },
+        SLOW,
+      ),
+    ).toBeInTheDocument();
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Amsterdam is");
+    await waitFor(() => expect(listed()).toHaveLength(2), SLOW);
+    const snippet = listed()[1]!;
+    expect(snippet).toContain("Amsterdam is");
+    expect(snippet).not.toMatch(/groot/i);
   });
 });

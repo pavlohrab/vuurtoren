@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutlineEntry } from "@app/core";
-import { fold, searchText } from "./search.js";
+import { fold, folder, matchSpans, searchText } from "./search.js";
 
 const allHits = (groups: ReturnType<typeof searchText>) => groups.flatMap((g) => g.hits);
 
@@ -127,16 +127,38 @@ describe("searchText", () => {
   describe("folding the content", () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it("folds the same content once for two searches", () => {
+    it("a folder folds the same content once for two searches", () => {
       const content = "één kat, één hond. ".repeat(50);
       const normalize = vi.spyOn(String.prototype, "normalize");
-      expect(allHits(searchText(content, [], "een"))).toHaveLength(100);
+      const f = folder();
+      expect(allHits(searchText(content, [], "een", 200, f))).toHaveLength(100);
       const first = normalize.mock.calls.length;
       // Each of the 200 é is folded; ASCII may take a fast path.
       expect(first).toBeGreaterThanOrEqual(200);
-      expect(allHits(searchText(content, [], "hond"))).toHaveLength(50);
+      expect(allHits(searchText(content, [], "hond", 200, f))).toHaveLength(50);
       // Only the query is folded again.
       expect(normalize.mock.calls.length - first).toBeLessThanOrEqual(4);
     });
+
+    it("keeps no text of its own: without a folder each search folds again", () => {
+      const content = "één kat, één hond. ".repeat(50);
+      const normalize = vi.spyOn(String.prototype, "normalize");
+      searchText(content, [], "een");
+      const first = normalize.mock.calls.length;
+      searchText(content, [], "een");
+      expect(normalize.mock.calls.length - first).toBeGreaterThanOrEqual(200);
+    });
+  });
+});
+
+describe("matchSpans", () => {
+  it("gives every match, with no limit, in the same offsets as searchText", () => {
+    const content = "Kat ".repeat(500);
+    const spans = matchSpans(content, "kat");
+    expect(spans).toHaveLength(500);
+    expect(spans.slice(0, 200)).toEqual(
+      allHits(searchText(content, [], "kat")).map(({ start, end }) => ({ start, end })),
+    );
+    expect(matchSpans(content, "k")).toEqual([]);
   });
 });

@@ -37,12 +37,18 @@ export function fold(s: string): { text: string; map: number[] } {
   return { text, map };
 }
 
-let last: { content: string; folded: ReturnType<typeof fold> } | null = null;
+export type Folder = (content: string) => ReturnType<typeof fold>;
 
-/** `fold(content)`, kept for the last content searched: each keystroke searches the same text. */
-function folded(content: string): ReturnType<typeof fold> {
-  if (last?.content !== content) last = { content, folded: fold(content) };
-  return last.folded;
+/**
+ * `fold`, kept for the last content folded: each keystroke searches the same text. The fold goes
+ * with the folder (the reader's search keeps one), so nothing stays once the reader is left.
+ */
+export function folder(): Folder {
+  let last: { content: string; folded: ReturnType<typeof fold> } | null = null;
+  return (content) => {
+    if (last?.content !== content) last = { content, folded: fold(content) };
+    return last.folded;
+  };
 }
 
 export interface SearchHit {
@@ -81,6 +87,36 @@ function after(content: string, end: number): string {
 }
 
 /**
+ * Each match of `query` in `content`, in order, as UTF-16 offsets: plain substring search of the
+ * folded text. Queries under 2 chars find nothing.
+ */
+function* matches(
+  content: string,
+  query: string,
+  foldOf: Folder,
+): Generator<{ start: number; end: number }> {
+  if (LONE_SURROGATE.test(query)) return;
+  const q = fold(query).text;
+  if (q.trim().length < 2) return;
+  const { text, map } = foldOf(content);
+  for (let k = text.indexOf(q); k !== -1; k = text.indexOf(q, k + q.length)) {
+    // A query that ends inside a char folded to two (ĳ) takes the whole char.
+    let e = k + q.length;
+    while (e < text.length && map[e] === map[e - 1]) e++;
+    yield { start: map[k]!, end: map[e]! };
+  }
+}
+
+/** Every match of `query` in `content`, with no limit. */
+export function matchSpans(
+  content: string,
+  query: string,
+  foldOf: Folder = fold,
+): { start: number; end: number }[] {
+  return [...matches(content, query, foldOf)];
+}
+
+/**
  * Plain substring search of the folded text, grouped by the heading each hit falls under.
  * Offsets are UTF-16 code units in `content`. Queries under 2 chars find nothing.
  */
@@ -89,21 +125,14 @@ export function searchText(
   outline: readonly OutlineEntry[],
   query: string,
   limit = 200,
+  foldOf: Folder = fold,
 ): SearchGroup[] {
-  if (LONE_SURROGATE.test(query)) return [];
-  const q = fold(query).text;
-  if (q.trim().length < 2) return [];
-  const { text, map } = folded(content);
   const headings = [...outline].sort((a, b) => a.char - b.char);
   const groups: SearchGroup[] = [];
   let found = 0;
   let h = -1;
-  for (let k = text.indexOf(q); k !== -1 && found < limit; k = text.indexOf(q, k + q.length)) {
-    const start = map[k]!;
-    // A query that ends inside a char folded to two (ĳ) takes the whole char.
-    let e = k + q.length;
-    while (e < text.length && map[e] === map[e - 1]) e++;
-    const end = map[e]!;
+  for (const { start, end } of matches(content, query, foldOf)) {
+    if (found >= limit) break;
     while (h + 1 < headings.length && headings[h + 1]!.char <= start) h++;
     const heading = h < 0 ? null : headings[h]!;
     let group = groups.at(-1);

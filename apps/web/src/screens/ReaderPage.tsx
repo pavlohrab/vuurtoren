@@ -25,7 +25,12 @@ import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js"
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
 import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
-import { SearchField, SearchResults, useTextSearch } from "./reader/annotations/SearchBox.js";
+import {
+  SearchField,
+  SearchResults,
+  searchStatus,
+  useTextSearch,
+} from "./reader/annotations/SearchBox.js";
 import { useJump } from "./reader/annotations/useJump.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
@@ -148,6 +153,9 @@ const READING_KEYS = new Set([
 /** A phone-sized window: the reader opens there with its controls hidden. */
 const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
+
+/** No search spans: one array, so the layer is not drawn again for an empty one. */
+const NO_SPANS: readonly { first: number; last: number }[] = [];
 
 /** Contents' column on a computer (reader.css, .contents-panel). */
 const CONTENTS_W = 330;
@@ -735,6 +743,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   });
   /** Turns the page (set below, once the page's navigation is known). */
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
+  /** The / key: the search field, in Contents (set below). */
+  const searchKeyRef = useRef<() => void>(() => {});
   /** The ribbon's tap, for the B key: only while the text is open, not on the finish screen. */
   const bookmarkRef = useRef(toggleBookmark);
   useEffect(() => {
@@ -799,6 +809,18 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       if (e.key === "?" && !typing && !t?.closest(OVERLAY_SELECTOR)) {
         e.preventDefault();
         setShortcutsOpen(true);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !typing &&
+        !t?.closest(OVERLAY_SELECTOR) &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        searchKeyRef.current();
         return;
       }
       if (t?.closest(WIDGET_SELECTOR) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1451,12 +1473,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       annotations.bookmarks.filter((a) => a.annId === annId),
       "You removed the bookmark.",
     );
-  const toggleContents = () => {
+  /** Where the focus goes as Contents opens: the row where the reader is, or the search field. */
+  const [contentsAt, setContentsAt] = useState<"row" | "search">("row");
+  const toggleContents = (at: "row" | "search" = "row") => {
     // On a phone the sheet takes the word sheet's place; on a narrow computer the column does.
     if (!contentsOpen && inspectorOpen && (phoneWide() || roomForBoth() < ROOM_FOR_BOTH))
       setInspectorOpen(false);
+    setContentsAt(at);
     setContentsOpen((v) => !v);
   };
+  useEffect(() => {
+    searchKeyRef.current = () => {
+      if (!contentsOpen) return toggleContents("search");
+      document.querySelector<HTMLElement>("#reader-contents .contents-search input")?.focus();
+    };
+  });
   /**
    * Book: the place a jump from Contents went to, and the screen it landed on (null until the book
    * reports it). While that screen shows, the reader is there, not at the screen's first word.
@@ -1508,11 +1539,27 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Search in this text, on top of Contents. A result's jump goes to the screen that holds the
   // match's first word, as a highlight's does, and marks the match there until the next tap.
   const [searchQuery, setSearchQuery] = useState("");
-  const { search, flush: flushSearch } = useTextSearch(
-    data?.text.content ?? "",
-    outline,
-    searchQuery,
-  );
+  /**
+   * The text searched. In Cloze an open blank's word is hidden in it (underscores, as long as the
+   * word), so the search neither finds it nor shows it in a snippet.
+   */
+  const searchContent = useMemo(() => {
+    const content = data?.text.content ?? "";
+    if (!blanks || !data) return content;
+    const open = flowPlans
+      .flatMap((p) => p.clozes)
+      .filter((i) => !credits.has(i) && !revealed.has(i))
+      .map((i) => data.tokens[i]!)
+      .sort((a, b) => a.start - b.start);
+    let out = "";
+    let at = 0;
+    for (const t of open) {
+      out += content.slice(at, t.start) + "_".repeat(t.end - t.start);
+      at = t.end;
+    }
+    return out + content.slice(at);
+  }, [data, blanks, flowPlans, credits, revealed]);
+  const { search, flush: flushSearch } = useTextSearch(searchContent, outline, searchQuery);
   /** The result jumped to last (its start), marked in the list. */
   const [searchAt, setSearchAt] = useState<number | null>(null);
   /** Its words, marked in the text until the next tap. Never saved. */
@@ -1521,20 +1568,23 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const searchSpans = useMemo(() => {
     if (!search || !tokens) return [];
     const out: { first: number; last: number }[] = [];
-    for (const g of search.groups)
-      for (const hit of g.hits) {
-        const span = wordSpan(tokens, hit.start, hit.end);
-        if (span) out.push(span);
-      }
+    for (const hit of search.all) {
+      const span = wordSpan(tokens, hit.start, hit.end);
+      if (span) out.push(span);
+    }
     return out;
   }, [search, tokens]);
+  /** On a computer the tints go while Contents is closed; the phone's stay after its sheet. */
+  const tinting = contentsOpen || phoneWide();
   /** Tinted: every match's words but the one marked. Never saved. */
   const searchTint = useMemo(
     () =>
-      searchMark
-        ? searchSpans.filter((f) => f.first !== searchMark.first || f.last !== searchMark.last)
-        : searchSpans,
-    [searchSpans, searchMark],
+      !tinting
+        ? NO_SPANS
+        : searchMark
+          ? searchSpans.filter((f) => f.first !== searchMark.first || f.last !== searchMark.last)
+          : searchSpans,
+    [searchSpans, searchMark, tinting],
   );
   /** Where a hit's jump goes: its first word's start (the start of a match inside a word). */
   const hitChar = useCallback(
@@ -2100,7 +2150,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       title="Contents"
       aria-expanded={contentsOpen}
       aria-controls="reader-contents"
-      onClick={toggleContents}
+      onClick={() => toggleContents()}
     >
       <TableOfContents size={16} aria-hidden />
     </Button>
@@ -2616,14 +2666,16 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             open={contentsOpen}
             onClose={() => setContentsOpen(false)}
             modal={phoneWide()}
+            startAt={contentsAt}
+            status={searchStatus(search)}
             search={
               <SearchField
                 value={searchQuery}
                 onChange={(q) => {
                   setSearchQuery(q);
                   setSearchAt(null);
-                  // An empty field ends the search: its mark goes with its tints.
-                  if (!q.trim()) setSearchMark(null);
+                  // Other words: the last jump's mark goes.
+                  setSearchMark(null);
                 }}
                 onEnter={() => {
                   // What is typed now, not the search still waiting for the typing to stop.
