@@ -17,7 +17,7 @@ import type { Exercise, ExampleSentence, ExerciseKind, WordData } from "./types.
 export interface TopicSentence {
   text: string;
   translation?: string;
-  /** The English came from the offline translator, not with the sentence (no topic cloze). */
+  /** The English is machine-made (the offline translator or the AI): no topic cloze. */
   machineEnglish?: boolean;
   /** [start, end) spans of the construction's words in `text` (UTF-16); at least one. */
   marks: [number, number][];

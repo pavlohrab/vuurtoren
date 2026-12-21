@@ -149,7 +149,11 @@ function aiTopicSentence(g: GeneratedSentence): TopicSentence[] {
     source: "ai",
     key: normalizeKey(g.text.slice(a, b)),
   };
-  if (g.translation) t.translation = g.translation;
+  // The AI's English is machine-made too: no topic cloze on it.
+  if (g.translation) {
+    t.translation = g.translation;
+    t.machineEnglish = true;
+  }
   if (g.note) t.note = g.note;
   return [t];
 }

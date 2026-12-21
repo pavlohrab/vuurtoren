@@ -160,4 +160,37 @@ describe("practice with AI sentences", () => {
     await practice.startTopicPractice(opts);
     expect(fill).toHaveBeenCalledTimes(1);
   });
+
+  it("an AI sentence's English is machine-made: no topic cloze, still a scramble", async () => {
+    const { repo } = await setup([["fiets", "learning"]]);
+    await repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "",
+      topic: "prepositions",
+      sentences: [
+        {
+          text: "De sleutels liggen op tafel.",
+          translation: "The keys are on the table.",
+          marks: [[19, 21]],
+          note: "«op» links it.",
+        },
+      ],
+      provider: "custom",
+      model: "fake",
+    });
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async () => ({ sentences: [], words: [] }),
+    });
+    const base = { detects: ["prepositions"], topicId: "prepositions" };
+    expect(await practice.startTopicPractice({ ...base, kinds: ["topic-cloze"] })).toEqual([]);
+    const scramble = await practice.startTopicPractice({ ...base, kinds: ["scramble"] });
+    expect(scramble.map((e) => e.kind)).toEqual(["scramble"]);
+  });
 });
