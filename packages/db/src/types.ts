@@ -228,6 +228,28 @@ export type AppEvent =
       segment: number;
       clozeAccuracy: number | null;
       lookupsPer100: number;
+      /**
+       * Written by an app that records seen ranges (TextRangeSeen): this page no longer finishes
+       * the text, only the seen ranges do. Pages without it (older apps) finish it as before.
+       */
+      rangesRecorded?: true;
+      /**
+       * The page was passed without being seen (a scrub, a jump, a fast scroll, Finish): it moves
+       * the place, and counts for no stats and no staircase.
+       */
+      unseen?: true;
+    }
+  | {
+      /**
+       * A range of the text's characters stayed on screen for 2 s (`SEEN_MS`) without the
+       * learner moving on. Offsets are UTF-16 code units into the content, like `Token.start`;
+       * `at` is when the 2 s were up. The union over every device finishes the text at 90%.
+       */
+      type: "TextRangeSeen";
+      textId: string;
+      start: number;
+      end: number;
+      at: number;
     }
   | {
       /**
@@ -609,6 +631,7 @@ export const EVENT_VERSIONS = {
   ReadingProgress: 1,
   ReadingPlace: 1,
   ReadingReset: 1,
+  TextRangeSeen: 1,
   AnnotationAdded: 1,
   AnnotationNoteSet: 1,
   AnnotationColorSet: 1,
@@ -712,6 +735,17 @@ export interface TextSummary {
   place?: { segment: number; char: number };
   /** When it was last read on any device (its newest page or place, synced). */
   readAt?: number;
+  /** When its seen ranges first covered 90% of its characters (`finishedAt`), on any device. */
+  finishedAt?: number;
+  /** The share of its characters seen (TextRangeSeen, every device); absent before any. */
+  seenShare?: number;
+  /** Pages were recorded by an app that records seen ranges: those tell how much was read. */
+  rangesRecorded?: true;
+  /**
+   * The next page to read by the pages of apps without seen ranges: a text read to its end
+   * before them stays finished. Absent when there are none.
+   */
+  legacySegment?: number;
   /** The title as imported, when the learner renamed the text (`title` is the edited one). */
   importedTitle?: string;
   author?: string;
@@ -723,6 +757,15 @@ export interface TextSummary {
   credit?: string;
   /** Blob id of the saved cover image (TextCoverSet). */
   coverId?: string;
+}
+
+/** A range of a text's characters seen for 2 s (TextRangeSeen), from any device. */
+export interface SeenRange {
+  textId: string;
+  start: number;
+  end: number;
+  /** When the 2 s were up, ms since epoch. */
+  at: number;
 }
 
 /** A highlight or bookmark, as projected from the Annotation events. */

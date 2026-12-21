@@ -13,7 +13,7 @@ import { Button, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
-import { minutesLeft, pagesOf, pickContinue, pickOpened, readingWpm } from "../../textPages.js";
+import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
 import { useToday } from "../../today.js";
@@ -87,7 +87,7 @@ function ContinueSlot() {
   if (!cont && texts.isPending) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
-    const { done } = pagesOf(t);
+    const done = readShare(t);
     const minutes = minutesLeft(t, readingWpm());
     return (
       <div className="today-continue">

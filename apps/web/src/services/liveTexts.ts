@@ -24,6 +24,7 @@ import {
   tokenKey,
   updateStaircase,
   usualMeaning,
+  withReadPrefix,
   type OutlineEntry,
   cleanOutline,
   pasteOutline,
@@ -957,6 +958,49 @@ export function createLiveTexts({
     return textId;
   }
 
+  /**
+   * Texts read partly on an app from before seen ranges and read on with them: their old pages
+   * count as a seen start of the text (`withReadPrefix`), so the share seen and the finish add
+   * both up. The pages' last character comes from the text's segments, as the reader cuts them.
+   */
+  async function withReadPrefixes<T extends TextListItem>(items: T[]): Promise<T[]> {
+    const mixed = items.filter(
+      (t) =>
+        (t.legacySegment ?? 0) > 0 &&
+        (t.rangesRecorded || t.seenShare !== undefined) &&
+        t.finishedAt === undefined &&
+        !(t.pages != null && t.legacySegment! >= t.pages),
+    );
+    if (mixed.length === 0) return items;
+    const ranges = await repo.seenRanges();
+    const prefixed = new Map<string, { share: number; finishedAt: number | null }>();
+    for (const s of await fetchTexts(repo, mixed)) {
+      if (!s.tokens) continue;
+      const segments = segmentTokens(s.tokens, undefined, s.content);
+      const legacy = Math.min(segments.length, mixed.find((t) => t.id === s.id)!.legacySegment!);
+      const end = segments[legacy - 1]?.charEnd ?? 0;
+      prefixed.set(
+        s.id,
+        withReadPrefix(
+          ranges.filter((r) => r.textId === s.id),
+          end,
+          s.content.length,
+        ),
+      );
+    }
+    return items.map((t) => {
+      const p = prefixed.get(t.id);
+      if (!p) return t;
+      const { finishedAt: _old, ...rest } = t;
+      void _old;
+      return {
+        ...rest,
+        seenShare: p.share,
+        ...(p.finishedAt !== null ? { finishedAt: p.finishedAt } : {}),
+      } as T;
+    });
+  }
+
   const services: Pick<
     AppServices,
     | "listTexts"
@@ -969,6 +1013,8 @@ export function createLiveTexts({
     | "finishSegment"
     | "savePlace"
     | "markNotRead"
+    | "recordSeen"
+    | "seenRanges"
     | "annotations"
     | "addAnnotation"
     | "restoreAnnotation"
@@ -998,17 +1044,19 @@ export function createLiveTexts({
             s.tokens ? segmentTokens(s.tokens, undefined, s.content).length : null,
           ]),
         );
-        return texts.map(({ coverSample, ...t }) => {
-          const v = t.analyzed ? cachedView(t.id) : null;
-          const d = v ? textDifficulty(v.plans) : null;
-          return {
-            ...t,
-            ...coverArtworkFor(t, coverSample),
-            coverage: d?.coverage ?? null,
-            newTypes: d?.newTypes ?? null,
-            pages: v ? v.plans.length : (pagesOf.get(t.id) ?? null),
-          };
-        });
+        return withReadPrefixes(
+          texts.map(({ coverSample, ...t }) => {
+            const v = t.analyzed ? cachedView(t.id) : null;
+            const d = v ? textDifficulty(v.plans) : null;
+            return {
+              ...t,
+              ...coverArtworkFor(t, coverSample),
+              coverage: d?.coverage ?? null,
+              newTypes: d?.newTypes ?? null,
+              pages: v ? v.plans.length : (pagesOf.get(t.id) ?? null),
+            };
+          }),
+        );
       }
       // Batched text reads and one gloss lookup for the batch instead of several per text.
       const planned = new Map(
@@ -1024,20 +1072,22 @@ export function createLiveTexts({
           (g) => [g.textId, grammarLevel(g.topics.map((topic) => ({ topic })))] as const,
         ),
       );
-      return texts.map(({ coverSample, ...t }) => {
-        const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
-        const d = v ? textDifficulty(v.plans) : null;
-        return {
-          ...t,
-          ...coverArtworkFor(t, coverSample),
-          coverage: d?.coverage ?? null,
-          newTypes: d?.newTypes ?? null,
-          roughLevel: v && rank ? roughTextLevel(v.tokens, rank) : null,
-          grammarLevel: grammarOf.get(t.id) ?? null,
-          pages: v ? v.plans.length : null,
-          ...(waiting.has(t.id) && !v ? { planning: true } : {}),
-        };
-      });
+      return withReadPrefixes(
+        texts.map(({ coverSample, ...t }) => {
+          const v = t.analyzed ? (cachedView(t.id) ?? planned.get(t.id)) : undefined;
+          const d = v ? textDifficulty(v.plans) : null;
+          return {
+            ...t,
+            ...coverArtworkFor(t, coverSample),
+            coverage: d?.coverage ?? null,
+            newTypes: d?.newTypes ?? null,
+            roughLevel: v && rank ? roughTextLevel(v.tokens, rank) : null,
+            grammarLevel: grammarOf.get(t.id) ?? null,
+            pages: v ? v.plans.length : null,
+            ...(waiting.has(t.id) && !v ? { planning: true } : {}),
+          };
+        }),
+      );
     },
 
     getReading: view,
@@ -1225,6 +1275,12 @@ export function createLiveTexts({
       planCache.delete(textId);
     },
 
+    async recordSeen(textId, start, end, at): Promise<void> {
+      await repo.append({ type: "TextRangeSeen", textId, start, end, at });
+    },
+
+    seenRanges: (textId) => repo.seenRanges(textId),
+
     async savePlace(textId, segment, char): Promise<void> {
       await repo.append({ type: "ReadingPlace", textId, segment, char });
       // The cached view keeps its text record: give it the new place too.
@@ -1261,18 +1317,23 @@ export function createLiveTexts({
     async finishSegment(textId, segment, outcome): Promise<StaircaseState> {
       const { lang } = await settings();
       const current = (await repo.staircase(lang)) ?? DEFAULT_STAIRCASE;
+      const page = {
+        type: "ReadingProgress",
+        textId,
+        segment,
+        clozeAccuracy: outcome.clozeAccuracy,
+        lookupsPer100: outcome.lookupsPer100,
+        // The seen ranges finish the text, not the pages.
+        rangesRecorded: true,
+      } as const;
+      // Passed without being seen: the place moves on, nothing was read.
+      if (outcome.seen === false) {
+        await repo.append({ ...page, unseen: true });
+        return current;
+      }
       const next = updateStaircase(current, outcome);
       // Both or neither: a page tried again after a failure must not be recorded twice.
-      await repo.appendAll([
-        {
-          type: "ReadingProgress",
-          textId,
-          segment,
-          clozeAccuracy: outcome.clozeAccuracy,
-          lookupsPer100: outcome.lookupsPer100,
-        },
-        { type: "StaircaseUpdated", lang, state: next },
-      ]);
+      await repo.appendAll([page, { type: "StaircaseUpdated", lang, state: next }]);
       learner.changed();
       return next;
     },

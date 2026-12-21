@@ -3,9 +3,18 @@
  * answers of each page, and the reading speed. The pure rules come first; the service calls and
  * the state live in `useReadingSession`.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  type CharRange,
   contextGloss,
   expectedUnknown,
   type SegmentPlan,
@@ -19,10 +28,14 @@ import type { ReadingView } from "../services/types.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
+import { seenClock } from "./reader/seenClock.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
 const WPM_KEY = "vuurtoren-reading-wpm";
+
+/** The share of a page seen in a visit for it to count as read (stats, staircase). */
+const PAGE_SEEN = 0.5;
 
 /** Words that count as reading on a page (not punctuation or ignored tokens). */
 export const isWord = (t: { label: string }) => t.label !== "nonword" && t.label !== "ignored";
@@ -237,6 +250,8 @@ export interface SessionDeps {
   startDone: boolean;
   /** The character the screen starts at, from Book or Scroll. */
   anchorChar: number | undefined;
+  /** The characters on screen once it settled, from the first word to the last; null when none. */
+  screen: CharRange | null;
   /** How page `seg` shows. Called only from events and effects, so the page may define it later. */
   view: (seg: number) => PageView;
   setSegment: (n: number) => void;
@@ -282,11 +297,51 @@ export function useReadingSession(deps: SessionDeps) {
   const [complete, setComplete] = useState(startDone);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
-  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm });
+  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm, complete });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
+
+  /** Counts the ranges written, so the minutes left follow them. */
+  const [seenWrites, wroteSeen] = useReducer((n: number) => n + 1, 0);
+  /**
+   * What counts as read: the range on screen, written once it stayed 2 s and the learner left it
+   * or the app hid. Pages a scrub, a jump or a fast scroll passes are not written.
+   */
+  const [seen] = useState(() =>
+    seenClock((start, end, at) => {
+      wroteSeen();
+      const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
+      // Tried once more before it is given up; then its page does not count as read.
+      return send()
+        ?.catch(() => send())
+        .catch((e: unknown) => {
+          console.warn("Could not record what was read:", e);
+          throw e;
+        });
+    }),
+  );
+  // A new list only when a range was written.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const visitSeen = useMemo(() => seen.ranges(), [seen, seenWrites]);
+  const shown = complete ? null : deps.screen;
+  useEffect(() => {
+    seen.show(shown);
+    // The range's ends say whether it moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen, shown?.start, shown?.end]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden) seen.hide();
+      else seen.show(latest.current.complete ? null : latest.current.screen);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      seen.hide();
+    };
+  }, [seen, latest]);
 
   /** When this page was opened, for the reading speed. */
   const pageStart = useRef(0);
@@ -421,6 +476,8 @@ export function useReadingSession(deps: SessionDeps) {
       .filter((i) => credits.has(i) || revealed.has(i))
       .map((i) => credits.get(i) ?? 0);
     const per100 = (n: number) => (words > 0 ? (n / words) * 100 : 0);
+    // The ranges of this page sent so far are saved, or given up and no longer count.
+    await seen.settled();
     await s.services.finishSegment(textId, seg, {
       clozeAccuracy: tested > 0 ? credit / tested : null,
       lookupsPer100: per100(lookups.current.get(seg) ?? 0),
@@ -432,6 +489,9 @@ export function useReadingSession(deps: SessionDeps) {
         expectedPer100: shown ? per100(expectedUnknown(p, data.tokens, shown)) : 0,
       },
       blankCredits,
+      // Read only when this visit saw at least half of the page (from where it started reading)
+      // for 2 s; a page a scrub, a jump or a fast scroll passed only moves the place.
+      seen: seen.seenOf(p.segment.charStart, p.segment.charEnd) >= PAGE_SEEN,
     });
     recorded();
     lookups.current.delete(seg);
@@ -520,8 +580,13 @@ export function useReadingSession(deps: SessionDeps) {
     const s = latest.current;
     if (!s.data || finishing) return;
     setFinishing(true);
+    // The screen on show counts first, if its 2 s are up, so its page is read.
+    seen.hide();
     try {
-      if (!(await recordUpTo(s, s.data.plans.length))) return;
+      if (!(await recordUpTo(s, s.data.plans.length))) {
+        seen.show(latest.current.screen);
+        return;
+      }
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
       setComplete(true);
@@ -536,11 +601,14 @@ export function useReadingSession(deps: SessionDeps) {
    * before the reset, so no page is recorded after it. Recording goes on when the reset fails.
    */
   const markNotRead = async () => {
+    // What was on screen is written before the reset, and nothing after it.
+    seen.stop();
     await saves.stop();
     try {
       await services.markNotRead!(textId);
     } catch (e) {
       saves.go();
+      seen.go();
       throw e;
     }
   };
@@ -561,6 +629,8 @@ export function useReadingSession(deps: SessionDeps) {
     finishFlow,
     markNotRead,
     replan,
+    /** What this visit has seen for 2 s and written (`seenClock`). */
+    visitSeen,
     /**
      * A jump moves the place (true), or it did not move after all (false): with true, the next
      * place moves the page and records nothing.

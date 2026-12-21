@@ -80,14 +80,16 @@ export function shelfRows(
   texts: readonly TextListItem[],
   shelves: readonly Shelf[],
   lastId: string | null = null,
+  lastAt = 0,
 ): ShelfRow[] {
   const by = (pred: (t: TextListItem) => boolean) => texts.filter(pred);
   const rows: ShelfRow[] = [];
   const auto = (id: string, name: string, list: TextListItem[], group: ShelfRow["group"]) => {
     if (list.length) rows.push({ id, name, texts: list, own: false, group });
   };
-  // The other unfinished books: the one on Read's Continue card isn't repeated.
-  const cont = pickContinue(texts, lastId)?.text;
+  // The other unfinished books: the one on Read's Continue card isn't repeated. The card's own
+  // pick (with when this device opened its text), so a text the card does not show stays here.
+  const cont = pickContinue(texts, lastId, lastAt)?.text;
   auto(
     "auto:reading",
     "Also reading",
