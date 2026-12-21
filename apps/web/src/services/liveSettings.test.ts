@@ -745,3 +745,10 @@ describe("the note on scanned pages read from the phone's words", () => {
     expect(scanNoteFor(null, false)).toBeNull();
   });
 });
+
+describe("English from AI", () => {
+  it("translationSource defaults to offline", async () => {
+    const { config } = setup({}, (async () => ok()) as unknown as typeof fetch);
+    expect((await config.settings()).translationSource).toBe("offline");
+  });
+});

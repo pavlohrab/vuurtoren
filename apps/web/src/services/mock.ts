@@ -572,6 +572,7 @@ export function createMockServices(
     autoplayWord: true,
     autoplaySentence: true,
     audioRate: 1,
+    translationSource: "offline",
   };
   let staircase: StaircaseState = { targetCoverage: 0.98, newWordBudget: 3 };
   let lastSync: number | null = options.synced ? Date.now() - 60 * 60 * 1000 : null;

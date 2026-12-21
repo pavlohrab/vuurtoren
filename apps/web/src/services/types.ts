@@ -135,6 +135,11 @@ export interface Settings {
   autoplaySentence: boolean;
   /** Playback speed of spoken words and sentences. */
   audioRate: number;
+  /**
+   * Where the English of the texts this device prepares comes from, for texts not opened yet:
+   * "ai" sends every sentence to the AI provider once. Absent means "offline".
+   */
+  translationSource?: "offline" | "ai";
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;

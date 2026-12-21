@@ -30,6 +30,7 @@ import { PageHeader } from "../../shell/PageHeader.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { ENGLISH_VISIBILITY, type ReaderPrefs, useReaderPrefs } from "../reader/readerPrefs.js";
 import { useTheme } from "../../theme.js";
+import { useAIReady } from "../StoryForm.js";
 import { AISettings } from "./AISettings.js";
 import { ClaudeCodeSettings } from "./ClaudeCodeSettings.js";
 import { AnkiConnection } from "./AnkiSettings.js";
@@ -228,6 +229,7 @@ function ReadingSettings() {
   const goUp = useGoUp();
   const services = useServices();
   const { form, set, save } = useSettingsDraft();
+  const aiReady = useAIReady();
   // Per device, shared with the reader's Aa menu.
   const [prefs, setPrefs] = useReaderPrefs();
   const profile = useQuery({
@@ -321,6 +323,24 @@ function ReadingSettings() {
           <small>A thin line beside sentences with grammar worth noticing at your level.</small>
         </span>
       </label>
+      {aiReady ? (
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={form.translationSource === "ai"}
+            onChange={(e) => set({ translationSource: e.target.checked ? "ai" : "offline" })}
+          />
+          <span>
+            English from AI
+            {form.translationSource === "ai" ? (
+              <small>
+                Your AI provider translates every sentence of the texts you have not opened yet,
+                using your API key.
+              </small>
+            ) : null}
+          </span>
+        </label>
+      ) : null}
       {/* The daily story and news are in Dutch only. */}
       {profile.data?.lang === "nl" ? (
         <label className="settings-check">

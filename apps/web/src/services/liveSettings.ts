@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoplayWord: true,
   autoplaySentence: true,
   audioRate: 1,
+  translationSource: "offline",
 };
 
 /** The language server is down or unreachable (not: it refused one request). */
