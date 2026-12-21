@@ -138,6 +138,53 @@ describe("sync on a device", () => {
     expect((await phone.repo.listTexts())[0]?.analyzed).toBe(true);
   });
 
+  it("the AI English made on the computer after its offline English reaches the phone", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const fetch = fakeServer(new Map(), "ksync_t");
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock, { newerBundle: async () => true });
+    const content = "De kat slaapt.";
+    const hash = contentHash(content);
+    await laptop.repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Een verhaal",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    await laptop.repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: hash,
+      tokens: [{ i: 0, text: "De", lemma: "de", is_word: true, sent: 0 } as never],
+      analyzerVersion: "test",
+    });
+    await laptop.repo.saveTextGrammar({ textId: "t1", contentHash: hash, version: 1, hits: [] });
+    const extras = (english: string, englishBy: "offline" | "offline+ai", madeAt: number) =>
+      laptop.repo.saveTextExtras({
+        textId: "t1",
+        contentHash: hash,
+        analyzerVersion: "test",
+        madeAt,
+        englishBy,
+        sentences: [{ sent: 0, english, pairs: [], align: [] }],
+      });
+    await extras("The cat is sleeping.", "offline", clock.t);
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect((await phone.repo.textExtras("t1"))?.englishBy).toBe("offline");
+
+    await extras("The cat sleeps.", "offline+ai", clock.t + 1000);
+    await laptop.sync.services.syncNow();
+    clock.t += 16 * 60_000;
+    phone.changed.mockClear();
+    expect(await phone.sync.auto("timer")).toMatchObject({ ran: true, changed: true });
+    const got = await phone.repo.textExtras("t1");
+    expect(got?.englishBy).toBe("offline+ai");
+    expect(got?.sentences[0]?.english).toBe("The cat sleeps.");
+  });
+
   it("keeps the key in the key store, and forgets it on stop", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     const fetch = fakeServer(new Map(), "ksync_t");

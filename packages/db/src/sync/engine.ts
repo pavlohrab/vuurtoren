@@ -166,6 +166,8 @@ interface SyncState {
   sentBundles?: Record<string, string>;
   /** Texts with an analysis but no extras, with when another device's bundle was last asked. */
   extrasAsked?: Record<string, number>;
+  /** Texts with extras whose newer bundle may still come, with when it was last asked. */
+  newerAsked?: Record<string, number>;
 }
 
 export interface SyncSummary {
@@ -213,6 +215,12 @@ export interface SyncOptions {
   onProgress?: (message: string) => void;
   /** Tests only: smaller files. */
   testLimits?: Partial<SyncLimits>;
+  /**
+   * Whether a text whose extras this device has may still take another device's newer bundle
+   * (its English from AI came after the offline English this device took). Asked again now and
+   * then, and once more before the newer bundle is stored. Without it, a bundle is taken once.
+   */
+  newerBundle?: (textId: string) => Promise<boolean>;
 }
 
 /** The place holds no Vuurtoren data (yet). */
@@ -721,7 +729,7 @@ export async function syncOnce(
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   await repo.setSyncState(state);
   // Texts that became readable count as received, so the screens refresh.
-  received += await fetchBundles(repo, store, key, state, now());
+  received += await fetchBundles(repo, store, key, state, now(), opts.newerBundle);
 
   await foldOwn(repo, store, key, state, progress, limits);
   let devices: SyncDevice[] | null = null;
@@ -927,8 +935,8 @@ async function sendBundles(
 }
 
 /**
- * Take other devices' bundles of texts this device has no analysis of. Returns how many texts
- * became readable.
+ * Take other devices' bundles of texts this device has no analysis of, then newer bundles of
+ * texts `newer` lets change. Returns how many texts became readable or changed.
  */
 async function fetchBundles(
   repo: VuurtorenRepository,
@@ -936,13 +944,13 @@ async function fetchBundles(
   key: SyncKey,
   state: SyncState,
   at: number,
+  newer?: (textId: string) => Promise<boolean>,
 ): Promise<number> {
   // Texts with no analysis, then texts whose analysis came without extras or grammar (asked
   // again now and then: the other device may have made them since).
   const asked = (state.extrasAsked ??= {});
-  const noExtras = (await repo.analysisStates()).filter(
-    (s) => s.extrasAt === null || s.grammar === null,
-  );
+  const states = await repo.analysisStates();
+  const noExtras = states.filter((s) => s.extrasAt === null || s.grammar === null);
   for (const id of Object.keys(asked)) {
     if (!noExtras.some((s) => s.textId === id)) delete asked[id];
   }
@@ -951,7 +959,21 @@ async function fetchBundles(
     ...noExtras.filter((s) => at - (asked[s.textId] ?? 0) >= EXTRAS_RETRY_MS),
   ];
   for (const s of noExtras) if (wanted.includes(s)) asked[s.textId] = at;
-  if (wanted.length === 0) return 0;
+  // Texts with extras: another device may have given them its English from AI since.
+  const newerAsked = (state.newerAsked ??= {});
+  const withExtras = new Map(
+    states.filter((s) => s.extrasAt !== null && s.grammar !== null).map((s) => [s.textId, s]),
+  );
+  for (const id of Object.keys(newerAsked)) if (!withExtras.has(id)) delete newerAsked[id];
+  const again: TextAnalysisState[] = [];
+  if (newer) {
+    for (const s of withExtras.values()) {
+      if (at - (newerAsked[s.textId] ?? 0) < EXTRAS_RETRY_MS) continue;
+      newerAsked[s.textId] = at;
+      if (await newer(s.textId)) again.push(s);
+    }
+  }
+  if (wanted.length === 0 && again.length === 0) return 0;
   const me = repo.deviceId;
   const where = new Map<string, string>();
   for (const dev of await store.list(DEVICES)) {
@@ -964,8 +986,9 @@ async function fetchBundles(
   const done = (state.bundles ??= {});
   let took = 0;
   let tried = 0;
-  for (const w of wanted) {
+  for (const w of [...wanted, ...again]) {
     if (tried >= BUNDLES_IN_PER_SYNC) break;
+    const isNewer = again.includes(w as TextAnalysisState);
     const name = await bundleName(key, w.textId, w.contentHash);
     const dev = where.get(name);
     if (!dev) continue;
@@ -991,8 +1014,16 @@ async function fetchBundles(
         grammar: file.grammar,
         extras: file.extras,
       };
+      if (isNewer) {
+        const mine = withExtras.get(w.textId)!;
+        if (!bundle.extras || bundle.extras.madeAt <= mine.extrasAt!) continue;
+        // Opened while the bundle came: the English shown stays.
+        if (!(await newer!(w.textId))) continue;
+      }
       if (await repo.saveTextBundle(bundle)) {
         done[w.textId] = stampOf(bundle);
+        // Just taken: its newer bundle is not asked for before the next round.
+        newerAsked[w.textId] = at;
         took++;
       }
     } catch (err) {

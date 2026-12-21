@@ -142,6 +142,110 @@ describe("text bundles", () => {
     expect((await b.textExtras("t1"))?.sentences).toEqual(SENTENCES);
   });
 
+  it("a device that took the offline extras takes the AI English made after, while the text is unopened there", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 3, hits: HITS });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: SENTENCES,
+      englishBy: "offline",
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    const asked: string[] = [];
+    let unopened = true;
+    const newerBundle = async (id: string) => {
+      asked.push(id);
+      return unopened;
+    };
+    const at = T0 + 60_000;
+    await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => at, newerBundle });
+    expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+
+    // The AI pass on A ends after that sync: its bundle goes again, under the same name.
+    const aiSentences = [
+      { ...SENTENCES[0]!, english: "The cat sleeps.", source: { kind: "ai" as const, model: "m" } },
+    ];
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 30_000,
+      sentences: aiSentences,
+      englishBy: "offline+ai",
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    expect([...store.files.keys()].filter((p) => p.includes("/analyses/"))).toHaveLength(1);
+
+    // Not asked again right away.
+    await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => at + 60_000, newerBundle });
+    expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+
+    // Opened on B: B keeps the English it showed.
+    unopened = false;
+    await syncOnce(b, store, keyB, {
+      deviceName: "Phone",
+      now: () => at + 16 * 60_000,
+      newerBundle,
+    });
+    expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+
+    unopened = true;
+    await syncOnce(b, store, keyB, {
+      deviceName: "Phone",
+      now: () => at + 32 * 60_000,
+      newerBundle,
+    });
+    const got = await b.textExtras("t1");
+    expect(got?.englishBy).toBe("offline+ai");
+    expect(got?.sentences).toEqual(aiSentences);
+    expect(asked).toContain("t1");
+    // B does not send A's bundle back.
+    await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => at + 33 * 60_000 });
+    expect([...store.files.keys()].filter((p) => p.includes("/analyses/"))).toHaveLength(1);
+  });
+
+  it("a device without the newer-bundle check takes another device's bundle only once (0.4.7)", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 3, hits: HITS });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: SENTENCES,
+      englishBy: "offline",
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => T0 + 60_000 });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 30_000,
+      sentences: SENTENCES,
+      englishBy: "offline+ai",
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    const s = await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => T0 + 3_600_000 });
+    expect(s.problems ?? []).toEqual([]);
+    expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+  });
+
   it("waits a little for grammar and extras before sending a bundle without them", async () => {
     const { store, a, keyA } = await twoDevices();
     await a.saveTextAnalysis({

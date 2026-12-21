@@ -199,6 +199,8 @@ export interface LiveSyncDeps {
   tokens?: TokenKeeper;
   /** Changes came in from another device: drop what is derived from the data. */
   changed: () => void;
+  /** Whether another device's newer bundle of a text may replace its extras here (liveExtras). */
+  newerBundle?: ((textId: string) => Promise<boolean>) | undefined;
   /**
    * A computer that shares its folder with phones (Connect a phone): it left that folder, so
    * its phones must be told (one sync place per device).
@@ -503,6 +505,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const r = await syncOnce(counting, store, key, {
         deviceName: saved.deviceName,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
+        ...(deps.newerBundle ? { newerBundle: deps.newerBundle } : {}),
         now,
         ...(onProgress ? { onProgress } : {}),
       });

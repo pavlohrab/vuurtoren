@@ -338,6 +338,7 @@ export function createLiveServices(
     cancelScan: device.cancelScan,
     links: device.links,
     changed: dropCaches,
+    newerBundle: (textId) => extras.takesNewerBundle(textId),
     lanMoved: device.bridge?.lan?.moved ? () => device.bridge!.lan!.moved!() : undefined,
   });
 
