@@ -1239,6 +1239,94 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(shown.ids.size).toBe(0);
   });
 
+  /** t1's analysis by a newer analyzer, same tokens. */
+  const newerAnalysis = (repo: VuurtorenRepository) =>
+    repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(TEXT),
+      tokens: TOKENS,
+      analyzerVersion: "v2",
+    });
+
+  it("another device's text is not sent after a newer analysis either", async () => {
+    const repo = await savedText("offline");
+    await newerAnalysis(repo);
+    const ai = fakeAI();
+    const prepared = marks();
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: on,
+      prepared,
+    }).fillLater();
+    expect((await repo.textExtras("t1"))!.analyzerVersion).toBe("v2");
+    expect(ai.asked).toHaveLength(0);
+    expect(prepared.ids.size).toBe(0);
+  });
+
+  it("turned off: another device's AI English stays through a newer analysis", async () => {
+    const repo = await savedText("offline+ai");
+    await newerAnalysis(repo);
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: off,
+    }).fillLater();
+    const x = (await repo.textExtras("t1"))!;
+    expect(x.analyzerVersion).toBe("v2");
+    expect(x.sentences.map((s) => s.english)).toEqual(["AI-0", "AI-1"]);
+  });
+
+  it("no language server yet: the text is not marked sent, and is sent once it is up", async () => {
+    const repo = await savedText("offline");
+    const ai = fakeAI();
+    const sent = marks();
+    const prepared = marks("t1");
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: down,
+      ai: ai.ai,
+      source: on,
+      sent,
+      prepared,
+    }).fillLater();
+    expect(sent.ids.size).toBe(0);
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: on,
+      sent,
+      prepared,
+    }).fillLater();
+    expect(ai.asked).toHaveLength(1);
+  });
+
+  it("AI English saved through an older server stays through a newer analysis", async () => {
+    const repo = await savedText("offline+ai");
+    const x = (await repo.textExtras("t1"))!;
+    await repo.saveTextExtras({ ...x, sentences: x.sentences.map((t) => ({ ...t, align: [] })) });
+    await newerAnalysis(repo);
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: on,
+      opened: () => true,
+    }).fillLater();
+    const y = (await repo.textExtras("t1"))!;
+    expect(y.analyzerVersion).toBe("v2");
+    expect(y.sentences.map((t) => [t.english, t.source?.kind])).toEqual([
+      ["AI-0", "ai"],
+      ["AI-1", "ai"],
+    ]);
+  });
+
   it("turned off: an opened text keeps its AI English through a newer analysis", async () => {
     const repo = await savedText("offline+ai");
     await repo.saveTextAnalysis({

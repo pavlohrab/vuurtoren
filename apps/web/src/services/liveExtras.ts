@@ -124,6 +124,7 @@ function bySentence(tokens: readonly AnalyzedToken[]): Map<number, AnalyzedToken
 type KeptEnglish = Map<string, Pick<TextExtraSentence, "english" | "source">>;
 
 const wordsKey = (indices: readonly number[]) => indices.join(",");
+const sentKey = (sent: number) => `s${sent}`;
 
 /**
  * The English of stored extras that a new analysis of the same content can keep: a sentence
@@ -133,11 +134,14 @@ const wordsKey = (indices: readonly number[]) => indices.join(",");
 function keptEnglish(old: TextExtras): KeptEnglish {
   const out: KeptEnglish = new Map();
   for (const s of old.sentences) {
-    if (!s.english || s.align.length === 0) continue;
-    out.set(wordsKey(s.align.map(([i]) => i)), {
-      english: s.english,
-      source: s.source ?? { kind: "offline", model: old.mtModel ?? MT_MODEL },
-    });
+    if (!s.english) continue;
+    const source = s.source ?? { kind: "offline" as const, model: old.mtModel ?? MT_MODEL };
+    // AI English from an older server has no words: kept by its sentence number.
+    if (s.align.length === 0) {
+      if (source.kind === "ai") out.set(sentKey(s.sent), { english: s.english, source });
+      continue;
+    }
+    out.set(wordsKey(s.align.map(([i]) => i)), { english: s.english, source });
   }
   return out;
 }
@@ -156,7 +160,10 @@ async function makeExtras(
   const sentences = [...bySentence(tokens)]
     .map(([sent, toks]) => {
       const s = { sent, ...pairItem(content, toks) };
-      return { ...s, kept: kept.get(wordsKey(s.words.map((t) => t.i))) };
+      return {
+        ...s,
+        kept: kept.get(wordsKey(s.words.map((t) => t.i))) ?? kept.get(sentKey(sent)),
+      };
     })
     .filter((s) => s.words.length > 0);
   if (sentences.length === 0) return [];
@@ -350,9 +357,10 @@ export function createLiveExtras({
         if (!text?.tokens || isOpened(text) || !forAI(text, since)) return false;
         const x = await extrasFor(repo, text);
         if (!x || x.englishBy === "offline+ai") return false;
+        const client = await nlp();
         // Sent once: a failure, an empty answer or a closed app is not paid for again.
         sent.add(textId);
-        const sentences = await withAI(await nlp(), text.content, text.tokens, x.sentences);
+        const sentences = await withAI(client, text.content, text.tokens, x.sentences);
         if (sentences === x.sentences) return false;
         saving.add(textId);
         // Opened while the AI answered: the offline English the learner saw stays (RF3).
@@ -415,8 +423,8 @@ export function createLiveExtras({
     const sameContent = old?.contentHash === contentHash(text.content) ? old : null;
     const kept = sameContent ? keptEnglish(sameContent) : new Map();
     const src = await source();
-    // English from the offline model: an unopened text's AI English is made again.
-    if (src.kind === "offline" && !openedBefore)
+    // English from the offline model: AI English this device gave an unopened text is made again.
+    if (src.kind === "offline" && !openedBefore && prepared.has(textId))
       for (const [k, v] of kept) if (v.source?.kind === "ai") kept.delete(k);
     const client = await nlp();
     const sentences = await makeExtras(client, text.content, text.tokens, kept);
@@ -429,7 +437,9 @@ export function createLiveExtras({
     const storedEnglish = sameContent?.sentences.filter((s) => s.english).length ?? 0;
     const keptSents = new Set(
       [...bySentence(text.tokens)].flatMap(([sent, toks]) =>
-        kept.has(wordsKey(toks.filter((t) => t.is_word).map((t) => t.i))) ? [sent] : [],
+        kept.has(wordsKey(toks.filter((t) => t.is_word).map((t) => t.i))) || kept.has(sentKey(sent))
+          ? [sent]
+          : [],
       ),
     );
     const keptCount = sentences.filter((s) => keptSents.has(s.sent)).length;
@@ -450,7 +460,9 @@ export function createLiveExtras({
       ...(Object.keys(glosses).length ? { glosses } : {}),
     });
     if (saved) {
-      if (src.kind === "ai" && src.since !== null && forAI(text, src.since)) prepared.add(textId);
+      // Prepared here: this device made the text's first extras.
+      if (!old && src.kind === "ai" && src.since !== null && forAI(text, src.since))
+        prepared.add(textId);
       changed(textId);
     }
     return saved;
