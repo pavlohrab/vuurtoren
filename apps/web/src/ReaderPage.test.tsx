@@ -1365,6 +1365,33 @@ describe("ReaderPage: what counts as read", () => {
     expect(isFinished(await item())).toBe(true);
   });
 
+  it("Mark as not read writes the screen read before the reset and nothing after it", async () => {
+    const calls: string[] = [];
+    const { services } = setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        return v && { ...v, text: { ...v.text, lastSegment: 1 } };
+      },
+      recordSeen: async (...args) => {
+        calls.push("seen");
+        return s.recordSeen!(...args);
+      },
+      markNotRead: async (id) => {
+        calls.push("reset");
+        return s.markNotRead!(id);
+      },
+    }));
+    await screen.findByText("trein");
+    await passTime(2100);
+    await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
+    await waitFor(() => expect(calls).toContain("reset"));
+    await passTime(3000);
+    expect(calls).toEqual(["seen", "reset"]);
+    expect(await services.seenRanges!("t-utrecht")).toEqual([]);
+  });
+
   it("Book: a scrub across the pages records none of them, only the page it rests on", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn" }));
     restoreLayout();
