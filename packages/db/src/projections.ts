@@ -239,6 +239,42 @@ async function addEvidence(
   );
 }
 
+/** The merged seen ranges of each text, per database, with how many ranges they hold. */
+const seenUnions = new WeakMap<
+  SqlDriver,
+  Map<string, { ranges: [number, number][]; count: number }>
+>();
+
+/**
+ * The union of a text's `count` seen ranges, before the range being applied. Kept in memory while
+ * it holds as many ranges as the table says; else read again from `seen_ranges` (a new start, a
+ * rebuild, Mark as not read).
+ */
+async function mergedSeen(
+  driver: SqlDriver,
+  textId: string,
+  count: number,
+  length: number,
+): Promise<{ ranges: [number, number][]; count: number }> {
+  let byText = seenUnions.get(driver);
+  if (!byText) seenUnions.set(driver, (byText = new Map()));
+  const kept = byText.get(textId);
+  if (kept && kept.count === count) return kept;
+  const fresh = { ranges: [] as [number, number][], count };
+  if (count > 0) {
+    // Every range but the one just inserted (the newest rowid).
+    const rows = await driver.exec(
+      `SELECT start, "end" FROM seen_ranges WHERE text_id = ?
+        AND rowid < (SELECT max(rowid) FROM seen_ranges WHERE text_id = ?)`,
+      [textId, textId],
+    );
+    for (const r of rows)
+      addRange(fresh.ranges, { start: Number(r["start"]), end: Number(r["end"]) }, length);
+  }
+  byText.set(textId, fresh);
+  return fresh;
+}
+
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
   const e = ctx.event;
@@ -440,19 +476,22 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         e.end,
         e.at,
       ]);
-      // The union so far is kept merged, so a range costs one insert, not a recount. Finished at
-      // the range that first brought the union to 90%, by `at`: the same on every device. In
-      // time order (the usual case, and a rebuild) that is this range; once finished, a later
-      // range keeps it. A range seen earlier that comes in late counts again from the start.
+      // The union so far is kept merged in memory (`mergedSeen`), so a range costs one insert,
+      // not a recount. Finished at the range that first brought the union to 90%, by `at`: the
+      // same on every device. In time order (the usual case, and a rebuild) that is this range;
+      // once finished, a later range keeps it. A range seen earlier that comes in late counts
+      // again from the start, which can only move the finish earlier.
       const length = Number(rows[0]!["char_count"]);
       const old = (
-        await driver.exec("SELECT merged, finished_at, max_at FROM text_seen WHERE text_id = ?", [
+        await driver.exec("SELECT ranges, finished_at, max_at FROM text_seen WHERE text_id = ?", [
           e.textId,
         ])
       )[0];
-      const merged = old ? (JSON.parse(String(old["merged"])) as [number, number][]) : [];
-      addRange(merged, e, length);
-      const covered = merged.reduce((n, [s, t]) => n + t - s, 0);
+      const count = old ? Number(old["ranges"]) : 0;
+      const merged = await mergedSeen(driver, e.textId, count, length);
+      addRange(merged.ranges, e, length);
+      merged.count = count + 1;
+      const covered = merged.ranges.reduce((n, [s, t]) => n + t - s, 0);
       const share = length > 0 ? covered / length : 0;
       const was = old?.["finished_at"] == null ? null : Number(old["finished_at"]);
       const maxAt = old ? Number(old["max_at"]) : -Infinity;
@@ -468,9 +507,9 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         finished = finishedAt(ranges, length);
       }
       await driver.exec(
-        `INSERT OR REPLACE INTO text_seen (text_id, share, finished_at, merged, max_at)
+        `INSERT OR REPLACE INTO text_seen (text_id, share, finished_at, ranges, max_at)
           VALUES (?,?,?,?,?)`,
-        [e.textId, share, finished, JSON.stringify(merged), Math.max(maxAt, e.at)],
+        [e.textId, share, finished, count + 1, Math.max(maxAt, e.at)],
       );
       return;
     }

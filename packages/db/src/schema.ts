@@ -359,7 +359,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        text_id TEXT PRIMARY KEY,
        share REAL NOT NULL,
        finished_at INTEGER,
-       merged TEXT NOT NULL,
+       ranges INTEGER NOT NULL,
        max_at INTEGER NOT NULL
      )`,
   ],
