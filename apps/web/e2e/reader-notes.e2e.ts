@@ -10,6 +10,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import {
   PARA,
   type Word,
+  barsUp,
   bookAt,
   finger,
   openContents,
@@ -127,23 +128,37 @@ async function closeBar(page: Page): Promise<void> {
 }
 
 /**
+ * Book's page: its number ("Page 2 of 11") and its first word, without the minutes left beside
+ * the number, which change while the reader stays on the page.
+ */
+const bookPage = async (page: Page): Promise<string> => {
+  const first = (await bookAt(page)).split(" @")[1];
+  return `${await page.locator(".book-left > span").first().textContent()} @${first}`;
+};
+
+/**
  * Turn a page (Book) or scroll one screen on (Scroll), so the highlight is out of view. Not
  * further: the end of the text has no Contents button.
  */
 async function goAway(page: Page, pages: Pages): Promise<void> {
   if (pages === "turn") {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const at = await bookAt(page);
+    const at = await bookPage(page);
     await page.keyboard.press("ArrowRight");
-    await expect.poll(() => bookAt(page)).not.toBe(at);
+    await expect.poll(() => bookPage(page)).not.toBe(at);
   } else {
+    // Once the scroll settles (SETTLE_MS, ScrollFlow.tsx), a phone puts its bars away
+    // (onScrollAnchor, ReaderPage.tsx), also bars shown after the scroll began. So the bars go
+    // up first, and their going away says the scroll has settled; only then may Contents open.
+    const phone = await page.evaluate(
+      () => matchMedia("(max-width: 699px), (max-height: 559px)").matches,
+    );
+    if (phone) await barsUp(page);
     await page.evaluate(() => {
       const s = document.querySelector<HTMLElement>(".scroll-flow")!;
       s.scrollTop += s.clientHeight;
     });
-    // Once the scroll settles, a phone puts its bars away (onScrollAnchor, ReaderPage.tsx).
-    if (await page.evaluate(() => matchMedia("(max-width: 699px), (max-height: 559px)").matches))
-      await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+    if (phone) await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
   }
   await expect.poll(() => boxesInView(page)).toBe(0);
 }
@@ -159,7 +174,7 @@ for (const size of SIZES)
         page,
       }) => {
         await openStory(page, pages === "turn" ? { pages, turn: "none" } : { pages });
-        const at = pages === "turn" ? await bookAt(page) : null;
+        const at = pages === "turn" ? await bookPage(page) : null;
         const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
 
         await noteOn(page, input, a, c, "Eerste notitie");
@@ -195,7 +210,7 @@ for (const size of SIZES)
         await press(marks(page), input);
         await expect(shownNote(page)).toHaveText("Derde notitie");
         await closeBar(page);
-        if (at) expect(await bookAt(page)).toBe(at);
+        if (at) expect(await bookPage(page)).toBe(at);
 
         // The Highlights tab lists it with its note, and a tap on it goes back to it.
         await goAway(page, pages);
@@ -211,7 +226,7 @@ for (const size of SIZES)
         await expect(row.locator(".hl-note")).toHaveText("Derde notitie");
         await press(row, input);
         await expect.poll(() => boxesInView(page)).toBeGreaterThan(0);
-        if (at) expect(await bookAt(page)).toBe(at);
+        if (at) expect(await bookPage(page)).toBe(at);
         await page.screenshot({
           path: test.info().outputPath(`${size.use.viewport.width}-${pages}-jumped.png`),
         });
