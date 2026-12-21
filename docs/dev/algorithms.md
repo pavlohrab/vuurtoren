@@ -637,6 +637,15 @@ The code is in `apps/web/src/screens/reader/annotations/search.ts` and `SearchBo
 - **Marks in the text.** The marks are boxes on the highlight layer (`HighlightLayer.tsx`), so a search draws no word of the text again. The layer also sets `data-found` on the matched words, which takes away a to-learn fill under the line. The strong mark goes with the next tap or any change to the query. Nothing is saved.
 - **Cloze.** The words in open blanks are replaced with `_`, as many as the word has characters, before the search, so it neither finds them nor shows them in a snippet.
 
+### 4.11 Export of highlights and notes
+
+The code is in `apps/web/src/screens/reader/annotations/exportNotes.ts`, `highlightGroups.ts` and `ExportButton.tsx`.
+
+- **Order.** The file and the Highlights tab use one grouping (`highlightGroups`): each highlight where the text has it now (`locateAnnotation`), in text order, under the heading it falls under. Highlights the text no longer holds go last, under "not found in the text". Bookmarks are left out.
+- **The file.** `# <title>`, one line, then `##` for headings of level 1 and 2 and `###` for level 3. Each highlight is a quote with `> ` on each of its lines, and its note follows as a paragraph. Markdown marks inside a line are kept as typed. At the start of a line, a mark that would make a heading, quote, list item, rule, heading underline or fence gets a backslash, an indent is kept with no-break spaces, and every `<` and `&` gets a backslash, so the file shows the words as typed.
+- **The name.** `<title> - notes.md`. The title loses the characters a file name cannot hold and is cut to 120 characters and 180 bytes in UTF-8, between characters.
+- **Saving.** `saveFile` downloads the file. The desktop app moves downloads to the Downloads folder (`on_download` in `desktop.rs`). The Android app has no download handler yet, so it shows no Export. The toast comes only when the save call returned without an error.
+
 ---
 
 ## 5. Practice

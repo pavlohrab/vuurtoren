@@ -89,7 +89,13 @@ to the paragraph.
 
 **Contents** (the list button at the top) has a search field and two tabs. **Contents** shows the
 text's headings, where you are, and your bookmarks under their heading. **Highlights** lists your
-highlights and their notes in text order. Tap a row to go to it.
+highlights and their notes in text order. Tap a row to go to it. Highlights whose words are no
+longer in the text go last, under **not found in the text**.
+
+**Export** at the top of **Highlights** saves your highlights and their notes as a Markdown file
+named after the text, such as "Een weekend in Zeeland - notes.md", with each highlight as a quote
+under its heading. The desktop app puts the file in your Downloads folder, and in a browser it is
+saved like any other download. Export is not in the Android app yet.
 
 To search the text, type two letters or more in **Search this text**. Accents and capitals don't
 matter. The results show under their headings, with the page in Book, and the list stops at 200.
