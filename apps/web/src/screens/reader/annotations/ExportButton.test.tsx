@@ -4,17 +4,12 @@ import type { Annotation } from "@app/db";
 import { ToastProvider } from "@app/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentDevice } from "../../../platform/index.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveFile } from "../../../saveFile.js";
 import { ExportButton } from "./ExportButton.js";
 import { notesMarkdown } from "./exportNotes.js";
 
 vi.mock("../../../saveFile.js", () => ({ saveFile: vi.fn() }));
-vi.mock("../../../platform/index.js", async (load) => {
-  const real = await load<typeof import("../../../platform/index.js")>();
-  return { ...real, currentDevice: vi.fn(real.currentDevice) };
-});
 
 const CONTENT = "Kop\n\nDe kat slaapt.";
 const OUTLINE: OutlineEntry[] = [{ level: 2, text: "Kop", char: 0 }];
@@ -46,7 +41,6 @@ function show(highlights: Annotation[]) {
 
 describe("ExportButton", () => {
   beforeEach(() => vi.mocked(saveFile).mockClear());
-  afterEach(() => vi.mocked(currentDevice).mockRestore());
 
   it("saves the highlights and notes as «<title> - notes.md», and says where", async () => {
     show([KAT]);
@@ -74,13 +68,5 @@ describe("ExportButton", () => {
   it("bookmarks alone are nothing to export", () => {
     show([{ ...KAT, kind: "bookmark" }]);
     expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
-  });
-
-  it("the Android app has no Export yet: it cannot save the file there", () => {
-    const real = currentDevice();
-    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
-    show([KAT]);
-    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
-    expect(screen.queryByText("You have no highlights to export.")).toBeNull();
   });
 });

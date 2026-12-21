@@ -110,6 +110,14 @@ describe("notesMarkdown", () => {
     );
   });
 
+  it("a note line that Markdown would read as a heading, quote or list stays plain text", () => {
+    const note = "# kop\n> citaat\n- punt\n* ster\n12. lijst\n-geen lijst\n2024 was goed.";
+    const md = notesMarkdown("T", [], [hl("kat", { note })], CONTENT);
+    expect(md).toContain(
+      "\n> kat\n\n\\# kop\n\\> citaat\n\\- punt\n\\* ster\n12\\. lijst\n-geen lijst\n2024 was goed.\n",
+    );
+  });
+
   it("leaves bookmarks out", () => {
     const bookmark: Annotation = { ...hl("De hond"), kind: "bookmark" };
     delete bookmark.color;
@@ -123,6 +131,21 @@ describe("safeName", () => {
   it("takes out the characters a file name cannot hold", () => {
     expect(safeName("Zeeland: dag 1/2")).toBe("Zeeland- dag 1-2");
     expect(`${safeName('a\\b*c?d"e<f>g|h')} - notes.md`).toBe("a-b-c-d-e-f-g-h - notes.md");
+  });
+
+  it("a long title is cut by characters, never in half of one, and the file name stays under 200 bytes", () => {
+    const utf8 = (x: string) => new TextEncoder().encode(x).length;
+    // An emoji is two UTF-16 units: the cut keeps it whole or leaves it out.
+    const emoji = safeName(`${"a".repeat(119)}😀b`);
+    expect(emoji).toBe(`${"a".repeat(119)}😀`);
+    expect(emoji).not.toMatch(/[\ud800-\udfff](?![\udc00-\udfff])/u);
+    // 120 CJK characters are 360 bytes in UTF-8.
+    const cjk = safeName("日".repeat(120));
+    expect(cjk).toMatch(/^日+$/);
+    expect(utf8(`${cjk} - notes.md`)).toBeLessThan(200);
+    const emojis = safeName("😀".repeat(100));
+    expect(emojis).toMatch(/^(😀)+$/u);
+    expect(utf8(`${emojis} - notes.md`)).toBeLessThan(200);
   });
 
   it("an empty or dots-only title still gives a name", () => {

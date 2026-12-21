@@ -20,10 +20,15 @@ import {
   LINE,
   WORD_JUMP_DOWN,
 } from "../fakeFlowLayout.js";
+import { currentDevice } from "../../../platform/index.js";
 import { saveFile } from "../../../saveFile.js";
 import { HighlightsTab } from "./HighlightsTab.js";
 
 vi.mock("../../../saveFile.js", () => ({ saveFile: vi.fn() }));
+vi.mock("../../../platform/index.js", async (load) => {
+  const real = await load<typeof import("../../../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
 
 const SLOW = { timeout: 4000 };
 
@@ -251,8 +256,12 @@ describe("HighlightsTab", () => {
 describe("Highlights in the reader", () => {
   beforeAll(() => import("../../ReaderPage.js"), 30_000);
   let restoreLayout = () => {};
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(saveFile).mockClear();
+  });
   afterEach(() => {
+    vi.mocked(currentDevice).mockRestore();
     restoreLayout();
     restoreLayout = () => {};
     vi.unstubAllGlobals();
@@ -422,5 +431,18 @@ describe("Highlights in the reader", () => {
     expect(md).toContain(
       "## De reis\n\n> een boek\n\n## Het station\n\n> Veel mensen\n\nMany people\n",
     );
+  });
+
+  it("the Android app has no Export (it cannot save the file there yet), and no empty top row", async () => {
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    await open([]);
+    await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);
+    await userEvent.click(within(panel()).getByRole("tab", { name: /^Highlights/ }));
+    expect(
+      await within(panel()).findByText("Press and hold a word to highlight it or to add a note."),
+    ).toBeInTheDocument();
+    expect(within(panel()).queryByRole("button", { name: "Export" })).toBeNull();
+    expect(panel().querySelector(".hl-tools")).toBeNull();
   });
 });
