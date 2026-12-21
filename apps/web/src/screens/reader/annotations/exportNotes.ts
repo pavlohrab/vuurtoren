@@ -31,8 +31,18 @@ const quoted = (text: string) =>
     .map((line) => (line ? `> ${plainLine(line)}` : ">"))
     .join("\n");
 
-/** A note as typed, each line plain. */
-const plain = (text: string) => text.split("\n").map(plainLine).join("\n");
+/**
+ * A note as typed, each line plain. A line followed by another ends in a backslash (a line break
+ * in Markdown), so the note keeps its lines; an empty line still starts a new paragraph.
+ */
+const plain = (text: string) => {
+  // A line of spaces is an empty line.
+  const lines = text.split("\n").map((line) => (line.trim() ? plainLine(line) : ""));
+  const blank = (line: string | undefined) => !line;
+  return lines
+    .map((line, i) => (blank(line) || blank(lines[i + 1]) ? line : `${line}\\`))
+    .join("\n");
+};
 
 /** `# title`, then each heading (`##` or `###`) with its highlights as quotes and their notes. */
 export function notesMarkdown(

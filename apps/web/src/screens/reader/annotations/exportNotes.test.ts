@@ -112,8 +112,14 @@ describe("notesMarkdown", () => {
     const note = "# kop\n> citaat\n- punt\n* ster\n12. lijst\n-geen lijst\n2024 was goed.";
     const md = notesMarkdown("T", [], [hl("kat", { note })], CONTENT);
     expect(md).toContain(
-      "\n> kat\n\n\\# kop\n\\> citaat\n\\- punt\n\\* ster\n12\\. lijst\n-geen lijst\n2024 was goed.\n",
+      "\n> kat\n\n\\# kop\\\n\\> citaat\\\n\\- punt\\\n\\* ster\\\n12\\. lijst\\\n-geen lijst\\\n2024 was goed.\n",
     );
+  });
+
+  it("a line break inside a note stays a line break; an empty line still starts a new paragraph", () => {
+    const note = "Eerste regel\nTweede regel\n\nNieuwe alinea\nslot";
+    const md = notesMarkdown("T", [], [hl("kat", { note })], CONTENT);
+    expect(md).toContain("\n> kat\n\nEerste regel\\\nTweede regel\n\nNieuwe alinea\\\nslot\n");
   });
 
   it("a line that Markdown would read as a rule, a heading underline, a code block or a fence stays plain text", () => {
@@ -131,7 +137,7 @@ describe("notesMarkdown", () => {
         "\\~\\~\\~",
         `${nb.repeat(4)}code`,
         `${nb}code`,
-      ].join("\n"),
+      ].join("\\\n"),
     );
   });
 
