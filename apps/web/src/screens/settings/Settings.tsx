@@ -332,12 +332,10 @@ function ReadingSettings() {
           />
           <span>
             English from AI
-            {form.translationSource === "ai" ? (
-              <small>
-                Your AI provider translates every sentence of the texts you have not opened yet,
-                using your API key.
-              </small>
-            ) : null}
+            <small>
+              Your AI provider translates every sentence of the texts you have not opened yet, using
+              your API key.
+            </small>
           </span>
         </label>
       ) : null}

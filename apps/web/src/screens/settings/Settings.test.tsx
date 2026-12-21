@@ -164,11 +164,12 @@ describe("Settings", () => {
       expect(screen.queryByRole("checkbox", { name: /English from AI/ })).toBeNull();
     });
 
-    it("is off by default, and turning it on saves ai and shows the hint", async () => {
+    it("is off by default with its hint shown, and turning it on saves ai", async () => {
       const { saves, user } = withAI(true);
       const box = await screen.findByRole("checkbox", { name: /English from AI/ });
       expect(box).not.toBeChecked();
-      expect(screen.queryByText(hint)).toBeNull();
+      // The learner reads where the sentences go before turning it on.
+      expect(screen.getByText(hint)).toBeInTheDocument();
       await user.click(box);
       await waitFor(() => expect(saves.at(-1)?.translationSource).toBe("ai"), { timeout: 2000 });
       expect(screen.getByText(hint)).toBeInTheDocument();
