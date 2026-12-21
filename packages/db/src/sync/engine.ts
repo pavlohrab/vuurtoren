@@ -978,9 +978,7 @@ async function fetchBundles(
   for (const s of noExtras) if (wanted.includes(s)) asked[s.textId] = at;
   // Texts with extras: another device may have given them its English from AI since.
   const newerAsked = (state.newerAsked ??= {});
-  const withExtras = new Map(
-    states.filter((s) => !noExtras.includes(s)).map((s) => [s.textId, s]),
-  );
+  const withExtras = new Map(states.filter((s) => !noExtras.includes(s)).map((s) => [s.textId, s]));
   for (const id of Object.keys(newerAsked)) if (!withExtras.has(id)) delete newerAsked[id];
   const again: TextAnalysisState[] = [];
   if (newer) {
