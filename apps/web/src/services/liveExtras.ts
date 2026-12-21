@@ -97,12 +97,12 @@ export interface LiveExtrasDeps {
    * added since it was turned on (`since`, ms).
    */
   source?: () => Promise<EnglishSource>;
-  /** Texts added since English from AI was turned on whose English the reader has shown here. */
+  /** Texts added here with English from AI on whose English the reader has shown here. */
   shown?: TextMarks;
   /** Texts sent to the AI from this device: never sent again, whatever came back. */
   sent?: TextMarks;
-  /** Texts added since English from AI was turned on whose extras this device made. */
-  prepared?: TextMarks;
+  /** Texts added on this device while English from AI was on: the only ones sent. */
+  added?: TextMarks;
   /** A text's stored extras changed: a plan made from the ones before is not kept. */
   changed?: (textId: string) => void;
   /** How long a text's first opening waits for its running AI pass (ms). */
@@ -269,7 +269,7 @@ export function createLiveExtras({
   source = async () => ({ kind: "offline" }),
   shown = memMarks(),
   sent = memMarks(),
-  prepared = memMarks(),
+  added = memMarks(),
   changed = () => undefined,
   openWaitMs = 3000,
 }: LiveExtrasDeps) {
@@ -349,7 +349,7 @@ export function createLiveExtras({
   const saving = new Set<string>();
 
   /**
-   * Give an unopened text added since English from AI was turned on its English from the AI,
+   * Give an unopened text added here with English from AI on its English from the AI,
    * with its pairs and word meanings read off it. True when that English was stored.
    */
   function aiPass(textId: string): Promise<boolean> {
@@ -358,7 +358,7 @@ export function createLiveExtras({
       p = (async () => {
         const since = await aiSince();
         if (since === null) return false;
-        if (!prepared.has(textId) || sent.has(textId)) return false;
+        if (!added.has(textId) || sent.has(textId)) return false;
         const text = await repo.getText(textId);
         if (!text?.tokens || isOpened(text) || !forAI(text, since)) return false;
         const x = await extrasFor(repo, text);
@@ -393,8 +393,8 @@ export function createLiveExtras({
 
   /**
    * Before the reader shows a text: a running AI pass for it is waited for, `openWaitMs` at
-   * most; then its English is marked shown, so it never changes after. True when the English
-   * shown is the AI's.
+   * most; then a text added here is marked shown, whatever the switch says, so its English never
+   * changes after. True when the English shown is the AI's.
    */
   async function prepareOpen(textId: string): Promise<boolean> {
     const run = aiRuns.get(textId);
@@ -407,9 +407,7 @@ export function createLiveExtras({
       ]);
       clearTimeout(timer);
     }
-    const src = await source();
-    const text = src.kind === "ai" && src.since !== null ? await repo.getText(textId) : null;
-    if (text && src.kind === "ai" && forAI(text, src.since!)) shown.add(textId);
+    if (added.has(textId)) shown.add(textId);
     // Past the opened check already: the save lands before the reader reads the extras.
     if (run && saving.has(textId)) done = await run;
     return done || (await repo.textExtras(textId))?.englishBy === "offline+ai";
@@ -430,7 +428,7 @@ export function createLiveExtras({
     const kept = sameContent ? keptEnglish(sameContent) : new Map();
     const src = await source();
     // English from the offline model: AI English this device gave an unopened text is made again.
-    if (src.kind === "offline" && !openedBefore && prepared.has(textId))
+    if (src.kind === "offline" && !openedBefore && added.has(textId))
       for (const [k, v] of kept) if (v.source?.kind === "ai") kept.delete(k);
     const client = await nlp();
     const sentences = await makeExtras(client, text.content, text.tokens, kept);
@@ -466,12 +464,7 @@ export function createLiveExtras({
       englishBy: sentences.some((s) => s.source?.kind === "ai") ? "offline+ai" : "offline",
       ...(Object.keys(glosses).length ? { glosses } : {}),
     });
-    if (saved) {
-      // Prepared here: this device made the text's first extras.
-      if (!old && src.kind === "ai" && src.since !== null && forAI(text, src.since))
-        prepared.add(textId);
-      changed(textId);
-    }
+    if (saved) changed(textId);
     return saved;
   }
 
@@ -491,7 +484,7 @@ export function createLiveExtras({
    * once a session, one whose extras index an older analysis (stale, opened or not) or whose
    * extras from before 0.4.8 have no English in any sentence (the 0.4.5 server bug rejected
    * every sentence). Then, once a session, an unopened text whose English is not from the
-   * source chosen: added since English from AI was turned on and without it ("ai": its AI pass
+   * source chosen: added here with English from AI on and without it ("ai": its AI pass
    * only), or with AI English while the offline model is chosen.
    */
   async function nextToMake(): Promise<{ id: string; aiOnly?: boolean } | null> {
@@ -520,10 +513,10 @@ export function createLiveExtras({
       }
       fine.add(key);
     }
-    // Only texts this device prepared: another device's are left as they are.
+    // Only texts this device added: another device's are left as they are.
     const since = await aiSince();
     const offline = (await source()).kind === "offline";
-    for (const id of prepared.list()) {
+    for (const id of added.list()) {
       if (skipped.has(id)) continue;
       if (since !== null && !sent.has(id) && !aiTried.has(id)) {
         aiTried.add(id);
@@ -677,5 +670,11 @@ export function createLiveExtras({
     return out;
   }
 
-  return { make, prepareOpen, fillLater, seed, pairs, joinedAlign };
+  /** A text was just added on this device: marked when English from AI is on. */
+  async function markAdded(textId: string): Promise<void> {
+    const src = await source();
+    if (src.kind === "ai" && src.since !== null) added.add(textId);
+  }
+
+  return { make, prepareOpen, markAdded, fillLater, seed, pairs, joinedAlign };
 }

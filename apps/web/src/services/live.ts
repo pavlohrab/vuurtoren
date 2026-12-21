@@ -128,7 +128,7 @@ export function createLiveServices(
     source: async () => englishSource(await settings()),
     shown: shownMarks(platform.storage, "vuurtoren.englishShown"),
     sent: shownMarks(platform.storage, "vuurtoren.englishSent"),
-    prepared: shownMarks(platform.storage, "vuurtoren.englishPrepared"),
+    added: shownMarks(platform.storage, "vuurtoren.englishAdded"),
     // Resolved at call time: the texts are created next.
     changed: (textId) => texts.forget(textId),
   });

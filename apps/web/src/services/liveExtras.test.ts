@@ -4,7 +4,7 @@ import { createNodeDriver } from "@app/db/node";
 import type { AlignItem, AlignedText, NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveDictionary } from "./liveDictionary.js";
-import { createLiveExtras, englishSource, shownMarks } from "./liveExtras.js";
+import { type EnglishSource, createLiveExtras, englishSource, shownMarks } from "./liveExtras.js";
 import { createLivePairs, englishTokens } from "./livePairs.js";
 import { storyRef } from "./stories.js";
 import type { ReadingView } from "./types.js";
@@ -815,7 +815,7 @@ async function savedText(englishBy: "offline" | "offline+ai"): Promise<Vuurtoren
   return repo;
 }
 
-/** A device's marks on texts (English shown, sent, prepared here), kept across sessions. */
+/** A device's marks on texts (English shown, sent, added here), kept across sessions. */
 function marks(...start: string[]) {
   const ids = new Set<string>(start);
   return {
@@ -827,7 +827,13 @@ function marks(...start: string[]) {
 }
 
 describe("English from AI for texts added after it was turned on", () => {
-  const base = { bundledFor: none, dictionary: { seedSentences: () => undefined }, pauseMs: 0 };
+  /** The test texts were added on this device while English from AI was on, unless a test says. */
+  const base = {
+    bundledFor: none,
+    dictionary: { seedSentences: () => undefined },
+    pauseMs: 0,
+    added: marks("t1", "t2", "s1", "n1", "u1"),
+  };
   const AI_TEXT = ["AI De kat slaapt.", "AI Morgen bel ik op."];
   /** On since before any test text was added. */
   const on = async () => ({ kind: "ai" as const, since: 0 });
@@ -1036,7 +1042,7 @@ describe("English from AI for texts added after it was turned on", () => {
     const repo = await repoWithText();
     const ai = fakeAI({ answer: async (s) => s.map(() => "") });
     const sent = marks();
-    const prepared = marks();
+    const added = marks("t1");
     const session = () =>
       createLiveExtras({
         ...base,
@@ -1045,7 +1051,7 @@ describe("English from AI for texts added after it was turned on", () => {
         ai: ai.ai,
         source: on,
         sent,
-        prepared,
+        added,
       });
     const first = session();
     await first.fillLater();
@@ -1063,7 +1069,7 @@ describe("English from AI for texts added after it was turned on", () => {
       },
     });
     const sent = marks();
-    const prepared = marks();
+    const added = marks("t1");
     const session = () =>
       createLiveExtras({
         ...base,
@@ -1072,7 +1078,7 @@ describe("English from AI for texts added after it was turned on", () => {
         ai: ai.ai,
         source: on,
         sent,
-        prepared,
+        added,
       });
     await session().fillLater();
     await session().fillLater();
@@ -1083,7 +1089,7 @@ describe("English from AI for texts added after it was turned on", () => {
     const repo = await repoWithText();
     const ai = fakeAI({ answer: () => new Promise<string[]>(() => undefined) });
     const sent = marks();
-    const prepared = marks();
+    const added = marks("t1");
     const session = () =>
       createLiveExtras({
         ...base,
@@ -1092,7 +1098,7 @@ describe("English from AI for texts added after it was turned on", () => {
         ai: ai.ai,
         source: on,
         sent,
-        prepared,
+        added,
       });
     void session().fillLater();
     await vi.waitFor(() => expect(ai.asked).toHaveLength(1));
@@ -1180,7 +1186,7 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(englishSource({})).toEqual({ kind: "offline" });
   });
 
-  it("a text whose extras another device made is never sent", async () => {
+  it("a text added on another device is never sent", async () => {
     const repo = await savedText("offline");
     const ai = fakeAI();
     const extras = createLiveExtras({
@@ -1189,6 +1195,7 @@ describe("English from AI for texts added after it was turned on", () => {
       nlp: forcingServer().nlp,
       ai: ai.ai,
       source: on,
+      added: marks(),
     });
     await extras.fillLater();
     await extras.prepareOpen("t1");
@@ -1224,6 +1231,63 @@ describe("English from AI for texts added after it was turned on", () => {
     expect(ai.asked).toHaveLength(0);
   });
 
+  it("a text added on another device whose analysis came first is never sent from here", async () => {
+    // The phone added t1; its analysis reached this computer before the phone's extras did.
+    const repo = await repoWithText();
+    const ai = fakeAI();
+    const extras = createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      ai: ai.ai,
+      source: on,
+      added: marks(),
+    });
+    await extras.fillLater();
+    await extras.fillLater();
+    expect((await repo.textExtras("t1"))?.englishBy).toBe("offline");
+    expect(ai.asked).toHaveLength(0);
+  });
+
+  it("a text is marked as added here only while English from AI is on", async () => {
+    const repo = await repoWithText();
+    const added = marks();
+    const session = (source: () => Promise<EnglishSource>) =>
+      createLiveExtras({ ...base, repo, nlp: down, source, added });
+    await session(off).markAdded("t1");
+    await session(async () => ({ kind: "ai" as const, since: null })).markAdded("t1");
+    expect(added.ids.size).toBe(0);
+    await session(on).markAdded("t1");
+    expect([...added.ids]).toEqual(["t1"]);
+  });
+
+  it("turned off: a text opened without reading keeps its AI English next session", async () => {
+    const repo = await savedText("offline+ai");
+    const shown = marks();
+    const added = marks("t1");
+    // Opened and closed with no place saved: no readAt, and this session's opened set is gone.
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: off,
+      shown,
+      added,
+    }).prepareOpen("t1");
+    await createLiveExtras({
+      ...base,
+      repo,
+      nlp: forcingServer().nlp,
+      source: off,
+      shown,
+      added,
+    }).fillLater();
+    expect((await repo.textExtras("t1"))!.sentences.map((s) => s.english)).toEqual([
+      "AI-0",
+      "AI-1",
+    ]);
+  });
+
   it("opening an older text leaves no mark", async () => {
     const repo = await repoWithText();
     const shown = marks();
@@ -1233,6 +1297,7 @@ describe("English from AI for texts added after it was turned on", () => {
       nlp: forcingServer().nlp,
       source: onLater,
       shown,
+      added: marks(),
     }).prepareOpen("t1");
     expect(shown.ids.size).toBe(0);
   });
@@ -1250,18 +1315,18 @@ describe("English from AI for texts added after it was turned on", () => {
     const repo = await savedText("offline");
     await newerAnalysis(repo);
     const ai = fakeAI();
-    const prepared = marks();
+    const added = marks();
     await createLiveExtras({
       ...base,
       repo,
       nlp: forcingServer().nlp,
       ai: ai.ai,
       source: on,
-      prepared,
+      added,
     }).fillLater();
     expect((await repo.textExtras("t1"))!.analyzerVersion).toBe("v2");
     expect(ai.asked).toHaveLength(0);
-    expect(prepared.ids.size).toBe(0);
+    expect(added.ids.size).toBe(0);
   });
 
   it("turned off: another device's AI English stays through a newer analysis", async () => {
@@ -1272,6 +1337,7 @@ describe("English from AI for texts added after it was turned on", () => {
       repo,
       nlp: forcingServer().nlp,
       source: off,
+      added: marks(),
     }).fillLater();
     const x = (await repo.textExtras("t1"))!;
     expect(x.analyzerVersion).toBe("v2");
@@ -1282,7 +1348,7 @@ describe("English from AI for texts added after it was turned on", () => {
     const repo = await savedText("offline");
     const ai = fakeAI();
     const sent = marks();
-    const prepared = marks("t1");
+    const added = marks("t1");
     await createLiveExtras({
       ...base,
       repo,
@@ -1290,7 +1356,7 @@ describe("English from AI for texts added after it was turned on", () => {
       ai: ai.ai,
       source: on,
       sent,
-      prepared,
+      added,
     }).fillLater();
     expect(sent.ids.size).toBe(0);
     await createLiveExtras({
@@ -1300,7 +1366,7 @@ describe("English from AI for texts added after it was turned on", () => {
       ai: ai.ai,
       source: on,
       sent,
-      prepared,
+      added,
     }).fillLater();
     expect(ai.asked).toHaveLength(1);
   });
@@ -1394,7 +1460,7 @@ describe("English from AI for texts added after it was turned on", () => {
       nlp: forcingServer().nlp,
       source: off,
       opened: () => true,
-      prepared: marks("t1"),
+      added: marks("t1"),
     }).fillLater();
     const x = (await repo.textExtras("t1"))!;
     expect(x.analyzerVersion).toBe("v2");
@@ -1469,7 +1535,7 @@ describe("English from AI for texts added after it was turned on", () => {
       nlp: server.nlp,
       source: off,
       opened: (id) => id === "t2",
-      prepared: marks("t1", "t2"),
+      added: marks("t1", "t2"),
     });
     await session.fillLater();
     const x = (await repo.textExtras("t1"))!;

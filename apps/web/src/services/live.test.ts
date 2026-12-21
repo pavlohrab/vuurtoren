@@ -3186,6 +3186,7 @@ describe("a phone paired with its computer", () => {
   async function phoneTexts(
     importNlp: () => Promise<{ client: NlpClient; computer: boolean }>,
     pageScanner?: () => PageScanner | null,
+    extras?: Parameters<typeof createLiveTexts>[0]["extras"],
   ) {
     const repo = await createRepository(await createNodeDriver());
     repoToClose = repo;
@@ -3203,9 +3204,25 @@ describe("a phone paired with its computer", () => {
       dictionary: {} as never,
       autoCover: async () => undefined,
       ...(pageScanner ? { pageScanner } : {}),
+      ...(extras ? { extras } : {}),
     });
     return { repo, texts };
   }
+
+  it("a text added here is marked for English from AI before its analysis is stored", async () => {
+    const marked: { id: string; analysed: boolean }[] = [];
+    const at: { repo?: VuurtorenRepository } = {};
+    const extras = {
+      seed: async () => undefined,
+      fillLater: () => undefined,
+      markAdded: async (id: string) =>
+        void marked.push({ id, analysed: !!(await at.repo!.getText(id))?.tokens }),
+    };
+    const phone = await phoneTexts(computer().importNlp, undefined, extras);
+    at.repo = phone.repo;
+    const id = await phone.texts.services.importText({ kind: "paste", content: TEXT });
+    expect(marked).toEqual([{ id, analysed: false }]);
+  });
 
   it("pastes a text through the computer", async () => {
     const pc = computer();

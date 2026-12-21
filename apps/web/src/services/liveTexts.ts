@@ -214,6 +214,8 @@ export interface LiveTextsDeps {
       tokens: readonly AnalyzedToken[],
     ) => Promise<ReadonlyMap<number, string> | undefined>;
     fillLater: () => void;
+    /** A text was just added on this device (English from AI is for these only). */
+    markAdded?: (textId: string) => Promise<void>;
   };
 }
 
@@ -946,6 +948,10 @@ export function createLiveTexts({
       await repo.append({ type: "TextDeleted", textId });
       throw new ImportCancelledError();
     }
+    // Before its analysis is stored, which starts the background work on it.
+    await extras
+      ?.markAdded?.(textId)
+      .catch((e: unknown) => console.warn("Could not mark the text:", e));
     opts.onSaved?.(textId);
     // The text is in the library: the scan's photos leave the phone now, so Android closing
     // the app during the steps below can't leave it under Saved scans for a second Finish.
