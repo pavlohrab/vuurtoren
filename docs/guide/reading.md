@@ -67,6 +67,9 @@ If you prefer to scroll, choose **Scroll** under **Aa → Pages**. In Scroll, ta
 word to hide the bars. To fade every paragraph except the one you are reading, turn on **Fade the
 other paragraphs**, also under **Aa → Pages**.
 
+A part of a text counts as read after it has been on screen for 2 seconds, and a text is finished
+when you have seen 90% of it.
+
 ## Highlights and notes
 
 Press and hold a word, then move your finger to take in more words. On a computer you can also
