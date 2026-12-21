@@ -2666,6 +2666,51 @@ dl.card-meaning dd,
 .contents-head-space {
   flex: 1;
 }
+/* Search this text (annotations/SearchBox.tsx): a .k-input with the icon inside on the left
+   and Clear on the right, as the mock has it. */
+.contents-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.contents-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  translate: 0 -50%;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.contents-search .k-input {
+  padding: 0 34px;
+}
+.contents-search .k-input::-webkit-search-cancel-button {
+  display: none;
+}
+.contents-search-clear {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.contents-search-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .contents-search-clear:hover {
+    color: var(--ink);
+  }
+}
 /* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
    site look's ruled tabs (siteLook.css) do not apply here. */
 .contents-panel .contents-tabs .k-tabs-list {
@@ -2717,6 +2762,18 @@ dl.card-meaning dd,
 }
 .contents-panel [role="tabpanel"][hidden] {
   display: none;
+}
+.contents-tabs[hidden] {
+  display: none;
+}
+/* The search's results, in the tabs' place: they scroll as a tab's panel does. */
+.contents-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-5);
+  scrollbar-width: thin;
 }
 .contents-panel [role="tabpanel"]:focus-visible {
   outline: 2px solid var(--accent);
@@ -2877,6 +2934,34 @@ button.hl-item {
 .hl-quote mark[data-c="purple"] {
   background: var(--hl-purple);
 }
+/* A search result: its paragraph's words round the match, and its page in Book. */
+.search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.search-snippet {
+  flex: 1;
+  min-width: 0;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.search-snippet mark {
+  padding: 0 1px;
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  color: inherit;
+  box-decoration-break: clone;
+}
+.search-page {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-hit[aria-current] {
+  background: var(--accent-soft);
+}
 .hl-note {
   display: flex;
   gap: 6px;
@@ -2911,7 +2996,9 @@ button.hl-item:focus-visible {
     top: auto;
     right: 0;
     width: auto;
-    height: min(88dvh, calc(100dvh - var(--safe-top, 0px) - var(--s-5)));
+    /* Above the keyboard (ContentsPanel sets the visual viewport's room while it is open). */
+    bottom: var(--contents-kb, 0px);
+    height: min(88dvh, calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5)));
     padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     border-right: 0;
     border-top: 1px solid var(--hairline);
@@ -2943,6 +3030,15 @@ button.hl-item:focus-visible {
   }
   .contents-head {
     padding-top: 0;
+  }
+  .contents-search .k-input {
+    height: 44px;
+  }
+  .contents-search-clear {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
   }
   .contents-panel .contents-tabs .k-tabs-trigger {
     min-height: 44px;
@@ -3074,6 +3170,29 @@ button.hl-item:focus-visible {
 }
 .hl-box[data-c="purple"] {
   background: var(--hl-purple);
+}
+/* Search (annotations/SearchBox.tsx): while the search is on every match has an accent line under
+   its words, and the one jumped to a strong mark until the next tap: the accent fill and an accent
+   edge. The faint line has no fill, so it never reads as a word's learning tint (Pavlo's ruling,
+   21 Dec). The matches' words give up their to-learn fill (data-found), as under a highlight. Over a
+   highlight the mark adds no fill either (the text would lose its contrast in the dark themes):
+   the highlight keeps its color. The line holds 3:1 on every theme's highlights. */
+/* A match's words give up their to-learn fill, as under a highlight; their line stays. */
+.reader-turn .k-tok[data-found][data-label="new"],
+.reader-turn .k-tok[data-found][data-label="introduce"] {
+  background-color: transparent;
+}
+.hl-box[data-c="found"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.hl-box[data-c="match"] {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    inset 0 0 0 1.5px var(--accent);
+}
+.hl-box[data-c="match"][data-on-hl] {
+  background: none;
 }
 /* A highlight's own color on its bar. */
 .sel-swatch[aria-pressed="true"] span {

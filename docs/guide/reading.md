@@ -87,9 +87,15 @@ The ribbon at the top of the page, or the B key, bookmarks the page in Book and 
 Scroll. Press it again to remove the bookmark. In Scroll the ribbon also shows in the margin next
 to the paragraph.
 
-**Contents** (the list button at the top) has two tabs. **Contents** shows the text's headings, where
-you are, and your bookmarks under their heading. **Highlights** lists your highlights and their
-notes in text order. Tap a row to go to it.
+**Contents** (the list button at the top) has a search field and two tabs. **Contents** shows the
+text's headings, where you are, and your bookmarks under their heading. **Highlights** lists your
+highlights and their notes in text order. Tap a row to go to it.
+
+To search the text, type two letters or more in **Search this text**. Accents and capitals don't
+matter. The results show under their headings, with the page in Book, and the list stops at 200.
+Every match has a line under it in the text while you search. Tap a result to go there, and it
+stays marked until your next tap. In Cloze the search skips the words in the blanks. On a
+computer the / key takes you to the search field, and Esc empties it.
 
 ## Four ways to read
 

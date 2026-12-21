@@ -7,7 +7,8 @@
  * button right after its last character (after its full stop, if one follows) that opens the note.
  * Like a footnote mark it is small and raised: it sits in the gap between the line above's
  * descenders and this line's tallest letters, so it covers no letter, and the text's lines stay
- * where they were.
+ * where they were. While a search is on, its matches have a faint tint and the one jumped to a
+ * strong mark, drawn last and with no note mark. Neither is saved.
  */
 import type { AnalyzedToken } from "@app/core";
 import { locateAnnotation } from "@app/core";
@@ -40,26 +41,38 @@ export function placeHighlights(
   for (const a of highlights) {
     if (a.kind !== "highlight") continue;
     const at = locateAnnotation(content, a);
-    if (!at) continue;
-    let first: number | null = null;
-    let last: number | null = null;
-    // The tokens are in text order: the first that ends after the start, found by halving.
-    let lo = 0;
-    let hi = tokens.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (tokens[mid]!.end <= at.start) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let k = lo; k < tokens.length && tokens[k]!.start < at.end; k++) {
-      const t = tokens[k]!;
-      if (!t.is_word) continue;
-      first ??= t.i;
-      last = t.i;
-    }
-    if (first !== null && last !== null) out.push({ a, first, last });
+    const span = at ? wordSpan(tokens, at.start, at.end) : null;
+    if (span) out.push({ a, ...span });
   }
   return out.sort((x, y) => x.a.createdAt - y.a.createdAt);
+}
+
+/**
+ * The first and last word token that `start`..`end` (UTF-16 offsets in the text) touches, or null
+ * when it touches no word.
+ */
+export function wordSpan(
+  tokens: readonly AnalyzedToken[],
+  start: number,
+  end: number,
+): { first: number; last: number } | null {
+  let first: number | null = null;
+  let last: number | null = null;
+  // The tokens are in text order: the first that ends after the start, found by halving.
+  let lo = 0;
+  let hi = tokens.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (tokens[mid]!.end <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let k = lo; k < tokens.length && tokens[k]!.start < end; k++) {
+    const t = tokens[k]!;
+    if (!t.is_word) continue;
+    first ??= t.i;
+    last = t.i;
+  }
+  return first !== null && last !== null ? { first, last } : null;
 }
 
 /** The tokens in any highlight. */
@@ -325,6 +338,25 @@ function limitAt(
   return limit;
 }
 
+/**
+ * A search tint or mark in runs: the words under a highlight or a Translate pair apart (`onHl`),
+ * so there it draws only its line and the highlight keeps its color and the text its contrast.
+ */
+function apart(
+  span: { first: number; last: number },
+  colored: readonly { first: number; last: number }[],
+  c: "found" | "match",
+): { c: "found" | "match"; first: number; last: number; onHl?: boolean }[] {
+  const out: { c: "found" | "match"; first: number; last: number; onHl?: boolean }[] = [];
+  for (let i = span.first; i <= span.last; i++) {
+    const onHl = colored.some((h) => i >= h.first && i <= h.last);
+    const run = out.at(-1);
+    if (run && !!run.onHl === onHl) run.last = i;
+    else out.push({ c, first: i, last: i, ...(onHl ? { onHl } : {}) });
+  }
+  return out;
+}
+
 /** A pair's Dutch words in runs of neighbors, so the box stops at a word between them. */
 function runsOf(m: PairMark): { c: HighlightColor; first: number; last: number }[] {
   const out: { c: HighlightColor; first: number; last: number }[] = [];
@@ -340,11 +372,17 @@ export function HighlightLayer(props: {
   highlights: readonly PlacedHighlight[];
   /** Translate's colored pairs: drawn over the highlights, never saved. */
   pairs?: readonly PairMark[];
+  /** The search's other matches: their words, faintly tinted, never saved. */
+  found?: readonly { first: number; last: number }[];
+  /** The search match jumped to: its words, marked over the rest, never saved. */
+  match?: { first: number; last: number } | null;
   /** Changes when the text is laid out again (text size, view, Book's layout and screen). */
   layoutKey: string;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
+  /** The words given data-found by the last draw. */
+  const foundRef = useRef<HTMLElement[]>([]);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -354,7 +392,18 @@ export function HighlightLayer(props: {
     const layer = layerRef.current;
     const root = layer?.parentElement;
     if (!layer || !root) return;
-    const marks: { c: HighlightColor; first: number; last: number; note?: string }[] = [
+    const match = latest.current.match;
+    const colored: { first: number; last: number }[] = [
+      ...latest.current.highlights,
+      ...(latest.current.pairs ?? []).flatMap(runsOf),
+    ];
+    const marks: {
+      c: HighlightColor | "found" | "match";
+      first: number;
+      last: number;
+      note?: string;
+      onHl?: boolean;
+    }[] = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
         first: h.first,
@@ -362,7 +411,20 @@ export function HighlightLayer(props: {
         ...(h.a.note ? { note: h.a.annId } : {}),
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
+      ...(latest.current.found ?? []).flatMap((f) => apart(f, colored, "found")),
+      ...(match ? apart(match, colored, "match") : []),
     ];
+    // The search's words: data-found, so a to-learn fill gives way to the tint (reader.css). Set
+    // here on the words, not through the text's render, so a search draws no word again.
+    const searched = new Set<HTMLElement>();
+    for (const f of [...(latest.current.found ?? []), ...(match ? [match] : [])])
+      for (let i = f.first; i <= f.last; i++) {
+        const w = wordOrBlankEl(root, i);
+        if (w) searched.add(w);
+      }
+    for (const w of foundRef.current) if (!searched.has(w)) w.removeAttribute("data-found");
+    for (const w of searched) w.setAttribute("data-found", "");
+    foundRef.current = [...searched];
     const notes = notesRef.current;
     // Nothing to draw: nothing measured (the boxes that were there go).
     if (!marks.length && !layer.children.length && !notes?.children.length) return;
@@ -376,7 +438,14 @@ export function HighlightLayer(props: {
     const pageOf = pageAt(book ?? root);
     const edges = book ? pageEdges(book) : null;
     const origin = layer.getBoundingClientRect();
-    const boxes: { c: string; left: number; top: number; width: number; height: number }[] = [];
+    const boxes: {
+      c: string;
+      onHl?: boolean;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }[] = [];
     /** The marks to place, on the screen: right after their highlight, above its last line. */
     const wants: NoteWant[] = [];
     for (const h of marks) {
@@ -391,6 +460,7 @@ export function HighlightLayer(props: {
           end = l;
           boxes.push({
             c: h.c,
+            ...(h.onHl ? { onHl: true } : {}),
             left: l.left - origin.left,
             top: l.top - origin.top,
             width: l.right - l.left,
@@ -443,6 +513,7 @@ export function HighlightLayer(props: {
     boxes.forEach((b, k) => {
       const box = layer.children[k] as HTMLElement;
       box.dataset["c"] = b.c;
+      box.toggleAttribute("data-on-hl", !!b.onHl);
       Object.assign(box.style, {
         left: `${b.left}px`,
         top: `${b.top}px`,
@@ -458,7 +529,7 @@ export function HighlightLayer(props: {
 
   useLayoutEffect(() => {
     drawRef.current();
-  }, [props.highlights, props.pairs, props.layoutKey]);
+  }, [props.highlights, props.pairs, props.found, props.match, props.layoutKey]);
 
   // The text changes under the boxes on its own too: a resize, a font that loads, the English
   // that arrives in Gloss, a blank answered. Drawn again on the next frame.

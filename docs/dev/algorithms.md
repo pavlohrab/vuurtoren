@@ -627,6 +627,16 @@ In Book, the whole text flows into CSS columns. On a phone a screen is one colum
 - **Where you are.** A line under the text shows where you are. Book shows the screen ("2 of 11") and Scroll shows the share of the words before the first word on the screen ("11%"). Both then show the minutes for the words from there on at the reader's speed.
 - **Time left.** Reading speed in words a minute, starting at 100, a slow learner's pace. After each finished page: `wpm = 0.7·wpm + 0.3·sample`, where the sample is that page's words over its time. A page under 15 words or 5 s, or read faster than 450 or slower than 25 words a minute (skimmed, or put down), is left out. Minutes are rounded, at least one while anything is left (`minutesFor`).
 
+### 4.10 Search in this text
+
+The code is in `apps/web/src/screens/reader/annotations/search.ts` and `SearchBox.tsx`.
+
+- **Folding.** The text and the query are compared folded: NFD, combining marks taken out, lower case, and _ĳ_ as _ij_. A map keeps each folded character's offset in the text, so a match gives offsets into the text as it is. The search is a plain substring search of the folded text, with no index. The folded text is kept while the reader is open, so a keystroke folds only the query, and it goes when the reader closes. A query under two characters finds nothing.
+- **Results.** The search runs once the typing has stopped for 150 ms, and Enter searches at once and goes to the first result. Each result has about 40 characters of its paragraph on each side, cut at a word, and is listed under the heading it falls under. The list stops at 200, and the text marks every match.
+- **The jump.** A result goes to the screen with the match's first word in Book, and puts that word 30% down the view in Scroll. "Page N" in Book is that screen.
+- **Marks in the text.** The marks are boxes on the highlight layer (`HighlightLayer.tsx`), so a search draws no word of the text again. The layer also sets `data-found` on the matched words, which takes away a to-learn fill under the line. The strong mark goes with the next tap or any change to the query. Nothing is saved.
+- **Cloze.** The words in open blanks are replaced with `_`, as many as the word has characters, before the search, so it neither finds them nor shows them in a snippet.
+
 ---
 
 ## 5. Practice

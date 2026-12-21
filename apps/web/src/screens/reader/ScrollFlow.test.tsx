@@ -57,10 +57,10 @@ function setup(props: Partial<React.ComponentProps<typeof ScrollFlow>> = {}) {
   /** Render again with other props, as the reader page does when a setting changes. */
   const change = (more: typeof props) => view.rerender(flow(more));
   const step = (dir: 1 | -1) => act(() => handle.current!.step(dir));
-  const goTo = (char: number) => {
+  const goTo = (char: number, to?: { down?: number }) => {
     let moved = false;
     act(() => {
-      moved = handle.current!.goTo(char);
+      moved = to ? handle.current!.goTo(char, to) : handle.current!.goTo(char);
     });
     return moved;
   };
@@ -406,6 +406,18 @@ describe("ScrollFlow", () => {
       const { scroller, goTo } = setup({ start: { char: 200 } });
       expect(scroller.scrollTop).toBe(400);
       goTo(0);
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    it("down: puts the word that share of the clear area down, never above the top", () => {
+      const { scroller, goTo } = setup({ start: { char: 0 } });
+      // The clear area is the view under the fade.
+      expect(goTo(250, { down: 0.3 })).toBe(true);
+      expect(scroller.scrollTop).toBe(500 - Math.round(0.3 * (VIEW - FADE_PX)));
+      // Again: the word is there already.
+      expect(goTo(250, { down: 0.3 })).toBe(false);
+      // Near the start there is no room above: the top.
+      goTo(20, { down: 0.3 });
       expect(scroller.scrollTop).toBe(0);
     });
 

@@ -75,6 +75,15 @@ export function fakePhoneSheet(): void {
   );
 }
 
+/** How far down a jump to a word (a highlight, a search result) puts it: 30% of the clear view. */
+export const WORD_JUMP_DOWN = Math.round(0.3 * (VIEW - FADE_PX));
+
+/** The first word whose line is at least partly in the clear view: the place Scroll reads. */
+export const firstWordInView = () =>
+  [...document.querySelectorAll<HTMLElement>(".scroll-flow .k-tok[data-i]")].find(
+    (e) => Number(e.dataset["i"]) * LINE + LINE > flowScroller().scrollTop,
+  )!;
+
 export const flowScroller = () => document.querySelector<HTMLElement>(".scroll-flow")!;
 
 /** The flow's word with this text. */

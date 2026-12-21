@@ -3,10 +3,13 @@
  * from Contents, bookmark the page, the float with the bars down, the scrub bar's tick (snap, and
  * a text size change moves it), and a removal from Contents with Undo. Also a text with no
  * headings and no bookmarks, a bookmark on a paragraph over two Book pages, and Contents beside
- * the word card on a computer. `READER_CONTENTS_SHOTS=<dir>` also saves screenshots there.
+ * the word card on a computer. Search in this text: results grouped under their headings, a tap
+ * that jumps and marks, Clear; a match inside a heading, a 300-page text, and the results under a
+ * phone's keyboard. `READER_CONTENTS_SHOTS=<dir>` also saves screenshots there.
  */
 import { type Page, expect, test } from "@playwright/test";
 import {
+  type Box,
   PARA,
   barsUp,
   boxOf,
@@ -31,6 +34,25 @@ const ribbon = (page: Page) => page.locator(".topbar .ribbon");
 const scrub = (page: Page) => page.locator('.book-scrub input[aria-label="Where in the text"]');
 const ticks = (page: Page) => page.locator(".book-scrub-tick");
 const bookmarkRows = (page: Page) => page.locator(".contents-bm");
+const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search this text" });
+const hits = (page: Page) => page.locator(".search-hit");
+/** Every match's faint line, and the one jumped to's mark, in the text. */
+const tints = (page: Page) => page.locator('.hl-box[data-c="found"]');
+const marks = (page: Page) => page.locator('.hl-box[data-c="match"]');
+
+/** About 300 Book pages on a 360 px phone: 160 headings, each with three long paragraphs. */
+const HUGE = withHeadings(160, [1, 2, 3].map(() => `${PARA} ${PARA} ${PARA}`).join("\n\n"));
+
+/** Open Contents and type `q` in its search field; the results show. */
+async function searchFor(page: Page, q: string): Promise<void> {
+  await openContents(page);
+  await searchField(page).fill(q);
+  await expect(page.locator(".contents-results")).toBeVisible();
+}
+
+/** The two boxes overlap. */
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** "Page 3 of 40" (· Bookmark): the page the scrub bar is on, from 1. */
 async function scrubPage(page: Page): Promise<number> {
@@ -182,6 +204,129 @@ for (const [name, size] of [
         await expect(ribbon(page)).toHaveAttribute("aria-pressed", "false");
         await shot(page, SHOTS, `${size.viewport.width}-${mode}-empty`);
       });
+
+      test("search: grouped results, a tap jumps and marks, Clear takes the marks away", async ({
+        page,
+      }) => {
+        await openPasted(page, { pages, turn: "none" }, LONG);
+        // "dorp" ends each PARA: three under each of the 30 headings.
+        await searchFor(page, "dorp");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText("90 results");
+        await expect(page.locator(".contents-tabs")).toBeHidden();
+        const groups = page.locator(".search-group");
+        await expect(groups).toHaveCount(30);
+        await expect(groups.first()).toHaveText("Hoofdstuk 1");
+        await expect(hits(page)).toHaveCount(90);
+        await expect(hits(page).first().locator("mark")).toHaveText("dorp");
+        // Page N in Book only.
+        const pageLabels = page.locator(".search-page");
+        if (pages === "turn") {
+          await expect(pageLabels).toHaveCount(90);
+          await expect(pageLabels.first()).toHaveText(/^Page \d+$/);
+        } else await expect(pageLabels).toHaveCount(0);
+        // Every match on show has its faint line.
+        await expect.poll(() => tints(page).count()).toBeGreaterThan(0);
+        await shot(page, SHOTS, `${size.viewport.width}-${mode}-search-results`);
+
+        // A tap on Hoofdstuk 20's first result jumps to it and marks it.
+        const hit = page
+          .locator(".hl-section", {
+            has: page.locator(".search-group", { hasText: /^Hoofdstuk 20$/ }),
+          })
+          .locator(".search-hit")
+          .first();
+        const label = pages === "turn" ? await hit.locator(".search-page").textContent() : null;
+        await hit.click();
+        if (size.hasTouch)
+          await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+        await page.waitForTimeout(500);
+        const word = page.locator(".k-tok", { hasText: /^dorp$/ }).nth(19 * 3);
+        await expect(word).toBeInViewport();
+        await expect(marks(page).first()).toBeInViewport();
+        expect(
+          overlaps((await word.boundingBox())!, (await marks(page).first().boundingBox())!),
+        ).toBe(true);
+        // The page the list gave is the page it went to.
+        if (label) expect(`Page ${await scrubPage(page)}`).toBe(label);
+        await shot(page, SHOTS, `${size.viewport.width}-${mode}-search-marked`);
+
+        // The list keeps the search and shows the result jumped to.
+        if (size.hasTouch) await openContents(page);
+        await expect(searchField(page)).toHaveValue("dorp");
+        await expect(hits(page).and(page.locator("[aria-current]"))).toHaveCount(1);
+        await expect(tints(page).first()).toBeAttached();
+
+        // Clear: the field empties, the tabs come back, every line and mark goes.
+        await page.getByRole("button", { name: "Clear the search" }).click();
+        await expect(searchField(page)).toHaveValue("");
+        await expect(searchField(page)).toBeFocused();
+        await expect(page.locator(".contents-results")).toHaveCount(0);
+        await expect(page.locator(".contents-tabs")).toBeVisible();
+        await expect(tints(page)).toHaveCount(0);
+        await expect(marks(page)).toHaveCount(0);
+      });
+
+      test("search: a match inside a heading, and none at all", async ({ page }) => {
+        await openPasted(page, { pages, turn: "none" }, LONG);
+        await searchFor(page, "hoofdstuk 7");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText("1 result");
+        // The heading is its own group.
+        await expect(page.locator(".search-group")).toHaveText(["Hoofdstuk 7"]);
+        await expect(hits(page).locator("mark")).toHaveText("Hoofdstuk 7");
+        await hits(page).click();
+        if (size.hasTouch)
+          await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+        await page.waitForTimeout(500);
+        const head = page.locator(".k-head", { hasText: /^Hoofdstuk 7$/ });
+        await expect(head).toBeInViewport();
+        await expect(marks(page).first()).toBeInViewport();
+        expect(
+          overlaps((await head.boundingBox())!, (await marks(page).first().boundingBox())!),
+        ).toBe(true);
+        await shot(page, SHOTS, `${size.viewport.width}-${mode}-search-heading`);
+
+        if (size.hasTouch) await openContents(page);
+        await searchField(page).fill("xyzzy");
+        await expect(page.locator(".contents-results .contents-empty")).toHaveText(
+          "No results for “xyzzy” in this text.",
+        );
+        await expect(hits(page)).toHaveCount(0);
+        await expect(tints(page)).toHaveCount(0);
+      });
+
+      test("search: a 300-page text, the first 200 results, a jump to its end", async ({
+        page,
+      }) => {
+        test.setTimeout(120_000);
+        await openPasted(page, { pages, turn: "none" }, HUGE, "Driehonderd bladzijden", 40_000);
+        if (pages === "turn" && size.hasTouch)
+          expect(Number(await scrub(page).getAttribute("max"))).toBeGreaterThanOrEqual(300);
+        // "dorp" is in the text 1,440 times.
+        await searchFor(page, "dorp");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText(
+          "More than 200 results. Here are the first 200.",
+        );
+        await expect(hits(page)).toHaveCount(200);
+
+        // The last heading, near the text's end.
+        await searchField(page).fill("hoofdstuk 160");
+        await expect(page.locator(".contents-results .hl-count")).toHaveText("1 result");
+        const label =
+          pages === "turn" ? await hits(page).locator(".search-page").textContent() : null;
+        await hits(page).click();
+        if (size.hasTouch)
+          await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+        await page.waitForTimeout(800);
+        const head = page.locator(".k-head", { hasText: /^Hoofdstuk 160$/ });
+        await expect(head).toBeInViewport();
+        await expect(marks(page).first()).toBeInViewport();
+        if (label) {
+          const at = await scrubPage(page);
+          expect(`Page ${at}`).toBe(label);
+          if (size.hasTouch) expect(at).toBeGreaterThan(290);
+        }
+        await shot(page, SHOTS, `${size.viewport.width}-${mode}-search-300-pages`);
+      });
     });
   }
 
@@ -293,4 +438,49 @@ for (const width of [360, 412]) {
       });
     });
   }
+}
+
+for (const pages of ["turn", "scroll"] as const) {
+  test.describe(`phone 360px, ${pages === "turn" ? "book" : "scroll"}: the keyboard over the search`, () => {
+    test.use(PHONE);
+
+    test("the sheet fits above the keyboard, and its results still scroll to the last", async ({
+      page,
+    }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await searchFor(page, "dorp");
+      await expect(hits(page)).toHaveCount(90);
+      // The keyboard takes the bottom 340 px: the page has 420 px left (the visual viewport, and
+      // the layout viewport of a WebView that resizes for it).
+      await page.setViewportSize({ width: 360, height: 420 });
+      await page.waitForTimeout(600);
+      expect(await page.evaluate(() => window.visualViewport?.height)).toBe(420);
+      await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+      await expect(searchField(page)).toBeInViewport({ ratio: 1 });
+      await expect(searchField(page)).toHaveValue("dorp");
+      const list = page.locator(".contents-results");
+      const box = (await list.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(421);
+      expect(box.height).toBeGreaterThan(100);
+      // It scrolls, and its last result comes fully into view above the keyboard.
+      const sizes = await list.evaluate((el) => ({ all: el.scrollHeight, shown: el.clientHeight }));
+      expect(sizes.all).toBeGreaterThan(sizes.shown);
+      await list.hover();
+      for (let k = 0; k < 40; k++) await page.mouse.wheel(0, 600);
+      await expect
+        .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+        .toBeLessThanOrEqual(1);
+      const last = hits(page).last();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      const lastBox = (await last.boundingBox())!;
+      expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(box.y + box.height + 1);
+      await shot(page, SHOTS, `360-${pages}-search-keyboard`);
+      // A tap on it jumps to the text's last match.
+      await last.click();
+      await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+      await page.waitForTimeout(500);
+      await expect(page.locator(".k-tok", { hasText: /^dorp$/ }).nth(89)).toBeInViewport();
+      await expect(marks(page).first()).toBeInViewport();
+    });
+  });
 }
