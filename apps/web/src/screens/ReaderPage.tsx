@@ -1585,10 +1585,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
       .map((p) => p.a.color ?? "yellow");
   /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
-  const [hlHeld, setHlHeld] = useState<{ annId: string; i: number } | null>(null);
+  const [hlHeld, setHlHeld] = useState<{
+    annId: string;
+    i: number;
+    /** A note saved on a selection: the bar sits on all its words, on the side the bar had. */
+    last?: number;
+    side?: "top" | "bottom";
+  } | null>(null);
+  /** The side the selection's bar sits on: the highlight's bar a note saved opens there too. */
+  const selBarSide = useRef<"top" | "bottom">("top");
+  const onSelBarSide = useCallback((s: "top" | "bottom") => {
+    selBarSide.current = s;
+  }, []);
   /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
   const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
   const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
+  /** The words the highlight's bar sits on: one object while it stays open on them. */
+  const hlSel = useMemo(
+    () => (hlHeld ? { first: hlHeld.i, last: hlHeld.last ?? hlHeld.i } : null),
+    [hlHeld],
+  );
   /** The note's pane is open on the highlight bar (another highlight's bar closes it). */
   const [notingHl, setNotingHl] = useState<{ annId: string; i: number } | null>(null);
   const notingOpenHl = notingHl !== null && notingHl === hlHeld;
@@ -1643,13 +1659,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const noteSel = (note: string) => {
     if (!sel || !data) return;
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
-    const at = sel.first;
+    const { first, last } = sel;
+    const side = selBarSide.current;
     doneSel();
     annotations
       .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
       .then(
-        // Unless another bar opened meanwhile.
-        (annId) => setHlHeld((cur) => cur ?? { annId, i: at }),
+        // Unless another bar opened meanwhile. Where the selection's bar was, on the same side.
+        (annId) => setHlHeld((cur) => cur ?? { annId, i: first, last, side }),
         (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
       );
   };
@@ -2272,6 +2289,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           paneId={trPaneId}
           {...(trAround ? { around: trAround } : {})}
           onClose={closeSel}
+          onSide={onSelBarSide}
           away={selAway}
           area={sel ? selArea() : null}
           {...(selStyle ? { style: selStyle } : {})}
@@ -2293,7 +2311,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         <HighlightBar
           root={turnEl}
           a={hold.busy || !hlOpen ? null : hlOpen.a}
-          sel={hlHeld ? { first: hlHeld.i, last: hlHeld.i } : null}
+          sel={hlSel}
+          {...(hlHeld?.side ? { side: hlHeld.side } : {})}
           onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
           onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
           noting={notingOpenHl}

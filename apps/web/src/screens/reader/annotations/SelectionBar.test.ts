@@ -5,7 +5,7 @@
 import { act, render } from "@testing-library/react";
 import { createElement, Fragment } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { selBox, sentenceRun, translateSide, usePageBoundary } from "./SelectionBar.js";
+import { openSide, selBox, sentenceRun, translateSide, usePageBoundary } from "./SelectionBar.js";
 
 const rect = (left: number, top: number, width = 40, height = 20) =>
   ({
@@ -151,5 +151,21 @@ describe("usePageBoundary", () => {
     expect(got!.style.top).toBe("60px");
     expect(got!.style.width).toBe("700px");
     view.unmount();
+  });
+});
+
+describe("openSide", () => {
+  const bounds = { top: 0, bottom: 800 };
+  // The popover's gap to the words and to the edge: 20 px on each side.
+  it("above the words when the bar with its note's pane fits there", () => {
+    expect(openSide(rect(100, 400), bounds, 300)).toBe("top");
+  });
+  it("under the words when it fits only there", () => {
+    expect(openSide(rect(100, 200), bounds, 300)).toBe("bottom");
+  });
+  it("on the side with more room when it fits on neither", () => {
+    const small = { top: 0, bottom: 400 };
+    expect(openSide(rect(100, 150), small, 300)).toBe("bottom");
+    expect(openSide(rect(100, 250), small, 300)).toBe("top");
   });
 });

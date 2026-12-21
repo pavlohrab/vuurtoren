@@ -3244,6 +3244,10 @@ button.hl-item:focus-visible {
   .sel-bar-act:first-of-type {
     border-left: 0;
   }
+  /* Remove keeps its 44px, as on a computer. */
+  .sel-bar-remove {
+    flex: none;
+  }
 }
 /* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
    colors it and its Dutch in the text. */
@@ -3318,22 +3322,22 @@ button.hl-item:focus-visible {
   color: var(--ink-muted);
   font-size: 12px;
 }
-/* With Translate open the bar keeps the side it had: it is no taller than the room there
-   (SelectionBar sets --bar-room), and the English scrolls inside it. */
-.sel-bar--tr {
+/* With Translate or the note's pane open the bar keeps the side it had: it is no taller than
+   the room there (SelectionBar sets --bar-room), and the English or the note scrolls inside it. */
+.sel-bar--fit {
   display: flex;
   flex-direction: column;
   max-height: var(--bar-room);
 }
-.sel-bar--tr .sel-bar-row {
+.sel-bar--fit .sel-bar-row {
   flex: none;
 }
-.sel-bar--tr .sel-bar-pane {
+.sel-bar--fit .sel-bar-pane {
   flex: 0 1 auto;
   min-height: 0;
 }
-/* Notes (annotations/NotePop.tsx): the note as typed over the highlight bar's row, and the pane
-   that writes it under the row. */
+/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, on the far side
+   of the bar's row from the words (over the row when the bar is above them, under it below). */
 .sel-bar-note {
   margin: 0;
   max-height: min(30vh, 200px);
@@ -3342,6 +3346,15 @@ button.hl-item:focus-visible {
   border-bottom: 1px solid var(--hairline);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* The hairline goes between the note (or its pane) and the row, on whichever side the row is. */
+.sel-bar--above .note-pane {
+  border-top: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.sel-bar--below .sel-bar-note {
+  border-bottom: 0;
+  border-top: 1px solid var(--hairline);
 }
 .note-pane .k-textarea {
   display: block;

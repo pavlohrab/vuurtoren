@@ -365,6 +365,62 @@ describe("Notes in the reader", () => {
     expect(bottom).toBeGreaterThan(top - LINE * 0.2);
   });
 
+  /** A word whose line is `from` to `to` px down the 200 px view (fakeFlowLayout). */
+  const wordAt = (from: number, to: number) =>
+    [...document.querySelectorAll<HTMLElement>(".reader-turn .k-tok[data-i]")].find((e) => {
+      const top = topOf(indexOf(e));
+      return /^\p{L}+$/u.test(e.textContent ?? "") && top >= from && top <= to;
+    })!;
+  const rowOf = (bar: HTMLElement) => bar.querySelector(".sel-bar-row")!;
+  const before = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("a bar near the view's top opens under the words; Note grows it under its row, on that side", async () => {
+    await open([]);
+    await holdOn(wordAt(20, 40));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    expect(bar).toHaveClass("sel-bar--below");
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    expect(bar).toHaveClass("sel-bar--below");
+    expect(before(rowOf(bar), noteBox())).toBe(true);
+  });
+
+  it("a bar near the view's bottom opens over the words; Note grows it over its row, and Save keeps the side", async () => {
+    await open([]);
+    await holdOn(wordAt(150, 175));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    expect(bar).toHaveClass("sel-bar--above");
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    // The row stays next to the words: the pane opens on the far side.
+    expect(bar).toHaveClass("sel-bar--above");
+    expect(before(noteBox(), rowOf(bar))).toBe(true);
+    await userEvent.type(noteBox(), "Boven");
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    // The new highlight's bar takes the same side, its note over the row.
+    const hl = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(hl).toHaveClass("sel-bar--above");
+    const shown = within(hl).getByText("Boven");
+    expect(before(shown, rowOf(hl))).toBe(true);
+    // Edit note puts the pane where the note was; Cancel puts the note back.
+    await userEvent.click(within(hl).getByRole("button", { name: "Edit note" }));
+    expect(hl).toHaveClass("sel-bar--above");
+    expect(before(noteBox(), rowOf(hl))).toBe(true);
+    await userEvent.click(within(hl).getByRole("button", { name: "Cancel" }));
+    expect(hl).toHaveClass("sel-bar--above");
+    expect(before(within(hl).getByText("Boven"), rowOf(hl))).toBe(true);
+  });
+
+  it("a highlight's bar under the words has its note and its pane under the row", async () => {
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await holdOn(word("zus"));
+    const hl = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(hl).toHaveClass("sel-bar--below");
+    expect(before(rowOf(hl), within(hl).getByText("Mooi"))).toBe(true);
+    await userEvent.click(within(hl).getByRole("button", { name: "Edit note" }));
+    expect(hl).toHaveClass("sel-bar--below");
+    expect(before(rowOf(hl), noteBox())).toBe(true);
+  });
+
   it("each mark is named from its quote and comes after the text, in reading order", async () => {
     // Saved out of reading order: the later highlight first.
     await open([
