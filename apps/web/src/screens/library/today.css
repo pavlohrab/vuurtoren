@@ -145,11 +145,6 @@
   font-size: 13px;
   color: var(--ink-muted);
 }
-.today-line-limit {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
 .today-setup {
   display: flex;
   align-items: center;

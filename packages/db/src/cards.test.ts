@@ -73,6 +73,9 @@ const imported: AppEvent = {
   media: { "huis.jpg": "a".repeat(64) },
 };
 
+/** The same with one new card. */
+const oneNew = { ...imported, cards: imported.cards.filter((c) => c.id !== 103) };
+
 describe("native card store", () => {
   it("Undo after Add: a removed note takes its card and reviews with it, the rest stays", async () => {
     const { repo } = await newRepo();
@@ -128,9 +131,9 @@ describe("native card store", () => {
     expect(await repo.nativeStats("nl")).toEqual({ notes: 3, cards: 3, reviews: 2 });
   });
 
-  it("queues due cards, then new cards within the daily limit; undo restores", async () => {
+  it("queues due cards, then new cards; undo restores", async () => {
     const { repo } = await newRepo();
-    await repo.append(imported);
+    await repo.append(oneNew);
     const q = await repo.nativeQueue("nl", T0, T0 - 3600_000, 50);
     expect(q.cards.map((c) => c.card.id)).toEqual([102]);
     expect(q.fresh).toBe(1);
@@ -146,7 +149,7 @@ describe("native card store", () => {
       durationMs: 4000,
       schedule,
     });
-    // The daily limit of one new card is used up; the learning card is due in 10 minutes.
+    // No new card is left; the learning card is due in 10 minutes.
     expect(
       (await repo.nativeQueue("nl", T0 + 1000, T0 - 3600_000, 50)).cards.map((c) => c.card.id),
     ).toEqual([102]);
@@ -164,8 +167,8 @@ describe("native card store", () => {
     const evening = dayStart + 16 * 3600_000;
     const morning = dayStart + 5 * 3600_000;
     await repo.append({
-      ...imported,
-      cards: imported.cards.map((c) =>
+      ...oneNew,
+      cards: oneNew.cards.map((c) =>
         c.id === 101 ? { ...c, schedule: { ...mature, due: evening } } : c,
       ),
     });
@@ -194,7 +197,7 @@ describe("native card store", () => {
     expect(deck?.due).toBe(1);
   });
 
-  it("caps reviews a day, mixes new cards in, and keeps one order all day", async () => {
+  it("mixes new cards in and keeps one order all day", async () => {
     const { repo } = await newRepo();
     const dayStart = studyDayStart(T0);
     const n = 12;
@@ -222,9 +225,9 @@ describe("native card store", () => {
       })),
     });
     const at = dayStart + 3600_000;
-    const q = await repo.nativeQueue("nl", at, dayStart, 100, undefined, 10, 8);
+    const q = await repo.nativeQueue("nl", at, dayStart, 100);
     const ids = q.cards.map((c) => c.card.id);
-    expect(q.due).toBe(8);
+    expect(q.due).toBe(12);
     expect(q.fresh).toBe(3);
     // New cards spread through the reviews, not all at the end.
     const fresh = ids.map((id, i) => (id >= 900 + n ? i : -1)).filter((i) => i >= 0);
@@ -233,9 +236,9 @@ describe("native card store", () => {
     // The most overdue day first; the same order on the next call.
     const days = q.cards.filter((c) => c.card.id < 900 + n).map((c) => c.card.schedule!.due);
     expect([...days].sort((a, b) => a - b)).toEqual(days);
-    const again = await repo.nativeQueue("nl", at + 60_000, dayStart, 100, undefined, 10, 8);
+    const again = await repo.nativeQueue("nl", at + 60_000, dayStart, 100);
     expect(again.cards.map((c) => c.card.id)).toEqual(ids);
-    expect((await repo.nativeQueueCounts("nl", at, dayStart, 10, 8)).due).toBe(8);
+    expect((await repo.nativeQueueCounts("nl", at, dayStart)).due).toBe(12);
   });
 
   it("mixIn spreads new cards evenly", () => {
@@ -248,62 +251,38 @@ describe("native card store", () => {
     const { repo } = await newRepo();
     await repo.append(imported);
     const day = T0 - 3600_000;
-    // Today: one new card (the deck's limit). Two more new cards on request, no repeats.
-    const more = await repo.nativeQueue("nl", T0, day, 50, { kind: "new", count: 5 });
+    // Today's plan holds one new card. Two more new cards on request, no repeats.
+    const plan = { ids: [102] };
+    const more = await repo.nativePlannedQueue("nl", T0, day, plan, 50, [], {
+      kind: "new",
+      count: 5,
+    });
     expect(more.cards.map((c) => c.card.id)).toEqual([102, 103]);
     expect(more.fresh).toBe(1);
     // The mature card is not due: it comes forward only when asked for learned cards.
-    const ahead = await repo.nativeQueue("nl", T0, day, 50, { kind: "learning", count: 5 });
+    const ahead = await repo.nativePlannedQueue("nl", T0, day, plan, 50, [], {
+      kind: "learning",
+      count: 5,
+    });
     expect(ahead.cards.map((c) => c.card.id)).toEqual([102, 101]);
   });
 
-  it("keeps new cards of all decks together under one daily limit, lowest position first", async () => {
+  it("takes every new card by position, whatever the deck's stored new per day", async () => {
     const { repo } = await newRepo();
-    await repo.append({
-      ...imported,
-      decks: [
-        { name: "Starter", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 20 } },
-        { name: "Reading", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 20 } },
-      ],
-      cards: [
-        { id: 101, noteId: 11, ord: 0, deck: "Starter", position: 5 },
-        { id: 102, noteId: 12, ord: 0, deck: "Starter", position: 6 },
-        { id: 103, noteId: 13, ord: 0, deck: "Reading", position: -1 },
-      ],
-      reviews: [],
-    });
+    await repo.append(imported);
     const day = T0 - 3600_000;
-    // Each deck alone would give all three; one limit of two keeps the reading word and rank 5.
-    expect((await repo.nativeQueue("nl", T0, day, 50)).fresh).toBe(3);
-    const q = await repo.nativeQueue("nl", T0, day, 50, undefined, 2);
-    expect(q.cards.map((c) => c.card.id)).toEqual([103, 101]);
-    expect((await repo.nativeQueueCounts("nl", T0, day, 2)).fresh).toBe(2);
+    const q = await repo.nativeQueue("nl", T0, day, 50);
+    expect(q.cards.map((c) => c.card.id)).toEqual([102, 103]);
+    expect(q.fresh).toBe(2);
+    expect((await repo.nativeQueueCounts("nl", T0, day)).fresh).toBe(2);
+    // The stored value stays for 0.4.x and the .apkg export.
+    expect((await repo.nativeDecks("nl", T0))[0]!.options.newPerDay).toBe(1);
   });
 
-  it("a card put first comes today even when its level has no new cards yet (Learn next)", async () => {
+  it("the day plan holds the due cards only: the new ones come from the stop", async () => {
     const { repo } = await newRepo();
-    await repo.append({
-      ...imported,
-      decks: [
-        { name: "Woorden 1–500", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 10 } },
-        { name: "Woorden 4001–4500", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 } },
-      ],
-      cards: [
-        { id: 101, noteId: 11, ord: 0, deck: "Woorden 1–500", position: 1 },
-        { id: 102, noteId: 12, ord: 0, deck: "Woorden 4001–4500", position: 4340 },
-      ],
-      reviews: [],
-    });
-    const day = T0 - 3600_000;
-    expect((await repo.nativeQueue("nl", T0, day, 50)).cards.map((c) => c.card.id)).toEqual([101]);
-    await repo.append({
-      type: "NativeCardsChanged",
-      lang: "nl",
-      reason: "first",
-      changes: [{ cardId: 102, position: -T0, suspended: false }],
-    });
-    const q = await repo.nativeQueue("nl", T0, day, 50, undefined, 10);
-    expect(q.cards.map((c) => c.card.id)).toEqual([102, 101]);
+    await repo.append(imported);
+    expect(await repo.nativeDayPlan("nl", mature.due, mature.due)).toEqual({ ids: [101] });
   });
 
   it("gives more new cards by position across decks (frequency rank), not by deck name", async () => {
@@ -321,7 +300,10 @@ describe("native card store", () => {
       ],
       reviews: [],
     });
-    const q = await repo.nativeQueue("nl", T0, T0 - 3600_000, 50, { kind: "new", count: 3 });
+    const q = await repo.nativePlannedQueue("nl", T0, T0 - 3600_000, { ids: [] }, 50, [], {
+      kind: "new",
+      count: 3,
+    });
     expect(q.cards.map((c) => c.card.id)).toEqual([102, 103, 101]);
   });
 
@@ -867,7 +849,6 @@ describe("native card store", () => {
         due: full.due,
         fresh: full.fresh,
         nextDue: full.nextDue,
-        deferred: full.deferred,
       });
     }
     // The relearning card answered at T0 is the next to come due, within the hour.

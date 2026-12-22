@@ -36,6 +36,33 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/How many new words/)).toBeNull();
   });
 
+  it("has no New per day and no Reviews a day, and Target recall stays", async () => {
+    setup(true);
+    expect(
+      await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText(/New cards a day for/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "New per day" })).toBeNull();
+    expect(screen.queryByLabelText("Reviews a day")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Reviews a day" })).toBeNull();
+  });
+
+  it("puts the decks with no card answered yet behind one line", async () => {
+    const { services, user } = setup(true);
+    const [deck] = await services.nativeDecks();
+    const waiting = { ...deck!, total: 500, fresh: 500, due: 0 };
+    vi.spyOn(services, "nativeDecks").mockResolvedValue([
+      { ...deck!, name: "Begun", total: 500, fresh: 499, due: 0 },
+      { ...waiting, name: "Level 2" },
+      { ...waiting, name: "Level 3" },
+    ]);
+    const line = await screen.findByRole("button", { name: "2 more decks not started yet" });
+    expect(screen.getByRole("rowheader", { name: "Begun" })).toBeVisible();
+    expect(screen.queryByRole("rowheader", { name: "Level 2" })).toBeNull();
+    await user.click(line);
+    expect(screen.getByRole("rowheader", { name: "Level 2" })).toBeVisible();
+  });
+
   it("merges words held twice: a near match shows what the merged card keeps", async () => {
     const { user } = setup(true);
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));

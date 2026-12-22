@@ -745,16 +745,12 @@ async function queuePlan(
   lang: string,
   now: number,
   dayStart: number,
-  options: Map<string, DeckOptions>,
-  newCap?: number,
-  reviewCap?: number,
   forDay = false,
 ): Promise<{
   learnIds: number[];
   reviewIds: number[];
   dueIds: number[];
   freshIds: number[];
-  deferred: number;
 }> {
   const dueRows = (
     await driver.exec(
@@ -765,55 +761,18 @@ async function queuePlan(
       [lang, forDay ? nextStudyDayStart(dayStart) - 1 : now, nextStudyDayStart(dayStart)],
     )
   ).map(toQueueRow);
-  // New cards introduced today per deck (answered for the first time since dayStart).
-  const introduced = new Map<string, number>();
-  for (const r of await driver.exec(
-    `SELECT c.deck AS deck, count(DISTINCT r.card_id) AS n
-       FROM native_reviews r JOIN native_cards c ON c.id = r.card_id
-      WHERE r.lang = ? AND r.source = 'vuurtoren' AND r.previous IS NULL AND r.at >= ?
-      GROUP BY c.deck`,
-    [lang, dayStart],
-  )) {
-    introduced.set(String(r["deck"]), Number(r["n"]));
-  }
-  const fresh: QueueRow[] = [];
-  for (const r of await driver.exec(
-    `SELECT deck, count(*) AS n FROM native_cards
-      WHERE lang = ? AND suspended = 0 AND schedule IS NULL GROUP BY deck ORDER BY deck`,
-    [lang],
-  )) {
-    const deck = String(r["deck"]);
-    const perDay = (options.get(deck) ?? DEFAULT_DECK_OPTIONS).newPerDay;
-    const allowed = Math.min(Number(r["n"]), Math.max(0, perDay - (introduced.get(deck) ?? 0)));
-    if (allowed === 0) continue;
-    const rows = await driver.exec(
-      `SELECT ${QUEUE_COLUMNS}
-        WHERE c.lang = ? AND c.deck = ? AND c.suspended = 0 AND c.schedule IS NULL
-        ORDER BY c.position, c.id LIMIT ?`,
-      [lang, deck, allowed],
-    );
-    fresh.push(...rows.map(toQueueRow));
-  }
-  // Cards you put first (Learn next, or added while reading: a negative position) come even
-  // when their deck has no new cards today: a word of a level not started yet. The one limit for
-  // all decks below still holds.
-  const taken = new Set(fresh.map((r) => r.id));
-  for (const r of await driver.exec(
-    `SELECT ${QUEUE_COLUMNS}
-      WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL AND c.position < 0
-      ORDER BY c.position, c.id LIMIT 200`,
-    [lang],
-  )) {
-    const row = toQueueRow(r);
-    if (!taken.has(row.id)) fresh.push(row);
-  }
-  fresh.sort((a, b) => a.position - b.position || a.id - b.id);
-  // One limit for all decks together: what is left of it today, words added while reading first.
-  if (newCap !== undefined) {
-    let today = 0;
-    for (const n of introduced.values()) today += n;
-    fresh.splice(Math.max(0, newCap - today));
-  }
+  // Every card never answered, whatever its deck's stored new per day says. The day's plan holds
+  // due cards only: its new words come from the learner's stop.
+  const fresh = forDay
+    ? []
+    : (
+        await driver.exec(
+          `SELECT ${QUEUE_COLUMNS}
+            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL
+            ORDER BY c.position, c.id`,
+          [lang],
+        )
+      ).map(toQueueRow);
   // Related cards apart: after one card of a note (or of the same word) was answered today,
   // its other new and review cards wait for another day. Learning steps go on.
   const answered = new Set<number>();
@@ -850,23 +809,12 @@ async function queuePlan(
   const shuffled = dueRows
     .filter((c) => c.state === 2)
     .sort((a, b) => dayOf(a) - dayOf(b) || dayHash(a.id, dayStart) - dayHash(b.id, dayStart));
-  let reviewIds = apart(shuffled);
-  const totalReviews = reviewIds.length;
-  // At most `reviewCap` reviews a day, counting the ones already done today (Anki's 200).
-  if (reviewCap !== undefined) {
-    const [done] = await driver.exec(
-      `SELECT count(DISTINCT card_id) AS n FROM native_reviews
-        WHERE lang = ? AND at >= ? AND rating > 0 AND kind = 'review'`,
-      [lang, dayStart],
-    );
-    reviewIds = reviewIds.slice(0, Math.max(0, reviewCap - Number(done?.["n"] ?? 0)));
-  }
+  const reviewIds = apart(shuffled);
   return {
     learnIds,
     reviewIds,
     dueIds: [...learnIds, ...reviewIds],
     freshIds: apart(fresh),
-    deferred: totalReviews - reviewIds.length,
   };
 }
 
@@ -995,18 +943,13 @@ export function nativeQueries(driver: SqlDriver) {
       dayStart: number,
       limit: number,
       extra?: QueueExtra,
-      newCap?: number,
-      reviewCap?: number,
     ): Promise<NativeQueue> {
       const options = await deckOptions(driver, lang);
-      const { learnIds, reviewIds, dueIds, freshIds, deferred } = await queuePlan(
+      const { learnIds, reviewIds, dueIds, freshIds } = await queuePlan(
         driver,
         lang,
         now,
         dayStart,
-        options,
-        newCap,
-        reviewCap,
       );
       const today = new Set([...dueIds, ...freshIds]);
       const more =
@@ -1049,7 +992,6 @@ export function nativeQueries(driver: SqlDriver) {
         cards: await views(driver, lang, cards, options),
         remaining,
         waiting,
-        deferred,
         due: dueIds.length,
         fresh: freshIds.length,
         nextDue: await nextDue(driver, lang, now),
@@ -1060,47 +1002,19 @@ export function nativeQueries(driver: SqlDriver) {
       lang: string,
       now: number,
       dayStart: number,
-      newCap?: number,
-      reviewCap?: number,
     ): Promise<NativeQueueCounts> {
-      const options = await deckOptions(driver, lang);
-      const { dueIds, freshIds, deferred } = await queuePlan(
-        driver,
-        lang,
-        now,
-        dayStart,
-        options,
-        newCap,
-        reviewCap,
-      );
+      const { dueIds, freshIds } = await queuePlan(driver, lang, now, dayStart);
       return {
         due: dueIds.length,
         fresh: freshIds.length,
         waiting: await waitingCount(driver, lang, now),
-        deferred,
         nextDue: await nextDue(driver, lang, now),
       };
     },
 
-    async nativeDayPlan(
-      lang: string,
-      now: number,
-      dayStart: number,
-      newCap?: number,
-      reviewCap?: number,
-    ): Promise<NativeDayPlan> {
-      const options = await deckOptions(driver, lang);
-      const { learnIds, reviewIds, freshIds, deferred } = await queuePlan(
-        driver,
-        lang,
-        now,
-        dayStart,
-        options,
-        newCap,
-        reviewCap,
-        true,
-      );
-      return { ids: [...learnIds, ...mixIn(reviewIds, freshIds)], deferred };
+    async nativeDayPlan(lang: string, now: number, dayStart: number): Promise<NativeDayPlan> {
+      const { learnIds, reviewIds } = await queuePlan(driver, lang, now, dayStart, true);
+      return { ids: [...learnIds, ...reviewIds] };
     },
 
     async nativeFresh(lang: string) {
@@ -1206,7 +1120,6 @@ export function nativeQueries(driver: SqlDriver) {
         due: planned.length - fresh,
         fresh,
         waiting: repeat.length - ready.length,
-        deferred: plan.deferred,
         nextDue: nextRepeat > now && Number.isFinite(nextRepeat) ? nextRepeat : null,
       };
     },

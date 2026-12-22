@@ -171,8 +171,6 @@ export interface Settings {
   minutesPerDay: Minutes;
   /** Items in a lesson of Today (spec S25). */
   lessonSize: LessonSize;
-  /** Native mode: reviews a day at most, all decks together (Anki's default is 200). */
-  reviewsPerDay: number;
   /** Native mode: also an English → Dutch card for each word you learn (off by default). */
   reverseCards?: boolean;
   /** Spoken words and sentences (the audio pack): which voice. */

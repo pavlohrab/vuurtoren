@@ -45,6 +45,7 @@ import {
   topicAnswered,
   usedApp,
 } from "./todayTestKit.js";
+import type { Settings } from "./types.js";
 
 const toClose: VuurtorenRepository[] = [];
 afterEach(async () => {
@@ -468,7 +469,8 @@ describe("the words of the day", () => {
     const kit = await setup({
       starter: starterList(1, 30),
       events: [dueCards(45)],
-      settings: { reviewsPerDay: 20, newWordsPerDay: 0 },
+      // `reviewsPerDay` is not in the type any more; a 0.4.x app stored it.
+      settings: { reviewsPerDay: 20, newWordsPerDay: 0 } as Partial<Settings>,
     });
     const { plan } = await look(kit);
     expect([refsOf(plan, "c").length, refsOf(plan, "n").length, plan.spread]).toEqual([36, 4, 9]);

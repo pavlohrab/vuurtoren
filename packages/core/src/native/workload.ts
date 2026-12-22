@@ -63,19 +63,17 @@ export function intervalAt(stability: number, retention: number, decay: number):
 
 /**
  * About how many reviews a day a deck needs at a target recall: each reviewed card comes back
- * once per interval, and each new card a day adds about one more review a day while it is
- * young (its first answers).
+ * once per interval.
  */
 export function dailyLoad(
   stabilities: readonly number[],
   retention: number,
   decay: number,
-  newPerDay: number,
   maxInterval: number,
 ): number {
   let load = 0;
   for (const s of stabilities) {
     load += 1 / Math.min(maxInterval, Math.max(1, intervalAt(s, retention, decay)));
   }
-  return load + newPerDay;
+  return load;
 }

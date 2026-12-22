@@ -227,9 +227,6 @@
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  :root .today-line-limit {
-    padding: 8px 0;
-  }
 }
 :root .today-setup,
 :root .support-card,

@@ -1074,8 +1074,6 @@ export interface NativeQueue {
   remaining?: number;
   /** Near-term learning steps that wait until the current pass clears. */
   waiting?: number;
-  /** Reviews held back by the daily cap. */
-  deferred?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -1120,7 +1118,6 @@ export interface NativeCardFacts {
 export interface NativeDayPlan {
   /** Today's card ids, in study order. */
   ids: number[];
-  deferred: number;
 }
 
 /** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
@@ -1302,9 +1299,8 @@ export interface Repository {
   nativeDecks(lang: string, now: number): Promise<NativeDeckSummary[]>;
   /**
    * Native mode: the cards to review at `now`: learning cards whose step is due, then today's
-   * reviews (at most `reviewCap` a day) with the new cards mixed in, within each deck's daily
-   * limit and `newCap` for all decks together (counted from `dayStart`, the start of the
-   * learner's study day), at most `limit`.
+   * reviews with every new card mixed in (`dayStart` is the start of the learner's study day),
+   * at most `limit`.
    */
   nativeQueue(
     lang: string,
@@ -1312,24 +1308,11 @@ export interface Repository {
     dayStart: number,
     limit: number,
     extra?: QueueExtra,
-    newCap?: number,
-    reviewCap?: number,
   ): Promise<NativeQueue>;
   /** Native mode: the counts of `nativeQueue` (same rules), without reading the cards. */
-  nativeQueueCounts(
-    lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeQueueCounts>;
-  nativeDayPlan(
-    lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeDayPlan>;
+  nativeQueueCounts(lang: string, now: number, dayStart: number): Promise<NativeQueueCounts>;
+  /** Native mode: the due cards of the day, related cards apart. */
+  nativeDayPlan(lang: string, now: number, dayStart: number): Promise<NativeDayPlan>;
   /** Native mode: every card never answered and not suspended, by position. */
   nativeFresh(
     lang: string,

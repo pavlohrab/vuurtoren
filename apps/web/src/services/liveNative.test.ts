@@ -660,14 +660,14 @@ describe("starter words", () => {
 
   const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-  it("adds every level once, in order of rank, one level open at a time", async () => {
+  it("adds every level once, in order of rank, and opens none", async () => {
     const { live } = await setup(native());
     const first = await live.addStarterLevels({ levels: ALL });
     expect(first).toEqual({ added: 5270, skipped: 0 });
     expect(await live.starterLevels()).toEqual({ held: ALL, all: 10, from: 1 });
     const decks = await live.nativeDecks();
     expect(decks.map((d) => [d.name, d.fresh, d.options.newPerDay]).slice(0, 3)).toEqual([
-      ["Vuurtoren · Woorden 1–500", 500, 20],
+      ["Vuurtoren · Woorden 1–500", 500, 0],
       ["Vuurtoren · Woorden 501–1000", 564, 0],
       ["Vuurtoren · Woorden 1001–1500", 553, 0],
     ]);
@@ -826,20 +826,40 @@ describe("starter words", () => {
     expect(keys).toContain(meaningKey("bank", bank.second!.sense));
   });
 
-  it("starts new words from the chosen level; the levels below wait until turned on", async () => {
+  it("keeps the chosen start level, and opens or closes no starter level", async () => {
     const { live } = await setup(native());
     await live.addStarterLevels({ levels: ALL, from: 3 });
     expect((await live.starterLevels()).from).toBe(3);
-    const open = async () =>
-      (await live.nativeDecks())
-        .filter((d) => d.fresh > 0 && d.options.newPerDay > 0)
-        .map((d) => d.name);
-    expect(await open()).toEqual(["Vuurtoren · Woorden 1001–1500"]);
+    const perDay = async () => (await live.nativeDecks()).map((d) => d.options.newPerDay);
+    expect(await perDay()).toEqual(ALL.map(() => 0));
     // No card is known or scheduled: the reader's evidence marks words known.
     expect((await live.reviewQueue()).due).toBe(0);
     await live.setStarterFrom(1);
-    expect(await open()).toEqual(["Vuurtoren · Woorden 1–500"]);
     expect((await live.starterLevels()).from).toBe(1);
+    expect(await perDay()).toEqual(ALL.map(() => 0));
+  });
+
+  it("a level opened on a 0.4.x device stays as it is", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1, 2] });
+    const [, second] = await live.nativeDecks();
+    await live.setDeckOptions(second!.name, { ...second!.options, newPerDay: 20 });
+    await live.setStarterFrom(1);
+    await live.reviewQueue();
+    expect((await live.nativeDecks()).map((d) => d.options.newPerDay)).toEqual([0, 20]);
+  });
+
+  it("a new target recall keeps the deck's stored new per day", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1] });
+    const [deck] = await live.nativeDecks();
+    await live.setDeckOptions(deck!.name, { ...deck!.options, newPerDay: 7 });
+    const [stored] = await live.nativeDecks();
+    await live.setDeckOptions(stored!.name, { ...stored!.options, desiredRetention: 0.85 });
+    expect((await repo!.nativeDecks("nl", NOW))[0]!.options).toMatchObject({
+      newPerDay: 7,
+      desiredRetention: 0.85,
+    });
   });
 
   it("does not add new cards to a finished Today plan, even after recreating services", async () => {

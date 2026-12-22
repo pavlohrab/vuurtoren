@@ -16,12 +16,10 @@ import {
   addStarterMeanings,
   addStarterWords,
   collectionFromAnki,
-  openStarterLevel,
   starterKey,
   starterKeys,
   starterLevelsHeld,
   starterRevisions,
-  startStarterFrom,
   moveToAnki,
   clipId,
   noteClipIds,
@@ -519,7 +517,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
    */
   async function planned(lang: string): Promise<NativeDayPlan & { day: number }> {
     const today = await deps.plan();
-    if (!today) return { day: studyDayStart(now()), ids: [], deferred: 0 };
+    if (!today) return { day: studyDayStart(now()), ids: [] };
     const { day } = today.plan;
     const refs = today.open.map(parseRef);
     const due = refs.flatMap((r) => (r.type === "c" ? [r.cardId] : []));
@@ -531,13 +529,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
       if (!other || card.position < other.position) cards.set(key, card);
     }
     const fresh = words.flatMap((key) => cards.get(key)?.id ?? []);
-    return { day, ids: mixIn(due, fresh), deferred: 0 };
+    return { day, ids: mixIn(due, fresh) };
   }
 
   /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
   async function todayQueue(limit: number) {
     const lang = await deps.lang();
-    await openStarter(lang);
+    await reviseStarter(lang);
     await syncReverse(lang);
     const plan = await planned(lang);
     const q = await repo.nativePlannedQueue(lang, now(), plan.day, plan, limit);
@@ -555,14 +553,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
         due: q.due,
         fresh: q.fresh,
         waiting: q.waiting ?? 0,
-        deferred: q.deferred ?? 0,
         tomorrow: tomorrow ?? 0,
       };
     },
 
     async reviewQueue(extra, retries) {
       const lang = await deps.lang();
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
       const plan = await planned(lang);
       const at = now();
@@ -660,13 +657,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         load: LOAD_RETENTIONS.map((retention) => ({
           retention,
           perDay: Math.round(
-            dailyLoad(
-              stabilities.get(d.name) ?? [],
-              retention,
-              decay,
-              d.fresh > 0 ? d.options.newPerDay : 0,
-              d.options.maxInterval,
-            ),
+            dailyLoad(stabilities.get(d.name) ?? [], retention, decay, d.options.maxInterval),
           ),
         })),
       }));
@@ -783,7 +774,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       }
       // One word, one card: the starter card of a converted word goes.
       await mergeDuplicates(lang);
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
       ownIndex = null;
       deps.changed();
@@ -970,23 +961,19 @@ export function createLiveNative(deps: LiveNativeDeps) {
         tags: profile.tags,
         ...(onProgress ? { onProgress } : {}),
       });
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
       deps.changed();
       return { added: result.added, skipped: result.skipped };
     },
 
     async setStarterFrom(level) {
-      const lang = await deps.lang();
       const profile = await deps.profile();
       await deps.saveProfile({ ...profile, starterFrom: level });
-      for (const change of startStarterFrom(await repo.nativeDecks(lang, now()), level))
-        await repo.append({ type: "NativeDeckOptionsSet", lang, ...change });
       deps.changed();
     },
   };
 
-  /** Starter levels bring new cards one at a time: open the next when one has none left. */
   /**
    * English → Dutch cards follow the setting: on, each word of Vuurtoren's own type gets one once
    * its first card was answered (so it waits until you know the word one way), and suspended ones
@@ -1081,13 +1068,6 @@ export function createLiveNative(deps: LiveNativeDeps) {
     }
     // Stamped after the check: the second meanings it added are notes too.
     deps.storage?.setItem(key, await stamp(levels));
-  }
-
-  async function openStarter(lang: string): Promise<void> {
-    await reviseStarter(lang);
-    const from = (await deps.profile()).starterFrom ?? 1;
-    const next = openStarterLevel(await repo.nativeDecks(lang, now()), from);
-    if (next) await repo.append({ type: "NativeDeckOptionsSet", lang, ...next });
   }
 
   /**

@@ -105,7 +105,7 @@ export function starterLevelName(level: number, to?: number): string {
 /** The learner-model key of a starter word. */
 export const starterKey = (w: Pick<StarterWord, "word">) => normalizeKey(w.word);
 
-/** A starter deck adds no new cards until it opens (`openStarterLevel`). */
+/** A starter deck adds no new cards a day. A device on 0.4.x opens one level at a time. */
 const CLOSED: DeckOptions = { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 };
 
 export async function starterNote(w: StarterWord, tags: string[]): Promise<NativeNote> {
@@ -268,7 +268,7 @@ export interface AddStarterResult {
 
 /**
  * Add starter levels as events: new notes in batches of 300 per `NativeNotesAdded`; new decks
- * start closed (see `openStarterLevel`). Words already held are not added again.
+ * start closed (see `CLOSED`). Words already held are not added again.
  */
 export function addStarterWords(
   record: RecordEvent<NativeWordAddedEvent>,
@@ -333,53 +333,6 @@ async function addStarter(
     req.onProgress?.(Math.min(notes.length, i + NOTES_PER_EVENT), notes.length);
   }
   return { added: notes.length, skipped, decks };
-}
-
-type StarterDeckState = { name: string; options: DeckOptions; fresh: number };
-
-/** Starter decks with new cards left, lowest level first. */
-function waitingLevels(decks: readonly StarterDeckState[]) {
-  return decks
-    .map((d) => ({ ...d, level: starterLevelOf(d.name) }))
-    .filter((d): d is StarterDeckState & { level: number } => d.fresh > 0 && d.level !== null)
-    .sort((a, b) => a.level - b.level);
-}
-
-const opened = (d: StarterDeckState) => ({
-  deck: d.name,
-  options: { ...d.options, newPerDay: DEFAULT_DECK_OPTIONS.newPerDay },
-});
-
-/**
- * Which starter deck to open: starter levels bring new cards one at a time, in order, from the
- * learner's start level (`from`; the levels below it get no new cards). When no starter deck
- * from there with new cards left adds any a day, the lowest such deck gets the usual new cards
- * a day. Null when nothing changes (one is open already, or none has new cards).
- */
-export function openStarterLevel(
-  decks: readonly StarterDeckState[],
-  from = 1,
-): { deck: string; options: DeckOptions } | null {
-  const waiting = waitingLevels(decks).filter((d) => d.level >= from);
-  if (!waiting.length || waiting.some((d) => d.options.newPerDay > 0)) return null;
-  return opened(waiting[0]!);
-}
-
-/**
- * A new start level: the first level from `from` with new cards left opens now, and every other
- * starter deck that adds new cards closes, so one level at a time still holds.
- */
-export function startStarterFrom(
-  decks: readonly StarterDeckState[],
-  from: number,
-): { deck: string; options: DeckOptions }[] {
-  const waiting = waitingLevels(decks);
-  const first = waiting.find((d) => d.level >= from);
-  const changes = waiting
-    .filter((d) => d !== first && d.options.newPerDay > 0)
-    .map((d) => ({ deck: d.name, options: { ...d.options, newPerDay: 0 } }));
-  if (first && first.options.newPerDay === 0) changes.push(opened(first));
-  return changes;
 }
 
 /** The levels a learner has, from their deck names. */

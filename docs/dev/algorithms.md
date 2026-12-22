@@ -1006,9 +1006,9 @@ A new learner in native mode can start with the most common Dutch words. The lis
 
 **Corrections after a word shipped.** `content/starter/nl-5000-revisions.json` lists the words whose card changed, with the English and sentence each had before. Once a session the app looks for notes that still have one of those texts and sends one `NativeNotesRevised` event with the new text. The event changes a note only while it still has the old text, so a meaning the learner chose since stays, and a second device sending the same event changes nothing. The card keeps its reviews. Words marked `reset` (the old English was wrong) start again as new cards.
 
-**One level at a time.** Starter decks are created with no new cards a day. When none of the starter decks that still have new cards adds any, the lowest of them gets the default 20 a day (checked when the review counts are read). So the levels come in order, and the learner can change a deck's limit as usual. The limit for all decks together still holds, so with the default the learner gets 10 new words a day.
+**One level at a time.** Starter decks are created with no new cards a day, and Vuurtoren opens none. A device on 0.4.x that syncs opens its own. The day's new words follow the learner's stop on the route.
 
-**Where new words start.** Onboarding starts new words at level 1. Its optional **Check your level** shows up to 20 words from four frequency bands and marks the ones you know as known, like **I know it** in Words. **Start new words from level** in Settings → Your words keeps the start level in the language profile (`starterFrom`). The levels below it are there but get no new cards, because the one-level-at-a-time rule above only opens levels from the start level on. When it changes, the first level from there with new cards left opens at once, and any other open starter deck closes. Words the learner already knows show up in the reader's evidence as they read, which can make them learning but never known (section 3.7). Settings also adds any level that is missing.
+**Where new words start.** Onboarding starts new words at level 1. Its optional **Check your level** shows up to 20 words from four frequency bands and marks the ones you know as known, like **I know it** in Words. **Start new words from level** in Settings → Your words keeps the start level in the language profile (`starterFrom`). The levels below it are there, and the day's new words start from that level. Words the learner already knows show up in the reader's evidence as they read, which can make them learning but never known (section 3.7). Settings also adds any level that is missing.
 
 **Audio.** Every word and example sentence of the list, and every sentence and paragraph of the bundled stories, has a recorded clip in the `audio-nl` pack, in a female and a male voice. A clip is named by its text, so nothing needs to map words to files. A word's clip is `word-<first 16 hex digits of sha1(text)>`, where the text is "<article> <word>" for nouns ("het huis", "de/het idee") and the word alone otherwise. An example sentence's clip is `sentence-<sha1(sentence)[:16]>`, for the sentence as written (`clip_id` in `server/nlp/scripts/tts_elevenlabs.py`, used by `tts_google.py`; `packages/anki/src/audio.ts`). The app hashes with WebCrypto, and one fixture, `server/nlp/tests/fixtures/audio-ids.json`, holds both sides to the same ids.
 
@@ -1018,23 +1018,23 @@ Starter notes keep the ids they were made with (`audio`, `sentenceAudio`), so ed
 
 The scheduler decides when each card comes back, and in what order the cards of a day are shown. It is `packages/core/src/native/schedule.ts`, on `ts-fsrs` (FSRS-6, 21 parameters<sup>4</sup>). FSRS grew out of the memory model and scheduler of Ye, Su and Cao<sup>64</sup>. On an open benchmark of Anki reviews, FSRS-6 predicts recall with a log loss of 0.346, against 0.469 for half-life regression, where lower is better<sup>65</sup>.
 
-| Setting          | Value                                                                                                                                                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parameters       | the learner's tuned ones (7.4); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults                      |
-| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                                           |
-| Learning steps   | per deck, default 1 min and 10 min                                                                                                                                     |
-| Relearning steps | per deck, default 10 min                                                                                                                                               |
-| Maximum interval | per deck, default 36,500 days                                                                                                                                          |
-| New cards a day  | per deck, default 20, and one limit for all decks together (Settings → **New words a day**, default 10), words added while reading first; counted from 4:00 local time |
-| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval               |
+| Setting          | Value                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameters       | the learner's tuned ones (7.4); before the first tuning, Anki's own FSRS-6 parameters when the imported preset had them, else the FSRS-6 defaults        |
+| Target retention | per deck, default 0.9 (between 0.7 and 0.99)                                                                                                             |
+| Learning steps   | per deck, default 1 min and 10 min                                                                                                                       |
+| Relearning steps | per deck, default 10 min                                                                                                                                 |
+| Maximum interval | per deck, default 36,500 days                                                                                                                            |
+| New cards a day  | one limit for all decks together (Settings → **New words a day**, default 10), words added while reading first; counted from 4:00 local time             |
+| Spread           | answers of 3 days and more land on the lightest day within ts-fsrs's fuzz range (7.3.1); replays and the intervals on the buttons use the plain interval |
 
-Imported decks bring their own steps, limits and target retention. Words added while reading or put first with Learn next come even when their deck has no new cards today, but the limit for all decks together still holds.
+Imported decks bring their own steps and target retention.
 
 **Imported memory.** Each card's review log is replayed through the scheduler, oldest first, without fuzz, so stability and difficulty are what FSRS makes of the whole history. Manual changes (rescheduling, set due date) are not answers and are skipped. A manual entry followed by learning answers is a reset, and it starts the card over. A review card keeps the due date and interval Anki gave it. A reviewed card without any history gets its interval as stability and difficulty 5.
 
 **Queue** (`nativeQueue` in `packages/db/src/cards.ts`). It works like Anki's. A word you are still learning comes first as soon as its step is due, so a word you pressed Again on comes back after its minute. Then come today's reviews, with the new words spread evenly between them. A review is due for the whole day it falls on (the day starts at 4:00), and within a day the order is shuffled, but the same all day so the queue doesn't jump around between answers.
 
-There are at most 200 reviews a day (Settings → Your words → **Reviews a day**), so after days away the rest waits for the next days. When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`ankiLearningSteps` in `packages/core/src/native/schedule.ts`).
+When nothing else is left, learning words due in the next 20 minutes come forward. Hard on a learning step also works as in Anki: halfway between the first two steps on the first step, and the same step again on a later one (`ankiLearningSteps` in `packages/core/src/native/schedule.ts`).
 
 **Related cards apart.** Once a card of a note, or of another note of the same word (same key), is answered on a study day, that note's and word's other new and review cards wait for the next day. In one session only the first of them is offered. Learning and relearning steps go on. The counts on the Words badge and in Today on Read follow the same rule.
 
@@ -1046,7 +1046,7 @@ The workload rules keep the number of reviews even from day to day.
 
 - **Load balancing** (`balanceInterval` in `packages/core/src/native/workload.ts`). A review answer of 3 days or more can land anywhere in the range ts-fsrs's fuzz allows (`get_fuzz_range`, for 20 days about 17–23). Vuurtoren picks the day with the fewest review cards already due (`nativeDueCounts`), and ties go to the planned interval. So cards answered alike spread out by themselves, without randomness.
 - **Review days** (Settings): each weekday takes its normal, reduced (half) or minimum share. The cost of a day is (cards due + 1) ÷ its share. A minimum day gets a card only when every day in the range is a minimum day.
-- **Expected load.** Next to each target recall, Settings shows about how many reviews a day it means for the cards you have now. That is, for each review card, one review per interval at that recall (FSRS-6: t = S/F · (R^(−1/decay) − 1), F = 0.9^(−1/decay) − 1, capped by the maximum interval), plus the new cards a day while a deck has new cards.
+- **Expected load.** Next to each target recall, Settings shows about how many reviews a day it means for the cards you have now. That is, for each review card, one review per interval at that recall (FSRS-6: t = S/F · (R^(−1/decay) − 1), F = 0.9^(−1/decay) − 1, capped by the maximum interval).
 
 ### 7.4 Tuning to you
 
