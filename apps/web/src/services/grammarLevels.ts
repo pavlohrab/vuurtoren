@@ -3,7 +3,7 @@
  * (a text's grammar level), and the content is 404 KB. grammarLevels.test.ts keeps it equal to
  * @app/content; when a topic is added there, add its level here.
  */
-import type { CefrLevel } from "@app/content";
+import type { CefrLevel, GrammarTopic } from "@app/content";
 
 export const GRAMMAR_LEVELS: Readonly<Record<string, CefrLevel>> = {
   "dates-and-time": "A1",
@@ -102,3 +102,34 @@ export const NEW_IN_0_4_8: ReadonlySet<string> = new Set([
 
 /** Topics left out of `grammarLevel` (textLevel.ts). grammarLevels.test.ts pins both lists. */
 export const OUT_OF_TEXT_LEVEL: ReadonlySet<string> = new Set([...FREQUENT, ...NEW_IN_0_4_8]);
+
+/**
+ * What the topic page offers for practice: the topic's exercises when a detector finds its
+ * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
+ * AI sentences are only kept when the topic's detector confirms them (packages/ai
+ * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
+ */
+export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
+  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
+  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
+  return aiReady && aiFill ? "ai" : null;
+}
+
+/**
+ * The topics whose page offers no practice: no detector finds their sentences. grammarLevels.test.ts keeps the list equal to the content.
+ */
+const NO_PRACTICE: ReadonlySet<string> = new Set([
+  "spelling-rules",
+  "time-manner-place",
+  "word-formation",
+  "verb-pairs",
+  "participles",
+  "flemish-dutch",
+  "register",
+  "extended-attributes",
+  "subjunctive",
+]);
+
+/** The topics of a level that the day's grammar may take, in the order of `GRAMMAR_LEVELS`. */
+export const practicableTopics = (level: CefrLevel): string[] =>
+  Object.keys(GRAMMAR_LEVELS).filter((id) => GRAMMAR_LEVELS[id] === level && !NO_PRACTICE.has(id));

@@ -33,6 +33,8 @@ export interface DayPlan {
   minutes: Minutes;
   /** Seconds an item, the same on every device. */
   pace: number;
+  /** The lesson size it was made with. The slots go by the setting; a new size makes a new plan. */
+  lessonSize?: number;
   /** Your words, then a step per grammar topic; an empty step is left out. */
   steps: PlanStep[];
   /** Due items that wait for later days. */
