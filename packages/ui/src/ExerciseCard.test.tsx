@@ -95,7 +95,7 @@ describe("ExerciseCard feedback", () => {
         onSpeak={onSpeak}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Play “brug”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play brug" }));
     expect(onSpeak).toHaveBeenCalledWith("brug", undefined);
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -222,7 +222,7 @@ describe("ExerciseCard Enter after the speaker", () => {
     const onSpeak = vi.fn();
     const onContinue = vi.fn();
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <ExerciseCard
         exercise={exercise}
         onSubmit={vi.fn()}
@@ -232,7 +232,9 @@ describe("ExerciseCard Enter after the speaker", () => {
         submitted="canal"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Play the Dutch word" }));
+    // The speaker in the band; the prompt's speaker has the same name.
+    const band = within(container.querySelector<HTMLElement>(".ex-strip")!);
+    await user.click(band.getByRole("button", { name: "Play de gracht" }));
     expect(onSpeak).toHaveBeenCalledTimes(1);
     // Focus stays on the speaker; Enter is Continue, not a second click on it.
     await user.keyboard("{Enter}");
@@ -242,6 +244,10 @@ describe("ExerciseCard Enter after the speaker", () => {
 });
 
 describe("ExerciseProgress (G9, G10)", () => {
+  it("the lesson bar says where you are", () => {
+    render(<ExerciseProgress done={3} total={10} />);
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "3 of 10");
+  });
   it("the progress bar scales to its share and has no shine", () => {
     const { container } = render(<ExerciseProgress done={3} total={10} />);
     const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
@@ -323,5 +329,63 @@ describe("ExerciseCard tiles (G3, G4)", () => {
     await userEvent.click(within(words()).getByRole("button", { name: "bel" }));
     await userEvent.click(within(sentence()).getByRole("button", { name: "bel" }));
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe("ExerciseCard for a screen reader", () => {
+  const noop = () => {};
+
+  it("the result sheet is announced", () => {
+    const view = (feedback: { correct: boolean } | null) => (
+      <ExerciseCard
+        exercise={cloze}
+        feedback={feedback}
+        submitted="brug"
+        onSubmit={noop}
+        onContinue={noop}
+      />
+    );
+    const { rerender, container } = render(view(null));
+    rerender(view({ correct: true }));
+    expect(container.querySelector(".ex-strip")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("a new word's speaker names the word", () => {
+    const meet = {
+      ...cloze,
+      kind: "meet",
+      prompt: { text: "de gracht", hint: "canal" },
+      answer: "de gracht",
+    } as Exercise;
+    render(
+      <ExerciseCard
+        exercise={meet}
+        feedback={null}
+        onSubmit={noop}
+        onContinue={noop}
+        onSpeak={noop}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Play de gracht" })).toBeInTheDocument();
+  });
+
+  it("the speaker before the answer names the word", () => {
+    const gender = {
+      ...cloze,
+      kind: "gender",
+      prompt: { text: "gracht" },
+      choices: ["de", "het"],
+      answer: "de",
+    } as Exercise;
+    render(
+      <ExerciseCard
+        exercise={gender}
+        feedback={null}
+        onSubmit={noop}
+        onContinue={noop}
+        onSpeak={noop}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Play gracht" })).toBeInTheDocument();
   });
 });

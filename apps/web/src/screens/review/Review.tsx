@@ -629,6 +629,7 @@ function CardView({
             {card.spoken ? (
               <PlayButton
                 label="Play the word (R)"
+                word={card.spoken}
                 playing={playing === "word"}
                 check={{
                   key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
@@ -678,6 +679,7 @@ function CardView({
               </span>
               <PlayButton
                 label="Play the word (R)"
+                word={card.spoken}
                 playing={playing === "word"}
                 check={{
                   key: `word:${card.wordAudio ?? ""}:${card.spoken}`,

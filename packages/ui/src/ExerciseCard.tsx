@@ -21,6 +21,7 @@ import { Button } from "./Button.js";
 import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
+import { usePlayName } from "./usePlayName.js";
 
 /** What the learner did, reported on submit. */
 export interface ExerciseSubmit {
@@ -554,7 +555,7 @@ export function ExerciseCard({
         <div className="ex-meet">
           <p className="ex-prompt-row">
             {onSpeak ? (
-              <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+              <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
             ) : null}
             <span className="ex-meet-word ex-dutch" lang="nl">
               {e.prompt.text}
@@ -627,7 +628,7 @@ export function ExerciseCard({
       ) : mode !== "dictation" ? (
         <div className="ex-prompt-row">
           {sayFirst ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+            <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
           ) : null}
           <PromptText text={e.prompt.text} dutch={dutchPrompt} />
           {sayFirst ? (
@@ -687,7 +688,7 @@ export function ExerciseCard({
                 {choice}
                 <SpeakButton
                   onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
-                  label={`Play “${c}”`}
+                  word={c}
                 />
               </div>
             ) : (
@@ -936,6 +937,7 @@ export function ExerciseCard({
           className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
           data-writing-feedback={e.kind === "use" ? "" : undefined}
           role="status"
+          aria-live="polite"
           ref={e.kind === "use" ? writingFeedback : undefined}
         >
           <p className="ex-verdict">
@@ -962,11 +964,9 @@ export function ExerciseCard({
             {onSpeak ? (
               <SpeakButton
                 onClick={() => say(resultSpeech)}
-                label={
-                  e.kind === "word-choice" || e.kind === "meaning-choice"
-                    ? "Play the Dutch word"
-                    : "Play the sentence"
-                }
+                {...(e.kind === "word-choice" || e.kind === "meaning-choice"
+                  ? { word: resultSpeech }
+                  : { label: "Play the sentence" })}
               />
             ) : null}
             <span>
@@ -1437,10 +1437,21 @@ function editDistance(a: string, b: string): number {
 const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;
 
 /** The round speaker button next to Dutch text. */
-function SpeakButton({ onClick, label }: { onClick: () => void; label: string }) {
+function SpeakButton({
+  onClick,
+  label,
+  word,
+}: {
+  onClick: () => void;
+  label?: string;
+  /** The Dutch word it says, which names it. */
+  word?: string;
+}) {
+  const name = usePlayName(word);
   return (
-    <button type="button" className="ex-say" onClick={onClick} aria-label={label}>
+    <button type="button" className="ex-say" onClick={onClick} aria-label={label} {...name.props}>
       <Volume2 size={15} aria-hidden />
+      {name.parts}
     </button>
   );
 }
@@ -1466,6 +1477,7 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}
+      aria-valuetext={`${done} of ${total}`}
     >
       {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
       <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />

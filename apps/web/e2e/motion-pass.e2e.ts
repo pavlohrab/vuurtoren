@@ -752,7 +752,7 @@ async function deleteFirstText(page: Page): Promise<{ gone: Locator; next: Locat
 /** A computed transform that moves the element (the cascade's end, an identity matrix, does not). */
 const moved = (t: string) => t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)";
 const confirmDelete = (page: Page) =>
-  page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 /** Animations on `el` that fade it (held or running). */
 const fadingOn = (el: Locator) =>
   el.evaluate(

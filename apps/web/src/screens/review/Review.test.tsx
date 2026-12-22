@@ -156,7 +156,7 @@ describe("Review", () => {
     said.length = 0;
     await user.keyboard("r");
     await waitFor(() => expect(said).toContain("word-demo1"));
-    expect(screen.getByRole("button", { name: "Play the word (R)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play de fiets" })).toBeVisible();
   });
 
   it("comes again when a card becomes due while the screen is open, and on returning to the app", async () => {

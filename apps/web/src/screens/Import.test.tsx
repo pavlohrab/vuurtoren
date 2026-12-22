@@ -1197,7 +1197,7 @@ describe("Scan pages on Android", () => {
     const user = phone();
     await user.click(await screen.findByRole("button", { name: "Delete" }));
     expect(fake.discard).not.toHaveBeenCalled();
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Its pages are removed from your phone.");
     fake.list.mockResolvedValue([]);
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));

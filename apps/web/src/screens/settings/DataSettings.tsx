@@ -136,6 +136,7 @@ export function DataSettings() {
         onOpenChange={(open) => {
           if (!open) setPending(null);
         }}
+        alert
         title="Replace your data with this backup?"
         description={`This replaces everything stored ${place} with the contents of ${pending?.name ?? "the file"}. To keep a copy of your current data, press Cancel and then Download backup (.sqlite).`}
       >
@@ -143,7 +144,9 @@ export function DataSettings() {
           <Button variant="danger" onClick={() => void restore()} disabled={busy}>
             Replace my data
           </Button>
-          <Button onClick={() => setPending(null)}>Cancel</Button>
+          <Button data-dialog-cancel="" onClick={() => setPending(null)}>
+            Cancel
+          </Button>
         </div>
       </Dialog>
     </section>

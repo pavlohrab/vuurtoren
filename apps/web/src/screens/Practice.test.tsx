@@ -324,7 +324,8 @@ describe("Practice session", () => {
       } else if (e.choices) {
         await user.click(
           within(screen.getByRole("group", { name: "Answers" })).getByRole("button", {
-            name: new RegExp(`${e.answer.replace(".", "\\.")}$`),
+            // The number key, then the word: its speaker is named "Play {word}".
+            name: new RegExp(`^\\d\\s*${e.answer.replace(".", "\\.")}$`),
           }),
         );
       } else {
@@ -950,7 +951,9 @@ describe("Practice session", () => {
       await user.keyboard("1");
       expect(await fed(RIGHT)).toBeInTheDocument();
       await user.keyboard("{Tab}");
-      screen.getByRole("button", { name: "Play the Dutch word" }).focus();
+      // The speaker in the band; the prompt's speaker has the same name.
+      const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
+      band.getByRole("button", { name: "Play de gracht" }).focus();
       speak.mockClear();
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());
@@ -993,7 +996,7 @@ describe("Practice session", () => {
       } as Exercise;
       const { user } = setup([meet, pairs, choices[0]!]);
       await begin(user);
-      await user.click(await screen.findByRole("button", { name: "Play the word" }));
+      await user.click(await screen.findByRole("button", { name: "Play de gracht" }));
       await user.keyboard("{Enter}");
       const dutch = await screen.findByRole("group", { name: "Dutch" });
       const meanings = screen.getByRole("group", { name: "Meanings" });

@@ -1684,6 +1684,11 @@ button.k-word-chip {
   outline-style: dashed;
   outline-color: color-mix(in srgb, var(--accent) 65%, transparent);
 }
+/* With the keyboard on it, the selected word's ring is wider and farther out. */
+.k-tok[data-selected="true"]:focus-visible {
+  outline-width: 2px;
+  outline-offset: 3px;
+}
 .k-gloss-mark {
   font-family: var(--font-ui);
   font-size: 0.55em;

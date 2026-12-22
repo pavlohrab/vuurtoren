@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@app/ui";
 import { ServicesProvider } from "../services/context.js";
@@ -34,5 +35,31 @@ describe("PlayButton with nothing to play", () => {
     const rule = /\.play-btn\.play-btn--none\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("color: var(--ink-muted)");
     expect(rule).not.toContain("--danger");
+  });
+});
+
+describe("PlayButton's name", () => {
+  const show = (button: ReactNode) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={createMockServices({ latencyMs: 0 })}>
+          <ToastProvider>{button}</ToastProvider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+
+  it("a play button names the Dutch it plays", () => {
+    show(<PlayButton word="de buurman" playing={false} onPlay={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Play de buurman" });
+    const parts = btn.getAttribute("aria-labelledby")!.split(" ");
+    const dutch = parts.map((id) => document.getElementById(id)!).find((el) => el.lang === "nl");
+    expect(dutch).toHaveAttribute("aria-label", "de buurman");
+    expect(btn).toHaveAttribute("title", "Play de buurman");
+  });
+
+  it("a label beside the word stays the hint, not the name", () => {
+    show(<PlayButton word="de brug" label="Play the word (R)" playing={false} onPlay={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Play de brug" });
+    expect(btn).toHaveAttribute("title", "Play the word (R)");
   });
 });

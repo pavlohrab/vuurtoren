@@ -391,3 +391,33 @@ describe("the focus when a Dialog closes", () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe("Dialog that confirms a loss", () => {
+  it("a dialog that confirms a loss is an alertdialog with focus on Cancel, and Enter does not confirm", async () => {
+    const onOpenChange = vi.fn();
+    const onDelete = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Dialog
+        alert
+        open
+        onOpenChange={onOpenChange}
+        title="Delete this scan?"
+        description="Its pages are removed from your phone."
+      >
+        <button type="button" onClick={onDelete}>
+          Delete
+        </button>
+        <button type="button" data-dialog-cancel="" onClick={() => onOpenChange(false)}>
+          Cancel
+        </button>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole("alertdialog", { name: "Delete this scan?" });
+    expect(dialog).toHaveAccessibleDescription("Its pages are removed from your phone.");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+});

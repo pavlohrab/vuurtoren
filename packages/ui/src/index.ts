@@ -40,3 +40,4 @@ export {
 } from "./mode.js";
 export * from "./Count.js";
 export * from "./numbers.js";
+export { usePlayName } from "./usePlayName.js";

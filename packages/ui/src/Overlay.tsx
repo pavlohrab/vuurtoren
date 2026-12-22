@@ -9,6 +9,11 @@ export interface DialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /**
+   * For a dialog that confirms a loss: an alertdialog with the focus on the button marked
+   * `data-dialog-cancel`, so Enter does not confirm.
+   */
+  alert?: boolean;
   children?: ReactNode;
 }
 
@@ -16,7 +21,14 @@ export interface DialogProps {
  * Modal dialog with focus trap, Esc to close and a required accessible title. The screen opens it,
  * so Radix knows no trigger to give the focus back to, and we do that.
  */
-export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  alert = false,
+  children,
+}: DialogProps) {
   const giveBack = useFocusBack(open);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -25,6 +37,17 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <RDialog.Content
           className="k-dialog"
           data-rm-fade=""
+          {...(alert
+            ? {
+                role: "alertdialog",
+                onOpenAutoFocus: (e: Event) => {
+                  e.preventDefault();
+                  (e.currentTarget as Element)
+                    .querySelector<HTMLElement>("[data-dialog-cancel]")
+                    ?.focus();
+                },
+              }
+            : {})}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             giveBack();

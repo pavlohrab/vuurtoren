@@ -522,3 +522,13 @@ describe("the page head (R8)", () => {
       expect(read(f), f).not.toMatch(/\.k-pagehead/);
   });
 });
+
+describe("reader word focus", () => {
+  it("the selected reader word has a 2 px ring 3 px out", () => {
+    const rule = cssRules(css).find(
+      (r) => r.selector === '.k-tok[data-selected="true"]:focus-visible',
+    );
+    expect(rule?.body).toContain("outline-width: 2px;");
+    expect(rule?.body).toContain("outline-offset: 3px;");
+  });
+});

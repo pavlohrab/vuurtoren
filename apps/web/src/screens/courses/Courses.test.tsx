@@ -43,7 +43,7 @@ describe("Courses", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Menu of Nederlands voor beginners" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete course…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete this course" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete this course" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Nederlands voor beginners" })).toBeNull(),

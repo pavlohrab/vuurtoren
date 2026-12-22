@@ -530,7 +530,7 @@ export function WordStack({
                   {lemma}
                 </h2>
                 <PlayButton
-                  label={`Play “${lemma}”`}
+                  word={wordClipText(lemma, article ?? undefined)}
                   playing={playing === `stack:${top.key}`}
                   autoPlay={`stack:${top.key}`}
                   check={{

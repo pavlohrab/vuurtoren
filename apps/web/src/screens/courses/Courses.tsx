@@ -135,6 +135,7 @@ export function Courses() {
         onOpenChange={(o) => {
           if (!o) setPendingDelete(null);
         }}
+        alert
         title="Delete this course"
         description={
           pendingDelete
@@ -143,7 +144,9 @@ export function Courses() {
         }
       >
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <Button onClick={() => setPendingDelete(null)}>Cancel</Button>
+          <Button data-dialog-cancel="" onClick={() => setPendingDelete(null)}>
+            Cancel
+          </Button>
           <Button
             variant="danger"
             onClick={() => {
