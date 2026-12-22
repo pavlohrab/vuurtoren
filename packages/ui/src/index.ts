@@ -3,6 +3,7 @@ export * from "./Button.js";
 export * from "./Field.js";
 export * from "./Select.js";
 export * from "./Slider.js";
+export * from "./StepSlider.js";
 export * from "./Tabs.js";
 export * from "./Overlay.js";
 export * from "./Sheet.js";
