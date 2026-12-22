@@ -88,17 +88,59 @@ export type Rung = 0 | 1 | 2 | 3;
 
 const asRung = (step: number) => Math.min(3, stageOf(step)) as Rung;
 
+/** The rung a right answer of each kind reaches; Use counts as Write. */
+export const RUNG_OF_KIND = Object.fromEntries(
+  Object.entries(STEP_OF).map(([kind, step]) => [kind, asRung(step)]),
+) as Readonly<Record<ExerciseKind, Rung>>;
+
 /**
  * The highest rung with right answers on 2 study days, whatever the rungs below. Half credit and
  * grammar topic answers do not count. With floor 1 (a word marked known or with a known card), the
  * rung is at least Understand.
  */
 export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
-  const days = [new Set<number>(), new Set<number>(), new Set<number>()];
-  for (const a of answers)
-    if (a.key === key && !a.fromTopic && a.result === 1)
-      days[stageOf(STEP_OF[a.kind]) - 1]?.add(studyDayStart(a.at));
-  return Math.max(floor, days.findLastIndex((d) => d.size >= OPEN_DAYS) + 1) as Rung;
+  const right = answers.filter((a) => a.key === key && !a.fromTopic && a.result === 1);
+  const passed = rungsReached(right).filter((r) => r.reachedAt !== null);
+  return Math.max(floor, ...passed.map((r) => r.rung)) as Rung;
+}
+
+/** The study days a word was answered right on at one rung. */
+export interface RungDays {
+  rung: 1 | 2 | 3;
+  rightDays: number;
+  /** The newest of them. */
+  lastDay: number;
+  /** The time of the answer that brought it to `OPEN_DAYS` days; null before that. */
+  reachedAt: number | null;
+}
+
+/**
+ * The right answers of one word (`result` 1, no grammar topic answers) by rung, lowest first, in
+ * whatever order they are given. A kind this app does not know counts for no rung.
+ */
+export function rungsReached(right: readonly Pick<EloAnswer, "kind" | "at">[]): RungDays[] {
+  const byRung = new Map<
+    number,
+    { days: Set<number>; lastDay: number; reachedAt: number | null }
+  >();
+  for (const a of [...right].sort((x, y) => x.at - y.at)) {
+    const rung = stageOf(STEP_OF[a.kind] ?? 0);
+    const day = studyDayStart(a.at);
+    if (rung < 1 || rung > 3 || !Number.isFinite(day)) continue;
+    let r = byRung.get(rung);
+    if (!r) byRung.set(rung, (r = { days: new Set(), lastDay: day, reachedAt: null }));
+    r.days.add(day);
+    r.lastDay = day;
+    if (r.days.size >= OPEN_DAYS) r.reachedAt ??= a.at;
+  }
+  return [...byRung]
+    .sort(([a], [b]) => a - b)
+    .map(([rung, { days, lastDay, reachedAt }]) => ({
+      rung: rung as RungDays["rung"],
+      rightDays: days.size,
+      lastDay,
+      reachedAt,
+    }));
 }
 
 /**
@@ -137,11 +179,20 @@ export function creditRung(
   startDay: number | null,
   floor: { marked: boolean; cardKnown: boolean },
 ): Rung {
-  return Math.max(
-    passedRung(answers, key, floor.marked || floor.cardKnown ? 1 : 0),
-    rungBeforeStart(answers, key, startDay),
-  ) as Rung;
+  return creditOf({
+    passed: passedRung(answers, key),
+    before: rungBeforeStart(answers, key, startDay),
+    ...floor,
+  });
 }
+
+/** `creditRung` when the passed rung and the one reached before the start day are known. */
+export const creditOf = (o: {
+  passed: Rung;
+  before: Rung;
+  marked: boolean;
+  cardKnown: boolean;
+}): Rung => Math.max(o.marked || o.cardKnown ? 1 : 0, o.passed, o.before) as Rung;
 
 /**
  * The grade an answer gives the word's card: a miss on a rung not passed yet is Hard, so the card
