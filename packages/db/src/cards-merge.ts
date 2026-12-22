@@ -17,6 +17,7 @@ import {
   type DeckOptions,
   type NativeCard,
   type NativeNote,
+  answerCard,
   answersThatCount,
   cardNotBefore,
   joinReviews,
@@ -162,6 +163,8 @@ interface StoredReview extends CardReview {
   source: string;
   /** The next study day of the device that gave it: the card is not due before it. */
   notBefore?: number;
+  /** The card before an answer given in Vuurtoren; not for one from before a merge. */
+  before?: CardSchedule;
 }
 
 /**
@@ -181,10 +184,11 @@ async function answersOf(
   const out = new Map<number, StoredReview[]>(cards.map((c) => [c, []]));
   if (!cards.length) return out;
   for (const r of await driver.exec(
-    `SELECT id, card_id, at, rating, kind, duration_ms, source, not_before
+    `SELECT id, card_id, at, rating, kind, duration_ms, source, not_before, previous
        FROM native_reviews WHERE card_id IN (SELECT value FROM json_each(?)) ORDER BY at, id`,
     [JSON.stringify(cards)],
-  ))
+  )) {
+    const before = r["previous"] === null ? null : json<CardSchedule | string>(r["previous"]);
     out.get(Number(r["card_id"]))!.push({
       id: String(r["id"]),
       cardId: Number(r["card_id"]),
@@ -194,7 +198,9 @@ async function answersOf(
       durationMs: Number(r["duration_ms"]),
       source: String(r["source"]),
       ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
+      ...(before && typeof before !== "string" ? { before } : {}),
     });
+  }
   return out;
 }
 
@@ -280,6 +286,78 @@ async function schedulerOf(driver: SqlDriver, lang: string): Promise<Scheduler> 
 const withSchedule = <A>(cards: readonly { schedule?: CardSchedule | undefined; answers: A }[]) =>
   cards.flatMap(({ schedule, answers }) => (schedule ? [{ schedule, answers }] : []));
 
+/**
+ * A card that went into a merged one: its schedule before its first answer here, when its past
+ * answers are missing (or the cards it was made of), and its answers (`sameAnswerId`).
+ */
+interface JoinedPart {
+  start?: CardSchedule | JoinedPart[];
+  answers: string[];
+  /** Answers from before the card was made new again: they say nothing about it. */
+  over: string[];
+}
+
+const answersIn = (p: JoinedPart, of: "answers" | "over"): string[] => [
+  ...(Array.isArray(p.start) ? p.start.flatMap((x) => answersIn(x, of)) : []),
+  ...p[of],
+];
+
+/** The card as it is with `answers`; `parts` when it is a merged one that keeps them. */
+function partOf(
+  schedule: CardSchedule | undefined,
+  answers: readonly StoredReview[],
+  parts: JoinedPart[] | undefined,
+): JoinedPart {
+  if (!schedule) return { answers: [], over: answers.map(sameAnswerId) };
+  const counted = answersThatCount(answers);
+  const start = parts ?? (counted[0] ? counted[0].before : schedule);
+  const inParts = new Set(
+    parts?.flatMap((p) => [...answersIn(p, "answers"), ...answersIn(p, "over")]),
+  );
+  const own = counted.map(sameAnswerId);
+  return {
+    ...(start ? { start } : {}),
+    answers: own.filter((id) => !inParts.has(id)),
+    over: answers.map(sameAnswerId).filter((id) => !inParts.has(id) && !own.includes(id)),
+  };
+}
+
+/** The schedule of a part with the answers that are still there. */
+function scheduleOfPart(
+  p: JoinedPart,
+  there: ReadonlyMap<string, StoredReview>,
+  ctx: { options: DeckOptions; params: readonly number[] },
+): CardSchedule | null {
+  const answersOfPart = (ids: string[]) => ids.flatMap((id) => there.get(id) ?? []);
+  let s = Array.isArray(p.start)
+    ? joinedSchedule(
+        withSchedule(
+          p.start.map((x) => ({
+            schedule: scheduleOfPart(x, there, ctx) ?? undefined,
+            answers: answersOfPart(answersIn(x, "answers")),
+          })),
+        ),
+        ctx,
+      )
+    : (p.start ?? null);
+  for (const r of answersOfPart(p.answers)) {
+    // Older than the card's last answer: it counts, and the date stays.
+    if (r.rating === 0 || (s && r.at < s.lastReview)) continue;
+    s = cardNotBefore(
+      answerCard(s ?? undefined, r.rating, r.at, { ...ctx, fuzz: false }),
+      r.notBefore,
+    );
+  }
+  return s;
+}
+
+/** The answers of these cards say everything again, or the card starts over. */
+const forgetParts = (driver: SqlDriver, cardIds: readonly number[]) =>
+  driver.exec(
+    "UPDATE native_cards SET joined = NULL WHERE id IN (SELECT value FROM json_each(?))",
+    [JSON.stringify(cardIds)],
+  );
+
 /** Apply NativeCardsMerged. */
 export async function applyMerges(
   driver: SqlDriver,
@@ -292,12 +370,17 @@ export async function applyMerges(
     noteIds.map((id) => noteMoves.to(id)),
   );
   const rows = await driver.exec(
-    `SELECT id, note_id, ord, deck, schedule, suspended, position, held FROM native_cards
+    `SELECT id, note_id, ord, deck, schedule, suspended, position, held, joined FROM native_cards
       WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
     [e.lang, JSON.stringify([...notes.keys()])],
   );
   /** Cards that the English to Dutch setting put on hold. */
   const held = new Set(rows.flatMap((r) => (r["held"] === 1 ? [Number(r["id"])] : [])));
+  const parts = new Map<number, JoinedPart[]>(
+    rows.flatMap((r) =>
+      r["joined"] === null ? [] : [[Number(r["id"]), json<JoinedPart[]>(r["joined"])]],
+    ),
+  );
   const cards: NativeCard[] = rows.map((r) => ({
     id: Number(r["id"]),
     noteId: Number(r["note_id"]),
@@ -357,6 +440,11 @@ export async function applyMerges(
     if (!rest.length && !missing.length) return;
 
     const lists = same.map((c) => answers.get(c.id) ?? []);
+    if (rest.length) {
+      const own = same.map((c, i) => partOf(c.schedule, lists[i]!, parts.get(c.id)));
+      // Without a start the answers are the whole history.
+      if (own.some((p) => p.start)) parts.set(stay.id, own);
+    }
     const studied = same.filter((c) => c.schedule);
     const deciding = studied.length ? studied : same;
     const suspended = deciding.every((c) => c.suspended === true);
@@ -468,12 +556,13 @@ export async function applyMerges(
   if (written.length)
     await driver.exec(
       `UPDATE native_cards SET note_id = c.note, schedule = c.schedule, due = c.due,
-          suspended = c.suspended, position = c.position, held = c.held
+          suspended = c.suspended, position = c.position, held = c.held,
+          joined = c.joined
         FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS note,
                      json_extract(value, '$[2]') AS schedule, json_extract(value, '$[3]') AS due,
                      json_extract(value, '$[4]') AS suspended,
                      json_extract(value, '$[5]') AS position,
-                     json_extract(value, '$[6]') AS held
+                     json_extract(value, '$[6]') AS held, json_extract(value, '$[7]') AS joined
                 FROM json_each(?)) AS c
         WHERE native_cards.id = c.id`,
       [
@@ -486,6 +575,7 @@ export async function applyMerges(
             c.suspended ? 1 : 0,
             c.position,
             held.has(c.id) ? 1 : 0,
+            parts.has(c.id) ? JSON.stringify(parts.get(c.id)) : null,
           ]),
         ),
       ],
@@ -574,7 +664,10 @@ async function fromAnswers(
   };
 }
 
-/** Take back an answer from before the merge: the schedule is worked out from the others. */
+/**
+ * Take back an answer from before the merge: the schedule is worked out from the others, and from
+ * what the cards had when their past answers are missing.
+ */
 export async function undoOnMerged(
   driver: SqlDriver,
   lang: string,
@@ -588,7 +681,25 @@ export async function undoOnMerged(
       WHERE card_id = ? AND previous IS NOT NULL AND previous <> ?`,
     [BEFORE_MERGE.studied, cardId, BEFORE_MERGE.fresh],
   );
-  await setSchedule(driver, cardId, (await fromAnswers(driver, lang, cardId)).schedule);
+  const [card] = await driver.exec("SELECT deck, schedule, joined FROM native_cards WHERE id = ?", [
+    cardId,
+  ]);
+  if (card?.["joined"] == null) {
+    await setSchedule(driver, cardId, (await fromAnswers(driver, lang, cardId)).schedule);
+    return;
+  }
+  const answers = (await answersOf(driver, [cardId])).get(cardId)!;
+  const s = await schedulerOf(driver, lang);
+  const now = card["schedule"] === null ? undefined : json<CardSchedule>(card["schedule"]);
+  await setSchedule(
+    driver,
+    cardId,
+    scheduleOfPart(
+      partOf(now, answers, json<JoinedPart[]>(card["joined"])),
+      new Map(answers.map((r) => [sameAnswerId(r), r])),
+      { options: s.options(String(card["deck"])), params: s.params },
+    ),
+  );
 }
 
 /**
@@ -607,8 +718,11 @@ export async function mergedChanges(
     e.changes.map((c) => c.cardId),
   );
   const out: NativeCardChange[] = [];
+  /** Cards that start over: what they were before the merge does not count any more. */
+  const again: number[] = [];
   for (const c of e.changes) {
     const cardId = moves.to(c.cardId);
+    if (c.schedule === null) again.push(cardId);
     const into = moves.into(cardId);
     const named = new Set(c.merged);
     if (!into.length || (!moves.moved(c.cardId) && into.every((id) => named.has(id)))) {
@@ -617,6 +731,8 @@ export async function mergedChanges(
     }
     // Everything but `memory`, which is left out.
     const { schedule, suspended } = c;
+    // The mark it takes back can be the one the card came in with.
+    if (e.reason === "undo") again.push(cardId);
     const next: NativeCardChange = {
       cardId,
       ...(c.due !== undefined ? { due: c.due } : {}),
@@ -638,6 +754,7 @@ export async function mergedChanges(
     }
     out.push(next);
   }
+  if (again.length) await forgetParts(driver, again);
   return out;
 }
 
@@ -803,6 +920,8 @@ export async function addToMerged(
       [],
     );
     if (schedule) await setSchedule(driver, cardId, schedule);
+    // The past answers came in.
+    await forgetParts(driver, [cardId]);
   }
   return {
     ...e,

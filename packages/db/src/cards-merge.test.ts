@@ -67,6 +67,8 @@ interface Seed {
   note?: Partial<NativeNote>;
   /** Reviews in place of `answers`. */
   reviews?: CardReview[];
+  /** The card has its schedule and none of the answers, as Anki without its history gives it. */
+  bare?: boolean;
   held?: boolean;
 }
 
@@ -93,7 +95,7 @@ const added = (s: Seed): AppEvent => {
         ...(s.held ? { suspended: true } : {}),
       },
     ],
-    reviews,
+    ...(s.bare ? {} : { reviews }),
   };
 };
 
@@ -437,6 +439,75 @@ describe("notes of one word become one", () => {
     expect(await scheduleOf(repo, 50)).toEqual(replayReviews(left, CTX));
   });
 
+  describe("the Undo of an answer from before the merge, on a card without its past answers", () => {
+    const BARE: Seed = { ...ANKI, answers: 5, bare: true };
+    const NEW: Seed = { ...STARTER, answers: 0 };
+    /**
+     * The schedule after `cards` get their answers, the merge, `later` answers and the Undo of the
+     * answer named `undo`; and the one of the same day without that answer.
+     */
+    async function undone(
+      seeds: [Seed, Seed, ...Seed[]],
+      cards: number[],
+      { undo = 0, later = 0 } = {},
+    ) {
+      const run = async (skip: boolean) => {
+        clock = T0;
+        const { repo } = await single(...seeds);
+        const ids: string[] = [];
+        for (const [i, card] of cards.entries()) {
+          clock += 1000;
+          if (!skip || i !== undo) ids[i] = (await answer(repo, card, T0 + i * DAY)).id;
+        }
+        const [keep, ...from] = seeds.map((s) => s.id) as [number, ...number[]];
+        for (const id of from) await repo.append(await merge(repo, keep, [id]));
+        for (let i = 0; i < later; i++) await answer(repo, keep * 10, T0 + (20 + i) * DAY);
+        if (!skip)
+          await repo.append({
+            type: "CardReviewUndone",
+            lang: "nl",
+            cardId: cards[undo]!,
+            reviewId: ids[undo]!,
+          });
+        const got = await scheduleOf(repo, keep * 10);
+        await repo.rebuild();
+        expect(await scheduleOf(repo, keep * 10)).toEqual(got);
+        return got;
+      };
+      return { got: await run(false), wanted: await run(true) };
+    }
+
+    it("a card made new again by hand stays out of it", async () => {
+      const { repo } = await single({ ...STARTER, last: 1 }, { ...BARE, last: 20 });
+      await repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: [{ cardId: 50, schedule: null }],
+      });
+      const before = await scheduleOf(repo, 200);
+      const { id } = await answer(repo, 200, T0);
+      await repo.append(await merge(repo, 5, [20]));
+      await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 200, reviewId: id });
+      expect(await scheduleOf(repo, 50)).toEqual(before);
+    });
+
+    it.each<[string, [Seed, Seed, ...Seed[]], number[], { undo?: number; later?: number }]>([
+      ["given on the other card, which was new", [NEW, BARE], [50], {}],
+      ["given on the card itself", [NEW, BARE], [200], {}],
+      ["when both have no past answers", [{ ...STARTER, bare: true }, BARE], [200], {}],
+      ["beside a card with all of its answers", [STARTER, BARE], [200], {}],
+      ["the last one of three", [NEW, BARE], [200, 200, 200], { undo: 2 }],
+      ["with an answer after the merge", [NEW, BARE], [50], { later: 2 }],
+      ["after a second merge", [NEW, BARE, { ...ANKI, id: 30, answers: 0 }], [50], {}],
+      ["the second merge brings it", [NEW, { ...ANKI, id: 30, answers: 0 }, BARE], [200], {}],
+    ])("%s: the card is as it was before", async (_, seeds, cards, o) => {
+      const { got, wanted } = await undone(seeds, cards, o);
+      expect(wanted!.stability).toBeGreaterThan(3);
+      expect(got).toEqual(wanted);
+    });
+  });
+
   it("after Learn it again, Undo of the next answer leaves the card new", async () => {
     const { repo } = await single(STARTER, ANKI);
     await answer(repo, 50, T0);
@@ -500,6 +571,7 @@ describe("notes of one word become one", () => {
       await driver.exec("ALTER TABLE practice_answers DROP COLUMN plan_refs");
       await driver.exec("ALTER TABLE native_reviews DROP COLUMN not_before");
       await driver.exec("ALTER TABLE native_cards DROP COLUMN held");
+      await driver.exec("ALTER TABLE native_cards DROP COLUMN joined");
       await driver.exec("PRAGMA user_version = 23");
     };
     const apply = async (driver: SqlDriver, step: readonly string[]) => {
@@ -1442,12 +1514,13 @@ describe("random devices", () => {
         key: seed % 2 ? "fiets" : `fiets${id}`,
         answers: pick([0, 1, 4]),
         last: 2 + i * 3,
+        bare: seed % 4 > 1 && i > 1,
         note: { gloss: `meaning ${id}`, ...(pick([0, 1]) ? { sentence: `Zin ${id}.` } : {}) },
       }));
       for (const s of seeds) await list[0]!.repo.append(added(s));
       for (const d of list) await sync(d);
       const given: Pick<CardReview, "at" | "rating">[] = seeds.flatMap((s) =>
-        history(s.id * 10, s.answers, s.last!),
+        s.bare ? [] : history(s.id * 10, s.answers, s.last!),
       );
       const answers: { on: number; id: string; card: number; at: number }[] = [];
       for (let step = 0; step < 16; step++) {

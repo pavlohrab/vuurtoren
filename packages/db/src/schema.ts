@@ -440,6 +440,9 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // The English to Dutch setting put the card on hold, so the setting may take it off again. A
     // card suspended in Anki has 0.
     `ALTER TABLE native_cards ADD COLUMN held INTEGER NOT NULL DEFAULT 0`,
+    // The cards that became this one, when their answers do not tell all of it (JSON, JoinedPart in
+    // cards-merge.ts): an Undo of an answer from before the merge starts from them.
+    `ALTER TABLE native_cards ADD COLUMN joined TEXT`,
   ],
 ];
 

@@ -405,7 +405,7 @@ export async function applyNativeEvent(
       await writeNoteData(driver, data);
       if (reset.size)
         await driver.exec(
-          `UPDATE native_cards SET schedule = NULL, due = NULL
+          `UPDATE native_cards SET schedule = NULL, due = NULL, joined = NULL
             WHERE note_id IN (SELECT value FROM json_each(?))`,
           [JSON.stringify([...reset])],
         );
