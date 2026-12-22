@@ -157,7 +157,10 @@ export interface SwipeCard {
   decide(dir: Direction, via: "button" | "key"): void;
   /** The next card rises from scale 0.96 and 8 px lower in 200 ms; under reduced motion it fades in. */
   rise(): void;
-  /** Ends a running rise at once: a card that comes back (an undo, a failed save) is simply there. */
+  /**
+   * Ends a running rise at once: a card that comes back (an undo, a failed save) is simply
+   * there. Under reduced motion the 150 ms fade goes on to its end.
+   */
   settle(): void;
 }
 

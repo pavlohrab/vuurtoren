@@ -45,10 +45,12 @@ export function Dialog({
             ? {
                 role: "alertdialog",
                 onOpenAutoFocus: (e: Event) => {
+                  const cancel = (e.currentTarget as Element).querySelector<HTMLElement>(
+                    "[data-dialog-cancel]",
+                  );
+                  if (!cancel) return;
                   e.preventDefault();
-                  (e.currentTarget as Element)
-                    .querySelector<HTMLElement>("[data-dialog-cancel]")
-                    ?.focus();
+                  cancel.focus();
                 },
               }
             : {})}

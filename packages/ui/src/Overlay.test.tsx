@@ -422,6 +422,15 @@ describe("Dialog that confirms a loss", () => {
   });
 });
 
+it("an alert with no button marked as its Cancel still takes the focus inside", () => {
+  render(
+    <Dialog alert open onOpenChange={() => {}} title="Delete this scan?">
+      <button type="button">Keep it</button>
+    </Dialog>,
+  );
+  expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+});
+
 describe("Dialog's look", () => {
   const draw = (look?: "0.5") =>
     render(

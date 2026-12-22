@@ -36,7 +36,8 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input, [tabindex]:not([tabin
 const CLOSE_MS = 600;
 
 /** Menus, lists and other dialogs over the reader keep their own Escape. */
-const OWN_ESCAPE = "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog]";
+const OWN_ESCAPE =
+  "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog],[role=alertdialog]";
 
 export interface ContentsPanelTab {
   id: "contents" | "highlights";

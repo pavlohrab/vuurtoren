@@ -180,7 +180,9 @@ const ROOM_FOR_BOTH = 480 + 44;
 
 /** A menu or a sheet is open, so the bar stays. */
 const toolsInUse = () =>
-  document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
+  document.querySelector(
+    '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"], [role="alertdialog"]',
+  ) !== null;
 
 /** The sentence numbers of a page's words, in text order. */
 function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
@@ -215,6 +217,7 @@ const WIDGET_SELECTOR = [
   "[contenteditable=true]",
   "[data-tok]",
   "[role=dialog]",
+  "[role=alertdialog]",
   "[role=slider]",
   "[role=tab]",
   "[role=radio]",
@@ -227,7 +230,8 @@ const WIDGET_SELECTOR = [
   "[role=spinbutton]",
 ].join(",");
 /** Overlays that own Esc (closing them must not also clear the selection). */
-const OVERLAY_SELECTOR = "[role=dialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
+const OVERLAY_SELECTOR =
+  "[role=dialog],[role=alertdialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
 
 /**
  * Where a margin mark's popover goes: under the line of the last marked word, from the reading

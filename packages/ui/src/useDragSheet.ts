@@ -143,7 +143,7 @@ function atTop(target: EventTarget | null, body: HTMLElement): boolean {
 /**
  * The sheet that follows the finger (elements 7 and 8, `proto.js` `Card`). At rest CSS lays it
  * out at its peek or at full; while it moves it is laid out in full and only its transform
- * changes. It opens and lets go on the sheet spring, and a close that is not a flick takes 200 ms.
+ * changes. It opens and lets go on the sheet spring, and a close by a tap or a key takes 200 ms.
  */
 export function useDragSheet(o: DragSheetOptions): DragSheet {
   const { el, body, open, at, moves } = o;
@@ -633,7 +633,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           mark(
             leaving || within(e.target, ".k-sheet-strip")
               ? null
-              : (e.target.closest(PRESSED) ?? e.target),
+              : (e.target.closest("label") ?? e.target.closest(PRESSED) ?? e.target),
           );
         if (!leaving) return;
         opts.current.onReopen();

@@ -1475,6 +1475,22 @@ describe("the drag sheet", () => {
         expect(got).toHaveBeenLastCalledWith("Move");
       },
     );
+    it("a press on a switch still switches when its click lands on the row's words", async () => {
+      const got = vi.fn();
+      render(
+        <Page start kind="drag" live="page" {...WITH_PEEK}>
+          <label>
+            <span>Sounds</span>
+            <input type="checkbox" onChange={got} />
+          </label>
+        </Page>,
+      );
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      fire(screen.getByRole("checkbox"), "pointerDown", 0);
+      fire(screen.getByRole("checkbox"), "pointerUp", 0);
+      fireEvent.click(screen.getByText("Sounds"), { detail: 1 });
+      expect(got).toHaveBeenCalledTimes(1);
+    });
     it("a press on a word reaches only that word", async () => {
       const got = vi.fn();
       render(
