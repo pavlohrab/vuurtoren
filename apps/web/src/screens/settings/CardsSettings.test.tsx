@@ -79,6 +79,41 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     );
   });
 
+  it("names the saved file after the words that were joined", async () => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "importPackage").mockResolvedValue({
+      notes: 3,
+      cards: 3,
+      reviews: 4,
+      vocabNotes: 3,
+      media: 0,
+      skippedMedia: 0,
+      merged: 1,
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+      words: 3,
+      other: 0,
+      dueADay: 0,
+    });
+    await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
+    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    expect(await screen.findByText(/^Imported 3 cards/)).toHaveTextContent(
+      "1 word you had twice is one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
+  });
+
+  it("Find words you have twice names the saved file", async () => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "mergeWords").mockResolvedValue({
+      merged: 2,
+      pairs: [],
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+    });
+    await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
+    expect(await screen.findByText(/you had twice/)).toHaveTextContent(
+      "2 words you had twice are one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
+  });
+
   it("counts the reviews of both cards of a pair as kept", async () => {
     const { services, user } = setup(true);
     const { pairs } = await services.mergeWords();

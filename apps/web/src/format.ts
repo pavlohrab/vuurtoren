@@ -7,6 +7,10 @@ export const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 
+/** Names the file saved before words held twice were joined. */
+export const savedBefore = (file: string): string =>
+  `Your cards from before are saved in Downloads as ${file}.`;
+
 /** "12.3 MB" style size. */
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;

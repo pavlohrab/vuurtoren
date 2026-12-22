@@ -33,7 +33,7 @@ import {
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { Button, Spinner, Logo, TextCover } from "@app/ui";
 import { storyCoverUrl } from "../../services/storyCovers.js";
-import { plural } from "../../format.js";
+import { plural, savedBefore } from "../../format.js";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
@@ -639,6 +639,7 @@ export function Welcome() {
                   <p role="status">
                     Imported {move.data.cards} cards from {move.data.notes} notes, with{" "}
                     {move.data.reviews} past reviews. Your reviews now happen in Vuurtoren.
+                    {move.data.backup ? ` ${savedBefore(move.data.backup)}` : ""}
                   </p>
                 ) : move.isError ? (
                   <p role="alert" className="error-text">

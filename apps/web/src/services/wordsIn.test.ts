@@ -746,6 +746,49 @@ describe("the backup before the first merge", () => {
     warn.mockRestore();
     expect((await wordsOf(s.repo)).map((w) => w.answers)).toEqual([3]);
   });
+
+  const FILE = /^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/;
+  const quiet = { done: 0, merged: 0, waiting: false };
+
+  it("the result of a move names the file, and no start says it again", async () => {
+    const s = await setup(both());
+    const r = await s.live.moveFromAnki();
+    expect(s.backups[0]).toMatch(FILE);
+    expect(r).toMatchObject({ merged: 1, backup: s.backups[0] });
+    expect(await s.live.finishWords()).toEqual(quiet);
+  });
+
+  it("the result of a deck file names the file", async () => {
+    const s = await setup({ starter: ["kat"] });
+    const r = await importFile(s, await deckFile(collection({ kat: 3 })));
+    expect(s.backups[0]).toMatch(FILE);
+    expect(r).toMatchObject({ merged: 1, backup: s.backups[0] });
+    expect(await s.live.finishWords()).toEqual(quiet);
+  });
+
+  it("Find words you have twice names the file", async () => {
+    const s = await setup(doubles());
+    const r = await s.live.mergeWords();
+    expect(r).toMatchObject({ merged: 1, backup: s.backups[0] });
+    expect(await s.live.finishWords()).toEqual(quiet);
+  });
+
+  it("a merged pair leaves the file for the next start to name", async () => {
+    const s = await setup({
+      mode: "native",
+      events: [own(900, { key: "fiets" }), own(910, { key: "fietsen" })],
+    });
+    const { pairs } = await s.live.mergeWords();
+    await s.live.mergePair(pairs[0]!);
+    expect(await s.live.finishWords()).toMatchObject({ backup: { file: s.backups[0], words: 1 } });
+  });
+
+  it("no result names a file when none was saved", async () => {
+    const moved = await setup({ ...both(), noBackup: true });
+    expect(await moved.live.moveFromAnki()).not.toHaveProperty("backup");
+    const found = await setup({ ...doubles(), noBackup: true });
+    expect(await found.live.mergeWords()).not.toHaveProperty("backup");
+  });
 });
 
 describe("English to Dutch cards", () => {

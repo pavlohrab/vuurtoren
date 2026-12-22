@@ -20,9 +20,9 @@ afterEach(() => {
 });
 
 it.each([
-  ["the browser", null, 1],
-  ["the Android app", "android", 0],
-])("in %s, joining saves %i files", async (_where, os, files) => {
+  ["the browser", 1, null],
+  ["the Android app", 0, "android"],
+])("in %s, joining saves %i files", async (_where, files, os) => {
   if (os) window.__VUURTOREN_DESKTOP__ = { home: "http://tauri.localhost", os } as never;
   URL.createObjectURL = vi.fn(() => "blob:backup");
   URL.revokeObjectURL = vi.fn();

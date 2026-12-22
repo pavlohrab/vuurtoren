@@ -547,6 +547,44 @@ describe("onboarding", () => {
     expect(screen.getByRole("button", { name: "Start reading" })).toBeVisible();
   });
 
+  it("a move names the file saved before words were joined", async () => {
+    const moveFromAnki = vi.fn(async () => ({
+      notes: 10,
+      cards: 20,
+      reviews: 300,
+      vocabNotes: 10,
+      media: 0,
+      skippedMedia: 0,
+      words: 10,
+      other: 0,
+      dueADay: 0,
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+    }));
+    const ankiConversion = vi.fn(async () => ({
+      words: 1240,
+      levels: 1130,
+      rarer: 110,
+      stay: 180,
+    }));
+    const { user, saveLanguageProfile } = setup({ moveFromAnki, ankiConversion });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ })).toBeChecked();
+    await user.click(cont());
+    expect(await screen.findByText(/Anki is connected/)).toBeVisible();
+    await user.click(cont());
+    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
+    await user.click(cont());
+    await user.click(await screen.findByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();
+    expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("connected");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText(/Imported 20 cards from 10 notes/)).toBeVisible();
+    expect(moveFromAnki).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Imported 20 cards from 10 notes/)).toHaveTextContent(
+      "Your reviews now happen in Vuurtoren. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
+  });
+
   it("move them into Vuurtoren with no Dutch decks ends in Vuurtoren's own cards", async () => {
     const moveFromAnki = vi.fn(async () => {
       throw new Error("nothing to move");

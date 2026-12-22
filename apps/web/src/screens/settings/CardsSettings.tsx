@@ -9,7 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import { DEFAULT_DECK_OPTIONS, type DeckOptions, defaultProfile } from "@app/core";
 import { Button, Input, Select, Skeleton, Spinner, useToast } from "@app/ui";
-import { plural, relativeTime } from "../../format.js";
+import { plural, relativeTime, savedBefore } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { saveFile } from "../../saveFile.js";
 import type { DeckWithLoad, ImportSummary, NativeDeckSummary } from "../../services/nativeTypes.js";
@@ -22,8 +22,9 @@ const AFFECTED = ["languageProfile", "learner", "review", "words", "texts", "hom
 
 function summaryText(s: ImportSummary): string {
   const had = s.alreadyHad ?? 0;
+  const file = s.backup ? ` ${savedBefore(s.backup)}` : "";
   const merged = s.merged
-    ? ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.`
+    ? ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.${file}`
     : "";
   if (had >= s.cards && s.cards > 0) {
     const all = `You already have all ${plural(s.cards, "card")} of this file`;

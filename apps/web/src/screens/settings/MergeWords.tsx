@@ -5,7 +5,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Spinner } from "@app/ui";
-import { plural } from "../../format.js";
+import { plural, savedBefore } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { fillFrom, type NearPair } from "../../services/mergeWords.js";
@@ -66,6 +66,7 @@ export function MergeWords() {
           {find.data.merged
             ? `${plural(find.data.merged, "word")} you had twice ${find.data.merged === 1 ? "is" : "are"} one card now.`
             : "No word was there twice."}
+          {find.data.backup ? ` ${savedBefore(find.data.backup)}` : ""}
           {pairs.length
             ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:`
             : ""}

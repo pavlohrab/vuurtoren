@@ -312,6 +312,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
   const countOf = (onProgress?: (m: string) => void) => (done: number, total: number) =>
     onProgress?.(`${done.toLocaleString("en")} of ${total.toLocaleString("en")}`);
 
+  /** For a result that says what was joined: the saved file, which it then names. */
+  const tell = (lang: string): { backup?: string } => {
+    const file = wordsIn.unsaid(lang);
+    wordsIn.said(lang);
+    return file ? { backup: file } : {};
+  };
+
   /**
    * Words come in, all of it (S65): store them, make them Vuurtoren words with one card each, and
    * then, in one event, say where the route starts and that the words live here. It can stop
@@ -338,8 +345,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       onProgress: countOf(onProgress),
       last: () => settle(here ? "import" : "move"),
     });
-    // The result of the import says what was joined.
-    if (merged) wordsIn.said(lang);
+    const backup = merged ? tell(lang) : {};
     wordsChanged();
     return {
       notes: imp.notes,
@@ -348,6 +354,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       vocabNotes: imp.vocabNotes,
       media: imp.media,
       skippedMedia: imp.skippedMedia,
+      ...backup,
       // The cards of a run that stopped belong to this one.
       alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
       merged,
@@ -753,13 +760,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const lang = await deps.lang();
         const found = await wordsIn.look(lang);
         const merged = await wordsIn.mergeSame(lang, found);
-        if (merged) {
-          wordsIn.said(lang);
-          wordsChanged();
-        }
+        const backup = merged ? tell(lang) : {};
+        if (merged) wordsChanged();
         const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
         return {
           merged,
+          ...backup,
           pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept),
         };
       }),
@@ -774,7 +780,6 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const group = (await repo.nativeWordNotes(lang)).filter((n) => ids.has(n.note.id));
         if (group.length < 2) return;
         await wordsIn.mergeNotes(lang, [group]);
-        wordsIn.said(lang);
         wordsChanged();
       }),
 

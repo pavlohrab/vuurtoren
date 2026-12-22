@@ -91,6 +91,8 @@ export interface ImportSummary {
   alreadyHad?: number;
   /** Words that were held twice or more, and are one card now. */
   merged?: number;
+  /** The file saved before words were joined, for this result to name. */
+  backup?: string;
   /** Cards or words changed, or the words live here since the import. */
   changed?: boolean;
   /** Words of the import that are ordinary Vuurtoren words now. */
@@ -198,7 +200,7 @@ export interface NativeServices {
    * One card per word: merge the words held twice by themselves, and list the near matches for
    * the learner.
    */
-  mergeWords(): Promise<{ merged: number; pairs: NearPair[] }>;
+  mergeWords(): Promise<{ merged: number; pairs: NearPair[]; backup?: string }>;
   /** Merge one near match: the note with more answers stays, with everything both had. */
   mergePair(pair: NearPair): Promise<void>;
   /** Keep a near match as two words; it is not asked again on this device. */

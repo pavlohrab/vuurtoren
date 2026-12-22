@@ -59,6 +59,38 @@ describe("toasts", () => {
   });
 });
 
+describe("how long a toast stays", () => {
+  afterEach(() => vi.useRealTimers());
+  function Long({ title, description }: { title: string; description: string }) {
+    const toast = useToast();
+    return <button onClick={() => toast(title, description)}>push</button>;
+  }
+  /** Whether the toast is still up. Closed long enough, it has left the page. */
+  const upAfter = (ms: number, description: string) => {
+    vi.useFakeTimers();
+    render(
+      <ToastProvider>
+        <Long title="Imported" description={description} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "push" }));
+    const toast = screen.getByText("Imported").closest(".k-toast")!;
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+    return toast.isConnected && toast.getAttribute("data-state") === "open";
+  };
+  it("a short one closes after 4 seconds", () => {
+    expect(upAfter(4100, "3 cards.")).toBe(false);
+  });
+  it("a long one is still there after 4 seconds", () => {
+    expect(upAfter(6900, "a".repeat(93))).toBe(true);
+  });
+  it("a long one closes after 7 seconds", () => {
+    expect(upAfter(7100, "a".repeat(93))).toBe(false);
+  });
+});
+
 describe("toast stack moves (FLIP)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
