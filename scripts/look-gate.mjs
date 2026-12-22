@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
- * The look gate: `LOOK=1 node scripts/look-gate.mjs [--base <ref>]`.
+ * The look gate: `LOOK=1 node scripts/look-gate.mjs [--base <ref>] [--workers <n>]`.
  *
  * Takes every still of apps/web/e2e/look.e2e.ts on the base commit (the merge base with
  * origin/main unless `--base` names one) and compares the branch's stills with them at 0 pixels.
  * The base runs in a temporary worktree with this branch's spec, the files it imports and the
  * Playwright config copied in, so both runs use the same spec byte for byte. The base stills are
- * kept in .look/base/<sha>/, so later runs build only the branch.
+ * kept in .look/base/<sha>/, so later runs build only the branch. `--workers` is Playwright's.
  *
  * Writes .look/report.md (both commits, both dist hashes, the shot count, each differing shot)
- * and the differing shots' images in .look/head/. Exits 0 when every differing shot is listed in
- * apps/web/e2e/look-allow.txt, else 1.
+ * and the differing shots' images in .look/head/. Exits 0 when every test of the spec ran, nothing
+ * but a still failed, every differing shot is listed in apps/web/e2e/look-allow.txt and every
+ * listed shot still differs, else 1.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -41,6 +42,14 @@ const look = join(repo, ".look");
 function arg(name) {
   const i = process.argv.indexOf(name);
   return i === -1 ? undefined : process.argv[i + 1];
+}
+
+/** Playwright's worker count from `--workers`, as its own arguments. */
+function workerArgs() {
+  if (!process.argv.includes("--workers")) return [];
+  const n = arg("--workers") ?? "";
+  if (!/^[1-9]\d*$/.test(n)) throw new Error("--workers needs a number of 1 or more");
+  return ["--workers", n];
 }
 
 /** Run a command, its output shown; stop the gate when it fails. */
@@ -147,8 +156,29 @@ function build(root) {
   return distHash(join(root, "apps/web/dist"));
 }
 
-/** Run the look spec in `root` against `lookDir`; returns the exit code and the JSON results. */
+/** How many tests the look spec has in `root`, as Playwright lists them without running any. */
+function testCount(root) {
+  const json = execFileSync(
+    "pnpm",
+    ["exec", "playwright", "test", "look.e2e.ts", "--list", "--reporter", "json"],
+    {
+      cwd: join(root, "apps/web"),
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      env: { ...process.env, LOOK: "1", PLAYWRIGHT_JSON_OUTPUT_NAME: "" },
+    },
+  );
+  const count = [...testsOf({ suites: JSON.parse(json).suites })].length;
+  if (count === 0) throw new Error("Playwright lists no test in the look spec");
+  return count;
+}
+
+/**
+ * Run the look spec in `root` against `lookDir`; returns the exit code, the JSON results and why
+ * the run says nothing about the stills (empty when every test of the spec ran).
+ */
 async function shoot(root, lookDir, out, update) {
+  const count = testCount(root);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const json = join(out, "results.json");
@@ -162,6 +192,7 @@ async function shoot(root, lookDir, out, update) {
       `--update-snapshots=${update ? "all" : "none"}`,
       "--output",
       join(out, "test-results"),
+      ...workerArgs(),
       "--reporter",
       "line,json",
     ],
@@ -174,7 +205,31 @@ async function shoot(root, lookDir, out, update) {
     },
   );
   const results = existsSync(json) ? JSON.parse(readFileSync(json, "utf8")) : null;
-  return { status, results };
+  return { status, results, broken: brokenRun(status, results, count) };
+}
+
+/** An error of Playwright's without its colors. */
+const said = (e) =>
+  // eslint-disable-next-line no-control-regex
+  (e?.message ?? "failed").replace(/\x1b\[[0-9;]*m/g, "");
+const firstLine = (e) => said(e).split("\n")[0];
+
+/** Why a run cannot be trusted: no results, an error outside the tests, or tests that did not run. */
+function brokenRun(status, results, count) {
+  if (!results) return [`The look spec gave no results (exit ${status}).`];
+  const broken = (results.errors ?? []).map(
+    (e) => `Playwright stopped with an error: ${firstLine(e)}`,
+  );
+  const tests = [...testsOf({ suites: results.suites })];
+  const ran = tests.filter(({ t }) => {
+    const last = t.results.at(-1);
+    return last && last.status !== "skipped" && last.status !== "interrupted";
+  }).length;
+  if (ran !== count) broken.push(`${ran} of the ${count} tests of the look spec ran.`);
+  const failed = tests.some(({ t }) => t.status !== "expected" && t.status !== "skipped");
+  if (status !== 0 && !failed && broken.length === 0)
+    broken.push(`Playwright failed (exit ${status}) with no failed test.`);
+  return broken;
 }
 
 /** Every test result of a Playwright JSON report. */
@@ -199,6 +254,7 @@ function allowList() {
 }
 
 async function main() {
+  workerArgs(); // A wrong number stops the gate before the builds.
   const baseRef = arg("--base");
   const baseSha = baseRef
     ? git("rev-parse", `${baseRef}^{commit}`)
@@ -235,8 +291,9 @@ async function main() {
       baseBrowser = browserVersion(tree);
       baseDist = build(tree);
       rmSync(partial, { recursive: true, force: true });
-      const { status } = await shoot(tree, partial, join(look, "out", "base"), true);
-      if (status !== 0) throw new Error("the look spec failed on the base build; see above");
+      const { status, broken } = await shoot(tree, partial, join(look, "out", "base"), true);
+      if (status !== 0 || broken.length > 0)
+        throw new Error(`the look spec failed on the base build; see above. ${broken.join(" ")}`);
       writeFileSync(
         join(partial, "done.json"),
         JSON.stringify({ sha: baseSha, dist: baseDist, spec, browser: baseBrowser }),
@@ -253,7 +310,7 @@ async function main() {
 
   // The branch, compared with the base stills.
   const headDist = build(repo);
-  const { status, results } = await shoot(repo, baseDir, join(look, "out", "head"), false);
+  const { results, broken } = await shoot(repo, baseDir, join(look, "out", "head"), false);
   const headOut = join(look, "head");
   rmSync(headOut, { recursive: true, force: true });
   mkdirSync(headOut, { recursive: true });
@@ -267,34 +324,49 @@ async function main() {
     lines.push("- The base and the head stills come from different browsers. Not allowed.");
     blocking++;
   }
-  if (!results) {
-    lines.push(`- The look spec gave no results (exit ${status}).`);
+  for (const why of broken) {
+    lines.push(`- ${why} Not allowed.`);
     blocking++;
-  } else {
-    for (const { spec, t } of [...testsOf({ suites: results.suites })]) {
-      const last = t.results.at(-1);
-      if (!last || t.status === "expected" || t.status === "skipped") continue;
-      const diffs = last.attachments.filter((a) => a.name.endsWith("-diff.png") && a.path);
-      if (diffs.length === 0) {
-        const message = (last.errors?.[0]?.message ?? "failed").split("\n")[0];
-        lines.push(`- ${spec.title}: the test failed before its still (${message}). Not allowed.`);
-        blocking++;
-        continue;
-      }
-      for (const d of diffs) {
-        const shot = d.name.replace(/-diff\.png$/, "");
-        copyFileSync(d.path, join(headOut, `${shot}-diff.png`));
-        const actual = last.attachments.find((a) => a.name === `${shot}-actual.png` && a.path);
-        if (actual) copyFileSync(actual.path, join(headOut, `${shot}.png`));
-        const reason = allowed.get(shot);
-        if (reason === undefined) blocking++;
-        lines.push(
-          `- ${shot}: [diff](head/${shot}-diff.png)` +
-            (reason === undefined ? "" : `, allowed: ${reason}`),
-        );
-      }
+  }
+  const differs = new Set();
+  for (const { spec, t } of testsOf({ suites: results?.suites ?? [] })) {
+    const last = t.results.at(-1);
+    if (!last || t.status === "expected" || t.status === "skipped") continue;
+    const diffs = last.attachments.filter((a) => a.name.endsWith("-diff.png") && a.path);
+    const names = diffs.map((d) => d.name.replace(/-diff\.png$/, ""));
+    // An allowed shot does not cover what else failed in its test.
+    const other = (last.errors ?? []).filter(
+      (e) => !names.some((n) => said(e).includes(`Snapshot: ${n}.png`)),
+    );
+    if (diffs.length === 0 && other.length === 0) other.push(undefined);
+    for (const e of other) {
+      lines.push(
+        `- ${spec.title}: the test failed apart from its stills (${firstLine(e)}). Not allowed.`,
+      );
+      blocking++;
+    }
+    for (const d of diffs) {
+      const shot = d.name.replace(/-diff\.png$/, "");
+      differs.add(shot);
+      copyFileSync(d.path, join(headOut, `${shot}-diff.png`));
+      const actual = last.attachments.find((a) => a.name === `${shot}-actual.png` && a.path);
+      if (actual) copyFileSync(actual.path, join(headOut, `${shot}.png`));
+      const reason = allowed.get(shot);
+      if (reason === undefined) blocking++;
+      lines.push(
+        `- ${shot}: [diff](head/${shot}-diff.png)` +
+          (reason === undefined ? "" : `, allowed: ${reason}`),
+      );
     }
   }
+  // Once main has the change, a line left here would hide the next one. A failed test may have
+  // stopped before its shot, so this waits until nothing else blocks.
+  if (blocking === 0)
+    for (const shot of allowed.keys())
+      if (!differs.has(shot)) {
+        lines.push(`- ${shot} is in ${ALLOW} and does not differ: take its line out.`);
+        blocking++;
+      }
 
   const report = [
     "# Look gate",

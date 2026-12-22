@@ -1,5 +1,5 @@
 /**
- * The look gate (spec section 3 of PR 0): every screen of the demo as a still, at 412 x 915 on a
+ * The look gate (spec section 3 of PR 0): 35 screens of the demo and a text's menu as stills, at 412 x 915 on a
  * touch phone and at 1440 x 900, light and dark. Runs only with `LOOK=1`; scripts/look-gate.mjs
  * runs it on the base commit and on the branch with the same `LOOK_DIR` and compares at 0 pixels.
  *
