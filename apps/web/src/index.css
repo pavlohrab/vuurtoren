@@ -7,6 +7,7 @@
   --inspector-w: 340px;
   display: grid;
   grid-template-columns: var(--sidebar-w, 220px) minmax(0, 1fr);
+  /* The reader sets both itself while the keyboard shows (heldPage.ts). */
   grid-template-rows: 100vh;
   height: 100vh;
 }
@@ -686,6 +687,13 @@
   :root {
     /* The tab bar: 64px of tabs, lifted 8px clear of the gesture handle. */
     --tabbar-h: calc(64px + var(--s-2) + var(--safe-bottom));
+  }
+  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
+  :root[data-screen-keyboard] .sidebar {
+    display: none;
+  }
+  :root[data-screen-keyboard]:not([data-held-page]) {
+    --tabbar-h: var(--safe-bottom);
   }
   .topbar-theme,
   .topbar-palette,

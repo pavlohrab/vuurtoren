@@ -1481,6 +1481,16 @@ dl.card-meaning dd,
   padding: 14px 0 6px;
   overflow: clip;
 }
+/* The keyboard shows: the page keeps its height and goes on under it, moved up so the field shows
+   (heldPage.ts). Moved with its margin row and its foot, which are fixed inside it meanwhile. The
+   window itself never scrolls, and a sheet that ends at the keyboard has no bar to clear. */
+:root[data-held-page] body {
+  height: 100dvh;
+  overflow: clip;
+}
+:root[data-held-page] :is(.contents-panel, .inspector-panel) {
+  --safe-bottom: 0px;
+}
 /* The open word sheet must not take room from the page (it would cut the screens again). */
 :root[data-book] .shell[data-inspector="open"] .content {
   padding-bottom: 0;

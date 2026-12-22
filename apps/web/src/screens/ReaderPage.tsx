@@ -33,6 +33,7 @@ import {
   useTextSearch,
 } from "./reader/annotations/SearchBox.js";
 import { useJump } from "./reader/annotations/useJump.js";
+import { pageShift, useHeldPage } from "./reader/heldPage.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
@@ -49,7 +50,7 @@ import {
   placeHighlights,
   wordSpan,
 } from "./reader/annotations/HighlightLayer.js";
-import { SelectionBar, sentenceRun } from "./reader/annotations/SelectionBar.js";
+import { SelectionBar, selBox, sentenceRun } from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
 import { wordEl } from "./reader/annotations/wordIndex.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
@@ -622,7 +623,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       if (!el || !bar) return;
       const s = shift(el);
       const box = el.getBoundingClientRect();
-      const margin = { left: box.left - s.x, top: box.top - s.y };
+      // The page moved up for the keyboard (heldPage.ts) takes the margin row with it, not the bar.
+      const margin = { left: box.left - s.x, top: box.top - s.y + pageShift(pageRef.current) };
       const slide = shift(bar);
       const vars: Record<string, string> = {};
       let leftmost = box.width;
@@ -1551,6 +1553,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       jumpHere.current = true;
     },
   });
+  /** The words an open note is about (set below, with the selection). */
+  const noteWords = useRef<() => DOMRect | null>(() => null);
+  // A field in use holds the page's height: the keyboard does not lay the text out again.
+  const heldJump = useHeldPage(flow && !complete, pageRef, () => noteWords.current());
   /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
   const jumpFromContents = (char: number, to?: { word?: boolean }) => {
     const phone = phoneWide();
@@ -1562,7 +1568,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setJumpedTo(book ? { char, screen: null } : null);
     jumpHere.current = false;
     focusAfterJump.current = null;
-    if (jump(char, to)) {
+    const moved = jump(char, to);
+    const text = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
+    heldJump(text ? wordAtChar(text, char, charOfToken) : null, () => jumpFromContents(char, to));
+    if (moved) {
       if (phone) focusAfterJump.current = char;
       return;
     }
@@ -1807,6 +1816,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       setHlHeld({ annId: h.a.annId, i });
       return true;
     },
+  });
+  useEffect(() => {
+    noteWords.current = () => {
+      const box = selBox(turnEl, sel ?? hlSel, sel ? selHeld : undefined);
+      return box.height > 0 ? box : null;
+    };
   });
   const closeSel = useCallback(() => setSel(null), []);
   const closeHl = useCallback(() => setHlHeld(null), []);
