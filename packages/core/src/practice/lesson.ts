@@ -9,13 +9,14 @@ import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
   STEP_OF,
   chooseExercise,
-  lastKind,
   missesByPoint,
   openRung,
+  recentKinds,
   stageOf,
   type ChooseInput,
   type GrammarPoint,
 } from "./choose.js";
+import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
 import type { Exercise, ExerciseKind, ItemState, Skill, WordData } from "./types.js";
@@ -56,7 +57,7 @@ export interface LessonInput {
   dueOnly?: boolean;
   /**
    * The first day with a plan, null before there is one. Given, a rung must be opened, a word does
-   * not get the kind it had the last time when another fits, and a meaning choice has its sentence.
+   * not get a kind it had the last day it was asked when another fits, and a meaning choice has its sentence.
    */
   firstPlanDay?: number | null | undefined;
   /**
@@ -233,33 +234,41 @@ export function askAt(ask: ChooseInput, atRung: 1 | 2 | 3): Exercise | null {
 }
 
 /**
+ * The pick with the word's recent kinds left out (S23): the widest set that leaves another kind of
+ * the same rung, else any kind of the rung. A card word gets one of them back before it gets "pick
+ * the meaning".
+ */
+function rotate(
+  pick: (avoid: ReadonlySet<ExerciseKind>) => Exercise | null,
+  leaveOut: readonly ReadonlySet<ExerciseKind>[],
+  hasCard: boolean,
+): Exercise | null {
+  const any = pick(new Set());
+  if (!any) return null;
+  const rung = stageOf(STEP_OF[any.kind]);
+  for (const avoid of leaveOut) {
+    const other = pick(avoid);
+    if (!other || stageOf(STEP_OF[other.kind]) !== rung) continue;
+    if (!(hasCard && STEP_OF[other.kind] === 1 && STEP_OF[any.kind] > 1)) return other;
+  }
+  return any;
+}
+
+/**
  * For a planned item with nothing at its open rung or below: the lowest step above it, in the
  * item's own skill if it has one there. Never "use".
  */
 function askAbove(
   ask: ChooseInput,
   skill: Skill,
-  avoid: ReadonlySet<ExerciseKind>,
+  leaveOut: readonly ReadonlySet<ExerciseKind>[],
 ): Exercise | null {
   const above = ask.candidates.filter((ex) => ex.kind !== "use");
   const step = Math.min(...above.map((ex) => STEP_OF[ex.kind]));
   const lowest = above.filter((ex) => STEP_OF[ex.kind] === step);
   const own = lowest.filter((ex) => ex.skill === skill);
   const from = { ...ask, candidates: own.length ? own : lowest };
-  return chooseExercise({ ...from, atRung: 3, avoid }) ?? chooseExercise({ ...from, atRung: 3 });
-}
-
-/** A planned item: not the last kind, when another kind of the same rung fits. */
-function askPlanned(
-  ask: ChooseInput,
-  open: 1 | 2 | 3,
-  avoid: ReadonlySet<ExerciseKind>,
-): Exercise | null {
-  const any = askAt(ask, open);
-  const other = askAt({ ...ask, avoid }, open);
-  if (!any || !other || stageOf(STEP_OF[other.kind]) !== stageOf(STEP_OF[any.kind])) return any;
-  // A card word gets the last kind back before it gets "pick the meaning".
-  return ask.hasCard && STEP_OF[other.kind] === 1 && STEP_OF[any.kind] > 1 ? any : other;
+  return rotate((avoid) => chooseExercise({ ...from, atRung: 3, avoid }), leaveOut, ask.hasCard);
 }
 
 /** The check of a word marked known: "pick it", or a step 2 kind for a card word. */
@@ -349,28 +358,28 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       favour,
     };
     const floor = word.state === "known" ? 1 : 0;
-    const last = lastKind(input.answers, key);
-    const avoid = new Set(last ? [last] : []);
+    const leaveOut = recentKinds(input.answers, key, studyDayStart(input.now));
     let chosen: Exercise | null;
     if (check) chosen = askCheck(ask);
     else if (planned) {
       const open = openRung(input.answers, key, input.firstPlanDay ?? null, floor);
-      chosen = askPlanned(ask, open, avoid) ?? askAbove(ask, item.skill, avoid);
+      chosen =
+        rotate((avoid) => askAt({ ...ask, avoid }, open), leaveOut, hasCard) ??
+        askAbove(ask, item.skill, leaveOut);
     } else if (input.firstPlanDay === undefined) {
       chosen =
         chooseExercise(ask) ??
         (item ? (choices.find((ex) => ex.kind !== "use") ?? choices[0] ?? null) : null);
     } else {
-      ask.open = openRung(input.answers, key, input.firstPlanDay, floor);
-      chosen = chooseExercise({ ...ask, avoid });
-      // The last kind again, rather than none or "pick the meaning" for a card word.
-      if (!chosen) chosen = chooseExercise(ask);
-      else if (hasCard && STEP_OF[chosen.kind] === 1) {
-        const again = chooseExercise(ask);
-        if (again && STEP_OF[again.kind] > 1) chosen = again;
-      }
+      const open = openRung(input.answers, key, input.firstPlanDay, floor);
       // A due item is asked, but never above its open rung.
-      if (!chosen && item) chosen = askAt(ask, ask.open);
+      chosen = rotate(
+        (avoid) =>
+          chooseExercise({ ...ask, open, avoid }) ??
+          (item ? askAt({ ...ask, open, avoid }, open) : null),
+        leaveOut,
+        hasCard,
+      );
     }
     if (!chosen) return null;
     const ex = withTopic(withExtraTile(withMetIn(chosen, word)));

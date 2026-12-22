@@ -173,13 +173,24 @@ export function maxStep(info: {
 }
 
 /**
- * The kind this word was asked with the last time: that of its newest graded answer, from any
- * device and however long ago. Topic answers do not count.
+ * The kinds to leave out for a word, the widest set first (S23): all it had on the newest study
+ * day with an answer before the one starting at `today`, and today; then only the last one. From
+ * any device. Topic answers do not count.
  */
-export function lastKind(answers: readonly EloAnswer[], key: string): ExerciseKind | undefined {
+export function recentKinds(
+  answers: readonly EloAnswer[],
+  key: string,
+  today: number,
+): [Set<ExerciseKind>, Set<ExerciseKind>] {
+  const mine = answers.filter((a) => a.key === key && !a.fromTopic);
+  const before = mine.reduce((at, a) => (a.at < today && a.at > at ? a.at : at), 0);
+  const from = before ? studyDayStart(before) : today;
   let last: EloAnswer | undefined;
-  for (const a of answers) if (a.key === key && !a.fromTopic && a.at >= (last?.at ?? 0)) last = a;
-  return last?.kind;
+  for (const a of mine) if (a.at >= (last?.at ?? 0)) last = a;
+  return [
+    new Set(mine.filter((a) => a.at >= from).map((a) => a.kind)),
+    new Set(last ? [last.kind] : []),
+  ];
 }
 
 export interface ChooseInput {

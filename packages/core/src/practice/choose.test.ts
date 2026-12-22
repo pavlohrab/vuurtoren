@@ -6,7 +6,7 @@ import {
   chooseExercise,
   creditRung,
   hardestRight,
-  lastKind,
+  recentKinds,
   maxStep,
   missesByPoint,
   openRung,
@@ -292,7 +292,10 @@ describe("rungs, card grades and rotation", () => {
     expect(passedRung([u(D1), u(D2), t(D1), t(D2)], "kat")).toBe(0);
     expect(creditRung([t(D0 - DAY)], "kat", D0, NO_FLOOR)).toBe(0);
     expect(openRung([t(D0 - DAY)], "kat", D0)).toBe(1);
-    expect(lastKind([t(TODAY_START - HOUR)], "kat")).toBeUndefined();
+    expect(recentKinds([t(TODAY_START - HOUR)], "kat", TODAY_START)).toEqual([
+      new Set(),
+      new Set(),
+    ]);
   });
 
   it("cardGrade: right good; miss above the passed rung hard; at or below it again", () => {
@@ -328,13 +331,22 @@ describe("rungs, card grades and rotation", () => {
     );
   });
 
-  it("the last kind is that of the newest answer, however long ago", () => {
+  it("recent kinds: those of the last day asked and of today, then only the last", () => {
     const answers = [
       right("kat", "gender", TODAY_START - 9 * DAY),
+      right("kat", "cloze-choice", TODAY_START - 9 * DAY + HOUR),
       right("kat", "scramble", TODAY_START - 20 * DAY),
       right("hond", "perfect", TODAY_START - HOUR),
     ];
-    expect(lastKind(answers, "kat")).toBe("gender");
-    expect(lastKind(answers, "vis")).toBeUndefined();
+    expect(recentKinds(answers, "kat", TODAY_START)).toEqual([
+      new Set(["gender", "cloze-choice"]),
+      new Set(["cloze-choice"]),
+    ]);
+    const today = [...answers, right("kat", "dictation", TODAY_START + HOUR)];
+    expect(recentKinds(today, "kat", TODAY_START)).toEqual([
+      new Set(["gender", "cloze-choice", "dictation"]),
+      new Set(["dictation"]),
+    ]);
+    expect(recentKinds(answers, "vis", TODAY_START)).toEqual([new Set(), new Set()]);
   });
 });

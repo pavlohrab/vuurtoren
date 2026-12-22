@@ -515,8 +515,8 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     const got = kinds({ ...input, answers: nineDays });
     expect(got.size).toBeGreaterThan(0);
     expect(got).not.toContain("cloze-choice");
-    // Only the last one counts: the kind before it may come again.
-    const since = [...nineDays, right("kat", "meaning-choice", TODAY_START - HOUR)];
+    // Only the last day asked counts: a kind from before it may come again.
+    const since = [...nineDays, right("kat", "meaning-choice", TODAY_START - 48 * HOUR)];
     expect([...kinds({ ...input, answers: since })]).toContain("cloze-choice");
     // A caller that passes no first plan day keeps the old picks.
     expect([...kinds({ ...input, answers: nineDays, firstPlanDay: undefined })]).toContain(
@@ -575,10 +575,10 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
       ...lessonBase,
       words: [{ ...kat, state: "known" as const }, ...pool],
       signals: [sig("kat", { state: "known", hasCard: false, pKnown: 0.99 })],
-      // Asked again since, the same day, so listen-build is not the last kind.
+      // Asked again since, on another day, so listen-build is not left out.
       answers: [
-        right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR),
-        right("kat", "scramble", TODAY_START - 3 * 24 * HOUR + HOUR),
+        right("kat", "listen-build", TODAY_START - 4 * 24 * HOUR),
+        right("kat", "gender", TODAY_START - 3 * 24 * HOUR),
       ],
       only: new Set(["kat"]),
       firstPlanDay: TODAY_START - 10 * 24 * HOUR,
@@ -755,6 +755,95 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
       const [ex] = graded({ ...lessonBase, words, answers, scheduled: planned }, seed);
       expect(ex!.kind).toBe("dictation");
       expect(ex!.askedRung).toBe(3);
+    }
+  });
+
+  const DAY = 24 * HOUR;
+  const onDay = (days: number, kind: ExerciseKind, later = 0) =>
+    right("kat", kind, TODAY_START - days * DAY + HOUR + later);
+  /** Right on 2 days at each rung below the open one. */
+  const HISTORY = {
+    1: [],
+    2: [onDay(30, "meaning-choice"), onDay(29, "meaning-choice")],
+    3: [
+      onDay(30, "meaning-choice"),
+      onDay(29, "meaning-choice"),
+      onDay(28, "scramble"),
+      onDay(27, "scramble"),
+    ],
+  };
+
+  it.each(
+    ([1, 2, 3] as const).flatMap((open) =>
+      [1, 9].flatMap((gap) => [false, true].map((hasCard) => ({ open, gap, hasCard }))),
+    ),
+  )(
+    "a missed kind does not come next time (rung $open, $gap days, card $hasCard)",
+    ({ open, gap, hasCard }) => {
+      for (let seed = 1; seed < 10; seed++) {
+        const rng = createRng(seed);
+        const answers = [...HISTORY[open]];
+        let missed: ExerciseKind | undefined;
+        for (let i = 0; i < 6; i++) {
+          const now = NOW + i * gap * DAY;
+          const input = {
+            ...lessonBase,
+            signals: [sig("kat", { hasCard })],
+            answers,
+            now,
+            scheduled: planned,
+          };
+          const [ex] = buildLesson(input, rng).filter((e) => !UNGRADED.has(e.kind));
+          expect(ex!.askedRung).toBe(open);
+          expect(ex!.kind).not.toBe(missed);
+          missed = ex!.kind;
+          answers.push({ key: "kat", kind: missed, result: 0, at: now });
+          const back = comeBack(ex!, input, rng);
+          // Half credit, so the come-back passes no rung.
+          if (back) answers.push({ key: "kat", kind: back.kind, result: 0.5, at: now + 60_000 });
+        }
+      }
+    },
+  );
+
+  const asked = (input: LessonInput) =>
+    new Set(Array.from({ length: 20 }, (_, i) => graded(input, i + 1)[0]!.kind));
+
+  it("every kind of the last day asked and of today is left out", () => {
+    const answers = [onDay(9, "cloze-choice"), onDay(9, "gender", 1)];
+    const got = asked({ ...lessonBase, answers, scheduled: planned });
+    expect(got).not.toContain("cloze-choice");
+    expect(got).not.toContain("gender");
+    const today = [onDay(9, "cloze-choice"), onDay(0, "gender")];
+    const then = asked({ ...lessonBase, answers: today, scheduled: planned });
+    expect(then).not.toContain("cloze-choice");
+    expect(then).not.toContain("gender");
+  });
+
+  it("with every kind of the rung had that day, only the last one is left out", () => {
+    const answers = [...HISTORY[2], onDay(9, "listen-build"), onDay(9, "scramble", 1)];
+    expect([...asked({ ...lessonBase, answers, scheduled: planned })]).toEqual(["listen-build"]);
+    // Also for a word outside the plan's list: not a rung lower.
+    const strong = [sig("kat", { hasCard: false, pKnown: 0.99 })];
+    expect([...asked({ ...lessonBase, signals: strong, answers })]).toEqual(["listen-build"]);
+  });
+
+  it("a card word gets a kind of that day back, not the last, before 'pick the meaning'", () => {
+    const answers = [onDay(9, "cloze-choice"), onDay(9, "gender", 1)];
+    const input = { ...lessonBase, signals: [sig("kat")], answers, scheduled: planned };
+    expect([...asked(input)]).toEqual(["cloze-choice"]);
+  });
+
+  it("two kinds of a rung alternate", () => {
+    const answers = [...HISTORY[2]];
+    let before: ExerciseKind | undefined;
+    for (let i = 0; i < 6; i++) {
+      const now = NOW + i * 9 * DAY;
+      const [ex] = graded({ ...lessonBase, answers, now, scheduled: planned });
+      expect(ex!.askedRung).toBe(2);
+      expect(ex!.kind).not.toBe(before);
+      before = ex!.kind;
+      answers.push({ key: "kat", kind: before, result: 0.5, at: now });
     }
   });
 
