@@ -150,6 +150,17 @@ function exerciseMode(e: Exercise): Mode {
   return "typed";
 }
 
+/**
+ * What the speaker in the result band says, and whether that is a sentence, which names it. It
+ * counts as one when the prompt holds it, when it is built from tiles or when it ends like one;
+ * anything else is named by its own words, which is always true.
+ */
+function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boolean } {
+  const text = e.kind === "word-choice" ? (e.prompt.speak ?? dutch) : dutch;
+  const sentence = text === e.prompt.sentence || !!e.pieces?.length || /[.!?…]["'”’)]?$/.test(text);
+  return { text, sentence };
+}
+
 /** The prompt, with the "____" blank drawn as a hairline gap. */
 function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
   const parts = text.split("____");
@@ -526,7 +537,8 @@ export function ExerciseCard({
         : e.kind === "use"
           ? (feedback?.better ?? submitted ?? e.answer)
           : (e.prompt.sentence ?? e.answer);
-  const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
+  const spoken = resultSpoken(e, resultDutch);
+  const resultSpeech = spoken.text;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Your words → Practice).
@@ -964,9 +976,7 @@ export function ExerciseCard({
             {onSpeak ? (
               <SpeakButton
                 onClick={() => say(resultSpeech)}
-                {...(e.kind === "word-choice" || e.kind === "meaning-choice" || e.kind === "gender"
-                  ? { word: resultSpeech }
-                  : { label: "Play the sentence" })}
+                {...(spoken.sentence ? { label: "Play the sentence" } : { word: resultSpeech })}
               />
             ) : null}
             <span>

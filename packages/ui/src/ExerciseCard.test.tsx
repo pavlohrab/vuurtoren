@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Exercise } from "@app/core";
+import type { Exercise, ExerciseKind } from "@app/core";
 import { ExerciseCard, ExerciseProgress } from "./ExerciseCard.js";
 
 const cloze: Exercise = {
@@ -414,5 +414,124 @@ describe("ExerciseCard for a screen reader", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Play gracht" })).toBeInTheDocument();
+  });
+});
+
+describe("the speaker in the result band is named by what it says", () => {
+  interface Case {
+    prompt: Exercise["prompt"];
+    answer: string;
+    pieces?: string[];
+    submitted?: string;
+    says: string;
+    sentence?: true;
+  }
+  const SENTENCE = "Wij lopen over de brug.";
+  const blank = { text: "Wij lopen over de ____.", sentence: SENTENCE };
+  const tiles = ["over", "Wij", "de", "brug", "lopen"];
+  // Every kind that has a result band (a new word and the pairs have none).
+  const CASES: Record<Exclude<ExerciseKind, "meet" | "pairs">, Case> = {
+    "meaning-choice": {
+      prompt: { text: "de gracht" },
+      answer: "canal",
+      says: "de gracht",
+    },
+    "word-choice": {
+      prompt: { text: "bridge", speak: "de brug" },
+      answer: "brug",
+      says: "de brug",
+    },
+    "cloze-choice": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
+    "cloze-typed": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
+    "topic-cloze": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
+    gender: { prompt: { text: "gracht" }, answer: "de", says: "de" },
+    separable: {
+      prompt: { text: "opbellen" },
+      answer: "Ik bel op.",
+      says: "Ik bel op.",
+      sentence: true,
+    },
+    perfect: {
+      prompt: { text: "Ik ____ (lezen), perfect tense" },
+      answer: "heb gelezen",
+      says: "heb gelezen",
+    },
+    "verb-form": { prompt: { text: "wij ____" }, answer: "liepen", says: "liepen" },
+    "adjective-e": { prompt: { text: "de ____ man" }, answer: "mooie", says: "mooie" },
+    write: { prompt: { text: "canal" }, answer: "de gracht", says: "de gracht" },
+    // Tiles make a sentence, with or without its last mark.
+    scramble: {
+      prompt: { text: "" },
+      pieces: tiles,
+      answer: "Wij lopen over de brug",
+      says: "Wij lopen over de brug",
+      sentence: true,
+    },
+    "listen-build": {
+      prompt: { text: "", speak: SENTENCE },
+      pieces: tiles,
+      answer: SENTENCE,
+      says: SENTENCE,
+      sentence: true,
+    },
+    dictation: {
+      prompt: { text: "", speak: SENTENCE },
+      answer: SENTENCE,
+      says: SENTENCE,
+      sentence: true,
+    },
+    say: {
+      prompt: { text: SENTENCE, sentence: SENTENCE, speak: SENTENCE },
+      answer: SENTENCE,
+      says: SENTENCE,
+      sentence: true,
+    },
+    use: {
+      prompt: { text: "de brug" },
+      answer: "brug",
+      submitted: SENTENCE,
+      says: SENTENCE,
+      sentence: true,
+    },
+  };
+
+  function expectName(kind: ExerciseKind, c: Case) {
+    const onSpeak = vi.fn();
+    const { container } = render(
+      <ExerciseCard
+        exercise={
+          {
+            ...cloze,
+            kind,
+            prompt: c.prompt,
+            answer: c.answer,
+            ...(c.pieces ? { pieces: c.pieces } : {}),
+          } as Exercise
+        }
+        feedback={{ correct: true }}
+        submitted={c.submitted ?? c.answer}
+        onSubmit={() => {}}
+        onContinue={() => {}}
+        onSpeak={onSpeak}
+      />,
+    );
+    const speaker = container.querySelector<HTMLElement>(".ex-strip .ex-say")!;
+    expect(speaker).toHaveAccessibleName(c.sentence ? "Play the sentence" : `Play ${c.says}`);
+    if (!c.sentence)
+      expect(speaker.querySelector('[lang="nl"]')).toHaveAttribute("aria-label", c.says);
+    fireEvent.click(speaker);
+    expect(onSpeak).toHaveBeenCalledWith(c.says, undefined);
+  }
+
+  it.each(Object.entries(CASES))("%s", (kind, c) => {
+    expectName(kind as ExerciseKind, c);
+  });
+
+  it("a dictation of a word with no example sentence names the word", () => {
+    expectName("dictation", {
+      prompt: { text: "", speak: "gracht", hint: "canal" },
+      answer: "gracht",
+      says: "gracht",
+    });
   });
 });
