@@ -2,7 +2,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { Button } from "./Button.js";
 import { Checkbox } from "./Checkbox.js";
+import { Select } from "./Select.js";
 import { Switch } from "./Switch.js";
 
 describe("Switch", () => {
@@ -132,5 +134,41 @@ describe("Checkbox", () => {
     expect(box).not.toBeChecked();
     // What dims is the control and this label, never a reason beside them.
     expect(screen.getByText("wonen")).toHaveClass("k-control-label");
+  });
+});
+
+describe("the props the 0.5.0 screens need", () => {
+  it("a large button has its class", () => {
+    render(<Button size="lg">Start lesson</Button>);
+    expect(screen.getByRole("button", { name: "Start lesson" })).toHaveClass("k-btn--lg");
+  });
+  it("a select in a setting row is named by the row's label", () => {
+    render(
+      <div>
+        <span id="turn">Page turn</span>
+        <Select
+          aria-labelledby="turn"
+          value="paper"
+          onValueChange={() => undefined}
+          options={[{ value: "paper", label: "Paper" }]}
+        />
+      </div>,
+    );
+    expect(screen.getByRole("combobox", { name: "Page turn" })).toHaveClass(
+      "k-select-trigger--row",
+    );
+  });
+  it("a select with its own label is a plain field", () => {
+    render(
+      <Select
+        label="Provider"
+        value="a"
+        onValueChange={() => undefined}
+        options={[{ value: "a", label: "Anthropic" }]}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Provider" })).not.toHaveClass(
+      "k-select-trigger--row",
+    );
   });
 });

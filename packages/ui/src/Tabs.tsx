@@ -1,6 +1,7 @@
 import * as RTabs from "@radix-ui/react-tabs";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import { cn } from "./cn.js";
 
 export interface TabItem {
   value: string;
@@ -18,10 +19,12 @@ export interface TabsProps {
   value: string;
   onValueChange: (value: string) => void;
   "aria-label"?: string;
+  /** Equal columns over a line: the sides of one card or page. */
+  ruled?: boolean;
 }
 
 /** Tabs (Radix) rendered as a quiet segmented control. */
-export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: TabsProps) {
+export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel, ruled }: TabsProps) {
   // The chosen tab is always in view: a strip wider than a phone scrolls to it (Write with AI,
   // opened from a link, was mostly cut off). Only the strip scrolls, never the page.
   const listRef = useRef<HTMLDivElement>(null);
@@ -36,7 +39,11 @@ export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel }: T
   }, [value]);
   return (
     <RTabs.Root value={value} onValueChange={onValueChange}>
-      <RTabs.List ref={listRef} className="k-tabs-list" aria-label={ariaLabel}>
+      <RTabs.List
+        ref={listRef}
+        className={cn("k-tabs-list", ruled && "k-tabs-list--ruled")}
+        aria-label={ariaLabel}
+      >
         {items.map((t) => (
           <RTabs.Trigger
             key={t.value}

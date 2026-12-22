@@ -549,3 +549,73 @@ describe("reader word focus", () => {
     expect(rule?.body).toContain("outline-offset: 3px;");
   });
 });
+
+describe("the 0.5.0 look (Task 19)", () => {
+  const rules = () => cssRules(read("src/look050.css"));
+  const IN = ':root [data-look="0.5"]';
+  const HAS = ':root:has([data-look="0.5"])';
+  const MOUSE = "@media (min-width: 700px) and (hover: hover) and (pointer: fine)";
+  const body = (selector: string, at?: string) =>
+    rules()
+      .filter((r) => r.selector === selector && (at ? r.at.includes(at) : r.at.length === 0))
+      .map((r) => r.body)
+      .join(" ");
+
+  it("every rule needs the attribute, so a screen without it cannot change", () => {
+    expect(css).toMatch(/@import "\.\/look050\.css";/);
+    expect(rules().length).toBeGreaterThan(40);
+    for (const r of rules()) {
+      // Split a selector list at its own commas, not at those inside :is().
+      for (const s of r.selector.split(/,(?![^(]*\))/).map((x) => x.trim()))
+        expect(s).toMatch(
+          /^:root (\.k-dialog )?\[data-look="0\.5"\] |^:root:has\(\[data-look="0\.5"\]\) \.k-(toast|select)/,
+        );
+    }
+  });
+  it("buttons have the mock's sizes and wrap", () => {
+    const btn = body(`${IN} .k-btn`);
+    for (const d of ["height: auto", "min-height: 44px", "padding: 8px 18px", "font-size: 16px"])
+      expect(btn).toContain(d);
+    expect(body(`${IN} .k-btn`, MOUSE)).toContain("min-height: 40px");
+    expect(body(`${IN} .k-btn.k-btn--lg`)).toMatch(/min-height: 48px; padding-inline: 22px/);
+    expect(body(`${IN} .k-btn:is(:disabled, [aria-disabled="true"])`)).toContain("opacity: 0.45");
+  });
+  it("fields and selects have the darker edge", () => {
+    const field = body(`${IN} :is(.k-input, .k-textarea, .k-select-trigger)`);
+    for (const d of [
+      "min-height: 44px",
+      "border: 1.5px solid var(--ink-muted)",
+      "background: var(--sheet)",
+      "font-size: 16px",
+    ])
+      expect(field).toContain(d);
+    expect(body(`${IN} .k-field[data-error] :is(.k-input, .k-textarea)`)).toContain(
+      "border-color: var(--danger)",
+    );
+  });
+  it("chips, tabs, rows and the toast have the mock's sizes", () => {
+    expect(body(`${IN} .k-chip`)).toContain("min-height: 24px");
+    expect(body(`${IN} .k-fchip`)).toContain("min-height: 36px");
+    expect(body(`${IN} .k-fchip[aria-pressed="true"]`)).toContain("border-color: var(--tower)");
+    expect(body(`${IN} .k-tabs-trigger`)).toContain("min-height: 36px");
+    expect(body(`${IN} .k-tabs-list--ruled .k-tabs-trigger[data-state="active"]`)).toContain(
+      "box-shadow: inset 0 -2px 0 var(--accent)",
+    );
+    expect(body(`${IN} .k-row`)).toMatch(/min-height: 60px; padding: 10px 0/);
+    expect(body(`${HAS} .k-toast-action`)).toContain("min-height: 44px");
+  });
+  it("links have the mock's sizes, and a link inside a sentence keeps the sentence's", () => {
+    const link = body(`${IN} .k-link:not(.topic-practice-link)`);
+    for (const d of ["min-height: 44px", "gap: 6px", "font-size: 16px", "font-weight: 600"])
+      expect(link).toContain(d);
+    expect(body(`${IN} .k-link.k-link--sm`)).toMatch(/min-height: 32px; font-size: 13px/);
+    expect(body(`${IN} .k-link.k-link--danger`)).toContain("color: var(--danger)");
+    expect(body(`${IN} .k-link[aria-disabled="true"]`)).toContain("color: var(--ink-muted)");
+  });
+  it("what is drawn smaller than 44 px has a 44 px hit area", () => {
+    const hit = body(
+      `${IN} :is(.k-link--sm, .k-fchip, .k-tabs-trigger, .k-select-trigger--row, .k-btn--icon)::before`,
+    );
+    expect(hit).toMatch(/min-width: 44px; height: 44px; transform: translate\(-50%, -50%\)/);
+  });
+});
