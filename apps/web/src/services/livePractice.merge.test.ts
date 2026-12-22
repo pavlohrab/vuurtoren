@@ -333,6 +333,23 @@ describe("exercises of words whose cards have not started", () => {
   });
 });
 
+it("the stages follow a merge and an answer that a sync brings", async () => {
+  const { phone, laptop } = await pair([
+    ...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY),
+    answered("fiets", DAY0 - 3 * DAY),
+    answered("fietsen", DAY0 - 2 * DAY),
+  ]);
+  const words = async () => (await phone.services.practiceLadder()).at.reduce((a, b) => a + b, 0);
+  // With the word of `usedApp`.
+  expect(await words()).toBe(3);
+  await joinWords(laptop.repo, "fiets", "fietsen");
+  await sync(phone, laptop);
+  expect(await words()).toBe(2);
+  await laptop.repo.append(answered("hond", AT_9 + MIN));
+  await sync(phone, laptop);
+  expect(await words()).toBe(3);
+});
+
 describe("a planned exercise of a word that got a due card since", () => {
   it("is answered through the card, once", async () => {
     const { phone, laptop } = await pair([
