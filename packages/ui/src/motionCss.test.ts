@@ -1,9 +1,22 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cssRules } from "./test-fixtures.js";
 
 const read = (f: string) => readFileSync(f, "utf8");
+/** Every file under `dir` whose name ends with one of `exts`, tests left out. */
+function files(dir: string, exts: string[]): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? files(join(dir, e.name), exts)
+      : exts.some((x) => e.name.endsWith(x)) && !e.name.includes(".test.")
+        ? [join(dir, e.name)]
+        : [],
+  );
+}
+const CSS_FILES = files("src", [".css"]);
+const TS_FILES = files("src", [".ts", ".tsx"]);
 const css = read("src/styles.css");
 const commandPalette = read("src/CommandPalette.tsx");
 const RM = "@media (prefers-reduced-motion: reduce)";
@@ -41,6 +54,24 @@ describe("motion tokens", () => {
       expect(d).toMatch(/--shadow-sheet:\s*0 -8px 24px rgb\(0 0 0 \/ 0\.5\);/);
     }
   });
+  it.each(CSS_FILES)("%s: every spring has an --ease-out fallback right before it", (f) => {
+    for (const r of cssRules(read(f))) {
+      const decls = r.body
+        .split(";")
+        .map((d) => d.trim())
+        .filter(Boolean);
+      decls.forEach((d, i) => {
+        if (!/var\(--spring-(sheet|card|pop)\)/.test(d)) return;
+        const prev = decls[i - 1] ?? "";
+        expect(prev.split(":")[0], `${f} ${r.selector}`).toBe(d.split(":")[0]);
+        expect(prev, `${f} ${r.selector}`).toMatch(/var\(--ease-out\)/);
+      });
+    }
+  });
+  it("no retired curve is left", () => {
+    for (const f of [...CSS_FILES, ...TS_FILES])
+      expect(read(f), f).not.toMatch(/--ease-(pop|spring)|easePop|easeSpring/);
+  });
   it("cssRules sees the token block", () => {
     expect(cssRules(css).some((r) => r.body.includes("--dur-fast: 150ms"))).toBe(true);
   });
@@ -59,6 +90,10 @@ describe("reduced motion (D2)", () => {
   it("under reduced motion a stroke draws in --dur-fast", () => {
     expect(rm().find((r) => r.selector === "[data-rm-stroke]")?.body).toMatch(
       /animation-duration:\s*var\(--dur-fast\) !important/,
+    );
+    // A marked element that moves by a transition stays still, as under the global rule.
+    expect(rm().find((r) => r.selector === "[data-rm-stroke]")?.body).toMatch(
+      /transition-duration:\s*0\.001ms !important/,
     );
   });
   it("dialogs, popovers, tooltips and menus fade in and out without moving", () => {
@@ -184,13 +219,13 @@ describe("the lesson's progress bar (G9, G10)", () => {
 });
 
 describe("pairs (G8)", () => {
-  it("the line draws in --dur and the matched pair bounces on the app's pop", () => {
+  it("the line draws in --dur and the matched pair bounces on the pop spring", () => {
     const rules = cssRules(css);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair-link line")!.body).toMatch(
       /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both/,
     );
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
-      /animation:\s*ex-bounce var\(--dur\) var\(--ease-pop\)/,
+      /animation:\s*ex-bounce var\(--dur\) var\(--ease-out\);\s*animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\)/,
     );
   });
 });

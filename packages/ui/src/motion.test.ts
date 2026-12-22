@@ -19,8 +19,6 @@ describe("MOTION", () => {
     expect(MOTION.easeOut).toBe(token("ease-out"));
     expect(MOTION.easeFill).toBe(token("ease-fill"));
     expect(MOTION.easeInOut).toBe(token("ease-in-out"));
-    expect(MOTION.easePop).toBe(token("ease-pop"));
-    expect(MOTION.easeSpring).toBe(token("ease-spring"));
     for (const [k, s] of Object.entries(SPRING)) {
       expect(token(`spring-${k}`)).toBe(s.css);
       expect(token(`spring-${k}-d`)).toBe(`${s.ms}ms`);

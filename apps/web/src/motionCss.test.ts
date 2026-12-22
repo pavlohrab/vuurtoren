@@ -16,12 +16,36 @@ function files(dir: string, ext: string): string[] {
 const read = (f: string) => readFileSync(f, "utf8");
 const APP_CSS = ["src/index.css", ...files("src/screens", ".css")];
 const APP_TSX = files("src", ".tsx");
+/** Every stylesheet and every source file of the app, tests left out. */
+const CSS_FILES = files("src", ".css");
+const TS_FILES = [...files("src", ".ts"), ...APP_TSX];
 const indexCss = read("src/index.css");
 const siteLookCss = read("src/siteLook.css");
 
 describe("app motion CSS", () => {
   it.each(APP_CSS)("%s: every --dur-fill motion uses --ease-fill", (f) => {
     expect(read(f)).not.toMatch(/var\(--dur-fill\)\s+var\(--ease-(?!fill)/);
+  });
+});
+
+describe("springs in the app", () => {
+  it.each(CSS_FILES)("%s: every spring has an --ease-out fallback right before it", (f) => {
+    for (const r of cssRules(read(f))) {
+      const decls = r.body
+        .split(";")
+        .map((d) => d.trim())
+        .filter(Boolean);
+      decls.forEach((d, i) => {
+        if (!/var\(--spring-(sheet|card|pop)\)/.test(d)) return;
+        const prev = decls[i - 1] ?? "";
+        expect(prev.split(":")[0], `${f} ${r.selector}`).toBe(d.split(":")[0]);
+        expect(prev, `${f} ${r.selector}`).toMatch(/var\(--ease-out\)/);
+      });
+    }
+  });
+  it("no retired curve is left", () => {
+    for (const f of [...CSS_FILES, ...TS_FILES])
+      expect(read(f), f).not.toMatch(/--ease-(pop|spring)|easePop|easeSpring/);
   });
 });
 
@@ -183,13 +207,13 @@ describe("pairs and a miss (G7, G8)", () => {
       ["100%", "transform: none;"],
     ]);
   });
-  it("a miss shakes in --dur-slow and a done pair pops in --dur", () => {
+  it("a miss shakes in --dur-slow and a done pair pops on the pop spring", () => {
     const rules = cssRules(indexCss);
     const miss = rules.find((r) => r.selector.includes(".practice-move .ex-pair--miss"))!;
     expect(miss.selector).toContain(".practice-move .ex-choice--wrong");
     expect(miss.body).toMatch(/animation:\s*practice-shake var\(--dur-slow\) var\(--ease-in-out\)/);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--done")!.body).toMatch(
-      /animation:\s*practice-pop var\(--dur\) var\(--ease-pop\)/,
+      /animation:\s*practice-pop var\(--dur\) var\(--ease-out\);\s*animation:\s*practice-pop var\(--spring-pop-d\) var\(--spring-pop\)/,
     );
   });
   it("lesson motion uses tokens only", () => {

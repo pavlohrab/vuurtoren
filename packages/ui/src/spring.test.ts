@@ -27,4 +27,22 @@ describe("spring", () => {
     }
     expect(Math.round(t * 60)).toBe(25); // 300 px from rest, at 60 frames a second
   });
+  it("stepSpring carries a starting speed: a flick toward the goal lands sooner", () => {
+    const first = stepSpring({ x: 0, v: 2000 }, 300, 1 / 60, 273.4, 29.76);
+    expect(first.x).toBeGreaterThan(stepSpring({ x: 0, v: 0 }, 300, 1 / 60, 273.4, 29.76).x + 20);
+    let s = first,
+      n = 1;
+    while (!springSettled(s, 300) && n < 120) {
+      s = stepSpring(s, 300, 1 / 60, 273.4, 29.76);
+      n++;
+    }
+    expect(n).toBe(23); // against 25 from rest
+  });
+  it("stepSpring takes a long frame as 0.034 s at most", () => {
+    const s = { x: 0, v: 500 };
+    const capped = stepSpring(s, 300, 0.034, 273.4, 29.76);
+    expect(stepSpring(s, 300, 0.1, 273.4, 29.76)).toEqual(capped);
+    expect(stepSpring(s, 300, 2, 273.4, 29.76)).toEqual(capped);
+    expect(stepSpring(s, 300, 0.03, 273.4, 29.76).x).toBeLessThan(capped.x);
+  });
 });

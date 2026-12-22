@@ -494,7 +494,8 @@
   }
   .shell[data-inspector="open"] .inspector-panel {
     transform: translateY(calc(var(--sheet-rest) + var(--sheet-drag, 0px)));
-    transition: transform var(--dur-slow) var(--ease-spring);
+    transition: transform var(--dur-slow) var(--ease-out);
+    transition: transform var(--spring-sheet-d) var(--spring-sheet);
   }
   /* The surface goes on below the sheet, so the spring never shows a gap under it. */
   .inspector-panel::after {
@@ -1588,7 +1589,8 @@
     animation: practice-rise var(--dur) var(--ease-out);
   }
   .practice-move .ex-pair--done {
-    animation: practice-pop var(--dur) var(--ease-pop);
+    animation: practice-pop var(--dur) var(--ease-out);
+    animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the result band). */
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {

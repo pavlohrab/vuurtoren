@@ -67,9 +67,6 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-fill: cubic-bezier(0.2, 0.7, 0.2, 1); /* every --dur-fill animation */
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
-  --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
-  /* Sheets: a soft spring, a few pixels past the rest and back. */
-  --ease-spring: cubic-bezier(0.25, 1.12, 0.4, 1);
   --ease: var(--ease-out);
   /* Springs (spring.ts): a linear() curve and the time it needs to settle. Each pair is the
      output of spring(duration, bounce); motion.test.ts keeps them equal. Sheet 0.38 s, bounce
@@ -320,7 +317,8 @@ kbd {
 }
 /* Reduced motion: nothing moves. Elements marked data-rm-fade (dialogs, popovers, tooltips,
    menus, the More sheet, toasts) appear from nothing, so they keep a short fade and only that.
-   Elements marked data-rm-stroke (a tick, a ring) still draw their stroke, in --dur-fast. */
+   Elements marked data-rm-stroke (a tick, a ring) still draw their stroke, in --dur-fast, and
+   their transitions end at once like everything else's. */
 @media (prefers-reduced-motion: reduce) {
   *:not([data-rm-fade]):not([data-rm-stroke]),
   *:not([data-rm-fade]):not([data-rm-stroke])::before,
@@ -336,7 +334,7 @@ kbd {
   [data-rm-stroke] {
     animation-duration: var(--dur-fast) !important;
     animation-delay: 0ms !important;
-    transition-duration: var(--dur-fast) !important;
+    transition-duration: 0.001ms !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -1235,16 +1233,20 @@ button.k-word-chip {
 /* State-change pop: each state has its own animation name, so switching state restarts it.
    Only in the inspector, where the learner changes a word; lists stay still. */
 .k-inspector .k-state--known[data-changed] {
-  animation: k-pop-known var(--dur) var(--ease-pop);
+  animation: k-pop-known var(--dur) var(--ease-out);
+  animation: k-pop-known var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--learning[data-changed] {
-  animation: k-pop-learning var(--dur) var(--ease-pop);
+  animation: k-pop-learning var(--dur) var(--ease-out);
+  animation: k-pop-learning var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--toLearn[data-changed] {
-  animation: k-pop-tolearn var(--dur) var(--ease-pop);
+  animation: k-pop-tolearn var(--dur) var(--ease-out);
+  animation: k-pop-tolearn var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--ignored[data-changed] {
-  animation: k-pop-ignored var(--dur) var(--ease-pop);
+  animation: k-pop-ignored var(--dur) var(--ease-out);
+  animation: k-pop-ignored var(--spring-pop-d) var(--spring-pop);
 }
 @keyframes k-pop-known {
   from {
@@ -3433,7 +3435,8 @@ svg.lucide {
     animation: ex-draw-line var(--dur) var(--ease-out) both;
   }
   .practice-move .ex-pair--match {
-    animation: ex-bounce var(--dur) var(--ease-pop);
+    animation: ex-bounce var(--dur) var(--ease-out);
+    animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
   }
 }
 @keyframes ex-ring {
