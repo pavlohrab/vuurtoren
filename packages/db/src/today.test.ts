@@ -3,6 +3,7 @@ import {
   type DayPlan,
   type ItemRef,
   type NativeCard,
+  DEFAULT_DECK_OPTIONS,
   defaultProfile,
   nextStudyDayStart,
   openRung,
@@ -1091,5 +1092,169 @@ describe("the start day (S29b)", () => {
   it("one right answer after the start day opens nothing, without a plan too", () => {
     const right = { key: "kat", kind: "scramble" as const, result: 1, at: DAY + HOUR };
     expect(openRung([right], "kat", DAY)).toBe(1);
+  });
+});
+
+describe("what the day's plan is made from and read by", () => {
+  const SHIFT = 6 * HOUR;
+  const shifted = (day: number, items: ItemRef[], dayEnd = day + DAYMS): AppEvent => ({
+    type: "TodayPlanned",
+    lang: "nl",
+    day,
+    dayEnd,
+    plan: { ...planOf(items, day), dayEnd },
+  });
+
+  it("the plan of now is the one whose window holds now, the latest day of two", async () => {
+    // A device 6 hours to the east made its plan for a day that starts earlier.
+    const east = shifted(DAY - SHIFT, [ref.newWord("oost")]);
+    const west = shifted(DAY, [ref.newWord("west")]);
+    const held = await everyOrder([at(1, west), at(2, east)], async (r) =>
+      Promise.all(
+        [DAY - 1, DAY + HOUR, DAY + DAYMS - SHIFT + 1, DAY + DAYMS].map(
+          async (t) => (await r.planAt("nl", t))?.plan.steps[0]?.items[0] ?? null,
+        ),
+      ),
+    );
+    only(held, [ref.newWord("oost"), ref.newWord("west"), ref.newWord("west"), null]);
+  });
+
+  it("the plan of now follows the day's first answer, as the plan of a day does", async () => {
+    const repo = await memRepo();
+    const say = answered({ key: "kat", kind: "meaning-choice", correct: true, at: DAY + HOUR });
+    await repo.importEvents([
+      at(1, planned(DAY, PLAN_A)),
+      at(2, say),
+      at(3, shifted(DAY, [ref.newWord("later")])),
+    ]);
+    expect((await repo.planAt("nl", DAY + 2 * HOUR))?.plan).toEqual(
+      await repo.todayPlan("nl", DAY),
+    );
+  });
+
+  it("knows the events from before the day that came after the plan", async () => {
+    const repo = await memRepo();
+    const old = answered({ key: "elders", kind: "scramble", correct: true, at: DAY - DAYMS });
+    await repo.importEvents([at(10, planned(DAY, PLAN_A))]);
+    expect((await repo.planAt("nl", DAY + HOUR))?.late).toBeNull();
+    // Of today: it came late but changes nothing.
+    await repo.importEvents([at(20, { ...old, at: DAY + 20 })]);
+    expect((await repo.planAt("nl", DAY + HOUR))?.late).toBeNull();
+    const before = { ...at(900, old, "Y"), createdAt: DAY - DAYMS };
+    before.hlc = `${String(DAY - DAYMS).padStart(15, "0")}-00000-Y`;
+    expect((await repo.importEvents([before])).added).toBe(1);
+    const { late } = (await repo.planAt("nl", DAY + HOUR))!;
+    expect(late).toBeGreaterThan(0);
+    // A plan made after them has seen them.
+    await repo.importEvents([at(30, shifted(DAY, [ref.newWord("nieuw")]))]);
+    expect((await repo.planAt("nl", DAY + HOUR))?.late).toBeNull();
+  });
+
+  it("the last activity before a time", async () => {
+    const repo = await memRepo();
+    const say = (t: number) => answered({ key: "kat", kind: "scramble", correct: true, at: t });
+    for (const t of [DAY - 3 * DAYMS, DAY - 1, DAY, DAY + 5 * DAYMS]) await repo.append(say(t));
+    const read = async () => [
+      await repo.lastActiveAt("nl"),
+      await repo.lastActiveAt("nl", DAY),
+      await repo.lastActiveAt("nl", DAY - 1),
+      await repo.lastActiveAt("nl", DAY - 3 * DAYMS),
+    ];
+    const live = await read();
+    expect(live).toEqual([DAY + 5 * DAYMS, DAY - 1, DAY - 3 * DAYMS, null]);
+    await repo.rebuild();
+    expect(await read()).toEqual(live);
+  });
+
+  it("answers of a window with what they are about", async () => {
+    const repo = await memRepo();
+    const g = ref.grammar("er", 0);
+    await repo.append(answered({ key: "kat", kind: "scramble", correct: false, at: DAY - 1 }));
+    await repo.append(
+      answered({ key: "kat", kind: "scramble", correct: false, at: DAY, ms: 4000 }),
+    );
+    await repo.append(
+      answered({
+        key: "in",
+        kind: "topic-cloze",
+        correct: true,
+        at: DAY + 5,
+        topic: "er",
+        fromTopic: true,
+        planRefs: [g],
+      }),
+    );
+    await repo.append(answered({ key: "kat", kind: "scramble", correct: true, at: DAY + DAYMS }));
+    expect(await repo.answersBetween("nl", DAY, DAY + DAYMS)).toEqual([
+      { key: "kat", skill: "recall", at: DAY, ms: 4000, topic: "word-order-v2" },
+      {
+        key: "in",
+        skill: "recall",
+        at: DAY + 5,
+        ms: 900,
+        fromTopic: true,
+        topic: "er",
+        planRefs: [g],
+      },
+    ]);
+  });
+
+  it("the newest study days with answers", async () => {
+    const repo = await memRepo();
+    for (const t of [DAY - 40 * DAYMS, DAY - 2 * DAYMS, DAY - 2 * DAYMS + HOUR, DAY + HOUR])
+      await repo.append(answered({ key: "kat", kind: "scramble", correct: true, at: t }));
+    const of = (t: number) => studyDayStart(t);
+    expect(await repo.answerDays("nl", DAY, 14)).toEqual([
+      of(DAY - 2 * DAYMS),
+      of(DAY - 40 * DAYMS),
+    ]);
+    expect(await repo.answerDays("nl", DAY + DAYMS, 1)).toEqual([of(DAY + HOUR)]);
+  });
+
+  it("new cards by position, whatever their deck's options say", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added(
+        [
+          { note: 10, key: "kat" },
+          { note: 20, key: "hond" },
+          { note: 30, key: "boom", known: true },
+          { note: 40, key: "vis" },
+          { note: 50, key: "zin" },
+        ],
+        {
+          decks: [{ name: "Words", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 } }],
+          cards: [
+            card(11, 10),
+            { ...card(21, 20), position: -5 },
+            card(31, 30, true),
+            { ...card(41, 40), suspended: true },
+            { ...card(51, 50), noteId: 999 },
+          ],
+        },
+      ),
+    );
+    expect(await repo.nativeFresh("nl")).toEqual([
+      { id: 21, key: "hond", deck: "Words", position: -5 },
+      { id: 11, key: "kat", deck: "Words", position: 11 },
+      { id: 51, key: null, deck: "Words", position: 51 },
+    ]);
+  });
+
+  it("card facts: all started cards, or the ones asked for that are still there", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([
+        { note: 10, key: "kat", known: true },
+        { note: 20, key: "hond" },
+      ]),
+    );
+    const kat = { id: 11, key: "kat", deck: "Words", suspended: false };
+    expect(await repo.nativeCardFacts("nl")).toEqual([
+      { ...kat, schedule: card(11, 10, true).schedule },
+    ]);
+    expect(await repo.nativeCardFacts("nl", [21, 99])).toEqual([
+      { id: 21, key: "hond", deck: "Words", suspended: false },
+    ]);
   });
 });

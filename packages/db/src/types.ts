@@ -1087,6 +1087,36 @@ export interface NativeQueue {
 /** Native mode: the queue's counts without its cards (the Words badge). */
 export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
+/** A plan that holds, and what came in after it was made. */
+export interface HeldPlan {
+  plan: DayPlan;
+  /**
+   * The place in this device's log of the newest event from before the plan's day that arrived
+   * after the plan, or null: the plan was made without it.
+   */
+  late: number | null;
+}
+
+/** An answer to an exercise, with what it is about. */
+export interface GivenAnswer {
+  key: string;
+  skill: Skill;
+  at: number;
+  ms: number;
+  fromTopic?: true;
+  topic?: string;
+  planRefs?: ItemRef[];
+}
+
+/** A card without its text. No `schedule`: never answered. */
+export interface NativeCardFacts {
+  id: number;
+  key: string | null;
+  deck: string;
+  suspended: boolean;
+  schedule?: CardSchedule;
+}
+
 export interface NativeDayPlan {
   /** Today's card ids, in study order. */
   ids: number[];
@@ -1169,6 +1199,8 @@ export interface Repository {
    * refs this app cannot read are left out.
    */
   todayPlan(lang: string, day: number): Promise<DayPlan | null>;
+  /** The plan whose window holds `now`; of two, the one with the latest day. */
+  planAt(lang: string, now: number): Promise<HeldPlan | null>;
   /** The plans that hold for the days from `sinceDay` on, oldest first. */
   todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
   /** The plans of the `n` newest planned days before `day`, oldest first. */
@@ -1190,10 +1222,15 @@ export interface Repository {
   /** The plan refs carried by answers given from `since` up to `until`. */
   planRefsAnswered(lang: string, since: number, until: number): Promise<Set<ItemRef>>;
   /**
-   * When the learner was last active in Vuurtoren on any device: a graded answer, a card review,
-   * reading (a seen range or page), an exam attempt, a course exercise or their own Talk message.
+   * When the learner was last active in Vuurtoren on any device (before `before`, when given): a
+   * graded answer, a card review, reading (a seen range or page), an exam attempt, a course
+   * exercise or their own Talk message.
    */
-  lastActiveAt(lang: string): Promise<number | null>;
+  lastActiveAt(lang: string, before?: number): Promise<number | null>;
+  /** The answers given from `since` up to `until`, by time and then event id. */
+  answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /** The study days with an answer before `before`, newest first, at most `n`. */
+  answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
@@ -1293,6 +1330,12 @@ export interface Repository {
     newCap?: number,
     reviewCap?: number,
   ): Promise<NativeDayPlan>;
+  /** Native mode: every card never answered and not suspended, by position. */
+  nativeFresh(
+    lang: string,
+  ): Promise<{ id: number; key: string | null; deck: string; position: number }[]>;
+  /** Native mode: the cards `ids` that are still there, or every card that was answered. */
+  nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]>;
   nativePlannedQueue(
     lang: string,
     now: number,

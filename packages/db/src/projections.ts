@@ -278,12 +278,14 @@ async function mergedSeen(
   return fresh;
 }
 
-/** The learner was active at `at`; the latest time per language stays, whatever the order. */
+const QUARTER_MS = 15 * 60_000;
+
+/** The learner was active at `at`; the latest time of each quarter stays, whatever the order. */
 async function setActive(driver: SqlDriver, lang: string, at: number): Promise<void> {
   await driver.exec(
-    `INSERT INTO last_active (lang, at) VALUES (?,?)
-     ON CONFLICT(lang) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
-    [lang, at],
+    `INSERT INTO last_active (lang, quarter, at) VALUES (?,?,?)
+     ON CONFLICT(lang, quarter) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
+    [lang, Math.floor(at / QUARTER_MS), at],
   );
 }
 

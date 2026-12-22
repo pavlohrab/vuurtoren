@@ -9,7 +9,7 @@ import {
   reviewRefs,
   studyDayStart,
 } from "@app/core";
-import type { Repository, SqlDriver, SqlValue } from "./types.js";
+import type { HeldPlan, Repository, SqlDriver, SqlValue } from "./types.js";
 
 /** Writes the start day once per language: the study day of `now`, when none is there yet. */
 export async function ensureStartDay(repo: Repository, lang: string, now: number): Promise<void> {
@@ -68,23 +68,73 @@ async function answersBetween(driver: SqlDriver, lang: string, from: number, to:
  * Worked out on every read, since an answer or an undone review can change it. Only a day with
  * several plans reads its answers.
  */
-export async function plansOfDays(
+async function heldPlans(
   driver: SqlDriver,
   lang: string,
   rows: readonly Record<string, SqlValue>[],
-): Promise<DayPlan[]> {
+): Promise<{ hlc: string; plan: DayPlan }[]> {
   const days = new Map<number, { hlc: string; plan: DayPlan }[]>();
   for (const r of rows) {
     const day = Number(r["day"]);
     const plan = JSON.parse(String(r["plan"])) as DayPlan;
     days.set(day, [...(days.get(day) ?? []), { hlc: String(r["hlc"]), plan }]);
   }
-  const out: DayPlan[] = [];
+  const out: { hlc: string; plan: DayPlan }[] = [];
   for (const [day, plans] of days) {
     const end = plans.reduce((e, p) => Math.max(e, p.plan.dayEnd), 0);
     const answers = plans.length > 1 ? await answersBetween(driver, lang, day, end) : [];
     const held = choosePlan(plans, answers);
-    if (held) out.push(readablePlan(held.plan));
+    if (held) out.push({ hlc: held.hlc, plan: readablePlan(held.plan) });
   }
   return out;
+}
+
+/** The plans of `heldPlans`, without when they were made. */
+export const plansOfDays = async (...args: Parameters<typeof heldPlans>): Promise<DayPlan[]> =>
+  (await heldPlans(...args)).map((h) => h.plan);
+
+/**
+ * The plan whose window holds `now`. Two devices in different time zones can leave two: the one
+ * with the latest day holds.
+ */
+export async function planAt(
+  driver: SqlDriver,
+  lang: string,
+  now: number,
+): Promise<HeldPlan | null> {
+  const rows = await driver.exec(
+    `SELECT day, hlc, plan FROM today_plans
+      WHERE lang = ?1 AND day = (SELECT max(day) FROM today_plans
+        WHERE lang = ?1 AND day <= ?2 AND json_extract(plan, '$.dayEnd') > ?2)
+        AND json_extract(plan, '$.dayEnd') > ?2`,
+    [lang, now],
+  );
+  const held = (await heldPlans(driver, lang, rows))[0];
+  if (!held) return null;
+  const [late] = await driver.exec(
+    `SELECT max(rowid) AS seq FROM events
+      WHERE rowid > (SELECT max(rowid) FROM events WHERE hlc = ?) AND created_at < ?`,
+    [held.hlc, held.plan.day],
+  );
+  return { plan: held.plan, late: late?.["seq"] == null ? null : Number(late["seq"]) };
+}
+
+/** The study days with an answer before `before`, newest first, at most `n`. */
+export async function answerDays(
+  driver: SqlDriver,
+  lang: string,
+  before: number,
+  n: number,
+): Promise<number[]> {
+  const days: number[] = [];
+  for (let until = before; days.length < n;) {
+    const [row] = await driver.exec(
+      "SELECT max(at) AS at FROM practice_answers WHERE lang = ? AND at < ?",
+      [lang, until],
+    );
+    if (row?.["at"] == null) break;
+    until = studyDayStart(Number(row["at"]));
+    days.push(until);
+  }
+  return days;
 }

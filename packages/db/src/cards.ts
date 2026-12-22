@@ -30,6 +30,7 @@ import type {
   AppEvent,
   FsrsParamsRecord,
   NativeCardChange,
+  NativeCardFacts,
   NativeCardView,
   NativeCollection,
   NativeDeckSummary,
@@ -1100,6 +1101,42 @@ export function nativeQueries(driver: SqlDriver) {
         true,
       );
       return { ids: [...learnIds, ...mixIn(reviewIds, freshIds)], deferred };
+    },
+
+    async nativeFresh(lang: string) {
+      return (
+        await driver.exec(
+          `SELECT c.id, n.key, c.deck, c.position
+             FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
+            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL
+            ORDER BY c.position, c.id`,
+          [lang],
+        )
+      ).map((r) => ({
+        id: Number(r["id"]),
+        key: r["key"] == null ? null : String(r["key"]),
+        deck: String(r["deck"]),
+        position: Number(r["position"]),
+      }));
+    },
+
+    async nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]> {
+      return (
+        await driver.exec(
+          `SELECT c.id, n.key, c.deck, c.suspended, c.schedule
+             FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
+            WHERE c.lang = ? AND ${
+              ids ? "c.id IN (SELECT value FROM json_each(?))" : "c.schedule IS NOT NULL"
+            } ORDER BY c.id`,
+          ids ? [lang, JSON.stringify(ids)] : [lang],
+        )
+      ).map((r) => ({
+        id: Number(r["id"]),
+        key: r["key"] == null ? null : String(r["key"]),
+        deck: String(r["deck"]),
+        suspended: Number(r["suspended"]) === 1,
+        ...(r["schedule"] == null ? {} : { schedule: json<CardSchedule>(r["schedule"]) }),
+      }));
     },
 
     async nativePlannedQueue(

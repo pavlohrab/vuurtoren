@@ -396,11 +396,14 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        at INTEGER NOT NULL,
        PRIMARY KEY (lang, key)
      )`,
-    // The last activity per language. A table of its own, since a deleted text takes its seen
-    // ranges with it. `talk_langs` gives a Talk message its language.
+    // The last activity in every quarter of an hour, per language, so that the last one before a
+    // study day can be read in any time zone. A table of its own, since a deleted text takes its
+    // seen ranges with it. `talk_langs` gives a Talk message its language.
     `CREATE TABLE last_active (
-       lang TEXT PRIMARY KEY,
-       at INTEGER NOT NULL
+       lang TEXT NOT NULL,
+       quarter INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, quarter)
      )`,
     `CREATE TABLE talk_langs (
        conversation_id TEXT PRIMARY KEY,

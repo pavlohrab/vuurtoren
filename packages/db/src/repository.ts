@@ -4,6 +4,7 @@
 import {
   type AnalyzedToken,
   type OutlineEntry,
+  type Skill,
   type GrammarHit,
   type ItemState,
   type LanguageProfile,
@@ -40,7 +41,7 @@ import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
-import { OWN_REVIEWS, plansOfDays } from "./today.js";
+import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -51,6 +52,7 @@ import type {
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  GivenAnswer,
   HighlightColor,
   SuggestedWord,
   PracticeLogEntry,
@@ -841,6 +843,8 @@ export async function createRepository(
         return (await plansOfDays(driver, lang, rows))[0] ?? null;
       }),
 
+    planAt: (lang, at) => serial(() => planAt(driver, lang, at)),
+
     todayPlans: (lang, sinceDay) =>
       serial(async () =>
         plansOfDays(
@@ -918,11 +922,41 @@ export async function createRepository(
         return new Set(rows.flatMap((r) => json<unknown[]>(r["plan_refs"]).filter(isItemRef)));
       }),
 
-    lastActiveAt: (lang) =>
+    lastActiveAt: (lang, before) =>
       serial(async () => {
-        const rows = await driver.exec("SELECT at FROM last_active WHERE lang = ?", [lang]);
-        return rows[0] ? Number(rows[0]["at"]) : null;
+        const [row] = await driver.exec(
+          "SELECT max(at) AS at FROM last_active WHERE lang = ? AND at < ?",
+          [lang, before ?? Number.MAX_SAFE_INTEGER],
+        );
+        return row?.["at"] == null ? null : Number(row["at"]);
       }),
+
+    answersBetween: (lang, since, until) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs,
+                    json_extract(e.payload, '$.skill') AS skill, json_extract(e.payload, '$.ms') AS ms
+               FROM practice_answers a JOIN events e ON e.id = a.id
+              WHERE a.lang = ? AND a.at >= ? AND a.at < ? ORDER BY a.at, a.id`,
+            [lang, since, until],
+          )
+        ).map((r): GivenAnswer => {
+          const refs =
+            r["plan_refs"] == null ? [] : json<unknown[]>(r["plan_refs"]).filter(isItemRef);
+          return {
+            key: String(r["key"]),
+            skill: String(r["skill"]) as Skill,
+            at: Number(r["at"]),
+            ms: Number(r["ms"] ?? 0),
+            ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
+            ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
+            ...(refs.length ? { planRefs: refs } : {}),
+          };
+        }),
+      ),
+
+    answerDays: (lang, before, n) => serial(() => answerDays(driver, lang, before, n)),
 
     activity: (sinceMs) =>
       serial(async () =>
