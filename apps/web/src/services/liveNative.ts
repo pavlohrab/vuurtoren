@@ -323,15 +323,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const here = profileMode(await deps.profile()) === "native";
     // Cards already here stay as they are: count the new ones, not the file's.
     const before = (await repo.nativeStats(lang)).cards;
-    const again = wordsIn.begin(lang);
+    const { again, kept } = await wordsIn.begin(lang, here);
     for (const e of imp.events) await repo.append(e);
     if (imp.fsrsParams && !(await repo.fsrsParams(lang))) {
       // Anki's own trained parameters until Vuurtoren tunes on the history.
       await repo.append({ type: "FsrsParamsSet", lang, params: imp.fsrsParams, reviews: 0 });
     }
     const added = Math.max(0, (await repo.nativeStats(lang)).cards - before);
-    const { merged } = await wordsIn.all(lang, {
-      backup: true,
+    const { done, merged } = await wordsIn.all(lang, {
+      kept,
       onProgress: countOf(onProgress),
       last: () => settle(here ? "import" : "move"),
     });
@@ -346,6 +346,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       // The cards of a run that stopped belong to this one.
       alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
       merged,
+      changed: !here || added > 0 || done > 0 || merged > 0,
       ...(await outcome(
         lang,
         imp.events.flatMap((e) => e.notes.map((n) => n.id)),
@@ -813,7 +814,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       inTurn(async () => {
         const lang = await deps.lang();
         // Settings has saved a backup itself.
-        const { done } = await wordsIn.all(lang, { onProgress });
+        const { done } = await wordsIn.all(lang, { backup: false, onProgress });
         await reviseStarter(lang);
         await syncReverse(lang);
         wordsChanged();
@@ -1021,9 +1022,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
   /**
    * English → Dutch cards follow the setting: on, each word of Vuurtoren's own type gets one once
-   * its first card was answered (so it waits until you know the word one way), and suspended ones
-   * come back; off, they are suspended, keeping their history. Ids follow the first card's, so
-   * two devices make the same card.
+   * its first card was answered (so it waits until you know the word one way), and the ones the
+   * setting suspended come back; off, they are suspended, keeping their history. A card suspended in
+   * Anki stays suspended. Ids follow the first card's, so two devices make the same card.
    */
   /** Whether this collection has English → Dutch cards (checked once, then kept). */
   let reverseMade: boolean | null = null;
@@ -1049,7 +1050,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         })),
       });
     }
-    const flip = r.cards.filter((c) => c.suspended === on);
+    const flip = r.cards.filter((c) => (on ? c.suspended && c.held : !c.suspended));
     if (flip.length)
       await repo.append({
         type: "NativeCardsChanged",

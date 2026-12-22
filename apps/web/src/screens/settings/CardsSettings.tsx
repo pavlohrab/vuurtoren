@@ -22,8 +22,13 @@ const AFFECTED = ["languageProfile", "learner", "review", "words", "texts", "hom
 
 function summaryText(s: ImportSummary): string {
   const had = s.alreadyHad ?? 0;
-  if (had >= s.cards && s.cards > 0)
-    return `You already have all ${plural(s.cards, "card")} of this file: nothing changed.`;
+  const merged = s.merged
+    ? ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.`
+    : "";
+  if (had >= s.cards && s.cards > 0) {
+    const all = `You already have all ${plural(s.cards, "card")} of this file`;
+    return s.changed ? `${all}.${merged}` : `${all}: nothing changed.`;
+  }
   const parts = [
     `${plural(s.cards - had, "card")} from ${plural(s.notes, "note")}`,
     `${plural(s.reviews, "past review")}`,
@@ -31,8 +36,7 @@ function summaryText(s: ImportSummary): string {
   if (s.media) parts.push(`${plural(s.media, "media file")}`);
   let text = `Imported ${parts.join(", ")}. ${plural(s.vocabNotes, "note")} ${s.vocabNotes === 1 ? "was" : "were"} added to your word list.`;
   if (had) text += ` ${plural(had, "card")} you already had stayed as they were.`;
-  if (s.merged)
-    text += ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.`;
+  text += merged;
   if (s.skippedMedia) text += ` ${plural(s.skippedMedia, "media file")} could not be kept.`;
   return text;
 }
@@ -682,6 +686,11 @@ export function ImportPackage({ moves = false }: { moves?: boolean }) {
               </span>
             </label>
           ))}
+          {moves ? (
+            <p style={{ margin: 0 }}>
+              If your words are still in Anki, the import also moves your reviews into Vuurtoren.
+            </p>
+          ) : null}
           <div className="row">
             <Button
               variant="primary"

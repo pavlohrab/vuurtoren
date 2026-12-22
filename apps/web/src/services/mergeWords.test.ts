@@ -35,11 +35,17 @@ describe("one card per word", () => {
       options: () => DEFAULT_DECK_OPTIONS,
       params: [...DEFAULT_FSRS_PARAMS],
     });
-    expect(plans).toMatchObject([
-      { keep: 20, fill: { article: "de", sentence: "Ik fiets.", audio: "word-1" }, from: [5] },
-    ]);
+    const merge = {
+      keep: 20,
+      from: [5],
+      fill: { article: "de", sentence: "Ik fiets.", audio: "word-1" },
+      more: {},
+      cards: [],
+      moves: [],
+    };
+    expect(plans).toEqual([merge]);
     expect(mergedEvents("nl", plans)).toEqual([
-      { type: "NativeCardsMerged", lang: "nl", merges: plans },
+      { type: "NativeCardsMerged", lang: "nl", merges: [merge] },
     ]);
   });
 

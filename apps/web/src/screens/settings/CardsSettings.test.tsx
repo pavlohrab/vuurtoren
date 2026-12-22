@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 
+const MOVES = "If your words are still in Anki, the import also moves your reviews into Vuurtoren.";
+
 function setup(native: boolean) {
   const services = createMockServices({ latencyMs: 0, synced: true, native });
   const history = createMemoryHistory({ initialEntries: ["/settings?section=language"] });
@@ -35,10 +37,46 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     const { services, user } = setup(false);
     expect(await screen.findByRole("heading", { name: "Import a deck file" })).toBeVisible();
     await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
-    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
+    // Said before it happens.
+    const line = screen.getByText(MOVES);
+    expect(line).toBeVisible();
+    expect(line.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await user.click(button);
     expect(await screen.findByText("Your reviews now happen in Vuurtoren")).toBeVisible();
     expect((await services.languageProfile())?.mode).toBe("native");
     expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+  });
+
+  it("says 'nothing changed' only when nothing did", async () => {
+    const all = {
+      notes: 3,
+      cards: 3,
+      reviews: 4,
+      vocabNotes: 3,
+      media: 0,
+      skippedMedia: 0,
+      alreadyHad: 3,
+      words: 3,
+      other: 0,
+      dueADay: 0,
+    };
+    const { services, user } = setup(true);
+    const run = vi.spyOn(services, "importPackage");
+    const again = async (summary: Awaited<ReturnType<typeof services.importPackage>>) => {
+      run.mockResolvedValue(summary);
+      await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
+      const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
+      expect(screen.queryByText(MOVES)).toBeNull();
+      await user.click(button);
+      return (await screen.findByText(/^You already have all 3 cards/)).textContent;
+    };
+    expect(await again({ ...all, merged: 0, changed: false })).toBe(
+      "You already have all 3 cards of this file: nothing changed.",
+    );
+    expect(await again({ ...all, merged: 1, changed: true })).toBe(
+      "You already have all 3 cards of this file. 1 word you had twice is one card now.",
+    );
   });
 
   it("counts the reviews of both cards of a pair as kept", async () => {

@@ -233,6 +233,10 @@ interface MoveKit {
   deviceId?: string;
   events?: AppEvent[];
   storage?: ReturnType<typeof memoryStorage>;
+  /** English to Dutch cards on. */
+  reverse?: boolean;
+  /** The backup file can't be saved. */
+  backupFails?: boolean;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -274,7 +278,7 @@ export async function setup(o: MoveKit) {
   if (o.events) await repo.appendAll(o.events);
   const storage = o.storage ?? memoryStorage();
   const backups: string[] = [];
-  const state = { server: o.server ?? {} };
+  const state = { server: o.server ?? {}, reverse: o.reverse ?? false };
   const calls: string[][] = [];
   const anki = fakeAnki(o.anki ?? collection({}));
   const native = createLiveNative({
@@ -296,7 +300,11 @@ export async function setup(o: MoveKit) {
     changed: () => undefined,
     optimizer: () => Promise.reject(new Error("no optimizer")),
     sqlite: nodeSqlite,
-    saveBackup: (_bytes, name) => void backups.push(name),
+    saveBackup: (_bytes, name) => {
+      if (o.backupFails) throw new Error("No place for the file");
+      backups.push(name);
+    },
+    reverseCards: async () => state.reverse,
   });
   for (const [key, n] of Object.entries(o.answered ?? {})) {
     const [held] = await repo.nativeKeyCards("nl", [key], NOW);
@@ -317,11 +325,37 @@ export async function setup(o: MoveKit) {
     calls,
     profile: () => profile,
     server: (s: MoveKit["server"]) => void (state.server = s!),
+    reverse: (on: boolean) => void (state.reverse = on),
     failAfter: (n: number) => void (left = n),
     tick: (ms: number) => void (t += ms),
   };
 }
 type Kit = Awaited<ReturnType<typeof setup>>;
+
+/** What 0.4.x stored for a move or a deck file: Anki's own notes, not made Vuurtoren words. */
+export async function storedBy04x(anki: FakeCollection): Promise<AppEvent[]> {
+  const s = await setup({ anki, server: "off" });
+  await s.live.moveFromAnki();
+  return (await s.repo.exportEvents())
+    .map((e) => e.event)
+    .filter((e) => e.type === "NativeNotesAdded");
+}
+
+/** These notes as a deck file from Anki. */
+export async function deckFile(anki: FakeCollection): Promise<File> {
+  const s = await setup({ mode: "native", events: await storedBy04x(anki) });
+  const { bytes, fileName } = await s.live.exportPackage([]);
+  return new File([bytes as BlobPart], fileName);
+}
+
+/** Import every deck of a file. */
+export async function importFile({ live }: Kit, file: File) {
+  const { token, decks } = await live.openPackage(file);
+  return live.importPackage(
+    token,
+    decks.map((d) => d.name),
+  );
+}
 
 export const keysOf = (notes: readonly NativeWordNote[], word: string) =>
   notes.flatMap((n) => (splitMeaningKey(n.note.key!).lemma === word ? [n.note.key!] : []));

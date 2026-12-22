@@ -42,7 +42,7 @@ export interface WordsInDeps {
   storage?: KeyValueStorage | undefined;
   nlp: () => Promise<NlpClient>;
   params: (lang: string) => Promise<number[]>;
-  /** Saves a file with every card, before the first merge. */
+  /** Saves a file with every card, before the first merge. It never fails. */
   backup: () => Promise<void>;
 }
 
@@ -68,6 +68,18 @@ export interface Look {
   candidates: Candidate[];
   /** Notes of an Anki note type, words or not. */
   ankiNotes: number;
+}
+
+/** What this device remembers of the words that came in. */
+interface Mark {
+  /** The database it is about. */
+  db: string;
+  /** A run began, and did not end yet. */
+  begun?: true;
+  /** Anki notes that stay as they are: their owner moved in with 0.4.x and skipped Convert. */
+  kept: number[];
+  /** The other Anki words after the last run, which no dictionary knew. They are asked for once. */
+  asked?: number[];
 }
 
 /** The Vuurtoren note a candidate becomes, or null when no one knows the word. */
@@ -101,10 +113,14 @@ export function createWordsIn(deps: WordsInDeps) {
     }
   }
 
-  /** The Anki word notes that can become Vuurtoren words, each with the meaning it is for. */
-  async function look(lang: "nl"): Promise<Look> {
+  /**
+   * The Anki word notes that can become Vuurtoren words, each with the meaning it is for. Not the
+   * ones in `kept`.
+   */
+  async function look(lang: "nl", kept: readonly number[] = []): Promise<Look> {
     const col = await repo.nativeCollection(lang, [], { reviews: false });
-    const words = wordsToConvert(col);
+    const stay = new Set(kept);
+    const words = wordsToConvert(col).filter((w) => !stay.has(w.note.id));
     const isOwn = (n: NativeNote) => n.notetypeId === VUURTOREN_NOTETYPE.id;
     const ankiNotes = col.notes.filter((n) => !isOwn(n)).length;
     if (!words.length) return { candidates: [], ankiNotes };
@@ -212,16 +228,17 @@ export function createWordsIn(deps: WordsInDeps) {
     return done;
   }
 
-  /** Each group of notes becomes one, a few words an event. */
+  /**
+   * Each group of notes becomes one, a few words an event. Before the first merge there is a backup,
+   * unless the caller saved one (`backup` false).
+   */
   async function mergeNotes(
     lang: string,
     groups: readonly NativeWordNote[][],
     backup = true,
   ): Promise<void> {
     if (!groups.length) return;
-    // Anki and a deck file still have what came from them. Answers given here are only here.
-    const ours = groups.some((g) => g.some((n) => n.origin === "vuurtoren" && n.reviews > 0));
-    if (backup && ours && (await repo.nativeMerged(lang)).notes.size === 0) await deps.backup();
+    if (backup && (await repo.nativeMerged(lang)).notes.size === 0) await deps.backup();
     const breathe = breather();
     const col = await repo.nativeCollection(lang, [], { reviews: false });
     const options = new Map(col.decks.map((d) => [d.name, d.options]));
@@ -286,77 +303,114 @@ export function createWordsIn(deps: WordsInDeps) {
     return groups.length;
   }
 
-  const key = (lang: string) => `vuurtoren.wordsIn.${lang}`;
-  const saved = (lang: string): string | null => {
+  const storageKey = (lang: string) => `vuurtoren.wordsIn.${lang}`;
+  function readMark(lang: string): Mark {
+    const none: Mark = { db: repo.deviceId, kept: [] };
     try {
-      return deps.storage?.getItem(key(lang)) ?? null;
+      const mark = JSON.parse(deps.storage?.getItem(storageKey(lang)) ?? "null") as Mark | null;
+      return mark?.db === repo.deviceId ? mark : none;
     } catch {
-      return null;
+      return none;
     }
-  };
-  const save = (lang: string, value: string | null) => {
+  }
+  const saveMark = (lang: string, mark: Omit<Mark, "db">) => {
     try {
-      if (value === null) deps.storage?.removeItem(key(lang));
-      else deps.storage?.setItem(key(lang), value);
+      deps.storage?.setItem(storageKey(lang), JSON.stringify({ db: repo.deviceId, ...mark }));
     } catch {
       // Blocked storage: the step in Settings does the rest.
     }
   };
-  /** The Anki words that no dictionary knew, so they are asked for once. */
-  const unknownMark = async (lang: string) =>
-    JSON.stringify({
-      db: repo.deviceId,
-      ids: (await repo.nativeUnconverted(lang)).map((n) => n.id),
-    });
 
-  const stopped = (lang: string) => saved(lang) === repo.deviceId;
-
-  /** From here on `finish` has something to do, until `all` is through. True: a run stopped before. */
-  function begin(lang: string): boolean {
-    const before = stopped(lang);
-    save(lang, repo.deviceId);
-    return before;
+  /** Whether one of these Anki notes has a word of the levels. */
+  async function levelWord(notes: readonly { key: string }[]): Promise<boolean> {
+    if (!notes.length) return false;
+    const levels = new Set((await loadStarterWords()).map(starterKey));
+    return notes.some((n) => levels.has(splitMeaningKey(n.key).lemma));
   }
 
   /**
-   * Every step: ordinary words, then one card each, then `last`. `backup`: save a file before a first
-   * merge.
+   * Before anything is stored: from here on `finish` has something to do, until `all` is through.
+   * `here`: the words live in Vuurtoren already. Words of the levels that are still Anki cards then
+   * mean that the learner skipped Convert, so what they have now stays as it is (`kept`), also in a
+   * run after a stop. `again`: a run stopped before.
    */
+  async function begin(lang: string, here: boolean): Promise<{ again: boolean; kept: number[] }> {
+    const mark = readMark(lang);
+    const again = mark.begun === true;
+    let kept = here ? mark.kept : [];
+    if (here && !again) {
+      const left = await repo.nativeUnconverted(lang);
+      if (await levelWord(left.filter((n) => !kept.includes(n.id)))) kept = left.map((n) => n.id);
+    }
+    saveMark(lang, { begun: true, kept });
+    return { again, kept };
+  }
+
+  /** Every step: ordinary words, then one card each, then `last`. */
   async function all(
     lang: "nl",
     o: {
+      /** The notes that stay as they are (`begin`). */
+      kept?: readonly number[];
+      /** False: the caller saved a backup. */
       backup?: boolean;
       onProgress?: ((done: number, total: number) => void) | undefined;
       last?: () => Promise<void>;
     } = {},
   ) {
-    begin(lang);
-    const found = await look(lang);
+    const kept = [...(o.kept ?? [])];
+    saveMark(lang, { begun: true, kept });
+    const found = await look(lang, kept);
     const done = await convert(lang, found, o.onProgress);
-    const merged = await mergeSame(lang, found, o.backup ?? false);
+    const merged = await mergeSame(lang, found, o.backup);
     await o.last?.();
     const waiting = found.candidates.some((c) => c.waiting);
-    save(lang, waiting ? null : await unknownMark(lang));
+    const stay = new Set(kept);
+    const left = (await repo.nativeUnconverted(lang)).map((n) => n.id);
+    saveMark(lang, {
+      kept: left.filter((id) => stay.has(id)),
+      ...(waiting ? {} : { asked: left.filter((id) => !stay.has(id)) }),
+    });
     return { done, merged, waiting };
   }
 
   /**
-   * At the start of the app: the rest of a move that stopped, and words that waited for the language
-   * server. Words of the levels that are still Anki cards belong to someone who moved in with 0.4.x
-   * and did not want them converted, so then nothing happens. `last` is for a move that stopped.
+   * At the start of the app: the rest of a move that stopped, words that waited for the language
+   * server, and words that are there twice since another device's cards came in. Words of the levels
+   * that are still Anki cards belong to someone who moved in with 0.4.x and did not want them
+   * converted, so Anki's cards then stay as they are. `last` is for a move that stopped.
    */
   async function finish(
     lang: "nl",
     last: () => Promise<void>,
   ): Promise<{ done: number; merged: number; waiting: boolean }> {
-    const none = { done: 0, merged: 0, waiting: false };
-    if (stopped(lang)) return all(lang, { last });
-    const left = await repo.nativeUnconverted(lang);
-    if (!left.length || saved(lang) === (await unknownMark(lang))) return none;
-    const levels = new Set((await loadStarterWords()).map(starterKey));
-    if (left.some((n) => levels.has(splitMeaningKey(n.key).lemma))) return none;
-    return all(lang);
+    const mark = readMark(lang);
+    const { kept } = mark;
+    if (mark.begun) return all(lang, { kept, last });
+    const others = (await repo.nativeUnconverted(lang)).filter((n) => !kept.includes(n.id));
+    const left = (await levelWord(others)) ? [] : others;
+    const open = new Set(left.map((n) => n.id));
+    const doubles = groupByKey(
+      (await repo.nativeSameKey(lang)).filter((n) => n.ordinary || open.has(n.id)),
+    );
+    const asked = JSON.stringify(mark.asked) === JSON.stringify([...open]);
+    const rest = open.size > 0 && (!asked || doubles.some((g) => g.some((n) => open.has(n.id))));
+    // The collection is only read when the server can say what these words mean.
+    const waiting = rest && !(await ask(lang, [splitMeaningKey(left[0]!.key).lemma], []));
+    if (rest && !waiting) return all(lang, { kept });
+    if (!doubles.some((g) => g.filter((n) => n.ordinary).length > 1))
+      return { done: 0, merged: 0, waiting };
+    const groups = sameWord(await wordNotes(lang, []));
+    await mergeNotes(lang, groups);
+    return { done: 0, merged: groups.length, waiting };
   }
 
   return { look, all, begin, finish, mergeNotes, mergeSame, wordNotes };
+}
+
+/** The notes of one key, two or more. */
+function groupByKey<N extends { key: string }>(notes: readonly N[]): N[][] {
+  const out = new Map<string, N[]>();
+  for (const n of notes) out.set(n.key, [...(out.get(n.key) ?? []), n]);
+  return [...out.values()].filter((g) => g.length > 1);
 }

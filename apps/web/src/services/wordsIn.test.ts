@@ -5,14 +5,17 @@
 import { VUURTOREN_NOTETYPE } from "@app/anki";
 import { type NativeNote, contentOf, wordsHere } from "@app/core";
 import type { AppEvent } from "@app/db";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   collection,
   closeAll,
+  deckFile,
+  importFile,
   keysOf,
   manyWords,
   NOW,
   setup,
+  storedBy04x,
   sync,
   wordsOf,
 } from "./wordsInTestKit.js";
@@ -250,7 +253,7 @@ describe("nothing is lost", () => {
     ]);
     const files = await s.repo.nativeMedia("nl", ["bram.jpg", "b.png", "kat.mp3"]);
     expect(Object.keys(files).sort()).toEqual(["b.png", "bram.jpg", "kat.mp3"]);
-    // The learner's own answers were only here: a backup went out before the first merge.
+    // A backup went out before the first merge.
     expect(s.backups).toHaveLength(1);
   });
 
@@ -261,7 +264,7 @@ describe("nothing is lost", () => {
     });
     await s.live.moveFromAnki();
     expect((await wordsOf(s.repo))[0]!.cards).toMatchObject([{ suspended: true }]);
-    expect(s.backups).toEqual([]);
+    expect(s.backups).toHaveLength(1);
   });
 
   it("a cloze note, also one with a word, and a note without a word stay as they are", async () => {
@@ -476,5 +479,249 @@ describe("two devices that move the same collection", () => {
     const before = await wordsOf(a.repo);
     await a.repo.rebuild();
     expect(await wordsOf(a.repo)).toEqual(before);
+  });
+});
+
+describe("a deck file", () => {
+  const file = (word: string, gloss: string, answers = 2) =>
+    deckFile(
+      collection(
+        {},
+        { notes: [{ id: 1_600_000_000_000, fields: [word, gloss, "", ""], answers: [answers] }] },
+      ),
+    );
+
+  it("from someone with words in Anki: ordinary words, one card each, native mode", async () => {
+    const s = await setup({ starter: ["kat", "huis"], answered: { kat: 2 } });
+    const summary = await importFile(
+      s,
+      await deckFile(collection({ kat: 3, hond: 1 }, { sentences: 1 })),
+    );
+    expect(summary).toMatchObject({ words: 2, merged: 1, other: 1, changed: true });
+    expect(
+      (await wordsOf(s.repo)).map((w) => [w.key, w.answers, w.ordinary, w.cards.length]),
+    ).toEqual([
+      ["hond", 1, true, 1],
+      ["huis", 0, true, 1],
+      ["kat", 5, true, 1],
+    ]);
+    expect([wordsHere(s.profile()), s.profile().starterFrom]).toEqual([true, 1]);
+    expect(s.anki.writes).toEqual([]);
+  });
+
+  describe("from someone who skipped Convert in 0.4.x", () => {
+    const words = { kat: 3, hond: 2, huis: 0, zeis: 1 };
+    const server = { zeis: ["scythe"], zwaluwstaart: ["dovetail"], boom: ["tree"] };
+    const skipped = async (o: Partial<Parameters<typeof setup>[0]> = {}) =>
+      setup({ mode: "native", server, events: await storedBy04x(collection(words)), ...o });
+    const ordinary = async (s: Awaited<ReturnType<typeof setup>>) =>
+      (await wordsOf(s.repo)).flatMap((w) => (w.ordinary ? [w.key] : []));
+
+    it("only its own words become Vuurtoren words", async () => {
+      const s = await skipped();
+      const before = await wordsOf(s.repo);
+      expect(await importFile(s, await file("boom", "tree"))).toMatchObject({ words: 1, other: 0 });
+      expect(await ordinary(s)).toEqual(["boom"]);
+      expect((await wordsOf(s.repo)).filter((w) => w.key !== "boom")).toEqual(before);
+      // Nor at the next start, nor with the next file.
+      await s.live.finishWords();
+      await importFile(s, await deckFile(collection(words)));
+      expect(await ordinary(s)).toEqual(["boom"]);
+      // The step in Settings still takes them all.
+      expect(await s.live.convertAnkiWords()).toBe(4);
+      expect(await ordinary(s)).toHaveLength(5);
+    });
+
+    it("a file they already have changes nothing", async () => {
+      const s = await skipped();
+      const before = await wordsOf(s.repo);
+      const summary = await importFile(s, await deckFile(collection(words)));
+      expect(summary).toMatchObject({ alreadyHad: 4, words: 0, merged: 0, changed: false });
+      expect(await wordsOf(s.repo)).toEqual(before);
+    });
+
+    it("a run after a stop leaves them out too", async () => {
+      const deck = await file("boom", "tree");
+      const whole = await skipped();
+      const start = (await types(whole)).length;
+      await importFile(whole, deck);
+      const end = await wordsOf(whole.repo);
+      const steps = (await types(whole)).slice(start);
+      expect(steps.length).toBeGreaterThan(1);
+      for (let n = 1; n < steps.length; n++) {
+        const s = await skipped();
+        s.failAfter(n);
+        await expect(importFile(s, deck)).rejects.toThrow();
+        s.failAfter(Infinity);
+        await s.live.finishWords();
+        expect(await wordsOf(s.repo)).toEqual(end);
+      }
+    });
+
+    it("a rare word of the file still comes in when the server is there", async () => {
+      const s = await skipped({ server: "off" });
+      await importFile(s, await file("zwaluwstaart", "dovetail"));
+      expect(await ordinary(s)).toEqual([]);
+      s.server(server);
+      expect(await s.live.finishWords()).toMatchObject({ done: 1, waiting: false });
+      expect(await ordinary(s)).toEqual(["zwaluwstaart"]);
+    });
+  });
+});
+
+describe("a double that arrives by sync", () => {
+  /** The computer brings in kat, and the phone has a kat of its own. */
+  async function twoDevices() {
+    const a = await setup({ deviceId: "a", mode: "native" });
+    const b = await setup({
+      deviceId: "b",
+      mode: "native",
+      events: [own(900, { key: "kat", gloss: "kitty" })],
+    });
+    await b.live.answerReview(901, 3, 1000);
+    await importFile(a, await deckFile(collection({ kat: 5 })));
+    return { a, b };
+  }
+
+  it.each(["a", "b", "both"] as const)("is one card on both (%s starts first)", async (first) => {
+    const { a, b } = await twoDevices();
+    await sync(a, b);
+    for (const d of [a, b]) expect(await wordsOf(d.repo)).toHaveLength(2);
+    const [one, other] = first === "b" ? [b, a] : [a, b];
+    expect(await one.live.finishWords()).toMatchObject({ merged: 1 });
+    if (first !== "both") await sync(a, b);
+    expect(await other.live.finishWords()).toMatchObject({ merged: first === "both" ? 1 : 0 });
+    await sync(a, b);
+    const words = await wordsOf(a.repo);
+    expect(words.map((w) => [w.key, w.answers, w.cards.length])).toEqual([["kat", 6, 1]]);
+    expect(contentOf(words[0]!.note).glosses).toEqual(expect.arrayContaining(["cat", "kitty"]));
+    expect(await wordsOf(b.repo)).toEqual(words);
+    for (const d of [a, b]) {
+      await d.repo.rebuild();
+      expect(await wordsOf(d.repo)).toEqual(words);
+      const events = (await types(d)).length;
+      expect(await d.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: false });
+      expect((await types(d)).length).toBe(events);
+    }
+  });
+
+  it("reads no collection when there is none", async () => {
+    const s = await setup({ mode: "native", starter: ["kat", "hond"] });
+    const read = vi.spyOn(s.repo, "nativeWordNotes");
+    expect(await s.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: false });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("a word no dictionary has, beside the learner's own card of it", async () => {
+    const s = await setup({ anki: collection({ blorp: 2 }) });
+    await s.live.moveFromAnki();
+    // The other device's card arrives.
+    await s.repo.append(own(900, { key: "blorp", gloss: "a noise" }));
+    expect(await s.live.finishWords()).toMatchObject({ merged: 1 });
+    expect((await wordsOf(s.repo)).map((w) => [w.key, w.answers])).toEqual([["blorp", 2]]);
+    s.calls.length = 0;
+    await s.live.finishWords();
+    expect(s.calls).toEqual([]);
+  });
+
+  it("leaves the Anki cards of someone who skipped Convert out of it", async () => {
+    const s = await setup({
+      mode: "native",
+      events: [
+        ...(await storedBy04x(collection({ kat: 2 }))),
+        own(900, { key: "kat", gloss: "cat" }),
+        own(910, { key: "kat", gloss: "kitty" }),
+      ],
+    });
+    expect(await s.live.finishWords()).toMatchObject({ done: 0, merged: 1 });
+    expect((await wordsOf(s.repo)).map((w) => [w.ordinary, w.answers]).sort()).toEqual([
+      [false, 2],
+      [true, 0],
+    ]);
+  });
+});
+
+describe("while the language server is away", () => {
+  it("a start with a rare word waiting does not read the collection", async () => {
+    const s = await setup({ anki: collection({ "vergeet-me-nietje": 3 }), server: "off" });
+    await s.live.moveFromAnki();
+    const read = vi.spyOn(s.repo, "nativeCollection");
+    expect(await s.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: true });
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("the backup before the first merge", () => {
+  const both = () => ({ anki: collection({ kat: 3 }), starter: ["kat"] });
+
+  it("is saved also when no card made here has answers, and once", async () => {
+    const s = await setup(both());
+    await s.live.moveFromAnki();
+    expect(s.backups).toHaveLength(1);
+    await s.repo.append(own(900, { key: "kat", gloss: "cat" }));
+    expect(await s.live.finishWords()).toMatchObject({ merged: 1 });
+    expect(s.backups).toHaveLength(1);
+  });
+
+  it("is saved by the run that goes on after a stop", async () => {
+    const s = await setup({ ...both(), mode: "native" });
+    // The words are stored and not converted yet.
+    s.failAfter(1);
+    await expect(s.live.moveFromAnki()).rejects.toThrow();
+    expect(s.backups).toEqual([]);
+    s.failAfter(Infinity);
+    expect(await s.live.finishWords()).toMatchObject({ done: 1, merged: 1 });
+    expect(s.backups).toHaveLength(1);
+  });
+
+  it("is saved before a double that came by sync is merged", async () => {
+    const events = [own(900, { key: "kat" }), own(910, { key: "kat" })];
+    const s = await setup({ mode: "native", events });
+    await s.live.finishWords();
+    expect(s.backups).toHaveLength(1);
+  });
+
+  it("does not stop the move when it can't be saved", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const s = await setup({ ...both(), backupFails: true });
+    expect(await s.live.moveFromAnki()).toMatchObject({ merged: 1 });
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+    expect((await wordsOf(s.repo)).map((w) => w.answers)).toEqual([3]);
+  });
+});
+
+describe("English to Dutch cards", () => {
+  const held = async (s: Awaited<ReturnType<typeof setup>>) =>
+    (await wordsOf(s.repo)).map((w) => [w.key, ...w.cards.map((c) => c.suspended ?? false)]);
+
+  it("a card on hold in Anki stays on hold, and one the setting held comes back", async () => {
+    const s = await setup({
+      reverse: true,
+      anki: collection(
+        { hond: 2 },
+        { notes: [{ fields: ["kat", "cat", "", ""], answers: [3, 2], suspended: true }] },
+      ),
+    });
+    await s.live.moveFromAnki();
+    await s.live.reviewQueue();
+    // Hond got its second card here.
+    expect(await held(s)).toEqual([
+      ["hond", false, false],
+      ["kat", true, true],
+    ]);
+    s.reverse(false);
+    await s.live.reviewQueue();
+    expect(await held(s)).toEqual([
+      ["hond", false, true],
+      ["kat", true, true],
+    ]);
+    await s.repo.rebuild();
+    s.reverse(true);
+    await s.live.reviewQueue();
+    expect(await held(s)).toEqual([
+      ["hond", false, false],
+      ["kat", true, true],
+    ]);
   });
 });

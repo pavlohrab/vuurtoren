@@ -91,6 +91,8 @@ export interface ImportSummary {
   alreadyHad?: number;
   /** Words that were held twice or more, and are one card now. */
   merged?: number;
+  /** Cards or words changed, or the words live here since the import. */
+  changed?: boolean;
   /** Words of the import that are ordinary Vuurtoren words now. */
   words: number;
   /** Its other notes, which stay as they were: sentences, clozes, words no one knows (yet). */
@@ -211,7 +213,8 @@ export interface NativeServices {
    */
   convertAnkiWords(onProgress?: (done: number, total: number) => void): Promise<number>;
   /**
-   * At the start: go on with a move that stopped, and with words that waited for the language server.
+   * At the start: go on with a move that stopped and with words that waited for the language server,
+   * and merge words that are there twice since a sync.
    * `waiting`: some still do.
    */
   finishWords(): Promise<{ done: number; merged: number; waiting: boolean }>;
