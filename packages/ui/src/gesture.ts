@@ -197,3 +197,13 @@ export function sheetRelease(o: {
 export function pullPast(travel: number): number {
   return Math.sign(travel) * Math.min(Math.abs(travel), GESTURE.pullMax) * GESTURE.pullShare;
 }
+
+/** The most a spring goes past its end. */
+const OVERSHOOT = 48;
+/** The fastest (px/ms) a sheet leaves at when let go: moves in one millisecond read as more. */
+export const SHEET_MAX_SPEED = 5;
+
+/** A spring `over` px past its end, held back more and more: never past 48 px, however fast. */
+export function rubber(over: number): number {
+  return over <= 0 ? 0 : (OVERSHOOT * over) / (over + OVERSHOOT);
+}

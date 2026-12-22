@@ -6,6 +6,7 @@ import {
   GESTURE,
   isDrag,
   pullPast,
+  rubber,
   sheetRelease,
   throwEasing,
   throwEnd,
@@ -150,5 +151,15 @@ describe("gesture", () => {
   it("a pull past an end gives a third, up to 140 px of travel", () => {
     expect(pullPast(30)).toBe(10);
     expect(pullPast(300)).toBeCloseTo(46.67, 2);
+  });
+});
+
+describe("rubber", () => {
+  it("starts at the speed it had and never gives more than 48 px", () => {
+    expect(rubber(-5)).toBe(0);
+    expect(rubber(0)).toBe(0);
+    expect(rubber(1)).toBeCloseTo(0.98, 2);
+    expect(rubber(48)).toBe(24);
+    expect(rubber(100_000)).toBeLessThan(48);
   });
 });
