@@ -816,58 +816,67 @@ describe("practice by choice on a day with a plan", () => {
     expect(lesson.map((e) => e.key)).toEqual(["z", "y", "x", "v"]);
   });
 
-  it("due words that cannot be asked do not hold up the ones after them", async () => {
-    // Five words with no meaning and no sentence are due longest, and there is no Dutch voice.
-    const empty = ["leeg0", "leeg1", "leeg2", "leeg3", "leeg4"];
-    const normal = ["aap", "beer", "draak", "ezel", "fiets"];
-    const events = [
-      ...dueItems(5, DAY0 - DAY, empty),
-      ...dueItems(5, DAY0, normal),
-      ...[...empty, ...normal].map((k) => word(k, "learning")),
-    ];
+  describe("due words that cannot be asked", () => {
     const has = (l: string) => !l.startsWith("leeg");
-    const kit = await setup({
-      starter: [],
-      events,
-      practice: {
-        canHear: async () => false,
-        dictionary: async (lemmas) =>
+    /** No Dutch voice, and no meaning and no sentence for the words "leeg0", "leeg1" and so on. */
+    const practice: NonNullable<Kit["practice"]> = {
+      canHear: async () => false,
+      dictionary: async (lemmas) =>
+        Object.fromEntries(
+          lemmas
+            .filter(has)
+            .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+        ),
+      data: {
+        degraded: () => false,
+        forms: async () => ({}),
+        similar: async () => ({}),
+        sentences: async (_l: string, lemmas: string[]) =>
           Object.fromEntries(
-            lemmas
-              .filter(has)
-              .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+            lemmas.filter(has).map((l) => [
+              l,
+              [
+                {
+                  text: `Wij zien ${l} niet.`,
+                  translation: `We do not see ${l}.`,
+                  target: [9, 9 + l.length],
+                  source: "tatoeba",
+                },
+              ],
+            ]),
           ),
-        data: {
-          degraded: () => false,
-          forms: async () => ({}),
-          similar: async () => ({}),
-          sentences: async (_l: string, lemmas: string[]) =>
-            Object.fromEntries(
-              lemmas.filter(has).map((l) => [
-                l,
-                [
-                  {
-                    text: `Wij zien ${l} niet.`,
-                    translation: `We do not see ${l}.`,
-                    target: [9, 9 + l.length],
-                    source: "tatoeba",
-                  },
-                ],
-              ]),
-            ),
-        } as unknown as PracticeData,
-      },
+      } as unknown as PracticeData,
+    };
+    const normal = ["aap", "beer", "draak", "ezel", "fiets"];
+    /** The words asked in a lesson of 5 when `n` words that cannot be asked are due longest. */
+    const askedAfter = async (n: number) => {
+      const empty = Array.from({ length: n }, (_, i) => `leeg${i}`);
+      const events = [
+        ...dueItems(n, DAY0 - DAY, empty),
+        ...dueItems(5, DAY0, normal),
+        ...[...empty, ...normal].map((k) => word(k, "learning")),
+      ];
+      const kit = await setup({ starter: [], events, practice });
+      await look(kit);
+      const lesson = graded(
+        await kit.services.startPractice({
+          dueOnly: true,
+          size: 5,
+          skills: ["recognition", "gender", "form", "recall"],
+          noVoice: true,
+        }),
+      );
+      return lesson.map((e) => e.key).sort();
+    };
+
+    it("do not hold up the ones after them", async () => {
+      expect(await askedAfter(5)).toEqual(normal);
     });
-    await look(kit);
-    const lesson = graded(
-      await kit.services.startPractice({
-        dueOnly: true,
-        size: 5,
-        skills: ["recognition", "gender", "form", "recall"],
-        noVoice: true,
-      }),
-    );
-    expect(lesson.map((e) => e.key).sort()).toEqual(normal);
+
+    it("do not empty the lesson when there are as many as the lesson looks at", async () => {
+      expect(await askedAfter(30)).toEqual(normal);
+      expect(await askedAfter(65)).toEqual(normal);
+    });
   });
 
   it("a second go makes no item for tomorrow", async () => {
@@ -907,7 +916,9 @@ describe("practice by choice on a day with a plan", () => {
       ];
       const kit = await setup({ starter: [], events, practice: noVoice });
       await look(kit);
-      const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 2, skills }));
+      const lesson = graded(
+        await kit.services.startPractice({ dueOnly: true, size: 2, skills, noVoice: true }),
+      );
       expect(lesson.map((e) => e.key).sort()).toEqual(["lees1", "lees2"]);
     });
 

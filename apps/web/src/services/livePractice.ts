@@ -730,16 +730,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // its own skill alone a word can have no exercise at its open rung.
     if (opts.dueOnly && held) {
       forgetOtherDays(held.plan.day);
-      // A pool, not the size: a word with no exercise here must not hold up the ones after it.
-      const first = states.sort((a, b) => a.due - b.due).slice(0, Math.max(30, size * 4));
-      const keys = first.map((i) => i.key);
-      const [startDay, below] = await Promise.all([
-        repo.startDay(lang),
-        wordsBelow(lang, keys, held.plan),
-      ]);
+      // A pool, not the size: a word with no exercise here must not hold up the ones after it. When
+      // a whole pool has none, the next one is taken.
+      const waiting = states.sort((a, b) => a.due - b.due);
+      const poolSize = Math.max(30, size * 4);
+      const startDay = await repo.startDay(lang);
       const none = new Set<string>();
-      const words = { items: first, checks: none, fresh: none, below, startDay };
-      return startLesson({ ...opts, dueOnly: false, keys, size }, lang, now, words);
+      for (let from = 0; from < waiting.length; from += poolSize) {
+        const first = waiting.slice(from, from + poolSize);
+        const keys = first.map((i) => i.key);
+        const below = await wordsBelow(lang, keys, held.plan);
+        const words = { items: first, checks: none, fresh: none, below, startDay };
+        const lesson = await startLesson({ ...opts, dueOnly: false, keys, size }, lang, now, words);
+        if (lesson.length > 0) return lesson;
+      }
+      return [];
     }
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
