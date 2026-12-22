@@ -1,0 +1,1301 @@
+/**
+ * Contracts for local persistence: an append-only event log is the source of
+ * truth; tables are rebuildable projections. Implemented by packages/db.
+ */
+import type {
+  AnalyzedToken,
+  Block,
+  CardRating,
+  CardReview,
+  CardSchedule,
+  DeckOptions,
+  NativeCard,
+  OutlineEntry,
+  NativeDeck,
+  NativeNote,
+  NativeNoteRevision,
+  NativeNotetype,
+  BookExercise,
+  Course,
+  ExerciseItem,
+  ExerciseKind,
+  GrammarHit,
+  GrammarPoint,
+  Grade,
+  ItemState,
+  LanguageProfile,
+  LearnerModel,
+  Skill,
+  StaircaseState,
+  Unit,
+  UnitWord,
+  WordState,
+} from "@app/core";
+
+/** Minimal SQL driver so the same schema runs on sqlite-wasm (web), node:sqlite (tests), Tauri (later). */
+export interface SqlDriver {
+  exec(sql: string, params?: readonly SqlValue[]): Promise<Record<string, SqlValue>[]>;
+  /** Run `fn` in a transaction (BEGIN/COMMIT, ROLLBACK on throw). */
+  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+export type SqlValue = string | number | bigint | Uint8Array | null;
+
+/** One learner-model entry derived from Anki (one per key, strongest evidence already merged). */
+export interface AnkiWordEntry {
+  key: string;
+  state: WordState;
+  pKnown: number;
+  noteIds: number[];
+  decks: string[];
+  /** Gloss/translation from the deck (e.g. English field), cleaned text. */
+  gloss?: string;
+  /** de/het for nouns when the card shows it. */
+  article?: string;
+  /** Example sentence from the deck's sentence field (first sentence, cleaned). */
+  sentence?: string;
+  /** English translation of `sentence`, when the note type has one. */
+  sentenceTranslation?: string;
+  /** The newest Anki review of its cards at sync time (ms). */
+  lastReviewMs?: number;
+}
+
+/** Where an imported text came from. */
+export type TextSource =
+  | {
+      /** "talk": a Talk conversation saved to Your texts (ref "talk:<conversation id>"). */
+      kind: "paste" | "url" | "pdf" | "image" | "talk";
+      ref?: string;
+    }
+  | {
+      /** Written by the learner's AI provider (docs/ai.md). Never contains keys. */
+      kind: "ai";
+      provider: string;
+      model: string;
+      /** Target words the story was asked to use. */
+      targets: string[];
+      topic: string;
+      /** Grammar topic page id the story features. */
+      grammarTopic?: string;
+      ref?: string;
+    };
+
+export type TextSourceKind = TextSource["kind"];
+
+/** Editable details of a text (TextMetaUpdated). Absent = unchanged; null or "" = cleared. */
+export interface TextMetaPatch {
+  title?: string | null;
+  author?: string | null;
+  /** A free source note ("De Opmaat A2, p. 34", "NOS, 3 May"). */
+  note?: string | null;
+  /** A level tag, e.g. "A2". */
+  level?: string | null;
+  /** Where the text came from, as JSON the app reads (a news text's date and reports). */
+  credit?: string | null;
+}
+
+/** A learner shelf: a named collection of texts (see library.ts). */
+export interface Shelf {
+  id: string;
+  name: string;
+  /** Texts on the shelf, newest addition first (may include deleted texts). */
+  textIds: string[];
+  createdAt: number;
+}
+
+/** One AI example sentence that passed validation (see SentencesGenerated). */
+export interface GeneratedSentence {
+  text: string;
+  translation?: string;
+  /** [start, end) of the target word in `text`, when there is a target lemma. */
+  target?: [number, number];
+  /** [start, end) spans of the grammar construction (grammar-topic sentences). */
+  marks?: [number, number][];
+  /** The grammar detector's note (grammar-topic sentences). */
+  note?: string;
+}
+
+/** Accepted AI sentences for one (key, topic), folded from SentencesGenerated events. */
+export interface GeneratedSentenceSet {
+  lang: string;
+  /** Practice key of the target lemma; "" for grammar-topic-only requests. */
+  key: string;
+  /** Grammar topic page id, when the sentences were asked to feature one. */
+  topic?: string;
+  sentences: GeneratedSentence[];
+  /** Sentences the validator rejected (summed over requests). */
+  rejected: number;
+  provider: string;
+  model: string;
+}
+
+export type AnnotationKind = "highlight" | "bookmark";
+export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
+
+export type AppEvent =
+  | {
+      type: "TextImported";
+      textId: string;
+      title: string;
+      lang: string;
+      source: TextSource;
+      content: string;
+      /**
+       * Headings of the text. Absent: not recorded (a guess is allowed on open); `[]`: no
+       * headings, never guess.
+       */
+      outline?: OutlineEntry[];
+    }
+  | {
+      /**
+       * Not written: analyses live in each device's analysis cache (`saveTextAnalysis`),
+       * outside the synced log. A log that holds this event fills the cache from it.
+       */
+      type: "TextAnalyzed";
+      textId: string;
+      contentHash: string;
+      tokens: AnalyzedToken[];
+      /** The language server's `analyzerVersion`. Absent in the oldest events. */
+      analyzerVersion?: string;
+    }
+  | {
+      /**
+       * Grammar constructions found in a text (server `/grammar`), indices and offsets
+       * relative to the whole text and its TextAnalyzed tokens. `version` is the client's
+       * GRAMMAR_VERSION: hits of an older version are recomputed. Not written, like TextAnalyzed
+       * (`saveTextGrammar`).
+       */
+      type: "TextGrammarDetected";
+      textId: string;
+      contentHash: string;
+      version: number;
+      hits: GrammarHit[];
+    }
+  | { type: "TextDeleted"; textId: string }
+  /**
+   * The learner edited a text's details (Your texts, reader). Last write wins per field (HLC); null
+   * or "" clears a field (a cleared title shows the imported one again).
+   */
+  | { type: "TextMetaUpdated"; textId: string; patch: TextMetaPatch }
+  /** A cover image (blob id, see library.ts) for a text; null goes back to the typographic one. */
+  | { type: "TextCoverSet"; textId: string; blobId: string | null }
+  /** A learner shelf ("De Opmaat", "News"): a named collection of texts. */
+  | { type: "ShelfCreated"; shelfId: string; name: string }
+  | { type: "ShelfRenamed"; shelfId: string; name: string }
+  | { type: "ShelfDeleted"; shelfId: string }
+  /** Texts put on (or taken off) a shelf; a text may be on several shelves. */
+  | { type: "ShelfTextAdded"; shelfId: string; textIds: string[] }
+  | { type: "ShelfTextRemoved"; shelfId: string; textIds: string[] }
+  | { type: "AnkiSnapshotImported"; lang: string; entries: AnkiWordEntry[]; sources: string[] }
+  | { type: "WordStateSet"; lang: string; key: string; state: WordState }
+  | {
+      /** The user clicked "Learn next": the word's new card(s) went to the front of the queue. */
+      type: "CardsPrioritized";
+      lang: string;
+      key: string;
+      noteId: number;
+      cardIds: number[];
+      /** Cards that were suspended and have been unsuspended by this action. */
+      unsuspended: number[];
+    }
+  | {
+      /** The user clicked "Mark known": the cards were rescheduled as known in Anki. */
+      type: "MarkedKnownInAnki";
+      lang: string;
+      key: string;
+      noteIds: number[];
+      cardIds: number[];
+    }
+  | { type: "WordStateCleared"; lang: string; key: string }
+  | { type: "WordLookedUp"; lang: string; key: string; textId: string }
+  | {
+      /**
+       * One reader cloze blank was answered (first answer per blank and page visit). Feeds the
+       * word's app evidence; `hinted` = a letter hint was taken first.
+       */
+      type: "ClozeAnswered";
+      lang: string;
+      key: string;
+      correct: boolean;
+      hinted: boolean;
+      /** Answer time, ms since epoch. */
+      at: number;
+    }
+  | { type: "NoteAddedToAnki"; lang: string; key: string; noteId: number; deck: string }
+  | {
+      type: "ReadingProgress";
+      textId: string;
+      segment: number;
+      clozeAccuracy: number | null;
+      lookupsPer100: number;
+      /**
+       * Written by an app that records seen ranges (TextRangeSeen): this page no longer finishes
+       * the text, only the seen ranges do. Pages without it (older apps) finish it as before.
+       */
+      rangesRecorded?: true;
+      /**
+       * The page was passed without being seen (a scrub, a jump, a fast scroll, Finish): it moves
+       * the place, and counts for no stats and no staircase.
+       */
+      unseen?: true;
+    }
+  | {
+      /**
+       * A range of the text's characters stayed on screen for 2 s (`SEEN_MS`) without the
+       * learner moving on. Offsets are UTF-16 code units into the content, like `Token.start`;
+       * `at` is when the 2 s were up. The union over every device finishes the text at 90%.
+       */
+      type: "TextRangeSeen";
+      textId: string;
+      start: number;
+      end: number;
+      at: number;
+    }
+  | {
+      /**
+       * Where the reader is inside a page: `char` is the character offset of the first word on
+       * the screen, so another device opens on the same lines. Only the newest per text counts.
+       */
+      type: "ReadingPlace";
+      textId: string;
+      segment: number;
+      char: number;
+    }
+  | {
+      /** "Mark as not read": the text's pages and place are unread again. Nothing else
+       *  (reviews, words, practice) changes. */
+      type: "ReadingReset";
+      textId: string;
+    }
+  | {
+      /** A highlight or bookmark in a text. Offsets are UTF-16 code units, like `Token.start`;
+       *  a bookmark has `start === end` at its paragraph's first char. */
+      type: "AnnotationAdded";
+      annId: string;
+      textId: string;
+      kind: AnnotationKind;
+      start: number;
+      end: number;
+      /** The plan segment of `start`; a selection over several sentences keeps the first one. */
+      segment: number;
+      quote: string;
+      color?: HighlightColor;
+      note?: string;
+    }
+  /** "" clears the note. */
+  | { type: "AnnotationNoteSet"; annId: string; note: string }
+  | { type: "AnnotationColorSet"; annId: string; color: HighlightColor }
+  | { type: "AnnotationRemoved"; annId: string }
+  | { type: "StaircaseUpdated"; lang: string; state: StaircaseState }
+  | {
+      /**
+       * One practice exercise was answered (never written to Anki). `state` is the
+       * new FSRS state of (key, skill), computed by the engine at answer time and stored here so
+       * replays are deterministic without the engine. A grammar-session answer (`fromTopic`) has
+       * no `state`: it feeds the topic and the Elo replay only, never a word's schedule.
+       */
+      type: "ExerciseAnswered";
+      lang: string;
+      key: string;
+      skill: Skill;
+      kind: ExerciseKind;
+      grade: Grade;
+      correct: boolean;
+      ms: number;
+      /** Answer time, ms since epoch. */
+      at: number;
+      /** Absent exactly when `fromTopic`. */
+      state?: ItemState;
+      /** The grammar page the exercise was about. */
+      topic?: string;
+      /** Answered in a grammar topic session: counts for the topic only (event version 2). */
+      fromTopic?: true;
+      /** "Use it": the grammar point the AI saw missed in the sentence. */
+      point?: GrammarPoint;
+      /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
+      used?: string[];
+      misused?: string[];
+    }
+  | {
+      /** A conversation with the AI partner began. Never contains API keys. */
+      type: "ConversationStarted";
+      conversationId: string;
+      lang: string;
+      topic: string;
+      targetWords: string[];
+    }
+  | {
+      type: "MessageAdded";
+      conversationId: string;
+      messageId: string;
+      role: "user" | "assistant";
+      text: string;
+      /** Assistant messages: coverage, corrections, new words (see conversations.ts). */
+      meta?: Record<string, unknown>;
+    }
+  | {
+      /**
+       * AI example sentences for practice (docs/ai.md). Only validated sentences are stored;
+       * an empty list records that generation was tried (so it is not repeated every session).
+       */
+      type: "SentencesGenerated";
+      lang: string;
+      key: string;
+      topic?: string;
+      sentences: GeneratedSentence[];
+      rejected?: number;
+      provider: string;
+      model: string;
+    }
+  | { type: "SettingChanged"; key: string; value: unknown }
+  /**
+   * An assistant (Claude Code over MCP) suggested a word for Anki. Nothing is written to Anki:
+   * the learner confirms it in the Words hub with the normal AddToAnki.
+   */
+  | {
+      type: "WordSuggested";
+      lang: string;
+      key: string;
+      /** Headword as the assistant wrote it, e.g. "de fiets". */
+      word: string;
+      gloss?: string;
+      sentence?: string;
+      /** Who suggested it, e.g. "claude-code". */
+      by: string;
+      /** Optional note, e.g. "from the cycling story". */
+      note?: string;
+    }
+  /** The learner dismissed a suggested word (or added it to Anki). */
+  | { type: "WordSuggestionDismissed"; lang: string; key: string }
+  /**
+   * The language profile: confirmed source decks and destination decks of one
+   * language. Replaces the whole profile; last write wins by HLC.
+   */
+  | { type: "LanguageProfileSet"; profile: LanguageProfile }
+  | { type: "CourseImported"; course: Course }
+  | { type: "CourseDeleted"; courseId: string }
+  /** The full outline of a course (replaces all its units). */
+  | { type: "UnitDefined"; courseId: string; units: Unit[] }
+  | {
+      type: "UnitEdited";
+      courseId: string;
+      n: number;
+      patch: Partial<Pick<Unit, "title" | "pages" | "ankiDecks">>;
+    }
+  /** All blocks of a course in page order (replaces them); units own the pages they cover. */
+  | { type: "BlocksExtracted"; courseId: string; blocks: Block[] }
+  /** Recognised exercises of one unit (replaces that unit's exercises). */
+  | { type: "BookExerciseExtracted"; courseId: string; unitN: number; exercises: BookExercise[] }
+  /**
+   * AI exercises made for one unit ("Generate exercises like this unit", docs/ai.md). Only
+   * items that passed the language server's checks are stored; they add to earlier ones and
+   * are graded by the book checkers. Numbers start at 1001 so they never meet the book's.
+   */
+  | {
+      type: "UnitExercisesGenerated";
+      courseId: string;
+      unitN: number;
+      exercises: BookExercise[];
+      rejected: number;
+      grammarTopic?: string;
+      provider: string;
+      model: string;
+    }
+  | {
+      type: "BookExerciseEdited";
+      courseId: string;
+      unitN: number;
+      number: number;
+      patch: Partial<Pick<BookExercise, "type" | "instruction" | "items">>;
+    }
+  | { type: "UnitWordsSet"; courseId: string; unitN: number; words: UnitWord[] }
+  | {
+      type: "BookExerciseAnswered";
+      courseId: string;
+      unitN: number;
+      number: number;
+      item: number;
+      answer: string;
+      correct: boolean;
+      at: number;
+      /** Course language; with `keys`, the answer feeds those words' app evidence. */
+      lang?: string;
+      /** Learner-model keys of the word(s) the item tests (empty or absent: none). */
+      keys?: string[];
+    }
+  /**
+   * Native mode: notes and cards entered Vuurtoren (an .apkg file, a move from Anki, or Add to my
+   * words), with the note types and decks they need, their review history and their media
+   * (file name → blob id). Notes and cards already present are kept as they are; note types
+   * and decks are added when missing. Large imports arrive as several events.
+   */
+  | {
+      type: "NativeNotesAdded";
+      lang: string;
+      origin: "apkg" | "anki" | "vuurtoren";
+      notetypes?: NativeNotetype[];
+      decks?: NativeDeck[];
+      notes: NativeNote[];
+      cards: NativeCard[];
+      reviews?: CardReview[];
+      media?: Record<string, string>;
+    }
+  /**
+   * Native mode: notes taken back out, with their cards and reviews: Undo right after Add to my
+   * words. An older app skips it (canApply).
+   */
+  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[] }
+  /**
+   * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
+   * (merging words held twice). Only empty parts are filled, as the note is when it applies;
+   * aliases are added to the note's own. Its cards and their reviews stay as they are.
+   */
+  | { type: "NativeNotesFilled"; lang: string; notes: { id: number; fill: NativeNoteFill }[] }
+  /**
+   * Native mode: starter words corrected after they shipped. A note that still has the old
+   * English and sentence takes the new text; `reset` also makes its cards new. An older app
+   * skips it (canApply).
+   */
+  | { type: "NativeNotesRevised"; lang: string; notes: NativeNoteRevision[] }
+  /**
+   * A word's card never reviewed yet becomes the card of one meaning (`bank~bench`): its key,
+   * English and sentence change; the card, its deck and place stay. No longer written
+   * (a card keeps its meaning); still applied for the logs that hold it.
+   */
+  | {
+      type: "NativeNoteMeaningSet";
+      lang: string;
+      noteId: number;
+      key: string;
+      gloss: string;
+      /** The sentence it was met in, its word in <b>…</b>, and that sentence's English. */
+      sentence?: string;
+      sentenceTranslation?: string;
+    }
+  /**
+   * Native mode: Anki word notes made Vuurtoren word notes (Settings → Your words). Each note
+   * keeps its id, so its cards and their reviews stay; the note's type and fields are replaced,
+   * and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
+   * (the word's rank, so new words come in order of how common they are).
+   */
+  | {
+      type: "NativeNotesConverted";
+      lang: string;
+      notetypes: NativeNotetype[];
+      decks: NativeDeck[];
+      notes: NativeNote[];
+      cards: { id: number; deck: string; position: number }[];
+    }
+  /** Native mode: a deck's scheduling options. Last write wins per deck (HLC). */
+  | { type: "NativeDeckOptionsSet"; lang: string; deck: string; options: DeckOptions }
+  /**
+   * Native mode: one card was answered on the review screen. `schedule` is the card after the
+   * answer and `previous` the card before it (absent: it was new), so replays and undo need no
+   * scheduler.
+   */
+  | {
+      type: "CardReviewed";
+      lang: string;
+      cardId: number;
+      rating: CardRating;
+      at: number;
+      durationMs: number;
+      schedule: CardSchedule;
+      previous?: CardSchedule;
+      /**
+       * Where the answer was given: absent on the review screen; "practice" or "cloze" when a
+       * Practice exercise or a reader blank answered the word's due card.
+       */
+      via?: "practice" | "cloze";
+    }
+  /**
+   * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
+   * was answered again after it (on another device), the card is replayed from its other
+   * answers, so those still count.
+   */
+  | { type: "CardReviewUndone"; lang: string; cardId: number; reviewId: string }
+  /**
+   * Native mode: cards changed outside a review: marked known, studied first, their memory
+   * recomputed with new FSRS parameters, or a due date moved by reading (a word met without a
+   * lookup, or looked up). Memory and reading changes say what to do (`memory`, `due`) and are
+   * applied to the card as it is then, so they never undo an answer from another device.
+   */
+  | {
+      type: "NativeCardsChanged";
+      lang: string;
+      /** "undo": an "I know it" taken back (the earlier schedules restored). */
+      /** "reverse": English → Dutch cards suspended or back (Settings → Your words). */
+      reason: "known" | "first" | "memory" | "reading" | "undo" | "reverse";
+      changes: NativeCardChange[];
+      /** Reason "memory": the FSRS parameters the memory was replayed with. */
+      params?: number[];
+    }
+  /**
+   * Native mode: FSRS parameters trained on the learner's reviews (or the defaults). Log loss
+   * and RMSE compare the new parameters with the ones they replace, on the same reviews.
+   */
+  | {
+      type: "FsrsParamsSet";
+      lang: string;
+      params: number[];
+      /** Reviews the optimizer trained on. */
+      reviews: number;
+      /** Answers in the whole history at the time (for "500 new reviews since"). */
+      historySize?: number;
+      logLoss?: number;
+      rmse?: number;
+      previousLogLoss?: number;
+      previousRmse?: number;
+    }
+  | {
+      /**
+       * One finished exam-preparation session: a practice round or a timed mock
+       * exam of one part. Scores only; spoken audio is never stored.
+       */
+      type: "ExamAttempt";
+      lang: string;
+      /** Exam bank id, e.g. "nl-a2". */
+      exam: string;
+      /** "lezen" | "luisteren" | "schrijven" | "spreken" | "knm". */
+      part: string;
+      mode: "exam" | "practice";
+      /** What was taken: "set:1", "theme:wonen", "task:sc-1-02", "ai". */
+      setId: string;
+      correct: number;
+      total: number;
+      /** Estimated pass mark (points) for `total`. */
+      passMark: number;
+      durationMs: number;
+      at: number;
+      /** Ids of the items answered wrongly or not ticked. */
+      missed?: string[];
+      /** Words worth learning from what went wrong (lemma keys). */
+      words?: string[];
+    };
+
+/** Native mode: one change to a card outside a review (see NativeCardsChanged). */
+export interface NativeCardChange {
+  cardId: number;
+  /** New schedule; null makes the card new again. Absent = unchanged. */
+  schedule?: CardSchedule | null;
+  suspended?: boolean;
+  /** New place in the new queue. */
+  position?: number;
+  /**
+   * Reading moves a review card's due date, judged on the card as it is when applied, and only
+   * while its last answer is still `lastReview` (an answer given since wins): "later" moves a
+   * card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd` due at `at`.
+   */
+  due?: { to: "later" | "now"; at: number; days: number; dayEnd: number; lastReview: number };
+  /**
+   * New stability and difficulty (the card's answers replayed with the event's `params`). Only
+   * the memory changes, never the due date, and only while the card's last answer is still
+   * `lastReview` and those parameters are in use.
+   */
+  memory?: { stability: number; difficulty: number; lastReview: number };
+}
+
+/** An open word suggestion (see `suggestedWords`). */
+export interface SuggestedWord {
+  lang: string;
+  key: string;
+  word: string;
+  gloss?: string;
+  sentence?: string;
+  by: string;
+  note?: string;
+  /** Event id of the latest suggestion (ULID, time-sortable). */
+  id: string;
+}
+
+/**
+ * Every event type this app version understands, with the version of its payload (checked
+ * against `AppEvent` at compile time). Raise a type's version when its payload changes in a way
+ * an older app would misread: older apps then keep such events without applying them, until
+ * they are updated.
+ */
+export const EVENT_VERSIONS = {
+  TextImported: 1,
+  TextAnalyzed: 1,
+  TextGrammarDetected: 1,
+  TextDeleted: 1,
+  TextMetaUpdated: 1,
+  TextCoverSet: 1,
+  ShelfCreated: 1,
+  ShelfRenamed: 1,
+  ShelfDeleted: 1,
+  ShelfTextAdded: 1,
+  ShelfTextRemoved: 1,
+  AnkiSnapshotImported: 1,
+  WordStateSet: 1,
+  CardsPrioritized: 1,
+  MarkedKnownInAnki: 1,
+  WordStateCleared: 1,
+  WordLookedUp: 1,
+  ClozeAnswered: 1,
+  NoteAddedToAnki: 1,
+  ReadingProgress: 1,
+  ReadingPlace: 1,
+  ReadingReset: 1,
+  TextRangeSeen: 1,
+  AnnotationAdded: 1,
+  AnnotationNoteSet: 1,
+  AnnotationColorSet: 1,
+  AnnotationRemoved: 1,
+  NativeNoteMeaningSet: 1,
+  StaircaseUpdated: 1,
+  // 2: a grammar-session answer (`fromTopic`) has no `state`; an older app keeps it unapplied.
+  ExerciseAnswered: 2,
+  ConversationStarted: 1,
+  MessageAdded: 1,
+  SentencesGenerated: 1,
+  SettingChanged: 1,
+  WordSuggested: 1,
+  WordSuggestionDismissed: 1,
+  LanguageProfileSet: 1,
+  CourseImported: 1,
+  CourseDeleted: 1,
+  UnitDefined: 1,
+  UnitEdited: 1,
+  BlocksExtracted: 1,
+  BookExerciseExtracted: 1,
+  UnitExercisesGenerated: 1,
+  BookExerciseEdited: 1,
+  UnitWordsSet: 1,
+  BookExerciseAnswered: 1,
+  ExamAttempt: 1,
+  NativeNotesAdded: 1,
+  NativeNotesRemoved: 1,
+  NativeNotesFilled: 1,
+  NativeNotesRevised: 1,
+  NativeNotesConverted: 1,
+  NativeDeckOptionsSet: 1,
+  CardReviewed: 1,
+  CardReviewUndone: 1,
+  // 2: memory and reading changes carry `memory` / `due` instead of a whole schedule.
+  NativeCardsChanged: 2,
+  FsrsParamsSet: 1,
+} as const satisfies Record<AppEvent["type"], number>;
+
+export const EVENT_TYPES: ReadonlySet<string> = new Set(Object.keys(EVENT_VERSIONS));
+
+/**
+ * The payload version an event is written at: an `ExerciseAnswered` is 2 only for a topic
+ * answer, so older apps still apply plain word answers.
+ */
+export function eventVersion(event: AppEvent): number {
+  if (event.type === "ExerciseAnswered") return event.fromTopic ? 2 : 1;
+  return EVENT_VERSIONS[event.type];
+}
+
+/** True when this app version can apply an event of `type` at payload version `v`. */
+export function canApply(type: string, v: number): boolean {
+  const known = (EVENT_VERSIONS as Record<string, number>)[type];
+  return known !== undefined && v <= known;
+}
+
+/** Stored course with its outline. */
+export interface CourseRecord extends Course {
+  units: Unit[];
+}
+
+/** The latest answer to one item of a book exercise. */
+export interface BookAnswerRecord {
+  unitN: number;
+  number: number;
+  item: number;
+  answer: string;
+  correct: boolean;
+  at: number;
+}
+
+/** Item-level helper type re-exported for consumers that edit items. */
+export type { ExerciseItem as BookExerciseItem };
+
+/** An event as it travels between devices: the log row with its payload. */
+export interface SyncEvent {
+  id: string;
+  deviceId: string;
+  hlc: string;
+  /** Wall-clock ms the event was appended on its device. */
+  createdAt: number;
+  /** Payload version (see `EVENT_VERSIONS`). */
+  v: number;
+  event: AppEvent;
+}
+
+export interface StoredEvent {
+  /** ULID: time-sortable, unique across devices. */
+  id: string;
+  deviceId: string;
+  /** Hybrid logical clock "<ms>-<counter>-<deviceId>" for cross-device ordering. */
+  hlc: string;
+  event: AppEvent;
+}
+
+export interface TextSummary {
+  id: string;
+  title: string;
+  lang: string;
+  sourceKind: TextSourceKind;
+  /** Where the text came from: URL, file name, "course:<id>:<unit>", "talk:<id>"… */
+  sourceRef?: string;
+  createdAt: number;
+  wordCount: number;
+  analyzed: boolean;
+  lastSegment: number;
+  /**
+   * The place inside a page (ReadingPlace): the page and the character offset of the first word
+   * on the screen. Absent when its page, or a later one, was finished after the place was saved.
+   */
+  place?: { segment: number; char: number };
+  /** When it was last read on any device (its newest page or place, synced). */
+  readAt?: number;
+  /** When its seen ranges first covered 90% of its characters (`finishedAt`), on any device. */
+  finishedAt?: number;
+  /** The share of its characters seen (TextRangeSeen, every device); absent before any. */
+  seenShare?: number;
+  /** Pages were recorded by an app that records seen ranges: those tell how much was read. */
+  rangesRecorded?: true;
+  /**
+   * The next page to read by the pages of apps without seen ranges: a text read to its end
+   * before them stays finished. Absent when there are none.
+   */
+  legacySegment?: number;
+  /** The title as imported, when the learner renamed the text (`title` is the edited one). */
+  importedTitle?: string;
+  author?: string;
+  /** Source note set by the learner. */
+  note?: string;
+  /** Level tag set by the learner, e.g. "A2". */
+  level?: string;
+  /** Where the text came from, as JSON (TextMetaPatch.credit). */
+  credit?: string;
+  /** Blob id of the saved cover image (TextCoverSet). */
+  coverId?: string;
+}
+
+/** A range of a text's characters seen for 2 s (TextRangeSeen), from any device. */
+export interface SeenRange {
+  textId: string;
+  start: number;
+  end: number;
+  /** When the 2 s were up, ms since epoch. */
+  at: number;
+}
+
+/** A highlight or bookmark, as projected from the Annotation events. */
+export interface Annotation {
+  annId: string;
+  textId: string;
+  kind: AnnotationKind;
+  start: number;
+  end: number;
+  segment: number;
+  quote: string;
+  color?: HighlightColor;
+  note?: string;
+  createdAt: number;
+}
+
+export interface StoredText extends TextSummary {
+  content: string;
+  /** Headings from the import; undefined when none were recorded (TextImported.outline). */
+  outline?: OutlineEntry[];
+  tokens: AnalyzedToken[] | null;
+  /** Analyzer version of `tokens` (null/absent: unknown, analysed before versions existed). */
+  analyzerVersion?: string | null;
+  /** When `tokens` were made (ms; 0: unknown), see `analyzerSeen`. */
+  analyzedAt?: number;
+}
+
+/** The parts of a note a merge can fill in (NativeNotesFilled). */
+export interface NativeNoteFill {
+  article?: string;
+  gloss?: string;
+  sentence?: string;
+  sentenceTranslation?: string;
+  audio?: string;
+  sentenceAudio?: string;
+  aliases?: string[];
+}
+
+/** English → Dutch cards: the words that could get one, and the ones there are. */
+export interface NativeReverse {
+  /** A learned word of Vuurtoren's own type without its English → Dutch card, and its first card. */
+  missing: { note: NativeNote; cardId: number; deck: string; position: number }[];
+  cards: { id: number; suspended: boolean }[];
+}
+
+/** A word's note with how it came in and its answers (nativeWordNotes, for merging). */
+export interface NativeWordNote {
+  note: NativeNote;
+  /** "vuurtoren" (starter words, Add to my words), "apkg" or "anki". */
+  origin: string;
+  /** Answers on its cards. */
+  reviews: number;
+}
+
+export interface WordInfo {
+  key: string;
+  state: WordState;
+  pKnown: number;
+  source: "anki" | "app";
+  gloss?: string;
+  article?: string;
+  /** Example sentence from Anki (and its English translation). */
+  sentence?: string;
+  sentenceTranslation?: string;
+  /** A meaning met while reading: where the word stands in `sentence`, [start, end). */
+  sentenceHighlight?: [number, number];
+  decks: string[];
+  lookups: number;
+  /** When the word was last tapped (ms); absent if never, or before this was recorded. */
+  lastLookupAt?: number;
+  /** The newest Anki review of its cards as of the last sync (ms). */
+  ankiLastReview?: number;
+  addedNoteId?: number;
+  /** Anki notes behind this word (snapshot notes, plus a note the app added). */
+  noteIds: number[];
+  /** "Learn next" was used on this word. */
+  prioritized?: boolean;
+  /** The word was marked known in Anki from the app (a manual override). */
+  markedKnownInAnki?: boolean;
+  /** A manual state (set in the app) currently overrides Anki's. */
+  overridden?: boolean;
+  /** Answers given in Vuurtoren (practice, reader clozes, book exercises). */
+  evidence?: { correct: number; wrong: number; lastAt: number };
+  /** App evidence alone made this word "learning": shown as "Learning (in Vuurtoren)". */
+  appLearning?: boolean;
+}
+
+/** Grammar hits stored for one text (TextGrammarDetected). */
+export interface TextGrammar {
+  textId: string;
+  version: number;
+  hits: GrammarHit[];
+}
+
+/** One sentence of a text, as a language server sees it (`TextExtras`). */
+export interface TextExtraSentence {
+  /** The sentence's index (`AnalyzedToken.sent`). */
+  sent: number;
+  /** Its English (see `source`). */
+  english: string;
+  /** Who made the English; absent in extras made before 0.4.8, which are offline. */
+  source?: { kind: "offline" | "ai"; model: string };
+  /** Word pairs: `nl` = word indices within the sentence, `en` = English token indices. */
+  pairs: { nl: number[]; en: number[]; confidence: number }[];
+  /**
+   * A word's English in this sentence: [token index, English, confidence 0–1]. English null:
+   * the server was asked and had none (bundle format 2), so a phone doesn't ask again.
+   */
+  align: [number, string | null, number][];
+  /**
+   * `contentHash` of the sentence's Dutch, for AI English stored without words (an older
+   * server): a newer analysis keeps that English only for the same Dutch.
+   */
+  nlHash?: string;
+}
+
+/**
+ * What a language server says about each sentence of a text: made once on a device that has
+ * one, kept in the analysis cache, and sent to the other devices in the text's bundle. Valid
+ * for the text's content and the analysis (`analyzerVersion`) it indexes.
+ */
+export interface TextExtras {
+  textId: string;
+  contentHash: string;
+  analyzerVersion: string | null;
+  madeAt: number;
+  sentences: TextExtraSentence[];
+  /** The translation model that made the English ("opus-mt-nl-en"); absent in older extras. */
+  mtModel?: string;
+  /** Who made the sentences' English; absent in extras made before 0.4.8. */
+  englishBy?: "offline" | "offline+ai";
+  /**
+   * Meanings the language server built from a word's parts (compounds, derivations), by lemma:
+   * a phone's dictionary pack has none of these. The server's `/gloss` entries, as they came.
+   */
+  glosses?: Record<string, ExtrasGloss[]>;
+}
+
+/** A `/gloss` entry built from a word's parts (mirrors the NLP client's GlossEntry). */
+export interface ExtrasGloss {
+  pos: string;
+  article: string | null;
+  glosses: string[];
+  compound?: boolean;
+  origin?: "derivation" | "compound";
+  formed?: string;
+  parts?: { part: string; gloss: string | null }[];
+}
+
+/** A text's analysis as it stands on this device, for its bundle (sync/engine.ts). */
+export interface TextAnalysisState {
+  textId: string;
+  contentHash: string;
+  analyzerVersion: string | null;
+  analyzedAt: number;
+  /** Grammar version of the stored hits, or null. */
+  grammar: number | null;
+  /** When the extras were made, or null. */
+  extrasAt: number | null;
+}
+
+/** A text's analysis, grammar hits and extras together, as they travel between devices. */
+export interface TextBundle {
+  textId: string;
+  contentHash: string;
+  analyzerVersion: string | null;
+  analyzedAt: number;
+  tokens: AnalyzedToken[];
+  grammar: { version: number; hits: GrammarHit[] } | null;
+  extras: Omit<TextExtras, "textId" | "contentHash" | "analyzerVersion"> | null;
+}
+
+/** One learning event, as listed by `activity` (Progress). */
+export interface ActivityEntry {
+  /**
+   * Pages read, exercises answered (in Practice or as a reader cloze), words added to Anki and
+   * native cards reviewed in Vuurtoren.
+   */
+  kind: "page" | "exercise" | "added" | "review";
+  at: number;
+}
+
+/** One answered exercise, as listed by `practiceLog`. */
+export interface PracticeLogEntry {
+  key: string;
+  skill: Skill;
+  kind: ExerciseKind;
+  grade: Grade;
+  correct: boolean;
+  ms: number;
+  at: number;
+  /** Answered in a grammar topic session (no schedule). */
+  fromTopic?: true;
+}
+
+/** One ExamAttempt as stored (see exam.ts). */
+export interface ExamAttemptRecord {
+  id: string;
+  exam: string;
+  part: string;
+  mode: "exam" | "practice";
+  setId: string;
+  correct: number;
+  total: number;
+  passMark: number;
+  durationMs: number;
+  at: number;
+  missed: string[];
+  words: string[];
+}
+
+/** Native mode: a deck with its options and card counts. */
+export interface NativeDeckSummary extends NativeDeck {
+  total: number;
+  /** Cards never answered. */
+  fresh: number;
+  /** Reviewed cards (learning and review) due now. */
+  due: number;
+  suspended: number;
+}
+
+/** Native mode: a card with everything the review screen needs. */
+export interface NativeCardView {
+  card: NativeCard;
+  note: NativeNote;
+  notetype: NativeNotetype;
+  /** Where the note came from: "vuurtoren" (made here), "apkg" or "anki". */
+  origin: string;
+  options: DeckOptions;
+}
+
+/** Native mode: a card of a word (`nativeKeyCards`). */
+export interface NativeKeyCard {
+  key: string;
+  card: NativeCard;
+  options: DeckOptions;
+  /** Answered since the start of the study day. */
+  answeredToday: boolean;
+}
+
+/** Native mode: everything of some decks, for an export (`nativeCollection`). */
+export interface NativeCollection {
+  notetypes: NativeNotetype[];
+  decks: { name: string; options: DeckOptions }[];
+  notes: NativeNote[];
+  cards: NativeCard[];
+  /** The review history of these cards, oldest first. */
+  reviews: CardReview[];
+  /** Media files held (name → blob id); the export keeps the ones its notes use. */
+  media: Record<string, string>;
+}
+
+/** Native mode: the cards of one review session, in order, and what is left today. */
+/**
+ * More than today's cards, as Anki's custom study does: `new` new cards beyond the decks' daily
+ * limits (in deck order), or `learning` cards already learned, reviewed ahead of their date.
+ */
+export interface QueueExtra {
+  kind: "new" | "learning";
+  count: number;
+}
+
+export interface NativeQueue {
+  /** Due (re)learning and review cards first, then today's new cards. */
+  cards: NativeCardView[];
+  /** All available cards in the current pass, including those beyond the loaded batch. */
+  remaining?: number;
+  /** Near-term learning steps that wait until the current pass clears. */
+  waiting?: number;
+  /** Reviews held back by the daily cap. */
+  deferred?: number;
+  /** Reviewed cards due now. */
+  due: number;
+  /** New cards still allowed today. */
+  fresh: number;
+  /** When the next card not due yet becomes due (a learning step, tomorrow's reviews). */
+  nextDue: number | null;
+}
+
+/** Native mode: the queue's counts without its cards (the Words badge). */
+export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
+
+export interface NativeDayPlan {
+  /** Today's card ids, in study order. */
+  ids: number[];
+  deferred: number;
+}
+
+/** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
+export interface NativeNoteStatus {
+  noteId: number;
+  deck: string;
+  cards: {
+    cardId: number;
+    type: "new" | "learning" | "review" | "relearning";
+    suspended: boolean;
+    buried: boolean;
+    intervalDays: number;
+    dueText?: string;
+  }[];
+}
+
+/** Native mode: the FSRS parameters in use (FsrsParamsSet), or null for the defaults. */
+export interface FsrsParamsRecord {
+  params: number[];
+  reviews: number;
+  historySize?: number;
+  /** When they were set (ms). */
+  at: number;
+  logLoss?: number;
+  rmse?: number;
+  previousLogLoss?: number;
+  previousRmse?: number;
+}
+
+/** Repository API used by apps (web/desktop/extension). */
+export interface Repository {
+  /**
+   * A newer app sent events this version keeps but cannot apply. Gone at the first start that
+   * understands every event.
+   */
+  hasNewerEvents(): Promise<boolean>;
+  append(event: AppEvent): Promise<StoredEvent>;
+  /** Append the events in order, in one transaction: all of them go in, or none. */
+  appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;
+  listTexts(options?: {
+    includeCoverSample?: boolean;
+  }): Promise<(TextSummary & { coverSample?: string })[]>;
+  getText(id: string): Promise<StoredText | null>;
+  /** Merged learner model for a language: Anki snapshot overlaid with app word-state events. */
+  learnerModel(lang: string): Promise<LearnerModel>;
+  word(lang: string, key: string): Promise<WordInfo | null>;
+  words(
+    lang: string,
+    opts?: {
+      state?: WordState;
+      limit?: number;
+      offset?: number;
+      /** case-insensitive key prefix */ query?: string;
+      /** Keys, states and pKnown only, without reading the notes' text (no gloss or decks). */
+      statesOnly?: boolean;
+    },
+  ): Promise<WordInfo[]>;
+  staircase(lang: string): Promise<StaircaseState | null>;
+  /** FSRS state of every practised (key, skill) pair of a language. */
+  /**
+   * Words whose own card (the app's cards) was reviewed since `since` (ms) on the Review screen;
+   * answers that came from practice or a reader blank don't count. Practice leaves these out
+   * until the next day (algorithms.md 5.7.2).
+   */
+  cardReviewedKeys(lang: string, since: number): Promise<string[]>;
+  /** Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3). */
+  practiceAnswers(lang: string): Promise<
+    {
+      key: string;
+      kind: string;
+      result: number;
+      at: number;
+      point?: string;
+      topic?: string;
+      fromTopic?: true;
+    }[]
+  >;
+  practiceItems(lang: string): Promise<ItemState[]>;
+  /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
+  practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
+  /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
+  activity(sinceMs: number): Promise<ActivityEntry[]>;
+  /** Stored grammar hits of a text (null when none are stored for its current content). */
+  textGrammar(textId: string): Promise<TextGrammar | null>;
+  /** The topic of each stored grammar hit, for every text that has them, newest text first. */
+  allTextGrammarTopics(): Promise<{ textId: string; topics: string[] }[]>;
+  /**
+   * Store a language-server analysis of a text in this device's analysis cache. Analyses are
+   * derived data: not events, never synced; each device (or the server, for its clients) keeps
+   * its own and analyses again when one is missing. Ignored (false) when the text is gone or
+   * its content changed. A different analyzer version drops the text's grammar hits.
+   */
+  saveTextAnalysis(analysis: {
+    textId: string;
+    contentHash: string;
+    tokens: AnalyzedToken[];
+    analyzerVersion?: string | null | undefined;
+  }): Promise<boolean>;
+  /** Store grammar hits for the cached analysis of a text (false: content or tokens changed). */
+  saveTextGrammar(grammar: {
+    textId: string;
+    contentHash: string;
+    version: number;
+    hits: GrammarHit[];
+  }): Promise<boolean>;
+  /** The stored extras of a text (null when none, or made for other content). */
+  textExtras(textId: string): Promise<TextExtras | null>;
+  /** Store a text's extras (false: the text is gone or its content changed). */
+  saveTextExtras(extras: TextExtras): Promise<boolean>;
+  /** Texts with an analysis on this device, with what is stored for them. */
+  analysisStates(): Promise<TextAnalysisState[]>;
+  /** Texts with no analysis on this device: their id and content hash, newest first. */
+  unanalysedTexts(): Promise<{ textId: string; contentHash: string }[]>;
+  /** A text's analysis, grammar and extras as one bundle (null when it has no analysis). */
+  textBundle(textId: string): Promise<TextBundle | null>;
+  /**
+   * Store a bundle another device made: its analysis (unless this device's is newer), grammar
+   * hits and extras. False when the text is gone, its content changed, or nothing was newer.
+   */
+  saveTextBundle(bundle: TextBundle): Promise<boolean>;
+  /**
+   * When this device's language server first reported analyzer `version` (ms; recorded now
+   * when new). An analysis made before that time is older than the analyzer.
+   */
+  analyzerSeen(version: string): Promise<number>;
+  setting<T>(key: string): Promise<T | undefined>;
+  /** The language profile of `lang`, or null if none was saved. */
+  languageProfile(lang: string): Promise<LanguageProfile | null>;
+  /** Courses with their outlines, newest first. */
+  courses(): Promise<CourseRecord[]>;
+  /** All blocks of a course in page order. */
+  courseBlocks(courseId: string): Promise<Block[]>;
+  /** Exercises of a unit in book order, with user edits applied. */
+  unitExercises(courseId: string, unitN: number): Promise<BookExercise[]>;
+  unitWords(courseId: string, unitN: number): Promise<UnitWord[]>;
+  /** AI exercises made for a unit (UnitExercisesGenerated events, oldest first). */
+  generatedUnitExercises(courseId: string, unitN: number): Promise<BookExercise[]>;
+  /** Latest answers of the exercises of a unit (all units when `unitN` is omitted). */
+  bookAnswers(courseId: string, unitN?: number): Promise<BookAnswerRecord[]>;
+  /** The learner's shelves in creation order (Shelf* events). */
+  shelves(): Promise<Shelf[]>;
+  /** Store an image (content-addressed); returns its id. Rejects over 2 MB or a non-image type. */
+  putBlob(bytes: Uint8Array, type: string): Promise<string>;
+  /** A stored image, or null. */
+  getBlob(id: string): Promise<{ type: string; bytes: Uint8Array } | null>;
+  /** Native mode: decks with their options and card counts at `now`. */
+  nativeDecks(lang: string, now: number): Promise<NativeDeckSummary[]>;
+  /**
+   * Native mode: the cards to review at `now`: learning cards whose step is due, then today's
+   * reviews (at most `reviewCap` a day) with the new cards mixed in, within each deck's daily
+   * limit and `newCap` for all decks together (counted from `dayStart`, the start of the
+   * learner's study day), at most `limit`.
+   */
+  nativeQueue(
+    lang: string,
+    now: number,
+    dayStart: number,
+    limit: number,
+    extra?: QueueExtra,
+    newCap?: number,
+    reviewCap?: number,
+  ): Promise<NativeQueue>;
+  /** Native mode: the counts of `nativeQueue` (same rules), without reading the cards. */
+  nativeQueueCounts(
+    lang: string,
+    now: number,
+    dayStart: number,
+    newCap?: number,
+    reviewCap?: number,
+  ): Promise<NativeQueueCounts>;
+  nativeDayPlan(
+    lang: string,
+    now: number,
+    dayStart: number,
+    newCap?: number,
+    reviewCap?: number,
+  ): Promise<NativeDayPlan>;
+  nativePlannedQueue(
+    lang: string,
+    now: number,
+    dayStart: number,
+    plan: NativeDayPlan,
+    limit: number,
+    retries?: readonly number[],
+    extra?: QueueExtra,
+  ): Promise<NativeQueue>;
+  /**
+   * Native mode: review cards due on each of `days` study days from `from` (the start of a
+   * study day), for spreading new due dates.
+   */
+  nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
+  /**
+   * Native mode: words with a card due at `now` (reviewed cards, not suspended), each with its
+   * earliest due time, earliest first.
+   */
+  nativeDueKeys(lang: string, now: number, limit: number): Promise<{ key: string; due: number }[]>;
+  /** Native mode: the review history of some cards, oldest first. */
+  nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]>;
+  /** Native mode: the latest answer given in Vuurtoren (the one Undo takes back), or null. */
+  nativeLastReview(lang: string): Promise<{ cardId: number; reviewId: string; at: number } | null>;
+  /** Native mode: one card with its note, note type and deck options. */
+  nativeCard(lang: string, cardId: number): Promise<NativeCardView | null>;
+  /** Native mode: the whole review history (imported and answered in Vuurtoren), oldest first. */
+  nativeReviews(lang: string): Promise<CardReview[]>;
+  /**
+   * Native mode: the note types, notes, cards, review history and media of some decks (and
+   * their subdecks); every deck when `decks` is empty. For an export.
+   */
+  nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
+  /** Native mode: notes, cards and answers held, for Settings. */
+  nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** How many notes the language has and the highest note id: changes when notes come or go. */
+  nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
+  /** Native mode: English → Dutch cards there are, and learned words that could get one. */
+  nativeReverse(lang: string): Promise<NativeReverse>;
+  /** Native mode: every note of a word (it has a key), with its origin and answers. */
+  nativeWordNotes(lang: string): Promise<NativeWordNote[]>;
+  /** Native mode: the FSRS parameters in use, or null for the defaults. */
+  fsrsParams(lang: string): Promise<FsrsParamsRecord | null>;
+  /**
+   * Native mode: the cards of the notes whose headword key is one of `keys`, earliest due
+   * first, each with its deck options and whether it was answered since `dayStart`.
+   */
+  nativeKeyCards(lang: string, keys: string[], dayStart: number): Promise<NativeKeyCard[]>;
+  /** Native mode: blob ids of media files by name (names without a blob are left out). */
+  nativeMedia(lang: string, names: string[]): Promise<Record<string, string>>;
+  /** Native mode: the cards of some notes, for the word inspector. */
+  nativeNoteStatus(lang: string, noteIds: number[], now: number): Promise<NativeNoteStatus[]>;
+  /** Drop projections and rebuild them from the event log. */
+  rebuild(): Promise<void>;
+}

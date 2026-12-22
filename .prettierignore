@@ -27,3 +27,5 @@ measurements/translations/refs/*.json
 measurements/translations/runs/**/*.json
 # local agent notes, ignored by git
 .superpowers/sdd/
+# @app/db as released, byte for byte (scripts/vendor-db-*.sh)
+packages/db/test/v*/
