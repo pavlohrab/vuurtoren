@@ -64,12 +64,12 @@ export interface Poses {
 }
 
 /** The tower's drawing is 300 x 540 px, and one of its units is 7.5 px. */
-const UNIT = 7.5;
+export const UNIT = 7.5;
 /** The lamp's center and the rock's foot, in the drawing's units. */
-const LAMP = 16.9;
-const FOOT = 71.5;
+export const LAMP = 16.9;
+export const FOOT = 71.5;
 /** The foot of the first lighthouse on the map. */
-const MAP_FOOT = MAP.a1[1] + ((FOOT - LAMP) * MAP.tw) / 40;
+export const MAP_FOOT = MAP.a1[1] + ((FOOT - LAMP) * MAP.tw) / 40;
 
 /** The tower `h` px high, with its foot at `base`. */
 const tower = (lx: number, base: number, h: number) => ({
