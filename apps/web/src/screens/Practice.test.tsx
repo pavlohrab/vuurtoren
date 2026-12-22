@@ -384,6 +384,20 @@ describe("Practice session", () => {
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
   });
 
+  it.each([
+    [3, "All caught up", "You’re done with today’s exercises."],
+    [0, "Nothing to practice yet", "Exercises start with the words you study while you read."],
+  ])("with %i words on cards and no practice yet says %s", async (cardWords, title, text) => {
+    const { services } = emptyServices(false);
+    const overview = services.practiceOverview;
+    services.practiceOverview = async () => ({ ...(await overview()), cardWords });
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it("an empty Practice starts at the level the check found", async () => {
     const { base, services } = emptyServices(true);
     const shelf = await base.storyShelf();

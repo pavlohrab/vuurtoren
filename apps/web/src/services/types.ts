@@ -267,6 +267,8 @@ export interface PracticeOverview {
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
+  /** Words with a started card, which Review schedules. None in Anki mode. */
+  cardWords?: number;
   /** Items in long-term review, over all skills. */
   learned: number;
   /** Learned items per skill. */

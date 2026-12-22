@@ -290,17 +290,17 @@ const NO_WORDS: ReadonlySet<string> = new Set();
  * tapped. A word you never practiced has no items, so it is never due (algorithms.md 5.7.2).
  */
 const keepsSchedule = (w: WordInfo) => w.state !== "ignored";
-/**
- * The items that count: not of an ignored word, and not of a word in `carded`. A word with a started
- * card has that card as its one schedule (S9).
- */
+/** A word with a started card has that card as its one schedule (S9): its items are left out. */
+const withoutCards = (items: readonly ItemState[], carded: ReadonlySet<string>): ItemState[] =>
+  items.filter((i) => !carded.has(i.key));
+/** The items that count: not of an ignored word, and not of a word in `carded`. */
 function scheduledItems(
   items: readonly ItemState[],
   infos: readonly WordInfo[],
   carded: ReadonlySet<string>,
 ): ItemState[] {
   const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
-  return items.filter((i) => eligible.has(i.key) && !carded.has(i.key));
+  return withoutCards(items, carded).filter((i) => eligible.has(i.key));
 }
 
 /** What the texts tell about a word: lemma, part of speech, frequency, usable sentences. */
@@ -510,6 +510,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       newAvailable: infos.filter(
         (w) => w.state === "learning" && !practised.has(w.key) && !carded.has(w.key),
       ).length,
+      cardWords: carded.size,
       lastSession: log[0]?.at ?? null,
       degraded: deps.data.degraded(),
     };
@@ -754,16 +755,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
       // The plan's own refs say what it asks.
       plan ? NO_WORDS : cardWords(lang),
     ]);
-    // A word the learner named is asked, whatever its card; its old items stay out.
-    const others = opts.keys ? NO_WORDS : carded;
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
     const focus = opts.keys ? new Set(opts.keys) : null;
     const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
+    // Words that are only wrong choices. In a lesson of named words these are all the other words,
+    // so that one word alone still has choices; else the words with a card. A named word is asked,
+    // whatever its card; its old items stay out.
+    const others = plan
+      ? NO_WORDS
+      : focus
+        ? new Set([...eligible].filter((k) => !focus.has(k)))
+        : carded;
     const live = scheduledItems(items, infos, carded);
     const planned = await plannedItems(lang, live, now);
     const heard = !opts.skills || opts.skills.includes("listening");
-    const all = focus ? items.filter((i) => !carded.has(i.key)) : live;
+    const all = focus ? withoutCards(items, carded) : live;
     const states = (opts.dueOnly ? planned : all).filter(
       (i) => (heard || i.skill !== "listening") && !(opts.dueOnly && focus && !focus.has(i.key)),
     );
@@ -791,12 +798,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
-    // A planned lesson can be one word long: others come along as wrong choices, for a new learner
-    // also words not begun yet.
-    const named = plan ? eligible : (focus ?? undefined);
-    const rough = lessonSignals(infos, answers, now, undefined, named, today).filter(
-      (s) => !focus || plan !== undefined || focus.has(s.key),
-    );
+    // A planned or named lesson can be one word long: others come along as wrong choices, for a
+    // new learner also words not begun yet.
+    const named = plan || focus ? eligible : undefined;
+    const rough = lessonSignals(infos, answers, now, undefined, named, today);
     const begun = new Set(infos.filter(lessonCandidate).map((w) => w.key));
     const planKeys = new Set(plan ? [...plan.items.map((i) => i.key), ...plan.checks] : []);
     const due = new Map<string, number>();
@@ -816,7 +821,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       .sort(
         (a, b) =>
           Number(others.has(a.s.key)) - Number(others.has(b.s.key)) ||
-          (plan ? rank(b.s.key) - rank(a.s.key) : 0) ||
+          (named ? rank(b.s.key) - rank(a.s.key) : 0) ||
           b.v - a.v ||
           (due.get(a.s.key) ?? 0) - (due.get(b.s.key) ?? 0) ||
           (a.s.key < b.s.key ? -1 : 1),
@@ -1247,9 +1252,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       deps.model(),
       cardWords(lang),
     ]);
-    // A word the learner named is asked, whatever its card; its old items stay out.
-    const others = opts.keys ? NO_WORDS : carded;
-    const kept = items.filter((i) => !carded.has(i.key));
+    const kept = withoutCards(items, carded);
     const planned = await plannedItems(lang, scheduledItems(items, infos, carded), now);
     const sessionStates = opts.dueOnly ? planned : kept;
     if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
@@ -1259,18 +1262,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const cap = Math.min(120, Math.max(60, size * 3));
     const choose = (from: WordInfo[], states: ItemState[], n: number) =>
       chooseWords(from, states, skills, n, now, rng);
-    let chosen: WordInfo[];
-    if (focus) chosen = infos.filter((w) => focus.has(w.key) && w.state !== "ignored");
-    else {
-      chosen = choose(
-        infos.filter((w) => !others.has(w.key)),
-        sessionStates,
-        cap,
-      );
-      // Card words fill the rest, as wrong choices only.
-      const rest = infos.filter((w) => others.has(w.key));
-      chosen = [...chosen, ...choose(rest, [], cap - chosen.length)];
-    }
+    // Words that are only wrong choices, as in a lesson (startLesson).
+    const others = focus
+      ? new Set(infos.filter((w) => !focus.has(w.key) && keepsSchedule(w)).map((w) => w.key))
+      : carded;
+    const own = infos.filter((w) => !others.has(w.key));
+    const chosen = focus
+      ? own.filter((w) => focus.has(w.key) && w.state !== "ignored")
+      : choose(own, sessionStates, cap);
+    // The others fill the rest; after named words also words not begun yet.
+    const rest = infos.filter((w) => others.has(w.key));
+    const begun = choose(rest, [], cap);
+    const unbegun = focus ? rest.filter((w) => !isPractisable(w)) : [];
+    chosen.push(...[...begun, ...unbegun].slice(0, Math.max(0, cap - chosen.length)));
     if (chosen.length === 0) return [];
     const sessionItems =
       focus && !opts.dueOnly
@@ -1286,8 +1290,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
 
     if (opts.aiSentences) {
-      const own = words.filter((w) => !others.has(w.key));
-      const report = await fillWithAI(lang, own, aiByKey, size);
+      const asked = words.filter((w) => !others.has(w.key));
+      const report = await fillWithAI(lang, asked, aiByKey, size);
       opts.onAISentences?.(report);
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
@@ -1682,7 +1686,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * What the first answer to an item of the plan does to its card, to be run after the answer is
-   * saved. Null for every other exercise: by choice, a second go, another example (S9).
+   * saved. An item that starts a card (`n:`, `x:`) does so also by choice. Null for every other
+   * exercise: by choice, a second go, another example (S9).
    */
   async function cardAnswer(
     lang: string,

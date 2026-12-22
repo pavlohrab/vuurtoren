@@ -540,7 +540,7 @@ function StartView({
     !src?.page &&
     !src?.mistakes.length
   ) {
-    const fresh = o.learned === 0 && o.lastSession === null;
+    const fresh = o.learned === 0 && o.lastSession === null && !o.cardWords;
     return (
       <>
         <PageHeader title="Practice" />

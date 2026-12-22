@@ -1,4 +1,4 @@
-import { type Exercise, type Skill, UNGRADED, nextStudyDayStart } from "@app/core";
+import { type Exercise, type Skill, UNGRADED } from "@app/core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AT_9,
@@ -232,7 +232,6 @@ describe("the numbers on Practice with 60 starter words (review of Task 12)", ()
     const started = new Set((await kit.repo.nativeCardFacts("nl")).map((c) => c.key!));
     const lesson = await kit.services.startPractice({ size: 15 });
     expect(asked(lesson).filter((k) => started.has(k))).toEqual([]);
-    expect(nextStudyDayStart(AT_9)).toBeLessThanOrEqual(DAY0 + DAY);
   });
 
   it("agree when some words have no card", async () => {

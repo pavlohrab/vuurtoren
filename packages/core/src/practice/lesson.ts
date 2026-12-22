@@ -407,6 +407,9 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
         hasCard,
       );
     }
+    // A named word with no item is always asked: with nothing within reach it is typed.
+    if (!chosen && !item && !check && input.only?.has(key))
+      chosen = askAbove(ask, "recall", leaveOut);
     if (!chosen) return null;
     const ex = withTopic(withExtraTile(withMetIn(chosen, word)));
     if (check) return { ...ex, knownCheck: true };
