@@ -61,12 +61,22 @@ describe("Anthropic adapter", () => {
     expect((err as AIError).message).toContain("bad key");
   });
 
+  it("an empty reply is unusable, a refusal to write keeps its own kind", async () => {
+    const ask = (body: unknown) =>
+      createProvider(cfg, stubFetch(body).f)
+        .chat({ system: "s", messages: [{ role: "user", content: "x" }] })
+        .catch((e: unknown) => e);
+    expect(await ask({ content: [] })).toMatchObject({ kind: "unusable" });
+    expect(await ask({ content: [], stop_reason: "refusal" })).toMatchObject({ kind: "server" });
+  });
+
   it("says when the answer ran out of room before any text", async () => {
     const { f } = stubFetch({ content: [{ type: "thinking" }], stop_reason: "max_tokens" });
     const err = await createProvider(cfg, f)
       .chat({ system: "s", messages: [{ role: "user", content: "x" }] })
       .catch((e: unknown) => e);
     expect((err as AIError).message).toContain("whole answer length");
+    expect((err as AIError).kind).toBe("unusable");
   });
 });
 
@@ -81,6 +91,7 @@ describe("OpenAI-compatible adapter, empty answers", () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AIError);
     expect((err as AIError).message).toContain("whole answer length");
+    expect((err as AIError).kind).toBe("unusable");
   });
 });
 

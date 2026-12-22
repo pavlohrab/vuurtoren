@@ -71,7 +71,7 @@ import type { SentenceFill, SentenceNeed, UseResult } from "./liveAI.js";
 import type { TopicMaterial } from "./liveGrammar.js";
 import type { PracticeData } from "@app/nlp-client";
 import { fetchTexts } from "./textBatch.js";
-import { ServerUnreachableError } from "./errors.js";
+import { AICheckError, ServerUnreachableError } from "./errors.js";
 import type {
   AnswerResult,
   AttemptInput,
@@ -1161,11 +1161,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
     const used =
       exercise.kind === "use" && deps.aiUse
-        ? await deps.aiUse.check({
-            word: exercise.prompt.text,
-            ...(exercise.prompt.hint ? { meaning: exercise.prompt.hint } : {}),
-            sentence: attempt.answer,
-          })
+        ? await deps.aiUse
+            .check({
+              word: exercise.prompt.text,
+              ...(exercise.prompt.hint ? { meaning: exercise.prompt.hint } : {}),
+              sentence: attempt.answer,
+            })
+            // Nothing is written yet, so the lesson may go on without this sentence.
+            .catch((e: unknown) => {
+              throw new AICheckError(e);
+            })
         : null;
     const checked: { correct: boolean; note?: string } = used
       ? { correct: used.verdict !== "wrong", ...(used.why ? { note: used.why } : {}) }

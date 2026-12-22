@@ -161,6 +161,30 @@ export type UseResult = UseCheck & { keys: string[]; wrongKeys: string[] };
 
 const monthOf = (d = new Date()) => d.toISOString().slice(0, 7);
 
+/** How long "Use it" waits for the AI's verdict. */
+const CHECK_TIMEOUT_MS = 30_000;
+
+/** `checkUse`, stopped after CHECK_TIMEOUT_MS. A later answer is dropped. */
+async function checkInTime(
+  p: AIProvider,
+  ask: { word: string; meaning?: string; sentence: string },
+): Promise<UseCheck> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Rejects by itself too, for a provider that does not heed the signal.
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new AIError("No answer within 30 seconds.", "timeout"));
+      stop.abort();
+    }, CHECK_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([checkUse(p, ask, stop.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createLiveAI(deps: LiveAIDeps): AIServices &
   Pick<ExamServices, "generateExamItem" | "examFeedback"> & {
     /** Generate, validate and store AI example sentences (practice). */
@@ -518,7 +542,8 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
           : {}),
       },
     );
-    if (r.parseFailed) throw new AIError("The AI's reply could not be read. Try again.", "server");
+    if (r.parseFailed)
+      throw new AIError("The AI's reply could not be read. Try again.", "unusable");
     onProgress?.("Saving…");
     const start = Math.max(1000, ...earlier.map((e) => e.number)) + 1;
     const exercises = r.exercises.map((e, i) => ({ ...e, number: start + i, page: unit.pages[0] }));
@@ -546,7 +571,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     aiReady: () => status().configured,
     aiModel: () => getSettings().model,
     async checkUse(ask: { word: string; meaning?: string; sentence: string }) {
-      const check = await checkUse(await provider(), ask);
+      const check = await checkInTime(await provider(), ask);
       // Which word is which comes from the language server, not the AI. Without it, none count.
       const tokens = await analyze(ask.sentence).catch(() => [] as AnalyzedToken[]);
       const wrong = new Set((check.wrong ?? []).map((w) => w.toLowerCase()));
@@ -632,7 +657,8 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
           ...(input.checkDutch ? { checkDutch: true } : {}),
         },
       );
-      if (!result.text.trim()) throw new AIError("The provider returned an empty text.", "server");
+      if (!result.text.trim())
+        throw new AIError("The provider returned an empty text.", "unusable");
       onProgress?.("Saving it to Your texts…");
       const textId = await saveText(
         {
@@ -680,7 +706,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       if (!r.item) {
         throw new AIError(
           "The provider did not return a usable practice item. Try again.",
-          "server",
+          "unusable",
         );
       }
       return { item: r.item, coverage: r.coverage, rewritten: r.rewritten };

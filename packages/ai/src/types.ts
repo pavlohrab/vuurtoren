@@ -76,7 +76,18 @@ export interface AIProvider {
   chat(req: ChatRequest): Promise<ChatResult>;
 }
 
-export type AIErrorKind = "auth" | "rate-limit" | "network" | "cors" | "bad-request" | "server";
+export type AIErrorKind =
+  | "auth"
+  /** No credit, or the plan's limit is used up. */
+  | "quota"
+  | "rate-limit"
+  | "network"
+  | "cors"
+  | "timeout"
+  | "bad-request"
+  | "server"
+  /** An answer the app can't use: not JSON, empty, or cut off before any text. */
+  | "unusable";
 
 /** A provider call failed; `kind` lets the UI say something useful. */
 export class AIError extends Error {
@@ -85,6 +96,11 @@ export class AIError extends Error {
     message: string,
     readonly kind: AIErrorKind,
     readonly status?: number,
+    /**
+     * For a provider that could not be reached: the address's host, and whether the learner
+     * should check the address (this computer, the home network, or not one of our presets).
+     */
+    readonly address?: { host: string; check: boolean },
   ) {
     super(message);
   }

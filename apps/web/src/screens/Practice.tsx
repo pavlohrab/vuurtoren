@@ -23,7 +23,8 @@ import {
   useTopicReady,
 } from "./grammar/GrammarCommon.js";
 import { readyQuery } from "./grammar/topicReady.js";
-import { serverUnreachable } from "../services/errors.js";
+import { serverUnreachable, type SettingsPlace } from "../services/errors.js";
+import { SettingsButton } from "../shell/SettingsButton.js";
 import { topicReadyChanged } from "./grammar/topicReady.js";
 import { clearLesson, liveLesson, rememberPracticeReturn } from "./practiceReturn.js";
 import {
@@ -945,6 +946,7 @@ function Session({
       leaving,
       busy,
       error,
+      checkFailed,
       confirmEnd,
       askedAnother,
     },
@@ -953,6 +955,7 @@ function Session({
     submit,
     saidRight,
     goNext,
+    goOnUnchecked,
     another,
     tryAgain,
     skipSpeaking,
@@ -1086,6 +1089,18 @@ function Session({
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
           onContinue={goNext}
+          {...(error && checkFailed
+            ? {
+                notice: (
+                  <CheckFailedNotice
+                    message={error}
+                    go={checkFailed.go}
+                    continueLabel={last ? "Finish" : "Continue"}
+                    onContinue={goOnUnchecked}
+                  />
+                ),
+              }
+            : {})}
           again={current.id.endsWith("-again")}
           {...(canAnother ? { onAnother: () => void another() } : {})}
           comesBack={comesBack}
@@ -1111,12 +1126,44 @@ function Session({
             : {})}
         />
       </div>
-      {error ? (
+      {error && !checkFailed ? (
         <p className="error-text" role="alert">
           {error}
         </p>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The AI could not check a sentence: what went wrong, and what the learner can do. It sits under
+ * the field, and is scrolled into view above the Check band (a phone's keyboard leaves little room).
+ */
+function CheckFailedNotice({
+  message,
+  go,
+  continueLabel,
+  onContinue,
+}: {
+  message: string;
+  go?: SettingsPlace | undefined;
+  continueLabel: string;
+  onContinue: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.scrollIntoView?.({ block: "nearest" }), []);
+  return (
+    <div className="practice-unchecked" ref={ref}>
+      <p className="error-text" role="alert">
+        {message}
+      </p>
+      <div className="practice-unchecked-actions">
+        <Button variant="secondary" size="sm" onClick={onContinue}>
+          {continueLabel}
+        </Button>
+        {go ? <SettingsButton go={go} /> : null}
+      </div>
+    </div>
   );
 }
 

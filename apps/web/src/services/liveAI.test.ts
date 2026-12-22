@@ -413,3 +413,64 @@ describe("careful mode services", () => {
     expect((await ai.aiUsage()).calls).toBe(1);
   });
 });
+
+describe("Use it: a check that gets no answer", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** A provider whose answer comes only when the test sends it; the abort is noted. */
+  async function held() {
+    let send!: (r: Response) => void;
+    let reached!: () => void;
+    // The request left for the provider (a promise, as polling would move the fake clock).
+    const sent = new Promise<void>((r) => (reached = r));
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init: RequestInit) => {
+        if (url.includes("/analyze/text"))
+          return Promise.resolve(new Response(JSON.stringify([{ tokens: [] }])));
+        signals.push(init.signal!);
+        reached();
+        return new Promise<Response>((r) => (send = r));
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const answerNow = () =>
+      send(
+        new Response(JSON.stringify({ content: [{ type: "text", text: '{"verdict":"right"}' }] })),
+      );
+    return { ai, signals, answerNow, sent };
+  }
+  const ask = { word: "koffie", sentence: "Ik drink koffie." };
+
+  it("stops after 30 seconds, and a late answer changes nothing", async () => {
+    const { ai, signals, answerNow, sent } = await held();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let outcome: unknown = "waiting";
+    const done = ai.checkUse(ask).then(
+      (r) => (outcome = r),
+      (e: unknown) => (outcome = e),
+    );
+    await sent;
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(outcome).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(outcome).toMatchObject({ name: "AIError", kind: "timeout" });
+    expect(signals[0]!.aborted).toBe(true);
+    answerNow();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(outcome).toMatchObject({ kind: "timeout" });
+  });
+
+  it("leaves no timer behind after an answer", async () => {
+    const { ai, answerNow, sent } = await held();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const done = ai.checkUse(ask);
+    await sent;
+    answerNow();
+    await expect(done).resolves.toMatchObject({ verdict: "right" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

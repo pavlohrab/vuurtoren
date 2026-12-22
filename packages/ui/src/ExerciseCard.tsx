@@ -10,6 +10,7 @@
 import { Mic, Snail, Square, Volume2 } from "lucide-react";
 import {
   type FormEvent,
+  type ReactNode,
   type SetStateAction,
   useEffect,
   useLayoutEffect,
@@ -42,6 +43,8 @@ export interface ExerciseCardProps {
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
   checking?: boolean;
+  /** Said under a typed answer that could not be checked, with what the learner can do. */
+  notice?: ReactNode;
   /** The answer that was submitted (kept for colouring the choice buttons). */
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
@@ -171,6 +174,7 @@ export function ExerciseCard({
   exercise: e,
   feedback,
   checking = false,
+  notice,
   submitted,
   onSubmit,
   onContinue,
@@ -406,6 +410,14 @@ export function ExerciseCard({
   useEffect(() => {
     if (!answered && (mode === "typed" || mode === "dictation")) inputRef.current?.focus();
   }, [e.id, answered, mode]);
+
+  // A check that ended without a result leaves the learner in the field (sending blurred it).
+  const wasChecking = useRef(checking);
+  useEffect(() => {
+    if (wasChecking.current && !checking && !answered)
+      inputRef.current?.focus({ preventScroll: !!notice });
+    wasChecking.current = checking;
+  }, [checking, answered, notice]);
 
   const ownsEnter = useTabbed();
   // Keyboard: window-level so it works without focusing a control first.
@@ -846,6 +858,7 @@ export function ExerciseCard({
           />
         </form>
       ) : null}
+      {!answered ? notice : null}
 
       {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
         <div className="ex-foot">

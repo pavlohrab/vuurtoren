@@ -3,6 +3,7 @@ import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { describe, expect, it, vi } from "vitest";
 import type { AISentenceReport } from "./aiTypes.js";
+import { AICheckError } from "./errors.js";
 import type { SentenceFill, SentenceNeed } from "./liveAI.js";
 import { AI_WORDS_PER_SESSION, createLivePractice } from "./livePractice.js";
 import type { PracticeData } from "@app/nlp-client";
@@ -227,5 +228,39 @@ describe("practice with AI sentences", () => {
     expect(await practice.startTopicPractice({ ...base, kinds: ["topic-cloze"] })).toEqual([]);
     const scramble = await practice.startTopicPractice({ ...base, kinds: ["scramble"] });
     expect(scramble.map((e) => e.kind)).toEqual(Array(5).fill("scramble"));
+  });
+});
+
+describe("Use it: the AI cannot check", () => {
+  it("writes no event, keeps the word due, and says it was the check that failed", async () => {
+    const { repo } = await setup([["fiets", "learning"]]);
+    const cause = new Error("No answer");
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => (await repo.learnerModel("nl")) as LearnerModel,
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      aiUse: { ready: () => true, check: async () => Promise.reject(cause) },
+    });
+    const before = await repo.events();
+    const failed = await practice
+      .answerExercise(
+        {
+          id: "fiets-use",
+          kind: "use",
+          skill: "form",
+          key: "fiets",
+          instruction: "Use it",
+          prompt: { text: "fiets" },
+          answer: "",
+        },
+        { exerciseId: "fiets-use", answer: "Ik fiets.", hintsUsed: 0, ms: 5 },
+      )
+      .catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(AICheckError);
+    expect((failed as AICheckError).cause).toBe(cause);
+    expect(await repo.events()).toEqual(before);
   });
 });

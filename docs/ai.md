@@ -74,7 +74,9 @@ to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story 
 your level or drop a practice word.
 
 In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
-that result when it schedules the next exercise.
+that result when it schedules the next exercise. If the check fails, or no answer comes within
+30 seconds, Vuurtoren says why. You can press **Check** again or **Continue**, and a sentence you
+go on from does not count as right or wrong.
 
 ## Use Vuurtoren from Claude
 
