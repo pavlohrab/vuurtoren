@@ -193,7 +193,9 @@ export async function moveToAnki(
       if (card !== undefined && native) pairs.push({ native, anki: card, fresh: true });
     }
   }
-  for (const p of pairs) if (!p.fresh) decks.add(p.native.deck);
+  // A card Anki has is still in its deck there, wherever Vuurtoren has it.
+  const inAnki = pairs.filter((p) => !p.fresh).map((p) => p.anki);
+  for (const c of await anki.cardsInfo(inAnki)) if (c.deckName) decks.add(c.deckName);
 
   // Schedules: due on the same study day, with that gap as the interval. Cards due today or
   // overdue are due today; "0!" would leave them a 1-day interval, so theirs is set after.

@@ -4,6 +4,7 @@ import {
   RARER_DECK,
   convertWordNote,
   convertedPosition,
+  keyOfMeaning,
   picturesOf,
   rarerGroupOf,
   wordsToConvert,
@@ -115,5 +116,99 @@ describe("Anki words to Vuurtoren words", () => {
     expect([3.7, 3.2, 1.5].map(rarerGroupOf)).toEqual(["5,000–10,000", "10,000–20,000", "rarer"]);
     expect(convertedPosition(120, undefined)).toBe(120);
     expect(convertedPosition(undefined, 3.5)).toBeLessThan(convertedPosition(undefined, 2));
+  });
+
+  const bank = {
+    rank: 579,
+    word: "bank",
+    pos: "noun",
+    article: "de",
+    gloss: "couch, sofa",
+    second: {
+      gloss: "bank",
+      sense: "a bank (financial institution)",
+      sentence: "Ik haal geld bij de bank.",
+      translation: "I get money from the bank.",
+      mark: [20, 24] as [number, number],
+    },
+  };
+  const SECOND = "bank~a-bank-financial-institution";
+
+  it("gives a meaning of ours its key, and any other one the word's own", () => {
+    const ours = [
+      { key: "bank", gloss: "couch, sofa" },
+      { key: SECOND, gloss: "a bank (financial institution)" },
+      { key: "bank~to-lean", gloss: "to lean, sofa" },
+    ];
+    const keyFor = (gloss?: string) =>
+      keyOfMeaning({ ...note(1, ["bank"], "bank"), ...(gloss ? { gloss } : {}) }, ours);
+    expect(keyFor("The Bank")).toBe(SECOND);
+    expect(keyFor("bank (for money)")).toBe(SECOND);
+    expect(keyFor("lean")).toBe("bank~to-lean");
+    expect(keyFor("sofa")).toBe("bank");
+    expect(keyFor("a couch / sofa")).toBe("bank");
+    expect(keyFor("grandma's thing")).toBe("bank");
+    expect(keyFor(undefined)).toBe("bank");
+    expect(keyFor("( )")).toBe("bank");
+  });
+
+  it("keeps what the Anki note said, had recorded and had in other fields", async () => {
+    const own: NativeNote = {
+      ...note(
+        10,
+        [
+          "de fiets",
+          "my old bike",
+          '<img src="a.jpg">[sound:oma.mp3]',
+          "Mijn <b>fiets</b> is stuk.",
+        ],
+        "fiets",
+      ),
+      gloss: "my old bike",
+      sentence: "Mijn fiets is stuk.",
+      sentenceTranslation: "My bike is broken.",
+      aliases: ["fietsen"],
+      more: { glosses: ["wheels"], fields: ["van oma"] },
+    };
+    own.fields.push("bought in 1998");
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made, position } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.gloss).toBe("bicycle");
+    expect(made.aliases).toEqual(["fietsen"]);
+    expect(made.more).toEqual({
+      glosses: ["my old bike", "wheels"],
+      sentences: [{ text: "Mijn fiets is stuk.", translation: "My bike is broken." }],
+      audio: ["[sound:oma.mp3]"],
+      fields: ["van oma", "bought in 1998"],
+    });
+    expect(picturesOf(made.fields)).toBe('<img src="a.jpg">');
+    expect(position).toBe(1083);
+  });
+
+  it("makes the starter's second meaning its own note, a level later", async () => {
+    const c = await convertWordNote(note(80, ["bank", "bank"], "bank"), bank, undefined, {
+      key: SECOND,
+      gloss: "a bank (financial institution)",
+    });
+    expect(c).toMatchObject({
+      deck: starterDeck(3),
+      position: 1079,
+      note: { id: 80, key: SECOND, gloss: "bank", sentence: "Ik haal geld bij de bank." },
+    });
+  });
+
+  it("makes another meaning of the dictionary a word after the levels", async () => {
+    const c = await convertWordNote(
+      note(81, ["bank", "shoal"], "bank"),
+      bank,
+      { gloss: "bench", zipf: 5 },
+      { key: "bank~shoal", gloss: "shoal (in the sea)" },
+    );
+    expect(c!.deck).toBe(RARER_DECK);
+    expect(c!.note).toMatchObject({ id: 81, key: "bank~shoal", gloss: "shoal (in the sea)" });
+    expect(c!.note.fields[0]).toBe("de bank");
+    // It is no rare word: the list of rarer words has it under no frequency.
+    expect(c!.note.zipf).toBeUndefined();
+    expect(c!.position).toBeGreaterThan(10_000);
   });
 });
