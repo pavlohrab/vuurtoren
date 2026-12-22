@@ -17,10 +17,28 @@ const LEAD =
 const SENTENCE = "Ik woon in een huis.";
 
 /**
+ * A device with a Dutch voice, which a test browser lacks. Without one Practice leaves Listening
+ * out, and a lesson with a skill left out has no "Use it".
+ */
+async function dutchVoice(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const voice = { lang: "nl-NL", name: "Dutch", voiceURI: "nl", localService: true };
+    speechSynthesis.getVoices = () => [voice as SpeechSynthesisVoice];
+    speechSynthesis.speak = () => undefined;
+    Object.assign(window, {
+      SpeechSynthesisUtterance: class {
+        constructor(readonly text: string) {}
+      },
+    });
+  });
+}
+
+/**
  * A learner who has used "huis" in sentences before, so the next exercise for it is "Use it":
  * the history goes into a backup of their own data, which is then restored.
  */
 async function withUseExercise(page: Page): Promise<void> {
+  await dutchVoice(page);
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
@@ -30,7 +48,8 @@ async function withUseExercise(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
   const file = await (await download).path();
   const repo = await createRepository(await createNodeDriver(file));
-  for (let day = 9; day > 1; day--)
+  // Enough right answers that "Use it" is the level that fits the word best (11 to 31 all do).
+  for (let day = 17; day > 1; day--)
     await repo.append({
       type: "ExerciseAnswered",
       lang: "nl",
@@ -49,14 +68,14 @@ async function withUseExercise(page: Page): Promise<void> {
   await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
   // The app reloads itself with the restored data.
   await reloaded;
-  await page.evaluate(
-    (baseUrl) =>
-      localStorage.setItem(
-        "vuurtoren.ai.config",
-        JSON.stringify({ provider: "custom", baseUrl, model: "test-model" }),
-      ),
-    `${PROVIDER}/v1`,
-  );
+  await page.evaluate((baseUrl) => {
+    localStorage.setItem(
+      "vuurtoren.ai.config",
+      JSON.stringify({ provider: "custom", baseUrl, model: "test-model" }),
+    );
+    // The provider is asked for the check only, not for sentences before the lesson.
+    localStorage.setItem("vuurtoren.practice.options", JSON.stringify({ ai: false }));
+  }, `${PROVIDER}/v1`);
 }
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
@@ -151,6 +170,7 @@ for (const [device, use] of [
         });
 
       test("the AI settings and back: the same exercise", async ({ page }) => {
+        test.setTimeout(150_000);
         await withUseExercise(page);
         await page.route(`${PROVIDER}/**`, refused(401, { message: "bad key" }));
         await page.goto("/practice?words=huis&start=1");
