@@ -16,7 +16,13 @@ import type { ExerciseFeedback, ExerciseSubmit } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
 import { buzz, moving, play as playSound, type PracticeFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
-import { errorText } from "../services/errors.js";
+import {
+  AI_CHECK_LEAD,
+  AICheckError,
+  describeError,
+  errorText,
+  type SettingsPlace,
+} from "../services/errors.js";
 import type { AnswerResult } from "../services/types.js";
 import { countLessonToday } from "./lessonToday.js";
 import { rememberLesson } from "./practiceReturn.js";
@@ -37,6 +43,10 @@ export interface Resume {
   index: number;
   answered: Answered[];
   skipped: number;
+}
+
+export interface CheckFailed {
+  go?: SettingsPlace;
 }
 
 export interface SessionState {
@@ -65,6 +75,9 @@ export interface SessionState {
   /** Esc while an answer is saving: end once it settles. */
   endWhenSaved: boolean;
   error: string | null;
+  /** The error is a failed AI check: nothing was written, so the lesson may go on. `go` is where
+   * the cause is fixed. */
+  checkFailed: CheckFailed | null;
   ended: null | { answered: Answered[]; skipped: number; left: number };
 }
 
@@ -80,7 +93,10 @@ export type SessionEvent =
       result: AnswerResult;
       again: Exercise | null;
     }
-  | { type: "answer-failed"; step: number; message: string }
+  /** `check` says it was the AI check that failed, not the save. */
+  | { type: "answer-failed"; step: number; message: string; check?: CheckFailed }
+  /** Continue after a failed check: on without grading the sentence. */
+  | { type: "skip-unchecked"; moving: boolean }
   | { type: "said-right"; step: number; exercise: Exercise; result: AnswerResult }
   /** Continue; `moving: false` (Movement off) moves at once, else after the slide. */
   | { type: "continue"; moving: boolean }
@@ -111,6 +127,7 @@ export function initSession(planned: Exercise[], resume?: Resume): SessionState 
     confirmEnd: false,
     endWhenSaved: false,
     error: null,
+    checkFailed: null,
     ended: null,
   };
 }
@@ -149,6 +166,7 @@ function moveTo(s: SessionState, exercises: Exercise[]): SessionState {
     feedback: null,
     submitted: null,
     error: null,
+    checkFailed: null,
     comesBack: false,
     leaving: false,
   };
@@ -169,10 +187,10 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
   const current = s.exercises[s.index];
   switch (e.type) {
     case "answer-sent": {
-      if (!current || s.busy) return s;
+      if (!current || s.busy || s.leaving) return s;
       if (e.saidRight) return { ...s, busy: true, saidRight: new Set(s.saidRight).add(current.id) };
       if (s.feedback) return s;
-      return { ...s, busy: true, error: null };
+      return { ...s, busy: true, error: null, checkFailed: null };
     }
 
     case "answered": {
@@ -225,7 +243,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
 
     case "answer-failed": {
       if (e.step !== s.step) return settled({ ...s, busy: false });
-      return settled({ ...s, busy: false, error: e.message });
+      return settled({ ...s, busy: false, error: e.message, checkFailed: e.check ?? null });
     }
 
     case "said-right": {
@@ -255,6 +273,14 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       if (s.leaving) return s;
       if (!e.moving) return advance(s);
       return { ...s, leaving: true, step: s.step + 1 };
+    }
+
+    case "skip-unchecked": {
+      // Not graded and not counted: no answer, no second go, and the streak stays. The error
+      // goes with the press, so a second press does nothing.
+      if (!s.checkFailed || s.leaving) return s;
+      const gone = { ...s, error: null, checkFailed: null };
+      return e.moving ? { ...gone, leaving: true, step: s.step + 1 } : advance(gone);
     }
 
     case "left": {
@@ -336,6 +362,17 @@ interface SessionDeps {
   onFinish: (answered: Answered[], skipped: number, left?: number) => void;
 }
 
+/** What a failed answer says, and whether it was the AI check. */
+function failure(e: unknown): { message: string; check?: CheckFailed } {
+  if (!(e instanceof AICheckError))
+    return { message: errorText(e, "The answer could not be saved.") };
+  const { go } = describeError(e);
+  return {
+    message: `${AI_CHECK_LEAD} ${errorText(e)}`,
+    check: go ? { go } : {},
+  };
+}
+
 /** The latest value, for code that runs later (set before other layout effects read it). */
 function useLatest<T>(value: T): MutableRefObject<T> {
   const ref = useRef(value);
@@ -388,6 +425,15 @@ export function usePracticeSession(
     return () => window.clearTimeout(t);
   }, [s.leaving, s.step]);
 
+  // Leaving the lesson stops an AI check still running, so it isn't graded behind the learner's
+  // back while the kept lesson offers the same exercise again.
+  const left = useRef<AbortController>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    left.current = controller;
+    return () => controller.abort();
+  }, []);
+
   // Leaving the lesson: nothing keeps talking. Leaving by the sidebar (or closing the app)
   // after three answers still counts the lesson for today; ending it normally counts it in
   // `finish`.
@@ -425,18 +471,22 @@ export function usePracticeSession(
   }, [skipDictation, s.index]);
 
   const submit = async (sub: ExerciseSubmit) => {
-    if (!current || s.busy || s.feedback) return;
+    if (!current || s.busy || s.feedback || s.leaving) return;
     const step = s.step;
     dispatch({ type: "answer-sent" });
     try {
       // Try again is a second go: it moves no date.
       const sent = s.retried.has(current.id) ? { ...current, repeat: true as const } : current;
-      const result = await services.answerExercise(sent, {
-        exerciseId: current.id,
-        answer: sub.answer,
-        hintsUsed: sub.hintsUsed,
-        ms: Date.now() - shownAt.current,
-      });
+      const result = await services.answerExercise(
+        sent,
+        {
+          exerciseId: current.id,
+          answer: sub.answer,
+          hintsUsed: sub.hintsUsed,
+          ms: Date.now() - shownAt.current,
+        },
+        left.current?.signal,
+      );
       // One second go per word: not again after a retry, and not for a second go itself.
       const again =
         !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)
@@ -446,11 +496,7 @@ export function usePracticeSession(
       playSound(result.correct ? "right" : "wrong", feel);
       if (!result.correct) buzz(feel);
     } catch (e) {
-      dispatch({
-        type: "answer-failed",
-        step,
-        message: errorText(e, "The answer could not be saved."),
-      });
+      dispatch({ type: "answer-failed", step, ...failure(e) });
     }
   };
 
@@ -493,6 +539,11 @@ export function usePracticeSession(
     dispatch({ type: "continue", moving: moving(feel) });
   };
 
+  /** Continue after a failed check: the sentence stays ungraded. */
+  const goOnUnchecked = () => {
+    if (!s.leaving && once()) dispatch({ type: "skip-unchecked", moving: moving(feel) });
+  };
+
   /**
    * "Another example" (VAR): after answering a sentence exercise, one more with the same word
    * comes next, in another sentence. Moved on or ended meanwhile: the late one is dropped.
@@ -530,6 +581,7 @@ export function usePracticeSession(
     submit,
     saidRight,
     goNext,
+    goOnUnchecked,
     another,
     tryAgain,
     skipSpeaking,

@@ -19,7 +19,8 @@ if (typeof window !== "undefined") {
     unobserve() {}
     disconnect() {}
   };
-  Element.prototype.scrollIntoView ??= () => {};
+  // Chrome gives a promise back, so an effect that returns the call breaks when it is cleaned up.
+  Element.prototype.scrollIntoView ??= () => Promise.resolve();
   // jsdom has window.scrollTo but only logs "Not implemented" (route changes scroll to the top).
   window.scrollTo = (() => {}) as typeof window.scrollTo;
   // Saving a file clicks an <a download>; jsdom would try (and fail, noisily) to navigate.

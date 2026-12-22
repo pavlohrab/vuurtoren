@@ -89,11 +89,11 @@ export function createAnthropic(
         if (res.stop_reason === "max_tokens")
           throw new AIError(
             "The model used its whole answer length before writing any text (reasoning models think first). Choose a model without long thinking, or try again.",
-            "server",
+            "unusable",
           );
         if (res.stop_reason === "refusal")
           throw new AIError("The model declined to write this. Try another topic.", "server");
-        throw new AIError("The model returned no text.", "server");
+        throw new AIError("The model returned no text.", "unusable");
       }
       const u = res.usage;
       return {

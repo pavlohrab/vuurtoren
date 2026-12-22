@@ -12,8 +12,9 @@ from your provider if you want to use these features.
 
 ## Providers
 
-Open **Settings → AI (optional)**, choose your provider and paste the API key it gave you. Choose a model,
+Open **Settings → AI settings**, choose your provider and paste the API key it gave you. Choose a model,
 then press **Save key** and **Test connection**.
+For **Other (OpenAI-compatible)** the key is optional.
 
 | Provider                  | Address                                                   | Default model             |
 | ------------------------- | --------------------------------------------------------- | ------------------------- |
@@ -40,7 +41,7 @@ A long story (Long, about 1,500 words, or Extended, about 2,400) takes one to fi
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.
 
-Your provider sets the price. **Settings → AI (optional)** shows an estimate of how much you've used on
+Your provider sets the price. **Settings → AI settings** shows an estimate of how much you've used on
 this device. Check your provider's account for the bill.
 
 ## Privacy
@@ -74,7 +75,9 @@ to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story 
 your level or drop a practice word.
 
 In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
-that result when it schedules the next exercise.
+that result when it schedules the next exercise. If the check fails, or no answer comes within
+30 seconds, Vuurtoren says why. You can press **Check** again or **Continue**, and a sentence you
+go on from does not count as right or wrong.
 
 ## Use Vuurtoren from Claude
 
@@ -82,7 +85,7 @@ If you use Claude Code or Claude Desktop, Claude can call Vuurtoren's tools over
 own Claude plan. You don't need an API key for this, and Vuurtoren never asks for your Claude login.
 
 The MCP server (`apps/mcp`) runs on your computer and opens the desktop app's data file, so this
-needs the desktop app. Settings → AI (optional) → **Use with Claude** shows the commands with your data file
+needs the desktop app. Settings → AI settings → **Use with Claude** shows the commands with your data file
 filled in.
 
 1. Build the MCP server once: `pnpm install && pnpm build` in a copy of this repository.

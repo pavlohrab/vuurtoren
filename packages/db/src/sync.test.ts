@@ -227,6 +227,48 @@ describe("sync between devices", () => {
     expect(await a.repo.exportEvents("", 100, "Z")).toEqual([answer]);
   });
 
+  it("says it holds events of a newer app, until a version that knows them opens the data", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0 + 1000);
+    expect(await a.repo.hasNewerEvents()).toBe(false);
+    await b.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await send(b.repo, a.repo);
+    expect(await a.repo.hasNewerEvents()).toBe(false);
+    const from = (id: string, v: number, event: object) =>
+      ({
+        id,
+        deviceId: "Z",
+        hlc: `${String(T0 + 10).padStart(15, "0")}-00000-Z`,
+        createdAt: T0 + 10,
+        v,
+        event,
+      }) as unknown as SyncEvent;
+    await a.repo.importEvents([
+      from("01JZZZZZZZZZZZZZZZZZZZZZZZ", 1, { type: "FromTheFuture", lang: "nl" }),
+    ]);
+    expect(await a.repo.hasNewerEvents()).toBe(true);
+
+    const c = await device("C", T0);
+    await c.repo.importEvents([
+      from("01JZZZZZZZZZZZZZZZZZZZZZZY", 99, {
+        type: "WordStateSet",
+        lang: "nl",
+        key: "huis",
+        state: "known",
+      }),
+    ]);
+    expect(await c.repo.hasNewerEvents()).toBe(true);
+    // Opened again by the same version: still there.
+    const same = await createRepository(c.driver, { deviceId: "C" });
+    expect(await same.hasNewerEvents()).toBe(true);
+    // A version that knows the event: here the stored version is one this code knows.
+    await c.driver.exec("DROP TRIGGER IF EXISTS events_no_update");
+    await c.driver.exec("UPDATE events SET v = 1 WHERE v = 99");
+    const newer = await createRepository(c.driver, { deviceId: "C" });
+    expect(await newer.hasNewerEvents()).toBe(false);
+    expect((await newer.word("nl", "huis"))?.state).toBe("known");
+  });
+
   it("compacts older Anki snapshots and the contents of deleted texts, projections unchanged", async () => {
     const a = await device("A", T0);
     const snap = (state: "known" | "learning"): AppEvent => ({

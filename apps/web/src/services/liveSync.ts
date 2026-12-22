@@ -638,6 +638,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       return status(read());
     },
 
+    // Asks the database, so it can wait behind an import. `syncStatus` must not.
+    async newerSynced() {
+      return repo.hasNewerEvents();
+    },
+
     async setUpSync(place, how, passphrase, deviceName, onProgress) {
       setups++;
       return exclusive(async () => {

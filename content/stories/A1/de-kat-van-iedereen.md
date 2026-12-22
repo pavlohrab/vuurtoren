@@ -27,13 +27,13 @@ Op een dag is Moos weg.
 Hij komt niet om zes uur.
 > He does not come at six.
 Hij komt ook niet om zeven uur.
-> He doesn't come at seven either.
+> He does not come at seven either.
 Ik maak me zorgen.
 > I am worried.
 Ik ga de straat op.
 > I go out into the street.
 Ik bel bij de buren aan.
-> I ring the neighbours' bells.
+> I ring the doorbells of the neighbours.
 
 Op nummer drie woont Peter.
 > Peter lives at number three.
@@ -53,7 +53,7 @@ Op nummer zeven woont Fatima.
 Dat is Bram," zegt ze.
 > That's Bram," she says.
 "Hij krijgt bij mij om zeven uur eten.
-> "He gets his food at my place at seven.
+> "He gets food from me at seven.
 Hij is vandaag niet gekomen."
 > He didn't come today."
 
@@ -68,14 +68,14 @@ Iedereen kent hem.
 En iedereen geeft hem eten.
 > And everyone gives him food.
 Hij heeft vijf namen en vijf keer eten per dag.
-> He has five names and five dinners a day.
+> He has five names and gets food five times a day.
 Daarom is hij zo dik!
 > That is why he is so fat!
 
 Dan horen we iets.
 > Then we hear something.
 Het komt uit een oud huisje achter een tuin.
-> It is coming from a little old building behind a garden.
+> It comes from a little old house behind a garden.
 De deur is dicht.
 > The door is closed.
 Peter doet hem open.

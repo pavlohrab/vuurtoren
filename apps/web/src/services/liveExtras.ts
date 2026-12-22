@@ -93,7 +93,7 @@ export interface LiveExtrasDeps {
   opened?: (textId: string) => boolean;
   /** Wait between two texts of the background run (ms). */
   pauseMs?: number;
-  /** The AI provider (Settings, AI): English for every sentence when the learner chose it. */
+  /** The AI provider (Settings → AI settings): English for every sentence when the learner chose it. */
   ai?: { ready: () => boolean; translate: (s: string[]) => Promise<string[]>; model: () => string };
   /**
    * Where the English comes from (Settings, Reading): the offline model, or the AI for texts
@@ -596,7 +596,7 @@ export function createLiveExtras({
     // A verb whose particle stands elsewhere: the English of the joined pair ("geeft … op" →
     // "give up"), not of the verb alone ("gives"), or none.
     const split = splitVerbs(tokens);
-    const joined = new Map<number, AlignedMeaning | undefined>();
+    const joined = new Map<number, AlignedMeaning | null | undefined>();
     for (const s of x.sentences)
       for (const t of sents.get(s.sent) ?? [])
         if (split.has(t.i)) joined.set(t.i, pairedEnglish(s, tokens, t.i, true));
@@ -646,7 +646,7 @@ export function createLiveExtras({
     text: { id: string; content: string; analyzerVersion?: string | null | undefined },
     tokens: readonly AnalyzedToken[],
     i: number,
-  ): Promise<AlignedMeaning | undefined> {
+  ): Promise<AlignedMeaning | null | undefined> {
     const t = tokens[i];
     if (!t || !splitVerbs(tokens).has(i)) return undefined;
     const x = await extrasFor(repo, text);

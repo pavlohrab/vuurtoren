@@ -11,7 +11,7 @@ import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 import { topicsReadyChanged } from "../grammar/topicReady.js";
 
-/** Settings → AI: provider, model, key (stored on this device only), test and spend note. */
+/** Settings → AI settings: provider, model, key (stored on this device only), test and spend note. */
 export function AISettings() {
   const services = useServices();
   const qc = useQueryClient();
@@ -72,6 +72,8 @@ export function AISettings() {
   if (!form) return null;
   const preset = presetFor(form.provider);
   const st = status.data;
+  // "Other" may be a hosted service: its key is optional.
+  const takesKey = preset.needsKey || st?.keySaved || preset.id === "custom";
   const set = (patch: Partial<AISettingsData>) => setDraft({ ...form, ...patch });
   const pickProvider = (id: string) => {
     const p = presetFor(id as ProviderId);
@@ -81,7 +83,7 @@ export function AISettings() {
   // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
   return (
-    <section className="stack" aria-label="AI">
+    <section className="stack" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
       <div style={{ maxWidth: 320 }}>
         <Select
@@ -94,7 +96,7 @@ export function AISettings() {
       <p className="k-hint" style={{ margin: 0 }}>
         {preset.note}
       </p>
-      {preset.needsKey || st?.keySaved ? (
+      {takesKey ? (
         <Input
           label="API key"
           type="password"
@@ -177,7 +179,7 @@ export function AISettings() {
             value={form.baseUrl}
             onChange={(e) => set({ baseUrl: e.target.value })}
           />
-          {preset.needsKey || st?.keySaved ? (
+          {takesKey ? (
             <Input
               label="Key passphrase (optional)"
               type="password"

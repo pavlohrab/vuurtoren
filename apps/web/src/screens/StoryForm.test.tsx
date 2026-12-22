@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { AIError } from "@app/ai";
 import { App } from "../App.js";
 import { MOCK_STORY } from "../services/mockAI.js";
 import { createMockServices } from "../services/mock.js";
@@ -16,19 +17,30 @@ function setup(path = "/", patch: Partial<AppServices> = {}) {
 }
 
 describe("Write a story", () => {
-  it("a provider that takes too long says so, with Try again, and keeps the form", async () => {
-    const slow = Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
-    const { user } = setup("/import?tab=story", {
-      createStory: vi.fn(async () => {
-        throw slow;
-      }),
-    });
-    await user.type(await screen.findByLabelText("Topic (optional)"), "de markt");
-    await user.click(screen.getByRole("button", { name: "Write the story" }));
-    expect(await screen.findByText(/the AI provider took too long/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Topic (optional)")).toHaveValue("de markt");
-  });
+  it.each([
+    [
+      new AIError("x", "timeout"),
+      "The text couldn't be written. Your AI provider took too long to answer. Try again.",
+    ],
+    [
+      new AIError("401: bad key", "auth", 401),
+      "The text couldn't be written. Your AI provider did not accept your API key. Open Settings → AI settings, enter the key again or enter a new one, and press Save key.",
+    ],
+  ])(
+    "says why the story wasn't written, with Try again, and keeps the form",
+    async (error, said) => {
+      const { user } = setup("/import?tab=story", {
+        createStory: vi.fn(async () => {
+          throw error;
+        }),
+      });
+      await user.type(await screen.findByLabelText("Topic (optional)"), "de markt");
+      await user.click(screen.getByRole("button", { name: "Write the story" }));
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Topic (optional)")).toHaveValue("de markt");
+    },
+  );
 
   it("a story that finishes after you left the form stays there, the toast opens it", async () => {
     let done!: () => void;

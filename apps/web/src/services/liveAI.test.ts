@@ -5,6 +5,7 @@ import { failOnce } from "@app/db/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
 import { NlpClient } from "@app/nlp-client";
+import { describeError, errorText } from "./errors.js";
 import { createLiveAI } from "./liveAI.js";
 import type { Settings } from "./types.js";
 
@@ -64,9 +65,8 @@ function memStorage(): KeyValueStorage & { all(): string } {
   };
 }
 
-async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d) {
+async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d, storage = memStorage()) {
   const repo = await createRepository(driver(await createNodeDriver()));
-  const storage = memStorage();
   const settings: Settings = {
     ankiUrl: "x",
     nlpUrl: "http://nlp",
@@ -412,5 +412,147 @@ describe("careful mode services", () => {
     expect(bodies).toHaveLength(1);
     expect(JSON.parse(bodies[0]!).model).toBe("claude-sonnet-5-5");
     expect((await ai.aiUsage()).calls).toBe(1);
+  });
+});
+
+describe("Use it: a check that gets no answer", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** A provider whose answer comes only when the test sends it; the abort is noted. */
+  async function held() {
+    let send!: (r: Response) => void;
+    let reached!: () => void;
+    // The request left for the provider (a promise, as polling would move the fake clock).
+    const sent = new Promise<void>((r) => (reached = r));
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init: RequestInit) => {
+        if (url.includes("/analyze/text"))
+          return Promise.resolve(new Response(JSON.stringify([{ tokens: [] }])));
+        signals.push(init.signal!);
+        reached();
+        return new Promise<Response>((r) => (send = r));
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const answerNow = () =>
+      send(
+        new Response(JSON.stringify({ content: [{ type: "text", text: '{"verdict":"right"}' }] })),
+      );
+    return { ai, signals, answerNow, sent };
+  }
+  const ask = { word: "koffie", sentence: "Ik drink koffie." };
+
+  it("stops after 30 seconds, and a late answer changes nothing", async () => {
+    const { ai, signals, answerNow, sent } = await held();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let outcome: unknown = "waiting";
+    const done = ai.checkUse(ask).then(
+      (r) => (outcome = r),
+      (e: unknown) => (outcome = e),
+    );
+    await sent;
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(outcome).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(outcome).toMatchObject({ name: "AIError", kind: "timeout" });
+    expect(signals[0]!.aborted).toBe(true);
+    answerNow();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(outcome).toMatchObject({ kind: "timeout" });
+  });
+
+  it("leaves no timer behind after an answer", async () => {
+    const { ai, answerNow, sent } = await held();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const done = ai.checkUse(ask);
+    await sent;
+    answerNow();
+    await expect(done).resolves.toMatchObject({ verdict: "right" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("Other (OpenAI-compatible): the key is optional", () => {
+  it.each([
+    ["without a key", undefined, null],
+    ["with a key", "sk-own", "Bearer sk-own"],
+  ])("tests the connection %s", async (_name, key, header) => {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent.push(new Headers(init.headers).get("authorization"));
+        return new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAISettings({ provider: "custom", baseUrl: "http://nas:8000/v1", model: "m" });
+    if (key) await ai.saveAIKey(key);
+    expect((await ai.aiStatus()).configured).toBe(true);
+    await expect(ai.testAI()).resolves.toMatchObject({ text: "OK" });
+    expect(sent).toEqual([header]);
+  });
+});
+
+describe("a saved key that is locked", () => {
+  it("says to unlock it, not that the key was refused", async () => {
+    const { storage, ai } = await setup();
+    await ai.saveAIKey("sk-secret", "pass");
+    // A new session on the same device: the key is locked.
+    const { ai: later } = await setup((d) => d, storage);
+    const e = await later.testAI().catch((x: unknown) => x);
+    expect(describeError(e)).toEqual({
+      source: "other",
+      message: "Your API key is locked.",
+      next: "Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.",
+      go: { section: "ai", label: "AI settings" },
+    });
+    expect(errorText(e)).toBe(
+      "Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.",
+    );
+    await expect(later.checkUse({ word: "koffie", sentence: "Ik." })).rejects.toThrow(
+      "Your API key is locked.",
+    );
+  });
+});
+
+describe("Use it: the learner leaves while it checks", () => {
+  it("stops the request", async () => {
+    let signal!: AbortSignal;
+    let reached!: () => void;
+    const sent = new Promise<void>((r) => (reached = r));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        signal = init.signal!;
+        reached();
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const left = new AbortController();
+    const done = ai.checkUse({ word: "koffie", sentence: "Ik drink koffie." }, left.signal);
+    await sent;
+    left.abort();
+    await expect(done).rejects.toMatchObject({ name: "AbortError" });
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("sends nothing when the learner had already left", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const left = new AbortController();
+    left.abort();
+    await expect(
+      ai.checkUse({ word: "koffie", sentence: "Ik." }, left.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

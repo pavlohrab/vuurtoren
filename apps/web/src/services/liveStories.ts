@@ -178,13 +178,14 @@ export function createLiveStories(deps: LiveStoriesDeps) {
 
   /**
    * A story word's English from the bundle's word pairs (no server): the words it pairs with, and
-   * how sure the pairing is. Undefined for other texts, or a word with no pair.
+   * how sure the pairing is. Undefined for other texts, or a word with no pair; null for a pair
+   * that is no meaning.
    */
   async function storyAlign(
     text: StoryTextRef,
     tokens: AnalyzedToken[],
     i: number,
-  ): Promise<AlignedMeaning | undefined> {
+  ): Promise<AlignedMeaning | null | undefined> {
     const t = tokens[i];
     if (!t) return undefined;
     return pairedEnglish((await storySentencePairs(text, tokens)).get(t.sent), tokens, i);

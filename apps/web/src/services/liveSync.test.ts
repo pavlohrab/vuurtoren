@@ -41,7 +41,8 @@ async function device(
   clock: { t: number },
   over: Partial<Parameters<typeof createLiveSync>[0]> = {},
 ) {
-  const repo = await createRepository(await createNodeDriver(), { deviceId: id });
+  const driver = await createNodeDriver();
+  const repo = await createRepository(driver, { deviceId: id });
   const storage = memStorage();
   const changed = vi.fn();
   const keys = memKeys();
@@ -49,7 +50,7 @@ async function device(
   const sync = createLiveSync({ ...deps, ...over });
   /** The app opened again: the same data, storage and key store, nothing in memory. */
   const reopen = () => createLiveSync({ ...deps, ...over });
-  return { repo, storage, changed, sync, keys, reopen };
+  return { repo, driver, storage, changed, sync, keys, reopen };
 }
 
 /** This device's segment files in the place. */
@@ -100,6 +101,51 @@ describe("sync on a device", () => {
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: true, changed: false });
+  });
+
+  it("says when a newer Vuurtoren's changes arrived, with sync on and off", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const fetch = fakeServer(new Map(), "ksync_t");
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    expect(await laptop.sync.services.newerSynced()).toBe(false);
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+
+    // A kind of change this version does not know, as a newer laptop writes it into its log.
+    await laptop.driver.exec(
+      "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [
+        "01JZZZZZZZZZZZZZZZZZZZZZZZ",
+        "aaaaaaaaaaaa",
+        `${String(clock.t).padStart(15, "0")}-00000-aaaaaaaaaaaa`,
+        "FromTheFuture",
+        JSON.stringify({ type: "FromTheFuture", lang: "nl" }),
+        clock.t,
+        1,
+      ],
+    );
+    await laptop.sync.services.syncNow();
+    clock.t += 16_000;
+    // Sync by itself reports changes, so the screens ask again.
+    expect(await phone.sync.auto("timer")).toMatchObject({ ran: true, changed: true });
+    expect(await phone.sync.services.newerSynced()).toBe(true);
+    await phone.sync.services.stopSync();
+    expect(await phone.sync.services.newerSynced()).toBe(true);
+  });
+
+  it("answers the sync status while the database is busy", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const phone = await device("bbbbbbbbbbbb", fakeServer(new Map(), "ksync_t"), clock);
+    let release = () => {};
+    const busy = phone.repo.exclusive(() => new Promise<void>((done) => (release = done)));
+    const late = new Promise((done) => setTimeout(() => done("late"), 500));
+    expect(await Promise.race([phone.sync.services.syncStatus(), late])).toMatchObject({
+      place: null,
+    });
+    release();
+    await busy;
   });
 
   it("a text that becomes readable refreshes the screens, also with no new events", async () => {

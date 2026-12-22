@@ -1,13 +1,14 @@
 /**
- * Bookmarks in the reader. With the bars down only ⋯ and the ribbon float, exactly where the bar
- * has them, so nothing moves when the bars come and go. `BOOKMARK_SHOTS=<dir>` also saves
- * screenshots there (phone and computer, Book and Scroll, light and dark).
+ * Bookmarks in the reader. With the bars down only ⋯ and the ribbon float. On a computer they keep
+ * the bar's boxes, so nothing moves when the bars come and go; on a phone they sit in the camera
+ * band, above the text. `BOOKMARK_SHOTS=<dir>` also saves screenshots there (phone and computer,
+ * Book and Scroll, light and dark).
  */
 import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { type Box, boxOf, emptyMiddle, expectSameBox, shot } from "./reader.js";
+import { type Box, boxOf, emptyMiddle, expectInBand, expectSameBox, shot } from "./reader.js";
 
 const SHOTS = process.env["BOOKMARK_SHOTS"];
 
@@ -35,7 +36,11 @@ for (const size of SIZES) {
     test.describe(`${size.name} ${size.viewport.width}px, ${mode}`, () => {
       test.use({ viewport: size.viewport, hasTouch: size.hasTouch, isMobile: size.isMobile });
 
-      test("with the bars down, ⋯ and the ribbon stay where the bar has them", async ({ page }) => {
+      const phone = size.name === "phone";
+      const title = phone
+        ? "with the bars down, ⋯ and the ribbon sit on the band's foot, clear of the text"
+        : "with the bars down, ⋯ and the ribbon stay where the bar has them";
+      test(title, async ({ page }) => {
         await page.addInitScript(
           (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
           pages,
@@ -59,7 +64,7 @@ for (const size of SIZES) {
           await page.waitForTimeout(500);
           const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
           const barRibbon = await boxOf(page, ".topbar .ribbon");
-          if (opened) {
+          if (opened && !phone) {
             expectSameBox(barMore, opened[0], "⋯ as opened");
             expectSameBox(barRibbon, opened[1], "ribbon as opened");
           }
@@ -70,8 +75,28 @@ for (const size of SIZES) {
           await page.mouse.click(spot.x, spot.y);
           await expect(html).toHaveAttribute("data-book-bare", "");
           await page.waitForTimeout(500);
-          expectSameBox(barMore, await boxOf(page, ".book-margin-more"), "⋯");
-          expectSameBox(barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+          if (phone) {
+            // The band is measured with the bars down, so the boxes as opened are checked here.
+            if (opened) {
+              await expectInBand(page, barMore, opened[0], "⋯ as opened");
+              await expectInBand(page, barRibbon, opened[1], "ribbon as opened");
+            }
+            const more = await boxOf(page, ".book-margin-more");
+            const ribbon = await boxOf(page, ".book-margin-ribbon");
+            await expectInBand(page, barMore, more, "⋯");
+            await expectInBand(page, barRibbon, ribbon, "ribbon");
+            // No camera band: the band is its 40 px floor, so the buttons sit at y 6 to 38.
+            for (const [what, float] of [
+              ["⋯", more],
+              ["ribbon", ribbon],
+            ] as const)
+              expect(Math.abs(float.y - 6), `${what} top: 6, float ${float.y}`).toBeLessThanOrEqual(
+                1,
+              );
+          } else {
+            expectSameBox(barMore, await boxOf(page, ".book-margin-more"), "⋯");
+            expectSameBox(barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+          }
           await shot(page, SHOTS, `${size.name}-${mode}-${theme}-down`);
 
           // The float's ribbon works: it marks, and the bar shows the same.
@@ -82,6 +107,94 @@ for (const size of SIZES) {
           if (SHOTS) await page.waitForTimeout(400);
           await shot(page, SHOTS, `${size.name}-${mode}-${theme}-down-toggled`);
         }
+      });
+    });
+  }
+}
+
+for (const viewport of [
+  { width: 412, height: 900 },
+  { width: 844, height: 390 },
+]) {
+  for (const pages of ["turn", "scroll"] as const) {
+    const mode = pages === "turn" ? "book" : "scroll";
+    test.describe(`phone ${viewport.width}x${viewport.height}, ${mode}, a camera band`, () => {
+      test.use({ viewport, hasTouch: true, isMobile: true });
+
+      test("a 42 px camera band: ⋯ and the ribbon sit at y 8 to 40, 6 px above the text", async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await openStory(page);
+        await page.evaluate(() =>
+          document.documentElement.style.setProperty("--native-safe-top", "42px"),
+        );
+        await page.waitForTimeout(500);
+        const html = page.locator("html");
+        const barsDown = async () => {
+          if ((await html.getAttribute("data-book-bare")) === null) {
+            const spot = await emptyMiddle(page);
+            await page.mouse.click(spot.x, spot.y);
+          }
+          await expect(html).toHaveAttribute("data-book-bare", "");
+          await page.waitForTimeout(500);
+        };
+        const barsUp = async () => {
+          if ((await html.getAttribute("data-book-bare")) !== null)
+            await page.getByRole("button", { name: "Reading controls" }).click();
+          await expect(html).not.toHaveAttribute("data-book-bare", "");
+          await page.waitForTimeout(500);
+        };
+        const centre = (b: Box) => b.y + b.height / 2;
+        const name = `phone${viewport.width}x${viewport.height}-${mode}-band42`;
+
+        for (const theme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
+          // The bar's boxes, with the bars up.
+          await barsUp();
+          const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
+          const barRibbon = await boxOf(page, ".topbar .ribbon");
+          await barsDown();
+
+          const more = await boxOf(page, ".book-margin-more");
+          await expectInBand(page, barMore, more, "⋯");
+          await expectInBand(page, barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+          expect(Math.abs(more.y - 8), `⋯ top: 8, float ${more.y}`).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(more.y + more.height - 40),
+            `⋯ bottom: 40, float ${more.y + more.height}`,
+          ).toBeLessThanOrEqual(1);
+          for (const sel of [".book-margin-back", ".book-margin-title"]) {
+            const b = await boxOf(page, sel);
+            expect(
+              Math.abs(centre(b) - centre(more)),
+              `${sel} centre: ⋯ ${centre(more)}, ${centre(b)}`,
+            ).toBeLessThanOrEqual(1);
+          }
+          // The back link's finger area: 6 px above and below its 32 px line, 44 px in all.
+          const finger = await page.locator(".book-margin-back").evaluate((el) => {
+            const c = getComputedStyle(el, "::after");
+            return [c.top, c.bottom];
+          });
+          expect(finger).toEqual(["-6px", "-6px"]);
+          expect((await boxOf(page, ".book-margin-back")).height).toBeCloseTo(32, 0);
+          await shot(page, SHOTS, `${name}-${theme}-down`);
+        }
+
+        // The band fades in, and not under reduced motion.
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await barsUp();
+        await barsDown();
+        const animation = () =>
+          page.locator(".book-margin").evaluate((el) => getComputedStyle(el).animationName);
+        expect(await animation()).toBe("none");
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await barsUp();
+        await barsDown();
+        expect(await animation()).toBe("k-fade-in");
       });
     });
   }

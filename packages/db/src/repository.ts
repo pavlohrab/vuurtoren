@@ -1611,6 +1611,12 @@ export async function createRepository(
         return rows[0] ? json<{ at: number; sources: string[] }>(rows[0]["value"]) : null;
       }),
 
+    hasNewerEvents: () =>
+      serial(
+        async () =>
+          (await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")).length > 0,
+      ),
+
     eventCount: () =>
       serial(async () => Number((await driver.exec("SELECT count(*) AS c FROM events"))[0]?.["c"])),
 

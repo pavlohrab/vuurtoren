@@ -1,14 +1,22 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AIError } from "@app/ai";
 import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
+import { play as playSound } from "../practice/feel.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
+import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
-import type { AppServices } from "../services/types.js";
+import type { AppServices, AttemptInput } from "../services/types.js";
+
+vi.mock("../practice/feel.js", async (load) => {
+  const real = await load<typeof import("../practice/feel.js")>();
+  return { ...real, play: vi.fn(real.play) };
+});
 
 function setup(
   exercises: Exercise[] = MOCK_EXERCISES,
@@ -1079,5 +1087,147 @@ describe("Practice keys list", () => {
     expect(within(keys).getByText("D")).toBeInTheDocument();
     expect(within(keys).getByText("H")).toBeInTheDocument();
     expect(within(keys).getByText(/de or het/)).toBeInTheDocument();
+  });
+});
+
+describe("a sentence the AI can't check", () => {
+  const sentence = (id: string): Exercise => ({
+    id,
+    kind: "use",
+    skill: "form",
+    key: id,
+    instruction: "Write a sentence with this word",
+    prompt: { text: id },
+    answer: "",
+  });
+  beforeEach(() => vi.mocked(playSound).mockClear());
+  const LEAD =
+    "The AI could not check your sentence. If you go on, it will not count as right or wrong.";
+
+  /** The lesson's AI check fails with `cause`; the other exercises are graded as usual. */
+  async function failing(
+    exercises: Exercise[],
+    cause: Error = new AIError("x", "rate-limit", 429),
+  ) {
+    const app = setup(exercises);
+    const graded = app.services.answerExercise;
+    const check = vi.fn(async (exercise: Exercise, attempt: AttemptInput) => {
+      if (exercise.kind === "use") throw new AICheckError(cause);
+      return graded(exercise, attempt);
+    });
+    app.services.answerExercise = check;
+    await begin(app.user);
+    return { ...app, check };
+  }
+  const field = () => screen.getByRole("textbox", { name: "Your answer" });
+  async function write(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(
+      await screen.findByRole("textbox", { name: "Your answer" }),
+      "Ik fiets.{Enter}",
+    );
+    return screen.findByRole("alert");
+  }
+
+  it("says so once, keeps the sentence, and Check sends it again", async () => {
+    const { user, check } = await failing([sentence("fiets"), sentence("huis")]);
+    const alert = await write(user);
+    expect(alert).toHaveTextContent(
+      `${LEAD} Your AI provider is asking you to wait. Try again in a few minutes.`,
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(field()).toHaveValue("Ik fiets.");
+    expect(field()).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    // Nothing to fix in Settings for this cause.
+    expect(screen.queryByRole("link", { name: "AI settings →" })).not.toBeInTheDocument();
+    // While it checks again, the error and Continue are gone.
+    check.mockImplementationOnce(() => new Promise(() => undefined));
+    await user.click(screen.getByRole("button", { name: "Check" }));
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  });
+
+  it("Continue goes on, and the end page does not count that sentence", async () => {
+    const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const { user } = await failing([choice, sentence("fiets")]);
+    await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await write(user);
+    // The last one: the button says Finish, as the lesson's own does.
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 1 correct.")).toBeInTheDocument();
+    expect(playSound).toHaveBeenCalledWith("done", expect.anything());
+    expect(screen.queryByRole("button", { name: "fiets" })).not.toBeInTheDocument();
+  });
+
+  it("a lesson with only that sentence ends without a score, a chime or a lesson today", async () => {
+    const { user } = await failing([sentence("fiets")]);
+    await write(user);
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    expect(await screen.findByText("No exercises were answered.")).toBeInTheDocument();
+    expect(document.querySelector(".done-ring")).toBeNull();
+    expect(playSound).not.toHaveBeenCalledWith("done", expect.anything());
+    expect(screen.queryByText(/0\/0/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/lessons? today/)).not.toBeInTheDocument();
+    expect(localStorage.getItem("vuurtoren.practice.today")).toBeNull();
+  });
+
+  it("offers the AI settings for a refused key, and coming back finds the same exercise", async () => {
+    const { user, history } = await failing(
+      [sentence("fiets"), sentence("huis")],
+      new AIError("401: bad key", "auth", 401),
+    );
+    await write(user);
+    await user.click(screen.getByRole("link", { name: "AI settings →" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/settings"));
+    expect(history.location.search).toContain("section=ai");
+    // The lesson is off the screen before we go back.
+    expect(await screen.findByRole("button", { name: "Test connection" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument();
+    history.back();
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    expect(field()).toHaveValue("");
+  });
+
+  it("says a locked key is locked, with Continue and the AI settings", async () => {
+    const { user } = await failing([sentence("fiets")], new AILockedError());
+    expect(await write(user)).toHaveTextContent(
+      `${LEAD} Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.`,
+    );
+    expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
+  });
+
+  it("stops the check when the learner leaves, and keeps the exercise unanswered", async () => {
+    const app = setup([sentence("fiets"), sentence("huis")]);
+    let signal: AbortSignal | undefined;
+    app.services.answerExercise = vi.fn((_x, _a, s?: AbortSignal) => {
+      signal = s;
+      return new Promise<never>(() => undefined);
+    });
+    await begin(app.user);
+    await app.user.type(
+      await screen.findByRole("textbox", { name: "Your answer" }),
+      "Ik fiets.{Enter}",
+    );
+    expect(signal?.aborted).toBe(false);
+    void app.history.push("/settings?section=ai");
+    await screen.findByRole("button", { name: "Test connection" });
+    expect(signal?.aborted).toBe(true);
+    app.history.back();
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
+  });
+
+  it("offers no Continue when saving an answer fails", async () => {
+    const app = setup([sentence("fiets")]);
+    app.services.answerExercise = async () => {
+      throw new Error("Disk is full");
+    };
+    await begin(app.user);
+    expect(await write(app.user)).toHaveTextContent(/^Disk is full$/);
+    expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
   });
 });
