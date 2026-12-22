@@ -412,6 +412,7 @@
   max-width: 40ch;
   padding: 8px 0;
   color: var(--ink);
+  font-size: 16px;
   text-align: left;
 }
 :root [data-look="0.5"] .k-empty-title {
@@ -435,7 +436,7 @@
 
 /* ---------- Computer ---------- */
 @media (min-width: 700px) {
-  :root [data-look="0.5"] :is(.k-btn, .k-row, .error-notice, .k-empty-title) {
+  :root [data-look="0.5"] :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title) {
     font-size: 15px;
   }
   :root:has([data-look="0.5"]) .k-toast-viewport {

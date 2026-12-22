@@ -690,7 +690,13 @@ describe("the 0.5.0 look (Task 19)", () => {
     ])
       expect(error).toContain(d);
     const empty = body(`${IN} .k-empty`);
-    for (const d of ["align-items: flex-start", "text-align: left", "max-width: 40ch", "gap: 10px"])
+    for (const d of [
+      "align-items: flex-start",
+      "text-align: left",
+      "max-width: 40ch",
+      "gap: 10px",
+      "font-size: 16px",
+    ])
       expect(empty).toContain(d);
     // The description often says what to do: it is in the ink, and the title is no heavier.
     expect(empty).toContain("color: var(--ink)");
@@ -706,9 +712,9 @@ describe("the 0.5.0 look (Task 19)", () => {
     ])
       expect(notice).toContain(d);
   });
-  it("on a computer the error box and the empty state's title are 15 px, as the text beside them", () => {
+  it("on a computer the error box and the empty state are 15 px, as the text beside them", () => {
     const small = body(
-      `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty-title)`,
+      `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title)`,
       "@media (min-width: 700px)",
     );
     expect(small).toContain("font-size: 15px");
