@@ -5,6 +5,7 @@ import { failOnce } from "@app/db/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
 import { NlpClient } from "@app/nlp-client";
+import { describeError, errorText } from "./errors.js";
 import { createLiveAI } from "./liveAI.js";
 import type { Settings } from "./types.js";
 
@@ -64,9 +65,8 @@ function memStorage(): KeyValueStorage & { all(): string } {
   };
 }
 
-async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d) {
+async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d, storage = memStorage()) {
   const repo = await createRepository(driver(await createNodeDriver()));
-  const storage = memStorage();
   const settings: Settings = {
     ankiUrl: "x",
     nlpUrl: "http://nlp",
@@ -472,5 +472,49 @@ describe("Use it: a check that gets no answer", () => {
     answerNow();
     await expect(done).resolves.toMatchObject({ verdict: "right" });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("Other (OpenAI-compatible): the key is optional", () => {
+  it.each([
+    ["without a key", undefined, null],
+    ["with a key", "sk-own", "Bearer sk-own"],
+  ])("tests the connection %s", async (_name, key, header) => {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent.push(new Headers(init.headers).get("authorization"));
+        return new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAISettings({ provider: "custom", baseUrl: "http://nas:8000/v1", model: "m" });
+    if (key) await ai.saveAIKey(key);
+    expect((await ai.aiStatus()).configured).toBe(true);
+    await expect(ai.testAI()).resolves.toMatchObject({ text: "OK" });
+    expect(sent).toEqual([header]);
+  });
+});
+
+describe("a saved key that is locked", () => {
+  it("says to unlock it, not that the key was refused", async () => {
+    const { storage, ai } = await setup();
+    await ai.saveAIKey("sk-secret", "pass");
+    // A new session on the same device: the key is locked.
+    const { ai: later } = await setup((d) => d, storage);
+    const e = await later.testAI().catch((x: unknown) => x);
+    expect(describeError(e)).toEqual({
+      source: "other",
+      message: "Your API key is locked.",
+      next: "Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+      go: { section: "ai", label: "AI settings" },
+    });
+    expect(errorText(e)).toBe(
+      "Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+    );
+    await expect(later.checkUse({ word: "koffie", sentence: "Ik." })).rejects.toThrow(
+      "Your API key is locked.",
+    );
   });
 });

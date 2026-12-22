@@ -94,7 +94,8 @@ export function AISettings() {
       <p className="k-hint" style={{ margin: 0 }}>
         {preset.note}
       </p>
-      {preset.needsKey || st?.keySaved ? (
+      {/* "Other" may be a hosted service: its key is optional. */}
+      {preset.needsKey || st?.keySaved || preset.id === "custom" ? (
         <Input
           label="API key"
           type="password"

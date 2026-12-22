@@ -14,6 +14,7 @@ from your provider if you want to use these features.
 
 Open **Settings → AI (optional)**, choose your provider and paste the API key it gave you. Choose a model,
 then press **Save key** and **Test connection**.
+For **Other (OpenAI-compatible)** the key is optional.
 
 | Provider                  | Address                                                   | Default model             |
 | ------------------------- | --------------------------------------------------------- | ------------------------- |

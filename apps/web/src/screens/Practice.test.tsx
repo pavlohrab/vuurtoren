@@ -8,7 +8,7 @@ import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
-import { AICheckError } from "../services/errors.js";
+import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
 import type { AppServices, AttemptInput } from "../services/types.js";
 
@@ -1163,6 +1163,15 @@ describe("a sentence the AI can't check", () => {
     history.back();
     expect(await screen.findByText("1 of 2")).toBeInTheDocument();
     expect(field()).toHaveValue("");
+  });
+
+  it("says a locked key is locked, with Continue and the AI settings", async () => {
+    const { user } = await failing([sentence("fiets")], new AILockedError());
+    expect(await write(user)).toHaveTextContent(
+      `${LEAD} Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.`,
+    );
+    expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
   });
 
   it("offers no Continue when saving an answer fails", async () => {

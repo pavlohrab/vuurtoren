@@ -41,6 +41,7 @@ import {
   checkUse,
   type UseCheck,
 } from "@app/ai";
+import { AILockedError } from "./errors.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import { AnkiConnectClient, addWord, highlightSentence } from "@app/anki";
 import { grammarTopic } from "@app/content";
@@ -141,14 +142,6 @@ export interface SentenceFill {
   rejected: number;
   requested: number;
   error?: string;
-}
-
-/** The key is encrypted and not unlocked yet. */
-class AILockedError extends Error {
-  override readonly name = "AILockedError";
-  constructor() {
-    super("Enter your passphrase in Settings, AI to unlock the key.");
-  }
 }
 
 const DEFAULT_AI: AISettings = (() => {

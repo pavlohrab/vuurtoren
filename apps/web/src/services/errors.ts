@@ -132,6 +132,10 @@ const AI_TEXTS = {
     message: "Your AI provider did not accept what Vuurtoren sent.",
     next: "Open Settings → AI (optional), choose another AI model under Model, then try again.",
   },
+  locked: {
+    message: "Your API key is locked.",
+    next: "Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+  },
   unusable: {
     message: "The AI's reply could not be read.",
     next: "Try again. If it happens again, open Settings → AI (optional) and choose another AI model under Model.",
@@ -142,6 +146,14 @@ export const AI_CHECK_LEAD =
   "The AI could not check your sentence. If you go on, it will not count as right or wrong.";
 /** Said before the reason when the AI could not write a story. */
 export const STORY_NOT_WRITTEN = "The text couldn't be written.";
+
+/** The saved API key needs its passphrase, once per session. Not a key the provider refused. */
+export class AILockedError extends Error {
+  override readonly name = "AILockedError";
+  constructor() {
+    super(`${AI_TEXTS.locked.message} ${AI_TEXTS.locked.next}`);
+  }
+}
 
 /**
  * The AI could not check a sentence in Practice. Nothing was written, so the lesson may go on
@@ -267,6 +279,9 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     details ? { ...f, details } : f;
 
   if (e instanceof OurError && raw) return { source: "other", message: raw };
+
+  if (e instanceof AILockedError)
+    return { source: "other", ...AI_TEXTS.locked, go: SETTINGS_PLACES.ai };
 
   if (isAIError(e)) {
     const said = describeAI(e, raw);
