@@ -97,6 +97,21 @@ describe("ExerciseCard feedback", () => {
     );
   });
 
+  it('the speaker of "Say this sentence" is Play the sentence, not the sentence itself', () => {
+    const onSpeak = vi.fn();
+    const text = "Ik woon in Utrecht.";
+    render(
+      <ExerciseCard
+        exercise={{ ...cloze, kind: "say", prompt: { text }, answer: text }}
+        feedback={null}
+        onSubmit={() => {}}
+        onContinue={() => {}}
+        onSpeak={onSpeak}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play the sentence" }));
+    expect(onSpeak).toHaveBeenCalledWith(text);
+  });
   it("plays a Dutch choice without selecting it", () => {
     const onSpeak = vi.fn();
     const onSubmit = vi.fn();

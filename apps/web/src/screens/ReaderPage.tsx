@@ -1946,7 +1946,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           action={
             <div className="row">
               <Button variant="primary" onClick={() => void reading.refetch()}>
-                Retry
+                Try again
               </Button>
               <UpLink to="/" className="k-btn">
                 Back to Read
@@ -1983,7 +1983,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             disabled={reading.isFetching}
             onClick={() => void reading.refetch()}
           >
-            Retry word help
+            Try word help again
           </Button>
           <div lang={data.text.lang} className="reader-plain-content">
             {data.text.content}

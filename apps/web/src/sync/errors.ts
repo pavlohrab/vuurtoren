@@ -10,7 +10,7 @@ export class SyncPlaceError extends OurError {
   readonly unreachable: boolean;
   /** The place asked to wait this long before the next try (a 429's Retry-After). */
   readonly retryAfterMs?: number;
-  /** A start (Retry, opening the app) may try before the wait ends: the person may have fixed it. */
+  /** A start (Try again, opening the app) may try before the wait ends: the person may have fixed it. */
   readonly startSkipsWait: boolean;
   constructor(
     message: string,

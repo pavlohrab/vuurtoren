@@ -1008,7 +1008,6 @@ function WordsList() {
             title="Your words could not be loaded."
             error={rows.error}
             onRetry={() => void rows.refetch()}
-            retryLabel="Try again"
           />
         ) : list.length === 0 && !filtered ? (
           <EmptyState

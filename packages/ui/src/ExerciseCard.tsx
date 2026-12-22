@@ -652,7 +652,10 @@ export function ExerciseCard({
       ) : mode !== "dictation" ? (
         <div className="ex-prompt-row">
           {sayFirst ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
+            <SpeakButton
+              onClick={() => onSpeak(e.prompt.text)}
+              {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
+            />
           ) : null}
           <PromptText text={e.prompt.text} dutch={dutchPrompt} />
           {sayFirst ? (

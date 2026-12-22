@@ -224,7 +224,7 @@ describe("Careful mode on Add text", () => {
     ]);
   });
 
-  it("careful: Retry keeps the tick of the first try", async () => {
+  it("careful: Try again keeps the tick of the first try", async () => {
     const importText = vi
       .fn()
       .mockRejectedValueOnce(new Error("The server did not answer."))
@@ -237,7 +237,7 @@ describe("Careful mode on Add text", () => {
       new File(["x"], "page.jpg", { type: "image/jpeg" }),
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     await user.click(tick);
     expect(tick).not.toBeChecked();
     await user.click(retry);
@@ -248,7 +248,7 @@ describe("Careful mode on Add text", () => {
   it.each([
     ["the provider changed", { available: true, provider: "OpenAI" }],
     ["careful mode went", { available: false, provider: "Mistral" }],
-  ])("careful: Retry is not careful once %s", async (_why, later) => {
+  ])("careful: Try again is not careful once %s", async (_why, later) => {
     const importText = vi
       .fn()
       .mockRejectedValueOnce(new Error("The server did not answer."))
@@ -261,7 +261,7 @@ describe("Careful mode on Add text", () => {
       new File(["x"], "page.jpg", { type: "image/jpeg" }),
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     // Settings → AI changed while the text waited.
     status.mockImplementation(async () => later);
     await user.click(retry);
@@ -271,7 +271,7 @@ describe("Careful mode on Add text", () => {
     expect(await screen.findByText(CAREFUL_DROPPED)).toBeVisible();
   });
 
-  it("careful: a tick before Retry does not make the retry careful", async () => {
+  it("careful: a tick before Try again does not make the retry careful", async () => {
     const importText = vi
       .fn()
       .mockRejectedValueOnce(new Error("The server did not answer."))
@@ -283,7 +283,7 @@ describe("Careful mode on Add text", () => {
       new File(["x"], "page.jpg", { type: "image/jpeg" }),
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     await user.click(tick);
     await user.click(retry);
     await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
@@ -855,7 +855,7 @@ describe("Scan pages on Android", () => {
       .mockReturnValue(new Promise<string>(() => {}));
     const user = phone({ importText });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
-    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
     expect(importText.mock.calls[1]?.[0]).toMatchObject({ kind: "scan", scan: { id: "s1" } });
     expect(fake.scan).toHaveBeenCalledTimes(1);
@@ -1102,7 +1102,7 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText });
     await user.type(await screen.findByLabelText("Title (optional)"), "Les 4");
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
-    await user.click(await screen.findByRole("button", { name: "Retry" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
     expect(importText.mock.calls[1]?.[0]).toMatchObject({ scan: { id: "s1" }, title: "Les 4" });
   });
@@ -1131,7 +1131,7 @@ describe("Scan pages on Android", () => {
     expect(fake.discard).toHaveBeenCalledWith("s1");
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByText(/The scanner stopped/);
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fake.scan).toHaveBeenCalledTimes(3));
     expect(importText).toHaveBeenCalledTimes(1);
   });
@@ -1339,7 +1339,7 @@ describe("Scan pages on Android", () => {
     }
   });
 
-  it("a server that can't be reached: Retry of a failed text waits for it", async () => {
+  it("a server that can't be reached: Try again of a failed text waits for it", async () => {
     const importText = vi.fn(async () => {
       throw new Error("The server did not answer.");
     });
@@ -1347,7 +1347,7 @@ describe("Scan pages on Android", () => {
     await user.click(await screen.findByRole("tab", { name: "Paste" }));
     await user.type(screen.getByLabelText("Dutch text"), "Het huis is groot.");
     await user.click(screen.getByRole("button", { name: "Add text" }));
-    const retry = await screen.findByRole("button", { name: "Retry" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
     expect(retry).toBeEnabled();
     act(() => reportDegraded("nlp", "The server that prepares texts is not answering."));
     try {

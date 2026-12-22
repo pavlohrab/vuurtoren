@@ -21,7 +21,7 @@ export interface DegradedEntry {
   /** When this source first failed (ms since epoch); kept while it keeps failing. */
   since: number;
   /**
-   * Sync stopped by itself (`SyncStatus.stopped`). Retry does not fix it, so the popover opens
+   * Sync stopped by itself (`SyncStatus.stopped`). Try again does not fix it, so the popover opens
    * Your devices.
    */
   stopped?: boolean;
@@ -89,7 +89,7 @@ export function subscribeDegraded(listener: Listener): () => void {
 }
 
 /**
- * "Retry" in the shell: forget every entry and tell listeners (the shell refetches its
+ * "Try again" in the shell: forget every entry and tell listeners (the shell refetches its
  * queries); sources that still fail report themselves again.
  */
 export function retryDegraded(): void {
