@@ -200,7 +200,7 @@ export function pullPast(travel: number): number {
 
 /** The most a spring goes past its end. */
 const OVERSHOOT = 48;
-/** The fastest (px/ms) a sheet leaves at when let go: moves in one millisecond read as more. */
+/** The fastest (px/ms) a sheet or the word card leaves at when let go: moves in one millisecond read as more. */
 export const SHEET_MAX_SPEED = 5;
 
 /** A spring `over` px past its end, held back more and more: never past 48 px, however fast. */

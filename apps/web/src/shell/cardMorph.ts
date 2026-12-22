@@ -10,7 +10,7 @@
  * and slide in or out with the card. Under reduced motion the card's content cross-fades.
  */
 
-import { rubber, SPRING, springSettled, stepSpring } from "@app/ui";
+import { rubber, SHEET_MAX_SPEED, SPRING, springSettled, stepSpring } from "@app/ui";
 
 /** The card's spring: the sheet's (stiffness 273.4, damping 29.76). */
 const SHEET = SPRING.sheet;
@@ -29,8 +29,6 @@ export type Part =
 
 /** How far (px) a part that comes or goes slides with the card. */
 const SLIDE = 12;
-/** The fastest (px/ms) the card leaves at when let go: events in one millisecond read as more. */
-const MAX_SPEED = 5;
 
 /**
  * What a part does: `first` and `last` its box in the old and the new layout (null where it does
@@ -379,9 +377,9 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
         return Promise.resolve(true);
       }
       // The finger's speed (px/ms, down positive) carries on only when it moves toward the end,
-      // and at most MAX_SPEED. The spring runs in px/s.
+      // and at most SHEET_MAX_SPEED. The spring runs in px/s.
       const toward = Math.sign(goal - y);
-      const carried = speed * toward > 0 ? Math.min(Math.abs(speed), MAX_SPEED) * toward : 0;
+      const carried = speed * toward > 0 ? Math.min(Math.abs(speed), SHEET_MAX_SPEED) * toward : 0;
       let state = { x: y, v: carried * 1000 };
       // The time counts from the let-go: the next frame already moves the card.
       let last = performance.now();

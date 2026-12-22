@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, useSyncExternalStore } from "react";
-import { Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { formatNumber as fmt, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { PageHeader } from "../../shell/PageHeader.js";
@@ -19,8 +19,6 @@ import { type LevelFilter, currentLevel, levelLabel } from "./levels.js";
 import { currentDevice } from "../../platform/index.js";
 import "./wordsHome.css";
 import { starterBand } from "@app/anki";
-
-const fmt = (n: number) => n.toLocaleString("en");
 
 /** A computer with room for the three columns (Today and the levels · the list · the word). */
 export function wideDesk(): boolean {

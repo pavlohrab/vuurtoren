@@ -6,7 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react";
 import { useState } from "react";
-import { Button, Spinner } from "@app/ui";
+import { Button, formatNumber as fmt, Spinner } from "@app/ui";
 import { saveFile } from "../../saveFile.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -15,7 +15,6 @@ import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
 
 const AFFECTED = ["learner", "review", "words", "home", "practice", "anki-conversion"];
 const LATER = "vuurtoren.convert.later";
-const fmt = (n: number) => n.toLocaleString("en");
 
 export function useAnkiConversion(enabled = true) {
   const services = useServices();

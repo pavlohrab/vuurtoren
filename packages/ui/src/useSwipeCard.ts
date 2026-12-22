@@ -64,7 +64,8 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
     return f(t, y1, y2);
   };
 }
-const easeOut = bezier(0.23, 1, 0.32, 1);
+const [x1 = 0, y1 = 0, x2 = 1, y2 = 1] = (MOTION.easeOut.match(/[\d.]+/g) ?? []).map(Number);
+const easeOut = bezier(x1, y1, x2, y2);
 /** Rounded, so a value near 0 never prints as "1e-7", which CSS does not read. */
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places + 0;
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
