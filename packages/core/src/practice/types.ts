@@ -6,6 +6,7 @@
  * Practice results never go to Anki: each (word, skill) has its own FSRS state.
  */
 import type { WordState } from "../memory.js";
+import type { ItemRef } from "../today/types.js";
 
 /** What an exercise trains; each (key, skill) pair is scheduled separately. */
 export type Skill = "recognition" | "recall" | "form" | "gender" | "listening";
@@ -207,6 +208,11 @@ export interface Exercise {
    * The rung of the kind a planned item was given (1 Understand, 2 Build, 3 Write), for its grade.
    */
   askedRung?: 1 | 2 | 3;
+  /**
+   * A grammar lesson of the day's plan: the `g:` refs its answer stands for. A word exercise needs
+   * none, since its key and skill name its item.
+   */
+  planRefs?: ItemRef[];
   /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
   fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */

@@ -5,6 +5,7 @@ import {
   lessonSlots,
   minutesFor,
   nextLesson,
+  openLessons,
   planProgress,
 } from "./progress.js";
 import { parseRef, ref } from "./refs.js";
@@ -152,5 +153,16 @@ describe("today's progress", () => {
     const all = factsWith(...normalDay.steps.flatMap((x) => x.items));
     expect(planProgress(normalDay, all, 10)).toMatchObject({ finished: true, left: 0 });
     expect(nextLesson(normalDay, all, 10)).toBeNull();
+  });
+  it("the open lessons are those with an undone item, each with its own place in the day", () => {
+    const [first, second] = lessonSlots(normalDay, 10);
+    const f = factsWith(...first!.refs, ...second!.refs.slice(0, 3));
+    const open = openLessons(normalDay, f, 10);
+    expect(open.map((l) => [l.index, l.step, l.refs.length, l.of])).toEqual([
+      [2, "grammar", 5, 4],
+      [3, "words", 10, 4],
+      [4, "words", 12, 4],
+    ]);
+    expect(open[0]).toEqual(nextLesson(normalDay, f, 10));
   });
 });

@@ -115,14 +115,17 @@ export interface NextLesson {
   planned: number;
 }
 
+/** The lessons with an undone item, in lesson order; none when the day is done. */
+export function openLessons(plan: DayPlan, facts: DoneFacts, size: number): NextLesson[] {
+  const slots = lessonSlots(plan, size);
+  return slots.flatMap((slot, i) => {
+    const refs = slot.refs.filter((r) => !isDone(r, facts));
+    if (refs.length === 0) return [];
+    return [{ step: slot.step, refs, index: i + 1, of: slots.length, planned: slot.refs.length }];
+  });
+}
+
 /** The first slot in lesson order with an undone item, or null when the day is done. */
 export function nextLesson(plan: DayPlan, facts: DoneFacts, size: number): NextLesson | null {
-  const slots = lessonSlots(plan, size);
-  for (const [i, slot] of slots.entries()) {
-    const refs = slot.refs.filter((r) => !isDone(r, facts));
-    if (refs.length > 0) {
-      return { step: slot.step, refs, index: i + 1, of: slots.length, planned: slot.refs.length };
-    }
-  }
-  return null;
+  return openLessons(plan, facts, size)[0] ?? null;
 }

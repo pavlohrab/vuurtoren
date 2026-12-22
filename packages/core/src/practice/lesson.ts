@@ -70,6 +70,10 @@ export interface LessonInput {
   scheduled?: readonly Item[] | undefined;
   /** Words marked "I know it" that get their one Understand check. */
   knownChecks?: ReadonlySet<string> | undefined;
+  /** Words asked at Build before they passed Understand (S13: new words from below the stop). */
+  startAtBuild?: ReadonlySet<string> | undefined;
+  /** The kinds a word cannot be asked in now: no voice on the device, or the app skipped one. */
+  cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
 }
 
 /** A word in one skill, the unit that is scheduled. */
@@ -116,11 +120,16 @@ function candidates(
   word: WordData,
   pool: readonly WordData[],
   rng: Rng,
-  input: Pick<LessonInput, "speaking" | "writing" | "beginner" | "coverage" | "startDay">,
+  input: Pick<
+    LessonInput,
+    "speaking" | "writing" | "beginner" | "coverage" | "startDay" | "cannot"
+  >,
 ): Exercise[] {
   const { speaking, writing, beginner, coverage } = input;
+  const cannot = input.cannot?.(word.key);
   const out: Exercise[] = [];
   for (const kind of KINDS) {
+    if (cannot?.has(kind)) continue;
     if (kind === "say" && !speaking) continue;
     if (kind === "use" && !writing) continue;
     if (kind === "perfect" && beginner) continue;
@@ -339,6 +348,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   const starts = new Map([...dueKeys, ...keys, ...checkKeys].map((k) => [k, startOf(sig.get(k))]));
   const elo = replay(input.answers, starts);
   const favour = weakPoints(input.answers, input.now);
+  /** The kinds planned words got in this lesson: a word in two skills is asked in two ways. */
+  const given = new Map<string, Set<ExerciseKind>>();
   const build = (key: string, item?: Item, check = false) => {
     const word = byKey.get(key)!;
     const s = sig.get(key);
@@ -358,8 +369,10 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       answers: input.answers,
       favour,
     };
-    const floor = word.state === "known" ? 1 : 0;
-    const leaveOut = recentKinds(input.answers, key, studyDayStart(input.now));
+    const floor = word.state === "known" || input.startAtBuild?.has(key) ? 1 : 0;
+    const recent = recentKinds(input.answers, key, studyDayStart(input.now));
+    const had = given.get(key);
+    const leaveOut = had ? [...recent.map((kinds) => new Set([...kinds, ...had])), had] : recent;
     let chosen: Exercise | null;
     if (check) chosen = askCheck(ask);
     else if (planned) {
@@ -395,6 +408,7 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const ex = withTopic(withExtraTile(withMetIn(chosen, word)));
     if (check) return { ...ex, knownCheck: true };
     if (!planned) return ex;
+    given.set(key, new Set([...(had ?? []), ex.kind]));
     return { ...ex, skill: item.skill, askedRung: stageOf(STEP_OF[ex.kind]) as 1 | 2 | 3 };
   };
   const reviews: Exercise[] = [];
@@ -455,7 +469,9 @@ export function anotherExample(
   const step = STEP_OF[shown.kind];
   const fresh = (ex: Exercise | null): ex is Exercise =>
     !!ex && !!ex.prompt.sentence && ex.prompt.sentence !== used;
-  const made = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
+  const made = input.cannot?.(word.key).has(shown.kind)
+    ? null
+    : generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
   const same = made && input.startDay === undefined ? withoutMetSentence(made) : made;
   const ex = fresh(same)
     ? same
