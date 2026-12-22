@@ -11,6 +11,7 @@ import type {
   SentencePairs,
   Skill,
   StaircaseState,
+  TopicScore,
   WordState,
 } from "@app/core";
 import type {
@@ -644,6 +645,8 @@ export interface AppServices
   practisedTopics(): Promise<string[]>;
   /** A topic's practice was finished: one synced setting per topic, so devices never overwrite each other. */
   markTopicPractised(topicId: string): Promise<void>;
+  /** The score of every grammar topic with answers, by topic id; a missing topic is Not met. */
+  grammarScores(): Promise<Record<string, TopicScore>>;
   /** A computer: grammar for every analysed text that lacks it, so phones get it with sync. */
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */

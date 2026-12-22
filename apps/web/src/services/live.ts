@@ -359,6 +359,7 @@ export function createLiveServices(
     grammarOverview: grammar.grammarOverview,
     practisedTopics: grammar.practisedTopics,
     markTopicPractised: grammar.markTopicPractised,
+    grammarScores: grammar.grammarScores,
     fillGrammar: grammar.fillGrammar,
     grammarExamples: grammar.grammarExamples,
     ...texts.services,

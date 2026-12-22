@@ -12,6 +12,14 @@ const CLOZE_TOPICS = [
 ];
 
 describe("demo grammar", () => {
+  it("scores topics in each state, with one due for a refresh", async () => {
+    const scores = await createMockServices({ latencyMs: 0 }).grammarScores();
+    expect(scores["de-het"]).toMatchObject({ state: "mastered", refreshDue: false });
+    expect(scores["separable-verbs"]).toMatchObject({ state: "mastered", refreshDue: true });
+    expect(scores["inversion"]).toMatchObject({ state: "in-progress", answers: 8, right: 5 });
+    expect(scores["negation"]).toBeUndefined();
+  });
+
   it.each(CLOZE_TOPICS)("the topic cloze of %s is ready and fills a session", async (id) => {
     const services = createMockServices({ latencyMs: 0 });
     const topic = grammarTopic(id)!;

@@ -470,3 +470,53 @@ describe("live grammar", () => {
     }
   });
 });
+
+describe("grammar scores", () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+
+  const answered = (at: number, correct: boolean, more: { topic?: string; fromTopic?: true }) =>
+    repo.append({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "opbellen",
+      skill: "form",
+      kind: "separable",
+      grade: correct ? "good" : "again",
+      correct,
+      ms: 1000,
+      at,
+      ...(more.fromTopic ? {} : { state: { elo: 1000, n: 1 } as never }),
+      ...more,
+    });
+
+  /** `of` answers on a topic page, the wrong ones first. */
+  async function topicAnswers(topic: string, right: number, of: number, at: number) {
+    for (let i = 0; i < of; i++)
+      await answered(at + i, i >= of - right, { topic, fromTopic: true });
+  }
+
+  it("scores a topic from topic answers and old lesson answers alike", async () => {
+    const now = Date.now();
+    await topicAnswers("separable-verbs", 11, 16, now - 2 * HOUR);
+    // A lesson answer of an older app names no topic: its kind does.
+    await answered(now - HOUR, true, {});
+    expect((await grammar().grammarScores())["separable-verbs"]).toMatchObject({
+      answers: 17,
+      right: 12,
+      state: "in-progress",
+    });
+  });
+
+  it("says when a mastered topic is due for a refresh", async () => {
+    await topicAnswers("de-het", 10, 10, Date.now() - 40 * DAY);
+    expect((await grammar().grammarScores())["de-het"]).toMatchObject({
+      state: "mastered",
+      refreshDue: true,
+    });
+  });
+
+  it("leaves a topic with no answers out", async () => {
+    expect(await grammar().grammarScores()).toEqual({});
+  });
+});
