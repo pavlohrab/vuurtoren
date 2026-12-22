@@ -14,13 +14,14 @@ import { starterBand } from "@app/anki";
 import type { InspectorEntry } from "@app/core";
 import { frequencyLabel } from "@app/core";
 import {
+  formatNumber as fmt,
   Lemma,
   Popover,
   Skeleton,
-  WordInspector,
   useNativeMode,
   useNativeModeKnown,
   useToast,
+  WordInspector,
 } from "@app/ui";
 import { ChevronDown, ChevronLeft, ChevronUp, Search } from "lucide-react";
 import {
@@ -59,7 +60,6 @@ import { ALL_WORDS, loadStarterIndex, useLevelProgress, useRarerWords } from "./
 import "./wordsDesk.css";
 
 const DAY_MS = 86_400_000;
-const fmt = (n: number) => n.toLocaleString("en");
 
 /** The folders of the states, in this order. */
 const FOLDERS: { id: WordsView; label: string; native?: true }[] = [

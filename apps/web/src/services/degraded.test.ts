@@ -36,7 +36,7 @@ describe("degraded signal", () => {
     off();
   });
 
-  it("marks a sync that stopped, so the shell offers Your devices instead of Retry", () => {
+  it("marks a sync that stopped, so the shell offers Your devices instead of Try again", () => {
     reportDegraded("sync", "stopped", undefined, 1000, { stopped: true });
     expect(degradedEntries()).toEqual([
       { source: "sync", message: "stopped", since: 1000, stopped: true },

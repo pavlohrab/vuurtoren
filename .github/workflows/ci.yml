@@ -23,6 +23,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: The build has no element gallery
+        run: test -d apps/web/dist/assets && ! grep -rlF data-gallery apps/web/dist
 
   # The desktop app's Rust tests (restore of desktop and Android backups, sync, LAN). Tauri's build
   # script needs neither the frontend nor the sidecar, so only the system libraries are installed.

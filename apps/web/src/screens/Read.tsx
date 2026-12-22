@@ -699,13 +699,14 @@ export function Read() {
         onOpenChange={(o) => {
           if (!o) setPendingDelete(null);
         }}
+        alert
         title="Delete this text"
         description={
           pendingDelete ? `"${pendingDelete.title}" will be removed from Your texts.` : ""
         }
       >
         <div className="k-dialog-actions">
-          <Button variant="ghost" onClick={() => setPendingDelete(null)}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setPendingDelete(null)}>
             Cancel
           </Button>
           <Button
@@ -729,6 +730,7 @@ export function Read() {
         onOpenChange={(o) => {
           if (!o) setShelfToDelete(null);
         }}
+        alert
         title="Delete this shelf"
         description={
           shelfToDelete
@@ -737,7 +739,7 @@ export function Read() {
         }
       >
         <div className="k-dialog-actions">
-          <Button variant="ghost" onClick={() => setShelfToDelete(null)}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setShelfToDelete(null)}>
             Cancel
           </Button>
           <Button

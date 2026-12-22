@@ -121,7 +121,7 @@ describe("a text being added", () => {
     await user.type(screen.getByLabelText("Dutch text"), " Nog een.");
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("status", { name: "Preparing your text" });
-    expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
   });
 
   it("does not say there are no texts while one is being added", async () => {

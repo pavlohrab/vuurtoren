@@ -22,6 +22,7 @@ import { Button } from "./Button.js";
 import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
+import { usePlayName } from "./usePlayName.js";
 
 /** What the learner did, reported on submit. */
 export interface ExerciseSubmit {
@@ -150,6 +151,17 @@ function exerciseMode(e: Exercise): Mode {
   if (e.pieces && e.pieces.length > 0) return "scramble";
   if (e.choices && e.choices.length > 0) return "choice";
   return "typed";
+}
+
+/**
+ * What the speaker in the result band says, and whether that is a sentence, which names it. It
+ * counts as one when the prompt holds it, when it is built from tiles or when it ends like one;
+ * anything else is named by its own words, which is always true.
+ */
+function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boolean } {
+  const text = e.kind === "word-choice" ? (e.prompt.speak ?? dutch) : dutch;
+  const sentence = text === e.prompt.sentence || !!e.pieces?.length || /[.!?…]["'”’)]?$/.test(text);
+  return { text, sentence };
 }
 
 /** The prompt, with the "____" blank drawn as a hairline gap. */
@@ -537,7 +549,8 @@ export function ExerciseCard({
         : e.kind === "use"
           ? (feedback?.better ?? submitted ?? e.answer)
           : (e.prompt.sentence ?? e.answer);
-  const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
+  const spoken = resultSpoken(e, resultDutch);
+  const resultSpeech = spoken.text;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Your words → Practice).
@@ -566,7 +579,7 @@ export function ExerciseCard({
         <div className="ex-meet">
           <p className="ex-prompt-row">
             {onSpeak ? (
-              <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+              <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
             ) : null}
             <span className="ex-meet-word ex-dutch" lang="nl">
               {e.prompt.text}
@@ -639,7 +652,10 @@ export function ExerciseCard({
       ) : mode !== "dictation" ? (
         <div className="ex-prompt-row">
           {sayFirst ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+            <SpeakButton
+              onClick={() => onSpeak(e.prompt.text)}
+              {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
+            />
           ) : null}
           <PromptText text={e.prompt.text} dutch={dutchPrompt} />
           {sayFirst ? (
@@ -699,7 +715,7 @@ export function ExerciseCard({
                 {choice}
                 <SpeakButton
                   onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
-                  label={`Play “${c}”`}
+                  word={c}
                 />
               </div>
             ) : (
@@ -949,6 +965,7 @@ export function ExerciseCard({
           className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
           data-writing-feedback={e.kind === "use" ? "" : undefined}
           role="status"
+          aria-live="polite"
           ref={e.kind === "use" ? writingFeedback : undefined}
         >
           <p className="ex-verdict">
@@ -975,11 +992,7 @@ export function ExerciseCard({
             {onSpeak ? (
               <SpeakButton
                 onClick={() => say(resultSpeech)}
-                label={
-                  e.kind === "word-choice" || e.kind === "meaning-choice"
-                    ? "Play the Dutch word"
-                    : "Play the sentence"
-                }
+                {...(spoken.sentence ? { label: "Play the sentence" } : { word: resultSpeech })}
               />
             ) : null}
             <span>
@@ -1450,10 +1463,21 @@ function editDistance(a: string, b: string): number {
 const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;
 
 /** The round speaker button next to Dutch text. */
-function SpeakButton({ onClick, label }: { onClick: () => void; label: string }) {
+function SpeakButton({
+  onClick,
+  label,
+  word,
+}: {
+  onClick: () => void;
+  label?: string;
+  /** The Dutch word it says, which names it. */
+  word?: string;
+}) {
+  const name = usePlayName(word);
   return (
-    <button type="button" className="ex-say" onClick={onClick} aria-label={label}>
+    <button type="button" className="ex-say" onClick={onClick} aria-label={label} {...name.props}>
       <Volume2 size={15} aria-hidden />
+      {name.parts}
     </button>
   );
 }
@@ -1465,11 +1489,13 @@ function dutchChoice(e: Exercise): boolean {
 
 export interface ExerciseProgressProps {
   done: number;
+  /** The exercise the learner is on, from 1, as the count beside the bar says it. */
+  at: number;
   total: number;
 }
 
 /** Thin session progress bar with an accessible label. */
-export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
+export function ExerciseProgress({ done, at, total }: ExerciseProgressProps) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div
@@ -1479,6 +1505,7 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}
+      aria-valuetext={`${at} of ${total}`}
     >
       {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
       <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />

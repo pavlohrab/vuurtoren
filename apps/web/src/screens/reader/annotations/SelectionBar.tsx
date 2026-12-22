@@ -162,7 +162,7 @@ const PHONE = "(max-width: 699px), (max-height: 559px)";
  * A bar's height with its note's pane open, in px: its row (two on a phone) and the pane (the
  * note box, Cancel and Save), as reader.css draws them.
  */
-const barNeed = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 156;
+export const barNeed = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 156;
 /** The least a bar with its note's pane takes: its row and the pane with a short note box. */
 const barLeast = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 110;
 

@@ -79,3 +79,6 @@ measurements/translations/*.local.jsonl
 measurements/translations/agreement/*/sheet.html
 # Pavlo's download keeps his notes; agree writes pavlo.json from it with no note on news
 measurements/translations/agreement/*/pavlo.local.json
+
+# the look gate (scripts/look-gate.mjs): base stills, the report and the differing shots
+.look/

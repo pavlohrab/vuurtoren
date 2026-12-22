@@ -19,13 +19,13 @@ function setup(path = "/") {
 afterEach(() => resetDegraded());
 
 describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
-  it("offers Open Your devices instead of Retry, and it opens them", async () => {
+  it("offers Open Your devices instead of Try again, and it opens them", async () => {
     const { history, user } = setup();
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", STOPPED, new Error("refused"), Date.now(), { stopped: true }));
     await user.click(screen.getByRole("button", { name: `${STOPPED} Show details.` }));
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
-    expect(within(pop).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(within(pop).queryByRole("button", { name: "Try again" })).toBeNull();
     await user.click(within(pop).getByRole("button", { name: "Open Your devices" }));
     expect(history.location.pathname).toBe("/settings");
     expect(history.location.search).toContain("section=devices");
@@ -35,7 +35,7 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     );
   });
 
-  it("a place that can't be reached keeps Retry", async () => {
+  it("a place that can't be reached keeps Try again", async () => {
     const { user } = setup();
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", "Sync can't reach your server.", new Error("offline")));
@@ -43,7 +43,7 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
       screen.getByRole("button", { name: "Sync can't reach your server. Show details." }),
     );
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
-    expect(within(pop).getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(within(pop).getByRole("button", { name: "Try again" })).toBeVisible();
     expect(within(pop).queryByRole("button", { name: "Open Your devices" })).toBeNull();
   });
 });

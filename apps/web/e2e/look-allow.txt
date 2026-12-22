@@ -1,0 +1,6 @@
+delete-dialog-window-412-light The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.
+delete-dialog-412-light The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.
+delete-dialog-window-412-dark The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.
+delete-dialog-412-dark The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.
+delete-dialog-1440-light The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.
+delete-dialog-1440-dark The focus ring on Cancel after a mouse opened the dialog from the text's menu (Radix menu, ef6dc4d8), accepted for 0.5.0.

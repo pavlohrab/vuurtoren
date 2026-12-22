@@ -6,10 +6,13 @@ import { defineConfig, devices } from "@playwright/test";
  */
 // E2E_PORT: a second checkout (a worktree) running its tests at the same time needs its own.
 const PORT = Number(process.env["E2E_PORT"] ?? 4174);
+// LOOK_DIR: where the look gate (scripts/look-gate.mjs) keeps the stills it compares against.
+const LOOK_DIR = process.env["LOOK_DIR"];
 
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts",
+  ...(LOOK_DIR ? { snapshotPathTemplate: `${LOOK_DIR}/{arg}{ext}` } : {}),
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

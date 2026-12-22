@@ -3,8 +3,8 @@
  * palette: square, flat sheets ruled in tower brown, Bricolage for page and section titles,
  * Literata for Dutch. Loaded after everything else; rules start with :root so they win over
  * the screens' own stylesheets, which load later.
- * It covers the tokens, the shell, buttons, the page title, Read, the shelves, the reader and
- * its modes, Cloze notes and the word sheet.
+ * Its tokens are in packages/ui/src/styles.css. It covers the shell, buttons, the page title,
+ * Read, the shelves, the reader and its modes, Cloze notes and the word sheet.
  */
 
 @font-face {
@@ -26,30 +26,6 @@
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020,
     U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-/* ---------- Tokens: two colours from the site's palette, square corners ---------- */
-:root {
-  --sheet: #f7f2ea;
-  --tower: #5b4636;
-  --font-title: "Bricolage Grotesque", "Inter Variable", system-ui, sans-serif;
-  --radius-control: 0px;
-  --radius-card: 0px;
-  --radius-chip: 0px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --sheet: #211c18;
-    --tower: #cbb9a2;
-  }
-}
-:root[data-theme="dark"] {
-  --sheet: #211c18;
-  --tower: #cbb9a2;
-}
-/* The double rule of a mounted sheet: 2px outside, a hairline 5px in. */
-:root {
-  --chart-rule: inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower);
 }
 
 /* What a phone expects stays round: the word sheet's top, the tab bar's pill, switches. */
@@ -270,8 +246,7 @@
 :root .lib-seg-btn,
 :root .lib-search input,
 :root .lib-menu-btn,
-:root .lib-menu,
-:root .lib-menu-item {
+:root .lib-menu {
   border-radius: 0;
 }
 @media (max-width: 699px) {

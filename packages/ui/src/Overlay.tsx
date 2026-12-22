@@ -2,17 +2,37 @@ import * as RDialog from "@radix-ui/react-dialog";
 import * as RPopover from "@radix-ui/react-popover";
 import * as RTooltip from "@radix-ui/react-tooltip";
 import { type CSSProperties, type ReactNode, useRef } from "react";
+import { useFocusBack } from "./focusBack.js";
 
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /**
+   * For a dialog that confirms a loss: an alertdialog with the focus on the button marked
+   * `data-dialog-cancel`, so Enter does not confirm.
+   */
+  alert?: boolean;
+  /** The 0.5.0 look, for a screen that has moved to it: the dialog itself gets `data-look`. */
+  look?: "0.5";
   children?: ReactNode;
 }
 
-/** Modal dialog with focus trap, Esc to close and a required accessible title. */
-export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
+/**
+ * Modal dialog with focus trap, Esc to close and a required accessible title. The screen opens it,
+ * so Radix knows no trigger to give the focus back to, and we do that.
+ */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  alert = false,
+  look,
+  children,
+}: DialogProps) {
+  const giveBack = useFocusBack(open);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -20,6 +40,24 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <RDialog.Content
           className="k-dialog"
           data-rm-fade=""
+          data-look={look}
+          {...(alert
+            ? {
+                role: "alertdialog",
+                onOpenAutoFocus: (e: Event) => {
+                  const cancel = (e.currentTarget as Element).querySelector<HTMLElement>(
+                    "[data-dialog-cancel]",
+                  );
+                  if (!cancel) return;
+                  e.preventDefault();
+                  cancel.focus();
+                },
+              }
+            : {})}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            giveBack();
+          }}
           {...(description ? {} : { "aria-describedby": undefined })}
         >
           <RDialog.Title className="k-dialog-title">{title}</RDialog.Title>
@@ -218,7 +256,10 @@ export interface TooltipProps {
 export function Tooltip({ content, children, side = "top" }: TooltipProps) {
   return (
     <RTooltip.Root>
-      <RTooltip.Trigger asChild>{children}</RTooltip.Trigger>
+      {/* The focus that a dialog gives back to a neighbor would open it (focusBack.ts). */}
+      <RTooltip.Trigger asChild data-tip="">
+        {children}
+      </RTooltip.Trigger>
       <RTooltip.Portal>
         <RTooltip.Content className="k-tooltip" data-rm-fade="" side={side} sideOffset={6}>
           {content}

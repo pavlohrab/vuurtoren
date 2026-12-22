@@ -206,6 +206,16 @@ const unitRoute = screen(
   "UnitRouteScreen",
 );
 
+/**
+ * The element gallery, for review and the phone check: the dev server and `VITE_ELEMENTS=1` only.
+ * The expression stays spelled out here (dev/elementsEnabled.ts has its test), so a release build
+ * drops the page.
+ */
+const galleryRoutes =
+  import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+    ? [screen("/elements", () => import("./dev/Elements.js"), "Elements")]
+    : [];
+
 const routeTree = rootRoute.addChildren([
   readHomeRoute,
   homeAlias,
@@ -232,6 +242,8 @@ const routeTree = rootRoute.addChildren([
   courseEditRoute,
   courseRoute,
   unitRoute,
+  // Left out of the route types: no link in the app leads there.
+  ...(galleryRoutes as []),
 ]);
 
 /** Build the app router; pass a memory history in tests. */

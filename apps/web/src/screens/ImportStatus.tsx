@@ -8,13 +8,13 @@ interface ImportStatusProps {
   job: TextImport;
   /** Try a failed text again (left out when its input is gone). */
   onRetry?: (() => void) | undefined;
-  /** Another text is being prepared: Retry waits. */
+  /** Another text is being prepared: Try again waits. */
   busy?: boolean;
 }
 
 /**
  * One text being added, on Add text: while it is prepared, the steps so far (the last one
- * running) with Cancel; once it failed, the error with Retry and Remove.
+ * running) with Cancel; once it failed, the error with Try again and Remove.
  */
 export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) {
   if (job.state === "failed") {

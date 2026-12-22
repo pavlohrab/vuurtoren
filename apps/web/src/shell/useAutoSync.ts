@@ -18,7 +18,7 @@ const LOCAL_TICK_MS = 5_000;
  * holds it. When the app is hidden, or the desktop window closes, the last changes go out.
  */
 export function useAutoSync(services: AppServices, queryClient: QueryClient): void {
-  // Retry (any mode): refetch everything; sources that still fail report themselves again.
+  // Try again (any mode): refetch everything; sources that still fail report themselves again.
   useEffect(
     () =>
       onDegradedRetry(() => {

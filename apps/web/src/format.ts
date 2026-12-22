@@ -1,11 +1,12 @@
 /** Small display formatters shared by the screens. */
+import { countText } from "@app/ui";
 
 /** 0.734 -> "73%". */
 export const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
-/** plural(1, "word") -> "1 word", plural(3, "word") -> "3 words". */
-export const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${n} ${n === 1 ? one : many}`;
+/** plural(1, "word") -> "1 word", plural(1234, "word") -> "1,234 words". */
+export const plural = (n: number, one: string, many?: string): string =>
+  countText(n, one, many ?? `${one}s`);
 
 /** "12.3 MB" style size. */
 export function formatBytes(n: number): string {

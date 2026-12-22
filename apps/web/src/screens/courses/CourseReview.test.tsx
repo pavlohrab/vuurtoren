@@ -30,7 +30,7 @@ it("the course review still resolves edits per page", async () => {
       onDone={onDone}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "More for this text" }));
+  await user.click(screen.getByRole("button", { name: "Menu of this text" }));
   await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   expect(onDone).toHaveBeenCalledWith(new Map([[2, [{ start: 4, end: 8, text: "huis" }]]]));

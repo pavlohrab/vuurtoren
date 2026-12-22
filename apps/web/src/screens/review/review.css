@@ -261,22 +261,10 @@
 .review-card[data-long] {
   touch-action: pan-y;
 }
+/* The drag, the spring back and the rise after an answer are all drawn in the card's own
+   transform (useSwipeCard), so no transition or animation here may hold it. */
 .review-card {
-  transition: transform var(--dur) var(--ease-out);
   user-select: none;
-}
-/* The card after an answer rises into place and brightens. It moves by `translate` and `scale`,
-   so a finger that takes it while it rises moves it at once (the drag writes `transform`, which
-   an animation of its own would hold). */
-.review-card[data-enter] {
-  animation: review-card-in var(--dur) var(--ease-out);
-}
-@keyframes review-card-in {
-  from {
-    translate: 0 8px;
-    scale: 0.96;
-    opacity: 0.6;
-  }
 }
 .review-card[data-swipe] {
   border-width: 2px;
@@ -348,15 +336,6 @@
     min-height: 48px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .review-card {
-    transition: none;
-  }
-  .review-card[data-enter] {
-    animation: none;
-  }
-}
-
 /* Phones: the card in the middle of the screen, the answer buttons at the bottom where the
    thumb is; a swipe can start anywhere on the screen. */
 @media (max-width: 699px) {

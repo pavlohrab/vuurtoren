@@ -1,7 +1,7 @@
 /*
  * Vuurtoren design tokens and component styles (docs/dev/design-system.md).
  * Direction "Night lamp": dark-first and focused, like reading under a lamp. The light theme
- * is designed on its own (cool, violet-tinted paper), not an inversion.
+ * is designed on its own (warm paper, brown ink, amber accent), not an inversion.
  *
  * Import from a Tailwind v4 entry stylesheet:
  *   @import "tailwindcss";
@@ -16,12 +16,21 @@
 @import "@fontsource-variable/jetbrains-mono";
 /* Optional reading font (Latin only; Cyrillic falls back to Inter). Loaded only when used. */
 @import "@fontsource-variable/atkinson-hyperlegible-next";
+/* Each shared element's own rules. */
+@import "./swipe.css";
+@import "./sheet.css";
+@import "./menu.css";
+@import "./controls.css";
+@import "./stepSlider.css";
+@import "./pageHead.css";
+@import "./look050.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
-  --radius-control: 8px;
-  --radius-card: 14px;
-  --radius-chip: 999px;
+  /* Corners are square; what stays round sets its own radius. */
+  --radius-control: 0px;
+  --radius-card: 0px;
+  --radius-chip: 0px;
   /* Reading measure: ~66 characters of Literata at 19.5px. Shared by the reading column and
      everything aligned to it (tools, footer, AI panel), whatever their font size. */
   --measure: 44rem;
@@ -51,7 +60,25 @@
   --font-reading: "Literata Variable", Georgia, "Times New Roman", serif;
   --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Instrument Sans Variable", "Inter Variable", system-ui, sans-serif;
+  /* Page titles. The app loads the font files (apps/web/src/siteLook.css). */
+  --font-title: "Bricolage Grotesque", "Inter Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* The type scale of 0.5.0 (docs/dev/design-system.md, Typography). Each area takes these up
+     when it moves. */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-18: 18px;
+  --fs-19: 19px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-24: 24px;
+  --fs-28: 28px;
+  --fs-34: 34px;
+  --fs-44: 44px;
 
   /* Motion budget (docs/dev/design-system.md): CSS only, transform/opacity, 150–300 ms,
      nothing loops (except the busy spinner, loading skeletons and a play button's pulse while its
@@ -63,21 +90,44 @@
   --dur-fill: 700ms; /* progress rings and bars, once on mount */
   --dur-pair: 180ms; /* side by side: a pair lighting up */
   --dur-hold: 500ms; /* press and hold: the line under the word (Reader) */
+  --dur-reward: 500ms; /* rewards */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-fill: cubic-bezier(0.2, 0.7, 0.2, 1); /* every --dur-fill animation */
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
-  --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
-  /* Sheets: a soft spring, a few pixels past the rest and back. */
-  --ease-spring: cubic-bezier(0.25, 1.12, 0.4, 1);
   --ease: var(--ease-out);
+  /* Springs (spring.ts): a curve and the time it needs to settle. Where the browser has no
+     linear() (WKWebView before Safari 17.2, older WebKitGTK) each curve is --ease-out; the
+     @supports block below sets the spring's linear() curve. Each pair is the output of
+     spring(duration, bounce); motion.test.ts keeps them equal. Sheet 0.38 s, bounce 0.1; card
+     0.42 s, bounce 0.26; pop 0.3 s, bounce 0.38. */
+  --spring-sheet: var(--ease-out);
+  --spring-sheet-d: 340ms;
+  --spring-card: var(--ease-out);
+  --spring-card-d: 500ms;
+  --spring-pop: var(--ease-out);
+  --spring-pop-d: 460ms;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* prettier-ignore */
+    --spring-sheet: linear(0, 0.0114, 0.0413, 0.0847, 0.1371, 0.1953, 0.2566, 0.3188, 0.3803, 0.4401, 0.4972, 0.5511, 0.6013, 0.6478, 0.6904, 0.7292, 0.7642, 0.7957, 0.8238, 0.8488, 0.8709, 0.8903, 0.9073, 0.9221, 0.9349, 0.946, 0.9554, 0.9636, 0.9704, 0.9763, 0.9812, 0.9853, 0.9887, 0.9915, 0.9938, 0.9956, 1);
+    /* prettier-ignore */
+    --spring-card: linear(0, 0.0195, 0.0701, 0.1417, 0.2262, 0.317, 0.409, 0.4986, 0.583, 0.6605, 0.73, 0.7912, 0.8439, 0.8884, 0.9253, 0.9552, 0.9788, 0.9969, 1.0104, 1.0199, 1.0262, 1.0298, 1.0314, 1.0314, 1.0302, 1.0282, 1.0257, 1.0229, 1.02, 1.0172, 1.0144, 1.0119, 1.0095, 1.0075, 1.0057, 1.0042, 1);
+    /* prettier-ignore */
+    --spring-pop: linear(0, 0.0314, 0.1118, 0.2226, 0.3487, 0.4783, 0.6027, 0.7158, 0.8143, 0.8961, 0.9613, 1.0104, 1.0452, 1.0675, 1.0796, 1.0835, 1.0813, 1.0749, 1.0659, 1.0554, 1.0446, 1.0341, 1.0246, 1.0162, 1.0093, 1.0037, 0.9995, 0.9964, 0.9945, 0.9934, 0.993, 0.9932, 0.9937, 0.9944, 0.9953, 0.9962, 1);
+  }
 }
 
-/* ---------- Tokens: light (cool paper, deep violet) ---------- */
+/* ---------- Tokens: light (warm paper, amber) ---------- */
 :root {
   color-scheme: light;
   --bg: #ece5d9;
   --surface: #f3ede3;
   --surface-2: #e5ddcf;
+  --sheet: #f7f2ea; /* a card's paper */
+  --tower: #5b4636; /* the brown of its rules */
+  /* The double rule of a mounted sheet: 2px outside, a hairline 5px in. */
+  --chart-rule: inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower);
   --ink: #2e2721;
   --ink-muted: #6e6457;
   --line: #ddd3c3;
@@ -128,6 +178,9 @@
   --scrim: rgb(35 29 23 / 0.36);
   --shadow-pop: 0 12px 32px -8px rgb(60 42 20 / 0.18), 0 2px 6px rgb(60 42 20 / 0.06);
   --shadow-lift: 0 10px 24px -14px rgb(60 42 20 / 0.35);
+  --shadow-sheet: 0 -8px 24px rgb(46 39 33 / 0.14);
+  /* The lighthouse beam. */
+  --beam-c: rgb(255 204 118);
 }
 
 /* ---------- Tokens: dark (night lamp) ---------- */
@@ -137,6 +190,8 @@
     --bg: #151210;
     --surface: #1b1714;
     --surface-2: #221d19;
+    --sheet: #211c18;
+    --tower: #cbb9a2;
     --ink: #d6cdbf;
     --ink-muted: #958b7e;
     --line: #2b2520;
@@ -170,6 +225,8 @@
     --scrim: rgb(8 6 4 / 0.6);
     --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
     --shadow-lift: 0 12px 28px -14px rgb(0 0 0 / 0.7);
+    --shadow-sheet: 0 -8px 24px rgb(0 0 0 / 0.5);
+    --beam-c: color-mix(in srgb, var(--accent) 85%, #fff2d6);
   }
 }
 :root[data-theme="dark"] {
@@ -177,6 +234,8 @@
   --bg: #151210;
   --surface: #1b1714;
   --surface-2: #221d19;
+  --sheet: #211c18;
+  --tower: #cbb9a2;
   --ink: #d6cdbf;
   --ink-muted: #958b7e;
   --line: #2b2520;
@@ -210,6 +269,8 @@
   --scrim: rgb(8 6 4 / 0.6);
   --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
   --shadow-lift: 0 12px 28px -14px rgb(0 0 0 / 0.7);
+  --shadow-sheet: 0 -8px 24px rgb(0 0 0 / 0.5);
+  --beam-c: color-mix(in srgb, var(--accent) 85%, #fff2d6);
 }
 
 /* ---------- Tailwind v4 theme bridge ---------- */
@@ -230,8 +291,8 @@
   --font-sans: var(--font-ui);
   --font-mono: var(--font-mono);
   --font-display: var(--font-display);
-  --radius-control: 8px;
-  --radius-card: 14px;
+  --radius-control: 0px;
+  --radius-card: 0px;
 }
 
 /* ---------- Base ---------- */
@@ -299,11 +360,13 @@ kbd {
   scrollbar-width: thin;
 }
 /* Reduced motion: nothing moves. Elements marked data-rm-fade (dialogs, popovers, tooltips,
-   menus, the More sheet, toasts) appear from nothing, so they keep a short fade and only that. */
+   menus, the More sheet, toasts) appear from nothing, so they keep a short fade and only that.
+   Elements marked data-rm-stroke (a tick, a ring) still draw their stroke, in --dur-fast, and
+   their transitions end at once like everything else's. */
 @media (prefers-reduced-motion: reduce) {
-  *:not([data-rm-fade]),
-  *:not([data-rm-fade])::before,
-  *:not([data-rm-fade])::after {
+  *:not([data-rm-fade]):not([data-rm-stroke]),
+  *:not([data-rm-fade]):not([data-rm-stroke])::before,
+  *:not([data-rm-fade]):not([data-rm-stroke])::after {
     animation-duration: 0.001ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.001ms !important;
@@ -311,6 +374,11 @@ kbd {
   [data-rm-fade] {
     transition-property: opacity, visibility !important;
     transition-duration: var(--dur) !important;
+  }
+  [data-rm-stroke] {
+    animation-duration: var(--dur-fast) !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -593,6 +661,13 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   background: var(--surface-2);
   /* Seen from the keyboard too: the fill alone is 1.16:1. */
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* Forced colors drop the fill and the shadow. */
+@media (forced-colors: active) {
+  .k-select-item[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* ---------- Slider ---------- */
@@ -911,8 +986,8 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 }
 
 /* ---------- Chip ---------- */
-/* One shape (docs/dev/design-system.md, Chips): 22px high, Inter 12.5px. siteLook.css makes
-   it square with a 1.5px edge. */
+/* One shape (docs/dev/design-system.md, Chips): 22px high, Inter 12.5px. siteLook.css gives
+   it a 1.5px edge. */
 .k-chip {
   display: inline-flex;
   align-items: center;
@@ -1209,16 +1284,16 @@ button.k-word-chip {
 /* State-change pop: each state has its own animation name, so switching state restarts it.
    Only in the inspector, where the learner changes a word; lists stay still. */
 .k-inspector .k-state--known[data-changed] {
-  animation: k-pop-known var(--dur) var(--ease-pop);
+  animation: k-pop-known var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--learning[data-changed] {
-  animation: k-pop-learning var(--dur) var(--ease-pop);
+  animation: k-pop-learning var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--toLearn[data-changed] {
-  animation: k-pop-tolearn var(--dur) var(--ease-pop);
+  animation: k-pop-tolearn var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--ignored[data-changed] {
-  animation: k-pop-ignored var(--dur) var(--ease-pop);
+  animation: k-pop-ignored var(--spring-pop-d) var(--spring-pop);
 }
 @keyframes k-pop-known {
   from {
@@ -1633,6 +1708,11 @@ button.k-word-chip {
 .k-tok[data-selected="true"][data-partner]:focus {
   outline-style: dashed;
   outline-color: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+/* With the keyboard on it, the selected word's ring is wider and farther out. */
+.k-tok[data-selected="true"]:focus-visible {
+  outline-width: 2px;
+  outline-offset: 3px;
 }
 .k-gloss-mark {
   font-family: var(--font-ui);
@@ -3407,7 +3487,7 @@ svg.lucide {
     animation: ex-draw-line var(--dur) var(--ease-out) both;
   }
   .practice-move .ex-pair--match {
-    animation: ex-bounce var(--dur) var(--ease-pop);
+    animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
   }
 }
 @keyframes ex-ring {

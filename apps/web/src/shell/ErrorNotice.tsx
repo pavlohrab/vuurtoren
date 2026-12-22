@@ -12,8 +12,7 @@ interface ErrorNoticeProps {
   /** Prefix such as "The import did not work." */
   title?: string;
   onRetry?: (() => void) | undefined;
-  retryLabel?: string;
-  /** More buttons after Retry (e.g. Remove). */
+  /** More buttons after Try again (e.g. Remove). */
   actions?: ReactNode;
   /** Offer "Open Settings" for Anki and language-server errors (off on the Settings page). */
   settingsLink?: boolean;
@@ -22,13 +21,12 @@ interface ErrorNoticeProps {
   role?: "alert" | "status";
 }
 
-/** A plain error: cause, next step, Retry, a Settings link when it helps, details on demand. */
+/** A plain error: cause, next step, Try again, a Settings link when it helps, details on demand. */
 export function ErrorNotice({
   error,
   fallback,
   title,
   onRetry,
-  retryLabel = "Retry",
   actions,
   settingsLink = true,
   retryDisabled = false,
@@ -48,7 +46,7 @@ export function ErrorNotice({
         <div className="row">
           {onRetry ? (
             <Button size="sm" onClick={onRetry} disabled={retryDisabled}>
-              {retryLabel}
+              Try again
             </Button>
           ) : null}
           {actions}

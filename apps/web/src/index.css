@@ -7,6 +7,7 @@
   --inspector-w: 340px;
   display: grid;
   grid-template-columns: var(--sidebar-w, 220px) minmax(0, 1fr);
+  /* The reader sets both itself while the keyboard shows (heldPage.ts). */
   grid-template-rows: 100vh;
   height: 100vh;
 }
@@ -494,7 +495,7 @@
   }
   .shell[data-inspector="open"] .inspector-panel {
     transform: translateY(calc(var(--sheet-rest) + var(--sheet-drag, 0px)));
-    transition: transform var(--dur-slow) var(--ease-spring);
+    transition: transform var(--spring-sheet-d) var(--spring-sheet);
   }
   /* The surface goes on below the sheet, so the spring never shows a gap under it. */
   .inspector-panel::after {
@@ -686,6 +687,13 @@
   :root {
     /* The tab bar: 64px of tabs, lifted 8px clear of the gesture handle. */
     --tabbar-h: calc(64px + var(--s-2) + var(--safe-bottom));
+  }
+  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
+  :root[data-screen-keyboard] .sidebar {
+    display: none;
+  }
+  :root[data-screen-keyboard]:not([data-held-page]) {
+    --tabbar-h: var(--safe-bottom);
   }
   .topbar-theme,
   .topbar-palette,
@@ -1611,7 +1619,7 @@
     animation: practice-rise var(--dur) var(--ease-out);
   }
   .practice-move .ex-pair--done {
-    animation: practice-pop var(--dur) var(--ease-pop);
+    animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
   /* The speaker pulses while the Dutch is said (not the one in the result band). */
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {

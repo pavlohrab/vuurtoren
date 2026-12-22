@@ -16,12 +16,13 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Button, Skeleton } from "@app/ui";
+import { Button, type Direction, MOTION, Skeleton, useArmed } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
@@ -57,8 +58,8 @@ const MORE = { new: 10, learning: 20 } as const;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
-/** The answer each way a card flies gives. */
-const RATING_OF = { left: 1, down: 2, right: 3, up: 4 } as const;
+/** The grade buttons take a press this long (ms) after Show answer, plus the arming rule's 100. */
+const GRADES_ARRIVE = 200;
 
 /** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
 const ARROW = {
@@ -134,12 +135,25 @@ export function Review() {
   // The answer is shown for one card at a time: a new card (or the same one again, after an
   // answer or an undo) starts hidden. Every answer and undo is a new turn.
   const [turn, setTurn] = useState(0);
-  /** The card on screen came after an answer, so it comes in; the first card of a visit is just there. */
+  /**
+   * The card on screen rises into place (`data-enter`): it came after a swipe or a button. After
+   * a key, an undo, or as the first card of a visit it is just there. The hook draws the rise;
+   * only the tests read the attribute.
+   */
   const [enter, setEnter] = useState(false);
   const cardKey = card ? `${card.cardId}:${turn}` : "";
   const [shownKey, setShownKey] = useState<string | null>(null);
   const shown = shownKey === cardKey;
-  const setShown = useCallback((on: boolean) => setShownKey(on ? cardKey : null), [cardKey]);
+  /** When the grade buttons came (a `performance.now()` time), for the arming rule. */
+  const [gradesAt, setGradesAt] = useState(0);
+  const setShown = useCallback(
+    (on: boolean) => {
+      setShownKey(on ? cardKey : null);
+      if (on) setGradesAt(performance.now() + GRADES_ARRIVE);
+    },
+    [cardKey],
+  );
+  const armed = useArmed(gradesAt);
   useEffect(() => {
     shownAt.current = Date.now();
   }, [cardKey]);
@@ -239,19 +253,27 @@ export function Review() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refreshKeeping]);
 
-  /** A swiped card is flying off: keys wait, so the next card is not answered by mistake. */
-  const leavingRef = useRef(false);
+  /** The next card rises: the answer came by a swipe or a button. */
+  const riseNext = useRef(false);
+  /** Off once the screen has gone: an answer still being saved then fetches nothing more. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const answer = useCallback(
-    async (rating: CardRating) => {
+    async (rating: CardRating, thrown = false) => {
       if (!card || busy) return;
       setBusy(true);
       setError(null);
+      riseNext.current = thrown;
       // The next card shows now; the answer is saved and the queue fetched behind it.
       const answered = card.cardId;
       setGone((g) => new Set(g).add(answered));
       setFirst(null);
       setTurn((t) => t + 1);
-      setEnter(true);
       try {
         const day = studyDayStart(Date.now());
         const { reviewId } = await services.answerReview(
@@ -262,6 +284,11 @@ export function Review() {
         const previous = retries.current?.day === day ? retries.current.ids : [];
         const firstAnswer = !previous.includes(answered);
         if (firstAnswer) keepRetries((retries.current = { day, ids: [...previous, answered] }));
+        // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
+        if (!alive.current) {
+          void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+          return;
+        }
         setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
         setAnswerCount((n) => n + 1);
         if (more && firstAnswer && (more === "learning" || card.isNew)) {
@@ -282,28 +309,8 @@ export function Review() {
         setBusy(false);
       }
     },
-    [card, busy, services, refresh, more, extraLeft],
+    [card, busy, services, refresh, more, extraLeft, qc],
   );
-
-  /**
-   * The screen went while the card flew (Back, the ×): its answer is saved and Review's count
-   * comes again. Nothing on this screen changes, since it is gone.
-   */
-  const answerGone = (rating: CardRating) => {
-    if (!card || busy) return;
-    const answered = card.cardId;
-    const day = studyDayStart(Date.now());
-    services
-      .answerReview(answered, rating, Date.now() - shownAt.current)
-      .then(() => {
-        const previous = retries.current?.day === day ? retries.current.ids : [];
-        if (!previous.includes(answered))
-          keepRetries((retries.current = { day, ids: [...previous, answered] }));
-        void qc.invalidateQueries({ queryKey: ["review", "overview"] });
-      })
-      // Not saved: the card is still due, and comes again on the next visit.
-      .catch(() => {});
-  };
 
   // Beyond this session (after a reload, on another day): the latest answer stored.
   const stored = useQuery({
@@ -314,9 +321,7 @@ export function Review() {
   const canUndo = undo.length > 0 || !!stored.data;
 
   const takeBack = useCallback(async () => {
-    // A card in flight still lands with its answer: Undo now would bring the last card back
-    // for the landing to answer.
-    if (busy || leavingRef.current) return;
+    if (busy) return;
     const own = undo.at(-1);
     setBusy(true);
     setError(null);
@@ -330,7 +335,6 @@ export function Review() {
       }
       setFirst(last.cardId);
       setTurn((t) => t + 1);
-      setEnter(false);
       await refresh();
       await stored.refetch();
     } catch (e) {
@@ -339,42 +343,6 @@ export function Review() {
       setBusy(false);
     }
   }, [undo, busy, services, refresh, stored]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      if (e.key === "z" || e.key === "Z") {
-        e.preventDefault();
-        void takeBack();
-        return;
-      }
-      if (!card || leavingRef.current) return;
-      if (e.key === "r" || e.key === "R") {
-        e.preventDefault();
-        if (wordSaying) void play("word", wordSaying);
-        return;
-      }
-      if (!shown) {
-        if (e.key === " " || e.key === "Enter") {
-          e.preventDefault();
-          setShown(true);
-        }
-        return;
-      }
-      const n = Number(e.key);
-      if (n >= 1 && n <= 4) {
-        e.preventDefault();
-        void answer(n as CardRating);
-      } else if (e.key === " " || e.key === "Enter") {
-        e.preventDefault();
-        void answer(3);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
   const waiting = queue.data?.waiting ?? 0;
   // To go: the cards ready now. A new card answered once comes back later and counts under
@@ -387,20 +355,69 @@ export function Review() {
   const swipe = useSwipe({
     enabled: !!card && !busy,
     card: cardRef,
-    onLeft: () => void answer(1),
-    onRight: () => void answer(3),
-    onUp: () => void answer(4),
-    onDown: () => void answer(2),
-    onGone: (dir) => answerGone(RATING_OF[dir]),
+    onLeft: (thrown) => void answer(1, thrown),
+    onRight: (thrown) => void answer(3, thrown),
+    onUp: (thrown) => void answer(4, thrown),
+    onDown: (thrown) => void answer(2, thrown),
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;
       if (target.closest(".review-card")) setShown(true);
     },
   });
+  // After a swipe or a button the next card rises into place, and is marked while it does.
+  const rise = useEffectEvent(() => swipe.rise());
+  const settle = useEffectEvent(() => swipe.settle());
   useLayoutEffect(() => {
-    leavingRef.current = swipe.leaving;
-  });
+    const rising = riseNext.current && !!cardKey;
+    riseNext.current = false;
+    setEnter(rising);
+    if (!rising) {
+      settle();
+      return;
+    }
+    rise();
+    const t = window.setTimeout(() => setEnter(false), MOTION.base);
+    return () => window.clearTimeout(t);
+  }, [cardKey]);
+
+  const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (e.key === "z" || e.key === "Z") {
+        e.preventDefault();
+        void takeBack();
+        return;
+      }
+      if (!card) return;
+      if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        if (wordSaying) void play("word", wordSaying);
+        return;
+      }
+      if (!shown) {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          setShown(true);
+        }
+        return;
+      }
+      // Through the swipe card, so a copy still flying lands and a rise still running ends.
+      const n = Number(e.key);
+      if (n >= 1 && n <= 4) {
+        e.preventDefault();
+        answerByKey(FLING[n as CardRating]);
+      } else if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        answerByKey(FLING[3]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [card, shown, setShown, takeBack, wordSaying, play]);
 
   return (
     <div
@@ -461,8 +478,11 @@ export function Review() {
                     className="review-rating"
                     data-rating={rating}
                     disabled={busy}
-                    // The card flies off the way this answer goes, as a swipe would.
-                    onClick={() => swipe.fling(FLING[rating])}
+                    onPointerDownCapture={armed.onPointerDownCapture}
+                    // A copy of the card flies off the way this answer goes, as a swipe would.
+                    onClick={() => {
+                      if (armed.take()) swipe.fling(FLING[rating]);
+                    }}
                   >
                     <span className="review-rating-label">
                       {rating === 3 ? label : null}
@@ -519,11 +539,7 @@ export function Review() {
               to="/review"
               search={{ more: "new", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => {
-                // The first card of the new session is just there, as the first of a visit.
-                setEnter(false);
-                setExtraLeft(MORE.new);
-              }}
+              onClick={() => setExtraLeft(MORE.new)}
             >
               Continue with new words
             </Link>
@@ -531,10 +547,7 @@ export function Review() {
               to="/review"
               search={{ more: "learning", ...(from ? { from } : {}) }}
               className="k-btn k-btn--secondary"
-              onClick={() => {
-                setEnter(false);
-                setExtraLeft(MORE.learning);
-              }}
+              onClick={() => setExtraLeft(MORE.learning)}
             >
               Continue with learning words
             </Link>
@@ -605,7 +618,6 @@ function CardView({
       aria-live="polite"
       data-layout={card.layout}
       data-swipe={swipe.direction ?? undefined}
-      style={swipe.style}
       onClick={(e) => {
         // A tap on the front shows the answer; buttons inside keep their own action.
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
@@ -622,6 +634,7 @@ function CardView({
             {card.spoken ? (
               <PlayButton
                 label="Play the word (R)"
+                word={card.spoken}
                 playing={playing === "word"}
                 check={{
                   key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
@@ -671,6 +684,7 @@ function CardView({
               </span>
               <PlayButton
                 label="Play the word (R)"
+                word={card.spoken}
                 playing={playing === "word"}
                 check={{
                   key: `word:${card.wordAudio ?? ""}:${card.spoken}`,
