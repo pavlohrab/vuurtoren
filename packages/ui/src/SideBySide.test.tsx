@@ -110,6 +110,29 @@ describe("SideBySide", () => {
     expect(dutch("bel")).not.toHaveAttribute("data-pc");
   });
 
+  it("a Dutch word is read out with its English as it is written", () => {
+    const s = setup();
+    const english = "It doesn't rain; we have stayed in.";
+    const pairs = new Map(s.pairs);
+    pairs.set(1, {
+      sent: 1,
+      english,
+      englishTokens: [...english.matchAll(/[\p{L}]+|'[\p{L}]+|[^\p{L}\s]/gu)].map((m) => ({
+        start: m.index,
+        end: m.index + m[0].length,
+        text: m[0],
+      })),
+      pairs: [
+        { nl: [s.pairs.get(1)!.pairs[1]!.nl[0]!], en: [1, 2, 3], confidence: 0.9 },
+        { nl: [s.pairs.get(1)!.pairs[2]!.nl[0]!], en: [6, 8], confidence: 0.9 },
+      ],
+      source: "offline",
+    });
+    render(<SideBySide {...s} pairs={pairs} visibility="always" />);
+    expect(dutch("regende")).toHaveAccessibleName("regende (English: doesn't rain)");
+    expect(dutch("bleven")).toHaveAccessibleName("bleven (English: have in)");
+  });
+
   it("clicking a Dutch word opens the inspector and keeps its pair lit", async () => {
     const s = setup();
     const onTokenClick = vi.fn();

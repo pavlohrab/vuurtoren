@@ -272,7 +272,16 @@ export function SideBySide({
   const englishOf = (ref: PairRef) => {
     const s = pairs?.get(ref.sent);
     const p = s?.pairs[ref.pair];
-    return p ? p.en.map((j) => s.englishTokens[j]?.text ?? "").join(" ") : "";
+    let said = "";
+    let end = -1;
+    for (const j of p?.en ?? []) {
+      const word = s?.englishTokens[j];
+      if (!word) continue;
+      // "doesn't" is two pieces that touch.
+      said += (said && word.start !== end ? " " : "") + word.text;
+      end = word.end;
+    }
+    return said;
   };
   const dutchOf = (ref: PairRef) =>
     (pairs?.get(ref.sent)?.pairs[ref.pair]?.nl ?? []).map((i) => tokens[i]?.text ?? "").join(" ");
