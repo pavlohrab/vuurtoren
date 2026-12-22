@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { answered } from "../../answered.test-util.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
@@ -607,6 +608,44 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.click(screen.getByText("1 file or change not synced"));
     const list = screen.getByRole("list", { name: "Not synced" });
     expect(within(list).getByText(/It does not open/)).toBeVisible();
+  });
+});
+
+const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
+
+describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", () => {
+  const on: SyncStatus = {
+    ...OFF,
+    place: { kind: "server", label: "Vuurtoren server · vuurtoren.example.org" },
+    last: { at: Date.now(), sent: 0, received: 1 },
+  };
+  const synced = { syncStatus: async () => on, newerSynced: async () => true };
+
+  it("says so under the place", async () => {
+    setup(synced);
+    const place = await screen.findByText("Vuurtoren server · vuurtoren.example.org", {
+      exact: false,
+    });
+    const line = await screen.findByText(NEWER);
+    expect(line).toHaveClass("k-hint");
+    expect(place.closest("p")!.nextElementSibling).toBe(line);
+  });
+
+  it("says so also when the last sync failed", async () => {
+    setup({
+      ...synced,
+      syncStatus: async () => ({ ...on, error: "The server did not answer." }),
+    });
+    expect(await screen.findByText(NEWER)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("The last sync did not finish.");
+  });
+
+  it("says nothing otherwise", async () => {
+    const newerSynced = vi.fn(async () => false);
+    setup({ ...synced, newerSynced });
+    expect(await screen.findByText("Sync is on")).toBeVisible();
+    await answered(newerSynced);
+    expect(screen.queryByText(NEWER)).toBeNull();
   });
 });
 

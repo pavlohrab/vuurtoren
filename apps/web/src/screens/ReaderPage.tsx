@@ -50,7 +50,12 @@ import {
   placeHighlights,
   wordSpan,
 } from "./reader/annotations/HighlightLayer.js";
-import { SelectionBar, selBox, sentenceRun } from "./reader/annotations/SelectionBar.js";
+import {
+  SelectionBar,
+  selBox,
+  selectedWords,
+  sentenceRun,
+} from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
 import { wordEl } from "./reader/annotations/wordIndex.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
@@ -605,8 +610,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["bookBare"];
     };
   }, [flow, bare, complete]);
-  // Bars down: ⋯ and the ribbon float exactly where the bar has them, so nothing moves. The bar
-  // keeps its layout while it is slid away, so its buttons are measured there, its slide taken off.
+  // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
+  // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
+  // so its buttons are measured there, its slide taken off.
   const marginRef = useRef<HTMLDivElement>(null);
   const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
   useEffect(() => {
@@ -1741,6 +1747,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
     [data, sel],
   );
+  /** The selected Dutch words, whose English Translate marks. */
+  const trLit = useMemo(
+    () => (sel && data ? selectedWords(data.tokens, sel) : undefined),
+    [data, sel],
+  );
   /**
    * The words on a highlight's or a Translate pair's box: on them a to-learn fill gives way, so the
    * box shows; the word's line stays. The search's matches do the same through the layer
@@ -2501,6 +2512,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               textId={textId}
               sents={selSents}
               sentenceText={sentenceText}
+              {...(trLit ? { lit: trLit } : {})}
               colorsUnder={colorsUnder}
               onMarks={setPairMarks}
             />

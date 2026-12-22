@@ -476,4 +476,76 @@ describe("practiceSession", () => {
     // Today the index passed the end of the shorter list and the lesson went blank.
     expect(s.ended).toEqual({ answered: s.answered, skipped: 0, left: 0 });
   });
+
+  const go = { section: "ai" as const, label: "AI settings" };
+  /** A check of the current sentence that the AI could not do. */
+  const failCheck = (s: SessionState) => {
+    const sent = practiceSession(s, { type: "answer-sent" });
+    return practiceSession(sent, {
+      type: "answer-failed",
+      step: sent.step,
+      message: "No answer",
+      check: { go },
+    });
+  };
+  const skip: SessionEvent = { type: "skip-unchecked", moving: false };
+
+  it("goes on ungraded after a failed check, keeping the streak and adding no second go", () => {
+    let s = answer(initSession([ex("a"), ex("b", "use"), ex("c")]), true);
+    s = failCheck(run(s, { type: "continue", moving: false }));
+    expect(s.error).toBe("No answer");
+    expect(s.checkFailed).toEqual({ go });
+    s = run(s, skip);
+    expect(s.index).toBe(2);
+    expect(s.error).toBeNull();
+    expect(s.checkFailed).toBeNull();
+    expect(ids(s)).toEqual(["a", "b", "c"]);
+    expect(s.answered.map((a) => a.exercise.id)).toEqual(["a"]);
+    expect(s.streak).toBe(1);
+    expect(s.skipped).toBe(0);
+  });
+
+  it("ends the lesson with Continue on a failed last check, without the sentence in it", () => {
+    const s = run(failCheck(initSession([ex("b", "use")])), skip);
+    expect(s.ended).toEqual({ answered: [], skipped: 0, left: 0 });
+  });
+
+  it("takes the error away while the sentence is checked again", () => {
+    const s = run(failCheck(initSession([ex("b", "use")])), { type: "answer-sent" });
+    expect(s.error).toBeNull();
+    expect(s.checkFailed).toBeNull();
+    expect(run(s, skip)).toBe(s);
+  });
+
+  it("offers no Continue for a failed save", () => {
+    let s = run(initSession([ex("a"), ex("b")]), { type: "answer-sent" });
+    s = practiceSession(s, { type: "answer-failed", step: s.step, message: "Disk is full" });
+    expect(s.checkFailed).toBeNull();
+    expect(run(s, skip)).toBe(s);
+  });
+
+  it("moves once when Continue after a failed check is pressed twice", () => {
+    const failed = failCheck(initSession([ex("a", "use"), ex("b"), ex("c")]));
+    expect(run(failed, skip, skip).index).toBe(1);
+    let s = run(failed, { type: "skip-unchecked", moving: true });
+    expect(s.leaving).toBe(true);
+    expect(run(s, { type: "skip-unchecked", moving: true })).toBe(s);
+    // Nothing is sent from the card that is leaving.
+    expect(run(s, { type: "answer-sent" })).toBe(s);
+    s = run(s, { type: "left", step: s.step });
+    expect(s.index).toBe(1);
+  });
+
+  it("shows nothing for a failure that arrives after Continue", () => {
+    const failed = failCheck(initSession([ex("a", "use"), ex("b")]));
+    const late = run(failed, skip, {
+      type: "answer-failed",
+      step: failed.step,
+      message: "late",
+      check: {},
+    });
+    expect(late.index).toBe(1);
+    expect(late.error).toBeNull();
+    expect(late.checkFailed).toBeNull();
+  });
 });

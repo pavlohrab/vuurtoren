@@ -16,6 +16,7 @@ from vuurtoren_nlp.grammar import detect_grammar
 from vuurtoren_nlp.grammar_examples import GrammarExamples
 from vuurtoren_nlp.levels import POS_KAIKKI, word_level
 from vuurtoren_nlp.models import (
+    GRAMMAR_EXAMPLE_DEFAULT,
     GRAMMAR_EXAMPLE_LIMIT,
     MT_MAX_TOTAL_CHARS,
     AlignedText,
@@ -259,7 +260,7 @@ def grammar_endpoint(req: GrammarRequest) -> list[list[GrammarHit]]:
 @router.get("/grammar/examples")
 def grammar_examples_endpoint(
     topic: Annotated[str, Query(pattern="^[a-z][a-z0-9-]{0,60}$")],
-    limit: Annotated[int, Query(ge=1, le=GRAMMAR_EXAMPLE_LIMIT)] = GRAMMAR_EXAMPLE_LIMIT,
+    limit: Annotated[int, Query(ge=1, le=GRAMMAR_EXAMPLE_LIMIT)] = GRAMMAR_EXAMPLE_DEFAULT,
 ) -> list[GrammarExample]:
     """Tatoeba sentences in which the detector for ``topic`` fired (scanned lazily and cached).
 

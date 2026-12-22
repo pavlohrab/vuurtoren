@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { AIError, type AIErrorKind } from "@app/ai";
 import {
+  AICheckError,
   describeError,
   errorText,
   OurError,
@@ -167,5 +169,127 @@ describe("sync errors", () => {
     expect(errorText(new SyncPlaceError("Cannot reach your server."))).toBe(
       "Cannot reach your server.",
     );
+  });
+});
+
+describe("AI errors", () => {
+  const ai = (
+    kind: AIErrorKind,
+    status?: number,
+    message = "x",
+    address?: { host: string; check: boolean },
+  ) => new AIError(message, kind, status, address);
+  const home = { host: "192.168.1.5:1234", check: true };
+  const away = { host: "api.openai.com", check: false };
+
+  it.each([
+    [
+      "auth",
+      ai("auth", 401),
+      "Your AI provider did not accept your API key.",
+      "Open Settings → AI (optional), enter the key again or enter a new one, and press Save key.",
+      true,
+    ],
+    [
+      "quota",
+      ai("quota", 429),
+      "Your AI provider says that you have no credit left or have reached your limit.",
+      "Check your account on their website.",
+      false,
+    ],
+    [
+      "rate-limit",
+      ai("rate-limit", 429),
+      "Your AI provider is asking you to wait.",
+      "Try again in a few minutes.",
+      false,
+    ],
+    [
+      "offline",
+      ai("cors", undefined, "x", away),
+      "Vuurtoren can't reach your AI provider.",
+      "Check your internet connection, then try again.",
+      false,
+    ],
+    [
+      "offline, no address",
+      ai("network"),
+      "Vuurtoren can't reach your AI provider.",
+      "Check your internet connection, then try again.",
+      false,
+    ],
+    [
+      "local",
+      ai("cors", undefined, "x", home),
+      "Vuurtoren can't reach your AI provider.",
+      "Make sure that it is running and that its address is right in Settings → AI (optional) → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
+      true,
+    ],
+    ["timeout", ai("timeout"), "Your AI provider took too long to answer.", "Try again.", false],
+    [
+      "server",
+      ai("server", 503),
+      "Your AI provider has a problem right now.",
+      "Try again later.",
+      false,
+    ],
+    [
+      "model",
+      ai("model", 404, "404: Not Found"),
+      "Your AI provider can't find the AI model that is set in Vuurtoren.",
+      "Open Settings → AI (optional) and choose another one under Model.",
+      true,
+    ],
+    [
+      "bad-request",
+      ai("bad-request", 400, "400: max_tokens is too large for this model"),
+      "Your AI provider did not accept what Vuurtoren sent.",
+      "Open Settings → AI (optional), choose another AI model under Model, then try again.",
+      true,
+    ],
+    [
+      "unusable",
+      ai("unusable", undefined, "The model returned no text."),
+      "The AI's reply could not be read.",
+      "Try again. If it happens again, open Settings → AI (optional) and choose another AI model under Model.",
+      true,
+    ],
+    [
+      "a technical text without a status",
+      ai("server", undefined, "TypeError: cannot read {x}"),
+      "The AI's reply could not be read.",
+      "Try again. If it happens again, open Settings → AI (optional) and choose another AI model under Model.",
+      true,
+    ],
+  ])("%s: the message, the next step and the button", (_name, error, message, next, button) => {
+    const f = describeError(error);
+    expect(f.message).toBe(message);
+    expect(f.next).toBe(next);
+    expect(f.go).toEqual(button ? { section: "ai", label: "AI settings" } : undefined);
+    expect(f.details).toBe(error.message);
+    expect(errorText(error)).toBe(`${message} ${next}`);
+  });
+
+  it("keeps a plain text of ours that has no status", () => {
+    const e = ai("server", undefined, "The model declined to write this. Try another topic.");
+    expect(describeError(e)).toEqual({ source: "other", message: e.message });
+  });
+
+  it("never shows the address, on screen or in the details", () => {
+    const e = ai(
+      "cors",
+      undefined,
+      "Could not reach 192.168.1.5:1234. Check the address (http://192.168.1.5:1234/v1).",
+      home,
+    );
+    const f = describeError(e);
+    expect(JSON.stringify([f, underlyingError(e)])).not.toContain("192.168");
+    expect(f.details).toBe("Could not reach <server>. Check the address (<server>).");
+  });
+
+  it("describes a failed check by its cause", () => {
+    const e = new AICheckError(ai("auth", 401));
+    expect(describeError(e).message).toBe("Your AI provider did not accept your API key.");
+    expect(describeError(e).go?.section).toBe("ai");
   });
 });

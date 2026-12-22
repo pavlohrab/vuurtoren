@@ -84,9 +84,9 @@ export function createOpenAICompatible(
         if (choice?.finish_reason === "length")
           throw new AIError(
             "The model used its whole answer length before writing any text (reasoning models think first). Choose a model without long thinking, or try again.",
-            "server",
+            "unusable",
           );
-        throw new AIError("The model returned no text.", "server");
+        throw new AIError("The model returned no text.", "unusable");
       }
       const u = res.usage;
       return {

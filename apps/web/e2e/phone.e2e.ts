@@ -520,7 +520,7 @@ for (const size of SIZES) {
       await finishOnboarding(page);
       // A word studied while reading gives the first lesson something to ask.
       await page
-        .locator(".k-reader .k-tok", { hasText: /^kerk$/ })
+        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
         .first()
         .click();
       await page
@@ -1034,7 +1034,9 @@ for (const size of SIZES) {
       });
       expect(await overflowing(page, ".book-margin, .book-margin *")).toEqual([]);
       const lines = await title.evaluate((el) => el.getBoundingClientRect().height);
-      expect(lines).toBeLessThan(24);
+      const line = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+      expect(line).toBe(32);
+      expect(lines, "one line").toBeLessThan(line * 1.5);
       await shot(page, SHOTS, `book-row-${size.width}`);
       // Focus mode hides the row.
       await page.keyboard.press("f");

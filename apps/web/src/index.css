@@ -1547,6 +1547,29 @@
   display: flex;
   flex-direction: column;
 }
+/* A sentence the AI could not check: the reason and the way on, under the field. The margins
+   keep the field above it and the Check band below it in sight when it is scrolled to. */
+.practice-unchecked {
+  scroll-margin-block: 72px 96px;
+  overflow-wrap: anywhere;
+}
+.practice-unchecked p {
+  margin: 0 0 8px;
+}
+.practice-unchecked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.practice-unchecked-actions .k-btn {
+  height: auto;
+  min-height: 32px;
+}
+@media (pointer: coarse) {
+  .practice-unchecked-actions .k-btn {
+    min-height: 44px;
+  }
+}
 .practice-card .ex-foot,
 .practice-card .ex-strip {
   position: sticky;

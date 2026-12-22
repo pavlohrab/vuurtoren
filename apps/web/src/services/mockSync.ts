@@ -26,6 +26,10 @@ export function createMockSync(
     { id: "demo-phone", name: "Phone", at: at - 3 * 3_600_000, self: false },
   ];
   return {
+    async newerSynced() {
+      await wait();
+      return false;
+    },
     async syncStatus() {
       await wait();
       return state;

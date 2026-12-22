@@ -59,7 +59,8 @@ export function ConnectPhone() {
       const address = info.addresses[0];
       if (!address) throw new Error("This computer is not on a network. Connect it to your Wi-Fi.");
       const code = await lan!.code({ key });
-      await qc.invalidateQueries({ queryKey: ["sync"] });
+      // Not waited for: the page's newer-app line asks the database, which can be busy.
+      void qc.invalidateQueries({ queryKey: ["sync"] });
       const before = new Set((await lan!.phones()).map((p) => p.hash));
       const at = { address, port: info.port, fingerprint: info.fingerprint };
       const home = info.addresses.find((a) => typedComputer(`https://${a}`));

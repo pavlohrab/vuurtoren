@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { AIError } from "@app/ai";
 import { App } from "../App.js";
 import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
@@ -77,5 +78,37 @@ describe("a phone when sync stopped", { timeout: 20_000 }, () => {
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", "Sync can't reach your server.", new Error("offline")));
     expect(document.querySelector(".sync-stopped-line")).toBeNull();
+  });
+});
+
+describe("the popover's detail", { timeout: 20_000 }, () => {
+  async function detail(source: "ai" | "translate" | "nlp", cause: Error) {
+    const { user } = setup();
+    await screen.findByRole("navigation", { name: "Main" });
+    act(() => reportDegraded(source, "Limited.", cause));
+    await user.click(screen.getByRole("button", { name: "Limited. Show details." }));
+    return screen.findByRole("dialog", { name: "Limited features" });
+  }
+
+  it.each(["ai", "translate"] as const)(
+    "%s: says an AI error in our words, without the provider's text or the address",
+    async (source) => {
+      const pop = await detail(
+        source,
+        new AIError("401: key for http://192.168.1.5:1234/v1 refused", "auth", 401),
+      );
+      expect(pop).toHaveTextContent("Your AI provider did not accept your API key.");
+      expect(pop).not.toHaveTextContent("192.168");
+      expect(pop).not.toHaveTextContent("401");
+    },
+  );
+
+  it("keeps the server's address out of another source's detail", async () => {
+    const pop = await detail(
+      "nlp",
+      new Error("NLP service unreachable at http://192.168.1.5:8000/nlp (TypeError)"),
+    );
+    expect(pop).toHaveTextContent("NLP service unreachable at <server> (TypeError)");
+    expect(pop).not.toHaveTextContent("192.168");
   });
 });

@@ -14,6 +14,7 @@ from your provider if you want to use these features.
 
 Open **Settings → AI (optional)**, choose your provider and paste the API key it gave you. Choose a model,
 then press **Save key** and **Test connection**.
+For **Other (OpenAI-compatible)** the key is optional.
 
 | Provider                  | Address                                                   | Default model             |
 | ------------------------- | --------------------------------------------------------- | ------------------------- |
@@ -74,7 +75,9 @@ to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story 
 your level or drop a practice word.
 
 In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
-that result when it schedules the next exercise.
+that result when it schedules the next exercise. If the check fails, or no answer comes within
+30 seconds, Vuurtoren says why. You can press **Check** again or **Continue**, and a sentence you
+go on from does not count as right or wrong.
 
 ## Use Vuurtoren from Claude
 

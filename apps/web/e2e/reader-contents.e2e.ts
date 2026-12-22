@@ -14,6 +14,7 @@ import {
   barsUp,
   boxOf,
   emptyMiddle,
+  expectInBand,
   expectSameBox,
   openContents,
   openPasted,
@@ -124,15 +125,21 @@ for (const [name, size] of [
         await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
         const marked = pages === "turn" ? await scrubPage(page) : 0;
 
-        // Bars down: ⋯ and the filled ribbon float exactly where the bar has them.
+        // Bars down: on a computer ⋯ and the filled ribbon float exactly where the bar has them;
+        // on a phone they sit in the band at the bar's x centre, clear of the text.
         const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
         const barRibbon = await boxOf(page, ".topbar .ribbon");
         const spot = await emptyMiddle(page);
         await page.mouse.click(spot.x, spot.y);
         await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
         await page.waitForTimeout(500);
-        expectSameBox(barMore, await boxOf(page, ".book-margin-more"), "⋯");
-        expectSameBox(barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+        if (size.hasTouch) {
+          await expectInBand(page, barMore, await boxOf(page, ".book-margin-more"), "⋯");
+          await expectInBand(page, barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+        } else {
+          expectSameBox(barMore, await boxOf(page, ".book-margin-more"), "⋯");
+          expectSameBox(barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+        }
         await expect(page.locator(".book-margin-ribbon")).toHaveAttribute("aria-pressed", "true");
         await shot(page, SHOTS, `${size.viewport.width}-${mode}-bookmarked-down`);
         await barsUp(page);

@@ -2293,7 +2293,7 @@ dl.card-meaning dd,
   :root[data-book-bare] .book-margin-title {
     color: var(--ink-muted);
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 32px;
     opacity: 0.7;
   }
   :root[data-book-bare] .book-margin-back {
@@ -2303,11 +2303,11 @@ dl.card-meaning dd,
     text-decoration: none;
     white-space: nowrap;
   }
-  /* A 44 px finger target around the small link, without moving anything. */
+  /* A 44 px finger target around the link's 32 px line, without moving anything. */
   .book-margin-back::after {
     content: "";
     position: absolute;
-    inset: -12px -10px;
+    inset: -6px -10px;
   }
   :root[data-book-bare] .book-margin-title {
     flex: 0 1 auto;
@@ -2571,8 +2571,9 @@ dl.card-meaning dd,
     opacity: 0.8;
   }
 }
-/* Placed from the bar's own buttons (ReaderPage measures them): the same boxes, so nothing moves
-   when the bars come and go. Without a measure the corner above holds. */
+/* Placed from the bar's own buttons (ReaderPage measures them). A computer keeps the bar's boxes;
+   a phone moves them into the band, above the text (below). Without a measure the corner above
+   holds. */
 :root[data-book-bare] .book-margin[data-placed] .book-margin-more,
 :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
   right: auto;
@@ -2598,6 +2599,21 @@ dl.card-meaning dd,
 @media (max-width: 699px), (max-height: 559px) {
   :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
     padding-left: 16px;
+  }
+  /* On a phone the placed buttons sit on the band's foot, 6 px above the text, at the bar's x
+     centres, in the band's 34 x 32 size. */
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    top: auto;
+    bottom: 2px;
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+    left: calc(var(--float-more-x) + (var(--float-more-w) - 34px) / 2);
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    left: calc(var(--float-ribbon-x) + (var(--float-ribbon-w) - 34px) / 2);
   }
 }
 
@@ -3399,16 +3415,22 @@ button.hl-item:focus-visible {
   margin: 0 calc(-1 * var(--tr-pr, 0px)) 0 calc(-1 * var(--tr-pl, 0px));
   border: 0;
   background: none;
-  /* The pair's color stays on the word, never on the padding over its neighbors. */
-  background-clip: content-box;
   color: inherit;
   font: inherit;
   cursor: pointer;
   text-decoration: underline 2px transparent;
   text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast) var(--ease-out);
+}
+/* The colors of an English word, and of a space between two marked words. They go on inline text
+   in both, so a run has one top and one bottom; the button around a word is as tall as its line.
+   The 1 px puts the box's foot where a 2 px underline with a 3 px offset ends. The colors never
+   reach the padding over a word's neighbors. */
+.tr-ink {
+  padding-bottom: 1px;
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    text-decoration-color var(--dur-fast) var(--ease-out);
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 .tr-w[data-short] {
   position: relative;
@@ -3422,20 +3444,48 @@ button.hl-item:focus-visible {
     text-decoration-color: var(--accent);
   }
 }
-.tr-w[data-c="yellow"] {
+/* The English of the selected Dutch words: the selection's tint and an accent underline.
+   The line is a shadow, since a browser draws no text underline under a space on its own. */
+.tr-w[data-sel] .tr-ink,
+.tr-gap[data-sel] {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+/* The marked word has its line already, so the pointer adds none. */
+.tr-w[data-sel] {
+  text-decoration-color: transparent;
+}
+/* A tapped pair takes its color and loses the accent underline. */
+.tr-w[data-sel][data-c] .tr-ink,
+.tr-gap[data-sel][data-c] {
+  box-shadow: none;
+}
+.tr-w[data-c="yellow"] .tr-ink,
+.tr-gap[data-c="yellow"] {
   background-color: var(--hl-yellow);
 }
-.tr-w[data-c="green"] {
+.tr-w[data-c="green"] .tr-ink,
+.tr-gap[data-c="green"] {
   background-color: var(--hl-green);
 }
-.tr-w[data-c="blue"] {
+.tr-w[data-c="blue"] .tr-ink,
+.tr-gap[data-c="blue"] {
   background-color: var(--hl-blue);
 }
-.tr-w[data-c="pink"] {
+.tr-w[data-c="pink"] .tr-ink,
+.tr-gap[data-c="pink"] {
   background-color: var(--hl-pink);
 }
-.tr-w[data-c="purple"] {
+.tr-w[data-c="purple"] .tr-ink,
+.tr-gap[data-c="purple"] {
   background-color: var(--hl-purple);
+}
+/* Forced colors drop the tint and the shadow, and draw the transparent underline of every word:
+   only the marked words keep it. */
+@media (forced-colors: active) {
+  .tr-w:not([data-sel]) {
+    text-decoration-line: none;
+  }
 }
 .tr-none {
   color: var(--ink-muted);
@@ -3565,7 +3615,8 @@ button.hl-item:focus-visible {
     animation: sel-hold-line 1ms linear 200ms both;
   }
   .sel-swatch span,
-  .tr-w {
+  .tr-w,
+  .tr-ink {
     transition: none;
   }
 }

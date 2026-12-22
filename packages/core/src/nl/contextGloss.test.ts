@@ -5,6 +5,7 @@ import {
   meaningInSentence,
   oneMeaning,
   senseInSentence,
+  separableInSentence,
   usualMeaning,
   withoutArticle,
 } from "./contextGloss.js";
@@ -131,6 +132,34 @@ describe("contextGloss: ze and zij as the subject", () => {
       ["ze", "ze", "PRON", "Person=3|PronType=Prs", "obj", 1],
     ]);
     expect(contextGloss(t[2]!, t)).toEqual({ notTheCard: false });
+  });
+});
+
+describe("contextGloss: het as a pronoun", () => {
+  it("is 'it', as the subject and as the object ('Het regent.', 'Ik weet het.', '’t Is koud.')", () => {
+    const t = sentence([
+      ["Het", "het", "PRON", "Person=3|PronType=Prs"],
+      ["'t", "het", "PRON", "Person=3|PronType=Prs"],
+      ["’t", "het", "PRON", "Person=3|PronType=Prs"],
+    ]);
+    for (const het of t) expect(contextGloss(het)).toEqual({ fixed: "it", notTheCard: false });
+  });
+
+  it("is 'it' in a fixed phrase too ('Hoe gaat het?')", () => {
+    const t = parsed([
+      ["Hoe", "hoe", "ADV", "", "advmod", 1],
+      ["gaat", "gaan", "VERB", "Number=Sing|Tense=Pres|VerbForm=Fin", "ROOT", 1],
+      ["het", "het", "PRON", "Person=3|PronType=Prs", "nsubj", 1],
+    ]);
+    expect(t.map((x) => contextGloss(x, t).fixed)).toEqual([undefined, undefined, "it"]);
+  });
+
+  it("leaves the article to its card ('het huis', ''t huis')", () => {
+    const t = sentence([
+      ["het", "het", "DET", "Definite=Def"],
+      ["'t", "het", "DET", "Definite=Def"],
+    ]);
+    for (const het of t) expect(contextGloss(het)).toEqual({ notTheCard: false });
   });
 });
 
@@ -286,5 +315,59 @@ describe("senseInSentence", () => {
       expect(senseInSentence(w, senses)).toBeNull();
     expect(senseInSentence("lovely", senses)).toBeNull();
     expect(senseInSentence("go", ["to ask for something to go with"])).toBeNull();
+  });
+});
+
+describe("separableInSentence", () => {
+  const UP = ["to go up, ascend", "to be a candidate, to make an attempt"];
+
+  it("is the pair's English when it is none of the verb's meanings", () => {
+    expect(
+      separableInSentence({
+        meanings: UP,
+        aligned: { text: "go out into", confidence: 0.72 },
+        translation: "I go out into the street.",
+      }),
+    ).toBe("go out into");
+  });
+
+  it("is nothing for one word: that is often the half the pairing saw", () => {
+    for (const text of ["at", "went", "just come", "is taking"])
+      expect(
+        separableInSentence({
+          meanings: ["to look at, to look in the eye"],
+          aligned: { text, confidence: 0.9 },
+          translation: "We watch each other.",
+        }),
+      ).toBeNull();
+  });
+
+  it("is nothing when the pair or the sentence says one of the meanings", () => {
+    expect(
+      separableInSentence({
+        meanings: ["to give up, relinquish"],
+        aligned: { text: "give up", confidence: 0.9 },
+        translation: "He does not give up.",
+      }),
+    ).toBeNull();
+    expect(
+      separableInSentence({
+        meanings: ["to look at, to look in the eye"],
+        aligned: { text: "now looks at", confidence: 0.73 },
+        translation: "The woman now looks at him.",
+      }),
+    ).toBeNull();
+  });
+
+  it("is nothing when the pairing is not sure, or there is no pair", () => {
+    const translation = "I go out into the street.";
+    expect(
+      separableInSentence({
+        meanings: UP,
+        aligned: { text: "go out into", confidence: 0.45 },
+        translation,
+      }),
+    ).toBeNull();
+    expect(separableInSentence({ meanings: UP, aligned: undefined, translation })).toBeNull();
   });
 });

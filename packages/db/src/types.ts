@@ -1099,6 +1099,11 @@ export interface FsrsParamsRecord {
 
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
+  /**
+   * A newer app sent events this version keeps but cannot apply. Gone at the first start that
+   * understands every event.
+   */
+  hasNewerEvents(): Promise<boolean>;
   append(event: AppEvent): Promise<StoredEvent>;
   /** Append the events in order, in one transaction: all of them go in, or none. */
   appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;

@@ -99,6 +99,19 @@ export function sentenceRun(
   return { first, last };
 }
 
+/**
+ * The Dutch tokens whose English Translate marks. A selection of whole sentences has none, and
+ * marks no English.
+ */
+export function selectedWords(
+  tokens: readonly { i: number; sent: number; is_word: boolean }[],
+  sel: Sel,
+): ReadonlySet<number> | undefined {
+  const run = sentenceRun(tokens, sel);
+  if (run.first === sel.first && run.last === sel.last) return undefined;
+  return new Set(Array.from({ length: sel.last - sel.first + 1 }, (_, k) => sel.first + k));
+}
+
 /** The popover's gap to its anchor (sideOffset 8) and to the edge (collisionPadding 12). */
 const GAP = 20;
 

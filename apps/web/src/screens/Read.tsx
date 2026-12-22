@@ -49,6 +49,7 @@ import {
 } from "./library/shelving.js";
 import { useFirstVisit } from "../shell/firstVisit.js";
 import { leaveThen } from "../shell/listMotion.js";
+import { NewerSynced } from "./library/NewerSynced.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
 import { TodayStrip } from "./library/TodayStrip.js";
@@ -536,6 +537,7 @@ export function Read() {
       />
 
       <TodayStrip />
+      <NewerSynced as="note" />
       <UpdateCard />
       <SupportCard />
 

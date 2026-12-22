@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
+import { answered } from "../answered.test-util.js";
 import { createLiveLibrary } from "../services/liveLibrary.js";
 import { createMockServices } from "../services/mock.js";
 import { loadStories } from "../services/stories.js";
@@ -317,6 +318,49 @@ describe("Read screen", () => {
           .map((b) => b.getAttribute("aria-label")),
       ).toEqual(["Een dag in Utrecht", "Een regenachtige dag", "Het weer", "Op de markt"]),
     );
+  });
+});
+
+describe("A newer Vuurtoren synced to this device", () => {
+  const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
+
+  function show(patch: Partial<AppServices>) {
+    const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
+    render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
+  }
+
+  it("is a note under the Today strip, only then", async () => {
+    show({ newerSynced: async () => true });
+    const note = (await screen.findByText(NEWER)).closest('[role="note"]')!;
+    expect(note).toHaveClass("banner");
+    const strip = await waitFor(() => {
+      const found = document.querySelector(".today, .today-setup");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is not there otherwise", async () => {
+    const newerSynced = vi.fn(async () => false);
+    show({ newerSynced });
+    await screen.findByRole("heading", { name: "Your texts" });
+    await answered(newerSynced);
+    expect(screen.queryByText(NEWER)).toBeNull();
+  });
+
+  it("appears after a sync by itself brought the changes, without a restart", async () => {
+    let newer = false;
+    const newerSynced = vi.fn(async () => newer);
+    show({ newerSynced, autoSync: async (why) => why === "focus" && newer });
+    await screen.findByRole("heading", { name: "Your texts" });
+    await answered(newerSynced);
+    expect(screen.queryByText(NEWER)).toBeNull();
+    newer = true;
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByText(NEWER)).toBeVisible();
   });
 });
 
