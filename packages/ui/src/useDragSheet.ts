@@ -47,6 +47,8 @@ function newLive() {
       /** When the exit ends; null for a fade. */
       until: number | null;
     } | null,
+    /** The scrim on its way to what belongs to the sheet's place, after a stopped fade. */
+    catchUp: null as Animation | null,
     press: null as {
       id: number;
       type: string;
@@ -224,25 +226,47 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     if (el) el.style.transform = "";
   };
 
-  /** Stops what moves it, where it is. */
+  /** Stops what moves it, where it is, with the scrim as it shows. */
   const halt = () => {
     const s = live.current;
     s.spring?.stop();
     s.spring = null;
-    const p = s.played;
-    if (!p) return;
-    s.played = null;
-    clearTimeout(p.timer);
+    const { played, catchUp } = s;
+    if (!played && !catchUp) return;
+    s.played = s.catchUp = null;
     const { el, scrim } = opts.current;
-    // The exit runs outside `place`, so where it is comes from the page.
-    const now = el && s.moving ? getComputedStyle(el).transform : "";
-    const y = typeof DOMMatrix === "function" && now ? new DOMMatrix(now).m42 : s.y;
     const seen = scrim ? getComputedStyle(scrim).opacity : "";
-    for (const a of p.anims) a.cancel();
-    if (s.moving) place(y);
+    if (played) {
+      clearTimeout(played.timer);
+      // The exit runs outside `place`, so where it is comes from the page.
+      const now = el && s.moving ? getComputedStyle(el).transform : "";
+      const y = typeof DOMMatrix === "function" && now ? new DOMMatrix(now).m42 : s.y;
+      for (const a of played.anims) a.cancel();
+      if (s.moving) place(y);
+    }
+    catchUp?.cancel();
     if (!scrim || !seen) return;
     scrim.style.opacity = seen;
     scrim.style.visibility = Number(seen) > 0 ? "" : "hidden";
+  };
+
+  /**
+   * The exit's fade is ahead of the sheet, so a sheet caught early shows less scrim than belongs
+   * to its place. It gets there in 200 ms at an even pace. The animation has no end of its own: it
+   * goes to the opacity in the style, which `place` keeps with the finger.
+   */
+  const shade = () => {
+    const s = live.current;
+    const { scrim } = opts.current;
+    if (!scrim) return;
+    const seen = scrim.style.opacity || "1";
+    place(s.y);
+    if (Math.abs(Number(seen) - Number(scrim.style.opacity)) < 0.01) return;
+    s.catchUp =
+      scrim.animate?.([{ opacity: seen, visibility: "visible" }, {}], {
+        duration: MOTION.base,
+        easing: "linear",
+      }) ?? null;
   };
 
   /** Plays it to an end and calls `then`, by a timer: an animation's own event may not come. */
@@ -339,8 +363,9 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     halt();
     s.goal = to;
     lift();
-    if (moves) spring(to, v);
-    else if (to === "closed") fadeOut(el);
+    if (!moves && to === "closed") return fadeOut(el);
+    shade();
+    if (moves || to === "closed") spring(to, v);
     else land(to);
   };
 
@@ -525,6 +550,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     halt();
     lift();
+    shade();
     p.following = true;
     // The pull past the top is a third of the finger's: caught there, it counts back.
     p.base = s.y < 0 ? s.y / GESTURE.pullShare : s.y;
@@ -580,11 +606,11 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         // On the pressed element, so that its click stays its own.
         if (p.free && e.target instanceof Element) e.target.setPointerCapture?.(e.pointerId);
+        if (leaving) s.goal = at;
         if (caught) follow(p);
         // The sheet moves on under the finger, so the click may land on a row, Close or a field.
         s.noClick = leaving || (caught && within(e.target, ".k-sheet-strip"));
         if (!leaving) return;
-        s.goal = at;
         opts.current.onReopen();
       },
       onPointerMove(e) {

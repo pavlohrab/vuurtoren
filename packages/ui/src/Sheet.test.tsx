@@ -27,7 +27,13 @@ const FULL = 800;
 const GONE = FULL + 32;
 
 const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
-let played: { el: Element; keyframes: Keyframe[]; ms: number; cancel: ReturnType<typeof vi.fn> }[];
+let played: {
+  el: Element;
+  keyframes: Keyframe[];
+  ms: number;
+  easing: string | undefined;
+  cancel: ReturnType<typeof vi.fn>;
+}[];
 beforeEach(() => {
   springs.length = 0;
   played = [];
@@ -41,8 +47,14 @@ beforeEach(() => {
   });
   Element.prototype.animate = function (this: Element, keyframes, timing) {
     const cancel = vi.fn();
-    const ms = (timing as KeyframeAnimationOptions).duration as number;
-    played.push({ el: this, keyframes: keyframes as Keyframe[], ms, cancel });
+    const { duration, easing } = timing as KeyframeAnimationOptions;
+    played.push({
+      el: this,
+      keyframes: keyframes as Keyframe[],
+      ms: duration as number,
+      easing,
+      cancel,
+    });
     return { cancel } as unknown as Animation;
   };
 });
@@ -1106,6 +1118,71 @@ describe("the drag sheet", () => {
       fireEvent.keyDown(sheet(), { key: "Tab" });
       fireEvent.click(button("Move"), { detail: 1 });
       expect(got).not.toHaveBeenCalled();
+    });
+    describe("the scrim", () => {
+      /** Full, let go with Escape, and caught early in its 200 ms: far down, the fade behind it. */
+      async function caughtEarly(shown: string) {
+        await opened({ ...WITH_PEEK, live: "page" });
+        fireEvent.click(button("Show more"));
+        await settle();
+        fireEvent.keyDown(document.body, { key: "Escape" });
+        wait(42);
+        vi.stubGlobal(
+          "DOMMatrix",
+          class {
+            m42 = 500;
+          },
+        );
+        // What the browser shows is the fade's opacity, not the one in the style.
+        const style = window.getComputedStyle.bind(window);
+        const now = { opacity: shown };
+        vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+          const s = style(el, pseudo);
+          if (el !== scrim()) return s;
+          return new Proxy(s, {
+            get: (o, k) => (k === "opacity" ? now.opacity : (Reflect.get(o, k) as unknown)),
+          });
+        });
+        fire(sheet(), "pointerDown", 0);
+        return now;
+      }
+      const fades = () => played.filter((p) => p.el === scrim());
+      afterEach(() => void vi.restoreAllMocks());
+
+      it("goes to what belongs to its place in 200 ms, also while the finger holds still", async () => {
+        await caughtEarly("0.34");
+        // Past the peek there is no scrim. The style says so at once and the fade covers the step.
+        expect(scrim().style.opacity).toBe("0");
+        const fade = fades().at(-1)!;
+        expect(fade.ms).toBe(200);
+        expect(fade.easing).toBe("linear");
+        // No end is given: it is the opacity of the style, which follows the finger.
+        expect(fade.keyframes).toEqual([{ opacity: "0.34", visibility: "visible" }, {}]);
+        const { length } = fades();
+        fire(sheet(), "pointerMove", -400);
+        expect(Number(scrim().style.opacity)).toBeCloseTo(0.5, 2);
+        expect(fades()).toHaveLength(length);
+        expect(fade.cancel).not.toHaveBeenCalled();
+      });
+      it("closed again halfway that fade, it leaves from what it shows", async () => {
+        const now = await caughtEarly("0.34");
+        const fade = fades().at(-1)!;
+        wait(100);
+        now.opacity = "0.2";
+        fireEvent.keyDown(document.body, { key: "Escape" });
+        expect(fade.cancel).toHaveBeenCalled();
+        expect(fades().at(-1)!.keyframes).toEqual([{ opacity: "0.2" }, { opacity: 0 }]);
+        expect(scrim().style.visibility).toBe("");
+      });
+      it("has no fade of its own when it already shows what belongs there", async () => {
+        await opened();
+        pull(handle(), 500, 1);
+        const { length } = fades();
+        act(() => springs.at(-1)!.opts.onUpdate(400));
+        fire(sheet(), "pointerDown", 0);
+        expect(scrim().style.opacity).toBe("0.5");
+        expect(fades()).toHaveLength(length);
+      });
     });
     it("with an owner that keeps it closed, it finishes closing from where it is", async () => {
       const asked = vi.fn();
