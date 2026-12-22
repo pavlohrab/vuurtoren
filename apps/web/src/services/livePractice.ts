@@ -1573,20 +1573,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** Hit sentences of the learner's texts per detector, and recent answers per topic. */
   async function countFacts() {
     const hits = new Map<string, Set<string>>();
-    for (const text of await repo.listTexts()) {
-      if (!text.analyzed) continue;
-      // Stored hits only: nothing is asked of the server.
-      for (const h of (await repo.textGrammar(text.id))?.hits ?? []) {
-        let at = hits.get(h.topic);
-        if (!at) hits.set(h.topic, (at = new Set()));
-        at.add(`${text.id}\u0000${h.start}`);
-      }
+    // Stored hits only: nothing is asked of the server.
+    for (const h of await repo.grammarPlaces()) {
+      let at = hits.get(h.topic);
+      if (!at) hits.set(h.topic, (at = new Set()));
+      at.add(`${h.textId}\u0000${h.start}`);
     }
     const answered = new Map<string, number>();
-    const since = clock() - TOPIC_MEMORY_MS;
-    for (const a of await repo.topicAnswers("nl")) {
-      if (a.at > since) answered.set(a.topic, (answered.get(a.topic) ?? 0) + 1);
-    }
+    for (const a of await repo.topicAnswers("nl", clock() - TOPIC_MEMORY_MS))
+      answered.set(a.topic, (answered.get(a.topic) ?? 0) + 1);
     return { hits, answered };
   }
 

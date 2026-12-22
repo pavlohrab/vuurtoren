@@ -152,7 +152,13 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
   }
   let repo;
   try {
-    repo = named(await createRepository(driver, { probe }), "repo");
+    repo = named(
+      await createRepository(driver, {
+        probe,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+      "repo",
+    );
     mark("database open (and caught up)");
     if (driver.persistent) await markSaved(repo);
     compactNowAndThen(repo);

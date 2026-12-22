@@ -166,9 +166,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (words.length > 0) {
       for (const { key, card } of await repo.nativeKeyCards(lang, words, plan.day))
         if (card.schedule) cardsOf.set(key, [...(cardsOf.get(key) ?? []), card.schedule]);
-      const asked = new Set(words);
-      for (const i of await repo.practiceItems(lang))
-        if (asked.has(i.key)) itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
+      for (const i of await repo.practiceItems(lang, words))
+        itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
     }
     const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.day;
     /** Answered shortly before the day, and not due in it any more. */

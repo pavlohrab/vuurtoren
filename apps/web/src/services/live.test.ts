@@ -736,6 +736,24 @@ describe("live finishing a page", () => {
   });
 });
 
+describe("the hook of the speed test", () => {
+  it("is there with its flag only", async () => {
+    const page = globalThis as { __vuurtorenTiming?: boolean; __vuurtoren?: unknown };
+    const repo = await createRepository(await createNodeDriver());
+    repoToClose = repo;
+    createLiveServices(repo);
+    expect(page.__vuurtoren).toBeUndefined();
+    try {
+      page.__vuurtorenTiming = true;
+      const services = createLiveServices(repo);
+      expect(page.__vuurtoren).toEqual({ services });
+    } finally {
+      delete page.__vuurtorenTiming;
+      delete page.__vuurtoren;
+    }
+  });
+});
+
 describe("live reading stats", () => {
   it("a learner who reads page by page gets one page a page, and the resume point after it", async () => {
     const { repo, services, textId } = await setup(fakeBackend({}), KNOWN, []);

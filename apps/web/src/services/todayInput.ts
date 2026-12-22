@@ -12,7 +12,6 @@ import {
   DEFAULT_FSRS_PARAMS,
   type DayPlanInput,
   type DueEntry,
-  type EloAnswer,
   FIRST_DAY_NEW_WORDS,
   FUNCTION_WORDS,
   LESSON_SIZE,
@@ -24,7 +23,7 @@ import {
   STAGGER,
   type StopLevel,
   awayDays,
-  creditRung,
+  creditOf,
   daySize,
   newWordRange,
   nextStudyDayStart,
@@ -35,16 +34,12 @@ import {
   retrievability,
   studyDayStart,
 } from "@app/core";
-import type { GivenAnswer, NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
-import { toEloAnswers } from "./lessonSignals.js";
-import { KNOWN_KINDS } from "./livePractice.js";
+import type { NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
 import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
 const DAY_MS = 86_400_000;
 const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
-/** An answer counts at most this long for the pace. */
-const ANSWER_MAX_MS = 60_000;
 /** A scheduled word of a lower level comes early only this far from due and from its last answer. */
 const EARLY_FROM_DUE_MS = 14 * DAY_MS;
 const EARLY_SINCE_ANSWER_MS = 5 * DAY_MS;
@@ -74,30 +69,6 @@ export const minutesOf = (s: Settings): Minutes =>
   MINUTES.find((m) => m === s.minutesPerDay) ?? MINUTES_DEFAULT;
 export const lessonSizeOf = (s: Settings): LessonSize =>
   LESSON_SIZES.find((n) => n === s.lessonSize) ?? LESSON_SIZE;
-
-/** Answer time and items of each of the last study days with answers. */
-async function paceDays(repo: VuurtorenRepository, lang: string, day: number) {
-  const days = await repo.answerDays(lang, day, PACE_DAYS);
-  if (days.length === 0) return [];
-  const byDay = new Map(days.map((d) => [d, { ms: 0, done: new Set<string>() }]));
-  const answers = await repo.answersBetween(lang, days.at(-1)!, day);
-  for (const [i, a] of answers.entries()) {
-    const d = byDay.get(studyDayStart(a.at));
-    if (!d) continue;
-    d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, a.ms));
-    for (const item of itemsOfAnswer(a, i)) d.done.add(item);
-  }
-  return days.map((d) => ({ ms: byDay.get(d)!.ms, items: byDay.get(d)!.done.size }));
-}
-
-/**
- * A word in one skill is one item however often it was answered. A grammar exercise is one each,
- * and its second go, which names no topic, is none.
- */
-function itemsOfAnswer(a: GivenAnswer, i: number): string[] {
-  if (!a.fromTopic) return [`${a.key}\u0000${a.skill}`];
-  return a.topic ? (a.planRefs ?? [`answer ${i}`]) : [];
-}
 
 export async function dayPlanInput(
   o: PlanSources & {
@@ -163,7 +134,7 @@ export async function dayPlanInput(
 
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
-  const pace = paceOf(await paceDays(repo, lang, day));
+  const pace = paceOf(await repo.paceDays(lang, day, PACE_DAYS));
   const size = daySize(minutes, pace);
 
   const practiced = new Set(items.map((i) => i.key));
@@ -352,19 +323,12 @@ async function earlyWords(o: {
   );
   if (candidates.length === 0) return [];
 
-  const [rows, startDay, marks] = await Promise.all([
-    o.repo.practiceAnswers(o.lang),
-    o.repo.startDay(o.lang),
+  const startDay = await o.repo.startDay(o.lang);
+  const [passed, before, marks] = await Promise.all([
+    o.repo.passedRungs(o.lang),
+    o.repo.rungsBefore(o.lang, startDay),
     o.repo.knownMarks(o.lang),
   ]);
-  const keys = new Set(candidates.map((c) => c.key));
-  const answers = new Map<string, EloAnswer[]>();
-  for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
-    if (!keys.has(a.key)) continue;
-    const list = answers.get(a.key);
-    if (list) list.push(a);
-    else answers.set(a.key, [a]);
-  }
   const marked = new Set(marks.map((m) => m.key));
   const seen = new Set<string>();
   return candidates
@@ -373,7 +337,9 @@ async function earlyWords(o: {
       if (seen.has(c.key)) return false;
       seen.add(c.key);
       const known = o.info.get(c.key)?.state === "known";
-      const rung = creditRung(answers.get(c.key) ?? [], c.key, startDay, {
+      const rung = creditOf({
+        passed: passed.get(c.key) ?? 0,
+        before: before.get(c.key) ?? 0,
         marked: marked.has(c.key),
         cardKnown: known && o.cardKeys.has(c.key),
       });

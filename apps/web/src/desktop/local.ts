@@ -66,7 +66,13 @@ export async function bootDesktopLocal(
   const driver = createNativeDriver(timed(bridge.db, "db"));
   let repo;
   try {
-    repo = named(await createRepository(driver, { probe }), "repo");
+    repo = named(
+      await createRepository(driver, {
+        probe,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+      "repo",
+    );
     mark("database open (and caught up)");
     compactNowAndThen(repo);
   } catch (e) {

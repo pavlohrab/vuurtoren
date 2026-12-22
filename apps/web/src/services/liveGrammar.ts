@@ -14,13 +14,11 @@ import {
   type ExampleSentence,
   type GrammarHit,
   type LearnerModel,
-  type TopicAnswer,
   type TopicScore,
   type TopicSentence,
   countHits,
   matchToken,
   normalizeKey,
-  topicScore,
 } from "@app/core";
 import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
@@ -568,14 +566,8 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     await repo.append({ type: "SettingChanged", key: practisedKey(topicId), value: Date.now() });
   }
 
-  async function grammarScores(): Promise<Record<string, TopicScore>> {
-    const byTopic = new Map<string, TopicAnswer[]>();
-    for (const { topic, correct, at } of await repo.topicAnswers("nl")) {
-      byTopic.set(topic, [...(byTopic.get(topic) ?? []), { correct, at }]);
-    }
-    const now = Date.now();
-    return Object.fromEntries([...byTopic].map(([id, list]) => [id, topicScore(list, now)]));
-  }
+  const grammarScores = (): Promise<Record<string, TopicScore>> =>
+    repo.topicScores("nl", Date.now());
 
   return {
     grammarScores,

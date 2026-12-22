@@ -459,5 +459,8 @@ export function createLiveServices(
       return r.changed;
     },
   };
+  // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.
+  const page = globalThis as { __vuurtorenTiming?: unknown; __vuurtoren?: unknown };
+  if (page.__vuurtorenTiming === true) page.__vuurtoren = { services };
   return services;
 }

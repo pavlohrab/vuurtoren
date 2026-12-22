@@ -10,16 +10,11 @@ export async function topicOrder(
   stop: StopLevel,
   day: number,
 ): Promise<{ order: string[]; allMastered: boolean }> {
-  const answers = new Map<string, { correct: boolean; at: number }[]>();
-  for (const a of await repo.topicAnswers(lang)) {
-    const list = answers.get(a.topic);
-    if (list) list.push(a);
-    else answers.set(a.topic, [a]);
-  }
+  const scores = await repo.topicScores(lang, day);
   const topics = practicableTopics(stop).map((id) => ({
     id,
     practicable: true,
-    score: topicScore(answers.get(id) ?? [], day),
+    score: scores[id] ?? topicScore([], day),
   }));
   return {
     order: grammarTopicOrder(topics, day),
