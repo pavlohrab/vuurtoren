@@ -9,6 +9,9 @@
  * the next answer. A short drag springs back on the card spring and can be caught on the way.
  * The next card rises (`rise()`) in the same transform the drag writes, so a grab during the
  * rise takes it and the rise finishes under the finger.
+ *
+ * On `"x"` the card also carries `data-lean="left|right"` while it leans, beside `--lean`, so the
+ * sort card's label can show on its side; a button's copy gets its side with `--lean: 1`.
  */
 import {
   type PointerEvent,
@@ -154,6 +157,8 @@ export interface SwipeCard {
   decide(dir: Direction, via: "button" | "key"): void;
   /** The next card rises from scale 0.96 and 8 px lower in 200 ms; under reduced motion it fades in. */
   rise(): void;
+  /** Ends a running rise at once: a card that comes back (an undo, a failed save) is simply there. */
+  settle(): void;
 }
 
 export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
@@ -265,6 +270,13 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
       });
       host.append(copy);
     } else el.after(copy);
+    // A clone starts at its top: a card scrolled down flies as it was.
+    if (el.scrollTop) copy.scrollTop = el.scrollTop;
+    // A button throws the card with its label in full, as a drag past 90 px would.
+    if (via === "button" && axes === "x") {
+      copy.setAttribute("data-lean", dir === "left" ? "left" : "right");
+      copy.style.setProperty("--lean", "1");
+    }
     let anim: Animation;
     let ms: number;
     if (!movingNow.current) {
@@ -440,5 +452,11 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     lean,
     decide: (dir, via) => answer(dir, via),
     rise,
+    settle() {
+      const s = live.current;
+      if (s.rise.p >= 1) return;
+      endRise();
+      place(s.x, s.y);
+    },
   };
 }

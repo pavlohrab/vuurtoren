@@ -328,9 +328,11 @@ export function WordStack({
       riseNext.current = via !== "key";
       answer(top.key, dir === "right" ? "known" : "learn");
     },
-    // A drag that was captured but ended near where it started: its click opens the word.
-    onTap: () => {
-      tap.current = true;
+    // A drag that was captured but ended near where it started is still a tap: the card's own
+    // click does not come once the pointer was captured, so the word opens here.
+    onTap: (target) => {
+      if (!top || (target instanceof Element && target.closest("button"))) return;
+      onOpen(top.key);
     },
   });
   /** When the top card arrived (a `performance.now()` time), for the sort buttons' arming rule. */
@@ -339,6 +341,7 @@ export function WordStack({
   // After a swipe or a button the next card rises into place, and is marked while it does; its
   // buttons wait for it. The card is the same element for every word, so it starts at its top.
   const rise = useEffectEvent(() => swipe.rise());
+  const settle = useEffectEvent(() => swipe.settle());
   const topKey = top?.key ?? null;
   useLayoutEffect(() => {
     // An answer to the last card leaves nothing to rise; a card that comes back later is there.
@@ -348,7 +351,11 @@ export function WordStack({
     if (cardRef.current) cardRef.current.scrollTop = 0;
     setEnter(rising);
     setArrivedAt(performance.now() + (rising ? MOTION.base : 0));
-    if (!rising) return;
+    // A card that comes back (an undo, a failed save) does not go on with the last card's rise.
+    if (!rising) {
+      settle();
+      return;
+    }
     rise();
     const t = window.setTimeout(() => setEnter(false), MOTION.base);
     return () => window.clearTimeout(t);
@@ -356,10 +363,15 @@ export function WordStack({
 
   // A tap opens the word on its click, not on the finger lifting: opened earlier, the card
   // re-renders under the finger, the click goes to the page and the sheet takes it for a tap
-  // outside, closing at once. A press that became a drag opens nothing.
+  // outside, closing at once. A press that became a drag opens nothing here (`onTap` above
+  // takes a captured one that stayed near its start). A press on a button (play) is the
+  // button's own, and starts no swipe.
   const tap = useRef(false);
   const pressAt = useRef<{ x: number; y: number; type: string } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    tap.current = false;
+    pressAt.current = null;
+    if (e.button !== 0 || (e.target as Element).closest("button")) return;
     tap.current = true;
     pressAt.current = { x: e.clientX, y: e.clientY, type: e.pointerType };
     swipe.handlers.onPointerDown(e);

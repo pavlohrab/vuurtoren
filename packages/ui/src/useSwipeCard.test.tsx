@@ -450,6 +450,35 @@ it("the sort card takes a press at the zone's top edge: it has no swipe down", (
   expect(at(card)).toEqual(placed(60, 0, 2));
 });
 
+it("a button's copy on the sort card shows its label in full", () => {
+  const { card } = setup({ axes: "x" });
+  act(() => hook.decide("left", "button"));
+  const copy = copies()[0] as HTMLElement;
+  expect(copy).toHaveAttribute("data-lean", "left");
+  expect(copy.style.getPropertyValue("--lean")).toBe("1");
+  expect(card).not.toHaveAttribute("data-lean");
+  expect(card.style.getPropertyValue("--lean")).toBe("");
+  act(() => hook.decide("right", "button"));
+  expect(copies()[0]).toHaveAttribute("data-lean", "right");
+});
+
+it("a button's copy on Review names no side", () => {
+  setup({ axes: "xy" });
+  act(() => hook.decide("up", "button"));
+  expect(copies()[0]).not.toHaveAttribute("data-lean");
+});
+
+it("the copy keeps the card's scroll, so a scrolled card flies as it was", () => {
+  const { card } = setup({ axes: "x" });
+  const set = vi.spyOn(Element.prototype, "scrollTop", "set");
+  Object.defineProperty(card, "scrollTop", { configurable: true, get: () => 120 });
+  act(() => hook.decide("right", "button"));
+  const copy = copies()[0]!;
+  expect(set.mock.contexts).toContain(copy);
+  expect(set.mock.calls[set.mock.contexts.indexOf(copy)]).toEqual([120]);
+  set.mockRestore();
+});
+
 it("a button throws in 200 ms on --ease-out", () => {
   const { card, onDecide } = setup({ axes: "x" });
   box(card, { left: 0, top: 100, width: 300, height: 400 });
@@ -554,6 +583,18 @@ it("the next card rises in 200 ms on --ease-out from 0.96 and 8 px lower", () =>
   expect(card.style.opacity).toBe("");
   wait(104);
   expect(card.style.transform).toBe("");
+});
+
+it("settle() ends a running rise at once: a card that comes back is simply there", () => {
+  const { card } = setup({ axes: "xy", riseOpacity: true });
+  act(() => hook.rise());
+  wait(48);
+  expect(card.style.transform).toMatch(/scale\(/);
+  act(() => hook.settle());
+  expect(card.style.transform).toBe("");
+  expect(card.style.opacity).toBe("");
+  // No frame or timer of the rise is left to draw it again.
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("Review's card also rises from opacity 0.6", () => {

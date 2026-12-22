@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 /** The Global fake clock: timers, frames and `performance.now()` move together. */
@@ -157,7 +158,7 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 150, 530);
     pointer(c, "pointerup", 150, 535);
     await waitFor(() => expect(c.style.transform).toBe(""));
-    expect(c).not.toHaveAttribute("data-leaving");
+    expect(copies()).toHaveLength(0);
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -170,7 +171,7 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 145, 530, 160);
     pointer(c, "pointerup", 145, 535, 160);
     await waitFor(() => expect(c.style.transform).toBe(""));
-    expect(c).not.toHaveAttribute("data-leaving");
+    expect(copies()).toHaveLength(0);
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -214,6 +215,85 @@ describe("the word stack", () => {
     fireEvent.click(play);
     await wait(50);
     expect(sheet()).toBe("closed");
+  });
+
+  it("a finger that moves 20 px opens the word when it lets go, and the click after keeps it open", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    // Past the finger's 16 px the card is taken; within 24 px of the start it is still a tap.
+    pointer(c, "pointerdown", 100, 0, 100, "touch");
+    pointer(c, "pointermove", 120, 50, 100, "touch");
+    pointer(c, "pointerup", 120, 60, 100, "touch");
+    await waitFor(() => expect(sheet()).toBe("open"));
+    expect(screen.queryByRole("status")).toBeNull();
+    // A browser that still sends the click sends it to the card: it opens nothing more.
+    fireEvent.click(c);
+    await wait(100);
+    expect(sheet()).toBe("open");
+  });
+
+  it("a press on the play button does not start a swipe", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    const play = c.querySelector("button")!;
+    pointer(play, "pointerdown", 100, 0);
+    pointer(play, "pointermove", 160, 20);
+    pointer(play, "pointermove", 230, 40);
+    pointer(play, "pointerup", 230, 45);
+    expect(c.style.transform).toBe("");
+    expect(c).not.toHaveAttribute("data-lean");
+    expect(copies()).toHaveLength(0);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("under reduced motion a button's copy fades where it is in 150 ms, and the next card fades in", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    setup();
+    await ready();
+    const c = await card();
+    await pastFirstArming();
+    press(screen.getByRole("button", { name: /I know it/ }));
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+    const copy = copies()[0]!;
+    const fade = played.find((p) => p.el === copy)!;
+    expect(fade.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+    expect(fade.timing).toMatchObject({ duration: 150 });
+    // The next card does not move: it fades in.
+    const rise = played.find((p) => p.el === c)!;
+    expect(rise.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(rise.timing).toMatchObject({ duration: 150 });
+    expect(c.style.transform).toBe("");
+  });
+
+  it("a card whose button answer could not be saved is simply there again", async () => {
+    const { markKnown } = setup();
+    markKnown.mockRejectedValue(new Error("offline"));
+    await ready();
+    const first = await wordOf();
+    await pastFirstArming();
+    press(screen.getByRole("button", { name: /I know it/ }));
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    await ready();
+    await wait(320);
+    // The next answer saves the first, which fails: the first word is back, and does not rise
+    // with the rise its next card had begun.
+    press(screen.getByRole("button", { name: /I know it/ }));
+    await waitFor(() => expect(markKnown).toHaveBeenCalled());
+    await waitFor(async () => expect(await wordOf()).toBe(first));
+    const c = await card();
+    expect(c).not.toHaveAttribute("data-enter");
+    expect(c.style.transform).toBe("");
   });
 
   it("90 px right is I know it; 89 px springs back", async () => {
