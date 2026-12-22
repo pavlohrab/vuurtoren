@@ -17,8 +17,6 @@ type Rest = SheetSize | "closed";
 
 /** Below the screen it goes this much further, so its shadow leaves too. */
 const SHADOW = 32;
-/** On a phone the click comes this long after the finger at most. */
-const LATE_CLICK = 400;
 /** What needs the finger for itself: a drag never starts there. */
 const CONTROL = "input, textarea, select, [contenteditable='true'], [role='slider'], .k-slider";
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -64,6 +62,8 @@ function newLive() {
       following: boolean;
       /** It has gone far enough to be a drag. */
       dragged: boolean;
+      /** The furthest it has been from its start: a drag that comes back is no tap. */
+      far: number;
       /** It caught a sheet that was moving. */
       caught: boolean;
       /** What it caught was on its way out. */
@@ -72,13 +72,11 @@ function newLive() {
     } | null,
     tracker: createTracker(),
     /**
-     * A drag has just ended, or the press caught a sheet that was leaving: the browser's click
-     * that follows is not a tap.
+     * A drag has just ended, or the press only caught the sheet: the browser's click that follows
+     * is not a tap. On a phone it lands on what is under the finger by then, whenever it comes.
      */
     noClick: false,
     noClickTimer: undefined as ReturnType<typeof setTimeout> | undefined,
-    /** The handle was only used to catch it: its click is not a tap until then. */
-    noHandleUntil: 0,
   };
 }
 
@@ -105,6 +103,13 @@ export interface DragSheetOptions {
 }
 
 type Handler = (e: PointerEvent<HTMLElement>) => void;
+interface Click {
+  target: EventTarget;
+  currentTarget: Element;
+  detail: number;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
 export interface DragSheet {
   handlers: {
     onPointerDown: Handler;
@@ -112,14 +117,8 @@ export interface DragSheet {
     onPointerUp: Handler;
     onPointerCancel: Handler;
     onLostPointerCapture: Handler;
-    onKeyDownCapture(): void;
-    onClickCapture(e: {
-      target: EventTarget;
-      currentTarget: Element;
-      detail: number;
-      preventDefault(): void;
-      stopPropagation(): void;
-    }): void;
+    onMouseDownCapture(e: Click): void;
+    onClickCapture(e: Click): void;
   };
   /** While a finger drags it, whether it is past halfway to full; null otherwise. */
   pastHalf: boolean | null;
@@ -131,6 +130,10 @@ const within = (target: EventTarget | null, selector: string) =>
 /** React also sends the sheet the events of a dialog that its content opened. */
 const own = (e: { target: EventTarget; currentTarget: Element }) =>
   e.target instanceof Node && e.currentTarget.contains(e.target);
+
+/** How far the finger is from where it went down. */
+const away = (p: { x: number; y: number }, e: { clientX: number; clientY: number }) =>
+  Math.hypot(e.clientX - p.x, e.clientY - p.y);
 
 /** Every scroll box from `target` up to `body` is at its top. */
 function atTop(target: EventTarget | null, body: HTMLElement): boolean {
@@ -464,16 +467,16 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   useEffect(() => {
     if (!el) return;
     // A press let go outside the sheet before it was a drag: the sheet itself never hears of it.
-    const away = (e: globalThis.PointerEvent) => {
+    const outside = (e: globalThis.PointerEvent) => {
       if (live.current.press?.id === e.pointerId) lost();
     };
     window.addEventListener("blur", lost);
-    window.addEventListener("pointerup", away);
-    window.addEventListener("pointercancel", away);
+    window.addEventListener("pointerup", outside);
+    window.addEventListener("pointercancel", outside);
     return () => {
       window.removeEventListener("blur", lost);
-      window.removeEventListener("pointerup", away);
-      window.removeEventListener("pointercancel", away);
+      window.removeEventListener("pointerup", outside);
+      window.removeEventListener("pointercancel", outside);
     };
   }, [el]);
 
@@ -528,6 +531,18 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     opts.current.el?.setAttribute("data-drag", "");
   };
 
+  /**
+   * What the browser makes of the press that caught it. A finger's or a mouse's click counts from
+   * 1. A key's, a screen reader's or a voice's has 0: it has no press behind it, so it passes and
+   * the mark stays.
+   */
+  const notATap = (e: Click) => {
+    if (!live.current.noClick || !own(e) || e.detail === 0) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
+
   return {
     pastHalf,
     handlers: {
@@ -535,12 +550,11 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         if (!own(e)) return;
         const s = live.current;
         const { el, at, peek } = opts.current;
-        s.noClick = false;
-        clearTimeout(s.noClickTimer);
-        s.noHandleUntil = 0;
-        if (!el || (e.pointerType === "mouse" && e.button !== 0)) return;
         // A second finger waits; a first one means the end of the last press was never heard.
         if (s.press && !e.isPrimary) return;
+        s.noClick = false;
+        clearTimeout(s.noClickTimer);
+        if (!el || (e.pointerType === "mouse" && e.button !== 0)) return;
         drop();
         const leaving = s.goal === "closed";
         const caught = leaving ? s.spring !== null || s.played !== null : s.moving;
@@ -556,6 +570,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           free: caught || within(e.target, ".k-sheet-strip") || (peek && at === "peek"),
           following: false,
           dragged: false,
+          far: 0,
           caught,
           leaving,
           target: e.target,
@@ -566,16 +581,18 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         // On the pressed element, so that its click stays its own.
         if (p.free && e.target instanceof Element) e.target.setPointerCapture?.(e.pointerId);
         if (caught) follow(p);
+        // The sheet moves on under the finger, so the click may land on a row, Close or a field.
+        s.noClick = leaving || (caught && within(e.target, ".k-sheet-strip"));
         if (!leaving) return;
-        // Its click may come late and land on a row, which is live again by then.
-        s.noClick = true;
         s.goal = at;
         opts.current.onReopen();
       },
       onPointerMove(e) {
         const s = live.current;
         const p = s.press;
-        if (!p || p.id !== e.pointerId || !p.free) return;
+        if (!p || p.id !== e.pointerId) return;
+        p.far = Math.max(p.far, away(p, e));
+        if (!p.free) return;
         // A mouse with no button down: it was let go where nobody heard it.
         if (p.type === "mouse" && e.buttons === 0) return lost();
         p.now = e.clientY;
@@ -597,15 +614,13 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         const p = drop()!;
         if (!p.following) return;
         const { at, peek } = opts.current;
-        if (!p.dragged && within(p.target, ".k-sheet-strip"))
-          s.noHandleUntil = performance.now() + LATE_CLICK;
         // Caught and let go where it was, it goes on. One on its way out goes where it is nearer.
         if (!p.dragged && !p.leaving) return settle(at, 0);
         const { vy } = s.tracker.velocity(e.timeStamp);
         const rests = { full: 0, closed: s.closed, ...(peek ? { peek: s.peek } : {}) };
         const to = sheetRelease({ y: s.y, v: vy, rests });
         settle(to, vy);
-        const near = Math.hypot(e.clientX - p.x, e.clientY - p.y) <= GESTURE.stillATap;
+        const near = Math.max(p.far, away(p, e)) <= GESTURE.stillATap;
         // On a phone the finger moves while it taps, and a captured press gives no click.
         if (near && !p.caught && to === at)
           p.target?.dispatchEvent(
@@ -616,7 +631,8 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
               clientY: p.y,
             }),
           );
-        if (p.leaving) return;
+        // The press that caught it has its mark already, with no end to it.
+        if (s.noClick) return;
         s.noClick = true;
         s.noClickTimer = setTimeout(() => (s.noClick = false), 0);
       },
@@ -628,21 +644,12 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
       onLostPointerCapture(e) {
         if (e.target === e.currentTarget && live.current.press?.id === e.pointerId) lost();
       },
-      // A key gives a click with no press before it.
-      onKeyDownCapture() {
-        live.current.noClick = false;
-        live.current.noHandleUntil = 0;
+      // The focus moves on mousedown, and with it a phone's keyboard comes up.
+      onMouseDownCapture(e) {
+        notATap(e);
       },
       onClickCapture(e) {
-        // A finger's or a mouse's click counts from 1. One from a screen reader or a voice has 0: it
-        // is never the late one, so it passes and the mark stays.
-        if (!own(e) || e.detail === 0) return;
-        const s = live.current;
-        const late = performance.now() < s.noHandleUntil && within(e.target, ".k-sheet-strip");
-        if (!s.noClick && !late) return;
-        s.noClick = false;
-        e.preventDefault();
-        e.stopPropagation();
+        if (notATap(e)) live.current.noClick = false;
       },
     },
   };

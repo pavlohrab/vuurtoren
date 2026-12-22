@@ -537,6 +537,54 @@ describe("the drag sheet", () => {
     expect(onRow).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["a row, 60 px up", 60, -1],
+    ["a row, 150 px down", 150, 1],
+  ])("a drag out and back is no press: %s", async (_, far, dir) => {
+    const onRow = vi.fn();
+    const { onSizeChange, onOpenChange } = await opened({
+      ...WITH_PEEK,
+      children: (
+        <button type="button" onClick={onRow}>
+          Row
+        </button>
+      ),
+    });
+    pull(button("Row"), far * dir, 0.5, { up: false });
+    for (let y = far; y >= 5; y -= 5) {
+      wait(10);
+      fire(button("Row"), "pointerMove", y * dir);
+    }
+    wait(200);
+    fire(button("Row"), "pointerUp", 5 * dir);
+    expect(onRow).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onSizeChange).not.toHaveBeenCalled();
+    expect(springs.at(-1)).toMatchObject({ to: FULL - PEEK });
+  });
+  it("pulled down by its handle and back, the sheet stays open", async () => {
+    const { onOpenChange } = await opened();
+    pull(handle(), 150, 0.5, { up: false });
+    for (let y = 150; y >= 5; y -= 5) {
+      wait(10);
+      fire(handle(), "pointerMove", y);
+    }
+    wait(200);
+    fire(handle(), "pointerUp", 5);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(springs.at(-1)).toMatchObject({ from: 5, to: 0 });
+  });
+  it("a finger that trembles while it taps still presses", async () => {
+    const { onOpenChange } = await opened();
+    fire(handle(), "pointerDown", 0);
+    for (const y of [9, -8, 20, -21, 6]) {
+      wait(10);
+      fire(handle(), "pointerMove", y);
+    }
+    fire(handle(), "pointerUp", 4);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+
   it("a tap that moved reaches the words in the content where the finger was", async () => {
     const onText = vi.fn();
     await opened({
@@ -1002,7 +1050,7 @@ describe("the drag sheet", () => {
         expect(sheet()).toHaveAttribute("data-state", "open");
         fire(button(name), "pointerDown", 0);
         fire(button(name), "pointerUp", 0);
-        fireEvent.click(button(name));
+        fireEvent.click(button(name), { detail: 1 });
         expect(got).toHaveBeenCalledTimes(1);
       },
     );
@@ -1036,9 +1084,28 @@ describe("the drag sheet", () => {
       fire(sheet(), "pointerUp", 0);
       await settle();
       onOpenChange.mockClear();
+      // The catch's own click has not come yet: a key's click has no press behind it, so it counts.
       fireEvent.keyDown(handle(), { key: "Enter" });
-      fireEvent.click(handle());
+      fireEvent.click(handle(), { detail: 0 });
       expect(onOpenChange.mock.calls).toEqual([[false]]);
+    });
+    it("a key does not let the catch's late click through", async () => {
+      const got = vi.fn();
+      await opened({
+        children: (
+          <button type="button" onClick={got}>
+            Move
+          </button>
+        ),
+      });
+      pull(handle(), 500, 1);
+      act(() => springs.at(-1)!.opts.onUpdate(100));
+      fire(sheet(), "pointerDown", 0);
+      wait(200);
+      fire(sheet(), "pointerUp", 0);
+      fireEvent.keyDown(sheet(), { key: "Tab" });
+      fireEvent.click(button("Move"), { detail: 1 });
+      expect(got).not.toHaveBeenCalled();
     });
     it("with an owner that keeps it closed, it finishes closing from where it is", async () => {
       const asked = vi.fn();
@@ -1146,6 +1213,96 @@ describe("the drag sheet", () => {
     fire(handle(), "pointerUp", 0);
     fireEvent.click(handle(), { detail: 1 });
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+  describe("a press on the handle of a rising sheet", () => {
+    /** A card on its way up, caught by its handle and let go; `got` hears every press in it. */
+    async function caught(o: { hold?: number; second?: boolean } = {}) {
+      const got = vi.fn();
+      render(
+        <Page start kind="drag" live="page" {...WITH_PEEK} onSizeChange={() => got("size")}>
+          <button type="button" onClick={() => got("Close")}>
+            Close
+          </button>
+          <button type="button" onClick={() => got("Move")}>
+            Move
+          </button>
+          <input aria-label="What happened?" onClick={() => got("field")} />
+        </Page>,
+      );
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      fire(handle(), "pointerDown", 0);
+      wait(o.hold ?? 60);
+      if (o.second)
+        act(
+          () =>
+            void fireEvent.pointerDown(sheet(), {
+              pointerId: 2,
+              pointerType: "touch",
+              isPrimary: false,
+            }),
+        );
+      fire(handle(), "pointerUp", 0);
+      return got;
+    }
+    const field = () => screen.getByRole("textbox", { hidden: true });
+    const parts = {
+      Close: () => button("Close"),
+      Move: () => button("Move"),
+      field,
+      size: () => handle(),
+    };
+    const names = Object.keys(parts) as (keyof typeof parts)[];
+
+    it.each(names)("its late click never reaches %s, and the next tap there counts", async (n) => {
+      const got = await caught();
+      wait(3000);
+      const el = parts[n]();
+      // The browser moves the focus on mousedown, and a phone's keyboard opens with it.
+      expect(fireEvent.mouseDown(el, { detail: 1 })).toBe(false);
+      fireEvent.click(el, { detail: 1 });
+      expect(got).not.toHaveBeenCalled();
+      await settle();
+      fire(el, "pointerDown", 0);
+      fire(el, "pointerUp", 0);
+      expect(fireEvent.mouseDown(el, { detail: 1 })).toBe(true);
+      fireEvent.click(el, { detail: 1 });
+      expect(got.mock.calls).toEqual([[n]]);
+    });
+    it("a tap counts too when the browser never sent the first click", async () => {
+      const got = await caught({ hold: 800 });
+      await settle();
+      fire(button("Move"), "pointerDown", 0);
+      fire(button("Move"), "pointerUp", 0);
+      fireEvent.click(button("Move"), { detail: 1 });
+      expect(got.mock.calls).toEqual([["Move"]]);
+    });
+    it("a key and a screen reader's click count at once", async () => {
+      const got = await caught();
+      fireEvent.keyDown(button("Move"), { key: "Enter" });
+      fireEvent.click(button("Move"), { detail: 0 });
+      fireEvent.click(button("Close"), { detail: 0 });
+      expect(got.mock.calls).toEqual([["Move"], ["Close"]]);
+    });
+    it("a second finger does not let the click through", async () => {
+      const got = await caught({ second: true });
+      fireEvent.click(button("Close"), { detail: 1 });
+      expect(got).not.toHaveBeenCalled();
+    });
+    it("a tap on a row of a rising sheet is still a tap on that row", async () => {
+      const got = vi.fn();
+      render(
+        <Page start kind="drag" {...WITH_PEEK}>
+          <button type="button" onClick={got}>
+            Move
+          </button>
+        </Page>,
+      );
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      fire(button("Move"), "pointerDown", 0);
+      fire(button("Move"), "pointerUp", 0);
+      fireEvent.click(button("Move"), { detail: 1 });
+      expect(got).toHaveBeenCalledTimes(1);
+    });
   });
   it("a text field, a slider and other controls keep the finger", async () => {
     await opened({
