@@ -30,6 +30,7 @@ import {
   type Row,
   type WordFacts,
   applyEvent,
+  applyOne,
   composeWord,
   writeTextAnalysis,
   writeTextExtras,
@@ -41,6 +42,8 @@ import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
+import { packedRows } from "./driver-core.js";
+import { type StudyFact, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
@@ -119,6 +122,12 @@ export interface RepositoryOptions {
   probe?: RepositoryProbe;
   /** Clock in ms since epoch; injectable for tests. */
   now?: () => number;
+  /**
+   * The device's time zone. The study days in the tables start at 4:00 in it, so a database whose
+   * days were counted in another zone is rebuilt once. Without it the days stay as they are: a tool
+   * that opens the app's file may run in another zone.
+   */
+  timeZone?: string;
 }
 
 /** `Repository` plus lifecycle, log access and snapshot metadata. */
@@ -219,7 +228,7 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before, word_rung, topic_score, study_day.
  */
 export const PROJECTION_VERSION = 19;
 
@@ -454,13 +463,15 @@ export async function createRepository(
    * Apply one event inside a savepoint: when a projection throws, what it wrote so far is
    * undone and the reason returned. The event itself stays in the log.
    */
-  async function applyGuarded(e: SyncEvent): Promise<string | null> {
+  async function applyGuarded(e: SyncEvent, facts: StudyFact[]): Promise<string | null> {
+    const before = facts.length;
     await driver.exec("SAVEPOINT apply_event");
     try {
-      await applyEvent(driver, contextOf(e));
+      await applyOne(driver, contextOf(e), facts);
       await driver.exec("RELEASE apply_event");
       return null;
     } catch (err) {
+      facts.length = before;
       await driver.exec("ROLLBACK TO apply_event");
       await driver.exec("RELEASE apply_event");
       return err instanceof Error ? err.message : String(err);
@@ -480,17 +491,19 @@ export async function createRepository(
       for (const t of PROJECTION_TABLES) await driver.exec(`DELETE FROM ${t}`);
       await driver.exec("DELETE FROM meta WHERE key LIKE 'snapshot:%'");
       await driver.exec("DELETE FROM meta WHERE key = 'replay_pending'");
+      const facts: StudyFact[] = [];
       const rows = await driver.exec("SELECT * FROM events ORDER BY hlc, id");
       for (const r of rows) {
         const e = toSync(r);
         const before = execs;
-        if (!guarded) await applyEvent(driver, contextOf(e));
+        if (!guarded) await applyOne(driver, contextOf(e), facts);
         else {
-          const error = await applyGuarded(e);
+          const error = await applyGuarded(e, facts);
           if (error !== null) failed.push({ id: e.id, error });
         }
         if (probe?.applied) counts.push([e.event.type, execs - before]);
       }
+      await writeStudyTables(driver, facts);
       if (probe?.applied) {
         const tell = probe.applied;
         for (const [type, n] of counts) safely(() => tell(type, n));
@@ -596,14 +609,15 @@ export async function createRepository(
         get(String(r["key"])).prioritizedNoteId = Number(r["note_id"]);
       }
     }
-    for (const r of await driver.exec(`SELECT * FROM word_evidence WHERE lang = ?${k}`, p)) {
-      get(String(r["key"])).evidence = {
-        correct: Number(r["correct"]),
-        wrong: Number(r["wrong"]),
-        lastAt: Number(r["last_at"]),
-        lastCorrect: r["last_correct"] === 1,
-      };
-    }
+    const evidence = (await packedRows(
+      driver,
+      "key, correct, wrong, last_at, last_correct",
+      "key",
+      `FROM word_evidence WHERE lang = ?${k}`,
+      p,
+    )) as [string, number, number, number, number][];
+    for (const [key, correct, wrong, lastAt, lastCorrect] of evidence)
+      get(key).evidence = { correct, wrong, lastAt, lastCorrect: lastCorrect === 1 };
     const nowMs = now();
     const out = new Map<string, WordInfo>();
     for (const [key, f] of [...facts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
@@ -637,8 +651,11 @@ export async function createRepository(
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
-  /** Write one new event to the log and apply it. Run inside a transaction. */
-  async function insertEvent(event: AppEvent): Promise<StoredEvent> {
+  /**
+   * Write one new event to the log and apply it. Run inside a transaction. One of several puts what
+   * it adds to a study day in `facts`, for one `writeStudyTables` after the last.
+   */
+  async function insertEvent(event: AppEvent, facts?: StudyFact[]): Promise<StoredEvent> {
     const id = nextId();
     const stamp = hlc.tick();
     const createdAt = now();
@@ -648,7 +665,7 @@ export async function createRepository(
       "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
       [id, deviceId, stamp, event.type, JSON.stringify(event), createdAt, v],
     );
-    await applyEvent(driver, ctx);
+    await (facts ? applyOne(driver, ctx, facts) : applyEvent(driver, ctx));
     return { id, deviceId, hlc: stamp, event };
   }
 
@@ -668,7 +685,9 @@ export async function createRepository(
       serial(async () => {
         const stored: StoredEvent[] = [];
         await driver.transaction(async () => {
-          for (const event of events) stored.push(await insertEvent(event));
+          const facts: StudyFact[] = [];
+          for (const event of events) stored.push(await insertEvent(event, facts));
+          await writeStudyTables(driver, facts);
         });
         return stored;
       }),
@@ -826,14 +845,17 @@ export async function createRepository(
         })),
       ),
 
-    practiceItems: (lang) =>
-      serial(async () =>
-        (
-          await driver.exec("SELECT state FROM practice_items WHERE lang = ? ORDER BY key, skill", [
-            lang,
-          ])
-        ).map((r) => json<ItemState>(r["state"])),
-      ),
+    practiceItems: (lang, keys) =>
+      serial(async () => {
+        // All states as one text: thousands of rows take long to come over from the worker.
+        const [row] = await driver.exec(
+          `SELECT '[' || group_concat(state, ',' ORDER BY key, skill) || ']' AS states
+             FROM practice_items
+            WHERE lang = ?${keys ? " AND key IN (SELECT value FROM json_each(?))" : ""}`,
+          keys ? [lang, JSON.stringify(keys)] : [lang],
+        );
+        return row?.["states"] == null ? [] : json<ItemState[]>(row["states"]);
+      }),
 
     todayPlan: (lang, day) =>
       serial(async () => {
@@ -879,19 +901,17 @@ export async function createRepository(
         return rows[0] ? Number(rows[0]["day"]) : null;
       }),
 
-    topicAnswers: (lang) =>
-      serial(async () =>
-        (
-          await driver.exec(
-            "SELECT topic, result, at FROM practice_answers WHERE lang = ? AND topic IS NOT NULL ORDER BY at, id",
-            [lang],
-          )
-        ).map((r) => ({
-          topic: String(r["topic"]),
-          correct: Number(r["result"]) > 0,
-          at: Number(r["at"]),
-        })),
-      ),
+    topicAnswers: (lang, after) =>
+      serial(async () => {
+        const rows = (await packedRows(
+          driver,
+          "topic, result, at",
+          "at, id",
+          "FROM practice_answers WHERE lang = ? AND at > ? AND topic IS NOT NULL",
+          [lang, after ?? Number.MIN_SAFE_INTEGER],
+        )) as [string, number, number][];
+        return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
+      }),
 
     knownMarks: (lang) =>
       serial(async () =>
@@ -1019,6 +1039,8 @@ export async function createRepository(
         }),
       ),
 
+    ...serialised(studyQueries(driver), serial),
+
     ...serialised(courseQueries(driver), serial),
 
     ...serialised(nativeQueries(driver), serial),
@@ -1030,6 +1052,19 @@ export async function createRepository(
           [textId],
         );
         return rows[0] ? textGrammar(rows[0]) : null;
+      }),
+
+    grammarPlaces: () =>
+      serial(async () => {
+        const rows = (await packedRows(
+          driver,
+          "t.id, json_extract(h.value, '$.topic'), json_extract(h.value, '$.start')",
+          "t.id, h.key",
+          `${TEXT_FROM} JOIN text_grammar g ON g.text_id = t.id JOIN json_each(g.hits) h
+            WHERE tt.text_id IS NOT NULL`,
+          [],
+        )) as [string, string, number][];
+        return rows.map(([textId, topic, start]) => ({ textId, topic, start }));
       }),
 
     allTextGrammarTopics: () =>
@@ -1308,16 +1343,18 @@ export async function createRepository(
           (fresh.length === 0 || typeof end !== "string" || compareHlc(fresh[0]!.hlc, end) > 0);
         for (const e of fresh) hlc.receive(e.hlc);
         await driver.transaction(async () => {
+          const facts: StudyFact[] = [];
           for (const e of fresh) {
             await driver.exec(
               "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
               [e.id, e.deviceId, e.hlc, e.event.type, JSON.stringify(e.event), e.createdAt, e.v],
             );
             if (inOrder) {
-              const error = await applyGuarded(e);
+              const error = await applyGuarded(e, facts);
               if (error !== null) result.failed.push({ id: e.id, error });
             }
           }
+          await writeStudyTables(driver, facts);
           if (!inOrder) {
             if (opts.deferReplay) {
               await driver.exec(
@@ -1696,15 +1733,26 @@ export async function createRepository(
   }
 
   // Projections are derived data: when their semantics change (PROJECTION_VERSION), rebuild them
-  // once from the event log so existing databases pick up the new meaning.
+  // once from the event log so existing databases pick up the new meaning. The study days also
+  // change with the time zone.
   const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
-  if (!pv || json<number>(pv["value"]) !== PROJECTION_VERSION) {
+  const zone = (await driver.exec("SELECT value FROM meta WHERE key = 'study_zone'"))[0];
+  const moved = opts.timeZone !== undefined && zone?.["value"] !== JSON.stringify(opts.timeZone);
+  if (!pv || json<number>(pv["value"]) !== PROJECTION_VERSION || moved) {
     const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
+    // The speed test (today-speed.e2e.ts) times this rebuild; its init script sets the flag.
+    const timing =
+      (globalThis as { __vuurtorenTiming?: unknown }).__vuurtorenTiming === true && hasEvents;
+    if (timing) performance.mark("projections:start");
     if (hasEvents) await repo.rebuild();
-    await driver.exec(
-      "INSERT INTO meta (key, value) VALUES ('projection_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      [JSON.stringify(PROJECTION_VERSION)],
-    );
+    if (timing) performance.measure("projections:rebuild", "projections:start");
+    const made = { projection_version: PROJECTION_VERSION, study_zone: opts.timeZone };
+    for (const [key, value] of Object.entries(made))
+      if (value !== undefined)
+        await driver.exec(
+          "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          [key, JSON.stringify(value)],
+        );
   }
   return repo;
 }

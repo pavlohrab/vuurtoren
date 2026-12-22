@@ -1,0 +1,734 @@
+/** The tables Today reads: rungs per word, scores per topic, what a study day held (spec 5.7). */
+import {
+  type EloAnswer,
+  type ItemRef,
+  type NativeCard,
+  STEP_OF,
+  UNGRADED,
+  defaultProfile,
+  passedRung,
+  ref,
+  studyDayStart,
+  topicScore,
+} from "@app/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { createNodeDriver } from "./node.js";
+import { type VuurtorenRepository, createRepository } from "./repository.js";
+import type { AppEvent, SqlDriver, SyncEvent } from "./types.js";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** Starts of study days, in winter time. */
+const DAY0 = studyDayStart(new Date(2026, 10, 2, 12).getTime());
+const D1 = DAY0 + 7 * DAY;
+const D2 = D1 + DAY;
+const D3 = D2 + DAY;
+const NOW = DAY0 + 60 * DAY;
+
+type Answered = Extract<AppEvent, { type: "ExerciseAnswered" }>;
+const answered = (
+  e: Pick<Answered, "key" | "kind" | "correct" | "at"> & Partial<Answered>,
+): Answered => ({
+  type: "ExerciseAnswered",
+  lang: "nl",
+  skill: "recall",
+  grade: e.correct ? "good" : "again",
+  ms: 900,
+  ...(e.fromTopic ? {} : { state: { key: e.key, skill: "recall" } as never }),
+  ...e,
+});
+const topicAnswer = (topic: string, correct: boolean, at: number): Answered =>
+  answered({ key: "k", kind: "topic-cloze", correct, at, topic, fromTopic: true });
+
+/** `of` answers a minute apart; every wrong one comes before the right ones. */
+const topicAnswers = (topic: string, o: { right: number; of: number; at?: number }) =>
+  Array.from({ length: o.of }, (_, i) =>
+    topicAnswer(topic, i >= o.of - o.right, (o.at ?? DAY0) + i * 60_000),
+  );
+
+const card = (id: number): NativeCard => ({ id, noteId: id, ord: 0, deck: "Words", position: id });
+const added = (ids: readonly number[]): AppEvent => ({
+  type: "NativeNotesAdded",
+  lang: "nl",
+  origin: "vuurtoren",
+  notes: ids.map((id) => ({ id, notetypeId: "t", fields: ["x"], tags: [], key: `card${id}` })),
+  cards: ids.map(card),
+});
+const schedule = (at: number) => ({
+  state: 2 as const,
+  due: at + 3 * DAY,
+  stability: 3,
+  difficulty: 5,
+  reps: 1,
+  lapses: 0,
+  scheduledDays: 3,
+  learningSteps: 0,
+  lastReview: at,
+});
+const reviewed = (cardId: number, at: number, via?: "practice" | "cloze"): AppEvent => ({
+  type: "CardReviewed",
+  lang: "nl",
+  cardId,
+  rating: 3,
+  at,
+  durationMs: 1000,
+  schedule: schedule(at),
+  ...(via ? { via } : {}),
+});
+const text = (textId: string): AppEvent => ({
+  type: "TextImported",
+  textId,
+  title: textId,
+  lang: "nl",
+  source: { kind: "paste" } as never,
+  content: "Wij lezen dit verhaal.",
+});
+const page = (textId: string, segment: number, unseen?: true): AppEvent => ({
+  type: "ReadingProgress",
+  textId,
+  segment,
+  clozeAccuracy: null,
+  lookupsPer100: 0,
+  rangesRecorded: true,
+  ...(unseen ? { unseen } : {}),
+});
+const exam = (at: number, total: number): AppEvent => ({
+  type: "ExamAttempt",
+  lang: "nl",
+  exam: "nl-a2",
+  part: "lezen",
+  mode: "practice",
+  setId: "set:1",
+  correct: 1,
+  total,
+  passMark: 1,
+  durationMs: 1,
+  at,
+});
+const course: AppEvent = {
+  type: "CourseImported",
+  course: {
+    id: "c",
+    title: "C",
+    lang: "nl",
+    source: { kind: "pdf" } as never,
+    pageCount: 1,
+    created: DAY0,
+  },
+};
+const bookAnswer = (at: number, item: number, lang?: string): AppEvent => ({
+  type: "BookExerciseAnswered",
+  courseId: "c",
+  unitN: 1,
+  number: 1,
+  item,
+  answer: "huis",
+  correct: false,
+  at,
+  ...(lang ? { lang } : {}),
+});
+const talk: AppEvent = {
+  type: "ConversationStarted",
+  conversationId: "t",
+  lang: "nl",
+  topic: "wonen",
+  targetWords: [],
+};
+const said = (n: number, role: "user" | "assistant" = "user"): AppEvent => ({
+  type: "MessageAdded",
+  conversationId: "t",
+  messageId: `m${n}`,
+  role,
+  text: "Hoi",
+});
+
+const open: VuurtorenRepository[] = [];
+afterEach(async () => {
+  for (const r of open.splice(0)) await r.close();
+});
+
+/** A device with a clock the test sets. */
+async function device(deviceId = "d", start = NOW) {
+  const clock = { t: start };
+  const driver = await createNodeDriver();
+  const repo = await createRepository(driver, { deviceId, now: () => clock.t });
+  open.push(repo);
+  /** Append at `at`, which is also when the event is made. */
+  const at = (when: number, event: AppEvent) => {
+    clock.t = when;
+    return repo.append(event);
+  };
+  return { repo, driver, clock, at };
+}
+
+const TABLES = ["word_rung", "topic_score", "study_day"];
+const dump = async (driver: SqlDriver) =>
+  Object.fromEntries(
+    await Promise.all(
+      TABLES.map(async (t) => [
+        t,
+        (await driver.exec(`SELECT * FROM ${t}`)).map((r) => JSON.stringify(r)).sort(),
+      ]),
+    ),
+  ) as Record<string, string[]>;
+
+/** An event of another device made at `at`. */
+let made = 0;
+const other = (at: number, event: AppEvent, dev = "Z"): SyncEvent => ({
+  id: `01JZZZZZZZZZZZZZZZZZZZ${String(++made).padStart(4, "0")}`,
+  deviceId: dev,
+  hlc: `${String(at).padStart(15, "0")}-00000-${dev}`,
+  createdAt: at,
+  v: event.type === "ExerciseAnswered" && event.fromTopic ? 2 : 1,
+  event,
+});
+
+describe("word_rung", () => {
+  const right = (at: number, o: Partial<Answered> = {}) =>
+    answered({ key: "kat", kind: "meaning-choice", correct: true, at, ...o });
+  const rungs = async (driver: SqlDriver) =>
+    driver.exec("SELECT key, rung, right_days, last_day, reached_at FROM word_rung ORDER BY rung");
+
+  it("counts distinct study days per rung and skips topic answers", async () => {
+    const { repo } = await device();
+    await repo.append(right(D1));
+    await repo.append(right(D1 + HOUR, { kind: "cloze-choice" }));
+    await repo.append(right(D2, { kind: "scramble", fromTopic: true }));
+    expect((await repo.passedRungs("nl")).get("kat") ?? 0).toBe(0);
+    await repo.append(right(D2));
+    expect((await repo.passedRungs("nl")).get("kat")).toBe(1);
+    expect(await repo.passedRungs("de")).toEqual(new Map());
+  });
+
+  it("a wrong answer and one with a hint give no day, and Use is no rung", async () => {
+    const { repo, driver } = await device();
+    await repo.append(right(D1, { correct: false }));
+    await repo.append(right(D1, { grade: "hard" }));
+    await repo.append(right(D1, { kind: "use" }));
+    await repo.append(right(D1, { kind: "of a newer app" as never }));
+    expect(await rungs(driver)).toEqual([]);
+  });
+
+  it("the highest rung passed counts, whatever the rungs below", async () => {
+    const { repo } = await device();
+    for (const at of [D1, D2]) await repo.append(right(at, { kind: "dictation" }));
+    expect(await repo.passedRungs("nl")).toEqual(new Map([["kat", 3]]));
+  });
+
+  it("reached_at is null before the second day", async () => {
+    const { repo, driver } = await device();
+    await repo.append(right(D1));
+    await repo.append(right(D1 + HOUR));
+    expect(await rungs(driver)).toEqual([
+      { key: "kat", rung: 1, right_days: 1, last_day: D1, reached_at: null },
+    ]);
+  });
+
+  it("reached_at is the time of the answer that brought the second day", async () => {
+    const { repo, driver } = await device();
+    for (const at of [D1, D2 + HOUR]) await repo.append(right(at));
+    expect(await rungs(driver)).toEqual([
+      { key: "kat", rung: 1, right_days: 2, last_day: D2, reached_at: D2 + HOUR },
+    ]);
+  });
+
+  it("reached_at is not moved by later answers", async () => {
+    const { repo, driver } = await device();
+    for (const at of [D1, D2 + HOUR, D2 + 2 * HOUR, D3]) await repo.append(right(at));
+    expect(await rungs(driver)).toEqual([
+      { key: "kat", rung: 1, right_days: 3, last_day: D3, reached_at: D2 + HOUR },
+    ]);
+  });
+
+  it("rungsBefore: the hardest right answer before a time, also with a hint", async () => {
+    const { repo } = await device();
+    await repo.append(right(D1));
+    await repo.append(right(D2, { kind: "scramble", grade: "hard" }));
+    await repo.append(right(D3, { kind: "use" }));
+    await repo.append(right(D1, { key: "hond", kind: "say", correct: false }));
+    await repo.append(right(D1, { key: "fiets", kind: "say", fromTopic: true }));
+    await repo.append(right(D1, { key: "vis", kind: "of a newer app" as never }));
+    expect(await repo.rungsBefore("nl", null)).toEqual(new Map([["kat", 3]]));
+    expect(await repo.rungsBefore("nl", D3)).toEqual(new Map([["kat", 2]]));
+    expect(await repo.rungsBefore("nl", D2)).toEqual(new Map([["kat", 1]]));
+    expect(await repo.rungsBefore("nl", D1)).toEqual(new Map());
+  });
+
+  it("answers that come in the wrong order count their days once, in time order", async () => {
+    const { repo, driver } = await device();
+    // A clock that was set back: the log's order is not the order of the answer times.
+    for (const at of [D1, D3, D1 + HOUR, D2 + HOUR]) await repo.append(right(at));
+    expect(await rungs(driver)).toEqual([
+      { key: "kat", rung: 1, right_days: 3, last_day: D3, reached_at: D2 + HOUR },
+    ]);
+  });
+});
+
+describe("topic_score", () => {
+  const FIELDS = [
+    "state",
+    "answers",
+    "window",
+    "right",
+    "percent",
+    "lastAt",
+    "refreshOn",
+    "refreshDue",
+    "inProgressSince",
+  ] as const;
+  const fresh = async (repo: VuurtorenRepository, topic: string, now: number) =>
+    topicScore(
+      (await repo.topicAnswers("nl")).filter((a) => a.topic === topic),
+      now,
+    );
+
+  it("equals topicScore over the answers, field by field, also after a late answer", async () => {
+    const { repo } = await device();
+    for (const e of topicAnswers("separable-verbs", { right: 11, of: 16 })) await repo.append(e);
+    const stored = (await repo.topicScores("nl", NOW))["separable-verbs"]!;
+    const now = await fresh(repo, "separable-verbs", NOW);
+    for (const f of FIELDS) expect(stored[f], f).toEqual(now[f]);
+    await repo.importEvents([
+      other(DAY0 - DAY, topicAnswer("separable-verbs", false, DAY0 - DAY), "Y"),
+    ]);
+    const after = (await repo.topicScores("nl", NOW))["separable-verbs"]!;
+    expect(after.answers).toBe(17);
+    expect(after).toEqual(await fresh(repo, "separable-verbs", NOW));
+  });
+
+  it("a stored Mastered topic is due for its refresh by the time asked", async () => {
+    const { repo } = await device();
+    for (const e of topicAnswers("negation", { right: 20, of: 20 })) await repo.append(e);
+    expect((await repo.topicScores("nl", DAY0 + 29 * DAY))["negation"]!.refreshDue).toBe(false);
+    expect((await repo.topicScores("nl", DAY0 + 31 * DAY))["negation"]!.refreshDue).toBe(true);
+  });
+
+  it("practiceItems: of the words asked", async () => {
+    const { repo } = await device();
+    for (const key of ["kat", "hond", "fiets"])
+      await repo.append(answered({ key, kind: "say", correct: true, at: D1 }));
+    expect((await repo.practiceItems("nl")).map((i) => i.key)).toEqual(["fiets", "hond", "kat"]);
+    expect((await repo.practiceItems("nl", ["kat", "vis"])).map((i) => i.key)).toEqual(["kat"]);
+    expect(await repo.practiceItems("nl", [])).toEqual([]);
+    expect(await repo.practiceItems("de")).toEqual([]);
+  });
+
+  it("topicAnswers: those after a time", async () => {
+    const { repo } = await device();
+    for (const at of [D1, D2, D3]) await repo.append(topicAnswer("negation", true, at));
+    expect((await repo.topicAnswers("nl", D2)).map((a) => a.at)).toEqual([D3]);
+  });
+
+  it("a word answer counts for the topic of its kind, a second go for none", async () => {
+    const { repo } = await device();
+    await repo.append(answered({ key: "huis", kind: "gender", correct: true, at: D1 }));
+    await repo.append(
+      answered({ key: "k", kind: "gender", correct: true, at: D1, fromTopic: true }),
+    );
+    expect(await repo.topicScores("nl", NOW)).toEqual({
+      "de-het": await fresh(repo, "de-het", NOW),
+    });
+    expect(await repo.topicScores("de", NOW)).toEqual({});
+  });
+});
+
+describe("study_day", () => {
+  const day = (o: object = {}) => ({ day: D1, answers: 0, reviews: 0, pages: 0, ...o });
+  const pace = async (driver: SqlDriver) =>
+    (await driver.exec("SELECT ms, items FROM study_day ORDER BY day")).map((r) => ({ ...r }));
+
+  it("sums a day's answers, reviews and pages", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, added([7]));
+    await at(DAY0, text("t1"));
+    await at(
+      D1 + HOUR,
+      answered({ key: "kat", kind: "meaning-choice", correct: false, at: D1 + HOUR }),
+    );
+    await at(D1 + 2 * HOUR, reviewed(7, D1 + 2 * HOUR));
+    await at(D1 + 3 * HOUR, page("t1", 0));
+    expect(await repo.studyDays("nl", D1)).toEqual([day({ answers: 1, reviews: 1, pages: 1 })]);
+    expect(await repo.studyDays("de", 0)).toEqual([]);
+  });
+
+  it("a day goes from 4:00 to 4:00, oldest first, from the day asked", async () => {
+    const { repo } = await device();
+    for (const at of [D2 - 1, D2, D1, DAY0])
+      await repo.append(answered({ key: "kat", kind: "say", correct: true, at }));
+    expect(await repo.studyDays("nl", D1)).toEqual([
+      day({ answers: 2 }),
+      day({ day: D2, answers: 1 }),
+    ]);
+  });
+
+  it("answers: a grammar answer and its second go", async () => {
+    const { repo, at } = await device();
+    await at(D1, topicAnswer("negation", true, D1));
+    await at(D1, answered({ key: "k", kind: "scramble", correct: true, at: D1, fromTopic: true }));
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ answers: 2 })]);
+  });
+
+  it("answers: not the kinds without a grade", async () => {
+    const { repo, at } = await device();
+    for (const kind of UNGRADED)
+      await at(D1, answered({ key: "kat", kind, correct: true, at: D1 }));
+    expect(await repo.studyDays("nl", 0)).toEqual([day()]);
+  });
+
+  it("answers: every question of an exam attempt", async () => {
+    const { repo, at } = await device();
+    await at(D1, exam(D1, 25));
+    await at(D1, exam(D1, 4));
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ answers: 29 })]);
+  });
+
+  it("answers: each answer of a course exercise, also when the event names no language", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, course);
+    await at(D1, bookAnswer(D1, 1, "nl"));
+    await at(D1, bookAnswer(D1 + 1, 1, "nl"));
+    await at(D1, bookAnswer(D1, 2));
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ answers: 3 })]);
+  });
+
+  it("reviews: only those of the Review screen, and an undone one goes", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, added([7, 8]));
+    await at(D1, reviewed(7, D1, "practice"));
+    await at(D1, reviewed(7, D1, "cloze"));
+    const { id } = await at(D1 + HOUR, reviewed(8, D1 + HOUR));
+    await at(D1 + HOUR, reviewed(7, D1 + HOUR));
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ reviews: 2 })]);
+    const undo: AppEvent = { type: "CardReviewUndone", lang: "nl", cardId: 8, reviewId: id };
+    // Taken back the day after: the review's own day has one less, and once only.
+    await at(D2, undo);
+    await at(D2, undo);
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ reviews: 1 })]);
+  });
+
+  it("reviews: a card taken out later leaves the day as it was", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, added([7]));
+    await at(D1, reviewed(7, D1));
+    await at(D2, { type: "NativeNotesRemoved", lang: "nl", noteIds: [7] });
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ reviews: 1 })]);
+  });
+
+  it("pages: not one passed unseen", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, text("t1"));
+    await at(D1, page("t1", 0));
+    await at(D1, page("t1", 1, true));
+    await at(D1, page("gone", 0));
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ pages: 1 })]);
+    // The text goes, the day stays.
+    await at(D2, { type: "TextDeleted", textId: "t1" });
+    expect(await repo.studyDays("nl", 0)).toEqual([day({ pages: 1 })]);
+  });
+
+  it("holds every day lastActiveAt knows: a Talk message, a seen range, a reader blank", async () => {
+    const { repo, at } = await device();
+    await at(DAY0, talk);
+    await at(DAY0, text("t1"));
+    await at(D1, said(1));
+    await at(D2, { type: "TextRangeSeen", textId: "t1", start: 0, end: 5, at: D2 });
+    await at(D3, {
+      type: "ClozeAnswered",
+      lang: "nl",
+      key: "kat",
+      correct: true,
+      hinted: false,
+      at: D3,
+    } as AppEvent);
+    await at(D3 + DAY, said(2, "assistant"));
+    expect(await repo.studyDays("nl", 0)).toEqual([day(), day({ day: D2 }), day({ day: D3 })]);
+  });
+
+  it("ms: each answer counts at most a minute", async () => {
+    const { repo, driver } = await device();
+    for (const ms of [5_000, 90_000, -3])
+      await repo.append(answered({ key: "kat", kind: "say", correct: true, at: D1, ms }));
+    expect(await pace(driver)).toEqual([{ ms: 65_000, items: 1 }]);
+  });
+
+  it("items: a word in a skill once, a grammar exercise by its plan refs, a second go never", async () => {
+    const { repo, driver } = await device();
+    const refs: ItemRef[] = [ref.grammar("negation", 0), ref.grammar("negation", 1)];
+    for (const e of [
+      answered({ key: "kat", kind: "say", correct: false, at: D1 }),
+      answered({ key: "kat", kind: "say", correct: true, at: D1 + 1 }),
+      answered({ key: "kat", kind: "say", correct: true, at: D1 + 2, skill: "listening" }),
+      { ...topicAnswer("negation", true, D1 + 3), planRefs: refs },
+      { ...topicAnswer("negation", true, D1 + 4), planRefs: [refs[1]!] },
+      topicAnswer("negation", true, D1 + 5),
+      topicAnswer("negation", true, D1 + 6),
+      answered({ key: "k", kind: "say", correct: true, at: D1 + 7, fromTopic: true }),
+    ])
+      await repo.append(e);
+    expect(await pace(driver)).toEqual([{ ms: 7_200, items: 6 }]);
+  });
+
+  it("paceDays: the newest days with lesson answers before a day, newest first", async () => {
+    const { repo, at } = await device();
+    for (const [i, d] of [DAY0, D1, D2, D3].entries())
+      await at(d, answered({ key: "kat", kind: "say", correct: true, at: d, ms: 1000 * (i + 1) }));
+    await at(D2 + DAY / 2, exam(D2 + DAY / 2, 40));
+    await at(D1 - DAY, exam(D1 - DAY, 40));
+    expect(await repo.paceDays("nl", D3, 2)).toEqual([
+      { ms: 3000, items: 1 },
+      { ms: 2000, items: 1 },
+    ]);
+    expect(await repo.paceDays("nl", D3, 14)).toHaveLength(3);
+  });
+});
+
+describe("the tables and the log", () => {
+  it("an event with an unusable time is left out, and the database still opens", async () => {
+    const { repo, driver } = await device();
+    const bad = [1e20, Number.NaN, "x" as never];
+    const events = bad.flatMap((at) => [
+      other(NOW - 5, answered({ key: "kat", kind: "say", correct: true, at })),
+      other(NOW - 4, exam(at, 5)),
+    ]);
+    events.push(other(NOW - 3, exam(D1, Number.NaN)), other(NOW - 2, exam(D1, -4)));
+    await repo.importEvents(events);
+    await repo.append(answered({ key: "kat", kind: "say", correct: true, at: D1 }));
+    await repo.rebuild();
+    expect(await repo.studyDays("nl", 0)).toEqual([{ day: D1, answers: 1, reviews: 0, pages: 0 }]);
+    expect(await driver.exec("SELECT right_days FROM word_rung")).toEqual([{ right_days: 1 }]);
+    expect(await repo.eventCount()).toBe(events.length + 1);
+  });
+
+  it("an event that fails leaves nothing behind in them", async () => {
+    const { repo, driver } = await device();
+    const broken = answered({ key: "kat", kind: "say", correct: true, at: D1 });
+    // Its evidence cannot be written: after the answer itself was.
+    const events = [
+      other(NOW - 9, { ...broken, used: [{}] } as never),
+      other(NOW - 8, answered({ key: "hond", kind: "say", correct: true, at: D1 })),
+    ];
+    const result = await repo.importEvents(events);
+    expect(result.failed).toHaveLength(1);
+    const live = await dump(driver);
+    expect(await repo.studyDays("nl", 0)).toEqual([{ day: D1, answers: 1, reviews: 0, pages: 0 }]);
+    await repo.rebuild();
+    expect(await dump(driver)).toEqual(live);
+  });
+
+  it("days counted in another time zone are counted again at the start", async () => {
+    const zone = process.env["TZ"];
+    try {
+      process.env["TZ"] = "Europe/Amsterdam";
+      const driver = await createNodeDriver();
+      const keep: SqlDriver = { ...driver, close: async () => undefined };
+      const start = (timeZone?: string) => {
+        let rebuilds = 0;
+        return createRepository(keep, {
+          now: () => NOW,
+          ...(timeZone ? { timeZone } : {}),
+          probe: { replayed: () => void rebuilds++ },
+        }).then((repo) => ({ repo, rebuilds: () => rebuilds }));
+      };
+      const { repo } = await start("Europe/Amsterdam");
+      const noon = new Date(2026, 10, 9, 12).getTime();
+      await repo.append(answered({ key: "kat", kind: "say", correct: true, at: noon }));
+      expect((await repo.studyDays("nl", 0))[0]!.day).toBe(studyDayStart(noon));
+      expect((await start("Europe/Amsterdam")).rebuilds()).toBe(0);
+      process.env["TZ"] = "America/New_York";
+      // A tool that names no zone leaves the days alone.
+      expect((await start()).rebuilds()).toBe(0);
+      const there = await start("America/New_York");
+      expect(there.rebuilds()).toBe(1);
+      expect((await there.repo.studyDays("nl", 0))[0]!.day).toBe(studyDayStart(noon));
+      expect((await start("America/New_York")).rebuilds()).toBe(0);
+      await driver.close();
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+});
+
+/** Numbers from 0 to 1, the same for the same seed (mulberry32). */
+function randomFrom(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+describe("random histories of two devices", () => {
+  const KEYS = ["kat", "hond", "fiets"];
+  const KINDS = ["meaning-choice", "gender", "scramble", "separable", "dictation", "use", "meet"];
+  const TOPICS = ["negation", "de-het"];
+
+  /** What the tables must say, worked out from the answers and the log without them. */
+  async function expected(repo: VuurtorenRepository, driver: SqlDriver) {
+    const answers = await repo.practiceAnswers("nl");
+    const elo = answers.filter((a) => a.kind in STEP_OF) as unknown as EloAnswer[];
+    const rungs = new Map(
+      KEYS.flatMap((k) => {
+        const r = passedRung(elo, k);
+        return r ? [[k, r] as const] : [];
+      }),
+    );
+    const byTopic = new Map<string, { correct: boolean; at: number }[]>();
+    for (const a of await repo.topicAnswers("nl"))
+      byTopic.set(a.topic, [...(byTopic.get(a.topic) ?? []), a]);
+    const scores = Object.fromEntries([...byTopic].map(([t, l]) => [t, topicScore(l, NOW)]));
+
+    const reviews = await driver.exec(
+      "SELECT at FROM native_reviews WHERE source = 'vuurtoren' AND rating > 0",
+    );
+    const rows = await driver.exec("SELECT type, payload, created_at FROM events");
+    const days = new Map<number, { answers: number; reviews: number; pages: number }>();
+    const count = (at: number, o: { answers?: number; reviews?: number; pages?: number } = {}) => {
+      const d = studyDayStart(at);
+      const was = days.get(d) ?? { answers: 0, reviews: 0, pages: 0 };
+      days.set(d, {
+        answers: was.answers + (o.answers ?? 0),
+        reviews: was.reviews + (o.reviews ?? 0),
+        pages: was.pages + (o.pages ?? 0),
+      });
+    };
+    for (const r of rows) {
+      const e = JSON.parse(String(r["payload"])) as AppEvent;
+      if (e.type === "ExerciseAnswered") count(e.at, { answers: UNGRADED.has(e.kind) ? 0 : 1 });
+      if (e.type === "ExamAttempt") count(e.at, { answers: e.total });
+      if (e.type === "BookExerciseAnswered") count(e.at, { answers: 1 });
+      if (e.type === "ReadingProgress" && !e.unseen) count(Number(r["created_at"]), { pages: 1 });
+      if (e.type === "MessageAdded") count(Number(r["created_at"]));
+      if (e.type === "CardReviewed") count(e.at);
+    }
+    for (const r of reviews) count(Number(r["at"]), { reviews: 1 });
+    return {
+      rungs,
+      scores,
+      days: [...days].sort(([a], [b]) => a - b).map(([day, c]) => ({ day, ...c })),
+    };
+  }
+
+  /** The days for the pace as they were worked out before the table: from the answers. */
+  async function paceFromAnswers(repo: VuurtorenRepository) {
+    const byDay = new Map<number, { ms: number; done: Set<string> }>();
+    for (const [i, a] of (await repo.answersBetween("nl", 0, NOW * 2)).entries()) {
+      const d = byDay.get(studyDayStart(a.at)) ?? { ms: 0, done: new Set() };
+      byDay.set(studyDayStart(a.at), d);
+      d.ms += Math.min(60_000, Math.max(0, a.ms));
+      if (!a.fromTopic) d.done.add(`${a.key}\0${a.skill}`);
+      else if (a.topic) for (const x of a.planRefs ?? [`answer ${i}`]) d.done.add(x);
+    }
+    return [...byDay]
+      .sort(([a], [b]) => b - a)
+      .map(([, d]) => ({ ms: d.ms, items: d.done.size }))
+      .filter((d) => d.items > 0);
+  }
+
+  it.each(Array.from({ length: 25 }, (_, i) => i + 1))("seed %i", async (seed) => {
+    const random = randomFrom(seed);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+    const [a, b] = [await device("A", DAY0), await device("B", DAY0)];
+    await a.at(DAY0, { type: "LanguageProfileSet", profile: defaultProfile("nl", [], "native") });
+    await a.at(DAY0, added([1, 2, 3]));
+    await a.at(DAY0, text("t1"));
+    await a.at(DAY0, course);
+    await a.at(DAY0, talk);
+    const all = async (d: typeof a) =>
+      (
+        await Promise.all(
+          (await d.repo.eventDevices()).map((id) => d.repo.exportEvents(undefined, 9999, id)),
+        )
+      ).flat();
+    /** `to` gets what `from` holds, in one or several parts, sometimes with a replay put off. */
+    const send = async (from: typeof a, to: typeof a) => {
+      const events = (await all(from)).filter((e) => e.deviceId !== to.repo.deviceId);
+      if (random() < 0.3) events.reverse();
+      const half = Math.floor(random() * events.length);
+      const deferReplay = random() < 0.3;
+      for (const part of [events.slice(0, half), events.slice(half)])
+        expect(await to.repo.importEvents(part, { deferReplay })).toMatchObject({
+          invalid: 0,
+          failed: [],
+        });
+      if (deferReplay) await to.repo.importEvents([]);
+    };
+    await send(a, b);
+
+    let t = DAY0;
+    const givenReviews: { cardId: number; id: string }[] = [];
+    for (let i = 0; i < 70; i++) {
+      t += Math.floor(random() * 9 * HOUR);
+      // The clock of the second device is up to half an hour behind.
+      a.clock.t = t;
+      b.clock.t = t - Math.floor(random() * HOUR * 0.5);
+      const d = pick([a, b]);
+      // A clock that is wrong by up to two days, for some answers.
+      const at = random() < 0.1 ? t - Math.floor(random() * 2 * DAY) : t;
+      const topic = random() < 0.4;
+      const kind = pick(KINDS) as Answered["kind"];
+      await pick([
+        () =>
+          d.at(
+            t,
+            answered({
+              key: pick(KEYS),
+              kind,
+              correct: random() < 0.8,
+              at,
+              ms: Math.floor(random() * 80_000),
+              skill: pick(["recall", "listening"] as const),
+              ...(topic ? { topic: pick(TOPICS), fromTopic: true as const } : {}),
+              ...(topic && random() < 0.5 ? { planRefs: [ref.grammar("negation", i % 4)] } : {}),
+            }),
+          ),
+        () => d.at(t, answered({ key: pick(KEYS), kind: "meaning-choice", correct: true, at })),
+        async () => {
+          const cardId = pick([1, 2, 3]);
+          const { id } = await d.at(
+            t,
+            reviewed(cardId, t, random() < 0.3 ? "practice" : undefined),
+          );
+          givenReviews.push({ cardId, id });
+        },
+        async () => {
+          const r = givenReviews.length ? pick(givenReviews) : null;
+          if (r)
+            await d.at(t, {
+              type: "CardReviewUndone",
+              lang: "nl",
+              cardId: r.cardId,
+              reviewId: r.id,
+            });
+        },
+        () => d.at(t, page("t1", i, random() < 0.3 ? true : undefined)),
+        () => d.at(t, exam(at, 5)),
+        () => d.at(t, bookAnswer(at, i, random() < 0.5 ? "nl" : undefined)),
+        () => d.at(t, said(i)),
+        () => send(a, b),
+        () => send(b, a),
+      ])();
+    }
+    a.clock.t = b.clock.t = NOW;
+    // Before the devices meet, each has tables like a fresh build of its own log.
+    for (const d of [a, b]) {
+      const live = await dump(d.driver);
+      await d.repo.rebuild();
+      expect(await dump(d.driver)).toEqual(live);
+    }
+    await send(a, b);
+    await send(b, a);
+    const [ofA, ofB] = [await dump(a.driver), await dump(b.driver)];
+    expect(ofB).toEqual(ofA);
+    await a.repo.rebuild();
+    expect(await dump(a.driver)).toEqual(ofA);
+
+    const want = await expected(a.repo, a.driver);
+    expect(await a.repo.passedRungs("nl")).toEqual(want.rungs);
+    expect(await a.repo.topicScores("nl", NOW)).toEqual(want.scores);
+    expect(await a.repo.studyDays("nl", 0)).toEqual(want.days);
+    expect(await a.repo.paceDays("nl", NOW * 2, 999)).toEqual(await paceFromAnswers(a.repo));
+  });
+});

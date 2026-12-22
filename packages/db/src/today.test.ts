@@ -1046,10 +1046,11 @@ describe("the upgrade from 0.4.8", () => {
 
       const list = whole.statements;
       const migration = list.indexOf(MIGRATIONS[23]![0]!);
-      const migrated = list.indexOf("PRAGMA user_version = 24");
+      const migrated24 = list.indexOf("PRAGMA user_version = 24");
+      const migrated = list.indexOf("PRAGMA user_version = 25");
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
-      expect([migration, migrated, firstDelete].every((n) => n > 0)).toBe(true);
-      // Every statement of the migration, then every 3rd up to the last one of the rebuilds.
+      expect([migration, migrated24, migrated, firstDelete].every((n) => n > 0)).toBe(true);
+      // Every statement of the migrations, then every 3rd up to the last one of the rebuilds.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
         (n) => (n >= migration && n <= migrated + 1) || (n > migrated && n % 3 === 0),
       );
@@ -1060,7 +1061,7 @@ describe("the upgrade from 0.4.8", () => {
         expect(halfway.tables["events"], `log after a stop at ${stop}`).toEqual(
           before.tables["events"],
         );
-        expect(halfway.version).toBe(stop <= migrated + 1 ? 23 : 24);
+        expect(halfway.version).toBe(stop <= migrated24 + 1 ? 23 : stop <= migrated + 1 ? 24 : 25);
         const driver = await createNodeDriver(path);
         await (await start(driver)).repo.close();
         expect(await read(path), `after a stop at ${stop}: ${list[stop]}`).toEqual(wanted);

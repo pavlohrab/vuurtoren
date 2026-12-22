@@ -417,6 +417,51 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        day INTEGER NOT NULL
      )`,
   ],
+  [
+    // What Today reads instead of every answer (studyTables.ts): the study days a word was right on
+    // at a rung, with the time it had enough of them, the score of a grammar topic, and what each
+    // study day held. `ms` and `items` are the answer times and items of its lessons, for the pace.
+    `CREATE TABLE word_rung (
+       lang TEXT NOT NULL,
+       key TEXT NOT NULL,
+       rung INTEGER NOT NULL,
+       right_days INTEGER NOT NULL,
+       last_day INTEGER NOT NULL,
+       reached_at INTEGER,
+       PRIMARY KEY (lang, key, rung)
+     )`,
+    `CREATE TABLE topic_score (
+       lang TEXT NOT NULL,
+       topic TEXT NOT NULL,
+       state TEXT NOT NULL,
+       answers INTEGER NOT NULL,
+       "window" INTEGER NOT NULL,
+       "right" INTEGER NOT NULL,
+       last_at INTEGER,
+       refresh_on INTEGER,
+       in_progress_since INTEGER,
+       PRIMARY KEY (lang, topic)
+     )`,
+    `CREATE TABLE study_day (
+       lang TEXT NOT NULL,
+       day INTEGER NOT NULL,
+       answers INTEGER NOT NULL,
+       reviews INTEGER NOT NULL,
+       pages INTEGER NOT NULL,
+       ms INTEGER NOT NULL DEFAULT 0,
+       items INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY (lang, day)
+     )`,
+    // An answer reads the other answers of its word and its topic again.
+    `CREATE INDEX practice_answers_key
+       ON practice_answers (lang, key, at, kind, result, from_topic)`,
+    `CREATE INDEX practice_answers_topic ON practice_answers (lang, topic, at)
+       WHERE topic IS NOT NULL`,
+    // The app looks for a few kinds of events in a log of years.
+    `CREATE INDEX events_type ON events (type, id)`,
+    // A file that a build between two releases took to projection 19 has these tables empty.
+    `DELETE FROM meta WHERE key = 'projection_version'`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -442,6 +487,9 @@ export const PROJECTION_TABLES = [
   "last_active",
   "talk_langs",
   "start_days",
+  "word_rung",
+  "topic_score",
+  "study_day",
   "word_evidence",
   "reading_progress",
   "read_pages",

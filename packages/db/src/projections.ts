@@ -10,6 +10,7 @@ import {
   type WordState,
   answerEvidence,
   FINISH_SHARE,
+  UNGRADED,
   addRange,
   finishedAt,
   topicOfKind,
@@ -20,6 +21,7 @@ import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
 import { compareHlc } from "./ids.js";
+import { type StudyFact, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
 import type {
   AnkiWordEntry,
@@ -278,17 +280,6 @@ async function mergedSeen(
   return fresh;
 }
 
-const QUARTER_MS = 15 * 60_000;
-
-/** The learner was active at `at`; the latest time of each quarter stays, whatever the order. */
-async function setActive(driver: SqlDriver, lang: string, at: number): Promise<void> {
-  await driver.exec(
-    `INSERT INTO last_active (lang, quarter, at) VALUES (?,?,?)
-     ON CONFLICT(lang, quarter) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
-    [lang, Math.floor(at / QUARTER_MS), at],
-  );
-}
-
 const MARK_KNOWN = "ON CONFLICT(lang, key) DO UPDATE SET at = max(at, excluded.at)";
 
 /** The word was marked "I know it" (`known`), or is no longer known by a mark. */
@@ -353,6 +344,20 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
 
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
+  const facts: StudyFact[] = [];
+  await applyOne(driver, ctx, facts);
+  await writeStudyTables(driver, facts);
+}
+
+/**
+ * Apply one of several events to every table but those of studyTables.ts. What it adds there comes
+ * in `facts`, for `writeStudyTables` after the last event.
+ */
+export async function applyOne(
+  driver: SqlDriver,
+  ctx: EventContext,
+  facts: StudyFact[],
+): Promise<void> {
   const e = ctx.event;
   if (!canApply(e.type, ctx.v ?? 1)) return;
   switch (e.type) {
@@ -449,6 +454,9 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     }
     case "ExerciseAnswered": {
+      // An older answer names no topic; its kind may still be about one grammar page. A second
+      // go in a topic session names none, since it counts for no score.
+      const topic = e.topic ?? (e.fromTopic ? null : (topicOfKind(e.kind) ?? null));
       // Every answer, for the Elo replay (a hinted right answer counts half).
       await driver.exec(
         "INSERT OR IGNORE INTO practice_answers (id, lang, key, kind, result, at, point, topic, from_topic, plan_refs) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -460,14 +468,19 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.correct ? (e.grade === "hard" ? 0.5 : 1) : 0,
           e.at,
           e.point ?? null,
-          // An older answer names no topic; its kind may still be about one grammar page. A second
-          // go in a topic session names none, since it counts for no score.
-          e.topic ?? (e.fromTopic ? null : (topicOfKind(e.kind) ?? null)),
+          topic,
           e.fromTopic ? 1 : 0,
           Array.isArray(e.planRefs) ? JSON.stringify(e.planRefs) : null,
         ],
       );
-      await setActive(driver, e.lang, e.at);
+      facts.push({
+        lang: e.lang,
+        at: e.at,
+        lesson: true,
+        answers: UNGRADED.has(e.kind) ? 0 : 1,
+        ...(e.fromTopic ? {} : { key: e.key }),
+        ...(topic === null ? {} : { topic }),
+      });
       // A grammar-session answer counts for the topic only: no evidence, no schedule.
       // A v1 answer with no state (no writer makes one) feeds only the replay.
       if (e.fromTopic || !e.state) return;
@@ -478,13 +491,10 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       for (const key of new Set(e.misused ?? []))
         await addEvidence(driver, e.lang, key, answerEvidence("used", false, e.at));
       // Keep the newest answer per (key, skill), independent of arrival order.
-      const rows = await driver.exec(
-        "SELECT at FROM practice_items WHERE lang = ? AND key = ? AND skill = ?",
-        [e.lang, e.key, e.skill],
-      );
-      if (rows[0] && Number(rows[0]["at"]) > e.at) return;
       await driver.exec(
-        "INSERT OR REPLACE INTO practice_items (lang, key, skill, state, at) VALUES (?,?,?,?,?)",
+        `INSERT INTO practice_items (lang, key, skill, state, at) VALUES (?,?,?,?,?)
+         ON CONFLICT(lang, key, skill) DO UPDATE SET state = excluded.state, at = excluded.at
+           WHERE excluded.at >= at`,
         [e.lang, e.key, e.skill, JSON.stringify(e.state), e.at],
       );
       return;
@@ -535,7 +545,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     case "ClozeAnswered":
       await addEvidence(driver, e.lang, e.key, answerEvidence("cloze", e.correct, e.at, e.hinted));
-      await setActive(driver, e.lang, e.at);
+      facts.push({ lang: e.lang, at: e.at });
       return;
     case "NoteAddedToAnki":
       await driver.exec(
@@ -576,14 +586,14 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.textId,
           e.segment,
         ]);
-        await setActive(driver, String(rows[0]!["lang"]), ctx.createdAt);
+        facts.push({ lang: String(rows[0]!["lang"]), at: ctx.createdAt, pages: 1 });
       }
       return;
     }
     case "TextRangeSeen": {
       const rows = await driver.exec("SELECT char_count, lang FROM texts WHERE id = ?", [e.textId]);
       if (rows.length === 0) return;
-      await setActive(driver, String(rows[0]!["lang"]), e.at);
+      facts.push({ lang: String(rows[0]!["lang"]), at: e.at });
       await driver.exec('INSERT INTO seen_ranges (text_id, start, "end", at) VALUES (?,?,?,?)', [
         e.textId,
         e.start,
@@ -664,7 +674,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     // Attempts and conversations are read straight from the event log (see exam.ts and
     // conversations.ts). Only the last activity is kept here.
     case "ExamAttempt":
-      await setActive(driver, e.lang, e.at);
+      facts.push({ lang: e.lang, at: e.at, answers: e.total });
       return;
     case "ConversationStarted":
       await driver.exec("INSERT OR REPLACE INTO talk_langs (conversation_id, lang) VALUES (?,?)", [
@@ -677,7 +687,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       const rows = await driver.exec("SELECT lang FROM talk_langs WHERE conversation_id = ?", [
         e.conversationId,
       ]);
-      if (rows[0]) await setActive(driver, String(rows[0]["lang"]), ctx.createdAt);
+      if (rows[0]) facts.push({ lang: String(rows[0]["lang"]), at: ctx.createdAt });
       return;
     }
     case "SettingChanged":
@@ -720,7 +730,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "BookExerciseAnswered": {
       await applyCourseEvent(driver, ctx.createdAt, e);
       const lang = e.lang ?? (await courseLang(driver, e.courseId));
-      if (lang) await setActive(driver, lang, e.at);
+      if (lang) facts.push({ lang, at: e.at, answers: 1 });
       if (e.lang) {
         for (const key of new Set(e.keys ?? [])) {
           await addEvidence(driver, e.lang, key, answerEvidence("book", e.correct, e.at));
@@ -738,11 +748,13 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "CardReviewed":
     case "CardReviewUndone":
     case "NativeCardsChanged":
-    case "FsrsParamsSet":
+    case "FsrsParamsSet": {
       await applyNativeMarks(driver, ctx.createdAt, e);
-      await applyNativeEvent(driver, ctx, e);
-      if (e.type === "CardReviewed") await setActive(driver, e.lang, e.at);
+      const review = await applyNativeEvent(driver, ctx, e);
+      if (e.type === "CardReviewed") facts.push({ lang: e.lang, at: e.at });
+      if (review) facts.push(review);
       return;
+    }
     // Applied in HLC order (an older event arriving replays the log), so plain writes give the
     // last write per annotation.
     case "AnnotationAdded": {

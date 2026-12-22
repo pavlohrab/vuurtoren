@@ -12,6 +12,8 @@ import type {
   DeckOptions,
   NativeCard,
   OutlineEntry,
+  Rung,
+  TopicScore,
   NativeDeck,
   NativeNote,
   NativeNoteRevision,
@@ -1109,6 +1111,18 @@ export interface GivenAnswer {
   planRefs?: ItemRef[];
 }
 
+/** What one study day held. A day with only other activity (a Talk message) has zeros. */
+export interface StudyDay {
+  /** Start of the study day (4:00 local), ms. */
+  day: number;
+  /** Graded answers: exercises, grammar, exam questions and course exercises. */
+  answers: number;
+  /** Answers on the Review screen, without the ones taken back. */
+  reviews: number;
+  /** Pages read. */
+  pages: number;
+}
+
 /** A card without its text. No `schedule`: never answered. */
 export interface NativeCardFacts {
   id: number;
@@ -1204,7 +1218,8 @@ export interface Repository {
       fromTopic?: true;
     }[]
   >;
-  practiceItems(lang: string): Promise<ItemState[]>;
+  /** The practice schedule of every word and skill, or of `keys` only. */
+  practiceItems(lang: string, keys?: readonly string[]): Promise<ItemState[]>;
   /**
    * The plan that holds for the study day starting at `day`, or null. In every plan read here,
    * refs this app cannot read are left out.
@@ -1223,9 +1238,13 @@ export interface Repository {
   startDay(lang: string): Promise<number | null>;
   /**
    * Answers with a grammar topic, by time and then event id: topic session answers, and word
-   * answers whose exercise is about a grammar page. A right answer with a hint is right.
+   * answers whose exercise is about a grammar page. A right answer with a hint is right. With
+   * `after`, only those later than it.
    */
-  topicAnswers(lang: string): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  topicAnswers(
+    lang: string,
+    after?: number,
+  ): Promise<{ topic: string; correct: boolean; at: number }[]>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
   /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
@@ -1242,12 +1261,30 @@ export interface Repository {
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
+  /** The highest rung each word has passed (`passedRung`); a word that passed none is left out. */
+  passedRungs(lang: string): Promise<Map<string, Rung>>;
+  /**
+   * The rung of the hardest right answer of each word before `before` (null: of all), as a learner
+   * keeps from before the start day. Answers with a hint count, grammar topic answers do not.
+   */
+  rungsBefore(lang: string, before: number | null): Promise<Map<string, Rung>>;
+  /** The score of each topic with an answer, as `topicScore` gives it at `now`. */
+  topicScores(lang: string, now: number): Promise<Record<string, TopicScore>>;
+  /** The study days with any activity from `sinceDay` on, oldest first. */
+  studyDays(lang: string, sinceDay: number): Promise<StudyDay[]>;
+  /**
+   * For `paceOf`: the answer times (each at most 60 s) and the items done on the study days with
+   * lesson items before `before`, newest first, at most `n`.
+   */
+  paceDays(lang: string, before: number, n: number): Promise<{ ms: number; items: number }[]>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
   activity(sinceMs: number): Promise<ActivityEntry[]>;
   /** Stored grammar hits of a text (null when none are stored for its current content). */
   textGrammar(textId: string): Promise<TextGrammar | null>;
+  /** Where the grammar found in the analyzed texts is: the start of each hit. */
+  grammarPlaces(): Promise<{ textId: string; topic: string; start: number }[]>;
   /** The topic of each stored grammar hit, for every text that has them, newest text first. */
   allTextGrammarTopics(): Promise<{ textId: string; topics: string[] }[]>;
   /**

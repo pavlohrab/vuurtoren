@@ -46,6 +46,24 @@ export function makeDriver(
   };
 }
 
+/**
+ * The columns of many rows, read as one JSON text: thousands of rows take long to come over from
+ * the database worker one by one. `columns` and `order` are SQL; `from` starts at FROM.
+ */
+export async function packedRows(
+  driver: SqlDriver,
+  columns: string,
+  order: string,
+  from: string,
+  params: readonly SqlValue[],
+): Promise<unknown[][]> {
+  const [row] = await driver.exec(
+    `SELECT json_group_array(json_array(${columns}) ORDER BY ${order}) AS list ${from}`,
+    params,
+  );
+  return JSON.parse(String(row?.["list"] ?? "[]")) as unknown[][];
+}
+
 /** Wrap a synchronous engine as an async driver. */
 export function driverFromSync(db: SyncDb): SqlDriver {
   return makeDriver(

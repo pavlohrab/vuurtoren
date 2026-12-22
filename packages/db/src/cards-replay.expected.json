@@ -296,5 +296,16 @@
       "quarter": 1969296,
       "at": 1772366400011
     }
+  ],
+  "study_day": [
+    {
+      "lang": "nl",
+      "day": 1772334000000,
+      "answers": 0,
+      "reviews": 1,
+      "pages": 0,
+      "ms": 0,
+      "items": 0
+    }
   ]
 }

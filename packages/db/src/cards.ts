@@ -23,7 +23,7 @@ import {
   paramsDecay,
   scheduleMemory,
 } from "@app/core";
-import { insertMany } from "./driver-core.js";
+import { insertMany, packedRows } from "./driver-core.js";
 import { compareHlc } from "./ids.js";
 import type {
   AnkiWordEntry,
@@ -279,12 +279,15 @@ function intended(
   return next;
 }
 
-/** Apply one native-mode event (inside the caller's transaction). */
+/**
+ * Apply one native-mode event (inside the caller's transaction). Gives what it adds to a study day:
+ * a review on the Review screen, or -1 for one taken back.
+ */
 export async function applyNativeEvent(
   driver: SqlDriver,
   ctx: { id: string; hlc: string; createdAt: number },
   e: NativeEvent,
-): Promise<void> {
+): Promise<{ lang: string; at: number; reviews: 1 | -1 } | void> {
   switch (e.type) {
     case "NativeNotesRemoved": {
       // The notes, their cards and the cards' reviews; nothing else (decks and note types stay).
@@ -547,11 +550,11 @@ export async function applyNativeEvent(
           e.notBefore ?? null,
         ],
       );
-      return;
+      return e.via ? undefined : { lang: e.lang, at: e.at, reviews: 1 };
     }
     case "CardReviewUndone": {
       const rows = await driver.exec(
-        `SELECT rowid AS seq, previous FROM native_reviews
+        `SELECT rowid AS seq, lang, at, previous FROM native_reviews
           WHERE id = ? AND card_id = ? AND source = 'vuurtoren'`,
         [e.reviewId, e.cardId],
       );
@@ -594,7 +597,7 @@ export async function applyNativeEvent(
         }
       }
       await setSchedule(driver, e.cardId, schedule ?? null);
-      return;
+      return { lang: String(row["lang"]), at: Number(row["at"]), reviews: -1 };
     }
     case "NativeCardsChanged": {
       const params = e.params
@@ -1035,21 +1038,22 @@ export function nativeQueries(driver: SqlDriver) {
     },
 
     async nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]> {
-      return (
-        await driver.exec(
-          `SELECT c.id, n.key, c.deck, c.suspended, c.schedule
-             FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
-            WHERE c.lang = ? AND ${
-              ids ? "c.id IN (SELECT value FROM json_each(?))" : "c.schedule IS NOT NULL"
-            } ORDER BY c.id`,
-          ids ? [lang, JSON.stringify(ids)] : [lang],
-        )
-      ).map((r) => ({
-        id: Number(r["id"]),
-        key: r["key"] == null ? null : String(r["key"]),
-        deck: String(r["deck"]),
-        suspended: Number(r["suspended"]) === 1,
-        ...(r["schedule"] == null ? {} : { schedule: json<CardSchedule>(r["schedule"]) }),
+      const rows = (await packedRows(
+        driver,
+        "c.id, n.key, c.deck, c.suspended, json(c.schedule)",
+        "c.id",
+        `FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
+          WHERE c.lang = ? AND ${
+            ids ? "c.id IN (SELECT value FROM json_each(?))" : "c.schedule IS NOT NULL"
+          }`,
+        ids ? [lang, JSON.stringify(ids)] : [lang],
+      )) as [number, string | null, string, number, CardSchedule | null][];
+      return rows.map(([id, key, deck, suspended, schedule]) => ({
+        id,
+        key,
+        deck,
+        suspended: suspended === 1,
+        ...(schedule === null ? {} : { schedule }),
       }));
     },
 
@@ -1528,35 +1532,37 @@ export async function nativeWordStates(
   const decay = paramsDecay(params?.params ?? DEFAULT_FSRS_PARAMS);
   // `fresh_deck`: a word the learner added (not a starter word) whose cards are all new, with
   // its first card's deck, as in nativeWordEntries.
-  const noteRows = await driver.exec(
-    `SELECT n.id, n.key, json_extract(n.data, '$.aliases') AS aliases,
+  const noteRows = (await packedRows(
+    driver,
+    `n.id, n.key, json_extract(n.data, '$.aliases'),
        CASE WHEN n.origin = 'vuurtoren'
          AND NOT EXISTS (SELECT 1 FROM json_each(n.data, '$.tags') t
                           WHERE t.value = 'vuurtoren::starter')
          AND NOT EXISTS (SELECT 1 FROM native_cards c WHERE c.note_id = n.id
                           AND (c.schedule IS NOT NULL OR c.suspended = 1))
        THEN (SELECT c.deck FROM native_cards c WHERE c.note_id = n.id ORDER BY c.ord, c.id LIMIT 1)
-       END AS fresh_deck
-     FROM native_notes n WHERE n.lang = ? AND n.key IS NOT NULL ORDER BY n.id`,
+       END`,
+    "n.id",
+    "FROM native_notes n WHERE n.lang = ? AND n.key IS NOT NULL",
     [lang],
-  );
+  )) as [number, string, string[] | null, string | null][];
   const best = new Map<number, WordKnowledge>();
-  for (const r of await driver.exec(
-    "SELECT note_id, schedule, suspended FROM native_cards WHERE lang = ? AND schedule IS NOT NULL",
+  const started = (await packedRows(
+    driver,
+    "note_id, json(schedule), suspended",
+    "id",
+    "FROM native_cards WHERE lang = ? AND schedule IS NOT NULL",
     [lang],
-  )) {
-    const id = Number(r["note_id"]);
-    const memory = scheduleMemory(json<CardSchedule>(r["schedule"]), decay, r["suspended"] === 1);
+  )) as [number, CardSchedule, number][];
+  for (const [id, schedule, suspended] of started) {
+    const memory = scheduleMemory(schedule, decay, suspended === 1);
     best.set(id, mergeKnowledge(best.get(id) ?? UNKNOWN, classifyCard(memory, nowMs)));
   }
   const entries = new Map<string, AnkiWordEntry>();
   const pending = new Map<string, { noteId: number; deck: string }>();
-  for (const r of noteRows) {
-    const id = Number(r["id"]);
+  for (const [id, first, aliases, deck] of noteRows) {
     const known = best.get(id) ?? UNKNOWN;
-    const aliases = r["aliases"] === null ? [] : json<string[]>(r["aliases"]);
-    const deck = r["fresh_deck"];
-    for (const key of [String(r["key"]), ...aliases]) {
+    for (const key of [first, ...(aliases ?? [])]) {
       if (!key) continue;
       const prev = entries.get(key);
       const k = mergeKnowledge(prev, known);
