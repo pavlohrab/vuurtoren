@@ -63,7 +63,7 @@ describe("grammarLevel", () => {
     // Counted, the four B1 adverbs would make an A1 text B1.
     expect(grammarLevel([...four("adverbs"), ...hits("de-het", "de-het", "de-het")])).toBe("A1");
   });
-  it("leaves every topic new in 0.4.7 out of the level", () => {
+  it("leaves every topic new in 0.4.8 out of the level", () => {
     // Counted, the A2 indefinite pronouns would pull this B1 text down to A2.
     const b1 = hits("verb-pairs", "conditional", "er");
     const indefinite = Array.from({ length: 12 }, () => ({ topic: "indefinite-pronouns" }));

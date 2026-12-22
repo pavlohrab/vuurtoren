@@ -1,7 +1,7 @@
 import { topicForHit } from "@app/content";
 import type { GrammarHit } from "@app/core";
 import { describe, expect, it } from "vitest";
-import { FREQUENT, NEW_IN_0_4_7 } from "../../services/grammarLevels.js";
+import { FREQUENT, NEW_IN_0_4_8 } from "../../services/grammarLevels.js";
 import { loadStories } from "../../services/stories.js";
 import { hitsForTopic, marginMarks, suggestTopics, topicsInText } from "./grammarMarks.js";
 
@@ -34,18 +34,18 @@ describe("grammar marks", () => {
         expect(marginMarks([hit(topic, 0)], { level }).size, `${topic} at ${level}`).toBe(0);
   });
 
-  it("no topic new in 0.4.7 gets a margin mark until the mark rule is tuned for them", () => {
-    for (const topic of NEW_IN_0_4_7)
+  it("no topic new in 0.4.8 gets a margin mark until the mark rule is tuned for them", () => {
+    for (const topic of NEW_IN_0_4_8)
       for (const level of ["A1", "A2", "B1", "B2"] as const)
         expect(marginMarks([hit(topic, 0)], { level }).size, `${topic} at ${level}`).toBe(0);
   });
 
-  it("the bundled stories get the same margin marks as before the 0.4.7 detectors", async () => {
+  it("the bundled stories get the same margin marks as before the 0.4.8 detectors", async () => {
     const stories = await loadStories();
     expect(stories).toHaveLength(35);
     for (const story of stories) {
       const hits = story.grammar ?? [];
-      const old = hits.filter((h) => !NEW_IN_0_4_7.has(h.topic));
+      const old = hits.filter((h) => !NEW_IN_0_4_8.has(h.topic));
       for (const level of ["A1", "A2"] as const) {
         const marks = (hs: GrammarHit[]) =>
           [...marginMarks(hs, { level })].map(([sent, m]) => `${sent}:${m.topic.id}`);

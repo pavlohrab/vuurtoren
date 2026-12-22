@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { grammarTopics } from "@app/content";
 import { describe, expect, it } from "vitest";
-import { FREQUENT, GRAMMAR_LEVELS, NEW_IN_0_4_7, OUT_OF_TEXT_LEVEL } from "./grammarLevels.js";
+import { FREQUENT, GRAMMAR_LEVELS, NEW_IN_0_4_8, OUT_OF_TEXT_LEVEL } from "./grammarLevels.js";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -21,7 +21,7 @@ describe("grammar levels without the grammar content", () => {
   });
 
   // Sentences with a hit, of the 97,108 Tatoeba sentences of 5 to 14 words (Task 1.1,
-  // .plan/notes/grammar/precision-recheck.md), for the eight detectors added in 0.4.7.
+  // .plan/notes/grammar/precision-recheck.md), for the eight detectors added in 0.4.8.
   const HITS: Record<string, number> = {
     "personal-pronouns": 45_627,
     "present-tense": 30_889,
@@ -44,10 +44,10 @@ describe("grammar levels without the grammar content", () => {
     expect([...FREQUENT].sort()).toEqual(frequent);
   });
 
-  it("a text's level uses only the topics it used before 0.4.7", () => {
-    expect([...NEW_IN_0_4_7].sort()).toEqual(Object.keys(HITS).sort());
+  it("a text's level uses only the topics it used before 0.4.8", () => {
+    expect([...NEW_IN_0_4_8].sort()).toEqual(Object.keys(HITS).sort());
     expect([...OUT_OF_TEXT_LEVEL].sort()).toEqual(
-      [...new Set([...FREQUENT, ...NEW_IN_0_4_7])].sort(),
+      [...new Set([...FREQUENT, ...NEW_IN_0_4_8])].sort(),
     );
   });
 

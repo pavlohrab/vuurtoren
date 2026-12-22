@@ -1314,7 +1314,7 @@ def detect_object_pronoun(s: Sentence) -> Iterable[Hit]:
         yield Hit("object-pronouns", (t.i,), note)
 
 
-# ------------------------------------------------------------- topic detectors (0.4.7)
+# ------------------------------------------------------------- topic detectors (0.4.8)
 # Closed classes from the topic pages, read with the parse. Each one was measured on fresh
 # Tatoeba sentences before it was registered.
 

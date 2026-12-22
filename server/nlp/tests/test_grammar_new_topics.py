@@ -1,4 +1,4 @@
-"""The eight detectors added in 0.4.7, called directly.
+"""The eight detectors added in 0.4.8, called directly.
 
 Own sentences only, never corpus sentences. Each detector: what it marks, and a tempting sentence
 it leaves alone.
