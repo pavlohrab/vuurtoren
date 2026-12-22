@@ -3428,6 +3428,14 @@ button.hl-item:focus-visible {
     text-decoration-color: var(--accent);
   }
 }
+/* The English of the selected Dutch words: the selection's tint and an accent underline.
+   A space between two marked words is marked too, so a run reads as one. */
+.tr-w[data-sel],
+.tr-gap[data-sel] {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
+}
 .tr-w[data-c="yellow"] {
   background-color: var(--hl-yellow);
 }

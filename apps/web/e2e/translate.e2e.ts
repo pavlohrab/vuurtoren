@@ -1,15 +1,21 @@
 /**
  * Translate on a selection, on a phone in Scroll: with the pane open the bar sits above or below
  * the selected sentences, never over them, so a Dutch word a tap colors stays in view; and
- * opening Translate keeps the bar on the side it had.
+ * opening Translate keeps the bar on the side it had. On a phone and a computer, in Book and
+ * Scroll, the English of the held word is marked.
  */
 import { type Page, expect, test } from "@playwright/test";
 
 /** The demo's "Een dag in Utrecht" (pairs from the mock), in Scroll. */
-async function open(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 412, height: 900 });
-  await page.addInitScript(() =>
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+async function open(
+  page: Page,
+  size = { width: 412, height: 900 },
+  pages: "turn" | "scroll" = "scroll",
+): Promise<void> {
+  await page.setViewportSize(size);
+  await page.addInitScript(
+    (pages) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages })),
+    pages,
   );
   await page.goto("/?demo");
   await page.goto("/read/t-utrecht");
@@ -174,3 +180,67 @@ test("each English word is a target at least 24 px wide, and the English does no
   expect(got.moved).toBe(false);
   await page.screenshot({ path: test.info().outputPath("translate-targets.png") });
 });
+
+/** A style's computed value on a span put inside Translate's pane, to compare the marks with. */
+const probe = (page: Page, style: string, prop: "backgroundColor" | "color") =>
+  page.locator(".tr-pane").evaluate(
+    (pane, [style, prop]) => {
+      const el = pane.appendChild(document.createElement("span"));
+      el.setAttribute("style", style);
+      const value = getComputedStyle(el)[prop];
+      el.remove();
+      return value;
+    },
+    [style, prop] as const,
+  );
+
+for (const { width, height, touch } of [
+  { width: 412, height: 900, touch: true },
+  { width: 1440, height: 900, touch: false },
+])
+  for (const pages of ["turn", "scroll"] as const)
+    for (const theme of ["light", "dark"] as const)
+      test.describe(() => {
+        test.use({ hasTouch: touch });
+
+        const name = `${width} ${pages === "turn" ? "book" : "scroll"} ${theme}`;
+        test(`${name}: the English of the held word is marked, and a tap's color wins`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ colorScheme: theme });
+          await open(page, { width, height }, pages);
+          await hold(page, "Utrecht");
+          const bar = page.getByRole("dialog", { name: "Selection" });
+          await bar.getByRole("button", { name: "Translate" }).click();
+          await expect(bar.locator(".tr-en")).toContainText("canals");
+          const lit = bar.locator(".tr-w[data-sel]");
+          expect(await lit.count()).toBeGreaterThan(0);
+          const tint = await probe(
+            page,
+            "background: color-mix(in srgb, var(--accent) 30%, transparent)",
+            "backgroundColor",
+          );
+          const accent = await probe(page, "color: var(--accent)", "color");
+          for (const w of await lit.all()) {
+            await expect(w).toHaveCSS("background-color", tint);
+            await expect(w).toHaveCSS("text-decoration-line", /underline/);
+            await expect(w).toHaveCSS("text-decoration-thickness", "2px");
+            await expect(w).toHaveCSS("text-underline-offset", "3px");
+            await expect(w).toHaveCSS("text-decoration-color", accent);
+          }
+          await page.screenshot({
+            path: test.info().outputPath("translate-marked.png"),
+            animations: "disabled",
+          });
+          const first = lit.first();
+          await first.click();
+          await expect(first).toHaveAttribute("data-c", /.+/);
+          const c = await first.getAttribute("data-c");
+          const color = await probe(page, `background: var(--hl-${c})`, "backgroundColor");
+          await expect(first).toHaveCSS("background-color", color);
+          await page.screenshot({
+            path: test.info().outputPath("translate-tapped.png"),
+            animations: "disabled",
+          });
+        });
+      });

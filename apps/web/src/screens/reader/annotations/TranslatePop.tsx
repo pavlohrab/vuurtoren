@@ -2,7 +2,8 @@
  * Translate on a selection: the English of the selected sentences, and nothing else, in a pane
  * under the selection bar's row. A tap on an English word colors it and its Dutch words in the
  * text, in the next free highlight color, as the Sentence tab links words. The colors live here
- * only: they go when the pane closes and are never saved, listed or exported.
+ * only: they go when the pane closes and are never saved, listed or exported. The English of the
+ * selected Dutch words is marked when the pane opens.
  */
 import type { SentencePairs } from "@app/core";
 import type { HighlightColor } from "@app/db";
@@ -68,6 +69,11 @@ export function TranslatePop(props: {
   sents: number[];
   /** A sentence's Dutch, for the plain sentence translation when it has no pairs. */
   sentenceText: (sent: number) => string;
+  /**
+   * The selected Dutch tokens, whose paired English is marked. Absent for a selection of whole
+   * sentences, which marks nothing.
+   */
+  lit?: ReadonlySet<number>;
   /** The colors of the highlights under these Dutch words: a new pair takes another one. */
   colorsUnder?: (tokens: number[]) => HighlightColor[];
   /** The pane's id, for Translate's aria-controls. */
@@ -156,9 +162,18 @@ export function TranslatePop(props: {
   const english = (sp: SentencePairs): ReactNode[] => {
     const out: ReactNode[] = [];
     let cursor = 0;
+    // English token indices paired with a selected Dutch word.
+    const lit = new Set(sp.pairs.flatMap((p) => (p.nl.some((i) => props.lit?.has(i)) ? p.en : [])));
     sp.englishTokens.forEach((et, j) => {
       const gap = sp.english.slice(cursor, et.start);
-      if (gap) out.push(gap);
+      // A space between two marked words is marked too, so a run reads as one.
+      if (gap && lit.has(j - 1) && lit.has(j))
+        out.push(
+          <span key={`g${j}`} className="tr-gap" data-sel="">
+            {gap}
+          </span>,
+        );
+      else if (gap) out.push(gap);
       cursor = et.end;
       const pair = sp.pairs.findIndex((p) => p.en.includes(j));
       if (pair < 0) {
@@ -172,6 +187,7 @@ export function TranslatePop(props: {
           type="button"
           className="tr-w"
           aria-pressed={!!m}
+          {...(lit.has(j) ? { "data-sel": "" } : {})}
           {...(m ? { "data-c": m.c } : {})}
           onClick={() => tap(sp, j)}
         >

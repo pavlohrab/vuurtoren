@@ -5,7 +5,14 @@
 import { act, render } from "@testing-library/react";
 import { createElement, Fragment } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSide, selBox, sentenceRun, translateSide, usePageBoundary } from "./SelectionBar.js";
+import {
+  openSide,
+  selBox,
+  selectedWords,
+  sentenceRun,
+  translateSide,
+  usePageBoundary,
+} from "./SelectionBar.js";
 
 const rect = (left: number, top: number, width = 40, height = 20) =>
   ({
@@ -97,6 +104,15 @@ describe("Translate: the bar sits against the selected sentences", () => {
   it("the run is the whole sentences, first word to last word", () => {
     expect(sentenceRun(tokens, { first: 1, last: 1 })).toEqual({ first: 0, last: 2 });
     expect(sentenceRun(tokens, { first: 2, last: 4 })).toEqual({ first: 0, last: 5 });
+  });
+
+  it("the selected words, or none when the selection is whole sentences", () => {
+    expect(selectedWords(tokens, { first: 1, last: 2 })).toEqual(new Set([1, 2]));
+    expect(selectedWords(tokens, { first: 2, last: 4 })).toEqual(new Set([2, 3, 4]));
+    expect(selectedWords(tokens, { first: 0, last: 2 })).toBeUndefined();
+    expect(selectedWords(tokens, { first: 0, last: 5 })).toBeUndefined();
+    // Starts on a sentence's first word, ends inside the next one: the words.
+    expect(selectedWords(tokens, { first: 0, last: 4 })).toEqual(new Set([0, 1, 2, 3, 4]));
   });
 
   const bounds = { top: 0, bottom: 900 };
