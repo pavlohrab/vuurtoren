@@ -215,6 +215,9 @@ for (const mode of MODES) {
     test("a blank low on the page stays in view while the learner types", async ({ page }) => {
       await openPasted(page, { pages, turn: "none" }, BLANKS, "Op de markt");
       await tab(page, "Cloze");
+      // The menu of the modes gives its button the focus once it has closed: a tap before that
+      // loses it again.
+      await expect(page.locator(".mode-opt")).toHaveCount(0);
       const low = await lowest(page, "input.k-cloze");
       const blank = page.locator("input.k-cloze").nth(low.n);
       await blank.tap();
