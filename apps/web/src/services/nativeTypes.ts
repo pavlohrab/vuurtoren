@@ -89,8 +89,14 @@ export interface ImportSummary {
   skippedMedia: number;
   /** Cards of the file this collection already had (they stay as they were). */
   alreadyHad?: number;
-  /** Words held twice after it (Vuurtoren's copy and the file's) that are one card again. */
+  /** Words that were held twice or more, and are one card now. */
   merged?: number;
+  /** Words of the import that are ordinary Vuurtoren words now. */
+  words: number;
+  /** Its other notes, which stay as they were: sentences, clozes, words no one knows (yet). */
+  other: number;
+  /** Cards due on a day of the next two weeks, on average, late ones included. */
+  dueADay: number;
 }
 
 /** A deck, with about how many reviews a day each target recall would mean. */
@@ -191,7 +197,7 @@ export interface NativeServices {
    * the learner.
    */
   mergeWords(): Promise<{ merged: number; pairs: NearPair[] }>;
-  /** Merge one near match: the note with more answers stays and gets what it lacked. */
+  /** Merge one near match: the note with more answers stays, with everything both had. */
   mergePair(pair: NearPair): Promise<void>;
   /** Keep a near match as two words; it is not asked again on this device. */
   keepPairApart(pair: NearPair): void;
@@ -199,22 +205,31 @@ export interface NativeServices {
   ankiConversion(): Promise<AnkiConversion>;
   /**
    * Make the Anki word notes Vuurtoren words: Vuurtoren's meaning, article, sentence and
-   * recordings, the pictures kept; the same cards, so reviews and schedule
-   * stay, moved into the levels (or Rarer words). The starter card of the same word goes.
-   * Returns how many converted.
+   * recordings, with what the note said kept beside it; the same cards, so reviews and schedule
+   * stay, moved into the levels (or Rarer words). A word held twice becomes one card. For words that
+   * moved in with 0.4.x: a move does this itself. Returns how many converted.
    */
   convertAnkiWords(onProgress?: (done: number, total: number) => void): Promise<number>;
+  /**
+   * At the start: go on with a move that stopped, and with words that waited for the language server.
+   * `waiting`: some still do.
+   */
+  finishWords(): Promise<{ done: number; merged: number; waiting: boolean }>;
   /** Words that came from Anki, and the rarer words with their Zipf frequency (Words' levels). */
   wordSources(): Promise<{ fromAnki: string[]; rarer: { key: string; zipf: number }[] }>;
-  /** Import the chosen decks of an opened package. */
+  /**
+   * Import the chosen decks of an opened package: their words become Vuurtoren words with one card
+   * each. With words in Anki this moves them here, as `moveFromAnki` does.
+   */
   importPackage(
     token: string,
     decks: string[],
     onProgress?: (msg: string) => void,
   ): Promise<ImportSummary>;
   /**
-   * Move from Anki to Vuurtoren: import the confirmed decks from Anki (notes, cards, review
-   * history), then switch the profile to native. Nothing is written to Anki.
+   * Move from Anki to Vuurtoren in one step: import the confirmed decks from Anki (notes, cards,
+   * review history), make their words Vuurtoren words with one card each, find the start level, and
+   * switch the profile to native last. Nothing is written to Anki.
    */
   moveFromAnki(onProgress?: (msg: string) => void): Promise<ImportSummary>;
   /**

@@ -31,6 +31,25 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     );
   });
 
+  it("takes a deck file from someone with words in Anki, and the words live here then", async () => {
+    const { services, user } = setup(false);
+    expect(await screen.findByRole("heading", { name: "Import a deck file" })).toBeVisible();
+    await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
+    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    expect(await screen.findByText("Your reviews now happen in Vuurtoren")).toBeVisible();
+    expect((await services.languageProfile())?.mode).toBe("native");
+    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+  });
+
+  it("counts the reviews of both cards of a pair as kept", async () => {
+    const { services, user } = setup(true);
+    const { pairs } = await services.mergeWords();
+    const pair = { ...pairs[0]!, drop: { ...pairs[0]!.drop, reviews: 4 } };
+    vi.spyOn(services, "mergeWords").mockResolvedValue({ merged: 0, pairs: [pair] });
+    await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
+    expect(await screen.findByText(/27 reviews kept/)).toBeVisible();
+  });
+
   it("has no hint under New words a day", async () => {
     setup(true);
     expect(await screen.findByRole("heading", { name: "New words a day" })).toBeVisible();

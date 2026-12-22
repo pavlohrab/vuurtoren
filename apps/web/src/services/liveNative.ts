@@ -16,7 +16,6 @@ import {
   addStarterMeanings,
   addStarterWords,
   collectionFromAnki,
-  starterKey,
   starterKeys,
   starterLevelsHeld,
   starterRevisions,
@@ -29,11 +28,6 @@ import {
   readAnkiPackage,
   writeAnkiPackage,
   VUURTOREN_NOTETYPE,
-  type StarterWord,
-  convertWordNote,
-  convertedDeckOptions,
-  convertedPosition,
-  wordsToConvert,
 } from "@app/anki";
 import {
   type CardRating,
@@ -44,7 +38,6 @@ import {
   type ItemRef,
   type LanguageProfile,
   type NativeCard,
-  type NativeNote,
   NORMAL_WEEK,
   type WeekLoad,
   answerCard,
@@ -63,11 +56,11 @@ import {
   profileMode,
   renderTemplate,
   replayReviews,
-  shortGloss,
   stripHtml,
   studyDayStart,
   trainingSequences,
   tuningDue,
+  wordsHere,
 } from "@app/core";
 import {
   type AppEvent,
@@ -80,14 +73,9 @@ import {
 import type { KeyValueStorage } from "@app/ai";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
-import {
-  type NearPair,
-  exactMerges,
-  fillFrom,
-  mergeEvents,
-  nearPairs,
-  pairId,
-} from "./mergeWords.js";
+import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
+import { breather } from "./breathe.js";
+import { createWordsIn, knownWord, madeOf } from "./wordsIn.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
@@ -118,6 +106,8 @@ export interface LiveNativeDeps {
   sqlite: () => { open: OpenSqlite; create: CreateSqlite; dispose: () => void };
   /** A clip of the audio pack (Settings' voice), for exports; absent: no clips. */
   audioClip?: (id: string) => Promise<Blob | null>;
+  /** Saves a file with every card, before the learner's words are first merged; absent: no file. */
+  saveBackup?: (bytes: Uint8Array, fileName: string) => void;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
   reviewWeek?: () => Promise<readonly number[]>;
   /** English → Dutch cards on (Settings → Your words). */
@@ -132,9 +122,9 @@ const QUEUE_LIMIT = 30;
 const STARTER_CHECK_VERSION = 1;
 /** Near matches the learner kept as two words ("Keep both"), per device. */
 const KEPT_APART = "vuurtoren.merge.keptApart";
+/** Days the number of cards due a day is taken over. */
+const DUE_DAYS = 14;
 const CHANGES_PER_EVENT = 500;
-/** Anki words converted per event. */
-const CONVERT_PER_EVENT = 300;
 /** Target recalls the deck table offers, with the load each means. */
 const LOAD_RETENTIONS = [0.8, 0.85, 0.87, 0.9, 0.92, 0.95, 0.97];
 /** Texts searched for a sentence with the word (newest first). */
@@ -285,18 +275,67 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return [...new Set(out)];
   };
 
-  async function storeImport(lang: string, imp: NativeImport): Promise<ImportSummary> {
+  const wordsIn = createWordsIn({
+    repo,
+    storage: deps.storage,
+    nlp: deps.nlp,
+    params,
+    async backup() {
+      if (!deps.saveBackup) return;
+      try {
+        const { bytes, fileName } = await services.exportPackage([]);
+        deps.saveBackup(bytes, fileName);
+      } catch (e) {
+        // The log keeps every card as it was too, so the words can come in without the file.
+        console.warn("No backup before the merge:", e);
+      }
+    },
+  });
+
+  /** Moves, merges and conversions one after the other: each starts from what the last one left. */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const mine = turn.then(work, work);
+    turn = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /** Words changed: what is worked out from them is out of date. */
+  const wordsChanged = () => {
+    ownIndex = null;
+    deps.changed();
+  };
+
+  const countOf = (onProgress?: (m: string) => void) => (done: number, total: number) =>
+    onProgress?.(`${done.toLocaleString("en")} of ${total.toLocaleString("en")}`);
+
+  /**
+   * Words come in, all of it (S65): store them, make them Vuurtoren words with one card each, and
+   * then, in one event, say where the route starts and that the words live here. It can stop
+   * anywhere: until that event nothing shows the words of someone who has them in Anki, and the next
+   * run, or in Vuurtoren the next start (`finishWords`), does the rest.
+   */
+  async function bringIn(
+    lang: "nl",
+    imp: NativeImport,
+    onProgress?: (m: string) => void,
+  ): Promise<ImportSummary> {
+    const here = profileMode(await deps.profile()) === "native";
     // Cards already here stay as they are: count the new ones, not the file's.
     const before = (await repo.nativeStats(lang)).cards;
+    const again = wordsIn.begin(lang);
     for (const e of imp.events) await repo.append(e);
     if (imp.fsrsParams && !(await repo.fsrsParams(lang))) {
       // Anki's own trained parameters until Vuurtoren tunes on the history.
       await repo.append({ type: "FsrsParamsSet", lang, params: imp.fsrsParams, reviews: 0 });
     }
-    const merged = await mergeDuplicates(lang);
-    ownIndex = null;
-    deps.changed();
     const added = Math.max(0, (await repo.nativeStats(lang)).cards - before);
+    const { merged } = await wordsIn.all(lang, {
+      backup: true,
+      onProgress: countOf(onProgress),
+      last: () => settle(here ? "import" : "move"),
+    });
+    wordsChanged();
     return {
       notes: imp.notes,
       cards: imp.cards,
@@ -304,8 +343,46 @@ export function createLiveNative(deps: LiveNativeDeps) {
       vocabNotes: imp.vocabNotes,
       media: imp.media,
       skippedMedia: imp.skippedMedia,
-      alreadyHad: Math.max(0, imp.cards - added),
-      ...(merged ? { merged } : {}),
+      // The cards of a run that stopped belong to this one.
+      alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
+      merged,
+      ...(await outcome(
+        lang,
+        imp.events.flatMap((e) => e.notes.map((n) => n.id)),
+      )),
+    };
+  }
+
+  /** The last event of a move: where the route starts, and that the words live here. */
+  async function settle(by: "move" | "import"): Promise<void> {
+    const level = await startLevel(by);
+    if (level === null && by === "import") return;
+    await deps.saveProfile({
+      ...(await deps.profile()),
+      ...(level === null ? {} : { starterFrom: level }),
+      mode: "native",
+    });
+  }
+
+  /** What became of these notes, and how much there is to review. */
+  async function outcome(lang: string, noteIds: readonly number[]) {
+    const col = await repo.nativeCollection(lang, [], { reviews: false });
+    const ordinary = new Set(
+      col.notes.filter((n) => n.notetypeId === VUURTOREN_NOTETYPE.id).map((n) => n.id),
+    );
+    const now_ = new Map(
+      [...(await repo.nativeMerged(lang)).notes].flatMap(([to, from]) =>
+        from.map((id): [number, number] => [id, to]),
+      ),
+    );
+    const ids = noteIds.map((id) => now_.get(id) ?? id);
+    // The cards that are past their date come today.
+    const until = studyDayStart(now()) + DUE_DAYS * DAY_MS;
+    const due = col.cards.filter((c) => !c.suspended && c.schedule && c.schedule.due < until);
+    return {
+      words: new Set(ids.filter((id) => ordinary.has(id))).size,
+      other: ids.filter((id) => !ordinary.has(id)).length,
+      dueADay: Math.round(due.length / DUE_DAYS),
     };
   }
 
@@ -315,71 +392,30 @@ export function createLiveNative(deps: LiveNativeDeps) {
    * again, and only upwards, so the level a learner gave is never lowered. After it the route has
    * begun: a deck that comes in later leaves the start where it is.
    */
-  async function saveFoundStart(by: "read" | "move" | "import"): Promise<void> {
+  async function startLevel(by: "read" | "move" | "import"): Promise<number | null> {
     const saved = (await deps.profile()).starterFrom;
-    if (by === "read" && saved !== undefined) return;
+    if (by === "read" && saved !== undefined) return null;
     const lang = await deps.lang();
     const ever = Number.MAX_SAFE_INTEGER;
     const begun =
       (await repo.answerDays(lang, ever, 1)).length > 0 ||
       (await repo.reviewedCardIds(lang, 0, ever)).length > 0;
-    if (begun && saved !== undefined) return;
+    if (begun && saved !== undefined) return null;
     let level = 1;
     if (!begun || by !== "import") {
-      const model = await repo.learnerModel(lang);
+      // The words that move in are Vuurtoren's cards before the profile says that they live here.
+      const model = await repo.learnerModel(lang, { own: by !== "read" });
       level = firstLevelOf(
         foundStart({ knownShare: knownShares(await loadStarterWords(), model) }),
       );
     }
-    if (saved === undefined || level > saved)
-      await deps.saveProfile({ ...(await deps.profile()), starterFrom: level });
+    return saved === undefined || level > saved ? level : null;
   }
 
-  /** Words held twice under the same key become one card (mergeWords.ts); returns how many. */
-  async function mergeDuplicates(lang: string): Promise<number> {
-    const plans = exactMerges(await repo.nativeWordNotes(lang));
-    for (const e of mergeEvents(lang, plans)) await repo.append(e);
-    return plans.length;
-  }
-
-  /**
-   * The Anki words that can convert, with what Vuurtoren knows of each: the starter word, or
-   * for a rarer word the dictionary's meaning and wordfreq's Zipf (from the language server;
-   * without it only starter words convert).
-   */
-  async function conversionPlan(lang: "nl") {
-    const col = await repo.nativeCollection(lang, []);
-    const words = wordsToConvert(col);
-    const starter = new Map<string, StarterWord>();
-    for (const w of await loadStarterWords())
-      if (!starter.has(starterKey(w))) starter.set(starterKey(w), w);
-    const rare = words.map((w) => w.key).filter((k) => !starter.has(k));
-    const dict = new Map<string, { gloss: string; article?: string; zipf?: number }>();
-    if (rare.length) {
-      try {
-        const nlp = await deps.nlp();
-        const [glosses, analysed] = await Promise.all([
-          nlp.gloss(lang, rare),
-          nlp.analyzeText(lang, rare),
-        ]);
-        rare.forEach((key, i) => {
-          const entry = glosses[key]?.find((e) => e.glosses.length);
-          const gloss = entry ? shortGloss(entry.glosses, 2) : "";
-          if (!gloss) return;
-          const zipf = analysed[i]?.tokens.find((t) => t.is_word)?.zipf;
-          dict.set(key, {
-            gloss,
-            ...(entry?.article ? { article: entry.article } : {}),
-            ...(zipf ? { zipf } : {}),
-          });
-        });
-      } catch {
-        // No language server: the rarer words stay Anki cards for now.
-      }
-    }
-    const known = words.filter((w) => starter.has(w.key) || dict.has(w.key));
-    const ankiNotes = col.notes.filter((n) => n.notetypeId !== VUURTOREN_NOTETYPE.id).length;
-    return { known, starter, dict, ankiNotes };
+  /** Words read from Anki say where the route starts, once. */
+  async function saveFoundStart(): Promise<void> {
+    const level = await startLevel("read");
+    if (level !== null) await deps.saveProfile({ ...(await deps.profile()), starterFrom: level });
   }
 
   async function importDeps(lang: "nl", origin: "apkg" | "anki", onProgress?: (m: string) => void) {
@@ -404,6 +440,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         return repo.putBlob(bytes, type);
       },
       ...(onProgress ? { onProgress } : {}),
+      breathe: breather(),
     };
   }
 
@@ -705,33 +742,37 @@ export function createLiveNative(deps: LiveNativeDeps) {
       }
     },
 
-    async mergeWords() {
-      const lang = await deps.lang();
-      const merged = await mergeDuplicates(lang);
-      if (merged) {
-        ownIndex = null;
-        deps.changed();
-      }
-      const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
-      return { merged, pairs: nearPairs(await repo.nativeWordNotes(lang), kept) };
-    },
+    mergeWords: () =>
+      inTurn(async () => {
+        const lang = await deps.lang();
+        const found = await wordsIn.look(lang);
+        const merged = await wordsIn.mergeSame(lang, found);
+        if (merged) wordsChanged();
+        const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
+        return {
+          merged,
+          pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept),
+        };
+      }),
 
-    async mergePair(pair: NearPair) {
-      const lang = await deps.lang();
-      const plan = {
-        keep: pair.keep.note.id,
-        fill: fillFrom(pair.keep, [pair.drop]),
-        remove: [pair.drop.note.id],
-      };
-      for (const e of mergeEvents(lang, [plan])) await repo.append(e);
-      ownIndex = null;
-      deps.changed();
-    },
+    mergePair: (pair: NearPair) =>
+      inTurn(async () => {
+        const lang = await deps.lang();
+        // As they are now: one of the two can have gone into another word since they were listed.
+        const { notes } = await repo.nativeMerged(lang);
+        const stayed = (id: number) => [...notes].find(([, from]) => from.includes(id))?.[0] ?? id;
+        const ids = new Set([pair.keep.note.id, pair.drop.note.id].map(stayed));
+        const group = (await repo.nativeWordNotes(lang)).filter((n) => ids.has(n.note.id));
+        if (group.length < 2) return;
+        await wordsIn.mergeNotes(lang, [group]);
+        wordsChanged();
+      }),
 
     async ankiConversion(): Promise<AnkiConversion> {
       const lang = await deps.lang();
-      const { known, starter, dict, ankiNotes } = await conversionPlan(lang);
-      const levels = known.filter((w) => starter.has(w.key)).length;
+      const { candidates, ankiNotes } = await wordsIn.look(lang);
+      const known = candidates.filter(knownWord);
+      const levels = known.filter((c) => c.known.starter).length;
       const out: AnkiConversion = {
         words: known.length,
         levels,
@@ -742,12 +783,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const reviews = new Map(
         (await repo.nativeWordNotes(lang)).map((n) => [n.note.id, n.reviews] as const),
       );
-      const score = (w: (typeof known)[number]) =>
-        (starter.has(w.key) ? 2e6 : 0) + (w.hasPicture ? 1e6 : 0) + (reviews.get(w.note.id) ?? 0);
-      const pick = [...known].sort((a, b) => score(b) - score(a))[0];
-      const made =
-        pick && (await convertWordNote(pick.note, starter.get(pick.key), dict.get(pick.key)));
-      if (pick && made) {
+      const score = ({ word, known: k }: (typeof known)[number]) =>
+        (k.starter ? 2e6 : 0) + (word.hasPicture ? 1e6 : 0) + (reviews.get(word.note.id) ?? 0);
+      const best = [...known].sort((a, b) => score(b) - score(a))[0];
+      const made = best && (await madeOf(best));
+      if (best && made) {
+        const pick = best.word;
         out.example = {
           before: {
             word: pick.word,
@@ -768,42 +809,24 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return out;
     },
 
-    async convertAnkiWords(onProgress) {
-      const lang = await deps.lang();
-      const { known, starter, dict } = await conversionPlan(lang);
-      let done = 0;
-      for (let i = 0; i < known.length; i += CONVERT_PER_EVENT) {
-        const notes: NativeNote[] = [];
-        const cards: { id: number; deck: string; position: number }[] = [];
-        for (const w of known.slice(i, i + CONVERT_PER_EVENT)) {
-          const made = await convertWordNote(w.note, starter.get(w.key), dict.get(w.key));
-          if (!made) continue;
-          notes.push(made.note);
-          const position = convertedPosition(starter.get(w.key)?.rank, made.note.zipf);
-          for (const c of w.cards) cards.push({ id: c.id, deck: made.deck, position });
-        }
-        await repo.append({
-          type: "NativeNotesConverted",
-          lang,
-          notetypes: [VUURTOREN_NOTETYPE],
-          decks: [...new Set(cards.map((c) => c.deck))].map((name) => ({
-            name,
-            options: convertedDeckOptions(name),
-          })),
-          notes,
-          cards,
-        });
-        done += notes.length;
-        onProgress?.(done, known.length);
-      }
-      // One word, one card: the starter card of a converted word goes.
-      await mergeDuplicates(lang);
-      await reviseStarter(lang);
-      await syncReverse(lang);
-      ownIndex = null;
-      deps.changed();
-      return done;
-    },
+    convertAnkiWords: (onProgress) =>
+      inTurn(async () => {
+        const lang = await deps.lang();
+        // Settings has saved a backup itself.
+        const { done } = await wordsIn.all(lang, { onProgress });
+        await reviseStarter(lang);
+        await syncReverse(lang);
+        wordsChanged();
+        return done;
+      }),
+
+    finishWords: () =>
+      inTurn(async () => {
+        if (!wordsHere(await deps.profile())) return { done: 0, merged: 0, waiting: false };
+        const r = await wordsIn.finish(await deps.lang(), () => settle("import"));
+        if (r.done || r.merged) wordsChanged();
+        return r;
+      }),
 
     async wordSources() {
       const notes = await repo.nativeWordNotes(await deps.lang());
@@ -820,34 +843,32 @@ export function createLiveNative(deps: LiveNativeDeps) {
       writeLocalJSON(KEPT_APART, [...new Set([...kept, pairId(pair)])]);
     },
 
-    async importPackage(token, decks, onProgress) {
-      const col = opened.get(token);
-      if (!col) throw new Error("Open the file again.");
-      const lang = await deps.lang();
-      const imp = await buildNativeImport(col, decks, await importDeps(lang, "apkg", onProgress));
-      opened.delete(token);
-      const summary = await storeImport(lang, imp);
-      await saveFoundStart("import");
-      return summary;
-    },
+    importPackage: (token, decks, onProgress) =>
+      inTurn(async () => {
+        const col = opened.get(token);
+        if (!col) throw new Error("Open the file again.");
+        const lang = await deps.lang();
+        const imp = await buildNativeImport(col, decks, await importDeps(lang, "apkg", onProgress));
+        const summary = await bringIn(lang, imp, onProgress);
+        // Until here the file can be tried again.
+        opened.delete(token);
+        return summary;
+      }),
 
-    async moveFromAnki(onProgress) {
-      const profile = await deps.profile();
-      const lang = await deps.lang();
-      const client = await deps.anki();
-      const existing = new Set(await client.deckNames());
-      const decks = [
-        ...new Set([...profile.sources.map((s) => s.deck), ...destinationDecks(profile)]),
-      ].filter((d) => existing.has(d));
-      onProgress?.("Reading your decks in Anki");
-      const col = await collectionFromAnki(client, decks, onProgress);
-      const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
-      const summary = await storeImport(lang, imp);
-      await deps.saveProfile({ ...profile, mode: "native" });
-      await saveFoundStart("move");
-      deps.changed();
-      return summary;
-    },
+    moveFromAnki: (onProgress) =>
+      inTurn(async () => {
+        const profile = await deps.profile();
+        const lang = await deps.lang();
+        const client = await deps.anki();
+        const existing = new Set(await client.deckNames());
+        const decks = [
+          ...new Set([...profile.sources.map((s) => s.deck), ...destinationDecks(profile)]),
+        ].filter((d) => existing.has(d));
+        onProgress?.("Reading your decks in Anki");
+        const col = await collectionFromAnki(client, decks, onProgress);
+        const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
+        return bringIn(lang, imp, onProgress);
+      }),
 
     async exportPackage(decks) {
       const lang = await deps.lang();

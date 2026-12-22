@@ -42,6 +42,7 @@ import type { DeviceAudio } from "../desktop/bridge.js";
 import { clearDegraded, reportSyncFailed } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AppServices } from "./types.js";
+import { saveFile } from "../saveFile.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
 import { readPrefs } from "../screens/reader/readerPrefs.js";
 
@@ -221,7 +222,7 @@ export function createLiveServices(
       dictionary.clearGlosses();
       // Words read from Anki say where the route starts, once.
       void native
-        .saveFoundStart("read")
+        .saveFoundStart()
         .catch((e: unknown) => console.warn("Could not save the start level:", e));
     },
   });
@@ -359,6 +360,7 @@ export function createLiveServices(
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
     reverseCards: async () => (await settings()).reverseCards === true,
     audioClip: (id) => config.services.audioClip(id),
+    saveBackup: (bytes, name) => saveFile(bytes, name, "application/octet-stream"),
   });
 
   /** Another device changed the data: drop everything derived from it. */

@@ -49,6 +49,7 @@ import {
   IN_SENTENCE,
   type LiveDictionary,
   composeGlosses,
+  mainSenses,
   sameMeaning,
 } from "./liveDictionary.js";
 import type { LearnerCache } from "./liveLearner.js";
@@ -98,10 +99,7 @@ function mainKeys(
   const glosses = [info?.noteIds.length ? info.gloss : undefined, starter?.gloss].filter(
     (g): g is string => !!g,
   );
-  const own = senses.filter((s) =>
-    glosses.some((g) => g.split(/[,;]/).some((part) => senseInSentence(part, [s]) !== null)),
-  );
-  return new Set((own.length ? own : senses.slice(0, 1)).map((s) => meaningKey(word, s)));
+  return new Set(mainSenses(senses, glosses).map((s) => meaningKey(word, s)));
 }
 
 /** A new word's occurrence worth a look for its meaning: its lemma, its text and token. */

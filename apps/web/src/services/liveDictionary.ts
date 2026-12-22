@@ -12,6 +12,7 @@ import {
   meaningSenses,
   PARTICLE_GLOSSES,
   shortGloss,
+  senseInSentence,
   usualMeaning,
   withoutArticle,
 } from "@app/core";
@@ -156,6 +157,17 @@ export function composeGlosses(
     ...(note ? { glossNote: note } : {}),
     ...(guess ? { guess } : {}),
   };
+}
+
+/**
+ * The senses a word's own card is for: every one that a part of `glosses` (the card's English, the
+ * starter word's) says, by the same match the reader uses, else the first.
+ */
+export function mainSenses(senses: readonly string[], glosses: readonly string[]): string[] {
+  const own = senses.filter((s) =>
+    glosses.some((g) => g.split(/[,;]/).some((part) => senseInSentence(part, [s]) !== null)),
+  );
+  return own.length ? own : senses.slice(0, 1);
 }
 
 /** Same meaning, ignoring case and punctuation ("Wordless." = "wordless"). */

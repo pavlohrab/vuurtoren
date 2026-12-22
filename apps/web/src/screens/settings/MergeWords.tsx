@@ -135,6 +135,7 @@ function PairCard({
 }) {
   const fill = fillFrom(pair.keep, [pair.drop]);
   const keep = pair.keep.note;
+  const reviews = pair.keep.reviews + pair.drop.reviews;
   const adds = [
     fill.article ? "article" : null,
     fill.gloss ? "meaning" : null,
@@ -159,7 +160,7 @@ function PairCard({
         <span className="merge-gloss">
           {[
             fill.gloss ?? keep.gloss,
-            pair.keep.reviews ? `${plural(pair.keep.reviews, "review")} kept` : null,
+            reviews ? `${plural(reviews, "review")} kept` : null,
             ...adds.map((a) => `+ ${a}`),
           ]
             .filter(Boolean)

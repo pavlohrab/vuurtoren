@@ -11,7 +11,7 @@ import {
   nextStudyDayStart,
   ref,
 } from "@app/core";
-import type { VuurtorenRepository } from "@app/db";
+import type { AppEvent, VuurtorenRepository } from "@app/db";
 import { afterEach, describe, expect, it } from "vitest";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import {
@@ -30,6 +30,7 @@ import {
   itemsOf,
   plansMade,
   refsOf,
+  starterList,
   sync,
   todaySetup,
   usedApp,
@@ -297,5 +298,53 @@ describe("a merge while a lesson or Review is open", () => {
       { exerciseId: "e", answer: "fietsen", hintsUsed: 0, ms: 3000 },
     );
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2 });
+  });
+});
+
+describe("words from Anki that come in on a day with a plan", () => {
+  /** Notes as a deck file or 0.4.x stores them: Anki's own note type. */
+  const fromAnki = (words: { key: string; gloss: string; id: number; due?: number }[]) => {
+    const e = cards(words, { origin: "apkg" }) as Extract<AppEvent, { type: "NativeNotesAdded" }>;
+    const type = {
+      id: "anki:1",
+      name: "Dutch",
+      kind: "standard" as const,
+      fields: ["Woord", "Betekenis"],
+      templates: [{ name: "Card 1", front: "{{Woord}}", back: "{{Betekenis}}" }],
+      css: "",
+      vocab: { word: "Woord", gloss: "Betekenis" },
+    };
+    const notes = e.notes.map((n, i) => ({
+      ...n,
+      notetypeId: type.id,
+      gloss: words[i]!.gloss,
+      fields: [n.key!, words[i]!.gloss],
+    }));
+    return { ...e, notetypes: [type], notes };
+  };
+
+  it("keeps the day finishable, with no word asked twice", async () => {
+    const anki = fromAnki([
+      { key: "fiets", gloss: "bicycle", id: 11, due: DAY0 - DAY },
+      // Another meaning than the level's card, so it gets a key of its own.
+      { key: "bank", gloss: "bank", id: 12, due: DAY0 - DAY + HOUR },
+      { key: "kat", gloss: "cat", id: 13 },
+    ]);
+    const kit = await todaySetup({
+      starter: starterList(1, 4, { 1: "fiets", 2: "bank", 3: "kat", 4: "huis" }),
+      events: [anki, ...usedApp()],
+    });
+    const before = itemsOf((await look(kit)).plan);
+    expect(before).toEqual(expect.arrayContaining(["c:11", "c:12"]));
+    kit.clock.set(AT_9 + MIN);
+    expect(await kit.services.convertAnkiWords()).toBe(3);
+    const words = (await kit.repo.nativeWordNotes("nl")).map((n) => n.note.key!);
+    expect(words).toHaveLength(5);
+    expect(new Set(words).size).toBe(5);
+    await finish(kit);
+    expect((await look(kit)).progress).toMatchObject({ left: 0, finished: true });
+    // The words that were due had their one answer.
+    const asked = (await kit.repo.nativeReviews("nl")).filter((r) => r.at >= DAY0);
+    expect(new Set(asked.map((r) => r.cardId)).size).toBe(asked.length);
   });
 });

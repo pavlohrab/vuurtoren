@@ -1,6 +1,6 @@
 /**
- * Settings → Your words, the cards part. Connected mode: one action, "Move from Anki to
- * Vuurtoren". Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
+ * Settings → Your words, the cards part. Connected mode: "Move from Anki to Vuurtoren", or the same
+ * from a deck file. Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
  * and FSRS tuning ("Optimise now").
  */
 import { starterBand, starterLevelOf } from "@app/anki";
@@ -38,7 +38,13 @@ function summaryText(s: ImportSummary): string {
 }
 
 export function CardsSettings({ native }: { native: boolean }) {
-  return native ? <NativeCards /> : <MoveFromAnki />;
+  if (native) return <NativeCards />;
+  return (
+    <>
+      <MoveFromAnki />
+      <ImportPackage moves />
+    </>
+  );
 }
 
 function MoveFromAnki() {
@@ -595,9 +601,11 @@ function ExportPackage({ decks }: { decks: string[] }) {
   );
 }
 
-export function ImportPackage() {
+/** `moves`: the words are in Anki, so the import also moves the reviews into Vuurtoren. */
+export function ImportPackage({ moves = false }: { moves?: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
+  const toast = useToast();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<string | null>(null);
   const open = useMutation({
@@ -606,7 +614,9 @@ export function ImportPackage() {
   });
   const run = useMutation({
     mutationFn: () => services.importPackage(open.data!.token, [...chosen], setProgress),
-    onSuccess: async () => {
+    onSuccess: async (summary) => {
+      // This part of Settings is replaced by the native one: the result goes to a toast.
+      if (moves) toast("Your reviews now happen in Vuurtoren", summaryText(summary));
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
     },
   });

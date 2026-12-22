@@ -11,15 +11,7 @@ import {
 } from "@app/core";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NativeWordNote, WordMerge } from "@app/db";
-import {
-  exactMerges,
-  fillFrom,
-  mergeEvents,
-  mergeGroup,
-  mergeWords,
-  mergedEvents,
-  nearPairs,
-} from "./mergeWords.js";
+import { fillFrom, mergeGroup, mergeWords, mergedEvents, nearPairs } from "./mergeWords.js";
 
 const word = (
   id: number,
@@ -35,20 +27,19 @@ const word = (
 
 describe("one card per word", () => {
   it("keeps the note with the answers and gives it what Vuurtoren's copy had", () => {
-    const plans = exactMerges([
+    const notes = [
       word(5, "fiets", "vuurtoren", 0, { article: "de", sentence: "Ik fiets.", audio: "word-1" }),
       word(20, "fiets", "apkg", 23, { gloss: "bike" }),
+    ];
+    const plans = mergeWords(notes, [], new Map(), {
+      options: () => DEFAULT_DECK_OPTIONS,
+      params: [...DEFAULT_FSRS_PARAMS],
+    });
+    expect(plans).toMatchObject([
+      { keep: 20, fill: { article: "de", sentence: "Ik fiets.", audio: "word-1" }, from: [5] },
     ]);
-    expect(plans).toEqual([
-      { keep: 20, fill: { article: "de", sentence: "Ik fiets.", audio: "word-1" }, remove: [5] },
-    ]);
-    expect(mergeEvents("nl", plans)).toEqual([
-      {
-        type: "NativeNotesFilled",
-        lang: "nl",
-        notes: [{ id: 20, fill: { article: "de", sentence: "Ik fiets.", audio: "word-1" } }],
-      },
-      { type: "NativeNotesRemoved", lang: "nl", noteIds: [5] },
+    expect(mergedEvents("nl", plans)).toEqual([
+      { type: "NativeCardsMerged", lang: "nl", merges: plans },
     ]);
   });
 

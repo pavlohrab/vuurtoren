@@ -47,6 +47,7 @@ import { SyncIndicator } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
+import { useFinishWords } from "./useFinishWords.js";
 import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.js";
 import { useBottomSheet } from "./useBottomSheet.js";
 import { Tour, startTour } from "./Tour.js";
@@ -239,6 +240,7 @@ export function AppShell() {
     return () => window.clearTimeout(timer);
   }, [qc]);
   useAutoTune(services, qc, native && !demo);
+  useFinishWords(services, qc, native && !demo);
   // Talk needs an AI provider: without one it stays out of the navigation.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const talk = ai.data?.configured === true;

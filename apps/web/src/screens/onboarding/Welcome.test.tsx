@@ -510,6 +510,9 @@ describe("onboarding", () => {
       vocabNotes: 10,
       media: 0,
       skippedMedia: 0,
+      words: 10,
+      other: 0,
+      dueADay: 0,
     }));
     const ankiConversion = vi.fn(async () => ({
       words: 1240,

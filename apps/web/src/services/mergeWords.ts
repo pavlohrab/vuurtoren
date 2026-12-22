@@ -1,36 +1,21 @@
 /**
  * One card per word. A word held twice (the same key) merges by itself; a near match ("fiets" / "de
- * fiets" with another key, a plural, one letter off) is
- * shown as a pair for the learner to decide. A merge keeps the note with the most answers (on a
- * tie one from Anki or a file, then the oldest), so its review history stays, and fills in what
- * it lacks from the other note: the article, a meaning, the sentence, the recordings, and the
- * other word as an alias. `mergeWords` works out what one card of a word gets from all of its notes,
- * their answers included. `exactMerges` removes only Vuurtoren's own copies (starter words, Add to
- * my words) and leaves their answers.
+ * fiets" with another key, a plural, one letter off) is shown as a pair for the learner to decide.
+ * A merge keeps the note with the most answers (on a tie one from Anki or a file, then the oldest)
+ * and gives it everything the others had: their answers, what it lacks, and in `more` what they say
+ * differently. wordsIn.ts carries the merges out.
  */
-import { VUURTOREN_NOTETYPE, cleanField } from "@app/anki";
+import { furtherContent } from "@app/anki";
 import {
   type CardReview,
   type DeckOptions,
   type NativeCard,
-  type NativeNote,
-  type MoreContent,
   STARTER_TAG,
-  contentOf,
   joinedSchedule,
-  newContent,
   notYet,
   sameText,
-  splitMeaningKey,
 } from "@app/core";
 import type { AppEvent, NativeNoteFill, NativeWordNote, WordMerge } from "@app/db";
-
-export interface MergePlan {
-  /** The note that stays, and what it gets from the others. */
-  keep: number;
-  fill: NativeNoteFill;
-  remove: number[];
-}
 
 /** A near match for the learner to decide. */
 export interface NearPair {
@@ -77,55 +62,6 @@ export function fillFrom(keep: NativeWordNote, others: readonly NativeWordNote[]
     .filter((a) => a && a !== keep.note.key && !(keep.note.aliases ?? []).includes(a));
   if (aliases.length) fill.aliases = [...new Set(aliases)];
   return fill;
-}
-
-/** Words held twice under the same key: the merges that need no question. */
-export function exactMerges(notes: readonly NativeWordNote[]): MergePlan[] {
-  const byKey = new Map<string, NativeWordNote[]>();
-  for (const n of notes) {
-    const key = n.note.key;
-    if (key) byKey.set(key, [...(byKey.get(key) ?? []), n]);
-  }
-  const plans: MergePlan[] = [];
-  for (const group of byKey.values()) {
-    if (group.length < 2) continue;
-    const keep = [...group].sort(better)[0]!;
-    const gone = group.filter((n) => n !== keep && n.origin === "vuurtoren");
-    if (!gone.length) continue;
-    plans.push({
-      keep: keep.note.id,
-      fill: fillFrom(keep, gone),
-      remove: gone.map((n) => n.note.id),
-    });
-  }
-  return plans;
-}
-
-/** What `others` have that `keep` (filled in already) says differently or does not have. */
-function furtherContent(keep: NativeNote, others: readonly NativeNote[]): MoreContent {
-  const has = keep.fields.map(cleanField);
-  return newContent(
-    keep,
-    others.map((n) => {
-      // Vuurtoren's own word type has no other fields than the ones of `contentOf` and the source.
-      if (n.notetypeId === VUURTOREN_NOTETYPE.id)
-        return { ...contentOf(n), fields: n.more?.fields ?? [] };
-      const word = splitMeaningKey(n.key ?? "").lemma;
-      // "het bank" beside "de bank" is something the learner wrote, so it stays as text.
-      const article = keep.article === n.article ? n.article : undefined;
-      const known = [
-        ...has,
-        word,
-        article ? `${article} ${word}` : "",
-        ...(n.aliases ?? []),
-        n.gloss,
-        n.sentence,
-        n.sentenceTranslation,
-      ];
-      const texts = notYet(known, n.fields.map(cleanField), sameText);
-      return { ...contentOf(n), fields: [...(n.more?.fields ?? []), ...texts] };
-    }),
-  );
 }
 
 function groupBy<K, X>(list: readonly X[], keyOf: (x: X) => K): Map<K, X[]> {
@@ -207,6 +143,15 @@ export function mergeGroup(group: readonly NativeWordNote[], deps: MergeDeps): W
   return merge;
 }
 
+/** The notes that hold one word (the same key), two or more each. */
+export const sameWord = (notes: readonly NativeWordNote[]): NativeWordNote[][] =>
+  [
+    ...groupBy(
+      notes.filter((n) => n.note.key),
+      (n) => n.note.key!,
+    ).values(),
+  ].filter((group) => group.length > 1);
+
 /** Every word held twice or more under the same key, wherever its notes came from, as one. */
 export function mergeWords(
   notes: readonly NativeWordNote[],
@@ -214,13 +159,8 @@ export function mergeWords(
   reviews: ReadonlyMap<number, readonly CardReview[]>,
   deps: Pick<MergeDeps, "options" | "params">,
 ): WordMerge[] {
-  const byKey = groupBy(
-    notes.filter((n) => n.note.key),
-    (n) => n.note.key!,
-  );
   const cardsOf = groupBy(cards, (c) => c.noteId);
-  return [...byKey.values()]
-    .filter((group) => group.length > 1)
+  return sameWord(notes)
     .map((group) =>
       mergeGroup(group, {
         ...deps,
@@ -303,16 +243,4 @@ export function nearPairs(
 /** The pair's id for "Keep both": the two note ids, smaller first. */
 export function pairId(p: NearPair): string {
   return [p.keep.note.id, p.drop.note.id].sort((x, y) => x - y).join("-");
-}
-
-/** The events that carry out merges: fill the notes that stay, then remove the others. */
-export function mergeEvents(lang: string, plans: readonly MergePlan[]): AppEvent[] {
-  const fills = plans
-    .filter((p) => Object.keys(p.fill).length)
-    .map((p) => ({ id: p.keep, fill: p.fill }));
-  const remove = plans.flatMap((p) => p.remove);
-  return [
-    ...(fills.length ? [{ type: "NativeNotesFilled" as const, lang, notes: fills }] : []),
-    ...(remove.length ? [{ type: "NativeNotesRemoved" as const, lang, noteIds: remove }] : []),
-  ];
 }
