@@ -440,6 +440,24 @@ async function settle(page: Page, setup: Setup): Promise<void> {
 /** The look of a still: every pixel counts, with no color tolerance. */
 const EXACT = { maxDiffPixels: 0, threshold: 0, animations: "disabled" } as const;
 
+/**
+ * Room around the menu for its shadow: `--shadow-pop` reaches at most 40 px of blur plus 16 px of
+ * offset, less 8 px of spread, below the box (48 px), and less to the sides.
+ */
+const SHADOW_REACH = 64;
+
+/**
+ * The text's menu alone: everything else hidden over the body's plain background, and Radix's box
+ * moved to SHADOW_REACH from the top left corner.
+ */
+const MENU_ALONE = `
+  body > :not([data-radix-popper-content-wrapper]) { visibility: hidden !important; }
+  [data-radix-popper-content-wrapper]:has(.k-popover) {
+    transform: translate(${SHADOW_REACH}px, ${SHADOW_REACH}px) !important;
+    top: 0 !important;
+    left: 0 !important;
+  }`;
+
 /** The text's menu, hidden for the page shot: its place (Radix's) and its shadow are free. */
 const HIDE_MENU =
   ".k-popover:has([role=menu]), .k-popover[role=menu] { visibility: hidden !important; }";
@@ -469,8 +487,8 @@ const hiddenBelow = async (page: Page) => {
           const shape = `${px}|${document.body.innerText.length}|${document.querySelectorAll("*").length}`;
           return { px, where, shape };
         };
-        // Quiet means no change for two seconds with the main thread idle in between (on a
-        // busy machine the shelves' word counts come in later than half a second).
+        // Read every 100 ms. Quiet means no change for two seconds with the main thread idle in
+        // between (on a busy machine the shelves' word counts come in later than half a second).
         let last = "";
         let since = performance.now();
         let idle = 0;
@@ -490,7 +508,7 @@ const hiddenBelow = async (page: Page) => {
           if (performance.now() - since >= 2000 && idle >= 5) {
             quiet = true;
             done({ px: m.px, where: m.where });
-          } else requestAnimationFrame(check);
+          } else setTimeout(check, 100);
         };
         check();
       }),
@@ -604,6 +622,22 @@ test.describe("look", () => {
             ...EXACT,
             clip,
           });
+        // The menu alone with its shadow, over the page's plain background, at a fixed place: the
+        // look of its edges and shadow does not depend on where Radix puts it.
+        const alone = await page.addStyleTag({ content: MENU_ALONE });
+        const pinned = (await menuContent.boundingBox())!;
+        await expect
+          .soft(page)
+          .toHaveScreenshot(`menu-text-alone-${setup.width}-${setup.theme}.png`, {
+            ...EXACT,
+            clip: {
+              x: 0,
+              y: 0,
+              width: Math.ceil(pinned.x + pinned.width) + SHADOW_REACH,
+              height: Math.ceil(pinned.y + pinned.height) + SHADOW_REACH,
+            },
+          });
+        await alone.evaluate((el) => (el as Element).remove());
         await page.addStyleTag({ content: HIDE_MENU });
         await expect
           .soft(page)

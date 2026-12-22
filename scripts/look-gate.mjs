@@ -107,8 +107,8 @@ function specFiles() {
 }
 
 /** The Playwright version and the Chromium build it drives (its folder names the revision). */
-function browserVersion() {
-  const need = createRequire(join(repo, "apps/web/package.json"));
+function browserVersion(root = repo) {
+  const need = createRequire(join(root, "apps/web/package.json"));
   const { version } = need("@playwright/test/package.json");
   const chromium = need("@playwright/test").chromium.executablePath();
   return `playwright ${version}, ${relative(dirname(dirname(dirname(chromium))), chromium)}`;
@@ -205,8 +205,10 @@ async function main() {
   const spec = specHash(files);
   const kept = existsSync(doneFile) ? JSON.parse(readFileSync(doneFile, "utf8")) : null;
   let baseDist;
-  if (kept?.spec === spec) {
+  let baseBrowser;
+  if (kept?.spec === spec && kept.browser) {
     baseDist = kept.dist;
+    baseBrowser = kept.browser;
     console.log(`Base stills for ${baseSha} are kept in ${relative(repo, baseDir)}.`);
   } else {
     // On the same disk as the pnpm store, so the install links instead of copying.
@@ -220,13 +222,15 @@ async function main() {
         console.log(`copied ${f} into the base worktree`);
       }
       mustRun("pnpm", ["install", "--frozen-lockfile"], tree);
+      // The base runs on its own installed Playwright and Chromium: kept with its stills.
+      baseBrowser = browserVersion(tree);
       baseDist = build(tree);
       rmSync(partial, { recursive: true, force: true });
       const { status } = await shoot(tree, partial, join(look, "out", "base"), true);
       if (status !== 0) throw new Error("the look spec failed on the base build; see above");
       writeFileSync(
         join(partial, "done.json"),
-        JSON.stringify({ sha: baseSha, dist: baseDist, spec }),
+        JSON.stringify({ sha: baseSha, dist: baseDist, spec, browser: baseBrowser }),
       );
       rmSync(baseDir, { recursive: true, force: true });
       mkdirSync(dirname(baseDir), { recursive: true });
@@ -245,10 +249,15 @@ async function main() {
   rmSync(headOut, { recursive: true, force: true });
   mkdirSync(headOut, { recursive: true });
 
+  const headBrowser = browserVersion();
   const allowed = allowList();
   const shots = readdirSync(baseDir).filter((f) => f.endsWith(".png")).length;
   const lines = [];
   let blocking = 0;
+  if (baseBrowser !== headBrowser) {
+    lines.push("- The base and the head stills come from different browsers. Not allowed.");
+    blocking++;
+  }
   if (!results) {
     lines.push(`- The look spec gave no results (exit ${status}).`);
     blocking++;
@@ -283,6 +292,7 @@ async function main() {
     "",
     `- Base: ${baseSha}, dist sha256 ${baseDist}`,
     `- Head: ${headSha}${dirty ? " with uncommitted changes" : ""}, dist sha256 ${headDist}`,
+    `- Browser: base ${baseBrowser}; head ${headBrowser}`,
     `- Shots: ${shots}`,
     "",
     lines.length === 0 ? "No shot differs." : lines.join("\n"),
