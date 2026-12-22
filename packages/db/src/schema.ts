@@ -378,6 +378,37 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE practice_answers ADD COLUMN topic TEXT`,
     `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    // Today (TodayPlanned): every plan made for a day, `won` on the one that holds, and the refs
+    // of the plan an answer stands for (a JSON array).
+    `CREATE TABLE today_plans (
+       lang TEXT NOT NULL,
+       day INTEGER NOT NULL,
+       day_end INTEGER NOT NULL,
+       plan TEXT NOT NULL,
+       hlc TEXT NOT NULL,
+       won INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY (lang, day, hlc)
+     )`,
+    `ALTER TABLE practice_answers ADD COLUMN plan_refs TEXT`,
+    // Words marked "I know it", with the time of the newest mark.
+    `CREATE TABLE known_marks (
+       lang TEXT NOT NULL,
+       key TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, key)
+     )`,
+    // The last activity per language. A table of its own, since a deleted text takes its seen
+    // ranges with it. `talk_langs` gives a Talk message its language.
+    `CREATE TABLE last_active (
+       lang TEXT PRIMARY KEY,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE TABLE talk_langs (
+       conversation_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL
+     )`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -398,6 +429,10 @@ export const PROJECTION_TABLES = [
   "prioritized",
   "practice_items",
   "practice_answers",
+  "today_plans",
+  "known_marks",
+  "last_active",
+  "talk_langs",
   "word_evidence",
   "reading_progress",
   "read_pages",

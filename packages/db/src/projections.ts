@@ -5,16 +5,23 @@
  */
 import {
   type AppEvidence,
+  type DayPlan,
+  type ItemRef,
+  type Skill,
   type StaircaseState,
   type WordState,
   answerEvidence,
+  answerRefs,
+  choosePlan,
   FINISH_SHARE,
   addRange,
   finishedAt,
+  reviewRefs,
+  topicOfKind,
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
-import { applyCourseEvent } from "./course.js";
+import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
 import { compareHlc } from "./ids.js";
@@ -276,6 +283,157 @@ async function mergedSeen(
   return fresh;
 }
 
+/** The learner was active at `at`; the latest time per language stays, whatever the order. */
+async function setActive(driver: SqlDriver, lang: string, at: number): Promise<void> {
+  await driver.exec(
+    `INSERT INTO last_active (lang, at) VALUES (?,?)
+     ON CONFLICT(lang) DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
+    [lang, at],
+  );
+}
+
+const MARK_KNOWN = "ON CONFLICT(lang, key) DO UPDATE SET at = max(at, excluded.at)";
+
+/** The word was marked "I know it" (`known`), or is no longer known by a mark. */
+async function setKnownMark(
+  driver: SqlDriver,
+  lang: string,
+  key: string,
+  known: boolean,
+  at: number,
+): Promise<void> {
+  if (known)
+    await driver.exec(`INSERT INTO known_marks (lang, key, at) VALUES (?,?,?) ${MARK_KNOWN}`, [
+      lang,
+      key,
+      at,
+    ]);
+  else await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ?", [lang, key]);
+}
+
+/**
+ * "I know it" and its undo on Vuurtoren's own cards. Runs before the event changes the cards,
+ * while a removed note still has its key and an added card is not held yet.
+ */
+async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Promise<void> {
+  if (e.type === "NativeCardsChanged" && (e.reason === "known" || e.reason === "undo")) {
+    const cards = JSON.stringify(e.changes.map((c) => c.cardId));
+    const keys = `SELECT n.key FROM native_cards c JOIN native_notes n ON n.id = c.note_id
+      WHERE c.id IN (SELECT value FROM json_each(?)) AND n.key IS NOT NULL`;
+    if (e.reason === "undo")
+      await driver.exec(`DELETE FROM known_marks WHERE lang = ? AND key IN (${keys})`, [
+        e.lang,
+        cards,
+      ]);
+    else
+      await driver.exec(
+        `INSERT INTO known_marks (lang, key, at)
+          SELECT ?, k.key, ? FROM (${keys}) k WHERE true ${MARK_KNOWN}`,
+        [e.lang, at, cards],
+      );
+  } else if (e.type === "NativeNotesAdded" && e.origin === "vuurtoren") {
+    // Only a word added as known comes with a schedule.
+    const keyOf = new Map(e.notes.map((n) => [n.id, n.key]));
+    for (const c of e.cards) {
+      const key = keyOf.get(c.noteId);
+      if (!c.schedule || !key) continue;
+      const held = await driver.exec("SELECT 1 AS x FROM native_cards WHERE id = ?", [c.id]);
+      if (held.length === 0) await setKnownMark(driver, e.lang, key, true, at);
+    }
+  } else if (e.type === "NativeNotesRemoved") {
+    // Merging a word held twice removes one note; the word and its mark stay.
+    const ids = JSON.stringify(e.noteIds);
+    const gone = "(SELECT value FROM json_each(?))";
+    await driver.exec(
+      `DELETE FROM known_marks WHERE lang = ?
+        AND key IN (SELECT key FROM native_notes WHERE id IN ${gone} AND key IS NOT NULL)
+        AND key NOT IN (SELECT key FROM native_notes
+                         WHERE lang = ? AND id NOT IN ${gone} AND key IS NOT NULL)`,
+      [e.lang, ids, e.lang, ids],
+    );
+  }
+}
+
+/** The answers and card reviews given from `from` up to `to`, with the plan refs each one does. */
+async function answersBetween(driver: SqlDriver, lang: string, from: number, to: number) {
+  const answers = await driver.exec(
+    `SELECT e.hlc, a.at, a.key, a.from_topic, a.plan_refs,
+            json_extract(e.payload, '$.skill') AS skill
+       FROM practice_answers a JOIN events e ON e.id = a.id
+      WHERE a.lang = ? AND a.at >= ? AND a.at < ?`,
+    [lang, from, to],
+  );
+  // A review from an import has no event of its own, so the join leaves it out.
+  const reviews = await driver.exec(
+    `SELECT e.hlc, r.at, r.card_id, n.key, r.previous IS NULL AS first
+       FROM native_reviews r JOIN events e ON e.id = r.id
+       LEFT JOIN native_cards c ON c.id = r.card_id
+       LEFT JOIN native_notes n ON n.id = c.note_id
+      WHERE r.lang = ? AND r.at >= ? AND r.at < ?`,
+    [lang, from, to],
+  );
+  return [
+    ...answers.map((r) => ({
+      hlc: String(r["hlc"]),
+      at: Number(r["at"]),
+      refs: answerRefs({
+        key: String(r["key"]),
+        skill: String(r["skill"]) as Skill,
+        fromTopic: Number(r["from_topic"]) === 1,
+        planRefs: r["plan_refs"] == null ? [] : (JSON.parse(String(r["plan_refs"])) as ItemRef[]),
+      }),
+    })),
+    ...reviews.map((r) => ({
+      hlc: String(r["hlc"]),
+      at: Number(r["at"]),
+      refs: reviewRefs({
+        cardId: Number(r["card_id"]),
+        key: r["key"] == null ? null : String(r["key"]),
+        first: Number(r["first"]) === 1,
+      }),
+    })),
+  ];
+}
+
+/**
+ * Store a plan and say which plan of its day holds (`choosePlan`). Events apply in clock order
+ * (an older one arriving replays the log), and an answer newer than every plan leaves the newest
+ * plan before it in place, so only a new plan can change which one holds.
+ */
+async function applyPlan(
+  driver: SqlDriver,
+  hlc: string,
+  e: Extract<AppEvent, { type: "TodayPlanned" }>,
+): Promise<void> {
+  const plan: DayPlan = { ...e.plan, day: e.day, dayEnd: e.dayEnd };
+  const others = (
+    await driver.exec("SELECT hlc, plan FROM today_plans WHERE lang = ? AND day = ?", [
+      e.lang,
+      e.day,
+    ])
+  ).map((r) => ({ hlc: String(r["hlc"]), plan: JSON.parse(String(r["plan"])) as DayPlan }));
+  const plans = [...others, { hlc, plan }];
+  const answers =
+    others.length > 0
+      ? await answersBetween(
+          driver,
+          e.lang,
+          e.day,
+          plans.reduce((end, p) => Math.max(end, p.plan.dayEnd), 0),
+        )
+      : [];
+  const winner = choosePlan(plans, answers)!;
+  await driver.exec(
+    "INSERT OR REPLACE INTO today_plans (lang, day, day_end, plan, hlc) VALUES (?,?,?,?,?)",
+    [e.lang, e.day, e.dayEnd, JSON.stringify(plan), hlc],
+  );
+  await driver.exec("UPDATE today_plans SET won = (hlc = ?) WHERE lang = ? AND day = ?", [
+    winner.hlc,
+    e.lang,
+    e.day,
+  ]);
+}
+
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
   const e = ctx.event;
@@ -376,7 +534,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "ExerciseAnswered": {
       // Every answer, for the Elo replay (a hinted right answer counts half).
       await driver.exec(
-        "INSERT OR IGNORE INTO practice_answers (id, lang, key, kind, result, at, point, topic, from_topic) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO practice_answers (id, lang, key, kind, result, at, point, topic, from_topic, plan_refs) VALUES (?,?,?,?,?,?,?,?,?,?)",
         [
           ctx.id,
           e.lang,
@@ -385,10 +543,13 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.correct ? (e.grade === "hard" ? 0.5 : 1) : 0,
           e.at,
           e.point ?? null,
-          e.topic ?? null,
+          // An older answer names no topic; its kind may still be about one grammar page.
+          e.topic ?? topicOfKind(e.kind) ?? null,
           e.fromTopic ? 1 : 0,
+          Array.isArray(e.planRefs) ? JSON.stringify(e.planRefs) : null,
         ],
       );
+      await setActive(driver, e.lang, e.at);
       // A grammar-session answer counts for the topic only: no evidence, no schedule.
       // A v1 answer with no state (no writer makes one) feeds only the replay.
       if (e.fromTopic || !e.state) return;
@@ -410,16 +571,22 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       );
       return;
     }
+    case "TodayPlanned":
+      await applyPlan(driver, ctx.hlc, e);
+      return;
     case "WordStateSet":
       await setOverride(driver, ctx.hlc, e.lang, e.key, e.state, false);
+      await setKnownMark(driver, e.lang, e.key, e.state === "known", ctx.createdAt);
       return;
     case "MarkedKnownInAnki":
       await setOverride(driver, ctx.hlc, e.lang, e.key, "known", true);
+      await setKnownMark(driver, e.lang, e.key, true, ctx.createdAt);
       return;
     case "WordStateCleared":
       // A tombstone (empty state) rather than a DELETE, so last-write-wins still holds when
       // events arrive out of order.
       await setOverride(driver, ctx.hlc, e.lang, e.key, "", false);
+      await setKnownMark(driver, e.lang, e.key, false, ctx.createdAt);
       return;
     case "CardsPrioritized":
       await driver.exec("INSERT OR REPLACE INTO prioritized (lang, key, note_id) VALUES (?,?,?)", [
@@ -438,6 +605,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     case "ClozeAnswered":
       await addEvidence(driver, e.lang, e.key, answerEvidence("cloze", e.correct, e.at, e.hinted));
+      await setActive(driver, e.lang, e.at);
       return;
     case "NoteAddedToAnki":
       await driver.exec(
@@ -447,7 +615,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     case "ReadingProgress": {
       // Progress for a deleted/unknown text is dropped (keeps replays free of orphans).
-      const rows = await driver.exec("SELECT 1 AS x FROM texts WHERE id = ?", [e.textId]);
+      const rows = await driver.exec("SELECT lang FROM texts WHERE id = ?", [e.textId]);
       if (rows.length === 0) return;
       // The event records the segment that was just finished; the projection stores the NEXT
       // segment to read (finished + 1), so resuming never re-reads a finished segment. A text
@@ -473,16 +641,19 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         ],
       );
       // A page counts as read once it is recorded as seen, also after it was passed unseen.
-      if (!e.unseen)
+      if (!e.unseen) {
         await driver.exec("INSERT OR IGNORE INTO read_pages (text_id, segment) VALUES (?,?)", [
           e.textId,
           e.segment,
         ]);
+        await setActive(driver, String(rows[0]!["lang"]), ctx.createdAt);
+      }
       return;
     }
     case "TextRangeSeen": {
-      const rows = await driver.exec("SELECT char_count FROM texts WHERE id = ?", [e.textId]);
+      const rows = await driver.exec("SELECT char_count, lang FROM texts WHERE id = ?", [e.textId]);
       if (rows.length === 0) return;
+      await setActive(driver, String(rows[0]!["lang"]), e.at);
       await driver.exec('INSERT INTO seen_ranges (text_id, start, "end", at) VALUES (?,?,?,?)', [
         e.textId,
         e.start,
@@ -552,19 +723,33 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "SentencesGenerated":
     case "WordSuggested":
     case "WordSuggestionDismissed":
-    case "ExamAttempt":
     case "ShelfCreated":
     case "ShelfRenamed":
     case "ShelfDeleted":
     case "ShelfTextAdded":
     case "ShelfTextRemoved":
     case "UnitExercisesGenerated":
-      // Read straight from the event log (see generated.ts, suggested.ts, exam.ts, course.ts): no table.
+      // Read straight from the event log (see generated.ts, suggested.ts, course.ts): no table.
+      return;
+    // Attempts and conversations are read straight from the event log (see exam.ts and
+    // conversations.ts). Only the last activity is kept here.
+    case "ExamAttempt":
+      await setActive(driver, e.lang, e.at);
       return;
     case "ConversationStarted":
-    case "MessageAdded":
-      // Conversations are read straight from the event log (see conversations.ts): no table.
+      await driver.exec("INSERT OR REPLACE INTO talk_langs (conversation_id, lang) VALUES (?,?)", [
+        e.conversationId,
+        e.lang,
+      ]);
       return;
+    case "MessageAdded": {
+      if (e.role !== "user") return;
+      const rows = await driver.exec("SELECT lang FROM talk_langs WHERE conversation_id = ?", [
+        e.conversationId,
+      ]);
+      if (rows[0]) await setActive(driver, String(rows[0]["lang"]), ctx.createdAt);
+      return;
+    }
     case "SettingChanged":
       await driver.exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", [
         e.key,
@@ -594,14 +779,17 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "UnitWordsSet":
       await applyCourseEvent(driver, ctx.createdAt, e);
       return;
-    case "BookExerciseAnswered":
+    case "BookExerciseAnswered": {
       await applyCourseEvent(driver, ctx.createdAt, e);
+      const lang = e.lang ?? (await courseLang(driver, e.courseId));
+      if (lang) await setActive(driver, lang, e.at);
       if (e.lang) {
         for (const key of new Set(e.keys ?? [])) {
           await addEvidence(driver, e.lang, key, answerEvidence("book", e.correct, e.at));
         }
       }
       return;
+    }
     case "NativeNotesAdded":
     case "NativeNotesRemoved":
     case "NativeNotesFilled":
@@ -613,7 +801,9 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
     case "CardReviewUndone":
     case "NativeCardsChanged":
     case "FsrsParamsSet":
+      await applyNativeMarks(driver, ctx.createdAt, e);
       await applyNativeEvent(driver, ctx, e);
+      if (e.type === "CardReviewed") await setActive(driver, e.lang, e.at);
       return;
     // Applied in HLC order (an older event arriving replays the log), so plain writes give the
     // last write per annotation.

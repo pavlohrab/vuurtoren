@@ -244,5 +244,53 @@
       "source": "vuurtoren",
       "previous": "{\"due\":1772366400005,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}"
     }
+  ],
+  "known_marks": [
+    {
+      "lang": "nl",
+      "key": "huis",
+      "at": 1772366400002
+    },
+    {
+      "lang": "nl",
+      "key": "boom",
+      "at": 1772366400026
+    },
+    {
+      "lang": "nl",
+      "key": "hond",
+      "at": 1772366400002
+    },
+    {
+      "lang": "nl",
+      "key": "bank",
+      "at": 1772366400002
+    },
+    {
+      "lang": "nl",
+      "key": "zee",
+      "at": 1772366400002
+    },
+    {
+      "lang": "nl",
+      "key": "stoel",
+      "at": 1772366400002
+    },
+    {
+      "lang": "nl",
+      "key": "fiets",
+      "at": 1772366400026
+    },
+    {
+      "lang": "nl",
+      "key": "kat",
+      "at": 1772366400026
+    }
+  ],
+  "last_active": [
+    {
+      "lang": "nl",
+      "at": 1772366400011
+    }
   ]
 }

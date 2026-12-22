@@ -3,6 +3,7 @@
  */
 import {
   type AnalyzedToken,
+  type DayPlan,
   type OutlineEntry,
   type GrammarHit,
   type ItemState,
@@ -11,7 +12,9 @@ import {
   type NativeNoteRevision,
   type StaircaseState,
   type WordState,
+  isItemRef,
   profileMode,
+  readablePlan,
 } from "@app/core";
 import {
   compareHlc,
@@ -215,9 +218,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind.
  */
-export const PROJECTION_VERSION = 18;
+export const PROJECTION_VERSION = 19;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -230,6 +233,8 @@ function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>
 }
 
 const json = <T>(v: SqlValue | undefined): T => JSON.parse(String(v)) as T;
+
+const storedPlan = (r: Row): DayPlan => readablePlan(json<DayPlan>(r["plan"]));
 
 function textSummary(r: Row): TextSummary {
   const opt = (col: string, field: string): Record<string, string> =>
@@ -829,6 +834,95 @@ export async function createRepository(
           ])
         ).map((r) => json<ItemState>(r["state"])),
       ),
+
+    todayPlan: (lang, day) =>
+      serial(async () => {
+        const rows = await driver.exec(
+          "SELECT plan FROM today_plans WHERE lang = ? AND day = ? AND won = 1",
+          [lang, day],
+        );
+        return rows[0] ? storedPlan(rows[0]) : null;
+      }),
+
+    todayPlans: (lang, sinceDay) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            "SELECT plan FROM today_plans WHERE lang = ? AND day >= ? AND won = 1 ORDER BY day",
+            [lang, sinceDay],
+          )
+        ).map(storedPlan),
+      ),
+
+    lastPlansBefore: (lang, day, n) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            "SELECT plan FROM today_plans WHERE lang = ? AND day < ? AND won = 1 ORDER BY day DESC LIMIT ?",
+            [lang, day, Math.max(0, Math.floor(n))],
+          )
+        )
+          .map(storedPlan)
+          .reverse(),
+      ),
+
+    firstPlanDay: (lang) =>
+      serial(async () => {
+        const rows = await driver.exec("SELECT min(day) AS day FROM today_plans WHERE lang = ?", [
+          lang,
+        ]);
+        return rows[0]?.["day"] == null ? null : Number(rows[0]["day"]);
+      }),
+
+    topicAnswers: (lang) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            "SELECT topic, result, at FROM practice_answers WHERE lang = ? AND topic IS NOT NULL ORDER BY at, id",
+            [lang],
+          )
+        ).map((r) => ({
+          topic: String(r["topic"]),
+          correct: Number(r["result"]) > 0,
+          at: Number(r["at"]),
+        })),
+      ),
+
+    knownMarks: (lang) =>
+      serial(async () =>
+        (
+          await driver.exec("SELECT key, at FROM known_marks WHERE lang = ? ORDER BY at, key", [
+            lang,
+          ])
+        ).map((r) => ({ key: String(r["key"]), at: Number(r["at"]) })),
+      ),
+
+    reviewedCardIds: (lang, since, until) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT DISTINCT card_id FROM native_reviews
+              WHERE lang = ? AND at >= ? AND at < ? AND rating > 0 ORDER BY card_id`,
+            [lang, since, until],
+          )
+        ).map((r) => Number(r["card_id"])),
+      ),
+
+    planRefsAnswered: (lang, since, until) =>
+      serial(async () => {
+        const rows = await driver.exec(
+          `SELECT plan_refs FROM practice_answers
+            WHERE lang = ? AND at >= ? AND at < ? AND plan_refs IS NOT NULL`,
+          [lang, since, until],
+        );
+        return new Set(rows.flatMap((r) => json<unknown[]>(r["plan_refs"]).filter(isItemRef)));
+      }),
+
+    lastActiveAt: (lang) =>
+      serial(async () => {
+        const rows = await driver.exec("SELECT at FROM last_active WHERE lang = ?", [lang]);
+        return rows[0] ? Number(rows[0]["at"]) : null;
+      }),
 
     activity: (sinceMs) =>
       serial(async () =>

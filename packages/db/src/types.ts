@@ -8,6 +8,7 @@ import type {
   CardRating,
   CardReview,
   CardSchedule,
+  DayPlan,
   DeckOptions,
   NativeCard,
   OutlineEntry,
@@ -22,6 +23,7 @@ import type {
   GrammarHit,
   GrammarPoint,
   Grade,
+  ItemRef,
   ItemState,
   LanguageProfile,
   LearnerModel,
@@ -310,11 +312,26 @@ export type AppEvent =
       topic?: string;
       /** Answered in a grammar topic session: counts for the topic only (event version 2). */
       fromTopic?: true;
+      /** The refs of the day's plan this answer stands for (a grammar extra's `g:` refs). */
+      planRefs?: ItemRef[];
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+    }
+  | {
+      /**
+       * The list of one study day, made at the first look at Today. Several plans of one `lang`
+       * and `day` can be in the log; `choosePlan` says which one holds on every device.
+       */
+      type: "TodayPlanned";
+      lang: string;
+      /** Start of the study day, ms. */
+      day: number;
+      /** Start of the next study day, ms. */
+      dayEnd: number;
+      plan: DayPlan;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -653,6 +670,7 @@ export const EVENT_VERSIONS = {
   WordSuggested: 1,
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
+  TodayPlanned: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -1141,6 +1159,33 @@ export interface Repository {
     }[]
   >;
   practiceItems(lang: string): Promise<ItemState[]>;
+  /**
+   * The plan that holds for the study day starting at `day`, or null. In every plan read here,
+   * refs this app cannot read are left out.
+   */
+  todayPlan(lang: string, day: number): Promise<DayPlan | null>;
+  /** The plans that hold for the days from `sinceDay` on, oldest first. */
+  todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
+  /** The plans of the `n` newest planned days before `day`, oldest first. */
+  lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
+  /** Start of the first study day that has a plan (not the time it was made), or null. */
+  firstPlanDay(lang: string): Promise<number | null>;
+  /**
+   * Answers with a grammar topic, by time and then event id: topic session answers, and word
+   * answers whose exercise is about a grammar page. A right answer with a hint is right.
+   */
+  topicAnswers(lang: string): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
+  knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
+  reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
+  /** The plan refs carried by answers given from `since` up to `until`. */
+  planRefsAnswered(lang: string, since: number, until: number): Promise<Set<ItemRef>>;
+  /**
+   * When the learner was last active in Vuurtoren on any device: a graded answer, a card review,
+   * reading (a seen range or page), an exam attempt, a course exercise or their own Talk message.
+   */
+  lastActiveAt(lang: string): Promise<number | null>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
