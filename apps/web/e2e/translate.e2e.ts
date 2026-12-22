@@ -238,8 +238,46 @@ for (const { width, height, touch } of [
           const c = await first.getAttribute("data-c");
           const color = await probe(page, `background: var(--hl-${c})`, "backgroundColor");
           await expect(first).toHaveCSS("background-color", color);
+          // The pair's color takes the accent underline with it.
+          await expect(first).toHaveCSS("text-decoration-color", "rgba(0, 0, 0, 0)");
           await page.screenshot({
             path: test.info().outputPath("translate-tapped.png"),
+            animations: "disabled",
+          });
+        });
+
+        // "bel" pairs with "'m calling": two marked words and the space between them.
+        test(`${name}: a run of marked words is one band, the space included`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme });
+          await open(page, { width, height }, pages);
+          await hold(page, "bel");
+          const bar = page.getByRole("dialog", { name: "Selection" });
+          await bar.getByRole("button", { name: "Translate" }).click();
+          await expect(bar.locator(".tr-en")).toContainText("calling");
+          await expect(bar.locator(".tr-w[data-sel]")).toHaveText(["'m", "calling"]);
+          const gap = bar.locator(".tr-gap[data-sel]");
+          await expect(gap).toHaveCount(1);
+          const tint = await probe(
+            page,
+            "background: color-mix(in srgb, var(--accent) 30%, transparent)",
+            "backgroundColor",
+          );
+          const accent = await probe(page, "color: var(--accent)", "color");
+          await expect(gap).toHaveCSS("background-color", tint);
+          await expect(gap).toHaveCSS("text-decoration-line", /underline/);
+          await expect(gap).toHaveCSS("text-decoration-color", accent);
+          // The painted band: the gap's box and the words' boxes start and end together.
+          const boxes = await bar
+            .locator(".tr-en [data-sel]")
+            .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+          expect(boxes).toHaveLength(3);
+          const [before, between, after] = boxes as [DOMRect, DOMRect, DOMRect];
+          for (const w of [before, after]) {
+            expect(Math.abs(between.top - w.top)).toBeLessThanOrEqual(1);
+            expect(Math.abs(between.bottom - w.bottom)).toBeLessThanOrEqual(1);
+          }
+          await page.screenshot({
+            path: test.info().outputPath("translate-run.png"),
             animations: "disabled",
           });
         });

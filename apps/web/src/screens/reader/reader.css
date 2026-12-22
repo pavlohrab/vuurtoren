@@ -3436,6 +3436,15 @@ button.hl-item:focus-visible {
   text-decoration: underline 2px var(--accent);
   text-underline-offset: 3px;
 }
+/* A word is a button, painted over its whole 1.6em line; the space is inline text, painted over
+   Inter's 1.21em. The padding makes them one band and moves no line. */
+.tr-gap[data-sel] {
+  padding-block: calc((1.6em - 1.21em) / 2);
+}
+/* A tapped pair takes its color and loses the accent underline. */
+.tr-w[data-sel][data-c] {
+  text-decoration-color: transparent;
+}
 .tr-w[data-c="yellow"] {
   background-color: var(--hl-yellow);
 }
