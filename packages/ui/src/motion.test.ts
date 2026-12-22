@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flipFrom, MOTION, motionAttr, scrollBehavior, useMotion } from "./motion.js";
+import { SPRING } from "./spring.js";
 import { cssRules, mockMatchMedia } from "./test-fixtures.js";
 
 const css = readFileSync("src/styles.css", "utf8");
@@ -20,6 +21,17 @@ describe("MOTION", () => {
     expect(MOTION.easeInOut).toBe(token("ease-in-out"));
     expect(MOTION.easePop).toBe(token("ease-pop"));
     expect(MOTION.easeSpring).toBe(token("ease-spring"));
+    for (const [k, s] of Object.entries(SPRING)) {
+      expect(token(`spring-${k}`)).toBe(s.css);
+      expect(token(`spring-${k}-d`)).toBe(`${s.ms}ms`);
+      expect(MOTION.spring[k as keyof typeof SPRING]).toEqual({
+        type: "spring",
+        stiffness: s.stiffness,
+        damping: s.damping,
+        mass: 1,
+      });
+    }
+    expect(`${MOTION.reward}ms`).toBe(token("dur-reward"));
   });
 });
 

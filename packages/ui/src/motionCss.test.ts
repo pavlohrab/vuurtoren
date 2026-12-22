@@ -26,19 +26,39 @@ describe("motion tokens", () => {
   it("every --dur-fill motion uses --ease-fill", () => {
     expect(css).not.toMatch(/var\(--dur-fill\)\s+var\(--ease-(?!fill)/);
   });
+  it("the beam and the sheet shadow have light and dark values", () => {
+    const light = cssRules(css).find(
+      (r) => r.selector === ":root" && r.body.includes("--bg: #ece5d9"),
+    )!.body;
+    const darks = cssRules(css)
+      .filter((r) => r.body.includes("--bg: #151210"))
+      .map((r) => r.body);
+    expect(darks).toHaveLength(2);
+    expect(light).toMatch(/--beam-c:\s*rgb\(255 204 118\);/);
+    expect(light).toMatch(/--shadow-sheet:\s*0 -8px 24px rgb\(46 39 33 \/ 0\.14\);/);
+    for (const d of darks) {
+      expect(d).toMatch(/--beam-c:\s*color-mix\(in srgb, var\(--accent\) 85%, #fff2d6\);/);
+      expect(d).toMatch(/--shadow-sheet:\s*0 -8px 24px rgb\(0 0 0 \/ 0\.5\);/);
+    }
+  });
   it("cssRules sees the token block", () => {
     expect(cssRules(css).some((r) => r.body.includes("--dur-fast: 150ms"))).toBe(true);
   });
 });
 
 describe("reduced motion (D2)", () => {
-  it("the global rule spares data-rm-fade, which may only fade", () => {
+  it("the global rule spares data-rm-fade and data-rm-stroke", () => {
     const global = rm().find((r) => r.body.includes("animation-duration: 0.001ms"))!;
     expect(global.selector).toBe(
-      "*:not([data-rm-fade]), *:not([data-rm-fade])::before, *:not([data-rm-fade])::after",
+      "*:not([data-rm-fade]):not([data-rm-stroke]), *:not([data-rm-fade]):not([data-rm-stroke])::before, *:not([data-rm-fade]):not([data-rm-stroke])::after",
     );
     expect(rm().find((r) => r.selector === "[data-rm-fade]")?.body).toMatch(
       /transition-property:\s*opacity, visibility !important/,
+    );
+  });
+  it("under reduced motion a stroke draws in --dur-fast", () => {
+    expect(rm().find((r) => r.selector === "[data-rm-stroke]")?.body).toMatch(
+      /animation-duration:\s*var\(--dur-fast\) !important/,
     );
   });
   it("dialogs, popovers, tooltips and menus fade in and out without moving", () => {
