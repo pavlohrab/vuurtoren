@@ -10,15 +10,16 @@ Vuurtoren**. Your decks come in with their review history, and from then on Vuur
 reviews. Nothing changes in Anki itself.
 
 The Dutch words in your decks become Vuurtoren words. If a word is there twice, you get one card with
-the reviews of both, and your own meanings, sentences and pictures stay on it. Sentence and cloze
-cards stay as they are. Rarer words need the language server, so without it they come in at a later
-start of the app.
+the reviews of both. Your own meanings, sentences and pictures are saved with it, but Vuurtoren
+doesn't show all of them yet. Sentence and cloze cards stay as they are. Rarer words need the
+language server to become Vuurtoren words. Without it you review them as they were in Anki, and they
+change at a later start of the app.
 
 You can also do it later with a deck file. Export the deck from Anki as `.apkg` (or the whole
 collection as `.colpkg`), then in Vuurtoren open Settings → Your words → **Import a deck file**. Past
-reviews, images and sounds come along, and cards you already have stay as they are. If your words
-are still in Anki, the import also moves your reviews into Vuurtoren. This works on the computer and
-on the phone.
+reviews, images and sounds come along. A card you already have stays as it is, unless the file has
+the same word on another card. Then the two become one card. If your words are still in Anki, the
+import also moves your reviews into Vuurtoren. This works on the computer and on the phone.
 
 ## Keep using Anki
 
