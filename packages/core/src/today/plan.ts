@@ -3,7 +3,6 @@
  * waits for later days, and today's extra.
  */
 import type { Rng } from "../practice/rng.js";
-import { awayStage } from "./away.js";
 import {
   extraItems,
   metExtra,
@@ -124,14 +123,7 @@ export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
     steps,
     spread: back ? 0 : Math.max(0, due - MAX_CAP),
     newWordsPaused: !back && due >= NORMAL_CAP,
-    // awayStage is 1 or more from AWAY_DAYS on.
-    ...(back && {
-      away: {
-        days: back.days,
-        stage: awayStage(back.days) as 1 | 2 | 3,
-        waiting: due - kept.length,
-      },
-    }),
+    ...(back && { away: { days: back.days, waiting: due - kept.length } }),
   };
 }
 

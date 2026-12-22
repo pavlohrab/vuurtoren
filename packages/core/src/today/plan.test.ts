@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
 import { createRng } from "../practice/rng.js";
-import { usualSize } from "./away.js";
+import { awayStage, usualSize } from "./away.js";
 import type { Tap } from "./extra.js";
 import { buildDayPlan, choosePlan, type DayPlanInput, type DueEntry } from "./plan.js";
 import { ref } from "./refs.js";
@@ -174,7 +174,9 @@ describe("buildDayPlan", () => {
       ["extra", 8],
     ]);
     expect(p.steps[0]!.items.filter((r) => r.startsWith("n:"))).toHaveLength(10);
-    expect(p).toMatchObject({ spread: 0, away: { days: 7, stage: 2, waiting: 69 } });
+    expect(p.spread).toBe(0);
+    expect(p.away).toEqual({ days: 7, waiting: 69 });
+    expect(awayStage(p.away!.days)).toBe(2);
   });
   it("a day back with little due keeps what is due", () => {
     const p = buildDayPlan(
@@ -182,7 +184,8 @@ describe("buildDayPlan", () => {
       createRng(1),
     );
     expect(p.steps[0]!.items).toHaveLength(22);
-    expect(p.away).toEqual({ days: 3, stage: 1, waiting: 0 });
+    expect(p.away).toEqual({ days: 3, waiting: 0 });
+    expect(awayStage(p.away!.days)).toBe(1);
   });
   it("a day back with 5 new words a day adds 5", () => {
     const p = buildDayPlan(
@@ -231,7 +234,8 @@ describe("buildDayPlan", () => {
       createRng(1),
     );
     expect(p.steps[0]!.items).toHaveLength(50);
-    expect(p.away).toEqual({ days: 20, stage: 3, waiting: 260 });
+    expect(p.away).toEqual({ days: 20, waiting: 260 });
+    expect(awayStage(p.away!.days)).toBe(3);
   });
   it("a day back after empty plans still brings 10 of the saved words", () => {
     const before: DayPlan[] = Array.from({ length: 3 }, () => ({

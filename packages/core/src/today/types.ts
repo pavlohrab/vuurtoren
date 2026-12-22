@@ -18,10 +18,9 @@ export interface PlanStep {
   extra?: { kind: ExtraKind; topic?: string; textId?: string };
 }
 
-/** The first day back after a break: days away, the stage of the way back, items waiting. */
+/** The first day back after a break: days away, items waiting. `awayStage(days)` is not stored. */
 export interface DayAway {
   days: number;
-  stage: 1 | 2 | 3;
   waiting: number;
 }
 
