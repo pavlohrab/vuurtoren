@@ -6,22 +6,28 @@
 import {
   type CardReview,
   type CardSchedule,
+  type DayPlan,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type NativeNote,
   type NativeNotetype,
+  type ItemRef,
+  type ItemState,
+  type Skill,
   answerCard,
+  cardNotBefore,
   contentOf,
   joinedSchedule,
   knownSchedule,
   newContent,
+  ref,
   replayReviews,
   sameAnswerId,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
-import { SCHEMA_VERSION } from "./schema.js";
+import { MIGRATIONS } from "./schema.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
 import type { AppEvent, NativeCardChange, NativeWordNote, SqlDriver, WordMerge } from "./types.js";
@@ -174,7 +180,14 @@ async function merge(repo: VuurtorenRepository, keep: number, from: number[]): P
 }
 
 /** The card answered on `repo`, as its review screen writes it. */
-async function answer(repo: VuurtorenRepository, cardId: number, at: number, rating: 1 | 3 = 3) {
+async function answer(
+  repo: VuurtorenRepository,
+  cardId: number,
+  at: number,
+  rating: 1 | 3 = 3,
+  /** The next study day of the device; 0.4.9 does not write it. */
+  notBefore?: number,
+) {
   const previous = (await repo.nativeCard("nl", cardId))!.card.schedule;
   return repo.append({
     type: "CardReviewed",
@@ -183,12 +196,56 @@ async function answer(repo: VuurtorenRepository, cardId: number, at: number, rat
     rating,
     at,
     durationMs: 1000,
-    schedule: answerCard(previous, rating, at, CTX),
+    schedule: cardNotBefore(answerCard(previous, rating, at, CTX), notBefore),
+    ...(notBefore === undefined ? {} : { notBefore }),
     ...(previous ? { previous } : {}),
   });
 }
 
-/** Every native table, without the ids of the answers (event ids, new in each run). */
+/** The study day T0 is in, and one plan of it with these items as Your words. */
+const DAY0 = T0 - DAY / 4;
+const planOf = (...items: ItemRef[]): DayPlan => ({
+  day: DAY0,
+  dayEnd: DAY0 + DAY,
+  stop: "A1",
+  minutes: 20,
+  pace: 30,
+  steps: [{ kind: "words", items }],
+  spread: 0,
+  grammarSaved: 0,
+});
+const planned = (...items: ItemRef[]): AppEvent => ({
+  type: "TodayPlanned",
+  lang: "nl",
+  day: DAY0,
+  dayEnd: DAY0 + DAY,
+  plan: planOf(...items),
+});
+/** What today's plan holds, as the app reads it. */
+const planNow = async (repo: VuurtorenRepository) =>
+  (await repo.todayPlan("nl", DAY0))?.steps.flatMap((x) => x.items) ?? null;
+
+/** A word answered in an exercise, with the schedule it leaves. */
+const exercise = (key: string, at: number, skill: Skill = "recall", correct = true): AppEvent => ({
+  type: "ExerciseAnswered",
+  lang: "nl",
+  key,
+  skill,
+  kind: "cloze-typed",
+  grade: correct ? "good" : "again",
+  correct,
+  ms: 900,
+  at,
+  state: { key, skill, due: at + DAY, lastReview: at } as ItemState,
+});
+const known = (cardId: number, at: number): AppEvent => ({
+  type: "NativeCardsChanged",
+  lang: "nl",
+  reason: "known",
+  changes: [{ cardId, schedule: knownSchedule(undefined, at, () => 0.5), suspended: false }],
+});
+
+/** Every table a merge can change, without the ids of the answers (event ids, new in each run). */
 async function tables({ driver }: Device) {
   const all = async (sql: string) =>
     (await driver.exec(sql)).map((r) =>
@@ -203,10 +260,12 @@ async function tables({ driver }: Device) {
     notes: await all("SELECT id, key, data FROM native_notes ORDER BY id"),
     cards: await all("SELECT * FROM native_cards ORDER BY id"),
     reviews: await all(
-      "SELECT card_id, at, rating, kind, source, previous FROM native_reviews ORDER BY at, card_id, rating",
+      "SELECT card_id, at, rating, kind, source, previous, not_before FROM native_reviews ORDER BY at, card_id, rating",
     ),
     noteMoves: await all("SELECT * FROM native_note_moves ORDER BY note"),
     cardMoves: await all("SELECT * FROM native_card_moves ORDER BY card"),
+    marks: await all("SELECT * FROM known_marks ORDER BY key"),
+    plans: await all("SELECT day, plan FROM today_plans ORDER BY hlc"),
   };
 }
 
@@ -386,15 +445,14 @@ describe("notes of one word become one", () => {
   });
 
   it("a card first met today still counts as today's new card after the merge", async () => {
-    const other: Seed = { id: 30, origin: "vuurtoren", key: "hond", answers: 0 };
-    const { repo } = await single({ ...STARTER, answers: 0 }, { ...ANKI, answers: 0 }, other);
-    await answer(repo, 50, T0);
-    // One new card a day, and that was it.
-    const queue = async () =>
-      (await repo.nativeQueueCounts("nl", T0 + 1000, T0 - DAY / 4, 1)).fresh;
-    expect(await queue()).toBe(0);
+    const { repo } = await single({ ...STARTER, answers: 0 }, { ...ANKI, answers: 0 });
+    await repo.append(planned(ref.newWord("fiets"), ref.newWord("hond")));
+    await answer(repo, 50, clock);
+    await repo.append(planned(ref.newWord("hond")));
+    // The answer did the new word of the first plan, so that plan holds.
+    expect(await planNow(repo)).toEqual([ref.newWord("fiets"), ref.newWord("hond")]);
     await repo.append(await merge(repo, 5, [20]));
-    expect(await queue()).toBe(0);
+    expect(await planNow(repo)).toEqual([ref.newWord("fiets"), ref.newWord("hond")]);
   });
 
   it("the later of two merges in a row leads to the last card", async () => {
@@ -409,26 +467,72 @@ describe("notes of one word become one", () => {
     expect(await repo.nativeReviews("nl")).toHaveLength(13);
   });
 
-  it("a database of 0.4.9 with the event in its log opens with one replay and keeps everything", async () => {
-    const { repo, driver } = await single(STARTER, ANKI);
-    await repo.append(await merge(repo, 5, [20]));
-    const wanted = await tables({ repo, driver });
-    const log = await repo.eventCount();
-    // Back to what 0.4.9 left: its schema, its projections, and the note of an event it kept.
-    await driver.exec("DROP TABLE native_note_moves");
-    await driver.exec("DROP TABLE native_card_moves");
-    await driver.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`);
-    await driver.exec("UPDATE meta SET value = '18' WHERE key = 'projection_version'");
-    await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
-    let replays = 0;
-    const probe = { replayed: () => void replays++ };
-    const again = await createRepository(driver, { probe });
-    expect(replays).toBe(1);
-    expect(await tables({ repo: again, driver })).toEqual(wanted);
-    expect(await again.eventCount()).toBe(log);
-    expect(await again.hasNewerEvents()).toBe(false);
-    await createRepository(driver, { probe });
-    expect(replays).toBe(1);
+  describe("an existing database with the event in its log opens with one replay", () => {
+    /** The tables and columns 0.4.9 does not have (schema 23). */
+    const back = async (driver: SqlDriver) => {
+      for (const t of ["native_note_moves", "native_card_moves"])
+        await driver.exec(`DROP TABLE ${t}`);
+      for (const t of ["today_plans", "known_marks", "last_active", "talk_langs", "start_days"])
+        await driver.exec(`DROP TABLE ${t}`);
+      await driver.exec("ALTER TABLE practice_answers DROP COLUMN plan_refs");
+      await driver.exec("ALTER TABLE native_reviews DROP COLUMN not_before");
+      await driver.exec("PRAGMA user_version = 23");
+    };
+    const apply = async (driver: SqlDriver, step: readonly string[]) => {
+      for (const sql of step) await driver.exec(sql);
+      await driver.exec("PRAGMA user_version = 24");
+    };
+    /** The merge's own tables, as its branch made them before the day's plan was there. */
+    const OWN = [
+      `CREATE TABLE native_note_moves (lang TEXT NOT NULL, note INTEGER NOT NULL,
+         to_note INTEGER NOT NULL, PRIMARY KEY (lang, note))`,
+      `CREATE INDEX native_note_moves_to ON native_note_moves (lang, to_note)`,
+      `CREATE TABLE native_card_moves (lang TEXT NOT NULL, card INTEGER NOT NULL,
+         to_card INTEGER NOT NULL, PRIMARY KEY (lang, card))`,
+      `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
+      `INSERT INTO native_note_moves VALUES ('nl', 20, 5)`,
+    ];
+    const schema = async (driver: SqlDriver) =>
+      (await driver.exec("SELECT name, sql FROM sqlite_master ORDER BY name")).map((r) => [
+        r["name"],
+        // A column added later stands at another place in the text.
+        String(r["sql"])
+          .replace(/\s+/g, " ")
+          .split(/[(,)]/)
+          .map((x) => x.trim())
+          .sort(),
+      ]);
+
+    it.each([
+      ["of 0.4.9", 18, () => Promise.resolve()],
+      ["with the day's plan only", 19, (d: SqlDriver) => apply(d, MIGRATIONS[23]!)],
+      ["with the merge only", 19, (d: SqlDriver) => apply(d, OWN)],
+    ])("%s", async (_, projection, forward) => {
+      const { repo, driver } = await single(STARTER, { ...ANKI, key: "fietsen" });
+      await repo.append(planned("c:200", ref.newWord("fietsen")));
+      await repo.append(known(200, clock));
+      await answer(repo, 50, clock, 3, DAY0 + DAY);
+      await repo.append(await merge(repo, 5, [20]));
+      const wanted = await tables({ repo, driver });
+      const wantedSchema = await schema(driver);
+      const log = await repo.eventCount();
+      await back(driver);
+      await forward(driver);
+      await driver.exec("UPDATE meta SET value = ? WHERE key = 'projection_version'", [
+        String(projection),
+      ]);
+      await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+      let replays = 0;
+      const probe = { replayed: () => void replays++ };
+      const again = await createRepository(driver, { probe });
+      expect(replays).toBe(1);
+      expect(await tables({ repo: again, driver })).toEqual(wanted);
+      expect(await schema(driver)).toEqual(wantedSchema);
+      expect(await again.eventCount()).toBe(log);
+      expect(await again.hasNewerEvents()).toBe(false);
+      await createRepository(driver, { probe });
+      expect(replays).toBe(1);
+    });
   });
 });
 
@@ -937,6 +1041,8 @@ describe("a merged word taken out on purpose", () => {
       reviews: [],
       noteMoves: [],
       cardMoves: [],
+      marks: [],
+      plans: [],
     });
     await one.repo.append(added(ANKI));
     await one.repo.append(added({ ...STARTER, answers: 0 }));
@@ -977,6 +1083,268 @@ describe("a merged word taken out on purpose", () => {
   });
 });
 
+describe("a merge and the day's plan", () => {
+  const NEAR: Seed = { ...ANKI, key: "fietsen" };
+  const mergeOn = async (a: VuurtorenRepository) => a.append(await merge(a, 5, [20]));
+
+  it("the plan names the card and the word that stayed, each in its old place", async () => {
+    const { repo } = await mixed(() => Promise.resolve(), [STARTER, NEAR], mergeOn, {
+      shared: (a) =>
+        a.append(
+          planned(
+            "c:200",
+            ref.newWord("hond"),
+            ref.newWord("fietsen"),
+            ref.item("fietsen", "recall"),
+            ref.known("fietsen"),
+          ),
+        ),
+    });
+    const now = [
+      "c:50",
+      ref.newWord("hond"),
+      ref.newWord("fiets"),
+      ref.item("fiets", "recall"),
+      ref.known("fiets"),
+    ];
+    expect(await planNow(repo)).toEqual(now);
+    const held = await repo.planAt("nl", T0);
+    expect(held!.plan.steps[0]!.items).toEqual(now);
+  });
+
+  it("a word saved again after the merge has its own place in the plan", async () => {
+    const { repo } = await mixed(
+      (b) => b.append(added({ id: 30, origin: "vuurtoren", key: "fietsen", answers: 0 })),
+      [STARTER, NEAR],
+      mergeOn,
+      { shared: (a) => a.append(planned(ref.newWord("fietsen"))) },
+    );
+    expect(await planNow(repo)).toEqual([ref.newWord("fietsen")]);
+  });
+
+  it.each([
+    ["the card that went", 200, "c:200", "c:50"],
+    ["the card that stayed", 50, "c:50", "c:200"],
+  ])("a list begun with %s still holds after the merge", async (_, id, first, second) => {
+    // The first plan has the answered card, the newer one the other card.
+    const { repo } = await mixed(
+      async (b) => {
+        await b.append(planned(first, ref.newWord("a")));
+        await b.append(planned(second, ref.newWord("b")));
+        await answer(b, id, clock, 3, DAY0 + DAY);
+      },
+      [STARTER, NEAR],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect((await planNow(repo))!.at(-1)).toBe(ref.newWord("a"));
+  });
+
+  it.each([true, false])(
+    "the first answer to the card that stayed decides for a plan with the one that went (0.4.9: %s)",
+    async (old) => {
+      const { repo } = await mixed(
+        async (b) => {
+          // The old device answers the card it still shows.
+          if (old) await answer(b, 200, clock);
+        },
+        [STARTER, NEAR],
+        async (a) => {
+          await a.append(planned("c:200", ref.newWord("a")));
+          await mergeOn(a);
+          if (!old) await answer(a, 50, clock, 3, DAY0 + DAY);
+          clock += 200_000;
+          await a.append(planned(ref.newWord("b")));
+        },
+      );
+      expect(await planNow(repo)).toEqual(["c:50", ref.newWord("a")]);
+      expect(await repo.reviewedCardIds("nl", DAY0, DAY0 + DAY)).toEqual([50]);
+    },
+  );
+
+  it("a list begun after one merge still holds after the next one", async () => {
+    clock = T0;
+    const { repo } = await device("one");
+    const third: Seed = { id: 30, origin: "anki", key: "karretje", answers: 1 };
+    for (const s of [STARTER, NEAR, third]) await repo.append(added(s));
+    await repo.append(planned("c:200", ref.newWord("a")));
+    await mergeOn(repo);
+    await answer(repo, 50, clock, 3, DAY0 + DAY);
+    await repo.append(planned(ref.newWord("b")));
+    expect(await planNow(repo)).toEqual(["c:50", ref.newWord("a")]);
+    await repo.append(await merge(repo, 30, [5]));
+    expect(await planNow(repo)).toEqual(["c:300", ref.newWord("a")]);
+  });
+
+  it("a word that went and is added as known once more gets no new mark", async () => {
+    const word = added({ ...NEAR, origin: "vuurtoren" });
+    const { repo } = await mixed((b) => b.append(word), [{ ...STARTER, origin: "anki" }], mergeOn, {
+      shared: async (a) => {
+        await a.append(word);
+        await a.append({ type: "WordStateSet", lang: "nl", key: "fietsen", state: "learning" });
+      },
+    });
+    expect(await repo.knownMarks("nl")).toEqual([]);
+  });
+
+  it("exercises on the word that went count for the word that stayed", async () => {
+    const { repo } = await mixed(
+      (b) => b.append(exercise("fietsen", clock, "recognition")),
+      [STARTER, NEAR],
+      mergeOn,
+      {
+        shared: async (a) => {
+          await a.append(exercise("fietsen", clock - 9000));
+          await a.append(exercise("fiets", clock - 5000));
+        },
+      },
+    );
+    expect((await repo.answersBetween("nl", DAY0, DAY0 + DAY)).map((a) => a.key)).toEqual([
+      "fiets",
+      "fiets",
+      "fiets",
+    ]);
+    expect((await repo.practiceAnswers("nl")).map((a) => a.key)).toEqual([
+      "fiets",
+      "fiets",
+      "fiets",
+    ]);
+    // One item a skill, the one answered last.
+    const items = await repo.practiceItems("nl");
+    expect(items.map((i) => [i.key, i.skill])).toEqual([
+      ["fiets", "recall"],
+      ["fiets", "recognition"],
+    ]);
+    expect(items[0]!.lastReview).toBe(
+      Math.max(...(await repo.practiceAnswers("nl")).slice(0, 2).map((a) => a.at)),
+    );
+    // And the card is found by either name.
+    const cards = await repo.nativeKeyCards("nl", ["fietsen", "fiets"], DAY0);
+    expect(cards.map((c) => [c.key, c.card.id])).toEqual([
+      ["fietsen", 50],
+      ["fiets", 50],
+    ]);
+  });
+
+  it("'I know it' on the word that went is on the word that stayed", async () => {
+    const at = T0 + DAY;
+    const { repo } = await mixed((b) => b.append(known(200, at)), [STARTER, NEAR], mergeOn);
+    expect((await repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+    const before = await mixed((b) => b.append(known(200, at)), [STARTER, NEAR], mergeOn, {
+      oldFirst: true,
+    });
+    expect((await before.repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+  });
+
+  it("the newest of two marks stays, and an Undo of either takes it back", async () => {
+    const both = async (a: VuurtorenRepository) => {
+      await a.append(known(50, clock));
+      clock += 5000;
+      await a.append(known(200, clock));
+    };
+    const { repo, got } = await mixed(() => Promise.resolve(), [STARTER, NEAR], mergeOn, {
+      shared: both,
+    });
+    expect(got.marks).toMatchObject([{ key: "fiets" }]);
+    expect(Number(got.marks[0]!["at"])).toBeGreaterThan(T0 + 5000);
+    await repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "undo",
+      changes: [{ cardId: 200, schedule: null }],
+    });
+    expect(await repo.knownMarks("nl")).toEqual([]);
+  });
+
+  it("a mark set on the word that went by its key is on the word that stayed", async () => {
+    const set = (state: "known" | "learning"): AppEvent => ({
+      type: "WordStateSet",
+      lang: "nl",
+      key: "fietsen",
+      state,
+    });
+    const marked = await mixed((b) => b.append(set("known")), [STARTER, NEAR], mergeOn);
+    expect((await marked.repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+    // The check of an open list was missed there: the mark is gone, not asked again.
+    const missed = await mixed((b) => b.append(set("learning")), [STARTER, NEAR], mergeOn, {
+      shared: (a) => a.append(known(200, clock)),
+    });
+    expect(await missed.repo.knownMarks("nl")).toEqual([]);
+  });
+
+  it("a mark stays when the removal of the merged word is held back, and goes with the word", async () => {
+    const { repo } = await mixed(
+      (b) => b.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5] }),
+      [STARTER, NEAR],
+      mergeOn,
+      { shared: (a) => a.append(known(50, clock)) },
+    );
+    expect((await repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+    await repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5, 20], merged: [20] });
+    expect(await repo.knownMarks("nl")).toEqual([]);
+  });
+
+  it("an answer given today keeps its card to the next day, also after an Undo", async () => {
+    const end = DAY0 + DAY;
+    const { repo } = await mixed(
+      async (b) => {
+        await answer(b, 200, clock, 1, end);
+        clock += 60_000;
+        const second = await answer(b, 200, clock, 3, end);
+        await b.append({ type: "CardReviewUndone", lang: "nl", cardId: 200, reviewId: second.id });
+      },
+      [
+        { ...STARTER, answers: 0 },
+        { ...ANKI, answers: 0 },
+      ],
+      async (a) => {
+        // Marked as from before the merge, so the Undo works the schedule out again.
+        await mergeOn(a);
+      },
+      { oldFirst: true },
+    );
+    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+    // Now an Undo after the merge.
+    const extra = await answer(repo, 50, clock + DAY, 3, end + DAY);
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 50, reviewId: extra.id });
+    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+  });
+
+  it("the Undo of an answer from before the merge leaves the others' next day", async () => {
+    const end = DAY0 + DAY;
+    let undo = "";
+    const { repo } = await mixed(
+      (b) => b.append({ type: "CardReviewUndone", lang: "nl", cardId: 200, reviewId: undo }),
+      [
+        { ...STARTER, answers: 0 },
+        { ...ANKI, answers: 0 },
+      ],
+      mergeOn,
+      {
+        shared: async (a) => {
+          await answer(a, 50, clock, 1, end);
+          clock += 60_000;
+          undo = (await answer(a, 200, clock, 3, end)).id;
+        },
+      },
+    );
+    expect(await repo.nativeReviews("nl")).toHaveLength(1);
+    expect((await scheduleOf(repo, 50))!.due).toBe(end);
+  });
+
+  it("a saved word stays a saved word when the card of the other note stays", async () => {
+    const saved = added({ id: 20, origin: "vuurtoren", answers: 0 }) as Extract<
+      AppEvent,
+      { type: "NativeNotesAdded" }
+    >;
+    saved.cards[0]!.position = -7;
+    const { repo } = await mixed(() => Promise.resolve(), [{ ...STARTER, answers: 0 }], mergeOn, {
+      shared: (a) => a.append(saved),
+    });
+    expect(await repo.nativeFresh("nl")).toMatchObject([{ id: 50, key: "fiets", position: -7 }]);
+  });
+});
+
 describe("random devices", () => {
   const reverseOf = (card: number) => ({ id: card * 10 + 1, ord: 1, deck: "Dutch", position: 1 });
 
@@ -1003,6 +1371,8 @@ describe("random devices", () => {
       const seeds: Seed[] = [5, 20, 30, 40].map((id, i) => ({
         id,
         origin: id === 5 ? "vuurtoren" : "anki",
+        // Half of the histories merge words of different keys.
+        key: seed % 2 ? "fiets" : `fiets${id}`,
         answers: pick([0, 1, 4]),
         last: 2 + i * 3,
         note: { gloss: `meaning ${id}`, ...(pick([0, 1]) ? { sentence: `Zin ${id}.` } : {}) },
@@ -1028,12 +1398,16 @@ describe("random devices", () => {
           "again",
           "take back",
           "reverse",
+          "plan",
+          "exercise",
+          "mark",
+          "compact",
         ]);
         if (what === "answer") {
           const rating = pick([1, 3] as const);
           const at = clock;
           given.push({ at, rating });
-          const { id } = await answer(d.repo, card.id, at, rating);
+          const { id } = await answer(d.repo, card.id, at, rating, pick([undefined, DAY0 + DAY]));
           answers.push({ on: list.indexOf(d), id, card: card.id, at });
         } else if (what === "merge" && cards.some((c) => c.noteId !== card.noteId)) {
           const other = pick(cards.filter((c) => c.noteId !== card.noteId));
@@ -1083,6 +1457,22 @@ describe("random devices", () => {
           });
         } else if (what === "again") {
           await d.repo.append(added(pick(seeds)));
+        } else if (what === "plan") {
+          const keys = seeds.map((s) => s.key!);
+          await d.repo.append(
+            planned(
+              ...cards.map((c) => ref.card(c.id)),
+              ref.newWord(pick(keys)),
+              ref.item(pick(keys), "recall"),
+              ref.known(pick(keys)),
+            ),
+          );
+        } else if (what === "exercise") {
+          await d.repo.append(exercise(pick(seeds).key!, clock, "recall", pick([true, false])));
+        } else if (what === "mark") {
+          await d.repo.append(known(card.id, clock));
+        } else if (what === "compact") {
+          await d.repo.compact();
         }
       }
       for (const d of [...list, ...list]) await sync(d);
@@ -1091,12 +1481,30 @@ describe("random devices", () => {
         expect(await tables(d), `seed ${seed}`).toEqual(got);
         await d.repo.rebuild();
         expect(await tables(d), `rebuilt, seed ${seed}`).toEqual(got);
+        await d.repo.compact();
+        await d.repo.rebuild();
+        expect(await tables(d), `compacted, seed ${seed}`).toEqual(got);
       }
       const { repo } = list[0]!;
+      const plans = await Promise.all(list.map((d) => planNow(d.repo)));
+      expect(plans, `seed ${seed}`).toEqual([plans[0], plans[0], plans[0]]);
       expect(seconds(await repo.nativeReviews("nl")), `seed ${seed}`).toEqual(
         given.map(sameAnswerId).sort(),
       );
-      const notes = (await wordOf(repo)).map((n) => n.note);
+      const notes = (await repo.nativeWordNotes("nl")).map((n) => n.note);
+      const held = await repo.nativeCollection("nl", []);
+      const keys = new Set(notes.map((n) => n.key));
+      for (const r of plans[0] ?? []) {
+        const [type, name] = [r.slice(0, 1), r.slice(2).split("\0")[0]!];
+        // Nothing on the list is gone: a list always can be finished.
+        if (type === "c")
+          expect(
+            held.cards.map((c) => String(c.id)),
+            `seed ${seed}`,
+          ).toContain(name);
+        else expect(keys, `seed ${seed}`).toContain(name);
+      }
+      for (const m of await repo.knownMarks("nl")) expect(keys, `seed ${seed}`).toContain(m.key);
       expect(notes.flatMap((n) => contentOf(n).glosses).sort()).toEqual(
         seeds.map((s) => s.note!.gloss!).sort(),
       );
@@ -1113,5 +1521,5 @@ describe("random devices", () => {
     }
     expect(merges).toBeGreaterThan(SEEDS);
     expect(undone).toBeGreaterThan(SEEDS / 4);
-  }, 120_000);
+  }, 240_000);
 });

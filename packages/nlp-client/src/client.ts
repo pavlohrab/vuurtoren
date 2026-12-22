@@ -412,7 +412,7 @@ export interface GrammarExample {
 }
 
 /** Server limit for `/grammar/examples?limit=`. */
-const GRAMMAR_EXAMPLES_MAX = 40;
+const GRAMMAR_EXAMPLES_MAX = 400;
 /** A sentence to pair word by word with its English (`/translate/pairs`). */
 export interface PairItem {
   text: string;

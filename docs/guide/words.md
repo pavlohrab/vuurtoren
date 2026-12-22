@@ -23,9 +23,8 @@ words a day**. The words you added while reading come first.
 If you don't use your own decks, Vuurtoren gives you about 5000 of the most common Dutch words, each
 with an example sentence, and starts with the most common ones.
 
-If you were away for a while, you don't come back to hundreds of cards: you get at most 200
-reviews a day, and the rest waits for the next days. You can change that in **Settings → Your
-words → Reviews a day**.
+If you were away for a while, you don't come back to hundreds of cards: a day has a limit, and
+the rest waits for the next days.
 
 ## Practice and the exam
 

@@ -158,6 +158,12 @@ async function courseExists(driver: SqlDriver, courseId: string): Promise<boolea
   return (await driver.exec("SELECT 1 AS x FROM courses WHERE id = ?", [courseId])).length > 0;
 }
 
+/** The language of a course, for an answer that does not name it. */
+export async function courseLang(driver: SqlDriver, courseId: string): Promise<string | null> {
+  const row = (await driver.exec("SELECT data FROM courses WHERE id = ?", [courseId]))[0];
+  return row ? json<Course>(row["data"]).lang : null;
+}
+
 /** Read queries (unserialised: the repository wraps them in its mutex). */
 export function courseQueries(driver: SqlDriver) {
   return {

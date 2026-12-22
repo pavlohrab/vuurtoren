@@ -1,9 +1,9 @@
 /**
  * Settings → Your words, the cards part. Connected mode: one action, "Move from Anki to
- * Vuurtoren". Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention
- * and limits, and FSRS tuning ("Optimise now").
+ * Vuurtoren". Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
+ * and FSRS tuning ("Optimise now").
  */
-import { starterBand } from "@app/anki";
+import { starterBand, starterLevelOf } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
@@ -149,7 +149,6 @@ function NativeCards() {
         <>
           <NewWordsPerDay />
           <ReverseCards />
-          <ReviewsPerDay />
           <ReviewWeek />
         </>
       ) : null}
@@ -239,6 +238,17 @@ function StarterWords() {
 
 const RETENTIONS = [0.8, 0.85, 0.87, 0.9, 0.92, 0.95, 0.97];
 
+/** The starter deck of the start level (else the next one up, else the lowest), else any deck. */
+function firstDeck(decks: DeckWithLoad[], from = 1): DeckWithLoad | undefined {
+  const starters = decks
+    .flatMap((deck) => {
+      const level = starterLevelOf(deck.name);
+      return level === null ? [] : [{ deck, level }];
+    })
+    .sort((a, b) => a.level - b.level);
+  return (starters.find((s) => s.level >= from) ?? starters[0])?.deck ?? decks[0];
+}
+
 function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
   const services = useServices();
   const qc = useQueryClient();
@@ -253,12 +263,19 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
   });
   const set = (d: NativeDeckSummary, patch: Partial<DeckOptions>) =>
     save.mutate({ deck: d.name, options: { ...DEFAULT_DECK_OPTIONS, ...d.options, ...patch } });
-  // Decks that have not started (no new words a day, nothing due: most starter levels) wait
-  // behind one line, so the list shows what is in use.
+  // Decks that have not started (no card answered yet: most starter levels) wait behind one
+  // line, so the list shows what is in use. With none started, one of them stands in the table.
   const [showWaiting, setShowWaiting] = useState(false);
-  const waiting = decks.filter((d) => d.options.newPerDay === 0 && !d.due);
-  const shown =
-    showWaiting || waiting.length < 2 ? decks : decks.filter((d) => !waiting.includes(d));
+  const levels = useQuery({
+    queryKey: ["review", "starter"],
+    queryFn: () => services.starterLevels(),
+  });
+  const waiting = decks.filter((d) => d.fresh === d.total);
+  const first = waiting.length === decks.length ? firstDeck(decks, levels.data?.from) : undefined;
+  const behind = waiting.filter((d) => d !== first);
+  // In a list of started decks a single one that waits is not worth a line.
+  const folds = first ? behind.length > 0 : behind.length > 1;
+  const shown = showWaiting || !folds ? decks : decks.filter((d) => !behind.includes(d));
   return (
     <div className="cards-table-wrap">
       <table className="cards-table" aria-label="Decks">
@@ -267,7 +284,6 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
             <th scope="col">Deck</th>
             <th scope="col">Cards</th>
             <th scope="col">Target recall</th>
-            <th scope="col">New per day</th>
           </tr>
         </thead>
         <tbody>
@@ -300,25 +316,11 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
                   })}
                 </select>
               </td>
-              <td data-label="New per day">
-                <input
-                  className="k-input"
-                  type="number"
-                  min={0}
-                  max={999}
-                  aria-label={`New cards a day for ${d.name}`}
-                  defaultValue={d.options.newPerDay}
-                  onBlur={(e) => {
-                    const n = Math.max(0, Math.round(Number(e.target.value)));
-                    if (Number.isFinite(n) && n !== d.options.newPerDay) set(d, { newPerDay: n });
-                  }}
-                />
-              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {waiting.length >= 2 ? (
+      {folds ? (
         <button
           type="button"
           className="link-button cards-waiting"
@@ -327,7 +329,7 @@ function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
         >
           {showWaiting
             ? "Hide the decks that have not started"
-            : `${plural(waiting.length, "more deck")} not started yet (no new words a day)`}
+            : `${plural(behind.length, "more deck")} not started yet`}
         </button>
       ) : null}
       <p className="k-hint" style={{ margin: 0 }}>
@@ -410,43 +412,6 @@ function ReverseCards() {
           <small className="k-hint">A second card for each word once you know it.</small>
         </span>
       </label>
-    </section>
-  );
-}
-
-/** Reviews a day at most: after days away the backlog comes over several days, as in Anki. */
-function ReviewsPerDay() {
-  const services = useServices();
-  const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const save = useMutation({
-    mutationFn: (reviewsPerDay: number) => services.saveSettings({ reviewsPerDay }),
-    onSettled: async () => {
-      await qc.invalidateQueries({ queryKey: ["settings"] });
-      await qc.invalidateQueries({ queryKey: ["review"] });
-    },
-  });
-  if (!settings.data) return null;
-  return (
-    <section className="stack" aria-labelledby="reviews-a-day-h">
-      <h3 className="settings-h3" id="reviews-a-day-h">
-        Reviews a day
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        The most reviews you get in one day. The rest waits for the next days.
-      </p>
-      <Input
-        type="number"
-        min={0}
-        max={9999}
-        aria-label="Reviews a day"
-        className="cards-new-per-day"
-        defaultValue={settings.data.reviewsPerDay ?? 200}
-        onBlur={(e) => {
-          const n = Math.max(0, Math.min(9999, Math.round(Number(e.target.value))));
-          if (Number.isFinite(n) && n !== settings.data?.reviewsPerDay) save.mutate(n);
-        }}
-      />
     </section>
   );
 }

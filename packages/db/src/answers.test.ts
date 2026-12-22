@@ -30,8 +30,8 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
     await answer("fiets", "gender", "again", T + 1);
     await answer("huis", "cloze-typed", "hard", T + 3);
     expect(await repo.practiceAnswers("nl")).toEqual([
-      { key: "fiets", kind: "gender", result: 0, at: T + 1 },
-      { key: "huis", kind: "scramble", result: 1, at: T + 2 },
+      { key: "fiets", kind: "gender", result: 0, at: T + 1, topic: "de-het" },
+      { key: "huis", kind: "scramble", result: 1, at: T + 2, topic: "word-order-v2" },
       { key: "huis", kind: "cloze-typed", result: 0.5, at: T + 3 },
     ]);
   });
@@ -202,7 +202,7 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
       const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
       expect(Number(pv?.["value"])).toBe(PROJECTION_VERSION);
       expect(await repo.practiceAnswers("nl")).toEqual([
-        { key: "huis", kind: "scramble", result: 1, at: T + 1 },
+        { key: "huis", kind: "scramble", result: 1, at: T + 1, topic: "word-order-v2" },
       ]);
       expect(await repo.word("nl", "huis")).not.toBeNull();
       expect(await repo.readPages("t1")).toEqual([0]);

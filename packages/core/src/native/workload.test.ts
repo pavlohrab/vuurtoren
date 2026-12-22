@@ -35,15 +35,14 @@ describe("workload estimate", () => {
     expect(intervalAt(30, 0.95, 0.5)).toBeLessThan(30);
   });
 
-  it("sums one review per interval plus the new cards", () => {
-    expect(dailyLoad([10, 10], 0.9, 0.5, 0, 36500)).toBeCloseTo(0.2, 6);
-    expect(dailyLoad([10, 10], 0.9, 0.5, 5, 36500)).toBeCloseTo(5.2, 6);
+  it("sums one review per interval", () => {
+    expect(dailyLoad([10, 10], 0.9, 0.5, 36500)).toBeCloseTo(0.2, 6);
     // Higher target recall, more reviews.
-    expect(dailyLoad([10, 40], 0.95, 0.5, 0, 36500)).toBeGreaterThan(
-      dailyLoad([10, 40], 0.9, 0.5, 0, 36500),
+    expect(dailyLoad([10, 40], 0.95, 0.5, 36500)).toBeGreaterThan(
+      dailyLoad([10, 40], 0.9, 0.5, 36500),
     );
     // Never more than one a day per card, never beyond the maximum interval.
-    expect(dailyLoad([0.1], 0.9, 0.5, 0, 36500)).toBe(1);
-    expect(dailyLoad([1e6], 0.9, 0.5, 0, 100)).toBeCloseTo(0.01, 6);
+    expect(dailyLoad([0.1], 0.9, 0.5, 36500)).toBe(1);
+    expect(dailyLoad([1e6], 0.9, 0.5, 100)).toBeCloseTo(0.01, 6);
   });
 });

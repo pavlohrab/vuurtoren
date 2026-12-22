@@ -1237,5 +1237,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
     languageServer,
     computerLanguageServer,
     configured: () => read() !== null,
+    /** Sync is set up and no sync has finished yet, so what the others wrote is not here. */
+    firstSyncPending: () => {
+      const saved = read();
+      return saved !== null && !saved.last;
+    },
   };
 }

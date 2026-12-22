@@ -4,7 +4,7 @@
  * as in Anki: due cards first, then new words up to the daily limit (Settings → Your words).
  * Connected to Anki, the reviews happen in Anki and Words shows the lists.
  */
-import { cardsToday, limitNote, useToday } from "../../today.js";
+import { cardsToday, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
@@ -79,7 +79,6 @@ export function WordsAside() {
           due={today.data?.due}
           fresh={today.data?.fresh}
           waiting={today.data?.waiting}
-          deferred={today.data?.deferred}
           tomorrow={today.data?.tomorrow}
         />
       ) : known ? (
@@ -199,7 +198,6 @@ export function WordsDeskAside({
           due={today.data?.due}
           fresh={today.data?.fresh}
           waiting={today.data?.waiting}
-          deferred={today.data?.deferred}
           tomorrow={today.data?.tomorrow}
           practise
         />
@@ -319,14 +317,12 @@ function DueToday({
   due,
   fresh,
   waiting = 0,
-  deferred = 0,
   tomorrow = 0,
   practise = false,
 }: {
   due: number | undefined;
   fresh: number | undefined;
   waiting?: number | undefined;
-  deferred?: number | undefined;
   /** Review cards due tomorrow. */
   tomorrow?: number | undefined;
   /** The computer's column: Practice these words under Start. */
@@ -370,7 +366,6 @@ function DueToday({
           </div>
         </>
       )}
-      {limitNote(deferred) ? <p className="due-today-parts">{limitNote(deferred)}</p> : null}
       {tomorrow ? <p className="due-today-parts">{plural(tomorrow, "card")} tomorrow</p> : null}
     </section>
   );

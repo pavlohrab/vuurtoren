@@ -18,6 +18,7 @@ import {
   type NativeCard,
   type NativeNote,
   answersThatCount,
+  cardNotBefore,
   joinReviews,
   joinedSchedule,
   replayReviews,
@@ -75,12 +76,46 @@ async function movesOf(
   };
 }
 
+/** Every card that was merged away, with the one that stayed. */
+export async function cardsNow(
+  driver: SqlDriver,
+  lang: string,
+): Promise<ReadonlyMap<number, number>> {
+  const rows = await driver.exec(
+    `SELECT card, to_card FROM native_card_moves WHERE lang = ? ORDER BY card`,
+    [lang],
+  );
+  return new Map(rows.map((r) => [Number(r["card"]), Number(r["to_card"])]));
+}
+
+/**
+ * The words that went with a merged note, each with the word of the note that stayed. What is kept
+ * by word (exercises, marks, the day's plan) counts for that one. A word that has a note of its own
+ * again is not in it.
+ */
+export async function wordsNow(
+  driver: SqlDriver,
+  lang: string,
+  key?: string,
+): Promise<ReadonlyMap<string, string>> {
+  const rows = await driver.exec(
+    `SELECT m.key AS key, n.key AS "to" FROM native_note_moves m JOIN native_notes n ON n.id = m.to_note
+      WHERE m.lang = ? AND m.key IS NOT NULL AND n.key <> m.key ${key === undefined ? "" : "AND m.key = ?"}
+        AND NOT EXISTS (SELECT 1 FROM native_notes o WHERE o.lang = m.lang AND o.key = m.key)
+      ORDER BY m.note`,
+    key === undefined ? [lang] : [lang, key],
+  );
+  return new Map(rows.map((r) => [String(r["key"]), String(r["to"])]));
+}
+
 /** Record what went where; what had gone to one of them before follows it. */
 async function writeMoves(
   driver: SqlDriver,
   lang: string,
   kind: keyof typeof TABLE,
   moves: ReadonlyMap<number, number>,
+  /** The words of the notes that went. */
+  words?: ReadonlyMap<number, string | undefined>,
 ): Promise<void> {
   if (!moves.size) return;
   const t = TABLE[kind];
@@ -95,9 +130,9 @@ async function writeMoves(
   );
   await insertMany(
     driver,
-    `INSERT OR REPLACE INTO ${t.name} (lang, ${t.id}, ${t.to})`,
-    3,
-    [...moves].map(([id, to]) => [lang, id, to]),
+    `INSERT OR REPLACE INTO ${t.name} (lang, ${t.id}, ${t.to}${words ? ", key" : ""})`,
+    words ? 4 : 3,
+    [...moves].map(([id, to]) => [lang, id, to, ...(words ? [words.get(id) ?? null] : [])]),
   );
 }
 
@@ -125,6 +160,8 @@ export async function mergedInto(
 interface StoredReview extends CardReview {
   id: string;
   source: string;
+  /** The next study day of the device that gave it: the card is not due before it. */
+  notBefore?: number;
 }
 
 /**
@@ -144,7 +181,7 @@ async function answersOf(
   const out = new Map<number, StoredReview[]>(cards.map((c) => [c, []]));
   if (!cards.length) return out;
   for (const r of await driver.exec(
-    `SELECT id, card_id, at, rating, kind, duration_ms, source
+    `SELECT id, card_id, at, rating, kind, duration_ms, source, not_before
        FROM native_reviews WHERE card_id IN (SELECT value FROM json_each(?)) ORDER BY at, id`,
     [JSON.stringify(cards)],
   ))
@@ -156,6 +193,7 @@ async function answersOf(
       kind: String(r["kind"]) as CardReview["kind"],
       durationMs: Number(r["duration_ms"]),
       source: String(r["source"]),
+      ...(r["not_before"] === null ? {} : { notBefore: Number(r["not_before"]) }),
     });
   return out;
 }
@@ -344,6 +382,11 @@ export async function applyMerges(
       );
       setCard(stay, schedule, suspended);
     }
+    // A word the learner saved comes before the words of a level, whichever of the cards stays.
+    if (!stay.schedule) {
+      const first = Math.min(...same.map((c) => c.position));
+      if (first < 0) stay.position = first;
+    }
     changedCards.add(stay);
     if (rest.length) {
       const { stay: list, drop } = oneHistory(lists);
@@ -420,10 +463,11 @@ export async function applyMerges(
   if (written.length)
     await driver.exec(
       `UPDATE native_cards SET note_id = c.note, schedule = c.schedule, due = c.due,
-          suspended = c.suspended
+          suspended = c.suspended, position = c.position
         FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS note,
                      json_extract(value, '$[2]') AS schedule, json_extract(value, '$[3]') AS due,
-                     json_extract(value, '$[4]') AS suspended
+                     json_extract(value, '$[4]') AS suspended,
+                     json_extract(value, '$[5]') AS position
                 FROM json_each(?)) AS c
         WHERE native_cards.id = c.id`,
       [
@@ -434,6 +478,7 @@ export async function applyMerges(
             c.schedule ? JSON.stringify(c.schedule) : null,
             c.schedule?.due ?? null,
             c.suspended ? 1 : 0,
+            c.position,
           ]),
         ),
       ],
@@ -446,7 +491,13 @@ export async function applyMerges(
         .map((id) => [id, JSON.stringify(notes.get(id))]),
     ),
   );
-  await writeMoves(driver, e.lang, "note", lastStop(noteTo));
+  await writeMoves(
+    driver,
+    e.lang,
+    "note",
+    lastStop(noteTo),
+    new Map([...notes].map(([id, n]) => [id, n.key])),
+  );
   await writeMoves(driver, e.lang, "card", lastStop(cardTo));
   await deleteRows(driver, "native_cards", [...goneCards]);
   await deleteRows(driver, "native_notes", [...goneNotes]);
@@ -510,7 +561,10 @@ async function fromAnswers(
     options: s.options(String(card?.["deck"])),
     params: s.params,
   });
-  return { schedule: schedule ?? null, whole: answers[0]?.kind === "learn" };
+  return {
+    schedule: schedule ? cardNotBefore(schedule, answers.at(-1)?.notBefore) : null,
+    whole: answers[0]?.kind === "learn",
+  };
 }
 
 /** Take back an answer from before the merge: the schedule is worked out from the others. */

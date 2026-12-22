@@ -2,12 +2,12 @@ export * from "./types.js";
 export { createRng, shuffle, type Rng } from "./rng.js";
 export { checkAnswer, stripAccents } from "./check.js";
 export { sharesMeaning } from "./distractors.js";
-export { generate } from "./generate.js";
+export { generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";
 export { buildSession } from "./session.js";
 export { gradeAttempt } from "./grade.js";
-export { recallAt, review, practiceStats } from "./schedule.js";
+export { notBefore, recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";
 export {
   aiCanFillTopic,
@@ -40,6 +40,13 @@ export {
   STEP_OF,
   STAGE_NAMES,
   stageOf,
+  OPEN_DAYS,
+  passedRung,
+  openRung,
+  creditRung,
+  cardGrade,
+  recentKinds,
+  type Rung,
   TARGET,
   chanceFor,
   chooseExercise,
@@ -55,9 +62,23 @@ export {
   buildLesson,
   UNGRADED,
   anotherExample,
+  askAt,
   comeBack,
   extraTile,
+  topicOfKind,
   weakPoints,
   type LessonInput,
 } from "./lesson.js";
 export { FUNCTION_WORDS, formsOf, unknownOthers } from "./known.js";
+export {
+  MASTERY_KEEP,
+  MASTERY_MIN,
+  MASTERY_SHARE,
+  MASTERY_WINDOW,
+  REFRESH_DAYS,
+  REFRESH_PASS,
+  topicScore,
+  type TopicAnswer,
+  type TopicScore,
+  type TopicState,
+} from "./grammarScore.js";

@@ -1,16 +1,22 @@
 import type {
   AnalyzedToken,
   Attempt,
+  DayPlan,
   Exercise,
   ExerciseKind,
   Grade,
   GrammarHit,
   ItemState,
+  LESSON_SIZES,
+  Minutes,
+  NextLesson,
+  PlanProgress,
   ReadingOutcome,
   SegmentPlan,
   SentencePairs,
   Skill,
   StaircaseState,
+  TopicScore,
   WordState,
 } from "@app/core";
 import type {
@@ -91,6 +97,38 @@ export interface TextListItem extends TextSummary {
   /** Its plan (coverage, pages) is still being made in the background: ask again soon. */
   planning?: boolean;
 }
+export type LessonSize = (typeof LESSON_SIZES)[number];
+
+/** Today as every screen shows it: the day's plan and how much of it is done. */
+export interface TodayView {
+  plan: DayPlan;
+  progress: PlanProgress;
+  /** The lesson size the lessons are cut by. */
+  size: number;
+  /** About how long the whole list takes, and what is left of it. */
+  minutes: number;
+  minutesLeft: number;
+  /** One name per step of the plan: "Your words" or the grammar topic's title. */
+  stepNames: string[];
+}
+
+/** The lesson that Start opens. */
+interface TodayLesson {
+  lesson: NextLesson;
+  stepName: string;
+  exercises: Exercise[];
+}
+
+export interface TodayServices {
+  /**
+   * The day's plan, made at the first look of the day and the same on every device. Null when the
+   * words are in Anki, before setup is done, and on a device that waits for its first sync.
+   */
+  today(): Promise<TodayView | null>;
+  /** The next lesson of the plan; null when there is no plan or everything is done. */
+  startToday(opts?: { aiSentences?: boolean }): Promise<TodayLesson | null>;
+}
+
 export interface Settings {
   ankiUrl: string;
   ankiKey?: string;
@@ -129,8 +167,10 @@ export interface Settings {
    * then the starter level). Each deck's own limit still applies within it.
    */
   newWordsPerDay: number;
-  /** Native mode: reviews a day at most, all decks together (Anki's default is 200). */
-  reviewsPerDay: number;
+  /** The most minutes a day that Today plans, for words in Vuurtoren (spec S12). */
+  minutesPerDay: Minutes;
+  /** Items in a lesson of Today (spec S25). */
+  lessonSize: LessonSize;
   /** Native mode: also an English → Dutch card for each word you learn (off by default). */
   reverseCards?: boolean;
   /** Spoken words and sentences (the audio pack): which voice. */
@@ -389,7 +429,8 @@ export interface AppServices
     ExamServices,
     LibraryServices,
     NativeServices,
-    SyncServices {
+    SyncServices,
+    TodayServices {
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its
@@ -659,6 +700,8 @@ export interface AppServices
   practisedTopics(): Promise<string[]>;
   /** A topic's practice was finished: one synced setting per topic, so devices never overwrite each other. */
   markTopicPractised(topicId: string): Promise<void>;
+  /** The score of every grammar topic with answers, by topic id; a missing topic is Not met. */
+  grammarScores(): Promise<Record<string, TopicScore>>;
   /** A computer: grammar for every analysed text that lacks it, so phones get it with sync. */
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */

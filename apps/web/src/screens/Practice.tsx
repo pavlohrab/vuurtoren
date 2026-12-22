@@ -68,7 +68,6 @@ import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
-import { useToday } from "../today.js";
 import { useWideDesk } from "./words/WordsHome.js";
 import { UpLink } from "../shell/UpLink.js";
 
@@ -101,21 +100,14 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
   return only ? `${later}${tomorrow}`.replace(/^ · /, "") : `${today}${later}${tomorrow}`;
 }
 
-/** Before starting: what comes later and the daily limit. The card above says today's count, and
- * the Done card says tomorrow's, so `done` drops it here. */
+/** Before starting: what comes later. The card above says today's count, and the Done card says
+ * tomorrow's, so `done` drops it here. */
 function PracticeToday({ overview, done = false }: { overview: PracticeOverview; done?: boolean }) {
-  const today = useToday();
   const shown: PracticeOverview = { ...overview };
   if (done) delete shown.tomorrow;
   const later = practiceForecast(shown, "");
-  if (!later && !today.limit) return null;
-  return (
-    <p className="k-hint practice-note">
-      {later}
-      {later && today.limit ? <br /> : null}
-      {today.limit}
-    </p>
-  );
+  if (!later) return null;
+  return <p className="k-hint practice-note">{later}</p>;
 }
 
 function usePracticeOverview() {

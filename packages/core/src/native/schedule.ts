@@ -104,6 +104,29 @@ export function answerCard(
   return fromCard(f.next(toCard(schedule, now), new Date(now), rating as Grade).card, now);
 }
 
+/**
+ * A card answered in Vuurtoren is due at the earliest when the next study day starts (`earliest`),
+ * so a learning step of minutes does not bring it back the same day. The answer keeps that time,
+ * as the day starts at another moment in another time zone. Without one the due stays as it is.
+ */
+export function cardNotBefore(schedule: CardSchedule, earliest: number | undefined): CardSchedule {
+  return earliest === undefined || schedule.due >= earliest
+    ? schedule
+    : { ...schedule, due: earliest };
+}
+
+/**
+ * When the learning or relearning step of a missed card ends, for its one return in the same
+ * Review run. Undefined for a card with no step to wait for.
+ */
+export function retryDue(schedule: CardSchedule, options: DeckOptions): number | undefined {
+  if (schedule.state === 2) return undefined;
+  const steps = schedule.state === 3 ? options.relearningSteps : options.learningSteps;
+  const step = steps[schedule.learningSteps];
+  if (step === undefined) return undefined;
+  return schedule.lastReview + Math.max(1, Math.round(step)) * 60_000;
+}
+
 /** What each button would do now: the next schedule per rating. */
 export function previewCard(
   schedule: CardSchedule | undefined,

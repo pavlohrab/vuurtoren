@@ -201,6 +201,34 @@ describe("orderTopicSentences", () => {
   });
 });
 
+describe("orderTopicSentences: the learner's own texts beside a large server list", () => {
+  const known = (form: string) => form === "zie";
+  const list = (n: number, source: TopicSentence["source"], more = "") =>
+    Array.from({ length: n }, (_, i): TopicSentence => {
+      return { ...topicSentence(`Ik zie ${source}${i}${more}.`, "zie"), source };
+    });
+  const own = (xs: TopicSentence[]) => xs.filter((s) => s.source === "text").length;
+
+  it("takes turns, and goes on with the server's when the learner's run out", () => {
+    const order = orderTopicSentences(
+      [...list(3, "text"), ...list(60, "tatoeba")],
+      known,
+      createRng(4),
+    );
+    expect(order).toHaveLength(63);
+    expect(own(order.slice(0, 6))).toBe(3);
+  });
+
+  it("an easy sentence still goes before the learner's hard one", () => {
+    const order = orderTopicSentences(
+      [...list(5, "text", " groot rood"), ...list(20, "tatoeba")],
+      known,
+      createRng(4),
+    );
+    expect(own(order.slice(0, 20))).toBe(0);
+  });
+});
+
 describe("buildTopicSession: limits", () => {
   it("exports the session limits", () => {
     expect(MIN_TOPIC_ITEMS).toBe(5);

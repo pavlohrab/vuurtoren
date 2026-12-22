@@ -8,6 +8,7 @@ import {
   requestAnkiPermission,
   type AnkiConnectionState,
 } from "@app/anki";
+import { LESSON_SIZE, MINUTES_DEFAULT } from "@app/core";
 import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
@@ -70,7 +71,8 @@ export const DEFAULT_SETTINGS: Settings = {
   grammarMarks: true,
   reviewWeek: [1, 1, 1, 1, 1, 1, 1],
   newWordsPerDay: 10,
-  reviewsPerDay: 200,
+  minutesPerDay: MINUTES_DEFAULT,
+  lessonSize: LESSON_SIZE,
   voice: "female",
   autoplayWord: true,
   autoplaySentence: true,

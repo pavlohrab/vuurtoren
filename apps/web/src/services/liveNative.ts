@@ -16,12 +16,10 @@ import {
   addStarterMeanings,
   addStarterWords,
   collectionFromAnki,
-  openStarterLevel,
   starterKey,
   starterKeys,
   starterLevelsHeld,
   starterRevisions,
-  startStarterFrom,
   moveToAnki,
   clipId,
   noteClipIds,
@@ -42,19 +40,24 @@ import {
   type CardSchedule,
   DEFAULT_FSRS_PARAMS,
   type Grade,
+  type DayPlan,
+  type ItemRef,
   type LanguageProfile,
   type NativeCard,
   type NativeNote,
   NORMAL_WEEK,
   type WeekLoad,
   answerCard,
+  cardNotBefore,
   balanceInterval,
   clozeNumbers,
   dailyLoad,
   mondayFirst,
   paramsDecay,
+  parseRef,
   destinationDecks,
   formatInterval,
+  nextStudyDayStart,
   normalizeKey,
   previewCard,
   profileMode,
@@ -66,15 +69,16 @@ import {
   trainingSequences,
   tuningDue,
 } from "@app/core";
-import type {
-  AppEvent,
-  VuurtorenRepository,
-  NativeCardChange,
-  NativeCardView,
-  NativeDayPlan,
+import {
+  type AppEvent,
+  type VuurtorenRepository,
+  type NativeCardChange,
+  type NativeCardView,
+  type NativeDayPlan,
+  mixIn,
 } from "@app/db";
 import type { KeyValueStorage } from "@app/ai";
-import { createStudyDayPlan } from "./studyDayPlan.js";
+import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
 import {
   type NearPair,
@@ -100,7 +104,8 @@ import type {
 export interface LiveNativeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
-  studyReady?: () => Promise<boolean>;
+  /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
+  plan: () => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
@@ -115,12 +120,8 @@ export interface LiveNativeDeps {
   audioClip?: (id: string) => Promise<Blob | null>;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
   reviewWeek?: () => Promise<readonly number[]>;
-  /** New words a day across all decks (Settings); absent: only the decks' own limits. */
-  newPerDay?: () => Promise<number>;
   /** English → Dutch cards on (Settings → Your words). */
   reverseCards?: () => Promise<boolean>;
-  /** Reviews a day at most, all decks together (Settings). */
-  reviewsPerDay?: () => Promise<number>;
   now?: () => number;
 }
 
@@ -164,12 +165,6 @@ const stripTags = (s: string) => stripHtml(s).trim();
 export function createLiveNative(deps: LiveNativeDeps) {
   const { repo } = deps;
   const now = deps.now ?? Date.now;
-  const dayPlan = createStudyDayPlan<NativeDayPlan>(
-    "words",
-    deps.storage,
-    deps.studyReady,
-    () => deps.repo.deviceId,
-  );
   const opened = new Map<string, AnkiCollection>();
   let ownIndex: { lang: string; map: Map<string, ReviewCard["ownSentence"]> } | null = null;
 
@@ -227,8 +222,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
       ? renderTemplate(tmpl.back, fields, card.ord, true, front.html)
       : { html: note.fields.slice(1).join("<br>"), audio: [] };
     const preview = previewCard(card.schedule, at, { options: v.options, params: p, fuzz: false });
+    // The buttons say when the card comes back: the next study day at the earliest. A first miss
+    // of the day is the exception, back in this run when its step ends.
+    const answeredToday = (card.schedule?.lastReview ?? 0) >= studyDayStart(at);
     const intervals = {} as Record<CardRating, string>;
-    for (const r of [1, 2, 3, 4] as const) intervals[r] = formatInterval(preview[r].due - at);
+    for (const r of [1, 2, 3, 4] as const) {
+      const returns = r === 1 && !answeredToday && preview[r].state !== 2;
+      const wait = preview[r].due - at;
+      intervals[r] = formatInterval(returns ? wait : Math.max(wait, DAY_MS));
+    }
     // Vuurtoren lays out a vocabulary card itself when it shows the word on the front (a
     // recognition card); other templates (production cards, clozes) keep their own layout.
     const vocab = notetype.vocab;
@@ -305,6 +307,32 @@ export function createLiveNative(deps: LiveNativeDeps) {
       alreadyHad: Math.max(0, imp.cards - added),
       ...(merged ? { merged } : {}),
     };
+  }
+
+  /**
+   * Where the route starts for a learner who brings words (S39): the first level they do not know
+   * most of. Decided once, A1 too. Before the first answer in Vuurtoren an import or a move decides
+   * again, and only upwards, so the level a learner gave is never lowered. After it the route has
+   * begun: a deck that comes in later leaves the start where it is.
+   */
+  async function saveFoundStart(by: "read" | "move" | "import"): Promise<void> {
+    const saved = (await deps.profile()).starterFrom;
+    if (by === "read" && saved !== undefined) return;
+    const lang = await deps.lang();
+    const ever = Number.MAX_SAFE_INTEGER;
+    const begun =
+      (await repo.answerDays(lang, ever, 1)).length > 0 ||
+      (await repo.reviewedCardIds(lang, 0, ever)).length > 0;
+    if (begun && saved !== undefined) return;
+    let level = 1;
+    if (!begun || by !== "import") {
+      const model = await repo.learnerModel(lang);
+      level = firstLevelOf(
+        foundStart({ knownShare: knownShares(await loadStarterWords(), model) }),
+      );
+    }
+    if (saved === undefined || level > saved)
+      await deps.saveProfile({ ...(await deps.profile()), starterFrom: level });
   }
 
   /** Words held twice under the same key become one card (mergeWords.ts); returns how many. */
@@ -505,21 +533,35 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return days === planned ? s : { ...s, scheduledDays: days, due: at + days * DAY_MS };
   }
 
-  async function planned(lang: string, at: number, day: number) {
-    return dayPlan(lang, day, async () =>
-      repo.nativeDayPlan(lang, at, day, await deps.newPerDay?.(), await deps.reviewsPerDay?.()),
-    );
+  /**
+   * The cards of today's list that are not done: the due ones, with the new words between them. A
+   * new word without a card of its own is not here.
+   */
+  async function planned(lang: string): Promise<NativeDayPlan & { day: number }> {
+    const today = await deps.plan();
+    if (!today) return { day: studyDayStart(now()), ids: [] };
+    const { day } = today.plan;
+    const refs = today.open.map(parseRef);
+    const due = refs.flatMap((r) => (r.type === "c" ? [r.cardId] : []));
+    const words = refs.flatMap((r) => (r.type === "n" ? [r.key] : []));
+    const cards = new Map<string, NativeCard>();
+    for (const { key, card } of await repo.nativeKeyCards(lang, words, day)) {
+      const other = cards.get(key);
+      if (card.schedule || card.suspended) continue;
+      if (!other || card.position < other.position) cards.set(key, card);
+    }
+    const fresh = words.flatMap((key) => cards.get(key)?.id ?? []);
+    return { day, ids: mixIn(due, fresh) };
   }
 
   /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
   async function todayQueue(limit: number) {
     const lang = await deps.lang();
-    await openStarter(lang);
+    await reviseStarter(lang);
     await syncReverse(lang);
-    const at = now();
-    const day = studyDayStart(at);
-    const q = await repo.nativePlannedQueue(lang, at, day, await planned(lang, at, day), limit);
-    return { lang, day, q };
+    const plan = await planned(lang);
+    const q = await repo.nativePlannedQueue(lang, now(), plan.day, plan, limit);
+    return { lang, day: plan.day, q };
   }
 
   const services: NativeServices = {
@@ -533,22 +575,22 @@ export function createLiveNative(deps: LiveNativeDeps) {
         due: q.due,
         fresh: q.fresh,
         waiting: q.waiting ?? 0,
-        deferred: q.deferred ?? 0,
         tomorrow: tomorrow ?? 0,
       };
     },
 
     async reviewQueue(extra, retries) {
       const lang = await deps.lang();
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
+      const plan = await planned(lang);
       const at = now();
-      const day = studyDayStart(at);
+      const { day } = plan;
       const q = await repo.nativePlannedQueue(
         lang,
         at,
         day,
-        await planned(lang, at, day),
+        plan,
         QUEUE_LIMIT,
         retries?.day === day ? retries.ids : undefined,
         extra,
@@ -580,8 +622,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return { ...q, cards };
     },
 
-    async answerReview(cardId, rating, durationMs) {
+    async answerReview(shownId, rating, durationMs) {
       const lang = await deps.lang();
+      // A merge that came in while the card was open: the answer is for the card that stayed.
+      const cardId = await repo.nativeCardNow(lang, shownId);
       const v = await repo.nativeCard(lang, cardId);
       if (!v) throw new Error("This card no longer exists.");
       const at = now();
@@ -593,6 +637,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       });
       if (schedule.state === 2)
         schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
+      const notBefore = nextStudyDayStart(at);
+      schedule = cardNotBefore(schedule, notBefore);
       const stored = await repo.append({
         type: "CardReviewed",
         lang,
@@ -601,6 +647,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         at,
         durationMs: Math.max(0, Math.round(durationMs)),
         schedule,
+        notBefore,
         ...(v.card.schedule ? { previous: v.card.schedule } : {}),
       });
       deps.changed();
@@ -634,13 +681,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         load: LOAD_RETENTIONS.map((retention) => ({
           retention,
           perDay: Math.round(
-            dailyLoad(
-              stabilities.get(d.name) ?? [],
-              retention,
-              decay,
-              d.fresh > 0 ? d.options.newPerDay : 0,
-              d.options.maxInterval,
-            ),
+            dailyLoad(stabilities.get(d.name) ?? [], retention, decay, d.options.maxInterval),
           ),
         })),
       }));
@@ -757,7 +798,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       }
       // One word, one card: the starter card of a converted word goes.
       await mergeDuplicates(lang);
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
       ownIndex = null;
       deps.changed();
@@ -785,7 +826,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const lang = await deps.lang();
       const imp = await buildNativeImport(col, decks, await importDeps(lang, "apkg", onProgress));
       opened.delete(token);
-      return storeImport(lang, imp);
+      const summary = await storeImport(lang, imp);
+      await saveFoundStart("import");
+      return summary;
     },
 
     async moveFromAnki(onProgress) {
@@ -801,6 +844,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
       const summary = await storeImport(lang, imp);
       await deps.saveProfile({ ...profile, mode: "native" });
+      await saveFoundStart("move");
       deps.changed();
       return summary;
     },
@@ -941,23 +985,19 @@ export function createLiveNative(deps: LiveNativeDeps) {
         tags: profile.tags,
         ...(onProgress ? { onProgress } : {}),
       });
-      await openStarter(lang);
+      await reviseStarter(lang);
       await syncReverse(lang);
       deps.changed();
       return { added: result.added, skipped: result.skipped };
     },
 
     async setStarterFrom(level) {
-      const lang = await deps.lang();
       const profile = await deps.profile();
       await deps.saveProfile({ ...profile, starterFrom: level });
-      for (const change of startStarterFrom(await repo.nativeDecks(lang, now()), level))
-        await repo.append({ type: "NativeDeckOptionsSet", lang, ...change });
       deps.changed();
     },
   };
 
-  /** Starter levels bring new cards one at a time: open the next when one has none left. */
   /**
    * English → Dutch cards follow the setting: on, each word of Vuurtoren's own type gets one once
    * its first card was answered (so it waits until you know the word one way), and suspended ones
@@ -1054,13 +1094,6 @@ export function createLiveNative(deps: LiveNativeDeps) {
     deps.storage?.setItem(key, await stamp(levels));
   }
 
-  async function openStarter(lang: string): Promise<void> {
-    await reviseStarter(lang);
-    const from = (await deps.profile()).starterFrom ?? 1;
-    const next = openStarterLevel(await repo.nativeDecks(lang, now()), from);
-    if (next) await repo.append({ type: "NativeDeckOptionsSet", lang, ...next });
-  }
-
   /**
    * Native mode: an answer to a word outside the review screen (a Practice exercise, a reader
    * blank) answers its review card when that card is due today, or, for a wrong answer, any
@@ -1093,6 +1126,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (schedule.state === 2) {
       schedule = await balanced(lang, schedule, prev, at, target.options.maxInterval);
     }
+    const notBefore = nextStudyDayStart(at);
+    schedule = cardNotBefore(schedule, notBefore);
     await repo.append({
       type: "CardReviewed",
       lang,
@@ -1101,6 +1136,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       at,
       durationMs: Math.max(0, Math.round(durationMs)),
       schedule,
+      notBefore,
       previous: prev,
       via,
     });
@@ -1136,5 +1172,5 @@ export function createLiveNative(deps: LiveNativeDeps) {
       .sort((a, b) => a.due - b.due || a.key.localeCompare(b.key));
   }
 
-  return { services, evidence, todayWords, invalidate: () => (ownIndex = null) };
+  return { services, evidence, todayWords, saveFoundStart, invalidate: () => (ownIndex = null) };
 }

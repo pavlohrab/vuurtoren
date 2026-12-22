@@ -8,12 +8,15 @@ import {
   type WordState,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
-import type { PracticeData } from "@app/nlp-client";
+import { NlpError, type NlpClient, type PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLiveGrammar } from "./liveGrammar.js";
+import { chunkText } from "./liveTexts.js";
 import { createLiveServices } from "./live.js";
 import { KNOWN_KINDS, createLivePractice, locateWord } from "./livePractice.js";
 import { toEloAnswers } from "./lessonSignals.js";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 
 const WORDS: [string, string, string, WordState][] = [
   ["huis", "house", "het", "known"],
@@ -1209,3 +1212,318 @@ function tokenize(text: string): AnalyzedToken[] {
   }
   return out;
 }
+
+describe("topic sentences (400 a topic, none twice within 60 days)", () => {
+  const DAY = 86_400_000;
+  const NOW = Date.UTC(2026, 11, 22, 12);
+  const READY_KEY = "vuurtoren.topicReady";
+  const USED_KEY = "vuurtoren.topicUsed";
+
+  function memory(seed: Record<string, string> = {}) {
+    const m = new Map(Object.entries(seed));
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  }
+
+  const topicAnswersAt = (topic: string, n: number, at: number): AppEvent[] =>
+    Array.from({ length: n }, (_, i) => ({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: `k${i}`,
+      skill: "recognition",
+      kind: "scramble",
+      grade: "good",
+      correct: true,
+      ms: 1000,
+      at: at + i,
+      topic,
+      fromTopic: true,
+    })) as AppEvent[];
+
+  /** A sentence of its own for every `i`, short enough for a scramble. */
+  const line = (topic: string, i: number) => `Wij zien ${topic} nummer ${i} niet.`;
+
+  async function practiceSetup(
+    o: {
+      libraryHits?: Record<string, number>;
+      serverExamples?: Record<string, number>;
+      storage?: Record<string, string> | ReturnType<typeof memory>;
+      events?: AppEvent[];
+    } = {},
+  ) {
+    const repo = await createRepository(await createNodeDriver(":memory:"));
+    repoToClose = repo;
+    for (const [topic, n] of Object.entries(o.libraryHits ?? {})) {
+      const lines = Array.from({ length: n }, (_, i) => line(`tekst${topic}`, i));
+      const content = lines.join(" ");
+      const textId = `t-${topic}`;
+      await repo.append({
+        type: "TextImported",
+        textId,
+        title: textId,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId,
+        contentHash: contentHash(content),
+        tokens: tokenize(content),
+      });
+      await repo.saveTextGrammar({
+        textId,
+        contentHash: contentHash(content),
+        version: 2,
+        hits: lines.map((l, i) => {
+          const start = content.indexOf(l);
+          return { topic, tokens: [i * 6], sent: i, start, end: start + l.length, note: "" };
+        }),
+      });
+    }
+    for (const e of o.events ?? []) await repo.append(e);
+    const server = { examples: o.serverExamples ?? {}, down: false, asked: 0 };
+    const client = {
+      url: "http://nlp",
+      grammarExamples: async (topic: string, limit: number) => {
+        server.asked++;
+        if (server.down) throw new NlpError("unreachable", null);
+        return Array.from({ length: Math.min(limit, server.examples[topic] ?? 0) }, (_, i) => ({
+          text: line(topic, i),
+          translation: `no ${i}`,
+          marks: [[0, 3]] as [number, number][],
+          note: "",
+          source: "tatoeba" as const,
+        }));
+      },
+      grammar: async () => {
+        throw new Error("no grammar requests here");
+      },
+    } as unknown as NlpClient;
+    const storage =
+      o.storage && "getItem" in o.storage
+        ? (o.storage as ReturnType<typeof memory>)
+        : memory(o.storage as Record<string, string> | undefined);
+    const clock = { now: NOW };
+    const grammar = createLiveGrammar({
+      repo,
+      nlp: async () => client,
+      view: async () => null,
+      model: async () => new Map(),
+      chunkText,
+      translate: async () => new Map(),
+    });
+    const practice = createLivePractice({
+      repo,
+      storage,
+      now: () => clock.now,
+      lang: async () => "nl",
+      model: async () => new Map(),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data: { forms: async () => ({}) } as unknown as PracticeData,
+      topicMaterial: grammar.topicMaterial,
+    });
+    return { repo, practice, storage, server, clock };
+  }
+
+  const topicOpts = (topicId: string, size = 8) => ({
+    detects: [topicId],
+    kinds: ["scramble" as const],
+    topicId,
+    size,
+  });
+  const sentencesOf = (xs: { answer: string }[]) => xs.map((x) => x.answer);
+  const stored = (storage: ReturnType<typeof memory>, key: string) =>
+    JSON.parse(storage.getItem(key)!) as Record<string, Record<string, number>>;
+
+  it("fresh is what is there minus 60 days of answers", async () => {
+    const { practice, server } = await practiceSetup({
+      libraryHits: { negation: 3 },
+      storage: { [READY_KEY]: JSON.stringify({ negation: { examples: 30, at: NOW } }) },
+      events: [
+        ...topicAnswersAt("negation", 8, NOW - 5 * DAY),
+        ...topicAnswersAt("negation", 8, NOW - 70 * DAY),
+      ],
+    });
+    expect(await practice.freshCount("negation")).toBe(25);
+    expect(server.asked).toBe(0);
+  });
+
+  it("fresh is never under 0, and a topic nothing is known about has 0", async () => {
+    const { practice } = await practiceSetup({
+      events: topicAnswersAt("negation", 8, NOW - DAY),
+    });
+    expect(await practice.freshCount("negation")).toBe(0);
+    expect(await practice.freshCount("modal-verbs")).toBe(0);
+    expect(await practice.freshCount("no-such-topic")).toBe(0);
+  });
+
+  it("many topics at once read the answers once", async () => {
+    const { repo, practice } = await practiceSetup({
+      libraryHits: { negation: 3 },
+      events: topicAnswersAt("negation", 1, NOW - DAY),
+    });
+    const answers = vi.spyOn(repo, "topicAnswers");
+    const counts = await Promise.all(
+      ["negation", "modal-verbs", "negation"].map((t) => practice.freshCount(t)),
+    );
+    expect(counts).toEqual([2, 0, 2]);
+    expect(answers).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts 54 topics over a log of 20,000 answers with one read", async () => {
+    const topics = Object.keys(GRAMMAR_LEVELS).slice(0, 54);
+    const { repo, practice } = await practiceSetup({
+      libraryHits: Object.fromEntries(topics.map((t) => [t, 100])),
+      events: Array.from({ length: 20_000 }, (_, i) =>
+        topicAnswersAt(topics[i % 54]!, 1, NOW - (i % 120) * DAY - i),
+      ).flat(),
+    });
+    const answers = vi.spyOn(repo, "topicAnswers");
+    const counts = await Promise.all(topics.map((t) => practice.freshCount(t)));
+    expect(counts).toHaveLength(54);
+    expect(answers).toHaveBeenCalledTimes(1);
+  }, 120_000);
+
+  it("two lessons on one topic share no sentence", async () => {
+    const { practice } = await practiceSetup({ serverExamples: { negation: 40 } });
+    const a = sentencesOf(await practice.startTopicPractice(topicOpts("negation")));
+    const b = sentencesOf(await practice.startTopicPractice(topicOpts("negation")));
+    expect([a.length, b.length]).toEqual([8, 8]);
+    expect(a.filter((x) => b.includes(x))).toEqual([]);
+  });
+
+  it("uses old sentences again when fewer than 5 unused are left", async () => {
+    const { practice } = await practiceSetup({ serverExamples: { negation: 12 } });
+    await practice.startTopicPractice(topicOpts("negation"));
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+  });
+
+  it("a sentence is free again after 60 days, and older days are dropped", async () => {
+    const { practice, storage, clock } = await practiceSetup({
+      serverExamples: { negation: 8, "modal-verbs": 8 },
+    });
+    await practice.startTopicPractice(topicOpts("negation"));
+    clock.now = NOW + 61 * DAY;
+    await practice.startTopicPractice(topicOpts("modal-verbs"));
+    expect(Object.keys(stored(storage, USED_KEY))).toEqual(["modal-verbs"]);
+  });
+
+  it("the ready check records no sentence as used", async () => {
+    const { practice, storage } = await practiceSetup({ serverExamples: { negation: 6 } });
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(storage.getItem(USED_KEY)).toBeNull();
+  });
+
+  it("a topic with word exercises only counts no server examples: it cannot use them", async () => {
+    const { practice, storage } = await practiceSetup({
+      libraryHits: { "perfect-tense": 2 },
+      serverExamples: { "perfect-tense": 40 },
+    });
+    const opts = { ...topicOpts("perfect-tense"), kinds: ["perfect" as const] };
+    expect(await practice.topicPracticeReady(opts)).toBe(false);
+    expect(await practice.startTopicPractice(opts)).toEqual([]);
+    expect(stored(storage, READY_KEY)["perfect-tense"]).toEqual({ examples: 0, at: NOW });
+    expect(await practice.freshCount("perfect-tense")).toBe(2);
+  });
+
+  it("about half of a lesson comes from the learner's own texts, also beside 400 server examples", async () => {
+    const { practice } = await practiceSetup({
+      libraryHits: { negation: 40 },
+      serverExamples: { negation: 400 },
+    });
+    for (let i = 0; i < 3; i++) {
+      const had = sentencesOf(await practice.startTopicPractice(topicOpts("negation", 10)));
+      expect(had).toHaveLength(10);
+      expect(had.filter((x) => x.includes("tekst"))).toHaveLength(5);
+    }
+  });
+
+  it("a readiness check stores its server examples for the topic", async () => {
+    const { practice, storage } = await practiceSetup({ serverExamples: { negation: 6 } });
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]).toEqual({ examples: 6, at: NOW });
+  });
+
+  it("a lesson stores all the server has, and a later check of 10 does not lower it", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      serverExamples: { negation: 120 },
+    });
+    await practice.startTopicPractice(topicOpts("negation"));
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(120);
+    // A server with fewer than asked for says how many it has.
+    server.examples = { negation: 7 };
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(7);
+  });
+
+  it("an offline check keeps the stored count", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      storage: { [READY_KEY]: JSON.stringify({ negation: { examples: 30, at: NOW } }) },
+    });
+    server.down = true;
+    await expect(practice.topicPracticeReady(topicOpts("negation"))).rejects.toMatchObject({
+      unreachable: true,
+    });
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(30);
+  });
+
+  it("starts the lesson with broken storage", async () => {
+    const { practice } = await practiceSetup({
+      serverExamples: { negation: 8 },
+      storage: { [READY_KEY]: "{nope", [USED_KEY]: JSON.stringify({ negation: 5 }) },
+    });
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+    expect(await practice.freshCount("negation")).toBe(8);
+  });
+
+  it("starts the lesson with blocked or full storage", async () => {
+    const refuse = () => {
+      throw new Error("blocked");
+    };
+    const { practice } = await practiceSetup({
+      serverExamples: { negation: 8 },
+      storage: { getItem: refuse, setItem: refuse, removeItem: refuse },
+    });
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+    expect(await practice.freshCount("negation")).toBe(0);
+  });
+
+  it("counts the first 4 topics without a lately stored count, past the ones that cannot use them", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      serverExamples: { negation: 12, "modal-verbs": 9 },
+      storage: {
+        [READY_KEY]: JSON.stringify({
+          questions: { examples: 0, at: NOW - 5 * DAY },
+          negation: { examples: 1, at: NOW - 31 * DAY },
+        }),
+      },
+    });
+    const order = ["de-het", "questions", "negation", "modal-verbs", "numbers", "imperative"];
+    expect(await practice.countTopics([...order, "present-tense"])).toBe(true);
+    const counts = stored(storage, READY_KEY);
+    expect(counts["negation"]).toEqual({ examples: 10, at: NOW });
+    expect(counts["modal-verbs"]).toEqual({ examples: 9, at: NOW });
+    expect(Object.keys(counts).sort()).toEqual(
+      ["imperative", "modal-verbs", "negation", "numbers", "questions"].sort(),
+    );
+    // The next day only the one that is left is asked.
+    server.asked = 0;
+    await practice.countTopics([...order, "present-tense"]);
+    expect(server.asked).toBe(1);
+  });
+
+  it("stops counting at the first topic without an answer", async () => {
+    const { practice, storage, server } = await practiceSetup();
+    server.down = true;
+    const count = practice.countTopics(["negation", "modal-verbs", "questions"]);
+    expect(await count.catch(() => false)).toBe(false);
+    expect(server.asked).toBe(1);
+    expect(storage.getItem(READY_KEY)).toBeNull();
+  });
+});

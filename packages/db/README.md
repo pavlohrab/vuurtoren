@@ -81,6 +81,18 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   made for, so they never undo an answer from another device. `NativeDeckOptionsSet` is last-write-wins per deck by HLC.
   `FsrsParamsSet` replaces the language's parameters. Queries: `nativeDecks`, `nativeQueue`,
   `nativeCard`, `nativeReviews`, `nativeStats`, `fsrsParams`, `nativeMedia`, `nativeNoteStatus`.
+- **Today**: `TodayPlanned` stores every plan made for a day in `today_plans`. Reading a day gives
+  the one that holds (`choosePlan` in `@app/core`): the plan the day's first answer belongs to, or
+  the newest when nothing is answered. `known_marks` keeps the words marked "I know it" until the
+  mark is taken back, and `last_active` the time of the last activity per language, also when the
+  text read is deleted later.
+- **Merged words**: `NativeCardsMerged` makes the notes of one word one note.
+  `native_note_moves` and `native_card_moves` keep where each note and card went, and the word of
+  the note. Later events about a card that went reach the card that stayed. Exercises, marks and
+  day plans are read under the word that stayed (`wordsNow`), unless the old word has a note of its
+  own again. A plan can then name one card twice. The day keeps its size, and one answer does both.
+- **Start day**: the first open writes `SettingChanged` `start:<lang>` with the study day
+  (`ensureStartDay`). `startDay` reads the earliest one written on any device.
 - **Mode**: when the language profile is native, the learner model takes its per-word facts from
   the native cards (`nativeWordEntries`, same classification as Anki cards) instead of
   `anki_words`, and Vuurtoren-added notes not yet answered count as pending (`learning`, 0.2);

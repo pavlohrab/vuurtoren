@@ -38,7 +38,6 @@ describe("Words on a phone", () => {
         due: 0,
         fresh: 10,
         waiting: 0,
-        deferred: 0,
         tomorrow: 3,
       }),
     });

@@ -1,0 +1,377 @@
+/**
+ * The services behind Today over a database in memory, for tests: practice, the cards and the
+ * day's plan with a fake dictionary and a fixed count of grammar sentences.
+ */
+import {
+  VUURTOREN_NOTETYPE,
+  type StarterWord,
+  addStarterWords,
+  starterLevelOfRank,
+} from "@app/anki";
+import {
+  type CardSchedule,
+  type DayPlan,
+  type Exercise,
+  type ItemRef,
+  type ItemState,
+  type LanguageProfile,
+  type NativeCard,
+  type Skill,
+  UNGRADED,
+  defaultProfile,
+  parseRef,
+  studyDayStart,
+} from "@app/core";
+import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import type { PracticeData } from "@app/nlp-client";
+import { composeGlosses } from "./liveDictionary.js";
+import { createLiveNative } from "./liveNative.js";
+import { createLivePractice } from "./livePractice.js";
+import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
+import type { Settings } from "./types.js";
+
+export const MIN = 60_000;
+export const HOUR = 60 * MIN;
+export const DAY = 24 * HOUR;
+/** The start of a study day, a Thursday in summer, local time. */
+export const DAY0 = studyDayStart(new Date(2026, 5, 18, 12).getTime());
+export const AT_9 = DAY0 + 5 * HOUR;
+
+/** Storage in memory; `seed` holds what is there already. */
+export function memoryStorage(seed: Record<string, string> = {}) {
+  const m = new Map(Object.entries(seed));
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+}
+
+/** Starter words `from` to `to` by rank: "w1", "w2" and so on, with names for some ranks. */
+export const starterList = (
+  from: number,
+  to: number,
+  names: Record<number, string> = {},
+): StarterWord[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => ({
+    rank: from + i,
+    word: names[from + i] ?? `w${from + i}`,
+    pos: "noun",
+    gloss: `english ${from + i}`,
+  }));
+
+/** An answer to a word exercise, with the schedule it leaves. */
+export const answered = (
+  key: string,
+  at: number,
+  o: { skill?: Skill; due?: number; correct?: boolean; kind?: string; ms?: number } = {},
+): AppEvent => {
+  const skill = o.skill ?? "recall";
+  return {
+    type: "ExerciseAnswered",
+    lang: "nl",
+    key,
+    skill,
+    kind: (o.kind ?? "cloze-typed") as never,
+    grade: o.correct === false ? "again" : "good",
+    correct: o.correct ?? true,
+    ms: o.ms ?? 3000,
+    at,
+    state: {
+      key,
+      skill,
+      due: o.due ?? at + DAY,
+      stability: 3,
+      difficulty: 5,
+      state: 2,
+      reps: 1,
+      lapses: 0,
+      scheduledDays: 3,
+      learningSteps: 0,
+      lastReview: at,
+    } as ItemState,
+  };
+};
+/** An answer in a grammar lesson, with the plan refs it does. */
+export const topicAnswered = (topic: string, at: number, planRefs?: ItemRef[]): AppEvent => ({
+  type: "ExerciseAnswered",
+  lang: "nl",
+  key: "k",
+  skill: "recognition",
+  kind: "scramble",
+  grade: "good",
+  correct: true,
+  ms: 3000,
+  at,
+  topic,
+  fromTopic: true,
+  ...(planRefs ? { planRefs } : {}),
+});
+
+const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+/** Practice items of words without a card, last answered 2 days before they came due. */
+export const dueItems = (n: number, due: number, keys = names("item", n)): AppEvent[] =>
+  keys.map((key, i) => answered(key, due - 2 * DAY + i, { due: due + i }));
+
+/** The schedule `cards` gives a card that is due at `due`. */
+export const scheduleDue = (
+  due: number,
+  lastReview = due - 10 * DAY,
+  stability = 10,
+): CardSchedule => ({
+  due,
+  stability,
+  difficulty: 5,
+  scheduledDays: 10,
+  learningSteps: 0,
+  reps: 3,
+  lapses: 0,
+  state: 2,
+  lastReview,
+});
+
+/** Words with a card. No `due`: never answered. */
+export function cards(
+  words: readonly {
+    key: string | null;
+    id: number;
+    due?: number;
+    lastReview?: number;
+    stability?: number;
+    position?: number;
+    deck?: string;
+    suspended?: boolean;
+    noteId?: number;
+  }[],
+  o: { origin?: "vuurtoren" | "apkg"; newPerDay?: number } = {},
+): AppEvent {
+  return {
+    type: "NativeNotesAdded",
+    lang: "nl",
+    origin: o.origin ?? "vuurtoren",
+    notetypes: [VUURTOREN_NOTETYPE],
+    notes: words.map((w) => ({
+      id: w.noteId ?? w.id * 1000,
+      notetypeId: VUURTOREN_NOTETYPE.id,
+      fields: [w.key ?? "x", `english ${w.key}`, "", "", ""],
+      tags: [],
+      ...(w.key ? { key: w.key, gloss: `english ${w.key}` } : {}),
+    })),
+    cards: words.map((w): NativeCard => ({
+      id: w.id,
+      noteId: w.noteId ?? w.id * 1000,
+      ord: w.noteId ? 1 : 0,
+      deck: w.deck ?? "Vuurtoren::Reading",
+      position: w.position ?? w.id,
+      ...(w.suspended ? { suspended: true } : {}),
+      ...(w.due === undefined ? {} : { schedule: scheduleDue(w.due, w.lastReview, w.stability) }),
+    })),
+  };
+}
+/** Review cards due from the day before DAY0 on, one a minute; ids from 100. */
+export const dueCards = (n: number, from = 100, due = DAY0 - DAY): AppEvent =>
+  cards(names("card", n).map((key, i) => ({ key, id: from + i, due: due + i * MIN })));
+/** Words saved while reading, the last one newest. */
+export const saved = (keys: readonly string[], from = 5000): AppEvent =>
+  cards(keys.map((key, i) => ({ key, id: from + i, position: -(DAY0 - DAY + i) })));
+
+/** One answer the day before, so that DAY0 is no first day and no day back. */
+export const usedApp = (at = DAY0 - DAY): AppEvent[] => [
+  answered("ooit", at, { due: at + 90 * DAY }),
+];
+
+export interface Kit {
+  /** Default: AT_9. */
+  now?: number;
+  deviceId?: string;
+  profile?: Partial<LanguageProfile>;
+  /** The learner's list of starter words, added as cards. Default: 1 to 500. */
+  starter?: StarterWord[];
+  events?: AppEvent[];
+  settings?: Partial<Settings>;
+  /** Fresh sentences per topic. */
+  topicCounts?: Record<string, number>;
+  storage?: ReturnType<typeof memoryStorage>;
+  driver?: (d: SqlDriver) => SqlDriver;
+  deps?: Partial<LiveTodayDeps>;
+}
+
+const open: VuurtorenRepository[] = [];
+export async function closeAll(): Promise<void> {
+  for (const r of open.splice(0)) await r.close();
+}
+
+export async function todaySetup(o: Kit = {}) {
+  const start = o.now ?? AT_9;
+  let t = DAY0 - 30 * DAY;
+  const clock = { now: () => t, set: (to: number) => void (t = to) };
+  const base = await createNodeDriver();
+  const repo = await createRepository(o.driver ? o.driver(base) : base, {
+    deviceId: o.deviceId ?? "d",
+    now: () => t,
+  });
+  open.push(repo);
+  let profile: LanguageProfile = { ...defaultProfile("nl", [], "native"), ...o.profile };
+  let settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };
+  await repo.append({ type: "LanguageProfileSet", profile });
+  const starter = o.starter ?? starterList(1, 500);
+  if (starter.length)
+    await addStarterWords((e) => repo.append(e), {
+      lang: "nl",
+      words: starter,
+      levels: [...new Set(starter.map((w) => starterLevelOfRank(w.rank)))],
+      held: new Map(),
+    });
+  if (o.events) await repo.appendAll(o.events);
+  t = start;
+  const counts = { ...o.topicCounts };
+  const storage = o.storage ?? memoryStorage();
+  const practice = createLivePractice({
+    repo,
+    storage,
+    now: clock.now,
+    lang: async () => "nl",
+    model: () => repo.learnerModel("nl"),
+    dictionary: async (lemmas) =>
+      Object.fromEntries(
+        lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+      ),
+    composeGlosses,
+    data: {
+      degraded: () => false,
+      forms: async () => ({}),
+      similar: async () => ({}),
+      sentences: async (_l: string, lemmas: string[]) =>
+        Object.fromEntries(
+          lemmas.map((l) => [
+            l,
+            [
+              {
+                text: `Wij zien ${l} niet.`,
+                translation: `We do not see ${l}.`,
+                target: [9, 9 + l.length],
+                source: "tatoeba",
+              },
+            ],
+          ]),
+        ),
+    } as unknown as PracticeData,
+    evidence: () => native.evidence,
+  });
+  const saveProfile = async (p: LanguageProfile) => {
+    profile = p;
+    await repo.append({ type: "LanguageProfileSet", profile: p });
+  };
+  /** Exercises built for grammar topics; the first look makes none. */
+  let built = 0;
+  const today = createLiveToday({
+    repo,
+    storage,
+    now: clock.now,
+    lang: async () => "nl",
+    settings: async () => settings,
+    profile: async () => profile,
+    practice: {
+      lessonFromRefs: (refs, plan, opts) => {
+        built++;
+        return practice.lessonFromRefs(refs, plan, opts);
+      },
+      freshCount: async (id) => counts[id] ?? 0,
+    },
+    starterWords: async () => starter,
+    ...o.deps,
+  });
+  const native = createLiveNative({
+    repo,
+    storage,
+    now: clock.now,
+    lang: async () => "nl",
+    profile: async () => profile,
+    saveProfile,
+    plan: today.reviewPlan,
+    anki: () => Promise.reject(new Error("no Anki")),
+    nlp: () => Promise.reject(new Error("no server")),
+    changed: () => undefined,
+    optimizer: () => Promise.reject(new Error("no optimizer")),
+    sqlite: () => {
+      throw new Error("no files");
+    },
+  });
+  const services = {
+    ...practice,
+    ...native.services,
+    today: today.today,
+    startToday: today.startToday,
+    saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),
+  };
+  return {
+    repo,
+    services,
+    practice,
+    today,
+    clock,
+    storage,
+    counts,
+    saveProfile,
+    profile: () => profile,
+    lessonsBuilt: () => built,
+  };
+}
+export type TodayKit = Awaited<ReturnType<typeof todaySetup>>;
+
+export const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
+/** The keys or ids of the plan's refs of one type, in order. */
+export const refsOf = (plan: DayPlan, type: string): string[] =>
+  itemsOf(plan)
+    .filter((r) => r.startsWith(`${type}:`))
+    .map((r) => r.slice(2).split("\u0000")[0]!);
+export const plansMade = async (repo: VuurtorenRepository) =>
+  (await repo.events()).filter((e) => e.event.type === "TodayPlanned");
+
+async function answer(kit: Pick<TodayKit, "services">, ex: Exercise, correct: boolean) {
+  await kit.services.answerExercise(ex, {
+    exerciseId: ex.id,
+    answer: correct ? ex.answer : "fout",
+    hintsUsed: 0,
+    ms: 3000,
+  });
+}
+/** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
+export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {
+  const p = parseRef(r);
+  if (p.type === "x") {
+    const ex = (await kit.services.startToday())!.exercises.find(
+      (e) => !UNGRADED.has(e.kind) && e.key === p.key && e.skill === p.skill,
+    );
+    if (!ex) throw new Error(`No exercise for ${r}`);
+    await answer(kit, ex, correct);
+  } else if (p.type === "g") {
+    await kit.repo.append(topicAnswered(p.topic, kit.clock.now(), [r]));
+  } else {
+    const id =
+      p.type === "c"
+        ? p.cardId
+        : (await kit.repo.nativeKeyCards("nl", [p.key], DAY0)).find((c) => !c.card.schedule)!.card
+            .id;
+    await kit.services.answerReview(id, correct ? 3 : 1, 2000);
+  }
+}
+/** Both devices get each other's events. */
+export async function sync(a: TodayKit, b: TodayKit): Promise<void> {
+  const from = async (k: TodayKit) =>
+    (
+      await Promise.all(
+        (await k.repo.eventDevices()).map((d) => k.repo.exportEvents(undefined, 9999, d)),
+      )
+    ).flat();
+  const [ofA, ofB] = [await from(a), await from(b)];
+  for (const [k, events] of [
+    [a, ofB],
+    [b, ofA],
+  ] as const) {
+    await k.repo.importEvents(events.filter((e) => e.deviceId !== k.repo.deviceId));
+    k.practice.invalidate();
+  }
+}

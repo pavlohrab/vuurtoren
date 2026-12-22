@@ -5,6 +5,7 @@ import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content"
 import { useServices } from "../../services/context.js";
 import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
+import { practiceOffer } from "../../services/grammarLevels.js";
 import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
@@ -40,17 +41,7 @@ export function usePractisedTopics() {
   });
 }
 
-/**
- * What the topic page offers for practice: the topic's exercises when a detector finds its
- * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
- * AI sentences are only kept when the topic's detector confirms them (packages/ai
- * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
- */
-export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
-  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
-  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
-  return aiReady && aiFill ? "ai" : null;
-}
+export { practiceOffer };
 
 /** True once the topic's session would have its five exercises (Practice shows only then). */
 export function useTopicReady(topic: GrammarTopic | undefined) {

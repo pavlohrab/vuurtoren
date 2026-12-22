@@ -32,6 +32,7 @@ import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
+import { createMockToday } from "./mockToday.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
 import { englishTokens } from "./livePairs.js";
@@ -603,7 +604,8 @@ export function createMockServices(
     grammarMarks: true,
     reviewWeek: [1, 1, 1, 1, 1, 1, 1],
     newWordsPerDay: 10,
-    reviewsPerDay: 200,
+    minutesPerDay: 20,
+    lessonSize: 10,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: true,
@@ -837,6 +839,10 @@ export function createMockServices(
     ...profile.services,
     ...native,
     ...practice,
+    ...createMockToday(wait, {
+      profile: profile.current,
+      lesson: () => practice.startPractice({}),
+    }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),

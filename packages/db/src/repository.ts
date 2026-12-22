@@ -4,6 +4,7 @@
 import {
   type AnalyzedToken,
   type OutlineEntry,
+  type Skill,
   type GrammarHit,
   type ItemState,
   type LanguageProfile,
@@ -11,6 +12,7 @@ import {
   type NativeNoteRevision,
   type StaircaseState,
   type WordState,
+  isItemRef,
   profileMode,
 } from "@app/core";
 import {
@@ -39,6 +41,8 @@ import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
+import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
+import { wordsNow } from "./cards-merge.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -49,6 +53,7 @@ import type {
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  GivenAnswer,
   HighlightColor,
   SuggestedWord,
   PracticeLogEntry,
@@ -231,9 +236,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: native_note_moves, native_card_moves.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves.
  */
-export const PROJECTION_VERSION = 19;
+export const PROJECTION_VERSION = 20;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -820,31 +825,167 @@ export async function createRepository(
       ),
 
     practiceAnswers: (lang) =>
-      serial(async () =>
-        (
+      serial(async () => {
+        const words = await wordsNow(driver, lang);
+        return (
           await driver.exec(
             "SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers WHERE lang = ? ORDER BY at, key, kind",
             [lang],
           )
         ).map((r) => ({
-          key: String(r["key"]),
+          key: words.get(String(r["key"])) ?? String(r["key"]),
           kind: String(r["kind"]),
           result: Number(r["result"]),
           at: Number(r["at"]),
           ...(r["point"] ? { point: String(r["point"]) } : {}),
           ...(r["topic"] ? { topic: String(r["topic"]) } : {}),
           ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
+        }));
+      }),
+
+    practiceItems: (lang) =>
+      serial(async () => {
+        const words = await wordsNow(driver, lang);
+        // One item a word and skill: of merged words, the one answered last.
+        const items = new Map<string, ItemState>();
+        for (const r of await driver.exec(
+          "SELECT state FROM practice_items WHERE lang = ? ORDER BY key, skill",
+          [lang],
+        )) {
+          const state = json<ItemState>(r["state"]);
+          const key = words.get(state.key) ?? state.key;
+          const id = `${key}\u0000${state.skill}`;
+          const held = items.get(id);
+          if (!held || (state.lastReview ?? 0) > (held.lastReview ?? 0))
+            items.set(id, key === state.key ? state : { ...state, key });
+        }
+        return [...items.values()];
+      }),
+
+    todayPlan: (lang, day) =>
+      serial(async () => {
+        const rows = await driver.exec(
+          "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day = ?",
+          [lang, day],
+        );
+        return (await plansOfDays(driver, lang, rows))[0] ?? null;
+      }),
+
+    planAt: (lang, at) => serial(() => planAt(driver, lang, at)),
+
+    todayPlans: (lang, sinceDay) =>
+      serial(async () =>
+        plansOfDays(
+          driver,
+          lang,
+          await driver.exec(
+            "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ? ORDER BY day",
+            [lang, sinceDay],
+          ),
+        ),
+      ),
+
+    lastPlansBefore: (lang, day, n) =>
+      serial(async () =>
+        plansOfDays(
+          driver,
+          lang,
+          await driver.exec(
+            `SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day IN
+               (SELECT DISTINCT day FROM today_plans WHERE lang = ? AND day < ?
+                 ORDER BY day DESC LIMIT ?)
+              ORDER BY day`,
+            [lang, lang, day, Math.max(0, Math.floor(n))],
+          ),
+        ),
+      ),
+
+    startDay: (lang) =>
+      serial(async () => {
+        const rows = await driver.exec("SELECT day FROM start_days WHERE lang = ?", [lang]);
+        return rows[0] ? Number(rows[0]["day"]) : null;
+      }),
+
+    topicAnswers: (lang) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            "SELECT topic, result, at FROM practice_answers WHERE lang = ? AND topic IS NOT NULL ORDER BY at, id",
+            [lang],
+          )
+        ).map((r) => ({
+          topic: String(r["topic"]),
+          correct: Number(r["result"]) > 0,
+          at: Number(r["at"]),
         })),
       ),
 
-    practiceItems: (lang) =>
+    knownMarks: (lang) =>
       serial(async () =>
         (
-          await driver.exec("SELECT state FROM practice_items WHERE lang = ? ORDER BY key, skill", [
+          await driver.exec("SELECT key, at FROM known_marks WHERE lang = ? ORDER BY at, key", [
             lang,
           ])
-        ).map((r) => json<ItemState>(r["state"])),
+        ).map((r) => ({ key: String(r["key"]), at: Number(r["at"]) })),
       ),
+
+    reviewedCardIds: (lang, since, until) =>
+      serial(async () =>
+        (
+          await driver.exec(
+            `SELECT DISTINCT r.card_id FROM ${OWN_REVIEWS}
+              WHERE r.lang = ? AND r.at >= ? AND r.at < ? ORDER BY r.card_id`,
+            [lang, since, until],
+          )
+        ).map((r) => Number(r["card_id"])),
+      ),
+
+    planRefsAnswered: (lang, since, until) =>
+      serial(async () => {
+        const rows = await driver.exec(
+          `SELECT plan_refs FROM practice_answers
+            WHERE lang = ? AND at >= ? AND at < ? AND plan_refs IS NOT NULL`,
+          [lang, since, until],
+        );
+        return new Set(rows.flatMap((r) => json<unknown[]>(r["plan_refs"]).filter(isItemRef)));
+      }),
+
+    lastActiveAt: (lang, before) =>
+      serial(async () => {
+        const [row] = await driver.exec(
+          "SELECT max(at) AS at FROM last_active WHERE lang = ? AND at < ?",
+          [lang, before ?? Number.MAX_SAFE_INTEGER],
+        );
+        return row?.["at"] == null ? null : Number(row["at"]);
+      }),
+
+    answersBetween: (lang, since, until) =>
+      serial(async () => {
+        const words = await wordsNow(driver, lang);
+        return (
+          await driver.exec(
+            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs,
+                    json_extract(e.payload, '$.skill') AS skill, json_extract(e.payload, '$.ms') AS ms
+               FROM practice_answers a JOIN events e ON e.id = a.id
+              WHERE a.lang = ? AND a.at >= ? AND a.at < ? ORDER BY a.at, a.id`,
+            [lang, since, until],
+          )
+        ).map((r): GivenAnswer => {
+          const refs =
+            r["plan_refs"] == null ? [] : json<unknown[]>(r["plan_refs"]).filter(isItemRef);
+          return {
+            key: words.get(String(r["key"])) ?? String(r["key"]),
+            skill: String(r["skill"]) as Skill,
+            at: Number(r["at"]),
+            ms: Number(r["ms"] ?? 0),
+            ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
+            ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
+            ...(refs.length ? { planRefs: refs } : {}),
+          };
+        });
+      }),
+
+    answerDays: (lang, before, n) => serial(() => answerDays(driver, lang, before, n)),
 
     activity: (sinceMs) =>
       serial(async () =>

@@ -379,14 +379,56 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
   ],
   [
+    // Today (TodayPlanned): every plan made for a day, and the refs of the plan an answer stands
+    // for (a JSON array).
+    `CREATE TABLE today_plans (
+       lang TEXT NOT NULL,
+       day INTEGER NOT NULL,
+       plan TEXT NOT NULL,
+       hlc TEXT NOT NULL,
+       PRIMARY KEY (lang, day, hlc)
+     )`,
+    `ALTER TABLE practice_answers ADD COLUMN plan_refs TEXT`,
+    // Words marked "I know it", with the time of the newest mark.
+    `CREATE TABLE known_marks (
+       lang TEXT NOT NULL,
+       key TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, key)
+     )`,
+    // The last activity in every quarter of an hour, per language, so that the last one before a
+    // study day can be read in any time zone. A table of its own, since a deleted text takes its
+    // seen ranges with it. `talk_langs` gives a Talk message its language.
+    `CREATE TABLE last_active (
+       lang TEXT NOT NULL,
+       quarter INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, quarter)
+     )`,
+    `CREATE TABLE talk_langs (
+       conversation_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL
+     )`,
+    // The next study day of the device that gave the answer, empty for answers from before 0.5.0.
+    `ALTER TABLE native_reviews ADD COLUMN not_before INTEGER`,
+    // The study day of the first 0.5.0 open per language (SettingChanged `start:<lang>`).
+    `CREATE TABLE start_days (
+       lang TEXT PRIMARY KEY,
+       day INTEGER NOT NULL
+     )`,
+  ],
+  [
     // Notes and cards that were merged into others (NativeCardsMerged), each with the one that
     // stayed, so that later events about them reach it.
     `CREATE TABLE native_note_moves (
        lang TEXT NOT NULL,
        note INTEGER NOT NULL,
        to_note INTEGER NOT NULL,
+       -- The word of the note that went, for what is kept by word (exercises, marks, the day's plan).
+       key TEXT,
        PRIMARY KEY (lang, note)
      )`,
+    `CREATE INDEX native_note_moves_key ON native_note_moves (lang, key)`,
     `CREATE INDEX native_note_moves_to ON native_note_moves (lang, to_note)`,
     `CREATE TABLE native_card_moves (
        lang TEXT NOT NULL,
@@ -416,6 +458,11 @@ export const PROJECTION_TABLES = [
   "prioritized",
   "practice_items",
   "practice_answers",
+  "today_plans",
+  "known_marks",
+  "last_active",
+  "talk_langs",
+  "start_days",
   "word_evidence",
   "reading_progress",
   "read_pages",
@@ -464,6 +511,23 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
 }
 
 /**
+ * Development databases from before 0.5.0 can have the merge tables as migration 24, which is the
+ * one of the day's plan now. They go back to 23; the replay fills both again.
+ */
+async function beforeBothBranches(driver: SqlDriver, version: number): Promise<number> {
+  if (version !== 24) return version;
+  const own = await driver.exec(
+    "SELECT name FROM sqlite_master WHERE name IN ('native_note_moves', 'native_card_moves')",
+  );
+  if (own.length === 0) return version;
+  await driver.transaction(async () => {
+    for (const { name } of own) await driver.exec(`DROP TABLE ${String(name)}`);
+    await driver.exec("PRAGMA user_version = 23");
+  });
+  return 23;
+}
+
+/**
  * Bring the database to the latest schema. Idempotent: already-applied migrations are
  * skipped, so it is safe to call on every open. Throws if the DB is from a newer version.
  */
@@ -473,7 +537,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  for (let v = current; v < SCHEMA_VERSION; v++) {
+  for (let v = await beforeBothBranches(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);
       // PRAGMA cannot be parameterised; v is an integer we control.

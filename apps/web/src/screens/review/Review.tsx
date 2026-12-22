@@ -377,11 +377,10 @@ export function Review() {
   }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
   const waiting = queue.data?.waiting ?? 0;
-  // To go: the cards ready now. A new card answered once comes back later and counts under
-  // "to retry" until then, so the number moves with every first answer.
+  // To go: the cards ready now. A missed card comes back once and counts under "to retry" until
+  // then, so the number moves with every first answer.
   const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
   const left = toGo + waiting;
-  const deferred = queue.data?.deferred ?? 0;
   // A swipe answers on the front too: no need to show the answer first.
   const cardRef = useRef<HTMLElement>(null);
   const swipe = useSwipe({
@@ -507,9 +506,7 @@ export function Review() {
             {answerCount ? `${plural(answerCount, "answer")} this session. ` : null}
             {waiting > 0
               ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
-              : deferred > 0
-                ? `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
-                : "More cards are optional."}
+              : "More cards are optional."}
           </p>
           <div className="review-end-actions">
             <Link to={home.to} className="k-btn k-btn--primary">

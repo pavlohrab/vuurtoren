@@ -4,16 +4,26 @@
  * the end, one step easier (`comeBack`). FSRS decides when, Elo decides how hard.
  * Deterministic for a given rng.
  */
-import { generate } from "./generate.js";
+import { generate, metIn, withoutMetSentence } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
-import { STEP_OF, chooseExercise, missesByPoint, type GrammarPoint } from "./choose.js";
+import {
+  STEP_OF,
+  chooseExercise,
+  missesByPoint,
+  openRung,
+  recentKinds,
+  stageOf,
+  type ChooseInput,
+  type GrammarPoint,
+} from "./choose.js";
+import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
-import type { Exercise, ExerciseKind, ItemState, WordData } from "./types.js";
+import type { Exercise, ExerciseKind, ItemState, Skill, WordData } from "./types.js";
 
 const DAY_MS = 86_400_000;
-/** Lesson sizes: Short, Normal, Long. */
-export const LESSON_SIZES = [5, 10, 15] as const;
+/** The lesson sizes to choose from. */
+export const LESSON_SIZES = [5, 10, 15, 20] as const;
 export const LESSON_SIZE = 10;
 /** A grammar point missed this often in the last week gets more room. */
 const WEAK_POINT_MISSES = 2;
@@ -25,7 +35,10 @@ export interface LessonInput {
   signals: readonly WordSignals[];
   states: readonly ItemState[];
   answers: readonly EloAnswer[];
-  /** Number of words (default 10). */
+  /**
+   * Number of words (default 10). Planned items, then known checks, count toward it, and those
+   * past it are left out.
+   */
   size?: number;
   now: number;
   /** The language server can hear speech: "say" exercises may come in. */
@@ -42,6 +55,27 @@ export interface LessonInput {
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
   dueOnly?: boolean;
+  /**
+   * The learner's start day (S29b), null before there is one. Given, a rung must be opened, a word does
+   * not get a kind it had the last day it was asked when another fits, and a meaning choice has its
+   * sentence.
+   */
+  startDay?: number | null | undefined;
+  /**
+   * The planned items of a plan lesson, built in place of the due ones, whatever their due date.
+   * Each is asked at the word's open rung, or the next one down, and keeps its own skill. A word
+   * with nothing there gets its lowest kind above it. An item whose word is missing or fits no
+   * kind is left out, so the caller compares by key and skill.
+   */
+  scheduled?: readonly Item[] | undefined;
+  /** Words marked "I know it" that get their one Understand check. */
+  knownChecks?: ReadonlySet<string> | undefined;
+}
+
+/** A word in one skill, the unit that is scheduled. */
+interface Item {
+  key: string;
+  skill: Skill;
 }
 
 const startOf = (s: WordSignals | undefined): GripStart => ({
@@ -62,6 +96,8 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 
 /** The word with only the sentences an exercise kind may use (the sentence guard rail). */
 function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData {
+  // A meaning choice shows the sentence the word was met in, however long.
+  if (kind === "meaning-choice") return word;
   const build =
     kind === "scramble" || kind === "dictation" || kind === "say" || kind === "listen-build";
   const max = build ? BUILD_MAX_WORDS : GAP_MAX_WORDS;
@@ -80,11 +116,9 @@ function candidates(
   word: WordData,
   pool: readonly WordData[],
   rng: Rng,
-  speaking = false,
-  coverage?: number,
-  writing = false,
-  beginner = false,
+  input: Pick<LessonInput, "speaking" | "writing" | "beginner" | "coverage" | "startDay">,
 ): Exercise[] {
+  const { speaking, writing, beginner, coverage } = input;
   const out: Exercise[] = [];
   for (const kind of KINDS) {
     if (kind === "say" && !speaking) continue;
@@ -94,7 +128,7 @@ function candidates(
     // Building needs the sentence's English on top (5.7.4); without it, no building.
     if (ex && beginner && ex.kind === "verb-form" && /past tense/.test(ex.instruction)) continue;
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
-      out.push(ex);
+      out.push(input.startDay === undefined ? withoutMetSentence(ex) : ex);
   }
   return out;
 }
@@ -131,6 +165,9 @@ const TOPIC_OF: Partial<Record<ExerciseKind, string>> = {
   scramble: "word-order-v2",
 };
 
+/** The grammar page of a kind, for answers that carry no topic. None for "verb-form". */
+export const topicOfKind = (kind: ExerciseKind): string | undefined => TOPIC_OF[kind];
+
 /** The grammar page and, where the generator gave none, the reason line. */
 function withTopic(ex: Exercise): Exercise {
   const topic =
@@ -157,7 +194,7 @@ const usedSentence = (ex: Exercise): string | undefined =>
 
 /** "Where you met it": the word's first sentence, when the exercise used another one (5.7.4). */
 function withMetIn(ex: Exercise, word: WordData): Exercise {
-  const first = word.sentences.find((x) => x.source === "anki" || x.source === "text");
+  const first = metIn(word);
   if (!first || usedSentence(ex) === first.text) return ex;
   return {
     ...ex,
@@ -185,6 +222,59 @@ function spreadKinds(xs: Exercise[]): Exercise[] {
   }
   return out;
 }
+
+/**
+ * The exercise at a rung, else at the next one down. A card word takes a "pick it" kind when the
+ * word has nothing else.
+ */
+export function askAt(ask: ChooseInput, atRung: 1 | 2 | 3): Exercise | null {
+  return (
+    chooseExercise({ ...ask, atRung }) ??
+    (ask.hasCard ? chooseExercise({ ...ask, hasCard: false, atRung: 1 }) : null)
+  );
+}
+
+/**
+ * The pick with the word's recent kinds left out (S23): the widest set that leaves another kind of
+ * the same rung, else any kind of the rung. A card word gets one of them back before it gets "pick
+ * the meaning".
+ */
+function rotate(
+  pick: (avoid: ReadonlySet<ExerciseKind>, rung?: number) => Exercise | null,
+  leaveOut: readonly ReadonlySet<ExerciseKind>[],
+  hasCard: boolean,
+): Exercise | null {
+  const any = pick(new Set());
+  if (!any) return null;
+  const rung = stageOf(STEP_OF[any.kind]);
+  for (const avoid of leaveOut) {
+    const other = pick(avoid, rung);
+    if (!other || stageOf(STEP_OF[other.kind]) !== rung) continue;
+    if (!(hasCard && STEP_OF[other.kind] === 1 && STEP_OF[any.kind] > 1)) return other;
+  }
+  return any;
+}
+
+/**
+ * For a planned item with nothing at its open rung or below: the lowest step above it, in the
+ * item's own skill if it has one there. Never "use".
+ */
+function askAbove(
+  ask: ChooseInput,
+  skill: Skill,
+  leaveOut: readonly ReadonlySet<ExerciseKind>[],
+): Exercise | null {
+  const above = ask.candidates.filter((ex) => ex.kind !== "use");
+  const step = Math.min(...above.map((ex) => STEP_OF[ex.kind]));
+  const lowest = above.filter((ex) => STEP_OF[ex.kind] === step);
+  const own = lowest.filter((ex) => ex.skill === skill);
+  const from = { ...ask, candidates: own.length ? own : lowest };
+  return rotate((avoid) => chooseExercise({ ...from, atRung: 3, avoid }), leaveOut, ask.hasCard);
+}
+
+/** The check of a word marked known: "pick it", or a step 2 kind for a card word. */
+const askCheck = (ask: ChooseInput): Exercise | null =>
+  (ask.hasCard ? null : chooseExercise({ ...ask, atRung: 1, cap: 1 })) ?? askAt(ask, 1);
 
 /** Not graded and not recorded: "meet" and "pairs" (5.7.7). */
 export const UNGRADED: ReadonlySet<ExerciseKind> = new Set(["meet", "pairs"]);
@@ -241,43 +331,83 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   const due = input.states
     .filter((s) => s.due <= input.now && sig.has(s.key))
     .sort((a, b) => a.due - b.due);
-  const dueKeys = [...new Set(due.map((s) => s.key))];
+  const items: readonly Item[] = input.scheduled?.filter((x) => sig.has(x.key)) ?? due;
+  const checkKeys = [...(input.knownChecks ?? [])].filter((k) => sig.has(k));
+  const dueKeys = [...new Set(items.map((s) => s.key))];
   // Pick more than needed: a word may have no exercise that fits.
   const keys = input.dueOnly ? [] : pickWords(signals, dueKeys, size * 2, input.now);
-  const starts = new Map([...dueKeys, ...keys].map((k) => [k, startOf(sig.get(k))]));
+  const starts = new Map([...dueKeys, ...keys, ...checkKeys].map((k) => [k, startOf(sig.get(k))]));
   const elo = replay(input.answers, starts);
   const favour = weakPoints(input.answers, input.now);
-  const build = (key: string, scheduled?: ItemState) => {
+  const build = (key: string, item?: Item, check = false) => {
     const word = byKey.get(key)!;
     const s = sig.get(key);
-    const available = candidates(
-      word,
-      input.words,
-      rng,
-      input.speaking,
-      input.coverage,
-      input.writing,
-      input.beginner,
-    );
-    const choices = scheduled ? available.filter((ex) => ex.skill === scheduled.skill) : available;
-    const ex =
-      chooseExercise({
-        key,
-        state: word.state,
-        hasCard: s?.hasCard ?? false,
-        start: starts.get(key)!,
-        candidates: choices,
-        elo,
-        answers: input.answers,
-        favour,
-      }) ?? (scheduled ? (choices.find((ex) => ex.kind !== "use") ?? choices[0]) : null);
-    return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
+    const planned = input.scheduled !== undefined && item !== undefined;
+    const available = candidates(word, input.words, rng, input);
+    // A planned item takes any kind; a due one only those of its skill.
+    const choices =
+      item && !planned ? available.filter((ex) => ex.skill === item.skill) : available;
+    const hasCard = s?.hasCard ?? false;
+    const ask: ChooseInput = {
+      key,
+      state: word.state,
+      hasCard,
+      start: starts.get(key)!,
+      candidates: choices,
+      elo,
+      answers: input.answers,
+      favour,
+    };
+    const floor = word.state === "known" ? 1 : 0;
+    const leaveOut = recentKinds(input.answers, key, studyDayStart(input.now));
+    let chosen: Exercise | null;
+    if (check) chosen = askCheck(ask);
+    else if (planned) {
+      const open = openRung(input.answers, key, input.startDay ?? null, floor);
+      chosen =
+        rotate((avoid) => askAt({ ...ask, avoid }, open), leaveOut, hasCard) ??
+        askAbove(ask, item.skill, leaveOut);
+    } else if (input.startDay === undefined) {
+      chosen =
+        chooseExercise(ask) ??
+        (item ? (choices.find((ex) => ex.kind !== "use") ?? choices[0] ?? null) : null);
+    } else {
+      const open = openRung(input.answers, key, input.startDay, floor);
+      // A due item with nothing within the guard rail is asked, but never above its open rung.
+      const guarded = chooseExercise({ ...ask, open }) !== null;
+      chosen = rotate(
+        (avoid, rung) => {
+          const from = {
+            ...ask,
+            open,
+            avoid,
+            // The pick runs over all open rungs, so another kind is looked for in this one.
+            candidates: rung ? choices.filter((ex) => stageOf(STEP_OF[ex.kind]) === rung) : choices,
+          };
+          if (guarded) return chooseExercise(from);
+          return item ? askAt(from, open) : null;
+        },
+        leaveOut,
+        hasCard,
+      );
+    }
+    if (!chosen) return null;
+    const ex = withTopic(withExtraTile(withMetIn(chosen, word)));
+    if (check) return { ...ex, knownCheck: true };
+    if (!planned) return ex;
+    return { ...ex, skill: item.skill, askedRung: stageOf(STEP_OF[ex.kind]) as 1 | 2 | 3 };
   };
   const reviews: Exercise[] = [];
-  for (const item of due) {
+  for (const item of items) {
     if (reviews.length >= size) break;
     const ex = build(item.key, item);
     if (ex) reviews.push(ex);
+  }
+  const checks: Exercise[] = [];
+  for (const key of checkKeys) {
+    if (reviews.length + checks.length >= size) break;
+    const ex = build(key, undefined, true);
+    if (ex) checks.push(ex);
   }
   const reviewed = new Set(reviews.map((ex) => ex.key));
   const tracked = new Set(
@@ -285,21 +415,24 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   );
   const extra: Exercise[] = [];
   for (const key of keys) {
-    if (reviews.length + extra.length >= size) break;
-    if (reviewed.has(key)) continue;
+    if (reviews.length + checks.length + extra.length >= size) break;
+    if (reviewed.has(key) || checkKeys.includes(key)) continue;
     const ex = build(key);
     if (ex && (input.only || !tracked.has(`${key}\0${ex.skill}`))) extra.push(ex);
   }
-  if (input.dueOnly) return spreadKinds(reviews);
-  const lesson = [...spreadKinds(reviews), ...spreadKinds(extra)];
+  if (input.dueOnly) return spreadKinds([...reviews, ...checks]);
+  const lesson = [...spreadKinds(reviews), ...spreadKinds(checks), ...spreadKinds(extra)];
   // Words never practised and without a card are shown first ("meet it"); three or more words
   // at step 1 get a match-pairs warm-up before the exercises. A grammar topic answer is not word
   // practice.
   const practised = new Set(input.answers.filter((a) => !a.fromTopic).map((a) => a.key));
+  // A known check asks first: no meet card and no pairs to give its meaning away.
   const meets = [...new Set(lesson.map((ex) => ex.key))]
-    .filter((key) => !sig.get(key)?.hasCard && !practised.has(key))
+    .filter((key) => !sig.get(key)?.hasCard && !practised.has(key) && !checkKeys.includes(key))
     .flatMap((key) => meetCard(byKey.get(key)!) ?? []);
-  const firstStep = lesson.filter((ex) => STEP_OF[ex.kind] === 1).map((ex) => byKey.get(ex.key)!);
+  const firstStep = lesson
+    .filter((ex) => STEP_OF[ex.kind] === 1 && !ex.knownCheck)
+    .map((ex) => byKey.get(ex.key)!);
   const warmUp = firstStep.length >= 3 ? pairsCard(firstStep, rng) : null;
   return [...meets, ...(warmUp ? [warmUp] : []), ...lesson];
 }
@@ -322,18 +455,13 @@ export function anotherExample(
   const step = STEP_OF[shown.kind];
   const fresh = (ex: Exercise | null): ex is Exercise =>
     !!ex && !!ex.prompt.sentence && ex.prompt.sentence !== used;
-  const same = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
+  const made = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
+  const same = made && input.startDay === undefined ? withoutMetSentence(made) : made;
   const ex = fresh(same)
     ? same
-    : candidates(
-        rest,
-        input.words,
-        rng,
-        input.speaking,
-        input.coverage,
-        input.writing,
-        input.beginner,
-      ).find((c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use");
+    : candidates(rest, input.words, rng, input).find(
+        (c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use",
+      );
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }
 
@@ -352,15 +480,7 @@ export function comeBack(
     state: word.state,
     hasCard: s?.hasCard ?? false,
     start,
-    candidates: candidates(
-      word,
-      input.words,
-      rng,
-      input.speaking,
-      input.coverage,
-      input.writing,
-      input.beginner,
-    ),
+    candidates: candidates(word, input.words, rng, input),
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,

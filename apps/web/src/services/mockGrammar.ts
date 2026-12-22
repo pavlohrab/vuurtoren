@@ -7,12 +7,14 @@ import {
   type AnalyzedToken,
   type Exercise,
   type GrammarHit,
+  type TopicScore,
   type TopicSentence,
   type WordData,
   MIN_TOPIC_ITEMS,
   buildTopicSession,
   countHits,
   createRng,
+  topicScore,
 } from "@app/core";
 import type { StoredText } from "@app/db";
 import type {
@@ -468,6 +470,16 @@ export function createMockGrammar(
 ) {
   const hitsOf = (t: StoredText) => mockHits(t);
   const practised = new Set<string>();
+  // Demo scores: one topic mastered, one mastered and due for a refresh, one in progress.
+  const scored = (right: number, of: number, daysAgo: number) => {
+    const now = Date.now();
+    const at = now - daysAgo * 86_400_000;
+    const answers = Array.from({ length: of }, (_, i) => ({
+      correct: i >= of - right,
+      at: at + i,
+    }));
+    return topicScore(answers, now);
+  };
 
   function library(detects: Set<string>): (LibraryGrammarExample & { hit: GrammarHit })[] {
     const out: (LibraryGrammarExample & { hit: GrammarHit })[] = [];
@@ -513,6 +525,15 @@ export function createMockGrammar(
     async practisedTopics(): Promise<string[]> {
       await wait();
       return [...practised];
+    },
+
+    async grammarScores(): Promise<Record<string, TopicScore>> {
+      await wait();
+      return {
+        "de-het": scored(11, 12, 2),
+        "separable-verbs": scored(10, 10, 45),
+        inversion: scored(5, 8, 1),
+      };
     },
 
     async markTopicPractised(topicId: string): Promise<void> {

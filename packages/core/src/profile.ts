@@ -85,6 +85,13 @@ export function profileMode(
 }
 
 /**
+ * Words are in Vuurtoren. Only then are they planned, dated or counted for a goal (spec S64).
+ */
+export function wordsHere(profile: Pick<LanguageProfile, "mode"> | null | undefined): boolean {
+  return profileMode(profile) === "native";
+}
+
+/**
  * A fresh profile: everything goes to `Vuurtoren::<Lang>` (reading/Converse/AI subdecks). New
  * learners hold their cards in Vuurtoren unless they say they use Anki.
  */

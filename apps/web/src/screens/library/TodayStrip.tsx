@@ -197,8 +197,7 @@ function ContinueWaiting() {
 
 /**
  * Today beside or under the book: the cards due and the exercises due, each a link that starts
- * it, with what the daily limit keeps for tomorrow under them. The same counts as on Words
- * and Practice.
+ * it. The same counts as on Words and Practice.
  */
 function TodayRow() {
   const today = useToday();
@@ -243,7 +242,6 @@ function TodayRow() {
               : "Exercises done for today"}
         </span>
       </Link>
-      {today.limit ? <span className="today-line-limit">{today.limit}</span> : null}
     </div>
   );
 }

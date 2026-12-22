@@ -7,6 +7,7 @@ import {
   bookItemKeys,
   checkBookItem,
   isVerbSecond,
+  withoutMetSentence,
 } from "@app/core";
 import type { WordInfo } from "@app/db";
 import { createRng, generate, shuffle } from "../../practice/engine.js";
@@ -78,7 +79,8 @@ export function createCoursePractice(ctx: CourseContext) {
       for (const w of order) {
         if (out.length >= size) break;
         const kind = kinds[(startKind + round + out.length) % kinds.length];
-        const ex = kind ? generate(kind, w, words, rng) : null;
+        const made = kind ? generate(kind, w, words, rng) : null;
+        const ex = made && withoutMetSentence(made);
         if (ex && !out.some((o) => o.key === ex.key && o.kind === ex.kind)) out.push(ex);
       }
     }

@@ -61,6 +61,11 @@ export function review(
   };
 }
 
+/** The same state, due no earlier than `at` (a miss waits for the next day). */
+export function notBefore(state: ItemState, at: number): ItemState {
+  return { ...state, due: Math.max(state.due, at) };
+}
+
 /**
  * FSRS recall of a practised pair at time `at` (ms), with the skill's parameters (the defaults
  * when not given). 1 at or before its last review, which is when this state was made.

@@ -7,22 +7,29 @@ import {
   type OpenSqlite,
   addStarterWords,
   readAnkiPackage,
+  starterKey,
 } from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type LanguageProfile,
   defaultProfile,
+  isDone,
   meaningKey,
+  nextStudyDayStart,
+  ref,
+  reviewRefs,
   studyDayStart,
 } from "@app/core";
 import { inYourWords } from "@app/ui";
-import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { failOnce } from "@app/db/testing";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { createLiveNative } from "./liveNative.js";
+import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import { createLiveToday } from "./liveToday.js";
 import { createLiveServices } from "./live.js";
 import { loadStarterWords } from "./starterWords.js";
 
@@ -173,6 +180,22 @@ afterEach(async () => {
   repo = undefined;
 });
 
+/** Today's plan as Review reads it, with the settings as they come. */
+const planFor = (
+  r: VuurtorenRepository,
+  profile: () => Promise<LanguageProfile>,
+  now: () => number,
+) =>
+  createLiveToday({
+    repo: r,
+    lang: async () => "nl",
+    settings: async () => DEFAULT_SETTINGS,
+    profile,
+    practice: { lessonFromRefs: async () => [], freshCount: async () => 0 },
+    starterWords: loadStarterWords,
+    now,
+  }).reviewPlan;
+
 async function setup(
   profile: LanguageProfile,
   optimizer?: RunOptimizer,
@@ -191,6 +214,11 @@ async function setup(
   let current = profile;
   const live = createLiveNative({
     repo: r,
+    plan: planFor(
+      r,
+      async () => current,
+      () => t,
+    ),
     lang: async () => "nl",
     profile: async () => current,
     saveProfile: async (p) => {
@@ -258,6 +286,52 @@ async function addHistory() {
         durationMs: 1000,
       })),
     ),
+  });
+}
+
+/** A deck file with one new card: de kat, cat, and a picture. */
+function oneWordDeck() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE col (crt INTEGER, models TEXT, decks TEXT, dconf TEXT)");
+  db.exec("CREATE TABLE notes (id INTEGER, mid INTEGER, flds TEXT, tags TEXT)");
+  db.exec(
+    "CREATE TABLE cards (id INTEGER, nid INTEGER, did INTEGER, ord INTEGER, type INTEGER, queue INTEGER, due INTEGER, ivl INTEGER, odue INTEGER, odid INTEGER)",
+  );
+  db.exec(
+    "CREATE TABLE revlog (id INTEGER, cid INTEGER, ease INTEGER, type INTEGER, time INTEGER)",
+  );
+  const models = {
+    5: {
+      id: 5,
+      name: "Basic",
+      type: 0,
+      css: "",
+      flds: [
+        { name: "Front", ord: 0 },
+        { name: "Back", ord: 1 },
+      ],
+      tmpls: [
+        {
+          name: "Card 1",
+          ord: 0,
+          qfmt: "{{Front}}",
+          afmt: '{{FrontSide}}<hr>{{Back}}<img src="k.png">',
+        },
+      ],
+    },
+  };
+  db.prepare("INSERT INTO col VALUES (?,?,?,?)").run(
+    NOW / 1000 - 100 * 86400,
+    JSON.stringify(models),
+    JSON.stringify({ 1: { id: 1, name: "Words", conf: 1, dyn: 0 } }),
+    JSON.stringify({ 1: { new: { delays: [1, 10], perDay: 20 } } }),
+  );
+  db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run("de kat\x1fcat");
+  db.prepare("INSERT INTO cards VALUES (11, 1, 1, 0, 0, 0, 1, 0, 0, 0)").run();
+  return zipSync({
+    "collection.anki2": db.serialize(),
+    media: new TextEncoder().encode('{"0":"k.png"}'),
+    0: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
   });
 }
 
@@ -406,48 +480,7 @@ describe("native services", () => {
 
   it("imports a deck file, reviews with intervals, and undoes an answer", async () => {
     const { live, tick } = await setup(defaultProfile("nl"));
-    const db = new DatabaseSync(":memory:");
-    db.exec("CREATE TABLE col (crt INTEGER, models TEXT, decks TEXT, dconf TEXT)");
-    db.exec("CREATE TABLE notes (id INTEGER, mid INTEGER, flds TEXT, tags TEXT)");
-    db.exec(
-      "CREATE TABLE cards (id INTEGER, nid INTEGER, did INTEGER, ord INTEGER, type INTEGER, queue INTEGER, due INTEGER, ivl INTEGER, odue INTEGER, odid INTEGER)",
-    );
-    db.exec(
-      "CREATE TABLE revlog (id INTEGER, cid INTEGER, ease INTEGER, type INTEGER, time INTEGER)",
-    );
-    const models = {
-      5: {
-        id: 5,
-        name: "Basic",
-        type: 0,
-        css: "",
-        flds: [
-          { name: "Front", ord: 0 },
-          { name: "Back", ord: 1 },
-        ],
-        tmpls: [
-          {
-            name: "Card 1",
-            ord: 0,
-            qfmt: "{{Front}}",
-            afmt: '{{FrontSide}}<hr>{{Back}}<img src="k.png">',
-          },
-        ],
-      },
-    };
-    db.prepare("INSERT INTO col VALUES (?,?,?,?)").run(
-      NOW / 1000 - 100 * 86400,
-      JSON.stringify(models),
-      JSON.stringify({ 1: { id: 1, name: "Words", conf: 1, dyn: 0 } }),
-      JSON.stringify({ 1: { new: { delays: [1, 10], perDay: 20 } } }),
-    );
-    db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run("de kat\x1fcat");
-    db.prepare("INSERT INTO cards VALUES (11, 1, 1, 0, 0, 0, 1, 0, 0, 0)").run();
-    const apkg = zipSync({
-      "collection.anki2": db.serialize(),
-      media: new TextEncoder().encode('{"0":"k.png"}'),
-      0: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-    });
+    const apkg = oneWordDeck();
     const { token, decks } = await live.openPackage(new File([apkg], "words.apkg"));
     expect(decks).toEqual([{ name: "Words", notes: 1, cards: 1, reviews: 0 }]);
     expect(await live.importPackage(token, ["Words"])).toMatchObject({ cards: 1, media: 1 });
@@ -458,11 +491,11 @@ describe("native services", () => {
     expect(card).toMatchObject({ layout: "vocab", word: "de kat", gloss: "cat", isNew: true });
     // It came from a deck file, so the review shows its deck.
     expect(card.fromAnki).toBe(true);
-    expect(card.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.stringMatching(/d$/) });
+    expect(card.intervals).toEqual({ 1: "1m", 2: "1d", 3: "1d", 4: expect.stringMatching(/d$/) });
     const blob = await live.mediaFile(card.media["k.png"]!);
     expect(blob?.type).toBe("image/png");
 
-    const { reviewId } = await live.answerReview(card.cardId, 3, 4000);
+    const { reviewId } = await live.answerReview(card.cardId, 1, 4000);
     tick(1000);
     // It can come forward in this session, even though it is already off the Today list.
     const after = await live.reviewQueue(undefined, {
@@ -471,7 +504,7 @@ describe("native services", () => {
     });
     expect(after).toMatchObject({ due: 0, fresh: 0 });
     expect(after.cards[0]).toMatchObject({ cardId: 11, isNew: false });
-    expect(after.cards[0]?.intervals[1]).toBe("1m");
+    expect(after.cards[0]?.intervals[1]).toBe("1d");
     expect(await live.reviewQueue()).toMatchObject({ due: 0, fresh: 0, waiting: 0, cards: [] });
     tick(60 * 60_000);
     expect(await live.reviewQueue()).toMatchObject({ cards: [] });
@@ -533,7 +566,7 @@ describe("native services", () => {
     await live.answerReview(10, 3, 2000);
     const s = (await repo!.nativeCard("nl", 10))!.card.schedule!;
     expect(s.scheduledDays).toBeGreaterThan(7);
-    expect(new Date(s.due).getDay()).toBe(0);
+    expect(new Date(studyDayStart(s.due)).getDay()).toBe(0);
   });
 
   it("lets Practice and blanks answer the word's due card, once a day", async () => {
@@ -711,20 +744,21 @@ describe("starter words", () => {
 
   const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-  it("adds every level once, in order of rank, one level open at a time", async () => {
+  it("adds every level once, in order of rank, and opens none", async () => {
     const { live } = await setup(native());
     const first = await live.addStarterLevels({ levels: ALL });
     expect(first).toEqual({ added: 5270, skipped: 0 });
     expect(await live.starterLevels()).toEqual({ held: ALL, all: 10, from: 1 });
     const decks = await live.nativeDecks();
     expect(decks.map((d) => [d.name, d.fresh, d.options.newPerDay]).slice(0, 3)).toEqual([
-      ["Vuurtoren · Woorden 1–500", 500, 20],
+      ["Vuurtoren · Woorden 1–500", 500, 0],
       ["Vuurtoren · Woorden 501–1000", 564, 0],
       ["Vuurtoren · Woorden 1001–1500", 553, 0],
     ]);
     expect(decks.at(-1)!.fresh).toBe(458);
     const queue = await live.reviewQueue();
-    expect(queue.fresh).toBe(20);
+    // Today's first day, whatever the decks' own limits say.
+    expect(queue.fresh).toBe(10);
     expect(queue.cards.slice(0, 3).map((c) => c.word)).toEqual(["de", "zijn", "van"]);
     // Cards the app made carry no Anki origin (the review screen shows no deck line for them).
     expect(queue.cards.every((c) => !c.fromAnki)).toBe(true);
@@ -772,6 +806,11 @@ describe("starter words", () => {
         removeItem: (k: string) => void kept.delete(k),
       },
       lang: async () => "nl",
+      plan: planFor(
+        repo!,
+        async () => native(),
+        () => NOW,
+      ),
       profile: async () => native(),
       saveProfile: async () => undefined,
       anki: async () => Promise.reject(new Error("no anki")),
@@ -871,20 +910,40 @@ describe("starter words", () => {
     expect(keys).toContain(meaningKey("bank", bank.second!.sense));
   });
 
-  it("starts new words from the chosen level; the levels below wait until turned on", async () => {
+  it("keeps the chosen start level, and opens or closes no starter level", async () => {
     const { live } = await setup(native());
     await live.addStarterLevels({ levels: ALL, from: 3 });
     expect((await live.starterLevels()).from).toBe(3);
-    const open = async () =>
-      (await live.nativeDecks())
-        .filter((d) => d.fresh > 0 && d.options.newPerDay > 0)
-        .map((d) => d.name);
-    expect(await open()).toEqual(["Vuurtoren · Woorden 1001–1500"]);
+    const perDay = async () => (await live.nativeDecks()).map((d) => d.options.newPerDay);
+    expect(await perDay()).toEqual(ALL.map(() => 0));
     // No card is known or scheduled: the reader's evidence marks words known.
     expect((await live.reviewQueue()).due).toBe(0);
     await live.setStarterFrom(1);
-    expect(await open()).toEqual(["Vuurtoren · Woorden 1–500"]);
     expect((await live.starterLevels()).from).toBe(1);
+    expect(await perDay()).toEqual(ALL.map(() => 0));
+  });
+
+  it("a level opened on a 0.4.x device stays as it is", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1, 2] });
+    const [, second] = await live.nativeDecks();
+    await live.setDeckOptions(second!.name, { ...second!.options, newPerDay: 20 });
+    await live.setStarterFrom(1);
+    await live.reviewQueue();
+    expect((await live.nativeDecks()).map((d) => d.options.newPerDay)).toEqual([0, 20]);
+  });
+
+  it("a new target recall keeps the deck's stored new per day", async () => {
+    const { live } = await setup(native());
+    await live.addStarterLevels({ levels: [1] });
+    const [deck] = await live.nativeDecks();
+    await live.setDeckOptions(deck!.name, { ...deck!.options, newPerDay: 7 });
+    const [stored] = await live.nativeDecks();
+    await live.setDeckOptions(stored!.name, { ...stored!.options, desiredRetention: 0.85 });
+    expect((await repo!.nativeDecks("nl", NOW))[0]!.options).toMatchObject({
+      newPerDay: 7,
+      desiredRetention: 0.85,
+    });
   });
 
   it("does not add new cards to a finished Today plan, even after recreating services", async () => {
@@ -892,9 +951,13 @@ describe("starter words", () => {
     const storage = localStorage;
     storage.removeItem("vuurtoren.today.words.nl");
     try {
-      const first = createLiveServices(repo!, { platform: { storage, fetch } });
-      expect((await first.reviewOverview()).fresh).toBe(0);
       await live.addStarterLevels({ levels: [1] });
+      const first = createLiveServices(repo!, { platform: { storage, fetch } });
+      expect((await first.reviewOverview()).fresh).toBe(10);
+      for (const c of (await first.reviewQueue()).cards)
+        await first.answerReview(c.cardId, 3, 1000);
+      expect((await first.reviewOverview()).fresh).toBe(0);
+      await live.addStarterLevels({ levels: [2] });
       const reopened = createLiveServices(repo!, { platform: { storage, fetch } });
       expect((await reopened.reviewOverview()).fresh).toBe(0);
       expect((await reopened.reviewQueue()).cards).toEqual([]);
@@ -946,5 +1009,269 @@ describe("starter words", () => {
     const de = col.notes.find((n) => n.fields[0]?.startsWith("de["))!;
     expect(de.fields[0]).toBe("de[sound:word-600ccd1b71569232.mp3]");
     expect(col.notes.filter((n) => n.fields.join("").includes("[sound:"))).toHaveLength(1);
+  });
+});
+
+describe("a card answered today waits for the next day", () => {
+  const MIN = 60_000;
+  const tomorrow = nextStudyDayStart(NOW);
+
+  async function setupBeforeMove() {
+    const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card;
+    return { ...s, card };
+  }
+
+  /** The deck moved from Anki: card 10 is in review, card 20 is new. */
+  async function moved() {
+    const s = await setupBeforeMove();
+    await s.live.moveFromAnki();
+    /** The queue as the Review screen asks for it after answering `ids` in this run. */
+    const run = async (ids: number[]) =>
+      s.live.reviewQueue(undefined, { day: studyDayStart(s.at()), ids });
+    const ids = async (ids: number[] = []) => (await run(ids)).cards.map((c) => c.cardId);
+    return { ...s, run, ids };
+  }
+
+  it("keeps a failed new card off Review until the next study day starts", async () => {
+    const { live, tick, card, ids } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 1, 3000);
+    tick(15 * MIN);
+    expect(await ids()).not.toContain(20);
+    expect((await card(20)).schedule!.due).toBe(tomorrow);
+    tick(tomorrow - NOW);
+    expect(await ids()).toContain(20);
+  });
+
+  it("does not bring a new card answered Good back in the same run", async () => {
+    const { live, tick, card, run } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 3, 3000);
+    expect((await card(20)).schedule!).toMatchObject({ state: 1, due: tomorrow });
+    tick(15 * MIN);
+    const q = await run([20]);
+    expect(q.cards.map((c) => c.cardId)).not.toContain(20);
+    expect(q).toMatchObject({ waiting: 0, nextDue: null });
+  });
+
+  it.each([1, 3] as const)(
+    "brings a failed new card back once in the same run (retry rated %i)",
+    async (retry) => {
+      const { live, tick, at, card, run, ids } = await moved();
+      await live.reviewQueue();
+      await live.answerReview(20, 1, 3000);
+      await live.answerReview(10, 3, 3000);
+      // Missed a moment ago: it waits its learning step of one minute.
+      expect((await run([20])).nextDue).toBe(at() + MIN);
+      tick(MIN);
+      expect(await ids([20])).toContain(20);
+      await live.answerReview(20, retry, 3000);
+      expect((await card(20)).schedule!.due).toBeGreaterThanOrEqual(tomorrow);
+      tick(15 * MIN);
+      expect(await run([20])).toMatchObject({ waiting: 0, nextDue: null });
+      expect(await ids([20])).not.toContain(20);
+    },
+  );
+
+  it("brings a failed review card back once after its relearning step", async () => {
+    const { live, tick, at, card, run, ids } = await moved();
+    tick((await card(10)).schedule!.due - at() + MIN);
+    await live.reviewQueue();
+    await live.answerReview(10, 1, 3000);
+    await live.answerReview(20, 3, 3000);
+    expect((await card(10)).schedule!.due).toBe(nextStudyDayStart(at()));
+    expect((await run([10])).nextDue).toBe(at() + 10 * MIN);
+    tick(10 * MIN);
+    expect(await ids([10])).toContain(10);
+    await live.answerReview(10, 1, 3000);
+    tick(15 * MIN);
+    expect(await ids([10])).not.toContain(10);
+  });
+
+  it("puts the card's earlier due time back when a review is undone", async () => {
+    const { live, tick, at, card } = await moved();
+    tick((await card(10)).schedule!.due - at() + MIN);
+    const before = (await card(10)).schedule!;
+    const first = await live.answerReview(10, 1, 3000);
+    const failed = (await card(10)).schedule!;
+    const second = await live.answerReview(10, 3, 3000);
+    await live.undoReview(10, second.reviewId);
+    expect((await card(10)).schedule).toEqual(failed);
+    await live.undoReview(10, first.reviewId);
+    expect((await card(10)).schedule).toEqual(before);
+  });
+
+  it("does a card's plan item with its first answer", async () => {
+    const { live, card } = await moved();
+    const done = async () => {
+      const reviews = (await repo!.nativeReviews("nl")).filter((r) => r.at >= studyDayStart(NOW));
+      const refs = reviews.flatMap((r) =>
+        reviewRefs({ cardId: r.cardId, key: null, first: false }),
+      );
+      const facts = {
+        items: new Set<string>(),
+        keys: new Set<string>(),
+        cards: new Set(reviews.map((r) => r.cardId)),
+        planRefs: new Set(refs),
+      };
+      return isDone(ref.card(20), facts);
+    };
+    expect(await done()).toBe(false);
+    await live.answerReview(20, 1, 3000);
+    expect(await done()).toBe(true);
+    expect((await card(20)).schedule!.due).toBe(tomorrow);
+  });
+
+  it("shows on the buttons when each answer brings the card back", async () => {
+    const { live, tick, run } = await moved();
+    const fresh = (await live.reviewQueue()).cards.find((c) => c.cardId === 20)!;
+    // A miss comes back in the run after its step; Hard and Good wait for the next day.
+    expect(fresh.intervals).toEqual({
+      1: "1m",
+      2: "1d",
+      3: "1d",
+      4: expect.stringMatching(/d$/),
+    });
+    await live.answerReview(20, 1, 3000);
+    tick(MIN);
+    const again = (await run([20])).cards.find((c) => c.cardId === 20)!;
+    // It has had its one return: a second miss waits too.
+    expect(again.intervals[1]).toBe("1d");
+  });
+
+  it("says 1d just before the study day ends, and 10m for a review card's step", async () => {
+    const { live, tick, at, card } = await moved();
+    const due = (await card(10)).schedule!.due;
+    tick(nextStudyDayStart(due) - 5 * MIN - at());
+    const cards = (await live.reviewQueue()).cards;
+    expect(cards.find((c) => c.cardId === 20)!.intervals).toMatchObject({ 2: "1d", 3: "1d" });
+    expect(cards.find((c) => c.cardId === 10)!.intervals[1]).toBe("10m");
+  });
+
+  it("writes the next study day with each answer of the app, and not in Anki mode", async () => {
+    const { live, evidence, tick, at, card } = await setupBeforeMove();
+    const answers = async () =>
+      (await repo!.exportEvents()).flatMap(({ event: e }) =>
+        e.type === "CardReviewed" ? [e] : [],
+      );
+    expect(await evidence.exercise("huis", "good", 3000)).toBe(false);
+    expect(await answers()).toEqual([]);
+    await live.moveFromAnki();
+    // The reviews that came with the deck are no answers of the app.
+    expect(await answers()).toEqual([]);
+    tick((await card(10)).schedule!.due - at() + MIN);
+    await live.answerReview(20, 1, 3000);
+    expect(await evidence.exercise("huis", "good", 3000)).toBe(true);
+    const day = nextStudyDayStart(at());
+    expect(await answers()).toMatchObject([
+      { cardId: 20, notBefore: day },
+      { cardId: 10, via: "practice", notBefore: day },
+    ]);
+  });
+
+  it("holds a word missed in a reader blank until the next day too", async () => {
+    const { evidence, card } = await moved();
+    expect(await evidence.cloze("huis", false, false)).toBe(true);
+    expect((await card(10)).schedule!).toMatchObject({ state: 3, due: tomorrow });
+  });
+
+  it("keeps the same due time after a rebuild and on a device that syncs", async () => {
+    const { live, card } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 3, 3000);
+    const stored = (await card(20)).schedule!;
+    await repo!.rebuild();
+    expect((await card(20)).schedule).toEqual(stored);
+    const other = await createRepository(await createNodeDriver(), { deviceId: "e" });
+    try {
+      await other.importEvents(await repo!.exportEvents());
+      expect((await other.nativeCard("nl", 20))!.card.schedule).toEqual(stored);
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+describe("the start level of someone who brings words (S39)", () => {
+  /** The first `n` starter words, known. */
+  const know = async (n: number) =>
+    repo!.appendAll(
+      (await loadStarterWords())
+        .filter((w) => w.rank <= n)
+        .map((w): AppEvent => ({
+          type: "WordStateSet",
+          lang: "nl",
+          key: starterKey(w),
+          state: "known",
+        })),
+    );
+  const answer = (): AppEvent =>
+    ({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "huis",
+      skill: "recognition",
+      kind: "meaning-choice",
+      grade: "good",
+      correct: true,
+      ms: 1000,
+      at: NOW,
+    }) as AppEvent;
+  /** Imports a deck file of one word. */
+  const importDeck = async (live: Awaited<ReturnType<typeof setup>>["live"]) => {
+    const { token } = await live.openPackage(new File([oneWordDeck()], "words.apkg"));
+    await live.importPackage(token, ["Words"]);
+  };
+
+  it("a move from Anki decides it, A1 too", async () => {
+    const connected = () => defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    const a1 = await setup(connected());
+    await a1.live.moveFromAnki();
+    expect(a1.profile().starterFrom).toBe(1);
+    await repo!.close();
+    const a2 = await setup(connected());
+    await know(1000);
+    await a2.live.moveFromAnki();
+    expect(a2.profile()).toMatchObject({ mode: "native", starterFrom: 3 });
+  });
+
+  it("an import decides it, and a bigger one again while nothing is answered", async () => {
+    const { live, profile } = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(1);
+    await know(1000);
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(3);
+  });
+
+  it("an import never lowers the level the learner gave", async () => {
+    const own = await setup({ ...defaultProfile("nl", [], "native"), starterFrom: 5 });
+    await importDeck(own.live);
+    expect(own.profile().starterFrom).toBe(5);
+  });
+
+  it("an import after the first answer leaves the route where it began", async () => {
+    for (const starterFrom of [1, undefined]) {
+      const { live, profile } = await setup({
+        ...defaultProfile("nl", [], "native"),
+        ...(starterFrom ? { starterFrom } : {}),
+      });
+      await know(1000);
+      await repo!.append(answer());
+      await importDeck(live);
+      expect(profile().starterFrom).toBe(1);
+      await repo!.close();
+    }
+    repo = undefined;
+  });
+
+  it("a card review counts as an answer too", async () => {
+    const { live, profile } = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(live);
+    await live.answerReview(11, 3, 1000);
+    await know(1000);
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(1);
   });
 });

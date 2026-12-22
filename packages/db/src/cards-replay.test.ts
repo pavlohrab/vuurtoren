@@ -15,7 +15,7 @@ import type { AppEvent, SqlDriver } from "./types.js";
  * The card projections give the same tables whatever way they write them. The expected tables
  * in cards-replay.expected.json were made by the per-note handlers (one SELECT and one UPDATE per
  * note) before they were batched; the log covers adds, repeated revisions, fills, conversions,
- * card changes, answers, an undo and a removal.
+ * card changes, answers, an undo and a removal. `known_marks` and `last_active` came later.
  */
 
 const DAY = 86_400_000;

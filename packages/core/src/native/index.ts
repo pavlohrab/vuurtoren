@@ -3,11 +3,13 @@ export {
   DEFAULT_FSRS_PARAMS,
   type ScheduleContext,
   answerCard,
+  cardNotBefore,
   formatInterval,
   knownSchedule,
   paramsDecay,
   previewCard,
   replayReviews,
+  retryDue,
   scheduleFromInterval,
   scheduleMemory,
 } from "./schedule.js";

@@ -8,6 +8,7 @@ import type {
   CardRating,
   CardReview,
   CardSchedule,
+  DayPlan,
   DeckOptions,
   NativeCard,
   OutlineEntry,
@@ -22,6 +23,7 @@ import type {
   GrammarHit,
   GrammarPoint,
   Grade,
+  ItemRef,
   ItemState,
   LanguageProfile,
   LearnerModel,
@@ -310,11 +312,26 @@ export type AppEvent =
       topic?: string;
       /** Answered in a grammar topic session: counts for the topic only (event version 2). */
       fromTopic?: true;
+      /** The refs of the day's plan this answer stands for (a grammar extra's `g:` refs). */
+      planRefs?: ItemRef[];
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+    }
+  | {
+      /**
+       * The list of one study day, made at the first look at Today. Several plans of one `lang`
+       * and `day` can be in the log; `choosePlan` says which one holds on every device.
+       */
+      type: "TodayPlanned";
+      lang: string;
+      /** Start of the study day, ms. */
+      day: number;
+      /** Start of the next study day, ms. */
+      dayEnd: number;
+      plan: DayPlan;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -517,6 +534,11 @@ export type AppEvent =
        * Practice exercise or a reader blank answered the word's due card.
        */
       via?: "practice" | "cloze";
+      /**
+       * When the next study day starts on the device that answered: the card is not due before
+       * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
+       */
+      notBefore?: number;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
@@ -669,6 +691,7 @@ export const EVENT_VERSIONS = {
   WordSuggested: 1,
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
+  TodayPlanned: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -1110,8 +1133,6 @@ export interface NativeQueue {
   remaining?: number;
   /** Near-term learning steps that wait until the current pass clears. */
   waiting?: number;
-  /** Reviews held back by the daily cap. */
-  deferred?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -1123,10 +1144,39 @@ export interface NativeQueue {
 /** Native mode: the queue's counts without its cards (the Words badge). */
 export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
+/** A plan that holds, and what came in after it was made. */
+export interface HeldPlan {
+  plan: DayPlan;
+  /**
+   * The place in this device's log of the newest event from before the plan's day that arrived
+   * after the plan, or null: the plan was made without it.
+   */
+  late: number | null;
+}
+
+/** An answer to an exercise, with what it is about. */
+export interface GivenAnswer {
+  key: string;
+  skill: Skill;
+  at: number;
+  ms: number;
+  fromTopic?: true;
+  topic?: string;
+  planRefs?: ItemRef[];
+}
+
+/** A card without its text. No `schedule`: never answered. */
+export interface NativeCardFacts {
+  id: number;
+  key: string | null;
+  deck: string;
+  suspended: boolean;
+  schedule?: CardSchedule;
+}
+
 export interface NativeDayPlan {
   /** Today's card ids, in study order. */
   ids: number[];
-  deferred: number;
 }
 
 /** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
@@ -1205,6 +1255,43 @@ export interface Repository {
     }[]
   >;
   practiceItems(lang: string): Promise<ItemState[]>;
+  /**
+   * The plan that holds for the study day starting at `day`, or null. In every plan read here,
+   * refs this app cannot read are left out.
+   */
+  todayPlan(lang: string, day: number): Promise<DayPlan | null>;
+  /** The plan whose window holds `now`; of two, the one with an answer, then the latest day. */
+  planAt(lang: string, now: number): Promise<HeldPlan | null>;
+  /** The plans that hold for the days from `sinceDay` on, oldest first. */
+  todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
+  /** The plans of the `n` newest planned days before `day`, oldest first. */
+  lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
+  /**
+   * The study day the learner started on 0.5.0, the earliest one any device wrote, or null.
+   * Rules about what came before go by it, with a day plan or without one.
+   */
+  startDay(lang: string): Promise<number | null>;
+  /**
+   * Answers with a grammar topic, by time and then event id: topic session answers, and word
+   * answers whose exercise is about a grammar page. A right answer with a hint is right.
+   */
+  topicAnswers(lang: string): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
+  knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
+  reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
+  /** The plan refs carried by answers given from `since` up to `until`. */
+  planRefsAnswered(lang: string, since: number, until: number): Promise<Set<ItemRef>>;
+  /**
+   * When the learner was last active in Vuurtoren on any device (before `before`, when given): a
+   * graded answer, a card review, reading (a seen range or page), an exam attempt, a course
+   * exercise or their own Talk message.
+   */
+  lastActiveAt(lang: string, before?: number): Promise<number | null>;
+  /** The answers given from `since` up to `until`, by time and then event id. */
+  answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /** The study days with an answer before `before`, newest first, at most `n`. */
+  answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
@@ -1276,9 +1363,8 @@ export interface Repository {
   nativeDecks(lang: string, now: number): Promise<NativeDeckSummary[]>;
   /**
    * Native mode: the cards to review at `now`: learning cards whose step is due, then today's
-   * reviews (at most `reviewCap` a day) with the new cards mixed in, within each deck's daily
-   * limit and `newCap` for all decks together (counted from `dayStart`, the start of the
-   * learner's study day), at most `limit`.
+   * reviews with every new card mixed in (`dayStart` is the start of the learner's study day),
+   * at most `limit`.
    */
   nativeQueue(
     lang: string,
@@ -1286,24 +1372,19 @@ export interface Repository {
     dayStart: number,
     limit: number,
     extra?: QueueExtra,
-    newCap?: number,
-    reviewCap?: number,
   ): Promise<NativeQueue>;
   /** Native mode: the counts of `nativeQueue` (same rules), without reading the cards. */
-  nativeQueueCounts(
+  nativeQueueCounts(lang: string, now: number, dayStart: number): Promise<NativeQueueCounts>;
+  /** Native mode: the due cards of the day, related cards apart. */
+  nativeDayPlan(lang: string, now: number, dayStart: number): Promise<NativeDayPlan>;
+  /** Native mode: every card never answered and not suspended, by position. */
+  nativeFresh(
     lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeQueueCounts>;
-  nativeDayPlan(
-    lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeDayPlan>;
+  ): Promise<{ id: number; key: string | null; deck: string; position: number }[]>;
+  /** Native mode: the card itself, or the one it was merged into. */
+  nativeCardNow(lang: string, cardId: number): Promise<number>;
+  /** Native mode: the cards `ids` that are still there, or every card that was answered. */
+  nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]>;
   nativePlannedQueue(
     lang: string,
     now: number,
@@ -1315,7 +1396,7 @@ export interface Repository {
   ): Promise<NativeQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a
-   * study day), for spreading new due dates.
+   * study day), for spreading new due dates. Learning cards count from the second day on.
    */
   nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
   /**

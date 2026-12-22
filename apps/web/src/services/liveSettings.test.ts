@@ -778,3 +778,24 @@ describe("English from AI", () => {
     expect((await config.settings()).translationSourceSince).toBeUndefined();
   });
 });
+
+describe("the limits of 0.4.x", () => {
+  it("a save keeps them in the data", async () => {
+    let stored: unknown = { reviewsPerDay: 60, newWordsPerDay: 15 };
+    const config = createLiveSettings({
+      repo: {
+        setting: async () => stored,
+        append: async (e: { key: string; value: unknown }) => {
+          if (e.key === "settings") stored = e.value;
+        },
+      } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    await config.services.saveSettings({ lessonSize: 15 });
+    expect(stored).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15, lessonSize: 15 });
+  });
+});
