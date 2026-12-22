@@ -24,6 +24,9 @@ export * from "./readingThemes.js";
 export * from "./motion.js";
 export * from "./spring.js";
 export * from "./gesture.js";
+export * from "./springTo.js";
+export * from "./useSwipeCard.js";
+export * from "./useArmed.js";
 export {
   NativeModeContext,
   NativeModeKnownContext,

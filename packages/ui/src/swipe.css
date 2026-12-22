@@ -1,0 +1,16 @@
+/* The card that swipes (useSwipeCard.ts, spec R5). */
+
+/* The copy of a decided card that flies off; it never takes a press. */
+.k-swipe-copy {
+  pointer-events: none;
+}
+
+/* The sort card moves sideways and leaves vertical scrolling to the page. */
+[data-swipe-card="x"] {
+  touch-action: pan-y;
+}
+
+/* Review's card moves four ways, so the browser takes none of the gesture. */
+[data-swipe-card="xy"] {
+  touch-action: none;
+}

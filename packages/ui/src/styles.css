@@ -16,6 +16,8 @@
 @import "@fontsource-variable/jetbrains-mono";
 /* Optional reading font (Latin only; Cyrillic falls back to Inter). Loaded only when used. */
 @import "@fontsource-variable/atkinson-hyperlegible-next";
+/* Each shared element's own rules. */
+@import "./swipe.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

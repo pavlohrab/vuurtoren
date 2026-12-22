@@ -1,0 +1,421 @@
+/**
+ * The card that swipes (spec R5), one hook for Sort new words (`axes: "x"`) and Review
+ * (`"xy"`). The handlers go on the screen's zone, so a swipe can start anywhere; the pointer is
+ * captured only once the press passes R4's threshold, so a tap stays a native click. The card
+ * follows the finger 1 to 1 with its tilt, written on the element: the hook renders only when
+ * `leaning` or the tenth of `lean` changes.
+ *
+ * A decided card is answered at once and a copy of it flies off, so the real card is ready for
+ * the next answer. A short drag springs back on the card spring and can be caught on the way.
+ * The next card rises (`rise()`) in the same transform the drag writes, so a grab during the
+ * rise takes it and the rise finishes under the finger.
+ */
+import {
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  createTracker,
+  decideSwipe,
+  type Direction,
+  directionOf,
+  GESTURE,
+  isDrag,
+  throwEasing,
+  throwEnd,
+  throwMs,
+  tiltDeg,
+  type Velocity,
+} from "./gesture.js";
+import { MOTION, useMotion } from "./motion.js";
+import { type SpringRun, springTo } from "./springTo.js";
+
+/**
+ * A swipe that starts this close (px) to the top of the zone is left to the system: on Android
+ * a swipe down from there opens the notification shade.
+ */
+const TOP_EDGE = 24;
+const STILL: Velocity = { vx: 0, vy: 0, speed: 0 };
+
+/** `--ease-out` for motion drawn frame by frame, as `proto.js` `bezier()`. */
+function bezier(x1: number, y1: number, x2: number, y2: number) {
+  const f = (t: number, a: number, b: number) =>
+    3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+  return (x: number) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0;
+    let hi = 1;
+    let t = x;
+    for (let i = 0; i < 24; i++) {
+      t = (lo + hi) / 2;
+      if (f(t, x1, x2) < x) lo = t;
+      else hi = t;
+    }
+    return f(t, y1, y2);
+  };
+}
+const easeOut = bezier(0.23, 1, 0.32, 1);
+/** Rounded, so a value near 0 never prints as "1e-7", which CSS does not read. */
+const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places + 0;
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+export interface SwipeCardOptions {
+  /** The card that follows the finger. */
+  card: RefObject<HTMLElement | null>;
+  /** `"x"`: sideways only (the sort card). `"xy"`: four ways by the larger axis (Review). */
+  axes: "x" | "xy";
+  enabled: boolean;
+  /** The screen's own Movement setting; off moves as under reduced motion. */
+  motion?: boolean;
+  /** The rise also goes from opacity 0.6 (Review). */
+  riseOpacity?: boolean;
+  /**
+   * Where the thrown copy goes. By default right after the card, in its parent; with a host
+   * (Review passes the app root, since its zone may clip the copy) it is placed fixed at the
+   * card's box.
+   */
+  copyHost?: () => HTMLElement;
+  onDecide(dir: Direction, via: "swipe" | "button" | "key"): void;
+  /**
+   * A captured drag that ended within 24 px of its start with no answer: still a tap. On a
+   * phone the finger moves while it taps, and once the pointer is captured the card's own click
+   * never comes. `target` is where the press started.
+   */
+  onTap?(target: EventTarget | null): void;
+}
+
+type Handler = (e: PointerEvent<HTMLElement>) => void;
+export interface SwipeCard {
+  handlers: {
+    onPointerDown: Handler;
+    onPointerMove: Handler;
+    onPointerUp: Handler;
+    onPointerCancel: Handler;
+    onLostPointerCapture: Handler;
+  };
+  /** The answer a let-go would give, named from 45 px (Review's colored edge). */
+  leaning: Direction | null;
+  /** 0 at 20 px sideways to 1 at 90 px, in tenths (the sort card's label); `--lean` on the card is exact. */
+  lean: number;
+  /** Answers by a button (the card is thrown in 200 ms) or a key (nothing flies). */
+  decide(dir: Direction, via: "button" | "key"): void;
+  /** The next card rises from scale 0.96 and 8 px lower in 200 ms; under reduced motion it fades in. */
+  rise(): void;
+}
+
+export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
+  const { card, axes } = o;
+  const moving = useMotion(o.motion);
+  const opts = useRef(o);
+  const movingNow = useRef(moving);
+  useLayoutEffect(() => {
+    opts.current = o;
+    movingNow.current = moving;
+  });
+  const [leaning, setLeaning] = useState<Direction | null>(null);
+  const [lean, setLean] = useState(0);
+  /** Everything the gesture keeps between events; none of it renders. */
+  const live = useRef({
+    x: 0,
+    y: 0,
+    leaning: null as Direction | null,
+    lean: 0,
+    press: null as {
+      x: number;
+      y: number;
+      id: number;
+      type: string;
+      moved: boolean;
+      base: { x: number; y: number };
+      target: EventTarget | null;
+    } | null,
+    tracker: createTracker(),
+    rise: { p: 1, t0: 0, raf: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
+    spring: null as SpringRun | null,
+    copy: null as {
+      el: HTMLElement;
+      anim: Animation;
+      timer: ReturnType<typeof setTimeout>;
+    } | null,
+  });
+
+  /** Draws the card at (x, y) with its tilt, and the rise while it runs (`proto.js` `place`). */
+  const place = (x: number, y: number) => {
+    const s = live.current;
+    s.x = x;
+    s.y = y;
+    const el = card.current;
+    if (!el) return;
+    const e = easeOut(s.rise.p);
+    const rising = e < 1;
+    const px = round(x, 3);
+    el.style.transform =
+      px || y || rising
+        ? `translate(${px}px, ${round(y + 8 * (1 - e), 3)}px) rotate(${tiltDeg(px)}deg)` +
+          (rising ? ` scale(${round(0.96 + 0.04 * e, 4)})` : "")
+        : "";
+    if (opts.current.riseOpacity) el.style.opacity = rising ? String(round(0.6 + 0.4 * e, 3)) : "";
+    const side = clamp01((Math.abs(x) - GESTURE.labelFrom) / (GESTURE.decides - GESTURE.labelFrom));
+    if (side) el.style.setProperty("--lean", String(round(side, 3)));
+    else el.style.removeProperty("--lean");
+    const d = directionOf(x, y, GESTURE.leanAt, axes);
+    if (d !== s.leaning) setLeaning((s.leaning = d));
+    const tenth = Math.round(side * 10) / 10;
+    if (tenth !== s.lean) setLean((s.lean = tenth));
+  };
+
+  const endRise = () => {
+    const r = live.current.rise;
+    cancelAnimationFrame(r.raf);
+    if (r.timer) clearTimeout(r.timer);
+    r.raf = 0;
+    r.timer = 0;
+    r.p = 1;
+  };
+
+  /** Stops a spring back where it is; returns that place, or null when none ran. */
+  const halt = () => {
+    const s = live.current;
+    const run = s.spring;
+    s.spring = null;
+    return run ? run.stop() : null;
+  };
+
+  /** The copy in flight lands at once. */
+  const landCopy = () => {
+    const s = live.current;
+    const c = s.copy;
+    if (!c) return;
+    s.copy = null;
+    clearTimeout(c.timer);
+    c.anim.cancel();
+    c.el.remove();
+  };
+
+  const springBack = (v: Velocity) => {
+    const el = card.current;
+    if (!el) return;
+    const s = live.current;
+    if (!movingNow.current) return place(0, 0);
+    const run = springTo(
+      el,
+      axes === "x" ? { x: 0 } : { x: 0, y: 0 },
+      "card",
+      { x: v.vx * 1000, y: v.vy * 1000 },
+      { from: { x: s.x, y: s.y }, draw: (c) => place(c.x, c.y) },
+    );
+    s.spring = run;
+    void run.finished.then(() => {
+      if (s.spring === run) s.spring = null;
+    });
+  };
+
+  /** A copy of the card flies off along R4's throw from where it was let go (`proto.js` `fly`). */
+  const throwCopy = (
+    el: HTMLElement,
+    dir: Direction,
+    via: "swipe" | "button",
+    at: { x: number; y: number },
+    from: string,
+    v: Velocity,
+  ) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("id");
+    for (const n of copy.querySelectorAll("[id]")) n.removeAttribute("id");
+    copy.removeAttribute("data-swipe-card");
+    copy.setAttribute("aria-hidden", "true");
+    copy.inert = true;
+    copy.classList.add("k-swipe-copy");
+    copy.style.transform = from;
+    const r = el.getBoundingClientRect();
+    const host = opts.current.copyHost?.();
+    if (host) {
+      Object.assign(copy.style, {
+        position: "fixed",
+        left: `${r.left}px`,
+        top: `${r.top}px`,
+        width: `${r.width}px`,
+        margin: "0",
+      });
+      host.append(copy);
+    } else el.after(copy);
+    let anim: Animation;
+    let ms: number;
+    if (!movingNow.current) {
+      // Under reduced motion it fades out where it was let go.
+      copy.style.opacity = "";
+      ms = MOTION.fast;
+      anim = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: ms,
+        easing: MOTION.easeOut,
+        fill: "forwards",
+      });
+    } else {
+      const end = throwEnd(
+        dir,
+        at,
+        { width: r.width, height: r.height, top: r.top },
+        { height: window.innerHeight },
+        axes,
+      );
+      const speed = axes === "x" ? Math.abs(v.vx) : v.speed;
+      ms = via === "button" ? MOTION.base : throwMs(end.distance, speed);
+      const easing = via === "button" ? MOTION.easeOut : throwEasing(end.distance, speed);
+      anim = copy.animate(
+        [
+          { transform: from, opacity: 1 },
+          { opacity: 1, offset: 0.6 },
+          { transform: `translate(${end.x}px, ${end.y}px) rotate(${end.rotate}deg)`, opacity: 0 },
+        ],
+        { duration: ms, easing, fill: "forwards" },
+      );
+    }
+    const s = live.current;
+    // Gone on finish, on cancel, or at its time even when no animation event comes.
+    const done = () => {
+      if (s.copy?.el !== copy) return;
+      landCopy();
+    };
+    anim.onfinish = done;
+    anim.oncancel = done;
+    s.copy = { el: copy, anim, timer: setTimeout(done, ms) };
+  };
+
+  const answer = (dir: Direction, via: "swipe" | "button" | "key", v: Velocity = STILL) => {
+    // A second answer during a flight lands the first copy, then answers the next card.
+    landCopy();
+    if (!opts.current.enabled) return;
+    const s = live.current;
+    halt();
+    s.press = null;
+    endRise();
+    const el = card.current;
+    const at = { x: s.x, y: s.y };
+    const from = el?.style.transform || "none";
+    place(0, 0);
+    if (el && via !== "key") throwCopy(el, dir, via, at, from, v);
+    opts.current.onDecide(dir, via);
+  };
+
+  const rise = () => {
+    const s = live.current;
+    const r = s.rise;
+    endRise();
+    if (!movingNow.current) {
+      place(s.x, s.y);
+      card.current?.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: MOTION.fast,
+        easing: MOTION.easeOut,
+      });
+      return;
+    }
+    r.t0 = performance.now();
+    r.p = 0;
+    place(s.x, s.y);
+    const tick = () => {
+      r.p = Math.min(1, (performance.now() - r.t0) / MOTION.base);
+      place(s.x, s.y);
+      r.raf = r.p < 1 ? requestAnimationFrame(tick) : 0;
+    };
+    r.raf = requestAnimationFrame(tick);
+    // The end lands on time even when frames do not come (a hidden tab).
+    r.timer = setTimeout(() => {
+      endRise();
+      place(s.x, s.y);
+    }, MOTION.base);
+  };
+
+  // Leaving the screen: the copy goes and nothing keeps drawing. The answer was given at the throw.
+  useEffect(() => {
+    const s = live.current;
+    return () => {
+      const c = s.copy;
+      s.copy = null;
+      if (c) {
+        clearTimeout(c.timer);
+        c.anim.cancel();
+        c.el.remove();
+      }
+      cancelAnimationFrame(s.rise.raf);
+      if (s.rise.timer) clearTimeout(s.rise.timer);
+      s.spring?.stop();
+      s.spring = null;
+    };
+  }, []);
+
+  const cancel: Handler = (e) => {
+    const s = live.current;
+    const p = s.press;
+    if (!p || p.id !== e.pointerId) return;
+    s.press = null;
+    if (p.moved) springBack(STILL);
+  };
+
+  return {
+    handlers: {
+      onPointerDown(e) {
+        const s = live.current;
+        if (!opts.current.enabled || s.press) return;
+        const el = card.current;
+        // A card on its way back is caught at once, wherever the press lands on it.
+        const caught = !!s.spring && !!el && el.contains(e.target as Node);
+        if (!caught) {
+          const top = Math.max(0, e.currentTarget.getBoundingClientRect().top);
+          if (e.clientY - top < TOP_EDGE) return;
+        }
+        const base = caught ? (halt() ?? { x: s.x, y: s.y }) : { x: s.x, y: s.y };
+        s.press = {
+          x: e.clientX,
+          y: e.clientY,
+          id: e.pointerId,
+          type: e.pointerType,
+          moved: caught,
+          base,
+          target: e.target,
+        };
+        s.tracker.reset();
+        s.tracker.add(e.clientX, e.clientY, e.timeStamp);
+        if (caught) e.currentTarget.setPointerCapture?.(e.pointerId);
+      },
+      onPointerMove(e) {
+        const p = live.current.press;
+        if (!p || p.id !== e.pointerId) return;
+        const dx = e.clientX - p.x;
+        const dy = e.clientY - p.y;
+        if (!p.moved) {
+          if (!isDrag(dx, dy, p.type)) return;
+          p.moved = true;
+          const at = halt();
+          if (at) p.base = at;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }
+        live.current.tracker.add(e.clientX, e.clientY, e.timeStamp);
+        place(p.base.x + dx, axes === "x" ? p.base.y : p.base.y + dy);
+      },
+      onPointerUp(e) {
+        const s = live.current;
+        const p = s.press;
+        if (!p || p.id !== e.pointerId) return;
+        s.press = null;
+        if (!p.moved) return;
+        const v = s.tracker.velocity(e.timeStamp);
+        const dir = decideSwipe(s.x, s.y, v, axes);
+        if (dir) return answer(dir, "swipe", v);
+        springBack(v);
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < GESTURE.stillATap)
+          opts.current.onTap?.(p.target);
+      },
+      onPointerCancel: cancel,
+      onLostPointerCapture: cancel,
+    },
+    leaning,
+    lean,
+    decide: (dir, via) => answer(dir, via),
+    rise,
+  };
+}
