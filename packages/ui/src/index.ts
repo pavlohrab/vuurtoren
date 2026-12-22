@@ -5,6 +5,7 @@ export * from "./Select.js";
 export * from "./Slider.js";
 export * from "./Tabs.js";
 export * from "./Overlay.js";
+export * from "./Sheet.js";
 export * from "./Toast.js";
 export * from "./Chip.js";
 export * from "./CoverageMeter.js";

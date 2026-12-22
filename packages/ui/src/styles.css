@@ -18,6 +18,7 @@
 @import "@fontsource-variable/atkinson-hyperlegible-next";
 /* Each shared element's own rules. */
 @import "./swipe.css";
+@import "./sheet.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

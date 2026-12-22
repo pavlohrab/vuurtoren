@@ -1,0 +1,198 @@
+/* The sheet (Sheet.tsx, element 7): a menu that rises from the bottom edge, or a card that
+   follows the finger. */
+
+.k-sheet {
+  /* How far its bottom edge is above the screen's. */
+  --sheet-bottom: 0px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--sheet-bottom);
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: 78dvh;
+  background: var(--sheet);
+  color: var(--ink);
+  border-top: 1px solid var(--line-strong);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow-sheet);
+  outline: none;
+}
+/* The paper goes on below the screen, so a sheet lifted past its place shows no gap. */
+.k-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 64px;
+  background: inherit;
+}
+.k-sheet[data-above] {
+  --sheet-bottom: var(--tabbar-h, 0px);
+}
+/* Above the tab bar only the gap itself is filled (Sheet.tsx sets how much), not the bar. */
+.k-sheet[data-above]::after {
+  height: var(--sheet-over, 0px);
+}
+/* At the peek it is as tall as the peek, so what is pinned at its bottom shows. */
+.k-sheet[data-size="peek"]:not([data-moving]) {
+  max-height: min(78dvh, var(--sheet-peek));
+}
+/* At the peek a drag moves it from anywhere; at full the content scrolls. */
+.k-sheet[data-size="peek"],
+.k-sheet[data-size="peek"] .k-sheet-body {
+  touch-action: none;
+}
+.k-sheet[data-drag] {
+  user-select: none;
+  cursor: grabbing;
+}
+
+.k-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--scrim);
+  touch-action: none;
+}
+.k-sheet-scrim[data-state="closed"],
+.k-sheet[data-state="closed"] {
+  /* On its way out it is already gone: a tap goes to what is under it. */
+  pointer-events: none;
+}
+/* With the tabs live both stay behind the tab bar (z-index 30), and the scrim ends at its top. */
+.k-sheet[data-live="tabs"] {
+  z-index: 29;
+}
+.k-sheet-scrim[data-live="tabs"] {
+  bottom: var(--tabbar-h, 0px);
+  z-index: 28;
+}
+
+.k-sheet-strip {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  height: 28px;
+  touch-action: none;
+  cursor: grab;
+}
+.k-sheet-handle {
+  position: absolute;
+  top: -8px;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: inherit;
+  touch-action: none;
+}
+.k-sheet-handle::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ink-muted);
+}
+.k-sheet-title {
+  flex: none;
+  padding: 10px calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+  font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.k-sheet-title [lang="nl"] {
+  font-family: var(--font-reading);
+  font-weight: 500;
+}
+.k-sheet-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom))
+    calc(16px + var(--safe-left));
+}
+/* The tab bar already keeps clear of the gesture line. */
+.k-sheet[data-above] .k-sheet-body {
+  padding-bottom: 20px;
+}
+/* Close, for a screen reader: a finger has the scrim and a keyboard has Esc. */
+.k-sheet-close {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- The menu sheet's motion ---------- */
+/* Turned round on its way, it starts from where it was (Sheet.tsx sets --sheet-from). */
+@keyframes k-sheet-in {
+  from {
+    transform: translateY(var(--sheet-from, calc(100% + var(--sheet-bottom))));
+  }
+}
+@keyframes k-sheet-out {
+  from {
+    transform: translateY(var(--sheet-from, 0px));
+  }
+  to {
+    transform: translateY(calc(100% + var(--sheet-bottom)));
+  }
+}
+@keyframes k-scrim-in {
+  from {
+    opacity: var(--sheet-from, 0);
+  }
+}
+@keyframes k-scrim-out {
+  from {
+    opacity: var(--sheet-from, 1);
+  }
+  to {
+    opacity: 0;
+  }
+}
+.k-sheet--menu {
+  animation: k-sheet-in var(--spring-sheet-d) var(--spring-sheet);
+}
+.k-sheet--menu[data-state="closed"] {
+  animation: k-sheet-out var(--dur) var(--ease-out) forwards;
+}
+.k-sheet-scrim--menu {
+  animation: k-scrim-in var(--dur) var(--ease-out);
+}
+.k-sheet-scrim--menu[data-state="closed"] {
+  animation: k-scrim-out var(--dur) var(--ease-out) forwards;
+}
+/* Reduced motion, or the screen's own Movement setting: a 150 ms fade and nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .k-sheet--menu[data-rm-fade],
+  .k-sheet-scrim--menu[data-rm-fade] {
+    animation: k-appear var(--dur-fast) var(--ease-out);
+  }
+  .k-sheet--menu[data-rm-fade][data-state="closed"],
+  .k-sheet-scrim--menu[data-rm-fade][data-state="closed"] {
+    animation: k-fade-out-plain var(--dur-fast) var(--ease-out) forwards;
+  }
+}
+.k-sheet--menu[data-rm-fade][data-motion="off"],
+.k-sheet-scrim--menu[data-rm-fade][data-motion="off"] {
+  animation: k-appear var(--dur-fast) var(--ease-out);
+}
+.k-sheet--menu[data-rm-fade][data-motion="off"][data-state="closed"],
+.k-sheet-scrim--menu[data-rm-fade][data-motion="off"][data-state="closed"] {
+  animation: k-fade-out-plain var(--dur-fast) var(--ease-out) forwards;
+}

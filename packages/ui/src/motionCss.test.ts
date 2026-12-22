@@ -280,3 +280,77 @@ describe("a right answer (G14)", () => {
     expect(css).not.toMatch(/ex-breathe/);
   });
 });
+
+describe("the sheet (R6)", () => {
+  const rules = () => cssRules(read("src/sheet.css"));
+  const rule = (selector: string) =>
+    rules()
+      .filter((r) => r.selector === selector && r.at.length === 0)
+      .map((r) => r.body)
+      .join(" ");
+  it("is part of the app's styles", () => {
+    expect(css).toMatch(/@import "\.\/sheet\.css";/);
+  });
+  it("the sheet's look and size hold at large text and with the keyboard", () => {
+    const sheet = rule(".k-sheet");
+    expect(sheet).toMatch(/background:\s*var\(--sheet\)/);
+    expect(sheet).toMatch(/max-height:\s*78dvh/);
+    expect(sheet).toMatch(/border-radius:\s*16px 16px 0 0/);
+    expect(sheet).toMatch(/border-top:\s*1px solid var\(--line-strong\)/);
+    expect(sheet).toMatch(/box-shadow:\s*var\(--shadow-sheet\)/);
+    expect(sheet).toMatch(/bottom:\s*var\(--sheet-bottom\)/);
+    // At the peek the height is capped too, never set.
+    for (const r of rules().filter((r) =>
+      /^\.k-sheet(\[[^\]]*\]|:not\([^)]*\))*$/.test(r.selector),
+    ))
+      expect(r.body, r.selector).not.toMatch(/(^|;)\s*height:/);
+    const body = rule(".k-sheet-body");
+    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(
+      /padding:\s*10px calc\(16px \+ var\(--safe-right\)\) calc\(20px \+ var\(--safe-bottom\)\)/,
+    );
+  });
+  it("above the tab bar it ends at the bar's top; with the tabs live the scrim does too, and both go behind the bar", () => {
+    expect(rule(".k-sheet[data-above]")).toMatch(/--sheet-bottom:\s*var\(--tabbar-h, 0px\)/);
+    expect(rule('.k-sheet-scrim[data-live="tabs"]')).toMatch(/bottom:\s*var\(--tabbar-h, 0px\)/);
+    // The phone's tab bar is at 30 (apps/web/src/index.css).
+    expect(rule('.k-sheet[data-live="tabs"]')).toMatch(/z-index:\s*29/);
+    expect(rule('.k-sheet-scrim[data-live="tabs"]')).toMatch(/z-index:\s*28/);
+  });
+  it("the handle is a 36 x 4 grip in a 28 px strip with a 44 px target (F19)", () => {
+    expect(rule(".k-sheet-strip")).toMatch(/height:\s*28px/);
+    expect(rule(".k-sheet-strip")).toMatch(/touch-action:\s*none/);
+    expect(rule(".k-sheet-handle")).toMatch(/min-height:\s*44px/);
+    const grip = rule(".k-sheet-handle::before");
+    expect(grip).toMatch(/width:\s*36px/);
+    expect(grip).toMatch(/height:\s*4px/);
+    expect(grip).toMatch(/background:\s*var\(--ink-muted\)/);
+  });
+  it("the menu sheet rises on the sheet spring and leaves in --dur", () => {
+    expect(rule(".k-sheet--menu")).toMatch(
+      /animation:\s*k-sheet-in var\(--spring-sheet-d\) var\(--spring-sheet\)/,
+    );
+    expect(rule('.k-sheet--menu[data-state="closed"]')).toMatch(
+      /animation:\s*k-sheet-out var\(--dur\) var\(--ease-out\) forwards/,
+    );
+    const moves = rules().filter((r) => r.at.includes("@keyframes k-sheet-out"));
+    expect(moves.at(-1)!.body).toMatch(/translateY\(calc\(100% \+ var\(--sheet-bottom\)\)\)/);
+  });
+  it("under reduced motion every sheet fades in 150 ms and nothing moves (F8)", () => {
+    const quiet = (closed: boolean, off: boolean) =>
+      rules().find(
+        (r) =>
+          r.selector.includes(".k-sheet--menu[data-rm-fade]") &&
+          r.selector.includes('[data-state="closed"]') === closed &&
+          r.selector.includes('[data-motion="off"]') === off &&
+          r.at.includes(RM) === !off,
+      )!;
+    for (const off of [false, true]) {
+      expect(quiet(false, off).body).toMatch(/animation:\s*k-appear var\(--dur-fast\)/);
+      expect(quiet(true, off).body).toMatch(/animation:\s*k-fade-out-plain var\(--dur-fast\)/);
+      for (const closed of [false, true])
+        expect(quiet(closed, off).selector).toContain(".k-sheet-scrim--menu[data-rm-fade]");
+    }
+  });
+});

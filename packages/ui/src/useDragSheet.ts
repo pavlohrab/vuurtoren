@@ -1,0 +1,475 @@
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createTracker,
+  GESTURE,
+  isDrag,
+  pullPast,
+  rubber,
+  SHEET_MAX_SPEED,
+  sheetRelease,
+} from "./gesture.js";
+import { MOTION } from "./motion.js";
+import { type SpringRun, springTo } from "./springTo.js";
+
+export type SheetSize = "peek" | "full";
+type Rest = SheetSize | "closed";
+
+/** Below the screen it goes this much further, so its shadow leaves too. */
+const SHADOW = 32;
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const round = (n: number) => Math.round(n * 100) / 100 + 0;
+
+/** Everything the sheet keeps between events. Heights in px, `y` from its full place, down positive. */
+function newLive() {
+  return {
+    /** Laid out in full and placed by its transform. */
+    moving: false,
+    y: 0,
+    /** Where it rests at the peek, and where it is out of sight below the screen. */
+    peek: 0,
+    closed: 0,
+    gone: 0,
+    /** Where it last came to rest, and where it is going. */
+    rest: "closed" as Rest,
+    goal: "closed" as Rest,
+    spring: null as SpringRun | null,
+    /** The 200 ms exit, or a fade. */
+    played: null as { anims: Animation[]; timer: ReturnType<typeof setTimeout> } | null,
+    press: null as {
+      id: number;
+      type: string;
+      x: number;
+      y: number;
+      /** Where the finger's travel is counted from. */
+      from: number;
+      base: number;
+      /** It may move the sheet: not a press on content that scrolls, until that is at its top. */
+      free: boolean;
+      following: boolean;
+      /** It has gone far enough to be a drag. */
+      dragged: boolean;
+      /** It caught a sheet that was moving. */
+      caught: boolean;
+      target: EventTarget | null;
+    } | null,
+    tracker: createTracker(),
+    /** A drag has just ended: the browser's click that follows is not a tap. */
+    noClick: false,
+  };
+}
+
+export interface DragSheetOptions {
+  /** The sheet, its scrim and its scroll box, once they are in the page; null for a menu sheet. */
+  el: HTMLElement | null;
+  scrim: HTMLElement | null;
+  body: HTMLElement | null;
+  open: boolean;
+  /** It has a peek under its full height. */
+  peek: boolean;
+  /** Where it rests: the caller's `size`. */
+  at: SheetSize;
+  /** The page stays live at the peek: the scrim comes in from halfway. */
+  pageLive: boolean;
+  /** It may move: no reduced motion. */
+  moves: boolean;
+  onSize(s: SheetSize): void;
+  onClose(): void;
+  /** It has left; the caller unmounts it. */
+  onGone(): void;
+}
+
+type Handler = (e: PointerEvent<HTMLElement>) => void;
+export interface DragSheet {
+  handlers: {
+    onPointerDown: Handler;
+    onPointerMove: Handler;
+    onPointerUp: Handler;
+    onPointerCancel: Handler;
+    onLostPointerCapture: Handler;
+    onClickCapture(e: { preventDefault(): void; stopPropagation(): void }): void;
+  };
+  /** While a finger drags it, whether it is past halfway to full; null otherwise. */
+  pastHalf: boolean | null;
+}
+
+/** Every scroll box from `target` up to `body` is at its top. */
+function atTop(target: EventTarget | null, body: HTMLElement): boolean {
+  let el = target instanceof Element ? target : body;
+  while (el !== body && body.contains(el)) {
+    if (el.scrollTop > 0) return false;
+    el = el.parentElement ?? body;
+  }
+  return body.scrollTop <= 0;
+}
+
+/**
+ * The sheet that follows the finger (elements 7 and 8, `proto.js` `Card`). At rest CSS lays it
+ * out at its peek or at full; while it moves it is laid out in full and only its transform
+ * changes. It opens and lets go on the sheet spring, and a close that is not a flick takes 200 ms.
+ */
+export function useDragSheet(o: DragSheetOptions): DragSheet {
+  const { el, body, open, at, moves } = o;
+  const opts = useRef(o);
+  useLayoutEffect(() => {
+    opts.current = o;
+  });
+  const live = useRef(newLive());
+  const [pastHalf, setPastHalf] = useState<boolean | null>(null);
+
+  const yAt = (r: Rest) => {
+    const s = live.current;
+    return r === "full" ? 0 : r === "peek" ? s.peek : s.gone;
+  };
+
+  /** Draws it `y` px below its full place, with the scrim that belongs there. */
+  const place = (y: number) => {
+    const s = live.current;
+    const { el, scrim, pageLive } = opts.current;
+    s.y = y;
+    if (!el) return;
+    el.style.transform = `translateY(${round(y)}px)`;
+    if (y < 0) el.style.setProperty("--sheet-over", `${round(-y)}px`);
+    else el.style.removeProperty("--sheet-over");
+    if (!scrim) return;
+    const shade = pageLive
+      ? s.peek > 0
+        ? clamp01((0.5 - y / s.peek) / 0.5)
+        : Number(s.goal === "full")
+      : 1 - clamp01((y - s.peek) / Math.max(1, s.closed - s.peek));
+    scrim.style.opacity = String(round(shade));
+    scrim.style.visibility = shade > 0 ? "" : "hidden";
+  };
+
+  /** Laid out in full, where it rests now. Both layouts are measured, and the scroll is kept. */
+  const lift = () => {
+    const s = live.current;
+    const { el, body, peek } = opts.current;
+    if (!el || s.moving) return;
+    const scroll = body?.scrollTop ?? 0;
+    const size = el.dataset["size"];
+    el.style.transform = "";
+    if (peek) el.dataset["size"] = "peek";
+    const short = el.offsetHeight;
+    el.setAttribute("data-moving", "");
+    const tall = el.offsetHeight;
+    if (size) el.dataset["size"] = size;
+    if (body && body.scrollTop !== scroll) body.scrollTop = scroll;
+    s.moving = true;
+    s.peek = peek ? tall - short : 0;
+    s.closed = tall;
+    s.gone = tall + (parseFloat(getComputedStyle(el).bottom) || 0) + SHADOW;
+    place(yAt(s.rest));
+  };
+
+  /** At rest: CSS takes over from the transform. */
+  const land = (r: SheetSize) => {
+    const s = live.current;
+    const { el } = opts.current;
+    place(yAt(r));
+    s.moving = false;
+    s.rest = s.goal = r;
+    el?.removeAttribute("data-moving");
+    if (el) el.style.transform = "";
+  };
+
+  /** Stops what moves it, where it is. */
+  const halt = () => {
+    const s = live.current;
+    s.spring?.stop();
+    s.spring = null;
+    const p = s.played;
+    if (!p) return;
+    s.played = null;
+    clearTimeout(p.timer);
+    const { el, scrim } = opts.current;
+    // The exit runs outside `place`, so where it is comes from the page.
+    const now = el && s.moving ? getComputedStyle(el).transform : "";
+    const y = typeof DOMMatrix === "function" && now ? new DOMMatrix(now).m42 : s.y;
+    const seen = scrim ? getComputedStyle(scrim).opacity : "";
+    for (const a of p.anims) a.cancel();
+    if (s.moving) place(y);
+    if (scrim && seen) scrim.style.opacity = seen;
+  };
+
+  /** Plays it to an end and calls `then`, by a timer: an animation's own event may not come. */
+  const play = (el: HTMLElement, frames: Keyframe[], ms: number, then: () => void) => {
+    const { scrim } = opts.current;
+    const timing = { duration: ms, easing: MOTION.easeOut, fill: "both" } as const;
+    const out = live.current.goal === "closed";
+    const shade = scrim?.style.opacity || "1";
+    const anims = [
+      el.animate?.(frames, timing),
+      scrim?.animate?.([{ opacity: out ? shade : 0 }, { opacity: out ? 0 : shade }], timing),
+    ].filter((a) => a !== undefined);
+    const run = {
+      anims,
+      timer: setTimeout(() => {
+        if (live.current.played !== run) return;
+        live.current.played = null;
+        // One that has left keeps its last frame until it is off the page.
+        if (!out || opts.current.open) for (const a of anims) a.cancel();
+        then();
+      }, ms),
+    };
+    live.current.played = run;
+  };
+
+  /** It has left. A caller that kept it open gets it back. */
+  const left = () => {
+    const s = live.current;
+    s.rest = "closed";
+    if (!opts.current.open) return opts.current.onGone();
+    if (s.moving) place(s.gone);
+    go(opts.current.at);
+  };
+  const fadeOut = (el: HTMLElement) =>
+    play(el, [{ opacity: 1 }, { opacity: 0 }], MOTION.fast, left);
+
+  /** On the sheet spring to a rest, or out, at the finger's speed `v` (px/ms, down positive). */
+  const spring = (to: Rest, v: number) => {
+    const s = live.current;
+    const { el } = opts.current;
+    if (!el) return;
+    const goal = yAt(to);
+    // Pulled past the top, a flick up has nowhere to go.
+    const speed = s.y < 0 && v < 0 ? 0 : Math.max(-SHEET_MAX_SPEED, Math.min(SHEET_MAX_SPEED, v));
+    const toward = Math.sign(goal - s.y) || Math.sign(speed);
+    const run = springTo(
+      el,
+      { y: goal },
+      "sheet",
+      { y: speed * 1000 },
+      {
+        from: { y: s.y },
+        draw: (c) => {
+          const past = (c.y - goal) * toward;
+          place(past > 0 ? goal + toward * rubber(past) : c.y);
+        },
+      },
+    );
+    s.spring = run;
+    void run.finished.then(() => {
+      if (s.spring !== run) return;
+      s.spring = null;
+      if (to === "closed") left();
+      else land(to);
+    });
+  };
+
+  /** Goes to a rest, or out. Under reduced motion a rest is taken at once and an exit fades. */
+  const go = (to: Rest, v = 0) => {
+    const s = live.current;
+    const { el, moves } = opts.current;
+    if (!el) return;
+    halt();
+    s.goal = to;
+    lift();
+    if (moves) spring(to, v);
+    else if (to === "closed") fadeOut(el);
+    else land(to);
+  };
+
+  /** A finger let go, or was lost: it settles there, and the caller hears of a new rest. */
+  const settle = (to: Rest, v: number) => {
+    setPastHalf(null);
+    go(to, v);
+    if (to === "closed") opts.current.onClose();
+    else if (to !== opts.current.at) opts.current.onSize(to);
+  };
+
+  // It opens, or turns round if it was leaving; it closes unless a flick already took it.
+  useLayoutEffect(() => {
+    const s = live.current;
+    if (!el) return;
+    if (open) {
+      const { at, moves } = opts.current;
+      if (s.goal === at) return;
+      go(at);
+      if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
+      return;
+    }
+    s.press = null;
+    el.removeAttribute("data-drag");
+    setPastHalf(null);
+    if (s.goal === "closed") return;
+    halt();
+    s.goal = "closed";
+    if (!opts.current.moves) return fadeOut(el);
+    lift();
+    const to = `translateY(${round(s.gone)}px)`;
+    play(el, [{ transform: `translateY(${round(s.y)}px)` }, { transform: to }], MOTION.base, left);
+  }, [el, open]);
+
+  // The caller, or the handle, gave it another size.
+  useLayoutEffect(() => {
+    const s = live.current;
+    if (!el || !open || s.goal === at || s.goal === "closed") return;
+    s.press = null;
+    go(at);
+    if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
+  }, [at]);
+
+  // Reduced motion came while it was on its way: it is there at once, or fades out.
+  useLayoutEffect(() => {
+    const s = live.current;
+    if (moves || !el || !s.spring) return;
+    go(s.goal);
+  }, [moves]);
+
+  // Gone from the page: nothing keeps drawing, and the next opening starts afresh.
+  useLayoutEffect(() => {
+    if (!el) return;
+    return () => {
+      const s = live.current;
+      s.spring?.stop();
+      if (s.played) clearTimeout(s.played.timer);
+      live.current = newLive();
+    };
+  }, [el]);
+
+  const drop = () => {
+    const s = live.current;
+    const p = s.press;
+    s.press = null;
+    opts.current.el?.removeAttribute("data-drag");
+    return p;
+  };
+  const lost = () => {
+    const p = drop();
+    if (p && (p.following || p.caught)) settle(opts.current.at, 0);
+  };
+  useEffect(() => {
+    if (!el || !open) return;
+    window.addEventListener("blur", lost);
+    return () => window.removeEventListener("blur", lost);
+  }, [el, open]);
+
+  // A pull down at the top of the content moves the sheet. Only a listener that is not passive
+  // can keep the browser from scrolling, and React adds passive ones.
+  useEffect(() => {
+    if (!body || !el) return;
+    let x = 0;
+    let y = 0;
+    const start = (e: TouchEvent) => {
+      x = e.touches[0]?.clientX ?? 0;
+      y = e.touches[0]?.clientY ?? 0;
+    };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t || e.touches.length > 1 || !e.cancelable) return;
+      const p = live.current.press;
+      if (p?.free) return e.preventDefault();
+      const down = t.clientY - y;
+      if (down <= Math.abs(t.clientX - x) || !atTop(e.target, body)) return;
+      e.preventDefault();
+      if (!p) return;
+      p.free = true;
+      p.from = t.clientY;
+      follow(p);
+    };
+    body.addEventListener("touchstart", start, { passive: true });
+    body.addEventListener("touchmove", move, { passive: false });
+    return () => {
+      body.removeEventListener("touchstart", start);
+      body.removeEventListener("touchmove", move);
+    };
+  }, [el, body]);
+
+  type Press = NonNullable<ReturnType<typeof newLive>["press"]>;
+  /** From here the sheet goes where the finger goes. */
+  const follow = (p: Press) => {
+    const s = live.current;
+    halt();
+    lift();
+    p.following = true;
+    // The pull past the top is a third of the finger's: caught there, it counts back.
+    p.base = s.y < 0 ? s.y / GESTURE.pullShare : s.y;
+    opts.current.el?.setAttribute("data-drag", "");
+  };
+
+  return {
+    pastHalf,
+    handlers: {
+      onPointerDown(e) {
+        const s = live.current;
+        const { el, open, at, peek } = opts.current;
+        s.noClick = false;
+        if (!el || !open || s.press || s.goal === "closed") return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const caught = s.spring !== null;
+        const strip = e.target instanceof Element && !!e.target.closest(".k-sheet-strip");
+        s.press = {
+          id: e.pointerId,
+          type: e.pointerType,
+          x: e.clientX,
+          y: e.clientY,
+          from: e.clientY,
+          base: 0,
+          free: caught || strip || (peek && at === "peek"),
+          following: false,
+          dragged: false,
+          caught,
+          target: e.target,
+        };
+        s.tracker.reset();
+        s.tracker.add(e.clientX, e.clientY, e.timeStamp);
+        if (caught) follow(s.press);
+      },
+      onPointerMove(e) {
+        const s = live.current;
+        const p = s.press;
+        if (!p || p.id !== e.pointerId || !p.free) return;
+        s.tracker.add(e.clientX, e.clientY, e.timeStamp);
+        if (!p.dragged && isDrag(e.clientX - p.x, e.clientY - p.y, p.type)) {
+          p.dragged = true;
+          if (!p.following) follow(p);
+          // Not before: a captured press gives no click on what is under it.
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }
+        if (!p.following) return;
+        const y = p.base + (e.clientY - p.from);
+        place(y < 0 ? pullPast(y) : y);
+        if (opts.current.pageLive && s.peek > 0) setPastHalf(s.y < s.peek / 2);
+      },
+      onPointerUp(e) {
+        const s = live.current;
+        if (s.press?.id !== e.pointerId) return;
+        const p = drop()!;
+        if (!p.following) return;
+        const { at, peek } = opts.current;
+        // Caught and let go where it was: it goes on.
+        if (!p.dragged) return settle(at, 0);
+        const { vy } = s.tracker.velocity(e.timeStamp);
+        const rests = { full: 0, closed: s.closed, ...(peek ? { peek: s.peek } : {}) };
+        const to = sheetRelease({ y: s.y, v: vy, rests });
+        settle(to, vy);
+        const near = Math.hypot(e.clientX - p.x, e.clientY - p.y) <= GESTURE.stillATap;
+        // On a phone the finger moves while it taps, and a captured press gives no click.
+        if (near && !p.caught && to === at)
+          p.target?.dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              clientX: p.x,
+              clientY: p.y,
+            }),
+          );
+        s.noClick = true;
+        setTimeout(() => (s.noClick = false), 0);
+      },
+      onPointerCancel(e) {
+        if (live.current.press?.id === e.pointerId) lost();
+      },
+      // Only the sheet's own capture: a touch starts captured to the element under it, and the
+      // sheet taking the capture fires lostpointercapture there, which bubbles here.
+      onLostPointerCapture(e) {
+        if (e.target === e.currentTarget && live.current.press?.id === e.pointerId) lost();
+      },
+      onClickCapture(e) {
+        if (!live.current.noClick) return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+    },
+  };
+}
