@@ -1,3 +1,4 @@
+import { starterDeck } from "@app/anki";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -61,6 +62,55 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     expect(screen.queryByRole("rowheader", { name: "Level 2" })).toBeNull();
     await user.click(line);
     expect(screen.getByRole("rowheader", { name: "Level 2" })).toBeVisible();
+  });
+
+  /** Settings with these decks, none or some of their cards answered. */
+  async function withDecks(decks: [name: string, answered: number][], from = 1) {
+    const { services, user } = setup(true);
+    const [deck] = await services.nativeDecks();
+    vi.spyOn(services, "nativeDecks").mockResolvedValue(
+      decks.map(([name, answered]) => ({
+        ...deck!,
+        name,
+        total: 500,
+        fresh: 500 - answered,
+        due: 0,
+      })),
+    );
+    vi.spyOn(services, "starterLevels").mockResolvedValue({ held: [], all: 10, from });
+    await screen.findByRole("table", { name: "Decks" });
+    const rows = () => screen.getAllByRole("rowheader").map((r) => r.textContent);
+    return { user, rows };
+  }
+  const levels = [1, 2, 3, 4].map((l): [string, number] => [starterDeck(l), 0]);
+
+  it("shows the first starter level when no deck was started yet", async () => {
+    const { user, rows } = await withDecks([...levels, ["Opmaat", 0]]);
+    const line = await screen.findByRole("button", { name: "4 more decks not started yet" });
+    expect(rows()).toEqual([starterDeck(1)]);
+    await user.click(line);
+    expect(rows()).toEqual([...levels.map(([name]) => name), "Opmaat"]);
+  });
+
+  it("shows the starter deck of the start level when no deck was started yet", async () => {
+    const { rows } = await withDecks(levels, 3);
+    await screen.findByRole("button", { name: "3 more decks not started yet" });
+    await waitFor(() => expect(rows()).toEqual([starterDeck(3)]));
+  });
+
+  it("shows the first deck when there is no starter deck and none was started", async () => {
+    const { rows } = await withDecks([
+      ["Opmaat 1", 0],
+      ["Opmaat 2", 0],
+    ]);
+    await screen.findByRole("button", { name: "1 more deck not started yet" });
+    expect(rows()).toEqual(["Opmaat 1"]);
+  });
+
+  it("shows an imported deck on its own, with no line behind it", async () => {
+    const { rows } = await withDecks([["Opmaat", 0]]);
+    expect(rows()).toEqual(["Opmaat"]);
+    expect(screen.queryByRole("button", { name: /not started yet/ })).toBeNull();
   });
 
   it("merges words held twice: a near match shows what the merged card keeps", async () => {
