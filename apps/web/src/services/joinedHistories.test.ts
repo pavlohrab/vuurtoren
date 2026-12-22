@@ -14,6 +14,7 @@ import {
 } from "@app/core";
 import type { SqlDriver } from "@app/db";
 import { afterEach, expect, it } from "vitest";
+import { firstNewCard } from "./firstNewCard.js";
 import {
   AT_9,
   DAY,
@@ -53,6 +54,8 @@ interface Device {
   open: Exercise[];
   /** The study day it was opened on: an answer on that day has done its card already. */
   day: number;
+  /** The new card of each word of that lesson, which the word's first answer starts. */
+  fresh: Map<string, number>;
 }
 
 const TABLES = {
@@ -93,23 +96,55 @@ async function screens({ kit }: Device) {
 async function start(d: Device) {
   d.open = [...((await d.kit.services.startToday())?.exercises ?? [])];
   d.day = studyDayStart(d.kit.clock.now());
+  d.fresh = new Map();
+  for (const { key, startsCard } of d.open) {
+    const card = startsCard && firstNewCard(await d.kit.repo.nativeKeyCards("nl", [key], d.day));
+    if (card) d.fresh.set(key, card.card.id);
+  }
 }
 
-/** One exercise answered: a planned card has its answer of the lesson's day after it, and only one. */
+/** The card of an exercise, where it is now. */
+async function cardOf({ kit: { repo }, fresh }: Device, ex: Exercise) {
+  const id = ex.cardId ?? (ex.startsCard ? fresh.get(ex.key) : undefined);
+  return id === undefined ? null : repo.nativeCard("nl", await repo.nativeCardNow("nl", id));
+}
+
+/** The meaning of the exercise's word gets its name, as a word from Anki does when it comes in. */
+async function nameIt(d: Device, ex: Exercise) {
+  const v = await cardOf(d, ex);
+  if (!v?.note.key || v.note.key.includes("~")) return;
+  await d.kit.repo.append({
+    type: "NativeNotesConverted",
+    lang: "nl",
+    notetypes: [],
+    decks: [],
+    notes: [{ ...v.note, key: `${v.note.key}~race` }],
+    cards: [],
+  });
+}
+
+/**
+ * One exercise answered: a planned card has its answer of the lesson's day after it, and only one.
+ * So has the card of a new word, or the one that card went into, unless the word was started since.
+ */
 async function answerOne(d: Device, ex: Exercise, right: boolean) {
   const { repo } = d.kit;
   const day = d.day;
-  const card = async () => {
-    if (ex.cardId === undefined) return null;
-    return (await repo.nativeCardFacts("nl", [await repo.nativeCardNow("nl", ex.cardId)]))[0];
-  };
+  const card = async () => (await cardOf(d, ex))?.card;
   const before = await card();
+  const starts = ex.startsCard ? d.fresh.get(ex.key) : undefined;
+  const word = starts === undefined ? undefined : (await cardOf(d, ex))?.note.key;
+  const started =
+    word !== undefined &&
+    ((before?.id === starts && before?.schedule !== undefined) ||
+      (await repo.nativeKeyCards("nl", [word], day)).some((c) => c.answeredToday));
   const count = (await repo.nativeReviews("nl")).length;
   await answer(d.kit, ex, right);
   const added = (await repo.nativeReviews("nl")).length - count;
   expect(added).toBeLessThanOrEqual(1);
   if (ex.repeat || (ex.cardId === undefined && !ex.startsCard)) expect(added).toBe(0);
   if (!before || ex.repeat) return;
+  if (started) return expect(added).toBe(0);
   expect(added).toBe((before.schedule?.lastReview ?? 0) >= day ? 0 : 1);
   expect((await card())!.schedule!.lastReview).toBeGreaterThanOrEqual(day);
 }
@@ -151,7 +186,7 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
     const setup = async (deviceId: string, more: object): Promise<Device> => {
       let driver!: SqlDriver;
       const kit = await todaySetup({ starter: [], deviceId, driver: (d) => (driver = d), ...more });
-      return { kit, driver, open: [], day: DAY0 };
+      return { kit, driver, open: [], day: DAY0, fresh: new Map() };
     };
     const phone = await setup("d", { events });
     const laptop = await setup("e", {});
@@ -192,6 +227,7 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
           if (!d.open.length) await start(d);
           const ex = d.open.shift();
           if (!ex || UNGRADED.has(ex.kind)) break;
+          if (pick([true, false, false, false])) await nameIt(d, ex);
           const right = pick([true, true, false]);
           await answerOne(d, ex, right);
           const again = right ? null : await services.comeBack!(ex);
