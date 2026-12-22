@@ -3470,10 +3470,11 @@ button.hl-item:focus-visible {
 .tr-gap[data-c="purple"] {
   background-color: var(--hl-purple);
 }
-/* Forced colors drop the tint and the shadow: the words keep a plain underline. */
+/* Forced colors drop the tint and the shadow, and draw the transparent underline of every word:
+   only the marked words keep it. */
 @media (forced-colors: active) {
-  .tr-w[data-sel]:not([data-c]) {
-    text-decoration-color: currentColor;
+  .tr-w:not([data-sel]) {
+    text-decoration-line: none;
   }
 }
 .tr-none {

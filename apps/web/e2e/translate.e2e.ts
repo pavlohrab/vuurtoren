@@ -181,6 +181,23 @@ test("each English word is a target at least 24 px wide, and the English does no
   await page.screenshot({ path: test.info().outputPath("translate-targets.png") });
 });
 
+test("with forced colors, only the marked English words are underlined", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await open(page);
+  await hold(page, "bel");
+  const bar = page.getByRole("dialog", { name: "Selection" });
+  await bar.getByRole("button", { name: "Translate" }).click();
+  await expect(bar.locator(".tr-en")).toContainText("calling");
+  const underlined = await bar
+    .locator(".tr-w")
+    .evaluateAll((words) =>
+      words
+        .filter((w) => getComputedStyle(w).textDecorationLine === "underline")
+        .map((w) => w.textContent),
+    );
+  expect(underlined).toEqual(["'m", "calling"]);
+});
+
 /** A style's computed value on a span put inside Translate's pane, to compare the marks with. */
 const probe = (page: Page, style: string, prop: "backgroundColor" | "color") =>
   page.locator(".tr-pane").evaluate(
