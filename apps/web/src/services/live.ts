@@ -8,6 +8,7 @@
 import { noteSync } from "./syncSeen.js";
 import { type VuurtorenRepository, ensureStartDay } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
+import { normalizeKey, profileMode } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
 import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
@@ -23,7 +24,9 @@ import { browserSqlite } from "../native/openSqlite.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
-import { loadStories } from "./stories.js";
+import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
+import { firstLevelOf } from "./startStop.js";
+import { createLiveToday } from "./liveToday.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { createLiveSettings } from "./liveSettings.js";
@@ -216,6 +219,11 @@ export function createLiveServices(
       changed();
       texts.clearPlans();
       dictionary.clearGlosses();
+      // Words read from Anki say where the route starts, once.
+      void profile
+        .current()
+        .then((p) => native.saveFoundStart(p))
+        .catch((e: unknown) => console.warn("Could not save the start level:", e));
     },
   });
 
@@ -245,6 +253,8 @@ export function createLiveServices(
 
   const {
     buildWordData,
+    lessonFromRefs,
+    countTopics,
     invalidate: invalidatePractice,
     ...practice
   } = createLivePractice({
@@ -294,10 +304,48 @@ export function createLiveServices(
 
   const exam = createLiveExam({ repo, lang, changed });
 
+  /** Ends of the syncs that a start, a focus or the timer asked for. */
+  let syncedAt = 0;
+  const waiting = new Set<() => void>();
+  const today = createLiveToday({
+    repo,
+    storage: platform.storage,
+    lang,
+    settings,
+    profile: profile.current,
+    practice: { lessonFromRefs, countTopics, freshCount: practice.freshCount },
+    starterWords: loadStarterWords,
+    firstStory: async (stop) => {
+      const shelf = await stories.services.storyShelf();
+      // The story they opened, else the one the first visit offers.
+      const slug =
+        shelf.find((c) => c.textId !== null)?.slug ??
+        (stop === "A1" ? null : firstStoryFor(stop, shelf)) ??
+        storyToStart(shelf)?.slug;
+      const story = (await loadStories()).find((s) => s.slug === slug);
+      return story?.tokens.map((t) => normalizeKey(t.lemma)) ?? null;
+    },
+    adoptStart: async () => {
+      const found = readStartLevel();
+      if (!found) return;
+      const p = await profile.current();
+      if (profileMode(p) !== "native" || p.starterFrom !== undefined) return;
+      await profile.services.saveLanguageProfile({ ...p, starterFrom: firstLevelOf(found) });
+    },
+    ready: async () =>
+      (await studyReady()) &&
+      // A joining device has no plan of its own before the learner's words are here.
+      (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
+    synced: (day) =>
+      !sync.configured() || syncedAt >= day
+        ? Promise.resolve()
+        : new Promise((done) => waiting.add(done)),
+  });
+
   const native = createLiveNative({
     repo,
     storage: platform.storage,
-    studyReady,
+    plan: today.reviewPlan,
     lang,
     profile: profile.current,
     saveProfile: profile.services.saveLanguageProfile,
@@ -310,8 +358,6 @@ export function createLiveServices(
     optimizer: workerOptimizer,
     sqlite: browserSqlite,
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
-    newPerDay: async () => (await settings()).newWordsPerDay ?? 10,
-    reviewsPerDay: async () => (await settings()).reviewsPerDay ?? 200,
     reverseCards: async () => (await settings()).reverseCards === true,
     audioClip: (id) => config.services.audioClip(id),
   });
@@ -353,6 +399,8 @@ export function createLiveServices(
     ...exam,
     ...stories.services,
     ...native.services,
+    today: today.today,
+    startToday: today.startToday,
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,
@@ -389,7 +437,12 @@ export function createLiveServices(
     },
     async autoSync(why) {
       // Sync when it is due (the caches drop on new changes, also when it failed after them).
-      const r = await sync.auto(why);
+      const r = await sync.auto(why).finally(() => {
+        if (why === "local") return;
+        syncedAt = Date.now();
+        for (const done of waiting) done();
+        waiting.clear();
+      });
       // Texts analysed here (or arrived) may still need their English: made in the background.
       // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();

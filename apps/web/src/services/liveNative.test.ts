@@ -27,6 +27,8 @@ import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { createLiveNative } from "./liveNative.js";
+import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import { createLiveToday } from "./liveToday.js";
 import { createLiveServices } from "./live.js";
 import { loadStarterWords } from "./starterWords.js";
 
@@ -177,6 +179,22 @@ afterEach(async () => {
   repo = undefined;
 });
 
+/** Today's plan as Review reads it, with the settings as they come. */
+const planFor = (
+  r: VuurtorenRepository,
+  profile: () => Promise<LanguageProfile>,
+  now: () => number,
+) =>
+  createLiveToday({
+    repo: r,
+    lang: async () => "nl",
+    settings: async () => DEFAULT_SETTINGS,
+    profile,
+    practice: { lessonFromRefs: async () => [], freshCount: async () => 0 },
+    starterWords: loadStarterWords,
+    now,
+  }).reviewPlan;
+
 async function setup(
   profile: LanguageProfile,
   optimizer?: RunOptimizer,
@@ -195,6 +213,11 @@ async function setup(
   let current = profile;
   const live = createLiveNative({
     repo: r,
+    plan: planFor(
+      r,
+      async () => current,
+      () => t,
+    ),
     lang: async () => "nl",
     profile: async () => current,
     saveProfile: async (p) => {
@@ -650,7 +673,8 @@ describe("starter words", () => {
     ]);
     expect(decks.at(-1)!.fresh).toBe(458);
     const queue = await live.reviewQueue();
-    expect(queue.fresh).toBe(20);
+    // Today's first day, whatever the decks' own limits say.
+    expect(queue.fresh).toBe(10);
     expect(queue.cards.slice(0, 3).map((c) => c.word)).toEqual(["de", "zijn", "van"]);
     // Cards the app made carry no Anki origin (the review screen shows no deck line for them).
     expect(queue.cards.every((c) => !c.fromAnki)).toBe(true);
@@ -698,6 +722,11 @@ describe("starter words", () => {
         removeItem: (k: string) => void kept.delete(k),
       },
       lang: async () => "nl",
+      plan: planFor(
+        repo!,
+        async () => native(),
+        () => NOW,
+      ),
       profile: async () => native(),
       saveProfile: async () => undefined,
       anki: async () => Promise.reject(new Error("no anki")),
@@ -818,9 +847,13 @@ describe("starter words", () => {
     const storage = localStorage;
     storage.removeItem("vuurtoren.today.words.nl");
     try {
-      const first = createLiveServices(repo!, { platform: { storage, fetch } });
-      expect((await first.reviewOverview()).fresh).toBe(0);
       await live.addStarterLevels({ levels: [1] });
+      const first = createLiveServices(repo!, { platform: { storage, fetch } });
+      expect((await first.reviewOverview()).fresh).toBe(10);
+      for (const c of (await first.reviewQueue()).cards)
+        await first.answerReview(c.cardId, 3, 1000);
+      expect((await first.reviewOverview()).fresh).toBe(0);
+      await live.addStarterLevels({ levels: [2] });
       const reopened = createLiveServices(repo!, { platform: { storage, fetch } });
       expect((await reopened.reviewOverview()).fresh).toBe(0);
       expect((await reopened.reviewQueue()).cards).toEqual([]);

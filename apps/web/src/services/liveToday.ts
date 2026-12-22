@@ -1,0 +1,307 @@
+/**
+ * Today (spec S2 to S14, S26, S64): the day's plan, made at the first look of the day and kept as
+ * a synced event, how much of it is done, and the lesson that comes next.
+ */
+import type { StarterWord } from "@app/anki";
+import type { KeyValueStorage } from "@app/ai";
+import {
+  type DayPlan,
+  type DoneFacts,
+  type Exercise,
+  type ItemRef,
+  type LanguageProfile,
+  type PlanStep,
+  type StopLevel,
+  buildDayPlan,
+  isDone,
+  minutesFor,
+  nextLesson,
+  parseRef,
+  planProgress,
+  wordsHere,
+} from "@app/core";
+import { grammarTopic } from "@app/content";
+import type { HeldPlan, VuurtorenRepository } from "@app/db";
+import { startStop } from "./startStop.js";
+import {
+  dayPlanInput,
+  lessonSizeOf,
+  minutesOf,
+  orElse,
+  topicOrder,
+  windowOf,
+} from "./todayInput.js";
+import type { Settings, TodayServices, TodayView } from "./types.js";
+
+/** The name of the step with the day's words. */
+const YOUR_WORDS = "Your words";
+/** The first look of a day waits this long for the sync at the app's start. */
+const SYNC_WAIT_MS = 2000;
+/** The study day the sentences of topics were last counted for, per device. */
+const COUNTED_KEY = "vuurtoren.topicsCounted";
+
+export interface LiveTodayDeps {
+  repo: VuurtorenRepository;
+  lang: () => Promise<string>;
+  settings: () => Promise<Settings>;
+  profile: () => Promise<LanguageProfile>;
+  practice: {
+    lessonFromRefs(
+      refs: readonly ItemRef[],
+      plan: DayPlan,
+      opts?: { aiSentences?: boolean },
+    ): Promise<Exercise[]>;
+    freshCount(topicId: string): Promise<number>;
+    /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
+    countTopics?(topics: readonly string[]): Promise<boolean>;
+  };
+  starterWords: () => Promise<readonly StarterWord[]>;
+  firstStory?: (stop: StopLevel) => Promise<readonly string[] | null>;
+  /** Saves the level found on this device in the profile, when it has none. */
+  adoptStart?: () => Promise<void>;
+  /** False while setup is not done, or a joining device waits for its first sync. */
+  ready?: () => Promise<boolean>;
+  /** Resolves when a sync of this study day has ended, at once when none is set up. */
+  synced?: (day: number) => Promise<void>;
+  storage?: KeyValueStorage;
+  now?: () => number;
+}
+
+const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
+const topicTitle = (id: string | undefined): string => (id && grammarTopic(id)?.title) || "Grammar";
+
+export function createLiveToday(deps: LiveTodayDeps) {
+  const { repo } = deps;
+  const clock = deps.now ?? Date.now;
+
+  /** The answers and reviews in the plan's window, by what they do. */
+  async function givenFacts(lang: string, plan: DayPlan) {
+    const [answers, reviewed] = await Promise.all([
+      repo.answersBetween(lang, plan.day, plan.dayEnd),
+      repo.reviewedCardIds(lang, plan.day, plan.dayEnd),
+    ]);
+    const words = answers.filter((a) => !a.fromTopic);
+    const cards = await repo.nativeCardFacts(lang, reviewed);
+    const reviewedKeys = new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
+    const items = new Set(words.map((a) => `${a.key}\u0000${a.skill}`));
+    // A word planned as an exercise before it had a card is done by the card's review.
+    for (const r of itemsOf(plan)) {
+      const p = parseRef(r);
+      if (p.type === "x" && reviewedKeys.has(p.key)) items.add(`${p.key}\u0000${p.skill}`);
+    }
+    return {
+      answers,
+      facts: {
+        items,
+        keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
+        cards: new Set(reviewed),
+        planRefs: new Set(answers.flatMap((a) => a.planRefs ?? [])),
+      },
+    };
+  }
+
+  /** The facts, with what can no longer be done counted as done, so that a day can end. */
+  async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
+    const open = itemsOf(plan)
+      .filter((r) => !isDone(r, facts))
+      .map((r) => ({ r, p: parseRef(r) }));
+    if (open.length === 0) return facts;
+    const ids = open.flatMap(({ p }) => (p.type === "c" ? [p.cardId] : []));
+    const there = new Map((await repo.nativeCardFacts(lang, ids)).map((c) => [c.id, c]));
+    const keys = open.flatMap(({ p }) => ("key" in p ? [p.key] : []));
+    const cardKeys = [...there.values()].flatMap((c) => (c.key ? [c.key] : []));
+    const state = new Map(
+      (await repo.wordsByKeys(lang, [...new Set([...keys, ...cardKeys])])).map((w) => [
+        w.key,
+        w.state,
+      ]),
+    );
+    const out = {
+      ...facts,
+      items: new Set(facts.items),
+      keys: new Set(facts.keys),
+      cards: new Set(facts.cards),
+    };
+    for (const { p } of open) {
+      if (p.type === "c") {
+        const card = there.get(p.cardId);
+        // Merged away, deleted, taken out of the reviews, or its word ignored since.
+        if (!card || card.suspended || (card.key && state.get(card.key) === "ignored"))
+          out.cards.add(p.cardId);
+      } else if (p.type === "x") {
+        if (state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
+      } else if (p.type === "n") {
+        if (["ignored", "known"].includes(state.get(p.key) ?? "")) out.keys.add(p.key);
+      }
+    }
+    return out;
+  }
+
+  async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
+    return withGone(lang, plan, (await givenFacts(lang, plan)).facts);
+  }
+
+  async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
+    const settings = await deps.settings();
+    const input = await dayPlanInput({
+      repo,
+      lang,
+      ...window,
+      now: clock(),
+      stop: startStop(await deps.profile()),
+      settings,
+      freshCount: deps.practice.freshCount,
+      starterWords: deps.starterWords,
+      firstStory: deps.firstStory,
+    });
+    return { ...buildDayPlan(input), lessonSize: input.lessonSize };
+  }
+
+  async function keep(lang: string, plan: DayPlan): Promise<DayPlan> {
+    await repo.append({ type: "TodayPlanned", lang, day: plan.day, dayEnd: plan.dayEnd, plan });
+    return plan;
+  }
+
+  /** What a plan was compared with last, so the same news is looked at once. */
+  let looked = "";
+  /** Sentences were counted since the plan was made. */
+  let counted = false;
+
+  /** Why the plan of now may have to be made again; empty when there is nothing new. */
+  async function news({ plan, late }: HeldPlan): Promise<string> {
+    const settings = await deps.settings();
+    const why: string[] = [];
+    if (plan.minutes !== minutesOf(settings)) why.push("minutes");
+    if (plan.lessonSize !== undefined && plan.lessonSize !== lessonSizeOf(settings))
+      why.push("size");
+    if (plan.stop !== startStop(await deps.profile())) why.push("stop");
+    if (late !== null) why.push(`late ${late}`);
+    if (counted && !plan.steps.some((s) => s.kind === "grammar")) why.push("counts");
+    // An empty list has nothing to keep: it fills when words come in.
+    if (itemsOf(plan).length === 0) why.push(`empty ${(await repo.head()).seq}`);
+    return why.join(", ");
+  }
+
+  async function makePlan(): Promise<{ lang: string; plan: DayPlan } | null> {
+    if (!wordsHere(await deps.profile())) return null;
+    if (deps.ready && !(await deps.ready())) return null;
+    const lang = await deps.lang();
+    let held = await repo.planAt(lang, clock());
+    if (!held && deps.synced) {
+      await waitAtMost(deps.synced(windowOf(clock()).day), SYNC_WAIT_MS);
+      held = await repo.planAt(lang, clock());
+    }
+    if (!held) {
+      await orElse(async () => deps.adoptStart?.(), undefined);
+      // The sync may have brought another profile.
+      if (!wordsHere(await deps.profile())) return null;
+      counted = false;
+      return { lang, plan: await keep(lang, await build(lang, windowOf(clock()))) };
+    }
+    const { plan } = held;
+    const why = await news(held);
+    if (why === "" || why === looked) return { lang, plan };
+    // A list never changes under someone who began it, on any device.
+    const { facts } = await givenFacts(lang, plan);
+    if (itemsOf(plan).some((r) => isDone(r, facts))) return { lang, plan };
+    const again = await build(lang, plan);
+    looked = why;
+    if (JSON.stringify(again) === JSON.stringify(plan)) return { lang, plan };
+    await keep(lang, again);
+    looked = "";
+    return { lang, plan: again };
+  }
+
+  let turn: Promise<unknown> = Promise.resolve();
+  /** The plan of now. One look at a time, so that looks at the same moment make one plan. */
+  function currentPlan(): ReturnType<typeof makePlan> {
+    const mine = turn.then(makePlan, makePlan);
+    turn = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /** The topic of the lesson a grammar step had when that took another topic's place (S14). */
+  const nameOf = (step: PlanStep, answers: Awaited<ReturnType<typeof givenFacts>>["answers"]) =>
+    step.kind !== "grammar"
+      ? YOUR_WORDS
+      : topicTitle(
+          answers.find((a) => a.topic && a.planRefs?.some((r) => step.items.includes(r)))?.topic ??
+            step.topic,
+        );
+
+  async function today(): Promise<TodayView | null> {
+    const now = await currentPlan();
+    if (!now) return null;
+    const { lang, plan } = now;
+    const { answers, facts } = await givenFacts(lang, plan);
+    const size = lessonSizeOf(await deps.settings());
+    const progress = planProgress(plan, await withGone(lang, plan, facts), size);
+    countLater(lang, plan);
+    return {
+      plan,
+      progress,
+      size,
+      minutes: minutesFor(progress.total, plan.pace),
+      minutesLeft: minutesFor(progress.left, plan.pace),
+      stepNames: plan.steps.map((s) => nameOf(s, answers)),
+    };
+  }
+
+  const startToday: TodayServices["startToday"] = async (opts) => {
+    const now = await currentPlan();
+    if (!now) return null;
+    const { lang, plan } = now;
+    const size = lessonSizeOf(await deps.settings());
+    const lesson = nextLesson(plan, await doneFacts(lang, plan), size);
+    if (!lesson) return null;
+    const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
+    if (lesson.step !== "grammar") return { lesson, stepName: YOUR_WORDS, exercises };
+    const step = plan.steps.find((s) => s.items.includes(lesson.refs[0]!));
+    return { lesson, stepName: topicTitle(exercises[0]?.topic ?? step?.topic), exercises };
+  };
+
+  /** The plan and its refs not done yet, for Review; null without a plan. */
+  async function reviewPlan(): Promise<{ plan: DayPlan; open: ItemRef[] } | null> {
+    const now = await currentPlan();
+    if (!now) return null;
+    const facts = await doneFacts(now.lang, now.plan);
+    return { plan: now.plan, open: itemsOf(now.plan).filter((r) => !isDone(r, facts)) };
+  }
+
+  let countedDay = 0;
+  /**
+   * Once a day, after the list is there: how many sentences the server has for the topics that come
+   * next, so that a learner who never opens Grammar gets it in the day too.
+   */
+  function countLater(lang: string, plan: DayPlan): void {
+    const { countTopics } = deps.practice;
+    if (!countTopics || countedDay === plan.day) return;
+    countedDay = plan.day;
+    try {
+      if (deps.storage?.getItem(COUNTED_KEY) === String(plan.day)) return;
+      deps.storage?.setItem(COUNTED_KEY, String(plan.day));
+    } catch {
+      // Blocked storage: once per start of the app.
+    }
+    setTimeout(() => {
+      void (async () => {
+        const { order } = await topicOrder(repo, lang, plan.stop, plan.day);
+        if (!(await countTopics(order))) return;
+        counted = true;
+        await currentPlan();
+      })().catch(() => undefined);
+    }, 0);
+  }
+
+  return { today, startToday, doneFacts, reviewPlan };
+}
+
+/** `p` or the time is up, whichever comes first. A failure is as good as an end. */
+async function waitAtMost(p: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    p.catch(() => undefined),
+    new Promise<void>((done) => (timer = setTimeout(done, ms))),
+  ]);
+  clearTimeout(timer);
+}

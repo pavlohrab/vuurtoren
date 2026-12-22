@@ -116,7 +116,8 @@ export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise"
 }
 
 /**
- * The topics whose page offers no practice: no detector finds their sentences. grammarLevels.test.ts keeps the list equal to the content.
+ * The topics whose page offers no practice: no detector finds their sentences.
+ * grammarLevels.test.ts keeps the list equal to the content.
  */
 const NO_PRACTICE: ReadonlySet<string> = new Set([
   "spelling-rules",

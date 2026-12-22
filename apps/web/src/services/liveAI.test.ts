@@ -80,6 +80,8 @@ async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d) {
     reviewWeek: [1, 1, 1, 1, 1, 1, 1],
     newWordsPerDay: 10,
     reviewsPerDay: 200,
+    minutesPerDay: 20,
+    lessonSize: 10,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: false,

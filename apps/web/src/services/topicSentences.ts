@@ -39,6 +39,12 @@ export function serverExamples(storage: KeyValueStorage | undefined, topicId: st
   return typeof n === "number" && n > 0 ? n : 0;
 }
 
+/** When the server examples of the topic were last counted, null before the first time. */
+export function countedAt(storage: KeyValueStorage | undefined, topicId: string): number | null {
+  const at = read(storage, READY_KEY)[topicId]?.["at"];
+  return typeof at === "number" ? at : null;
+}
+
 /**
  * Store what the server answered. `capped` means it gave as many as were asked for, so it may
  * have more: a short look (the ready check) then does not lower a higher count.

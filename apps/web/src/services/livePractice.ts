@@ -7,9 +7,12 @@ import {
   ALL_SKILLS,
   splitMeaningKey,
   type AnalyzedToken,
+  type DayPlan,
   type Exercise,
+  type ExerciseKind,
   type ExampleSentence,
   type Grade,
+  type ItemRef,
   type ItemState,
   type LearnerModel,
   type Skill,
@@ -25,6 +28,7 @@ import {
   normalizeKey,
   sharesMeaning,
   nextStudyDayStart,
+  parseRef,
   studyDayStart,
 } from "@app/core";
 import type {
@@ -39,6 +43,7 @@ import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
 import {
   TOPIC_MEMORY_MS,
+  countedAt,
   rememberServerExamples,
   rememberUsed,
   serverExamples,
@@ -180,6 +185,9 @@ const goodSentences = (xs: readonly ExampleSentence[]) =>
   }).length;
 /** Distinct words a topic session looks up (forms, dictionary). */
 const TOPIC_WORDS = 40;
+/** Topics whose examples are counted in the background, and how long a count is good for. */
+const COUNT_TOPICS = 4;
+const COUNT_AGAIN_MS = 30 * 86_400_000;
 /** Server examples the ready check asks for (the session asks for its full count). */
 const READY_EXAMPLES = 10;
 
@@ -663,6 +671,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: PracticeOptions,
     lang: string,
     now: number,
+    /** A lesson of the day's plan: its items in their order, and the learner's start day. */
+    plan?: { items: readonly { key: string; skill: Skill }[]; startDay: number | null },
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
@@ -686,18 +696,24 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
     const rough = lessonSignals(infos, answers, now, undefined, focus ?? undefined, today).filter(
-      (s) => !focus || focus.has(s.key),
+      // A planned lesson can be one word long: others come along as wrong choices.
+      (s) => !focus || plan !== undefined || focus.has(s.key),
     );
+    const planKeys = new Set(plan?.items.map((i) => i.key));
     const due = new Map<string, number>();
     for (const item of states) {
       if (item.due <= now) due.set(item.key, Math.min(item.due, due.get(item.key) ?? Infinity));
     }
     const pool = rough
-      .map((s) => ({ s, v: due.has(s.key) ? Infinity : lessonScore(s, now) }))
-      .filter((x) => x.v > 0)
+      .map((s) => ({
+        s,
+        v: due.has(s.key) || planKeys.has(s.key) ? Infinity : lessonScore(s, now),
+      }))
+      .filter((x) => x.v > 0 || (plan !== undefined && x.s.state !== "ignored"))
       .sort(
         (a, b) =>
           b.v - a.v ||
+          Number(planKeys.has(b.s.key)) - Number(planKeys.has(a.s.key)) ||
           (due.get(a.s.key) ?? 0) - (due.get(b.s.key) ?? 0) ||
           (a.s.key < b.s.key ? -1 : 1),
       )
@@ -752,7 +768,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     let knownCount = 0;
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
-    lastLesson = { words, signals, states, answers, now, speaking, writing, beginner };
+    const rules = plan ? { startDay: plan.startDay } : {};
+    lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
       {
         words,
@@ -767,10 +784,32 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),
+        ...rules,
+        ...(plan ? { scheduled: plan.items } : {}),
       },
       rng,
     );
     return padWordChoices(exercises, words, lang);
+  }
+
+  /**
+   * The exercises of one lesson of the day's plan, for its word items (`x:` refs), in the plan's
+   * rules. An item that fits no exercise has none here.
+   */
+  async function lessonFromRefs(
+    refs: readonly ItemRef[],
+    _plan: DayPlan,
+    opts: { aiSentences?: boolean } = {},
+  ): Promise<Exercise[]> {
+    const items = refs.map(parseRef).filter((p) => p.type === "x");
+    if (items.length === 0) return [];
+    const lang = await deps.lang();
+    return startLesson(
+      { keys: items.map((i) => i.key), size: items.length, ...opts },
+      lang,
+      clock(),
+      { items, startDay: await repo.startDay(lang) },
+    );
   }
 
   /**
@@ -1030,6 +1069,31 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const there = own.size + serverExamples(deps.storage, topicId);
     return Math.max(0, there - (answered.get(topicId) ?? 0));
+  }
+
+  /**
+   * Asks the server how many example sentences the first few of `topics` have, for the day's
+   * grammar. A topic without a sentence kind cannot use them and is passed over, and so is one
+   * counted lately. Stops at the first topic without an answer. True when any was counted.
+   */
+  async function countTopics(topics: readonly string[]): Promise<boolean> {
+    const now = clock();
+    const open = topics
+      .flatMap((id) => grammarTopic(id) ?? [])
+      .filter((t) => (t.practice as ExerciseKind[]).some((k) => SENTENCE_KINDS.has(k)))
+      .filter((t) => now - (countedAt(deps.storage, t.id) ?? -Infinity) > COUNT_AGAIN_MS)
+      .slice(0, COUNT_TOPICS);
+    let any = false;
+    for (const t of open) {
+      await topicPracticeReady({
+        topicId: t.id,
+        detects: t.detects,
+        kinds: t.practice as ExerciseKind[],
+      });
+      if ((countedAt(deps.storage, t.id) ?? -Infinity) < now) break;
+      any = true;
+    }
+    return any;
   }
 
   /**
@@ -1345,6 +1409,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     startTopicPractice,
     topicPracticeReady,
     freshCount,
+    countTopics,
+    lessonFromRefs,
     answerExercise,
     comeBack,
     anotherExample,

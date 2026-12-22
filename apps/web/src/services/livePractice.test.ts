@@ -1493,4 +1493,37 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
     expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
     expect(await practice.freshCount("negation")).toBe(0);
   });
+
+  it("counts the first 4 topics without a lately stored count, past the ones that cannot use them", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      serverExamples: { negation: 12, "modal-verbs": 9 },
+      storage: {
+        [READY_KEY]: JSON.stringify({
+          questions: { examples: 0, at: NOW - 5 * DAY },
+          negation: { examples: 1, at: NOW - 31 * DAY },
+        }),
+      },
+    });
+    const order = ["de-het", "questions", "negation", "modal-verbs", "numbers", "imperative"];
+    expect(await practice.countTopics([...order, "present-tense"])).toBe(true);
+    const counts = stored(storage, READY_KEY);
+    expect(counts["negation"]).toEqual({ examples: 10, at: NOW });
+    expect(counts["modal-verbs"]).toEqual({ examples: 9, at: NOW });
+    expect(Object.keys(counts).sort()).toEqual(
+      ["imperative", "modal-verbs", "negation", "numbers", "questions"].sort(),
+    );
+    // The next day only the one that is left is asked.
+    server.asked = 0;
+    await practice.countTopics([...order, "present-tense"]);
+    expect(server.asked).toBe(1);
+  });
+
+  it("stops counting at the first topic without an answer", async () => {
+    const { practice, storage, server } = await practiceSetup();
+    server.down = true;
+    const count = practice.countTopics(["negation", "modal-verbs", "questions"]);
+    expect(await count.catch(() => false)).toBe(false);
+    expect(server.asked).toBe(1);
+    expect(storage.getItem(READY_KEY)).toBeNull();
+  });
 });
