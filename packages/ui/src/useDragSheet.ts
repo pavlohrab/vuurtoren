@@ -10,6 +10,7 @@ import {
   sheetRelease,
 } from "./gesture.js";
 import { MOTION } from "./motion.js";
+import { letGoUnheard, onPressLost, otherButton } from "./press.js";
 import { type SpringRun, springTo } from "./springTo.js";
 
 export type SheetSize = "peek" | "full";
@@ -485,18 +486,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   };
   useEffect(() => {
     if (!el) return;
-    // A press let go outside the sheet before it was a drag: the sheet itself never hears of it.
-    const outside = (e: globalThis.PointerEvent) => {
-      if (live.current.press?.id === e.pointerId) lost();
-    };
-    window.addEventListener("blur", lost);
-    window.addEventListener("pointerup", outside);
-    window.addEventListener("pointercancel", outside);
-    return () => {
-      window.removeEventListener("blur", lost);
-      window.removeEventListener("pointerup", outside);
-      window.removeEventListener("pointercancel", outside);
-    };
+    return onPressLost(() => live.current.press, lost);
   }, [el]);
 
   useEffect(() => {
@@ -600,7 +590,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         const { el, at, peek } = opts.current;
         // A second finger waits; a first one means the end of the last press was never heard.
         if (s.press && !e.isPrimary) return;
-        if (!el || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (!el || otherButton(e)) return;
         drop();
         const leaving = s.goal === "closed";
         const caught = leaving ? s.spring !== null || s.played !== null : s.moving;
@@ -644,8 +634,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         if (!p || p.id !== e.pointerId) return;
         p.far = Math.max(p.far, away(p, e));
         if (!p.free) return;
-        // A mouse with no button down: it was let go where nobody heard it.
-        if (p.type === "mouse" && e.buttons === 0) return lost();
+        if (letGoUnheard(p.type, e.buttons)) return lost();
         p.now = e.clientY;
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         if (!p.dragged && isDrag(e.clientX - p.x, e.clientY - p.y, p.type)) {

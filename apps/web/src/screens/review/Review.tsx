@@ -137,7 +137,8 @@ export function Review() {
   const [turn, setTurn] = useState(0);
   /**
    * The card on screen rises into place (`data-enter`): it came after a swipe or a button. After
-   * a key, an undo, or as the first card of a visit it is just there.
+   * a key, an undo, or as the first card of a visit it is just there. The hook draws the rise;
+   * only the tests read the attribute.
    */
   const [enter, setEnter] = useState(false);
   const cardKey = card ? `${card.cardId}:${turn}` : "";
@@ -366,11 +367,15 @@ export function Review() {
   });
   // After a swipe or a button the next card rises into place, and is marked while it does.
   const rise = useEffectEvent(() => swipe.rise());
+  const settle = useEffectEvent(() => swipe.settle());
   useLayoutEffect(() => {
     const rising = riseNext.current && !!cardKey;
     riseNext.current = false;
     setEnter(rising);
-    if (!rising) return;
+    if (!rising) {
+      settle();
+      return;
+    }
     rise();
     const t = window.setTimeout(() => setEnter(false), MOTION.base);
     return () => window.clearTimeout(t);

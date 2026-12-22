@@ -104,9 +104,19 @@ async function ready(): Promise<void> {
  * A pointer event with its own time; jsdom's timeStamp is read-only, so it is defined on the
  * event. The times start at 1000 ms: React reads a zero timeStamp as missing.
  */
-function pointer(el: Element, type: string, x: number, t: number, y = 100, pointerType = "mouse") {
-  const ev = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 });
-  Object.defineProperty(ev, "pointerId", { value: 1 });
+function pointer(
+  el: Element,
+  type: string,
+  x: number,
+  t: number,
+  y = 100,
+  pointerType = "mouse",
+  // A button is down from the press to the release.
+  { button = 0, buttons = type === "pointerup" ? 0 : 1, id = 1 } = {},
+) {
+  const ev = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button, buttons });
+  Object.defineProperty(ev, "pointerId", { value: id });
+  Object.defineProperty(ev, "isPrimary", { value: id === 1 });
   Object.defineProperty(ev, "pointerType", { value: pointerType });
   Object.defineProperty(ev, "timeStamp", { value: 1000 + t });
   fireEvent(el, ev);
@@ -308,6 +318,113 @@ describe("the word stack", () => {
     drag(c, 90, 1000);
     expect(await screen.findByRole("status")).toHaveTextContent(/Marked as known/);
     expect(screen.getByRole("status")).toHaveTextContent(first.replace(/^(de|het) /, ""));
+  });
+
+  it("a mouse let go outside the card: a click on it later sorts nothing", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0);
+    pointer(document.body, "pointerup", 95, 20);
+    pointer(c, "pointermove", 230, 300, 100, "mouse", { buttons: 0 });
+    expect(c.style.transform).toBe("");
+    pointer(c, "pointerdown", 230, 400);
+    pointer(c, "pointerup", 230, 450);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it.each([
+    ["mouse, the right button", "mouse", 2, 2],
+    ["mouse, the middle button", "mouse", 1, 4],
+    ["pen, its side button", "pen", 2, 2],
+  ])("a drag with another button sorts nothing (%s)", async (_, type, button, buttons) => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0, 100, type, { button, buttons });
+    pointer(c, "pointermove", 230, 300, 100, type, { button: -1, buttons });
+    expect(c.style.transform).toBe("");
+    pointer(c, "pointerup", 230, 320, 100, type, { button });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("a pen that only hovers after a lost release moves nothing; its next drag sorts", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0, 100, "pen");
+    pointer(c, "pointermove", 230, 300, 100, "pen", { buttons: 0 });
+    expect(c.style.transform).toBe("");
+    pointer(c, "pointerdown", 100, 400, 100, "pen");
+    pointer(c, "pointermove", 230, 900, 100, "pen");
+    pointer(c, "pointerup", 230, 905, 100, "pen");
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+  });
+
+  it("a second finger does not take the card from the first", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0, 100, "touch");
+    pointer(c, "pointermove", 160, 300, 100, "touch");
+    pointer(c, "pointerdown", 300, 310, 100, "touch", { id: 2 });
+    pointer(c, "pointermove", 100, 400, 100, "touch", { id: 2 });
+    pointer(c, "pointerup", 100, 410, 100, "touch", { id: 2 });
+    expect(parts(c.style.transform).x).toBe(60);
+    expect(screen.queryByRole("status")).toBeNull();
+    pointer(c, "pointermove", 220, 700, 100, "touch");
+    pointer(c, "pointerup", 220, 705, 100, "touch");
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+  });
+
+  it.each(["contextmenu", "blur"])("a mouse drag cut short by %s sorts nothing", async (kind) => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 230, 300);
+    act(() => void window.dispatchEvent(new Event(kind)));
+    // The release was lost too: the next thing the card hears is a click.
+    pointer(c, "pointerdown", 230, 400);
+    pointer(c, "pointerup", 230, 450);
+    expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(c.style.transform).toBe(""));
+  });
+
+  it("Undo in the middle of a drag: the word that comes back does not take the swipe", async () => {
+    const { user } = setup();
+    await ready();
+    const first = await wordOf();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 230, 300);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await wordOf()).toBe(first));
+    expect(c.style.transform).toBe("");
+    pointer(c, "pointerup", 230, 320);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(await wordOf()).toBe(first);
+  });
+
+  it("three fast swipes sort three words, each once", async () => {
+    const { markKnown } = setup();
+    await ready();
+    const c = await card();
+    const words: string[] = [];
+    for (let n = 0; n < 3; n++) {
+      words.push(await wordOf());
+      pointer(c, "pointerdown", 100, n * 60, 100, "touch");
+      pointer(c, "pointermove", 170, n * 60 + 20, 100, "touch");
+      pointer(c, "pointermove", 230, n * 60 + 40, 100, "touch");
+      pointer(c, "pointerup", 230, n * 60 + 50, 100, "touch");
+    }
+    expect(new Set(words).size).toBe(3);
+    expect(words).not.toContain(await wordOf());
+    // The third waits for its Undo; the two before it are saved.
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("status")).toHaveTextContent(words[2]!.replace(/^(de|het) /, ""));
   });
 
   it("the card tilts one degree per 30 px and has no opacity step when it rises", async () => {

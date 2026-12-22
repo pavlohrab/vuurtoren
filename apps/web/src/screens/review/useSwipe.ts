@@ -57,6 +57,8 @@ export function useSwipe(opts: {
     key: (dir: Direction) => swipe.decide(dir, "key"),
     /** The next card rises into place (after a swipe or a button, never a key). */
     rise: swipe.rise,
+    /** A card that comes back (Undo) is simply there: a rise or a drag of the last card ends. */
+    settle: swipe.settle,
     direction: opts.enabled ? swipe.leaning : null,
   };
 }

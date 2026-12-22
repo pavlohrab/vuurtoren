@@ -241,7 +241,8 @@ export function WordStack({
 
   /**
    * The top card rises into place (`data-enter`): it came after a swipe or a button. After a key,
-   * an undo, or as the first card of a set it is just there.
+   * an undo, or as the first card of a set it is just there. The hook draws the rise; only the
+   * tests read the attribute.
    */
   const [enter, setEnter] = useState(false);
 

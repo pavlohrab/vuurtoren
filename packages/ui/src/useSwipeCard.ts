@@ -17,6 +17,7 @@ import {
   type PointerEvent,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
   type Velocity,
 } from "./gesture.js";
 import { MOTION, useMotion } from "./motion.js";
+import { hovers, letGoUnheard, onPressLost, otherButton } from "./press.js";
 import { type SpringRun, springTo } from "./springTo.js";
 
 /**
@@ -75,8 +77,16 @@ function newLive() {
     leaning: null as Direction | null,
     lean: 0,
     press: null as {
+      /** Where the card's travel is counted from. */
       x: number;
       y: number;
+      /** Where the pointer went down. */
+      start: { x: number; y: number };
+      /**
+       * It landed while the card was disabled (the last answer is being saved): the card follows
+       * it from the finger's place once it is enabled.
+       */
+      waiting: boolean;
       id: number;
       type: string;
       moved: boolean;
@@ -88,6 +98,8 @@ function newLive() {
     tracker: createTracker(),
     rise: { p: 1, t0: 0, raf: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
     spring: null as SpringRun | null,
+    /** The card goes back after a press whose end was lost: the next press finds it at rest. */
+    astray: false,
     copy: null as {
       el: HTMLElement;
       anim: Animation;
@@ -158,8 +170,9 @@ export interface SwipeCard {
   /** The next card rises from scale 0.96 and 8 px lower in 200 ms; under reduced motion it fades in. */
   rise(): void;
   /**
-   * Ends a running rise at once: a card that comes back (an undo, a failed save) is simply
-   * there. Under reduced motion the 150 ms fade goes on to its end.
+   * Ends a running rise, drag or spring back at once: a card that comes back (an undo, a failed
+   * save) is simply there, and a swipe of the last card does not answer it. Under reduced
+   * motion the 150 ms fade goes on to its end.
    */
   settle(): void;
 }
@@ -220,6 +233,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
   /** Stops a spring back where it is; returns that place, or null when none ran. */
   const halt = () => {
     const s = live.current;
+    s.astray = false;
     const run = s.spring;
     s.spring = null;
     return run ? run.stop() : null;
@@ -380,22 +394,52 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     };
   }, []);
 
-  const cancel: Handler = (e) => {
+  /** The press is over with no answer. What a finger let go can be caught on its way back. */
+  const drop = (astray: boolean) => {
     const s = live.current;
     const p = s.press;
-    if (!p || p.id !== e.pointerId) return;
     s.press = null;
-    if (p.moved) springBack(STILL);
+    if (!p?.moved) return;
+    springBack(STILL);
+    s.astray = astray;
   };
+  const cancel: Handler = (e) => {
+    const p = live.current.press;
+    if (p?.id === e.pointerId) drop(hovers(p.type));
+  };
+
+  // A finger's drag goes on when the window loses the focus: its release still comes.
+  const lost = useEffectEvent((why: "end" | "menu" | "blur") => {
+    if (why === "blur" && !hovers(live.current.press?.type ?? "")) return;
+    drop(true);
+  });
+  useEffect(() => onPressLost(() => live.current.press, lost), []);
+
+  const enabledIs = useEffectEvent((on: boolean) => {
+    const p = live.current.press;
+    if (!p) return;
+    if (on) p.waiting = false;
+    // Disabled in the middle of a drag (Undo by a key): the release belongs to another card.
+    else if (!p.waiting) drop(true);
+  });
+  useLayoutEffect(() => enabledIs(o.enabled), [o.enabled]);
 
   return {
     handlers: {
       onPointerDown(e) {
         const s = live.current;
-        if (!opts.current.enabled || s.press) return;
+        // A second finger waits; a first one means the end of the last press was never heard.
+        if (s.press && !e.isPrimary) return;
+        if (otherButton(e)) return;
+        drop(true);
+        if (s.astray) {
+          halt();
+          place(0, 0);
+        }
         const el = card.current;
         // A card on its way back is caught at once, wherever the press lands on it.
-        const caught = !!s.spring && !!el && el.contains(e.target as Node);
+        const waiting = !opts.current.enabled;
+        const caught = !waiting && !!s.spring && !!el && el.contains(e.target as Node);
         // Only a card that swipes down meets the notification shade.
         if (!caught && axes === "xy") {
           const top = Math.max(0, e.currentTarget.getBoundingClientRect().top);
@@ -405,6 +449,8 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
         s.press = {
           x: e.clientX,
           y: e.clientY,
+          start: { x: e.clientX, y: e.clientY },
+          waiting,
           id: e.pointerId,
           type: e.pointerType,
           moved: caught,
@@ -419,13 +465,20 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
       onPointerMove(e) {
         const p = live.current.press;
         if (!p || p.id !== e.pointerId) return;
+        if (letGoUnheard(p.type, e.buttons)) return drop(true);
+        if (p.waiting) {
+          p.x = e.clientX;
+          p.y = e.clientY;
+          live.current.tracker.reset();
+          live.current.tracker.add(e.clientX, e.clientY, e.timeStamp);
+          return;
+        }
         const dx = e.clientX - p.x;
         const dy = e.clientY - p.y;
         if (!p.moved) {
           if (!isDrag(dx, dy, p.type)) return;
           p.moved = true;
-          const at = halt();
-          if (at) p.base = at;
+          p.base = halt() ?? { x: live.current.x, y: live.current.y };
           e.currentTarget.setPointerCapture?.(e.pointerId);
         }
         live.current.tracker.add(e.clientX, e.clientY, e.timeStamp);
@@ -441,7 +494,10 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
         const dir = decideSwipe(s.x, s.y, v, axes);
         if (dir) return answer(dir, "swipe", v);
         springBack(v);
-        if (!p.caught && Math.hypot(e.clientX - p.x, e.clientY - p.y) < GESTURE.stillATap)
+        if (
+          !p.caught &&
+          Math.hypot(e.clientX - p.start.x, e.clientY - p.start.y) < GESTURE.stillATap
+        )
           opts.current.onTap?.(p.target);
       },
       onPointerCancel: cancel,
@@ -457,9 +513,13 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     rise,
     settle() {
       const s = live.current;
-      if (s.rise.p >= 1) return;
+      const rising = s.rise.p < 1;
+      if (!s.press?.moved && !s.spring && !rising) return;
+      // A press that has not moved yet may still take the card that is here now.
+      if (s.press?.moved) s.press = null;
+      halt();
       endRise();
-      place(s.x, s.y);
+      place(0, 0);
     },
   };
 }

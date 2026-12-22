@@ -606,6 +606,217 @@ describe("Review", () => {
     expect(answerReview).toHaveBeenCalledTimes(2);
   });
 
+  describe("a press the card loses answers nothing later", () => {
+    const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
+    const send = (
+      kind: "pointerDown" | "pointerMove" | "pointerUp",
+      clientX: number,
+      init: PointerEventInit = {},
+      el: Element = card(),
+    ) =>
+      fireEvent[kind](el, {
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX,
+        clientY: 300,
+        button: 0,
+        buttons: kind === "pointerUp" ? 0 : 1,
+        ...init,
+      });
+    async function shown() {
+      const { services, user } = setup();
+      const answerReview = vi.spyOn(services, "answerReview");
+      const undoReview = vi.spyOn(services, "undoReview");
+      await screen.findByText("de fiets");
+      return { answerReview, undoReview, user };
+    }
+
+    it("a mouse let go outside the review", async () => {
+      const { answerReview } = await shown();
+      send("pointerDown", 100);
+      send("pointerUp", 95, {}, document.body);
+      send("pointerMove", 230, { buttons: 0 });
+      expect(card().style.transform).toBe("");
+      send("pointerDown", 230);
+      send("pointerUp", 230);
+      expect(answerReview).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the right button", "mouse", 2, 2],
+      ["the middle button", "mouse", 1, 4],
+      ["a pen's side button", "pen", 2, 2],
+    ])("a drag with %s", async (_, pointerType, button, buttons) => {
+      const { answerReview } = await shown();
+      send("pointerDown", 100, { pointerType, button, buttons });
+      send("pointerMove", 230, { pointerType, button: -1, buttons });
+      expect(card().style.transform).toBe("");
+      send("pointerUp", 230, { pointerType, button });
+      expect(answerReview).not.toHaveBeenCalled();
+    });
+
+    it("a pen that hovers after a lost release; its next drag answers", async () => {
+      const { answerReview } = await shown();
+      const pen = { pointerType: "pen" };
+      send("pointerDown", 100, pen);
+      send("pointerMove", 230, { ...pen, buttons: 0 });
+      expect(card().style.transform).toBe("");
+      send("pointerDown", 100, pen);
+      send("pointerMove", 230, pen);
+      send("pointerUp", 230, pen);
+      expect(answerReview).toHaveBeenCalledOnce();
+    });
+
+    it("a second finger, while the first one still answers", async () => {
+      const { answerReview } = await shown();
+      const one = { pointerType: "touch" };
+      const two = { pointerType: "touch", pointerId: 2, isPrimary: false };
+      send("pointerDown", 100, one);
+      send("pointerMove", 160, one);
+      send("pointerDown", 300, two);
+      send("pointerMove", 100, two);
+      send("pointerUp", 100, two);
+      expect(parts(card().style.transform).x).toBe(60);
+      expect(answerReview).not.toHaveBeenCalled();
+      send("pointerMove", 220, one);
+      send("pointerUp", 220, one);
+      expect(answerReview).toHaveBeenCalledOnce();
+    });
+
+    it.each(["contextmenu", "blur"])("a mouse drag cut short by %s", async (kind) => {
+      const { answerReview } = await shown();
+      send("pointerDown", 100);
+      send("pointerMove", 230);
+      act(() => void window.dispatchEvent(new Event(kind)));
+      send("pointerDown", 230);
+      send("pointerUp", 230);
+      expect(answerReview).not.toHaveBeenCalled();
+      await waitFor(() => expect(card().style.transform).toBe(""));
+    });
+
+    it("Z in the middle of a drag: the card that comes back is not graded", async () => {
+      const { answerReview, undoReview, user } = await shown();
+      await user.keyboard(" ");
+      await user.keyboard("3");
+      await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+      expect(answerReview).toHaveBeenCalledOnce();
+      send("pointerDown", 100);
+      send("pointerMove", 230);
+      fireEvent.keyDown(window, { key: "z" });
+      await waitFor(() => expect(undoReview).toHaveBeenCalledOnce());
+      expect(await screen.findByText("de fiets")).toBeVisible();
+      await waitFor(() => expect(card().style.transform).toBe(""));
+      send("pointerUp", 230);
+      // A short drag right after starts from rest.
+      send("pointerDown", 100);
+      send("pointerMove", 112);
+      expect(parts(card().style.transform).x).toBe(12);
+      await new Promise((r) => setTimeout(r, 150));
+      send("pointerUp", 112);
+      expect(answerReview).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("a swipe that starts while the last answer is being saved", () => {
+    const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
+    const send = (kind: "pointerDown" | "pointerMove" | "pointerUp", clientX: number, id: number) =>
+      fireEvent[kind](card(), {
+        pointerId: id,
+        pointerType: "touch",
+        isPrimary: true,
+        clientX,
+        clientY: 300,
+        buttons: kind === "pointerUp" ? 0 : 1,
+      });
+    /** The first card is swiped away and its answer waits to be saved. */
+    async function saving() {
+      const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+      let save = () => {};
+      const answerReview = vi.fn(async (...args: Parameters<typeof base.answerReview>) => {
+        if (answerReview.mock.calls.length === 1) await new Promise<void>((r) => (save = r));
+        return base.answerReview(...args);
+      });
+      setup("/review", { ...base, answerReview });
+      await screen.findByText("de fiets");
+      send("pointerDown", 100, 1);
+      send("pointerMove", 230, 1);
+      send("pointerUp", 230, 1);
+      expect(answerReview).toHaveBeenCalledOnce();
+      const saved = async () => {
+        save();
+        await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+      };
+      return { answerReview, saved };
+    }
+
+    it("answers the next card, once", async () => {
+      const { answerReview, saved } = await saving();
+      send("pointerDown", 100, 2);
+      send("pointerMove", 130, 2);
+      expect(parts(card().style.transform).x).not.toBe(30);
+      await saved();
+      expect(card()).toHaveTextContent("gezellig");
+      send("pointerMove", 230, 2);
+      expect(parts(card().style.transform).x).toBe(100);
+      send("pointerUp", 230, 2);
+      expect(answerReview).toHaveBeenCalledTimes(2);
+      expect(answerReview.mock.calls[1]![0]).not.toBe(answerReview.mock.calls[0]![0]);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(answerReview).toHaveBeenCalledTimes(2);
+    });
+
+    it("answers nothing when it is let go before that", async () => {
+      const { answerReview, saved } = await saving();
+      send("pointerDown", 100, 2);
+      send("pointerMove", 230, 2);
+      send("pointerUp", 230, 2);
+      await saved();
+      send("pointerMove", 330, 2);
+      send("pointerUp", 330, 2);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(answerReview).toHaveBeenCalledOnce();
+      expect(card()).toHaveTextContent("gezellig");
+      expect(card().style.transform).toBe("");
+    });
+  });
+
+  it("Undo during a rise: the card that comes back does not finish it", async () => {
+    setup();
+    await screen.findByText("de fiets");
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
+    });
+    const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
+    const at = { pointerId: 3, clientY: 300 };
+    fireEvent.pointerDown(card(), { ...at, clientX: 100 });
+    fireEvent.pointerMove(card(), { ...at, clientX: 220, timeStamp: 1000 });
+    fireEvent.pointerUp(card(), { ...at, clientX: 220, timeStamp: 1000 });
+    const until = async (there: () => boolean) => {
+      for (let ms = 0; ms < 180 && !there(); ms += 4)
+        await act(() => vi.advanceTimersByTimeAsync(4));
+      expect(there()).toBe(true);
+    };
+    await until(() => !!screen.queryByRole("button", { name: /Undo/ })?.matches(":enabled"));
+    expect(card().style.transform).toMatch(/scale\(0\.9\d*\)/);
+    fireEvent.keyDown(window, { key: "z" });
+    await until(() => !!card().textContent?.includes("de fiets"));
+    // Nor does a frame of it come later.
+    for (const wait of [0, 40, 40]) {
+      if (wait) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(card().style.transform).toBe("");
+      expect(card().style.opacity).toBe("");
+    }
+  });
+
   it("a key answer during a rise ends it: the card after the key is simply there", async () => {
     setup();
     await screen.findByText("de fiets");

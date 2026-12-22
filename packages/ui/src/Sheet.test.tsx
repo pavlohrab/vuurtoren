@@ -408,7 +408,14 @@ describe("the drag sheet", () => {
     });
   };
   type Kind = "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel";
-  function fire(el: Element, kind: Kind, y: number, x = 0, type = "touch") {
+  function fire(
+    el: Element,
+    kind: Kind,
+    y: number,
+    x = 0,
+    type = "touch",
+    init: PointerEventInit = {},
+  ) {
     const ev = createEvent[kind](el, {
       pointerId: 1,
       pointerType: type,
@@ -416,6 +423,7 @@ describe("the drag sheet", () => {
       buttons: kind === "pointerDown" || kind === "pointerMove" ? 1 : 0,
       clientX: 100 + x,
       clientY: 300 + y,
+      ...init,
     });
     Object.defineProperty(ev, "timeStamp", { value: performance.now() });
     act(() => void fireEvent(el, ev));
@@ -780,6 +788,25 @@ describe("the drag sheet", () => {
       expect(yOf()).toBe(FULL - PEEK - 40);
     },
   );
+  it("a pen's side button moves nothing, and a pen that hovers has let go", async () => {
+    await opened(WITH_PEEK);
+    fire(handle(), "pointerDown", 0, 0, "pen", { button: 2, buttons: 2 });
+    fire(handle(), "pointerMove", -80, 0, "pen", { buttons: 2 });
+    expect(yOf()).toBe(0);
+    fire(handle(), "pointerDown", 0, 0, "pen");
+    fire(handle(), "pointerMove", -80, 0, "pen", { buttons: 0 });
+    expect(yOf()).toBe(0);
+    expect(sheet()).not.toHaveAttribute("data-drag");
+  });
+  it("a menu ends a mouse's drag, for it takes the release", async () => {
+    await opened(WITH_PEEK);
+    fire(handle(), "pointerDown", 0, 0, "mouse");
+    fire(handle(), "pointerMove", -80, 0, "mouse");
+    expect(sheet()).toHaveAttribute("data-drag");
+    act(() => void window.dispatchEvent(new Event("contextmenu")));
+    expect(sheet()).not.toHaveAttribute("data-drag");
+    expect(springs.at(-1)).toMatchObject({ to: FULL - PEEK, opts: { velocity: 0 } });
+  });
   it("a sheet caught and let go outside goes on to its rest", async () => {
     await opened(WITH_PEEK);
     pull(handle(), -100, 0.1);

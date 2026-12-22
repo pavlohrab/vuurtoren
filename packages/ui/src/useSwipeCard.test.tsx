@@ -101,10 +101,23 @@ function setup(p: Props) {
 /** Presses land away from the zone's top edge. */
 const ORIGIN = { x: 100, y: 300 };
 type Kind = "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel";
-function fire(el: Element, kind: Kind, [x, y]: [number, number], type = "touch", id = 1) {
+type Init = { id?: number; isPrimary?: boolean; button?: number; buttons?: number };
+/** As a browser sends it: the first pointer is primary, and a button is down until the release. */
+function fire(
+  el: Element,
+  kind: Kind,
+  [x, y]: [number, number],
+  type = "touch",
+  { id = 1, ...init }: Init = {},
+) {
+  const down = kind === "pointerDown" || kind === "pointerMove";
   const ev = createEvent[kind](el, {
     pointerId: id,
     pointerType: type,
+    isPrimary: id === 1,
+    button: kind === "pointerMove" ? -1 : 0,
+    buttons: down ? 1 : 0,
+    ...init,
     clientX: ORIGIN.x + x,
     clientY: ORIGIN.y + y,
   });
@@ -117,15 +130,15 @@ function drag(
   el: Element,
   pts: [number, number][],
   type = "touch",
-  o: { holdMs?: number; end?: "pointerUp" | "pointerCancel" | null; id?: number } = {},
+  o: { holdMs?: number; end?: "pointerUp" | "pointerCancel" | null } & Init = {},
 ) {
-  fire(el, "pointerDown", pts[0]!, type, o.id);
+  fire(el, "pointerDown", pts[0]!, type, o);
   for (const p of pts.slice(1)) {
     wait(16);
-    fire(el, "pointerMove", p, type, o.id);
+    fire(el, "pointerMove", p, type, o);
   }
   if (o.holdMs) wait(o.holdMs);
-  if (o.end !== null) fire(el, o.end ?? "pointerUp", pts.at(-1)!, type, o.id);
+  if (o.end !== null) fire(el, o.end ?? "pointerUp", pts.at(-1)!, type, o);
 }
 /** The numbers of a transform in the one format: translate, rotate, and scale while rising. */
 function parse(t: string) {
@@ -890,4 +903,271 @@ it("Review's card renders only when the answer it would give changes, not with t
   expect(card.style.getPropertyValue("--lean")).toBe("1");
   // One render, when "right" is named at 45 px.
   expect(renders - before).toBe(1);
+});
+
+/** A plain click: a press and a release in one place. */
+function click(el: Element, at: [number, number], type = "mouse") {
+  fire(el, "pointerDown", at, type);
+  fire(el, "pointerUp", at, type);
+}
+/** A drag past 90 px, still held. */
+const held = (el: Element, type = "mouse", o: Init = {}) =>
+  drag(
+    el,
+    [
+      [0, 0],
+      [60, 0],
+      [130, 0],
+    ],
+    type,
+    { ...o, end: null },
+  );
+const onWindow = (kind: string) => act(() => void window.dispatchEvent(new Event(kind)));
+
+for (const type of ["mouse", "pen"]) {
+  it(`a ${type} released where the card never heard it: the card stays and the next click answers nothing`, () => {
+    const { card, onDecide, onTap } = setup({ axes: "xy" });
+    fire(card, "pointerDown", [0, 0], type);
+    fire(card, "pointerMove", [130, 0], type, { buttons: 0 });
+    expect(card.style.transform).toBe("");
+    click(card, [130, 0], type);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it(`a ${type} drag whose release was lost springs back, and a click on the way answers nothing`, () => {
+    const { card, onDecide } = setup({ axes: "xy" });
+    held(card, type);
+    fire(card, "pointerMove", [140, 0], type, { buttons: 0 });
+    expect(springs.map((s) => [s.from, s.to, s.opts.velocity])).toEqual([[130, 0, 0]]);
+    act(() => springs[0]!.opts.onUpdate(110));
+    click(card, [110, 0], type);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(card.style.transform).toBe("");
+  });
+
+  it.each([
+    ["the right button", 2, 2],
+    ["the middle button", 1, 4],
+  ])(`a drag with %s of a ${type} moves and answers nothing`, (_, button, buttons) => {
+    const { card, onDecide } = setup({ axes: "xy" });
+    held(card, type, { button, buttons });
+    expect(card.style.transform).toBe("");
+    fire(card, "pointerUp", [130, 0], type, { button });
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+}
+
+it("a release outside the zone ends the press", () => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  fire(card, "pointerDown", [0, 0], "mouse");
+  fire(document.body, "pointerUp", [-9, 0], "mouse");
+  fire(card, "pointerMove", [130, 0], "mouse");
+  expect(card.style.transform).toBe("");
+  fire(card, "pointerUp", [130, 0], "mouse");
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it("a new first press takes over from one whose end was lost, from the card's rest", () => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  held(card);
+  // Nothing was heard since: the card still leans at 130 px.
+  click(card, [130, 0]);
+  expect(onDecide).not.toHaveBeenCalled();
+  expect(card.style.transform).toBe("");
+  held(card);
+  drag(card, [
+    [0, 0],
+    [20, 0],
+  ]);
+  expect(onDecide).not.toHaveBeenCalled();
+  drag(
+    card,
+    [
+      [0, 0],
+      [60, 0],
+      [130, 0],
+    ],
+    "mouse",
+  );
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it("a finger whose end was lost gives way to the next first finger", () => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  held(card, "touch");
+  const next = { id: 7, isPrimary: true };
+  fire(card, "pointerDown", [0, 0], "touch", next);
+  expect(card.style.transform).toBe("");
+  fire(card, "pointerMove", [100, 0], "touch", next);
+  fire(card, "pointerUp", [100, 0], "touch", next);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it.each(["contextmenu", "blur"])("a mouse drag ends with no answer on %s", (kind) => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  held(card);
+  onWindow(kind);
+  expect(springs.map((s) => [s.from, s.to])).toEqual([[130, 0]]);
+  fire(card, "pointerUp", [130, 0], "mouse");
+  click(card, [130, 0]);
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it.each(["contextmenu", "blur"])("a finger's drag goes on through %s", (kind) => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  held(card, "touch");
+  onWindow(kind);
+  expect(at(card).x).toBe(130);
+  fire(card, "pointerUp", [130, 0]);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it("a finger's moves count whatever `buttons` says", () => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  held(card, "touch", { buttons: 0 });
+  fire(card, "pointerUp", [130, 0]);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it.each(["mouse", "touch"])("a %s drag ends when the card is disabled in the middle", (type) => {
+  const { card, onDecide, rerender } = setup({ axes: "xy" });
+  held(card, type);
+  rerender({ axes: "xy", enabled: false });
+  expect(springs.map((s) => [s.from, s.to])).toEqual([[130, 0]]);
+  // On again before the release: that press is over all the same.
+  rerender({ axes: "xy", enabled: true });
+  fire(card, "pointerUp", [130, 0], type);
+  // A short drag right after starts from the card's rest.
+  drag(
+    card,
+    [
+      [0, 0],
+      [18, 0],
+    ],
+    type,
+    { holdMs: 150 },
+  );
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it("settle() ends a drag too: the card that comes back does not take the last card's swipe", () => {
+  const { card, onDecide } = setup({ axes: "x" });
+  held(card);
+  act(() => hook.settle());
+  expect(card.style.transform).toBe("");
+  fire(card, "pointerUp", [130, 0], "mouse");
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it("settle() ends a spring back", () => {
+  const { card } = setup({ axes: "x" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [30, 0],
+    ],
+    "mouse",
+    { holdMs: 150 },
+  );
+  expect(springs).toHaveLength(1);
+  act(() => hook.settle());
+  expect(springs[0]!.stop).toHaveBeenCalledOnce();
+  expect(card.style.transform).toBe("");
+});
+
+it("leaving the screen takes the window's listeners along", () => {
+  const { card, unmount } = setup({ axes: "x" });
+  held(card);
+  unmount();
+  onWindow("blur");
+  expect(springs).toHaveLength(0);
+});
+
+/** A press that lands while the last answer is being saved, and what it does before that ends. */
+function early(type = "touch") {
+  const r = setup({ axes: "xy", enabled: false });
+  fire(r.card, "pointerDown", [0, 0], type);
+  wait(16);
+  fire(r.card, "pointerMove", [40, 0], type);
+  expect(r.card.style.transform).toBe("");
+  return { ...r, enable: () => r.rerender({ axes: "xy", enabled: true }) };
+}
+
+it("a press that lands while disabled is followed from the finger's place once enabled", () => {
+  const { card, onDecide, enable } = early();
+  enable();
+  expect(card.style.transform).toBe("");
+  wait(16);
+  fire(card, "pointerMove", [55, 0]);
+  // 15 px since then: not a drag yet.
+  expect(card.style.transform).toBe("");
+  fire(card, "pointerMove", [140, 0]);
+  expect(at(card)).toEqual(placed(100, 0, 3.33));
+  fire(card, "pointerUp", [140, 0]);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it("what a finger did while disabled does not count toward an answer or a tap", () => {
+  const { card, onDecide, onTap, enable } = early();
+  fire(card, "pointerMove", [150, 0]);
+  enable();
+  wait(200);
+  fire(card, "pointerMove", [170, 0]);
+  wait(200);
+  fire(card, "pointerUp", [170, 0]);
+  expect(springs.map((s) => [s.from, s.to])).toEqual([[20, 0]]);
+  expect(onDecide).not.toHaveBeenCalled();
+  expect(onTap).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["let go", "touch", (c: Element) => fire(c, "pointerUp", [40, 0])],
+  ["let go outside", "touch", () => fire(document.body, "pointerUp", [40, 0])],
+  ["cancelled", "touch", (c: Element) => fire(c, "pointerCancel", [40, 0])],
+  ["lost", "mouse", (c: Element) => fire(c, "pointerMove", [60, 0], "mouse", { buttons: 0 })],
+  ["cut by a menu", "mouse", () => onWindow("contextmenu")],
+  ["cut by a blur", "mouse", () => onWindow("blur")],
+])("a press that is %s while disabled never answers", (_, type, end) => {
+  const { card, onDecide, enable } = early(type);
+  end(card);
+  enable();
+  fire(card, "pointerMove", [200, 0], type);
+  expect(card.style.transform).toBe("");
+  fire(card, "pointerUp", [200, 0], type);
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it("a kept press passes on to the card that is there when the finger moves", () => {
+  const { card, onDecide, enable } = early();
+  enable();
+  // The card changes before the finger has moved again.
+  act(() => hook.settle());
+  wait(16);
+  fire(card, "pointerMove", [160, 0]);
+  fire(card, "pointerUp", [160, 0]);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+});
+
+it("a press beside a card on its way back starts from where the card is by then", async () => {
+  const { card, zone, onDecide } = setup({ axes: "xy" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [60, 0],
+    ],
+    "mouse",
+    { holdMs: 150 },
+  );
+  fire(zone, "pointerDown", [0, 200], "mouse");
+  settleSprings();
+  await act(async () => {});
+  expect(card.style.transform).toBe("");
+  fire(zone, "pointerMove", [40, 200], "mouse");
+  expect(at(card).x).toBe(40);
+  wait(150);
+  fire(zone, "pointerUp", [40, 200], "mouse");
+  expect(onDecide).not.toHaveBeenCalled();
 });
