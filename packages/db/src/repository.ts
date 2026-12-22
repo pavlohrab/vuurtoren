@@ -1289,16 +1289,20 @@ export async function createRepository(
                        FROM json_each(payload, '$.notes') n) AS notes,
                     (SELECT json_group_array(json_extract(c.value, '$.id'))
                        FROM json_each(payload, '$.cards') c) AS cards,
+                    (SELECT json_group_array(json_extract(c.value, '$.noteId'))
+                       FROM json_each(payload, '$.cards') c) AS cardNotes,
                     json_extract(payload, '$.noteIds') AS removedIds
                FROM events WHERE type IN ('NativeNotesAdded', 'NativeNotesRemoved')
               ORDER BY hlc, id`,
           );
           const notesSeen = new Set<number>();
-          const cardsSeen = new Set<number>();
+          /** Cards added, each with its note: they go when the note does. */
+          const cardsSeen = new Map<number, number>();
           for (const r of adds) {
             if (r["type"] === "NativeNotesRemoved") {
-              for (const n of JSON.parse(String(r["removedIds"] ?? "[]")) as number[])
-                notesSeen.delete(n);
+              const gone = new Set(JSON.parse(String(r["removedIds"] ?? "[]")) as number[]);
+              for (const n of gone) notesSeen.delete(n);
+              for (const [c, n] of cardsSeen) if (gone.has(n)) cardsSeen.delete(c);
               continue;
             }
             const notes = JSON.parse(String(r["notes"] ?? "[]")) as number[];
@@ -1316,7 +1320,8 @@ export async function createRepository(
               continue;
             }
             for (const n of notes) notesSeen.add(n);
-            for (const c of cards) cardsSeen.add(c);
+            const cardNotes = JSON.parse(String(r["cardNotes"] ?? "[]")) as number[];
+            cards.forEach((c, i) => cardsSeen.set(c, cardNotes[i]!));
           }
           // Starter revisions written again: an older app wrote the same revision every session.
           // A note's entry changes nothing when the same entry came before it and no other event

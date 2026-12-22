@@ -1188,6 +1188,42 @@ describe("native cards on two devices", () => {
     expect(await driver.exec("SELECT count(*) AS c FROM native_notes")).toEqual(before);
   });
 
+  it("compaction keeps the English to Dutch card of a word removed and added again", async () => {
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "dev1" });
+    const add = (cardId: number, ord: number): AppEvent => ({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [WORD],
+      notes: [{ id: 1, notetypeId: WORD.id, fields: ["w1", "", ""], tags: [], key: "w1" }],
+      cards: [{ id: cardId, noteId: 1, ord, deck: "Dutch", position: ord }],
+    });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    await repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [1] });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    const at = Date.UTC(2026, 11, 1);
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 1011,
+      rating: 3,
+      at,
+      durationMs: 1000,
+      schedule: answerCard(undefined, 3, at, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+      }),
+    });
+    const before = await repo.nativeCollection("nl", []);
+    expect(before.cards).toHaveLength(2);
+    await repo.compact();
+    await repo.rebuild();
+    expect(await repo.nativeCollection("nl", [])).toEqual(before);
+  });
+
   it("compaction drops starter revisions written again, keeps one that applies over a change", async () => {
     const driver = await createNodeDriver();
     let t = T0;
