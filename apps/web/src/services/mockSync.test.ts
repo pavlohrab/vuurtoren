@@ -3,7 +3,7 @@ import { createMockSync } from "./mockSync.js";
 
 describe("demo sync", () => {
   it("never has a newer app's changes", async () => {
-    expect((await createMockSync(async () => undefined).syncStatus()).newer).toBe(false);
+    expect(await createMockSync(async () => undefined).newerSynced()).toBe(false);
   });
 
   it("reports the computer's certificate, like live sync", async () => {

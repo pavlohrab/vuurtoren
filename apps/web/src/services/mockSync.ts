@@ -20,13 +20,16 @@ export function createMockSync(
     stopped: null,
     devices: [],
     problems: [],
-    newer: false,
   };
   const devices = (name: string, at: number) => [
     { id: "demo-self", name, at, self: true },
     { id: "demo-phone", name: "Phone", at: at - 3 * 3_600_000, self: false },
   ];
   return {
+    async newerSynced() {
+      await wait();
+      return false;
+    },
     async syncStatus() {
       await wait();
       return state;

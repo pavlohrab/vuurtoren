@@ -84,15 +84,15 @@ export interface SyncStatus {
   devices: SyncDevice[];
   /** Files and changes sync left out or still waits for. */
   problems: SyncProblem[];
-  /**
-   * A newer Vuurtoren sent changes this version keeps but cannot show, so the numbers here can
-   * differ.
-   */
-  newer: boolean;
 }
 
 export interface SyncServices {
   syncStatus(): Promise<SyncStatus>;
+  /**
+   * A newer Vuurtoren sent changes this version keeps but cannot show, so the numbers here can
+   * differ.
+   */
+  newerSynced(): Promise<boolean>;
   /**
    * Connect this device to a place (see `SetUpHow`), then sync once. Once the place is open,
    * sync stays set up even when that first sync does not finish: `error` says why, and a new

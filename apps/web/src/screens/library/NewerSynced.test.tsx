@@ -8,10 +8,9 @@ import { NewerSynced } from "./NewerSynced.js";
 const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
 
 function show(newer: boolean, as: "note" | "hint") {
-  const base = createMockServices({ latencyMs: 0 });
   const services = {
-    ...base,
-    syncStatus: async () => ({ ...(await base.syncStatus()), newer }),
+    ...createMockServices({ latencyMs: 0 }),
+    newerSynced: async () => newer,
   };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -39,7 +38,7 @@ describe("NewerSynced", () => {
 
   it("is nothing when no newer app synced", async () => {
     const qc = show(false, "note");
-    await expect.poll(() => qc.getQueryData(["sync", "status"])).toBeDefined();
+    await expect.poll(() => qc.getQueryData(["sync", "newer"])).toBe(false);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
 });

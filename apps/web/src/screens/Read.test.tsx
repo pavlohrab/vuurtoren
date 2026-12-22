@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { type Mock, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
@@ -323,14 +323,13 @@ describe("Read screen", () => {
 describe("A newer Vuurtoren synced to this device", () => {
   const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
 
-  function show(patch: (base: AppServices) => Partial<AppServices>) {
-    const base = createMockServices({ latencyMs: 0 });
-    const services: AppServices = { ...base, ...patch(base) };
+  function show(patch: Partial<AppServices>) {
+    const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };
     render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
   }
 
   it("is a note under the Today strip, only then", async () => {
-    show((base) => ({ syncStatus: async () => ({ ...(await base.syncStatus()), newer: true }) }));
+    show({ newerSynced: async () => true });
     const note = (await screen.findByText(NEWER)).closest('[role="note"]')!;
     expect(note).toHaveClass("banner");
     const strip = await waitFor(() => {
@@ -341,21 +340,29 @@ describe("A newer Vuurtoren synced to this device", () => {
     expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  /** The query has its answer and the screen has drawn it. */
+  async function answered(query: Mock<() => Promise<boolean>>): Promise<void> {
+    await waitFor(() => expect(query).toHaveBeenCalled());
+    await act(async () => {
+      await query.mock.results[0]!.value;
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
   it("is not there otherwise", async () => {
-    show(() => ({}));
+    const newerSynced = vi.fn(async () => false);
+    show({ newerSynced });
     await screen.findByRole("heading", { name: "Your texts" });
-    await new Promise((r) => setTimeout(r, 50));
+    await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
 
   it("appears after a sync by itself brought the changes, without a restart", async () => {
     let newer = false;
-    show((base) => ({
-      syncStatus: async () => ({ ...(await base.syncStatus()), newer }),
-      autoSync: async (why) => why === "focus" && newer,
-    }));
+    const newerSynced = vi.fn(async () => newer);
+    show({ newerSynced, autoSync: async (why) => why === "focus" && newer });
     await screen.findByRole("heading", { name: "Your texts" });
-    await new Promise((r) => setTimeout(r, 50));
+    await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
     newer = true;
     act(() => {

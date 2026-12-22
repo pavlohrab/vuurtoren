@@ -439,7 +439,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
     return store;
   }
 
-  async function status(s: Saved | null): Promise<SyncStatus> {
+  function status(s: Saved | null): SyncStatus {
     const pairing = s ? null : readPairing();
     return {
       desktop: places.includes("folder") || places.includes("webdav"),
@@ -463,7 +463,6 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
-      newer: await repo.hasNewerEvents(),
     };
   }
 
@@ -529,7 +528,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       syncedAt = after === before + applied ? after : before;
       lastFailed = false;
       waitUntil = 0;
-      return { status: await status(next), applied, changed: applied > 0 || received > 0 };
+      return { status: status(next), applied, changed: applied > 0 || received > 0 };
     } catch (caught) {
       lastFailed = true;
       waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
@@ -639,6 +638,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       return status(read());
     },
 
+    // Asks the database, so it can wait behind an import. `syncStatus` must not.
+    async newerSynced() {
+      return repo.hasNewerEvents();
+    },
+
     async setUpSync(place, how, passphrase, deviceName, onProgress) {
       setups++;
       return exclusive(async () => {
@@ -668,7 +672,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         } catch {
           // Kept in the saved status.
         }
-        return { ...(await status(read())), created: recoveryKey !== null, recoveryKey };
+        return { ...status(read()), created: recoveryKey !== null, recoveryKey };
       });
     },
 
@@ -741,7 +745,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         } catch {
           // Kept in the saved status.
         }
-        return { ...(await status(read())), created: true, recoveryKey, backup };
+        return { ...status(read()), created: true, recoveryKey, backup };
       });
     },
 
@@ -837,7 +841,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         if (now) {
           // A folder already (this one, or Syncthing's): the phones join it.
           if (now.place.kind === "folder")
-            return { ...(await status(now)), recoveryKey: null, folder: now.place.path };
+            return { ...status(now), recoveryKey: null, folder: now.place.path };
           throw new OurError(
             `This computer syncs through ${placeName(placeKind(now.place))}. On your phone, choose ${placeName(placeKind(now.place))} too in Settings → Your devices.`,
           );
@@ -859,7 +863,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         } catch {
           // Kept in the saved status.
         }
-        return { ...(await status(read())), recoveryKey, folder };
+        return { ...status(read()), recoveryKey, folder };
       });
     },
 

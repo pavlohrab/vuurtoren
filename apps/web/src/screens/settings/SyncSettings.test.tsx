@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Mock, afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
@@ -37,7 +37,6 @@ const OFF: SyncStatus = {
   stopped: null,
   devices: [],
   problems: [],
-  newer: false,
 };
 
 afterEach(() => {
@@ -611,6 +610,15 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
   });
 });
 
+/** The query has its answer and the screen has drawn it. */
+async function answered(query: Mock<() => Promise<boolean>>): Promise<void> {
+  await waitFor(() => expect(query).toHaveBeenCalled());
+  await act(async () => {
+    await query.mock.results[0]!.value;
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
 const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
 
 describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", () => {
@@ -618,11 +626,11 @@ describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", (
     ...OFF,
     place: { kind: "server", label: "Vuurtoren server · vuurtoren.example.org" },
     last: { at: Date.now(), sent: 0, received: 1 },
-    newer: true,
   };
+  const synced = { syncStatus: async () => on, newerSynced: async () => true };
 
   it("says so under the place", async () => {
-    setup({ syncStatus: async () => on });
+    setup(synced);
     const place = await screen.findByText("Vuurtoren server · vuurtoren.example.org", {
       exact: false,
     });
@@ -632,14 +640,19 @@ describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", (
   });
 
   it("says so also when the last sync failed", async () => {
-    setup({ syncStatus: async () => ({ ...on, error: "The server did not answer." }) });
+    setup({
+      ...synced,
+      syncStatus: async () => ({ ...on, error: "The server did not answer." }),
+    });
     expect(await screen.findByText(NEWER)).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("The last sync did not finish.");
   });
 
   it("says nothing otherwise", async () => {
-    setup({ syncStatus: async () => ({ ...on, newer: false }) });
+    const newerSynced = vi.fn(async () => false);
+    setup({ ...synced, newerSynced });
     expect(await screen.findByText("Sync is on")).toBeVisible();
+    await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
 });

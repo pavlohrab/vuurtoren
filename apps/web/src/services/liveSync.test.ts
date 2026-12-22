@@ -109,10 +109,8 @@ describe("sync on a device", () => {
     const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
     const laptop = await device("aaaaaaaaaaaa", fetch, clock);
     const phone = await device("bbbbbbbbbbbb", fetch, clock);
-    expect(await laptop.sync.services.syncStatus()).toMatchObject({ newer: false });
-    expect(await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop")).toMatchObject({
-      newer: false,
-    });
+    expect(await laptop.sync.services.newerSynced()).toBe(false);
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
     await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
 
     // A kind of change this version does not know, as a newer laptop writes it into its log.
@@ -130,11 +128,24 @@ describe("sync on a device", () => {
     );
     await laptop.sync.services.syncNow();
     clock.t += 16_000;
-    // Sync by itself reports changes, so the screens ask for the status again.
+    // Sync by itself reports changes, so the screens ask again.
     expect(await phone.sync.auto("timer")).toMatchObject({ ran: true, changed: true });
-    expect(await phone.sync.services.syncStatus()).toMatchObject({ newer: true });
+    expect(await phone.sync.services.newerSynced()).toBe(true);
     await phone.sync.services.stopSync();
-    expect(await phone.sync.services.syncStatus()).toMatchObject({ place: null, newer: true });
+    expect(await phone.sync.services.newerSynced()).toBe(true);
+  });
+
+  it("answers the sync status while the database is busy", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const phone = await device("bbbbbbbbbbbb", fakeServer(new Map(), "ksync_t"), clock);
+    let release = () => {};
+    const busy = phone.repo.exclusive(() => new Promise<void>((done) => (release = done)));
+    const late = new Promise((done) => setTimeout(() => done("late"), 500));
+    expect(await Promise.race([phone.sync.services.syncStatus(), late])).toMatchObject({
+      place: null,
+    });
+    release();
+    await busy;
   });
 
   it("a text that becomes readable refreshes the screens, also with no new events", async () => {
