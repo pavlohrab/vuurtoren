@@ -509,27 +509,35 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
         .map((e) => e.kind),
     );
 
-  it("a word does not get yesterday's kind when another fits", () => {
+  it("a word does not get the kind it had last time, however long ago", () => {
     const input = { ...lessonBase, only: new Set(["kat"]) };
-    const older = [right("kat", "cloze-choice", TODAY_START - 48 * HOUR)];
-    expect([...kinds({ ...input, answers: older })]).toContain("cloze-choice");
-    const yesterday = [right("kat", "cloze-choice", TODAY_START - HOUR)];
-    const day2 = kinds({ ...input, answers: yesterday });
-    expect(day2.size).toBeGreaterThan(0);
-    expect(day2).not.toContain("cloze-choice");
+    const nineDays = [right("kat", "cloze-choice", TODAY_START - 9 * 24 * HOUR)];
+    const got = kinds({ ...input, answers: nineDays });
+    expect(got.size).toBeGreaterThan(0);
+    expect(got).not.toContain("cloze-choice");
+    // Only the last one counts: the kind before it may come again.
+    const since = [...nineDays, right("kat", "meaning-choice", TODAY_START - HOUR)];
+    expect([...kinds({ ...input, answers: since })]).toContain("cloze-choice");
     // A caller that passes no first plan day keeps the old picks.
-    expect([...kinds({ ...input, answers: yesterday, firstPlanDay: undefined })]).toContain(
+    expect([...kinds({ ...input, answers: nineDays, firstPlanDay: undefined })]).toContain(
       "cloze-choice",
     );
   });
 
-  it("a word gets yesterday's kind when it is the only one", () => {
-    const answers = [right("kat", "meaning-choice", TODAY_START - HOUR)];
+  it("a word never asked has no kind to leave out", () => {
+    const input = { ...lessonBase, only: new Set(["kat"]) };
+    const others = [right("boek", "cloze-choice", TODAY_START - HOUR)];
+    expect([...kinds({ ...input, answers: others })]).toEqual([...kinds(input)]);
+    expect(kinds(input).size).toBeGreaterThan(0);
+  });
+
+  it("a word gets the last kind again when it is the only one", () => {
+    const answers = [right("kat", "meaning-choice", TODAY_START - 9 * 24 * HOUR)];
     const got = kinds({ ...onlyMeaningChoice, answers, only: new Set(["kat"]) });
     expect([...got]).toEqual(["meaning-choice"]);
   });
 
-  it("a card word gets yesterday's kind back before it gets 'pick the meaning'", () => {
+  it("a card word gets the last kind back before it gets 'pick the meaning'", () => {
     const bare = word("kat", {
       state: "learning",
       pKnown: 0.5,
@@ -540,7 +548,7 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
       ...lessonBase,
       words: [bare, ...pool],
       signals: [sig("kat")],
-      answers: [right("kat", "gender", TODAY_START - HOUR)],
+      answers: [right("kat", "gender", TODAY_START - 9 * 24 * HOUR)],
       only: new Set(["kat"]),
     };
     expect([...kinds(input)]).toEqual(["gender"]);
@@ -567,7 +575,11 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
       ...lessonBase,
       words: [{ ...kat, state: "known" as const }, ...pool],
       signals: [sig("kat", { state: "known", hasCard: false, pKnown: 0.99 })],
-      answers: [right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR)],
+      // Asked again since, the same day, so listen-build is not the last kind.
+      answers: [
+        right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR),
+        right("kat", "scramble", TODAY_START - 3 * 24 * HOUR + HOUR),
+      ],
       only: new Set(["kat"]),
       firstPlanDay: TODAY_START - 10 * 24 * HOUR,
     };
@@ -576,7 +588,7 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     expect(got.every((k) => STEP_OF[k] <= 4)).toBe(true);
   });
 
-  it("a card word with only step 1 kinds still does not get yesterday's", () => {
+  it("a card word with only step 1 kinds still does not get the last one", () => {
     const input = {
       ...lessonBase,
       words: [word("kat", { state: "learning", pKnown: 0.5, glosses: ["cat"] }), ...pool],
@@ -584,7 +596,7 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
       only: new Set(["kat"]),
     };
     for (const kind of ["word-choice", "meaning-choice"] as const) {
-      const got = kinds({ ...input, answers: [right("kat", kind, TODAY_START - HOUR)] });
+      const got = kinds({ ...input, answers: [right("kat", kind, TODAY_START - 9 * 24 * HOUR)] });
       expect([...got]).toEqual([kind === "word-choice" ? "meaning-choice" : "word-choice"]);
     }
   });
@@ -710,7 +722,7 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(ex!.askedRung).toBe(3);
   });
 
-  it("yesterday's kind gives way within the rung, not by dropping a rung", () => {
+  it("the last kind gives way within the rung, not by dropping a rung", () => {
     const answers = [
       right("kat", "meaning-choice", TODAY_START - 50 * HOUR),
       right("kat", "meaning-choice", TODAY_START - 26 * HOUR),
@@ -719,16 +731,30 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     const [other] = graded({ ...lessonBase, answers, scheduled: planned });
     expect(other!.kind).toBe("listen-build");
     expect(other!.askedRung).toBe(2);
-    // Both Build kinds used yesterday: one of them again rather than a rung lower.
-    const both = [...answers, right("kat", "listen-build", TODAY_START - HOUR)];
+    // Both Build kinds used: the one before the last comes back, not a rung lower.
+    const both = [...answers, right("kat", "listen-build", TODAY_START - HOUR / 2)];
     const [again] = graded({ ...lessonBase, answers: both, scheduled: planned });
-    expect(STEP_OF[again!.kind]).toBeGreaterThanOrEqual(3);
+    expect(again!.kind).toBe("scramble");
     expect(again!.askedRung).toBe(2);
     const understand = [right("kat", "cloze-choice", TODAY_START - HOUR)];
     for (let seed = 1; seed < 20; seed++) {
       const [ex] = graded({ ...lessonBase, answers: understand, scheduled: planned }, seed);
       expect(ex!.kind).not.toBe("cloze-choice");
       expect(ex!.askedRung).toBe(1);
+    }
+  });
+
+  it("a planned word gets the last kind again rather than a rung lower", () => {
+    const answers = [
+      ...twoDaysRight("kat", "scramble"),
+      right("kat", "dictation", TODAY_START - HOUR),
+    ];
+    // No meaning, so dictation is the only Write kind and de or het the only one below it.
+    const words = [word("kat", { state: "learning", glosses: [], article: "de" }), ...pool];
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded({ ...lessonBase, words, answers, scheduled: planned }, seed);
+      expect(ex!.kind).toBe("dictation");
+      expect(ex!.askedRung).toBe(3);
     }
   });
 
@@ -806,7 +832,7 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     }
   });
 
-  it("above the open rung, yesterday's kind still gives way and 'use' is never taken", () => {
+  it("above the open rung, the last kind still gives way and 'use' is never taken", () => {
     const [ex] = graded({
       ...bellenBase,
       scheduled: [{ key: "bellen", skill: "recognition" }],

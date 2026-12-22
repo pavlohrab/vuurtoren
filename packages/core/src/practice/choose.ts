@@ -172,17 +172,14 @@ export function maxStep(info: {
   return Math.min(top, Math.max(info.open * 2, info.state === "known" ? 3 : 0));
 }
 
-/** The kinds this word was answered with on the study day before the one starting at `dayStart`. */
-export function kindsYesterday(
-  answers: readonly EloAnswer[],
-  key: string,
-  dayStart: number,
-): Set<ExerciseKind> {
-  const from = studyDayStart(dayStart - 1);
-  const out = new Set<ExerciseKind>();
-  for (const a of answers)
-    if (a.key === key && !a.fromTopic && a.at >= from && a.at < dayStart) out.add(a.kind);
-  return out;
+/**
+ * The kind this word was asked with the last time: that of its newest graded answer, from any
+ * device and however long ago. Topic answers do not count.
+ */
+export function lastKind(answers: readonly EloAnswer[], key: string): ExerciseKind | undefined {
+  let last: EloAnswer | undefined;
+  for (const a of answers) if (a.key === key && !a.fromTopic && a.at >= (last?.at ?? 0)) last = a;
+  return last?.kind;
 }
 
 export interface ChooseInput {

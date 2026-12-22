@@ -9,14 +9,13 @@ import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
   STEP_OF,
   chooseExercise,
-  kindsYesterday,
+  lastKind,
   missesByPoint,
   openRung,
   stageOf,
   type ChooseInput,
   type GrammarPoint,
 } from "./choose.js";
-import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
 import type { Exercise, ExerciseKind, ItemState, Skill, WordData } from "./types.js";
@@ -57,7 +56,7 @@ export interface LessonInput {
   dueOnly?: boolean;
   /**
    * The first day with a plan, null before there is one. Given, a rung must be opened, a word does
-   * not get yesterday's kind again when another fits, and a meaning choice has its sentence.
+   * not get the kind it had the last time when another fits, and a meaning choice has its sentence.
    */
   firstPlanDay?: number | null | undefined;
   /**
@@ -250,7 +249,7 @@ function askAbove(
   return chooseExercise({ ...from, atRung: 3, avoid }) ?? chooseExercise({ ...from, atRung: 3 });
 }
 
-/** A planned item: not yesterday's kind, when another kind of the same rung fits. */
+/** A planned item: not the last kind, when another kind of the same rung fits. */
 function askPlanned(
   ask: ChooseInput,
   open: 1 | 2 | 3,
@@ -259,7 +258,7 @@ function askPlanned(
   const any = askAt(ask, open);
   const other = askAt({ ...ask, avoid }, open);
   if (!any || !other || stageOf(STEP_OF[other.kind]) !== stageOf(STEP_OF[any.kind])) return any;
-  // A card word gets yesterday's kind back before it gets "pick the meaning".
+  // A card word gets the last kind back before it gets "pick the meaning".
   return ask.hasCard && STEP_OF[other.kind] === 1 && STEP_OF[any.kind] > 1 ? any : other;
 }
 
@@ -350,7 +349,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       favour,
     };
     const floor = word.state === "known" ? 1 : 0;
-    const avoid = kindsYesterday(input.answers, key, studyDayStart(input.now));
+    const last = lastKind(input.answers, key);
+    const avoid = new Set(last ? [last] : []);
     let chosen: Exercise | null;
     if (check) chosen = askCheck(ask);
     else if (planned) {
@@ -363,7 +363,7 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     } else {
       ask.open = openRung(input.answers, key, input.firstPlanDay, floor);
       chosen = chooseExercise({ ...ask, avoid });
-      // Yesterday's kind again, rather than none or "pick the meaning" for a card word.
+      // The last kind again, rather than none or "pick the meaning" for a card word.
       if (!chosen) chosen = chooseExercise(ask);
       else if (hasCard && STEP_OF[chosen.kind] === 1) {
         const again = chooseExercise(ask);

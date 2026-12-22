@@ -45,7 +45,7 @@ export {
   openRung,
   creditRung,
   cardGrade,
-  kindsYesterday,
+  lastKind,
   type Rung,
   TARGET,
   chanceFor,
