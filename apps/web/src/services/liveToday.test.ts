@@ -15,7 +15,6 @@ import { type AppEvent, type VuurtorenRepository, createRepository } from "@app/
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { practicableTopics } from "./grammarLevels.js";
-import { createLiveNative } from "./liveNative.js";
 import { createLiveServices } from "./live.js";
 import { firstLevelOf, foundStart, knownShares, startStop } from "./startStop.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -39,6 +38,7 @@ import {
   plansMade,
   refsOf,
   saved,
+  scheduleDue,
   starterList,
   sync,
   todaySetup as setup,
@@ -238,6 +238,84 @@ describe("two devices", () => {
       expect((await look(kit)).plan).toEqual(west);
       expect(await plansMade(kit.repo)).toHaveLength(2);
     }
+  });
+
+  it("plans of two time zones, one half done: the learner keeps that one, on both", async () => {
+    const east = planOf(names("w", 4).map(ref.newWord), DAY0 - 6 * HOUR);
+    const west = planOf([ref.newWord("w9")], DAY0);
+    for (const events of [
+      [planned(east), planned(west), answered("w1", AT_9)],
+      [planned(east), answered("w1", AT_9), planned(west)],
+    ]) {
+      const kit = await setup();
+      await kit.repo.appendAll(events);
+      const t = await look(kit);
+      expect([t.plan, t.progress.done]).toEqual([east, 1]);
+    }
+  });
+
+  describe("work done on the other device before the day", () => {
+    /** The phone made the day's plan and got an answer; then the laptop's Monday arrives. */
+    const afterSync = async (common: AppEvent[], monday: AppEvent[], first: string) => {
+      const phone = await setup({ deviceId: "phone", events: common });
+      const laptop = await setup({ deviceId: "laptop", events: [...common, ...monday] });
+      const { plan } = await look(phone);
+      await phone.repo.append(answered(first, AT_9));
+      await sync(phone, laptop);
+      for (const kit of [phone, laptop]) expect((await look(kit)).plan).toEqual(plan);
+      const [a, b] = [await look(phone), await look(laptop)];
+      expect(a.progress).toEqual(b.progress);
+      const open = (await phone.today.reviewPlan())!.open;
+      expect((await laptop.today.reviewPlan())!.open).toEqual(open);
+      return { plan, open };
+    };
+    const review = (cardId: number, at: number, due: number, was?: number): AppEvent =>
+      ({
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating: 3,
+        at,
+        durationMs: 1000,
+        schedule: scheduleDue(due, at),
+        ...(was === undefined ? {} : { previous: scheduleDue(was) }),
+      }) as AppEvent;
+
+    it("cards and exercises that are no longer due, and words that were started, are done", async () => {
+      const common = [dueCards(3), ...dueItems(3, DAY0 - DAY, ["kat", "hond", "vis"])];
+      const monday = DAY0 - 10 * HOUR;
+      const { plan, open } = await afterSync(
+        common,
+        [
+          review(100, monday, DAY0 + 4 * DAY, DAY0 - DAY),
+          // Due again today: this one is asked.
+          review(101, monday, DAY0 + HOUR, DAY0 - DAY + MIN),
+          answered("kat", monday, { due: DAY0 + 3 * DAY }),
+          answered("w1", monday, { due: DAY0 + HOUR }),
+        ],
+        "hond",
+      );
+      const gone = [ref.card(100), ref.item("kat", "recall"), ref.newWord("w1")];
+      expect(itemsOf(plan)).toEqual(expect.arrayContaining(gone));
+      expect(open).toEqual(
+        itemsOf(plan).filter((r) => ![...gone, ref.item("hond", "recall")].includes(r)),
+      );
+    });
+
+    it("a new word whose card was answered is done, and a word whose card was", async () => {
+      const mine = [saved(["mijn", "kat"]), ...dueItems(3, DAY0 - DAY, ["kat", "hond", "vis"])];
+      const monday = DAY0 - 10 * HOUR;
+      const { plan, open } = await afterSync(
+        mine,
+        [review(5000, monday, DAY0 + HOUR), review(5001, monday, DAY0 + 2 * DAY)],
+        "hond",
+      );
+      for (const r of [ref.newWord("mijn"), ref.item("kat", "recall")]) {
+        expect(itemsOf(plan)).toContain(r);
+        expect(open).not.toContain(r);
+      }
+      expect(open).toContain(ref.item("vis", "recall"));
+    });
   });
 
   it("a stored plan's own boundaries win over the device's", async () => {
@@ -548,6 +626,49 @@ describe("the stop's words", () => {
     expect(refsOf(a2.plan, "n")).not.toContain("huis");
   });
 
+  it("after Not now the day has saved words, never the tapped ones", async () => {
+    const tap = (key: string): AppEvent => ({
+      type: "WordLookedUp",
+      lang: "nl",
+      key,
+      textId: "t",
+    });
+    const taps = names("tap", 12).map(tap);
+    const kit = await setup({ starter: [], events: [...taps, saved(["een", "twee", "drie"])] });
+    expect(itemsOf((await look(kit)).plan)).toEqual(["drie", "twee", "een"].map(ref.newWord));
+    kit.clock.set(AT_9 + DAY);
+    expect(itemsOf((await look(kit)).plan)).toEqual(["drie", "twee", "een"].map(ref.newWord));
+    // Someone who has starter words does get them, after everything else.
+    const has = await setup({ starter: starterList(1, 1), events: [...taps, ...usedApp()] });
+    expect(refsOf((await look(has)).plan, "n").slice(0, 2)).toEqual(["w1", "tap0"]);
+  });
+
+  it("on a first day after Not now the saved words come before an imported deck", async () => {
+    const deck = names("deck", 12).map((key, i) => ({ key, id: i + 1, position: i, deck: "D" }));
+    const events = [cards(deck, { origin: "apkg" }), saved(["een", "twee"])];
+    const kit = await setup({ starter: [], events });
+    expect(refsOf((await look(kit)).plan, "n")).toEqual(["twee", "een", ...names("deck", 8)]);
+  });
+
+  it("a deck of sentences alone gives a list on the first day and on the next ones", async () => {
+    const deck = names("s", 50).map((_, i) => ({ key: null, id: i + 1, position: i, deck: "D" }));
+    const kit = await setup({ starter: [], events: [cards(deck, { origin: "apkg" })] });
+    expect(refsOf((await look(kit)).plan, "c")).toEqual(names("", 10).map((_, i) => String(i + 1)));
+    expect((await kit.services.reviewQueue()).cards).toHaveLength(10);
+    for (const r of itemsOf((await look(kit)).plan)) await answerRef(kit, r);
+    kit.clock.set(AT_9 + DAY);
+    const { plan } = await look(kit);
+    const fresh = refsOf(plan, "c").filter((id) => Number(id) > 10);
+    expect(fresh).toHaveLength(10);
+  });
+
+  it("sentence cards leave a day with new words and nothing due to the words", async () => {
+    const deck = names("s", 5).map((_, i) => ({ key: null, id: i + 1, position: i, deck: "D" }));
+    const kit = await setup({ events: [cards(deck, { origin: "apkg" }), ...usedApp()] });
+    const { plan } = await look(kit);
+    expect([refsOf(plan, "c").length, refsOf(plan, "n").length]).toEqual([0, 40]);
+  });
+
   it("a first day without starter words uses the cards of an imported deck", async () => {
     const deck = names("deck", 12).map((key, i) => ({ key, id: i + 1, position: i, deck: "D" }));
     const kit = await setup({ starter: [], events: [cards(deck, { origin: "apkg" })] });
@@ -562,7 +683,14 @@ describe("the stop's words", () => {
   });
 
   it("without starter words and with nothing saved the list is empty until words are saved", async () => {
-    const kit = await setup({ starter: [] });
+    // Tapped words do not fill it.
+    const tapped = names("tap", 3).map((key): AppEvent => ({
+      type: "WordLookedUp",
+      lang: "nl",
+      key,
+      textId: "t",
+    }));
+    const kit = await setup({ starter: [], events: tapped });
     const t = await look(kit);
     expect([t.plan.steps, t.progress.total, t.minutes]).toEqual([[], 0, 0]);
     expect(await kit.services.startToday()).toBeNull();
@@ -602,6 +730,8 @@ describe("the stop's words", () => {
       ],
     });
     expect(refsOf((await look(kit)).plan, "c")).toEqual(["7", "1", "2"]);
+    // They are asked, although they were not due.
+    expect((await kit.today.reviewPlan())!.open).toEqual([7, 1, 2].map(ref.card));
   });
 
   it("a word right at Build on two days does not come early at B1 from A2", async () => {
@@ -1057,7 +1187,7 @@ describe("Today in the app's own services", () => {
     if (o.events) await repo.appendAll(o.events);
     const storage = memoryStorage(o.store);
     const services = createLiveServices(repo, {
-      platform: { storage, fetch: () => Promise.reject(new TypeError("offline")) },
+      platform: { storage, fetch: (...a) => globalThis.fetch(...a) },
     });
     return { repo, services };
   }
@@ -1125,27 +1255,33 @@ describe("Today in the app's own services", () => {
     expect(await look).not.toBeNull();
   });
 
-  it("words of an imported deck set the start level, once", async () => {
-    const words = (await loadStarterWords()).filter((w) => w.rank <= 1000);
+  /** The first `n` starter words, known. */
+  const known = async (n: number): Promise<AppEvent[]> =>
+    (await loadStarterWords())
+      .filter((w) => w.rank <= n)
+      .map((w) => ({ type: "WordStateSet", lang: "nl", key: starterKey(w), state: "known" }));
+
+  it("the first read from Anki decides the start level, A1 too, and later reads leave it", async () => {
     const { repo, services } = await app({
-      profile: {},
-      events: words.map((w) => ({
-        type: "WordStateSet",
-        lang: "nl",
-        key: starterKey(w),
-        state: "known",
-      })),
+      profile: { mode: "connected" },
+      events: await known(300),
     });
-    const native = createLiveNative({
-      repo,
-      plan: async () => null,
-      lang: async () => "nl",
-      profile: async () => (await services.languageProfile())!,
-      saveProfile: services.saveLanguageProfile,
-    } as never);
-    await native.saveFoundStart((await services.languageProfile())!);
-    expect((await services.languageProfile())!.starterFrom).toBe(3);
-    await native.saveFoundStart({ ...(await services.languageProfile())!, starterFrom: 1 });
+    vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => {
+      const { action } = JSON.parse(String(init?.body ?? "{}")) as { action?: string };
+      return Response.json(action ? { result: [], error: null } : {});
+    });
+    await services.syncAnki();
+    const start = async () => (await services.languageProfile())!.starterFrom;
+    await vi.waitFor(async () => expect(await start()).toBe(1));
+    await repo.appendAll(await known(1000));
+    await services.syncAnki();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await start()).toBe(1);
+  });
+
+  it("a profile saved without the start level keeps the one it had", async () => {
+    const { services } = await app({ profile: { starterFrom: 3 } });
+    await services.saveLanguageProfile(defaultProfile("nl", [], "native"));
     expect((await services.languageProfile())!.starterFrom).toBe(3);
   });
 });

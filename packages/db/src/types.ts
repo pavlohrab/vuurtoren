@@ -1196,7 +1196,7 @@ export interface Repository {
    * refs this app cannot read are left out.
    */
   todayPlan(lang: string, day: number): Promise<DayPlan | null>;
-  /** The plan whose window holds `now`; of two, the one with the latest day. */
+  /** The plan whose window holds `now`; of two, the one with an answer, then the latest day. */
   planAt(lang: string, now: number): Promise<HeldPlan | null>;
   /** The plans that hold for the days from `sinceDay` on, oldest first. */
   todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;

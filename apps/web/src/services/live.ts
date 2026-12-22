@@ -220,9 +220,8 @@ export function createLiveServices(
       texts.clearPlans();
       dictionary.clearGlosses();
       // Words read from Anki say where the route starts, once.
-      void profile
-        .current()
-        .then((p) => native.saveFoundStart(p))
+      void native
+        .saveFoundStart("read")
         .catch((e: unknown) => console.warn("Could not save the start level:", e));
     },
   });

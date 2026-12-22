@@ -84,6 +84,11 @@ describe("buildDayPlan", () => {
     const p = buildDayPlan(day({ first: true, level: named("level", 4), saved: savedKeys(30) }));
     expect(newKeys(p)).toEqual([...named("level", 4), ...savedKeys(6)]);
     expect(buildDayPlan(day({ first: true, level: [] })).steps).toEqual([]);
+    // Then the words that come last, then cards that are no word.
+    const last = { first: true, level: named("level", 2), saved: savedKeys(3), cards: due(4) };
+    const full = buildDayPlan(day({ ...last, tapped: named("deck", 2) }));
+    expect(newKeys(full)).toEqual([...named("level", 2), ...savedKeys(3), ...named("deck", 2)]);
+    expect(kinds(full)).toEqual([3, 7, 0]);
   });
   it("a normal day at 20 minutes: 22 cards, 10 new words, 8 grammar", () => {
     const p = buildDayPlan(day({ cards: due(22), grammar: topics(90) }));
@@ -365,6 +370,19 @@ describe("choosePlan", () => {
     expect(chosen([A, B], [answer("2", [k3])])).toBe("3");
     expect(chosen([A, B], [answer("2", [k1], DAY0 - 1)])).toBe("3");
     expect(chosen([A, B], [answer("2", [k1], DAY0 + DAY)])).toBe("3");
+  });
+  it("of plans for windows that start at other times, one with an answer goes first", () => {
+    // Two time zones: the west's day starts 6 hours later. Made offline, on two devices.
+    const east = plan("1", [k1, k3], DAY0 - 6 * HOUR);
+    const west = plan("2", [k2, k3], DAY0);
+    const lateEast = plan("3", [k1, k3], DAY0 - 6 * HOUR);
+    expect(chosen([east, west])).toBe("2");
+    expect(chosen([lateEast, west])).toBe("2");
+    expect(chosen([east, west], [answer("4", [k1])])).toBe("1");
+    expect(chosen([east, west], [answer("4", [k1]), answer("5", [k2])])).toBe("1");
+    expect(chosen([east, west], [answer("4", [k2]), answer("5", [k1])])).toBe("2");
+    // An answer to what both have speaks for the latest day.
+    expect(chosen([lateEast, west], [answer("4", [k3])])).toBe("2");
   });
   it("no plan stored gives none", () => expect(choosePlan([], [])).toBeNull());
 });

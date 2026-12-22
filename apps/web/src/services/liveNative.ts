@@ -306,13 +306,28 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
   /**
    * Where the route starts for a learner who brings words (S39): the first level they do not know
-   * most of. Saved once; a level in the profile, and A1, stay as they are.
+   * most of. Decided once, A1 too. Before the first answer in Vuurtoren an import or a move decides
+   * again, and only upwards, so the level a learner gave is never lowered. After it the route has
+   * begun: a deck that comes in later leaves the start where it is.
    */
-  async function saveFoundStart(profile: LanguageProfile): Promise<void> {
-    if (profile.starterFrom !== undefined) return;
-    const model = await repo.learnerModel(await deps.lang());
-    const stop = foundStart({ knownShare: knownShares(await loadStarterWords(), model) });
-    if (stop !== "A1") await deps.saveProfile({ ...profile, starterFrom: firstLevelOf(stop) });
+  async function saveFoundStart(by: "read" | "move" | "import"): Promise<void> {
+    const saved = (await deps.profile()).starterFrom;
+    if (by === "read" && saved !== undefined) return;
+    const lang = await deps.lang();
+    const ever = Number.MAX_SAFE_INTEGER;
+    const begun =
+      (await repo.answerDays(lang, ever, 1)).length > 0 ||
+      (await repo.reviewedCardIds(lang, 0, ever)).length > 0;
+    if (begun && saved !== undefined) return;
+    let level = 1;
+    if (!begun || by !== "import") {
+      const model = await repo.learnerModel(lang);
+      level = firstLevelOf(
+        foundStart({ knownShare: knownShares(await loadStarterWords(), model) }),
+      );
+    }
+    if (saved === undefined || level > saved)
+      await deps.saveProfile({ ...(await deps.profile()), starterFrom: level });
   }
 
   /** Words held twice under the same key become one card (mergeWords.ts); returns how many. */
@@ -803,7 +818,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const imp = await buildNativeImport(col, decks, await importDeps(lang, "apkg", onProgress));
       opened.delete(token);
       const summary = await storeImport(lang, imp);
-      await saveFoundStart(await deps.profile());
+      await saveFoundStart("import");
       return summary;
     },
 
@@ -820,7 +835,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
       const summary = await storeImport(lang, imp);
       await deps.saveProfile({ ...profile, mode: "native" });
-      await saveFoundStart(await deps.profile());
+      await saveFoundStart("move");
       deps.changed();
       return summary;
     },

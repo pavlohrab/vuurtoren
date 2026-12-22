@@ -33,7 +33,10 @@ export interface DayPlanInput {
   day: number;
   dayEnd: number;
   stop: StopLevel;
-  /** The learner's first day: 10 new words and nothing else. */
+  /**
+   * The learner's first day: 10 new words and nothing else. Its `cards` are new cards without a
+   * word, which take the places the words leave.
+   */
   first: boolean;
   minutes: Minutes;
   /** Seconds an item. */
@@ -68,7 +71,8 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
   const { day, dayEnd, stop, minutes, pace } = input;
   const head = { day, dayEnd, stop, minutes, pace };
   if (input.first) {
-    const items = [...input.level, ...input.saved].slice(0, FIRST_DAY_NEW_WORDS).map(ref.newWord);
+    const words = [...input.level, ...input.saved, ...input.tapped].map(ref.newWord);
+    const items = [...words, ...input.cards.map((c) => c.ref)].slice(0, FIRST_DAY_NEW_WORDS);
     return { ...head, steps: wordsStep(items), spread: 0, grammarSaved: 0 };
   }
 
@@ -175,9 +179,10 @@ export function reviewRefs(r: { cardId: number; key: string | null; first: boole
 }
 
 /**
- * Which of the plans made for one day holds. The day's earliest answer that does a ref of a plan
+ * Which of the plans for one moment holds: those of one day, or of two days that overlap because
+ * they were made in different time zones. The earliest answer that does a ref of a plan
  * older than itself decides, and the newest of the older plans with that ref holds. With no such
- * answer it is the newest plan. The result depends only on the plans and answers, so devices
+ * answer it is the newest plan. A plan of a later day counts as newer. The result depends only on the plans and answers, so devices
  * agree. `hlc` sorts as text.
  */
 export function choosePlan<P extends { hlc: string; plan: DayPlan }>(
@@ -186,7 +191,9 @@ export function choosePlan<P extends { hlc: string; plan: DayPlan }>(
 ): P | null {
   const newestFirst = plans
     .map((p) => ({ p, refs: new Set(p.plan.steps.flatMap((s) => s.items)) }))
-    .sort((a, b) => (a.p.hlc < b.p.hlc ? 1 : a.p.hlc > b.p.hlc ? -1 : 0));
+    .sort(
+      (a, b) => b.p.plan.day - a.p.plan.day || (a.p.hlc < b.p.hlc ? 1 : a.p.hlc > b.p.hlc ? -1 : 0),
+    );
   let first: { hlc: string; plan: P } | null = null;
   for (const a of answers) {
     if (first !== null && a.hlc >= first.hlc) continue;

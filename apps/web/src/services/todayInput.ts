@@ -5,6 +5,7 @@ import {
   starterKey,
   starterLevelOf,
   starterLevelOfRank,
+  starterLevelsHeld,
 } from "@app/anki";
 import {
   AWAY_DAYS,
@@ -26,6 +27,7 @@ import {
   creditRung,
   daySize,
   grammarTopicOrder,
+  newWordRange,
   nextStudyDayStart,
   paceOf,
   paramsDecay,
@@ -185,29 +187,13 @@ export async function dayPlanInput(
 
   const practiced = new Set(items.map((i) => i.key));
   const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop });
-  if (cards.length + dueItems.length > 0) {
-    // New cards that are no new word: the other side of a word you started, or a card without a
-    // word. A few a day, after everything that is due.
-    const busy = new Set([...doneToday, ...cards.map((c) => c.key)]);
-    const others = fresh.filter((c) => {
-      if (c.key === null) return true;
-      if (!cardKeys.has(c.key) || busy.has(c.key) || ignored(c.key)) return false;
-      busy.add(c.key);
-      return true;
-    });
-    for (const c of others.slice(0, Math.max(1, Math.round(size / 10))))
-      cards.push({ ref: ref.card(c.id), key: c.key ?? "", due: dayEnd });
-  }
-
   let level = [...words.stop, ...words.lower];
   let early: DueEntry[] = [];
   if (first) {
     const story = (await orElse(async () => (await o.firstStory?.(stop)) ?? null, null)) ?? [];
     const open = new Set(words.stopAndAbove);
     const met = [...new Set(story)].filter((k) => open.has(k) && !FUNCTION_WORDS.has(k));
-    // The first day takes its words from this list only: the last ones are for a learner without
-    // starter words.
-    level = [...new Set([...met.slice(0, FIRST_DAY_NEW_WORDS), ...words.stop, ...words.tapped])];
+    level = [...new Set([...met.slice(0, FIRST_DAY_NEW_WORDS), ...words.stop])];
   } else if (level.length < size) {
     const taken = new Set([
       ...cards.map((c) => c.key),
@@ -215,6 +201,36 @@ export async function dayPlanInput(
       ...doneToday,
     ]);
     early = await orElse(() => earlyWords({ ...o, started, items, info, taken, cardKeys }), []);
+  }
+
+  // A learner without starter words ("Not now") gets no tapped words (S5, S13).
+  const tapped =
+    words.tapped.length > 0 && starterLevelsHeld(await repo.nativeDecks(lang, day)).length > 0
+      ? words.tapped
+      : [];
+  const last = [...words.fromAnki, ...tapped].slice(0, NEW_LISTED);
+
+  // New cards that are no new word: the other side of a word you started, or a card without a word.
+  // They come after what is due, a few a day. Without any new word they take the places of new
+  // words. With new words and nothing due the words fill the day (S12), so these wait.
+  const due = cards.length + dueItems.length;
+  const noWords = words.saved.length + level.length + early.length + last.length === 0;
+  if (first || due > 0 || noWords) {
+    const { few, most } = newWordRange(minutes, size);
+    const places = first
+      ? FIRST_DAY_NEW_WORDS
+      : noWords
+        ? Math.max(few, Math.min(most, size - due))
+        : few;
+    const busy = new Set([...doneToday, ...cards.map((c) => c.key), ...early.map((e) => e.key)]);
+    const others = fresh.filter((c) => {
+      if (c.key === null) return true;
+      if (!cardKeys.has(c.key) || busy.has(c.key) || ignored(c.key)) return false;
+      busy.add(c.key);
+      return true;
+    });
+    for (const c of others.slice(0, places))
+      cards.push({ ref: ref.card(c.id), key: c.key ?? "", due: dayEnd });
   }
 
   const { order, allMastered } = await topicOrder(repo, lang, stop, day);
@@ -238,7 +254,7 @@ export async function dayPlanInput(
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
-    tapped: first ? [] : words.tapped,
+    tapped: last,
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
   };
@@ -290,7 +306,8 @@ function newWordLists(o: {
     stop: bands.get(o.stop)!,
     lower: STOPS.slice(0, at).flatMap((s) => bands.get(s)!),
     stopAndAbove: STOPS.slice(at).flatMap((s) => bands.get(s)!),
-    tapped: [...fromAnki, ...tapped].slice(0, NEW_LISTED),
+    fromAnki,
+    tapped,
   };
 }
 

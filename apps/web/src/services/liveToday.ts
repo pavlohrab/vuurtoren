@@ -37,6 +37,8 @@ import type { Settings, TodayServices, TodayView } from "./types.js";
 const YOUR_WORDS = "Your words";
 /** The first look of a day waits this long for the sync at the app's start. */
 const SYNC_WAIT_MS = 2000;
+/** Longer ago than this, a word answered before the day was planned early on purpose (S13). */
+const LATELY_MS = 5 * 86_400_000;
 /** The study day the sentences of topics were last counted for, per device. */
 const COUNTED_KEY = "vuurtoren.topicsCounted";
 
@@ -65,6 +67,12 @@ export interface LiveTodayDeps {
   synced?: (day: number) => Promise<void>;
   storage?: KeyValueStorage;
   now?: () => number;
+}
+
+/** When a word was last answered and is due, on its card or in an exercise. */
+interface Practiced {
+  due: number;
+  lastReview?: number | undefined;
 }
 
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
@@ -100,7 +108,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     };
   }
 
-  /** The facts, with what can no longer be done counted as done, so that a day can end. */
+  /**
+   * The facts, with what needs no answer any more counted as done, so that a day can end: a card or
+   * word that is gone, and what another device did before the day while this plan did not know it.
+   */
   async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
     const open = itemsOf(plan)
       .filter((r) => !isDone(r, facts))
@@ -116,6 +127,20 @@ export function createLiveToday(deps: LiveTodayDeps) {
         w.state,
       ]),
     );
+    const words = open.flatMap(({ p }) => (p.type === "x" || p.type === "n" ? [p.key] : []));
+    const cardsOf = new Map<string, Practiced[]>();
+    const itemsOfWord = new Map<string, (Practiced & { skill: string })[]>();
+    if (words.length > 0) {
+      for (const { key, card } of await repo.nativeKeyCards(lang, words, plan.day))
+        if (card.schedule) cardsOf.set(key, [...(cardsOf.get(key) ?? []), card.schedule]);
+      const asked = new Set(words);
+      for (const i of await repo.practiceItems(lang))
+        if (asked.has(i.key)) itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
+    }
+    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.day;
+    /** Answered shortly before the day, and not due in it any more. */
+    const notDue = (s: Practiced) =>
+      started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
     const out = {
       ...facts,
       items: new Set(facts.items),
@@ -128,10 +153,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
         // Merged away, deleted, taken out of the reviews, or its word ignored since.
         if (!card || card.suspended || (card.key && state.get(card.key) === "ignored"))
           out.cards.add(p.cardId);
+        else if (card.schedule && notDue(card.schedule)) out.cards.add(p.cardId);
       } else if (p.type === "x") {
-        if (state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
+        const mine = (itemsOfWord.get(p.key) ?? []).filter((i) => i.skill === p.skill);
+        // The word's card stands for its exercises (S9).
+        const did = [...mine, ...(cardsOf.get(p.key) ?? [])].some(notDue);
+        if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
       } else if (p.type === "n") {
-        if (["ignored", "known"].includes(state.get(p.key) ?? "")) out.keys.add(p.key);
+        const did = [...(itemsOfWord.get(p.key) ?? []), ...(cardsOf.get(p.key) ?? [])].some(
+          started,
+        );
+        if (did || ["ignored", "known"].includes(state.get(p.key) ?? "")) out.keys.add(p.key);
       }
     }
     return out;

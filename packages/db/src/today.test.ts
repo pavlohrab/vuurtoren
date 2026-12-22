@@ -1119,6 +1119,26 @@ describe("what the day's plan is made from and read by", () => {
     only(held, [ref.newWord("oost"), ref.newWord("west"), ref.newWord("west"), null]);
   });
 
+  it("of two time zones the plan with an answer holds, in any order and after a rebuild", async () => {
+    const answers = (key: string) =>
+      answered({ key, kind: "meaning-choice", correct: true, at: DAY + HOUR });
+    const events = [
+      at(1, shifted(DAY - SHIFT, [ref.newWord("kat"), ref.newWord("oost")])),
+      at(2, shifted(DAY, [ref.newWord("west")]), "Y"),
+      at(3, answers("kat")),
+      at(4, answers("west"), "Y"),
+    ];
+    const held = await everyOrder(events, async (r) =>
+      Promise.all(
+        [DAY + HOUR, DAY + DAYMS - SHIFT + 1].map(
+          async (t) => (await r.planAt("nl", t))?.plan.steps[0]?.items.at(-1) ?? null,
+        ),
+      ),
+    );
+    // After the east's day ends only the west's is there.
+    only(held, [ref.newWord("oost"), ref.newWord("west")]);
+  });
+
   it("the plan of now follows the day's first answer, as the plan of a day does", async () => {
     const repo = await memRepo();
     const say = answered({ key: "kat", kind: "meaning-choice", correct: true, at: DAY + HOUR });

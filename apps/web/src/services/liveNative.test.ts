@@ -7,6 +7,7 @@ import {
   type OpenSqlite,
   addStarterWords,
   readAnkiPackage,
+  starterKey,
 } from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
@@ -20,7 +21,7 @@ import {
   studyDayStart,
 } from "@app/core";
 import { inYourWords } from "@app/ui";
-import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { failOnce } from "@app/db/testing";
 import type { NlpClient } from "@app/nlp-client";
@@ -288,6 +289,52 @@ async function addHistory() {
   });
 }
 
+/** A deck file with one new card: de kat, cat, and a picture. */
+function oneWordDeck() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE col (crt INTEGER, models TEXT, decks TEXT, dconf TEXT)");
+  db.exec("CREATE TABLE notes (id INTEGER, mid INTEGER, flds TEXT, tags TEXT)");
+  db.exec(
+    "CREATE TABLE cards (id INTEGER, nid INTEGER, did INTEGER, ord INTEGER, type INTEGER, queue INTEGER, due INTEGER, ivl INTEGER, odue INTEGER, odid INTEGER)",
+  );
+  db.exec(
+    "CREATE TABLE revlog (id INTEGER, cid INTEGER, ease INTEGER, type INTEGER, time INTEGER)",
+  );
+  const models = {
+    5: {
+      id: 5,
+      name: "Basic",
+      type: 0,
+      css: "",
+      flds: [
+        { name: "Front", ord: 0 },
+        { name: "Back", ord: 1 },
+      ],
+      tmpls: [
+        {
+          name: "Card 1",
+          ord: 0,
+          qfmt: "{{Front}}",
+          afmt: '{{FrontSide}}<hr>{{Back}}<img src="k.png">',
+        },
+      ],
+    },
+  };
+  db.prepare("INSERT INTO col VALUES (?,?,?,?)").run(
+    NOW / 1000 - 100 * 86400,
+    JSON.stringify(models),
+    JSON.stringify({ 1: { id: 1, name: "Words", conf: 1, dyn: 0 } }),
+    JSON.stringify({ 1: { new: { delays: [1, 10], perDay: 20 } } }),
+  );
+  db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run("de kat\x1fcat");
+  db.prepare("INSERT INTO cards VALUES (11, 1, 1, 0, 0, 0, 1, 0, 0, 0)").run();
+  return zipSync({
+    "collection.anki2": db.serialize(),
+    media: new TextEncoder().encode('{"0":"k.png"}'),
+    0: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+  });
+}
+
 describe("native services", () => {
   it("lists due words, shows a word's reviews and undoes stored answers one by one", async () => {
     const { live, tick } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
@@ -355,48 +402,7 @@ describe("native services", () => {
 
   it("imports a deck file, reviews with intervals, and undoes an answer", async () => {
     const { live, tick } = await setup(defaultProfile("nl"));
-    const db = new DatabaseSync(":memory:");
-    db.exec("CREATE TABLE col (crt INTEGER, models TEXT, decks TEXT, dconf TEXT)");
-    db.exec("CREATE TABLE notes (id INTEGER, mid INTEGER, flds TEXT, tags TEXT)");
-    db.exec(
-      "CREATE TABLE cards (id INTEGER, nid INTEGER, did INTEGER, ord INTEGER, type INTEGER, queue INTEGER, due INTEGER, ivl INTEGER, odue INTEGER, odid INTEGER)",
-    );
-    db.exec(
-      "CREATE TABLE revlog (id INTEGER, cid INTEGER, ease INTEGER, type INTEGER, time INTEGER)",
-    );
-    const models = {
-      5: {
-        id: 5,
-        name: "Basic",
-        type: 0,
-        css: "",
-        flds: [
-          { name: "Front", ord: 0 },
-          { name: "Back", ord: 1 },
-        ],
-        tmpls: [
-          {
-            name: "Card 1",
-            ord: 0,
-            qfmt: "{{Front}}",
-            afmt: '{{FrontSide}}<hr>{{Back}}<img src="k.png">',
-          },
-        ],
-      },
-    };
-    db.prepare("INSERT INTO col VALUES (?,?,?,?)").run(
-      NOW / 1000 - 100 * 86400,
-      JSON.stringify(models),
-      JSON.stringify({ 1: { id: 1, name: "Words", conf: 1, dyn: 0 } }),
-      JSON.stringify({ 1: { new: { delays: [1, 10], perDay: 20 } } }),
-    );
-    db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run("de kat\x1fcat");
-    db.prepare("INSERT INTO cards VALUES (11, 1, 1, 0, 0, 0, 1, 0, 0, 0)").run();
-    const apkg = zipSync({
-      "collection.anki2": db.serialize(),
-      media: new TextEncoder().encode('{"0":"k.png"}'),
-      0: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-    });
+    const apkg = oneWordDeck();
     const { token, decks } = await live.openPackage(new File([apkg], "words.apkg"));
     expect(decks).toEqual([{ name: "Words", notes: 1, cards: 1, reviews: 0 }]);
     expect(await live.importPackage(token, ["Words"])).toMatchObject({ cards: 1, media: 1 });
@@ -1106,5 +1112,88 @@ describe("a card answered today waits for the next day", () => {
     } finally {
       await other.close();
     }
+  });
+});
+
+describe("the start level of someone who brings words (S39)", () => {
+  /** The first `n` starter words, known. */
+  const know = async (n: number) =>
+    repo!.appendAll(
+      (await loadStarterWords())
+        .filter((w) => w.rank <= n)
+        .map((w): AppEvent => ({
+          type: "WordStateSet",
+          lang: "nl",
+          key: starterKey(w),
+          state: "known",
+        })),
+    );
+  const answer = (): AppEvent =>
+    ({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: "huis",
+      skill: "recognition",
+      kind: "meaning-choice",
+      grade: "good",
+      correct: true,
+      ms: 1000,
+      at: NOW,
+    }) as AppEvent;
+  /** Imports a deck file of one word. */
+  const importDeck = async (live: Awaited<ReturnType<typeof setup>>["live"]) => {
+    const { token } = await live.openPackage(new File([oneWordDeck()], "words.apkg"));
+    await live.importPackage(token, ["Words"]);
+  };
+
+  it("a move from Anki decides it, A1 too", async () => {
+    const connected = () => defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    const a1 = await setup(connected());
+    await a1.live.moveFromAnki();
+    expect(a1.profile().starterFrom).toBe(1);
+    await repo!.close();
+    const a2 = await setup(connected());
+    await know(1000);
+    await a2.live.moveFromAnki();
+    expect(a2.profile()).toMatchObject({ mode: "native", starterFrom: 3 });
+  });
+
+  it("an import decides it, and a bigger one again while nothing is answered", async () => {
+    const { live, profile } = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(1);
+    await know(1000);
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(3);
+  });
+
+  it("an import never lowers the level the learner gave", async () => {
+    const own = await setup({ ...defaultProfile("nl", [], "native"), starterFrom: 5 });
+    await importDeck(own.live);
+    expect(own.profile().starterFrom).toBe(5);
+  });
+
+  it("an import after the first answer leaves the route where it began", async () => {
+    for (const starterFrom of [1, undefined]) {
+      const { live, profile } = await setup({
+        ...defaultProfile("nl", [], "native"),
+        ...(starterFrom ? { starterFrom } : {}),
+      });
+      await know(1000);
+      await repo!.append(answer());
+      await importDeck(live);
+      expect(profile().starterFrom).toBe(1);
+      await repo!.close();
+    }
+    repo = undefined;
+  });
+
+  it("a card review counts as an answer too", async () => {
+    const { live, profile } = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(live);
+    await live.answerReview(11, 3, 1000);
+    await know(1000);
+    await importDeck(live);
+    expect(profile().starterFrom).toBe(1);
   });
 });

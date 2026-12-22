@@ -80,13 +80,24 @@ async function heldPlans(
     days.set(day, [...(days.get(day) ?? []), { hlc: String(r["hlc"]), plan }]);
   }
   const out: { hlc: string; plan: DayPlan }[] = [];
-  for (const [day, plans] of days) {
-    const end = plans.reduce((e, p) => Math.max(e, p.plan.dayEnd), 0);
-    const answers = plans.length > 1 ? await answersBetween(driver, lang, day, end) : [];
-    const held = choosePlan(plans, answers);
-    if (held) out.push({ hlc: held.hlc, plan: readablePlan(held.plan) });
+  for (const plans of days.values()) {
+    const held = await heldOf(driver, lang, plans);
+    if (held) out.push(held);
   }
   return out;
+}
+
+/** The one of `plans` that holds. Only more than one reads the answers. */
+async function heldOf(
+  driver: SqlDriver,
+  lang: string,
+  plans: readonly { hlc: string; plan: DayPlan }[],
+): Promise<{ hlc: string; plan: DayPlan } | null> {
+  const from = Math.min(...plans.map((p) => p.plan.day));
+  const end = Math.max(...plans.map((p) => p.plan.dayEnd));
+  const answers = plans.length > 1 ? await answersBetween(driver, lang, from, end) : [];
+  const held = choosePlan(plans, answers);
+  return held && { hlc: held.hlc, plan: readablePlan(held.plan) };
 }
 
 /** The plans of `heldPlans`, without when they were made. */
@@ -95,7 +106,7 @@ export const plansOfDays = async (...args: Parameters<typeof heldPlans>): Promis
 
 /**
  * The plan whose window holds `now`. Two devices in different time zones can leave two: the one
- * with the latest day holds.
+ * with an answer holds, then the one with the latest day (`choosePlan`).
  */
 export async function planAt(
   driver: SqlDriver,
@@ -103,13 +114,15 @@ export async function planAt(
   now: number,
 ): Promise<HeldPlan | null> {
   const rows = await driver.exec(
-    `SELECT day, hlc, plan FROM today_plans
-      WHERE lang = ?1 AND day = (SELECT max(day) FROM today_plans
-        WHERE lang = ?1 AND day <= ?2 AND json_extract(plan, '$.dayEnd') > ?2)
-        AND json_extract(plan, '$.dayEnd') > ?2`,
+    `SELECT hlc, plan FROM today_plans
+      WHERE lang = ?1 AND day <= ?2 AND json_extract(plan, '$.dayEnd') > ?2`,
     [lang, now],
   );
-  const held = (await heldPlans(driver, lang, rows))[0];
+  const held = await heldOf(
+    driver,
+    lang,
+    rows.map((r) => ({ hlc: String(r["hlc"]), plan: JSON.parse(String(r["plan"])) as DayPlan })),
+  );
   if (!held) return null;
   const [late] = await driver.exec(
     `SELECT max(rowid) AS seq FROM events

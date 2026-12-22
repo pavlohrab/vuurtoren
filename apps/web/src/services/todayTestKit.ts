@@ -9,6 +9,7 @@ import {
   starterLevelOfRank,
 } from "@app/anki";
 import {
+  type CardSchedule,
   type DayPlan,
   type Exercise,
   type ItemRef,
@@ -114,6 +115,23 @@ const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) =>
 export const dueItems = (n: number, due: number, keys = names("item", n)): AppEvent[] =>
   keys.map((key, i) => answered(key, due - 2 * DAY + i, { due: due + i }));
 
+/** The schedule `cards` gives a card that is due at `due`. */
+export const scheduleDue = (
+  due: number,
+  lastReview = due - 10 * DAY,
+  stability = 10,
+): CardSchedule => ({
+  due,
+  stability,
+  difficulty: 5,
+  scheduledDays: 10,
+  learningSteps: 0,
+  reps: 3,
+  lapses: 0,
+  state: 2,
+  lastReview,
+});
+
 /** Words with a card. No `due`: never answered. */
 export function cards(
   words: readonly {
@@ -148,21 +166,7 @@ export function cards(
       deck: w.deck ?? "Vuurtoren::Reading",
       position: w.position ?? w.id,
       ...(w.suspended ? { suspended: true } : {}),
-      ...(w.due === undefined
-        ? {}
-        : {
-            schedule: {
-              due: w.due,
-              stability: w.stability ?? 10,
-              difficulty: 5,
-              scheduledDays: 10,
-              learningSteps: 0,
-              reps: 3,
-              lapses: 0,
-              state: 2,
-              lastReview: w.lastReview ?? w.due - 10 * DAY,
-            },
-          }),
+      ...(w.due === undefined ? {} : { schedule: scheduleDue(w.due, w.lastReview, w.stability) }),
     })),
   };
 }
