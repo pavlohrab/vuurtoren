@@ -30,10 +30,11 @@ export function useSwipe(opts: {
   enabled: boolean;
   /** The card that follows the finger. */
   card: RefObject<HTMLElement | null>;
-  onLeft(): void;
-  onRight(): void;
-  onUp(): void;
-  onDown(): void;
+  /** Each answer; `thrown` is false for a key, which throws nothing and leaves no rise. */
+  onLeft(thrown: boolean): void;
+  onRight(thrown: boolean): void;
+  onUp(thrown: boolean): void;
+  onDown(thrown: boolean): void;
   /**
    * A press that moved a little but was no swipe: on a phone the finger moves while it taps,
    * and once the pointer was captured the card's own click never came (two taps to show the
@@ -48,11 +49,12 @@ export function useSwipe(opts: {
     riseOpacity: true,
     copyHost: appRoot,
     onDecide(dir, via) {
-      if (via !== "key") plainCopies(appRoot());
-      if (dir === "left") opts.onLeft();
-      else if (dir === "right") opts.onRight();
-      else if (dir === "down") opts.onDown();
-      else opts.onUp();
+      const thrown = via !== "key";
+      if (thrown) plainCopies(appRoot());
+      if (dir === "left") opts.onLeft(thrown);
+      else if (dir === "right") opts.onRight(thrown);
+      else if (dir === "down") opts.onDown(thrown);
+      else opts.onUp(thrown);
     },
     ...(opts.onTap ? { onTap: opts.onTap } : {}),
   });
@@ -60,6 +62,8 @@ export function useSwipe(opts: {
     handlers: swipe.handlers,
     /** A button: throws a copy of the card in 200 ms and answers at once. */
     fling: (dir: Direction) => swipe.decide(dir, "button"),
+    /** A key: answers at once; nothing flies, and a rise still running ends. */
+    key: (dir: Direction) => swipe.decide(dir, "key"),
     /** The next card rises into place (after a swipe or a button, never a key). */
     rise: swipe.rise,
     direction: opts.enabled ? swipe.leaning : null,

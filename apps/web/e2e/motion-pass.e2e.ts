@@ -52,7 +52,9 @@ async function holdTransition(page: Page, ms: number, act: () => Promise<void>):
 }
 const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
 
-test("D1: the word sheet rises on the spring; fills use the old curve", async ({ page }, info) => {
+test("D1: the word sheet rises on the sheet spring; fills use the old curve", async ({
+  page,
+}, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo");
   const fill = page.locator(".k-cover-meter > span, .k-meter-fill").first();
@@ -64,9 +66,24 @@ test("D1: the word sheet rises on the spring; fills use the old curve", async ({
   await page.locator(".k-tok").first().click();
   await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
   const panel = page.locator(".inspector-panel");
-  expect(await panel.evaluate((el) => getComputedStyle(el).transitionTimingFunction)).toContain(
-    "cubic-bezier(0.25, 1.12, 0.4, 1)",
-  );
+  // The sheet spring's own time and curve: what `var(--spring-sheet-d) var(--spring-sheet)`
+  // gives a probe in this browser (the linear() curve where it has one).
+  const [rise, spring] = await panel.evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.style.transition = "transform var(--spring-sheet-d) var(--spring-sheet)";
+    document.body.append(probe);
+    const want = getComputedStyle(probe);
+    const got = getComputedStyle(el);
+    const out = [
+      [got.transitionProperty, got.transitionDuration, got.transitionTimingFunction],
+      ["transform", want.transitionDuration, want.transitionTimingFunction],
+    ];
+    probe.remove();
+    return out;
+  });
+  expect(rise).toEqual(spring);
+  expect(spring![1]).toBe("0.34s");
+  expect(spring![2]).toMatch(/^linear\(0 0%, 0\.0114 /);
   await freezeAt(page, 100);
   await still(page, info, "d1-sheet-412");
 });
@@ -1366,8 +1383,10 @@ test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", as
             }),
           );
         at("pointerdown", 0);
+        // Held 8 ms by the clock, not a timer, which a busy machine can make much later.
         for (const dx of [20, 60, 120]) {
-          await new Promise((r) => setTimeout(r, 8));
+          const until = performance.now() + 8;
+          while (performance.now() < until);
           at("pointermove", dx);
         }
         at("pointerup", 120);

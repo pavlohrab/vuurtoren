@@ -593,6 +593,8 @@ describe("Review", () => {
     expect(answerReview).toHaveBeenCalledTimes(2);
     const second = answerReview.mock.calls[1]![0];
     await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+    // The copy is still in the air: it flies for 200 ms, and the save takes far less.
+    expect(copies()).toHaveLength(1);
     fireEvent.keyDown(window, { key: "z" });
     await waitFor(() => expect(undoReview).toHaveBeenCalledOnce());
     expect(undoReview.mock.calls[0]![0]).toBe(second);
@@ -602,6 +604,46 @@ describe("Review", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(undoReview).toHaveBeenCalledOnce();
     expect(answerReview).toHaveBeenCalledTimes(2);
+  });
+
+  it("a key answer during a rise ends it: the card after the key is simply there", async () => {
+    setup();
+    await screen.findByText("de fiets");
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
+    });
+    const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
+    const at = { pointerId: 3, clientY: 300 };
+    fireEvent.pointerDown(card(), { ...at, clientX: 100 });
+    fireEvent.pointerMove(card(), { ...at, clientX: 220, timeStamp: 1000 });
+    fireEvent.pointerUp(card(), { ...at, clientX: 220, timeStamp: 1000 });
+    // The answer is saved in a few ms of the 200 ms rise.
+    const undo = () => screen.queryByRole("button", { name: /Undo/ });
+    for (let ms = 0; ms < 100 && !undo()?.matches(":enabled"); ms += 4)
+      await act(() => vi.advanceTimersByTimeAsync(4));
+    expect(undo()).toBeEnabled();
+    expect(screen.getByText("gezellig")).toBeVisible();
+    expect(card()).toHaveAttribute("data-enter");
+    expect(card().style.transform).toMatch(/scale\(0\.9\d*\)/);
+    // A key answers while it still rises.
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "1" });
+    await act(() => vi.advanceTimersByTimeAsync(4));
+    expect(screen.queryByText("gezellig")).toBeNull();
+    for (const wait of [0, 50, 250]) {
+      if (wait) await act(() => vi.advanceTimersByTimeAsync(wait));
+      expect(card()).not.toHaveAttribute("data-enter");
+      expect(card().style.transform).toBe("");
+      expect(card().style.opacity).toBe("");
+    }
   });
 
   it("a grade button press that starts in the first 300 ms after Show answer is not taken", async () => {

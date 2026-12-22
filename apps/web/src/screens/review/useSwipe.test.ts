@@ -534,6 +534,24 @@ describe("swiping a card", () => {
     }
   });
 
+  it("a key answers at once with nothing thrown, and ends a rise that is running", () => {
+    const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
+    const card = newCard();
+    const { result } = renderHook(() => useSwipe({ enabled: true, card, ...on }));
+    act(() => result.current.rise());
+    expect(card.current.style.transform).toMatch(/scale\(0\.96\)/);
+    act(() => result.current.key("left"));
+    expect(on.onLeft).toHaveBeenCalledExactlyOnceWith(false);
+    expect(copies()).toHaveLength(0);
+    expect(card.current.style.transform).toBe("");
+    expect(card.current.style.opacity).toBe("");
+    act(() => vi.advanceTimersByTime(300));
+    expect(card.current.style.transform).toBe("");
+    // A swipe or a button says it threw the card.
+    act(() => result.current.fling("right"));
+    expect(on.onRight).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("does nothing while it is turned off", () => {
     const on = { onLeft: vi.fn(), onRight: vi.fn(), onUp: vi.fn(), onDown: vi.fn() };
     const card = newCard();

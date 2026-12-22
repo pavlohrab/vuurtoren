@@ -22,7 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, MOTION, Skeleton, useArmed } from "@app/ui";
+import { Button, type Direction, MOTION, Skeleton, useArmed } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
@@ -343,6 +343,40 @@ export function Review() {
     }
   }, [undo, busy, services, refresh, stored]);
 
+  const waiting = queue.data?.waiting ?? 0;
+  // To go: the cards ready now. A new card answered once comes back later and counts under
+  // "to retry" until then, so the number moves with every first answer.
+  const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
+  const left = toGo + waiting;
+  const deferred = queue.data?.deferred ?? 0;
+  // A swipe answers on the front too: no need to show the answer first.
+  const cardRef = useRef<HTMLElement>(null);
+  const swipe = useSwipe({
+    enabled: !!card && !busy,
+    card: cardRef,
+    onLeft: (thrown) => void answer(1, thrown),
+    onRight: (thrown) => void answer(3, thrown),
+    onUp: (thrown) => void answer(4, thrown),
+    onDown: (thrown) => void answer(2, thrown),
+    // A tap that moved a little: show the answer, as a click on the card does.
+    onTap: (target) => {
+      if (shown || !(target instanceof Element) || target.closest("button")) return;
+      if (target.closest(".review-card")) setShown(true);
+    },
+  });
+  // After a swipe or a button the next card rises into place, and is marked while it does.
+  const rise = useEffectEvent(() => swipe.rise());
+  useLayoutEffect(() => {
+    const rising = riseNext.current && !!cardKey;
+    riseNext.current = false;
+    setEnter(rising);
+    if (!rising) return;
+    rise();
+    const t = window.setTimeout(() => setEnter(false), MOTION.base);
+    return () => window.clearTimeout(t);
+  }, [cardKey]);
+
+  const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -366,51 +400,19 @@ export function Review() {
         }
         return;
       }
+      // Through the swipe card, so a copy still flying lands and a rise still running ends.
       const n = Number(e.key);
       if (n >= 1 && n <= 4) {
         e.preventDefault();
-        void answer(n as CardRating);
+        answerByKey(FLING[n as CardRating]);
       } else if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
-        void answer(3);
+        answerByKey(FLING[3]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
-
-  const waiting = queue.data?.waiting ?? 0;
-  // To go: the cards ready now. A new card answered once comes back later and counts under
-  // "to retry" until then, so the number moves with every first answer.
-  const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
-  const left = toGo + waiting;
-  const deferred = queue.data?.deferred ?? 0;
-  // A swipe answers on the front too: no need to show the answer first.
-  const cardRef = useRef<HTMLElement>(null);
-  const swipe = useSwipe({
-    enabled: !!card && !busy,
-    card: cardRef,
-    onLeft: () => void answer(1, true),
-    onRight: () => void answer(3, true),
-    onUp: () => void answer(4, true),
-    onDown: () => void answer(2, true),
-    // A tap that moved a little: show the answer, as a click on the card does.
-    onTap: (target) => {
-      if (shown || !(target instanceof Element) || target.closest("button")) return;
-      if (target.closest(".review-card")) setShown(true);
-    },
-  });
-  // After a swipe or a button the next card rises into place, and is marked while it does.
-  const rise = useEffectEvent(() => swipe.rise());
-  useLayoutEffect(() => {
-    const rising = riseNext.current && !!cardKey;
-    riseNext.current = false;
-    setEnter(rising);
-    if (!rising) return;
-    rise();
-    const t = window.setTimeout(() => setEnter(false), MOTION.base);
-    return () => window.clearTimeout(t);
-  }, [cardKey]);
+  }, [card, shown, setShown, takeBack, wordSaying, play]);
 
   return (
     <div
