@@ -1139,7 +1139,7 @@ it.each([
   expect(onDecide).not.toHaveBeenCalled();
 });
 
-it("a kept press passes on to the card that is there when the finger moves", () => {
+it("a press does not pass on to a card that comes back", () => {
   const { card, onDecide, enable } = early();
   enable();
   // The card changes before the finger has moved again.
@@ -1147,7 +1147,7 @@ it("a kept press passes on to the card that is there when the finger moves", () 
   wait(16);
   fire(card, "pointerMove", [160, 0]);
   fire(card, "pointerUp", [160, 0]);
-  expect(onDecide).toHaveBeenCalledExactlyOnceWith("right", "swipe");
+  expect(onDecide).not.toHaveBeenCalled();
 });
 
 it("a press beside a card on its way back starts from where the card is by then", async () => {

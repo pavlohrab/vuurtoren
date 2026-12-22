@@ -730,14 +730,14 @@ describe("Review", () => {
         buttons: kind === "pointerUp" ? 0 : 1,
       });
     /** The first card is swiped away and its answer waits to be saved. */
-    async function saving() {
+    async function saving(patch: (base: AppServices) => Partial<AppServices> = () => ({})) {
       const base = createMockServices({ latencyMs: 0, synced: true, native: true });
       let save = () => {};
       const answerReview = vi.fn(async (...args: Parameters<typeof base.answerReview>) => {
         if (answerReview.mock.calls.length === 1) await new Promise<void>((r) => (save = r));
         return base.answerReview(...args);
       });
-      setup("/review", { ...base, answerReview });
+      setup("/review", { ...base, answerReview, ...patch(base) });
       await screen.findByText("de fiets");
       send("pointerDown", 100, 1);
       send("pointerMove", 230, 1);
@@ -764,6 +764,29 @@ describe("Review", () => {
       expect(answerReview.mock.calls[1]![0]).not.toBe(answerReview.mock.calls[0]![0]);
       await new Promise((r) => setTimeout(r, 300));
       expect(answerReview).toHaveBeenCalledTimes(2);
+    });
+
+    it("answers nothing when the fetched queue starts with another card", async () => {
+      // Once the first card is answered, the card after the next one comes first.
+      const { answerReview, saved } = await saving((base) => {
+        let fetched = 0;
+        return {
+          reviewQueue: async (...args) => {
+            const queue = await base.reviewQueue(...args);
+            if (!fetched++) return queue;
+            const [next, other, ...rest] = queue.cards;
+            return { ...queue, cards: [other!, next!, ...rest] };
+          },
+        };
+      });
+      expect(card()).toHaveTextContent("gezellig");
+      send("pointerDown", 100, 2);
+      await saved();
+      expect(card()).not.toHaveTextContent("gezellig");
+      send("pointerMove", 230, 2);
+      send("pointerUp", 230, 2);
+      expect(answerReview).toHaveBeenCalledOnce();
+      expect(card().style.transform).toBe("");
     });
 
     it("answers nothing when it is let go before that", async () => {

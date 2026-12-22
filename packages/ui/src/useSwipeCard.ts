@@ -85,7 +85,7 @@ function newLive() {
       start: { x: number; y: number };
       /**
        * It landed while the card was disabled (the last answer is being saved): the card follows
-       * it from the finger's place once it is enabled.
+       * it from the finger's place once it is enabled, unless `settle()` ends the press first.
        */
       waiting: boolean;
       id: number;
@@ -171,7 +171,7 @@ export interface SwipeCard {
   /** The next card rises from scale 0.96 and 8 px lower in 200 ms; under reduced motion it fades in. */
   rise(): void;
   /**
-   * Ends a running rise, drag or spring back at once: a card that comes back (an undo, a failed
+   * Ends a running rise, press or spring back at once: a card that comes back (an undo, a failed
    * save) is simply there, and a swipe of the last card does not answer it. Under reduced
    * motion the 150 ms fade goes on to its end.
    */
@@ -515,9 +515,8 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     settle() {
       const s = live.current;
       const rising = s.rise.p < 1;
-      if (!s.press?.moved && !s.spring && !rising) return;
-      // A press that has not moved yet may still take the card that is here now.
-      if (s.press?.moved) s.press = null;
+      if (!s.press && !s.spring && !rising) return;
+      s.press = null;
       halt();
       endRise();
       place(0, 0);
