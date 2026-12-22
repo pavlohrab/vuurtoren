@@ -18,7 +18,9 @@ import {
   answered,
   cards,
   closeAll,
+  itemsOf,
   joinWords,
+  scheduleDue,
   starterList,
   sync,
   todaySetup,
@@ -357,25 +359,83 @@ describe("another meaning of a word has a card of its own (decisions 68 and 69)"
   });
 });
 
-it("a card whose meaning is named while its lesson is open keeps its answer", async () => {
-  const kit = await todaySetup({
-    starter: [],
-    events: [...usedApp(), cards([{ key: "bank", id: 1, due: DAY0 - DAY }], { origin: "apkg" })],
+describe("a card whose meaning is named while its lesson is open", () => {
+  /** The word of the card's note from Anki gets the name of one of our meanings. */
+  async function nameIt(kit: TodayKit, key = "bank~bench") {
+    const note = (await kit.repo.nativeWordNotes("nl")).find((n) => n.note.id === 1000)!.note;
+    await kit.repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [],
+      decks: [],
+      notes: [{ ...note, key }],
+      cards: [{ id: 1, deck: "Vuurtoren::Reading", position: 1 }],
+    });
+  }
+  async function openLesson(due?: number, more: AppEvent[] = []) {
+    const bank = { key: "bank", id: 1, ...(due === undefined ? {} : { due }) };
+    const kit = await todaySetup({
+      starter: [],
+      events: [...usedApp(), cards([bank], { origin: "apkg" }), ...more],
+    });
+    const { exercises } = (await kit.services.startToday())!;
+    return { kit, ex: exercises.find((e) => !UNGRADED.has(e.kind))! };
+  }
+  const STARTS: [string, number | undefined][] = [
+    ["due", DAY0 - DAY],
+    ["new", undefined],
+  ];
+
+  it.each(STARTS)("keeps its answer (a %s card)", async (_, due) => {
+    const { kit, ex } = await openLesson(due);
+    await nameIt(kit);
+    await answer(kit, ex);
+    // Once: the card has its answer of the day.
+    await answer(kit, ex);
+    expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
+    expect((await kit.services.today())!.progress).toMatchObject({ left: 0 });
+    kit.clock.set(AT_9 + DAY);
+    expect(itemsOf((await kit.services.today())!.plan)).not.toContain(ref.newWord("bank~bench"));
   });
-  const { exercises } = (await kit.services.startToday())!;
-  const [note] = await kit.repo.nativeWordNotes("nl");
-  await kit.repo.append({
-    type: "NativeNotesConverted",
-    lang: "nl",
-    notetypes: [],
-    decks: [],
-    notes: [{ ...note!.note, key: "bank~bench" }],
-    cards: [{ id: 1, deck: "Vuurtoren::Reading", position: 1 }],
+
+  it("starts that card, also when the old name has another new card", async () => {
+    const { kit, ex } = await openLesson();
+    await nameIt(kit);
+    await kit.repo.append(cards([{ key: "bank", id: 2 }]));
+    await answer(kit, ex);
+    expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
   });
-  await answer(
-    kit,
-    exercises.find((e) => e.cardId === 1)!,
+
+  it.each(STARTS)(
+    "and that then goes into another word keeps it too (a %s card)",
+    async (_, due) => {
+      const at = DAY0 - 6 * DAY;
+      // The one with an answer stays.
+      const { kit, ex } = await openLesson(due, [
+        cards([{ key: "bankje", id: 2 }], { origin: "apkg" }),
+        {
+          type: "CardReviewed",
+          lang: "nl",
+          cardId: 2,
+          rating: 3,
+          at,
+          durationMs: 1000,
+          schedule: scheduleDue(DAY0 + 3 * DAY, at),
+        },
+      ]);
+      await nameIt(kit);
+      expect((await joinWords(kit.repo, "bank~bench", "bankje")).cards[0]!.card).toBe(2);
+      await answer(kit, ex);
+      expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([2]);
+    },
   );
-  expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
-  expect((await kit.services.today())!.progress).toMatchObject({ left: 0 });
+
+  it("is not started when another card of the word has the answer of the day", async () => {
+    const { kit, ex } = await openLesson();
+    await nameIt(kit);
+    await kit.repo.append(cards([{ key: "bank~bench", id: 2, due: DAY0 - DAY }]));
+    await kit.services.answerReview(2, 3, 1000);
+    await answer(kit, ex);
+    expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([2]);
+  });
 });

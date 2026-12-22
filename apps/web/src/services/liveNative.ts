@@ -1150,16 +1150,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
   /**
    * The planned card, or the one it was merged into since, unless that was answered since, taken out
    * of the reviews, or has another word. The same word with its meaning named is no other word: a
-   * word from Anki gets that when it comes in.
+   * word from Anki gets that when it comes in, and it can be merged under that name after.
    */
-  async function plannedCard(
-    lang: string,
-    key: string,
-    { id, since }: PlannedCard,
-  ): Promise<CardToAnswer | undefined> {
-    const v = await repo.nativeCard(lang, await repo.nativeCardNow(lang, id));
+  async function plannedCard(lang: string, key: string, { id, since }: PlannedCard) {
+    const cardId = await repo.nativeCardNow(lang, id);
+    const v = await repo.nativeCard(lang, cardId);
     const word = v?.note.key;
-    const same = word === key || (word && splitMeaningKey(word).lemma === key);
+    const same = cardId !== id || word === key || (word && splitMeaningKey(word).lemma === key);
     if (!v || v.card.suspended || !same) return undefined;
     return (v.card.schedule?.lastReview ?? -Infinity) < since ? v : undefined;
   }
@@ -1185,20 +1182,25 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   /**
-   * The first new card of a word that has no answered card yet. When the card the lesson was made
-   * for (`was`) went into an answered one since, the answer is for that one, as it is when the merge
-   * comes after the answer.
+   * The card that the first answer to a new word starts: the one the lesson was made for (`was`),
+   * also when its word has another name by now, unless a card of the word was answered since. When
+   * it went into an answered card, the answer is for that one, as it is when the merge comes after
+   * the answer. Without a card from the lesson it is the word's first new card.
    */
   async function newCard(
     lang: string,
     key: string,
     was?: PlannedCard,
   ): Promise<CardToAnswer | undefined> {
-    const fresh = firstNewCard(
-      await repo.nativeKeyCards(lang, [normalizeKey(key)], studyDayStart(now())),
-    );
-    if (fresh || !was || (await repo.nativeCardNow(lang, was.id)) === was.id) return fresh;
-    return plannedCard(lang, key, was);
+    const cardsOf = (word: string, since: number) =>
+      repo.nativeKeyCards(lang, [normalizeKey(word)], since);
+    const planned = was && (await plannedCard(lang, key, was));
+    if (!planned) return firstNewCard(await cardsOf(key, studyDayStart(now())));
+    if (planned.card.id !== was.id) return planned;
+    const answered =
+      planned.card.schedule ||
+      (await cardsOf(planned.note.key ?? key, was.since)).some((c) => c.answeredToday);
+    return answered ? undefined : planned;
   }
 
   let feeding: Promise<unknown> = Promise.resolve();
