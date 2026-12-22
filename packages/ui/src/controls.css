@@ -121,3 +121,16 @@ label:has([aria-disabled="true"]),
 label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
   cursor: not-allowed;
 }
+
+/* Forced colors paint over the box and leave the tick unseen: system colors draw both. */
+@media (forced-colors: active) {
+  .k-checkbox:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .k-checkbox:checked + .k-checkbox-tick {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}

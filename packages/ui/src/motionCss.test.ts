@@ -485,6 +485,19 @@ describe("switches and checkboxes (R7)", () => {
     expect(on).toMatch(/forced-color-adjust:\s*none/);
     expect(forced(".k-switch:checked + .k-switch-knob")).toMatch(/background:\s*HighlightText/);
   });
+  it("in forced colors a checked box keeps its tick", () => {
+    const forced = (selector: string) =>
+      rules()
+        .filter((r) => r.selector === selector && r.at.includes("@media (forced-colors: active)"))
+        .map((r) => r.body)
+        .join(" ");
+    const box = forced(".k-checkbox:checked");
+    expect(box).toMatch(/forced-color-adjust:\s*none/);
+    expect(box).toMatch(/background:\s*Highlight/);
+    const tick = forced(".k-checkbox:checked + .k-checkbox-tick");
+    expect(tick).toMatch(/forced-color-adjust:\s*none/);
+    expect(tick).toMatch(/(^|;)\s*color:\s*HighlightText/);
+  });
   it("disabled dims the control and its row's label, never the line with the reason", () => {
     const dimmed = rules().filter((r) => /opacity:\s*0\.45/.test(r.body));
     expect(dimmed.map((r) => r.selector)).toEqual([
