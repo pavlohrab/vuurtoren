@@ -407,7 +407,7 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
         hasCard,
       );
     }
-    // A named word with no item is always asked: with nothing within reach it is typed.
+    // A named word with no item is always asked: with nothing within reach it gets its lowest step above.
     if (!chosen && !item && !check && input.only?.has(key))
       chosen = askAbove(ask, "recall", leaveOut);
     if (!chosen) return null;

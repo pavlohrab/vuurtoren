@@ -28,6 +28,7 @@ import {
   observedForms,
   withObserved,
   normalizeKey,
+  distractors,
   sharesMeaning,
   nextStudyDayStart,
   notBefore,
@@ -284,6 +285,11 @@ const FORM_POS = new Set(["VERB", "ADJ", "NOUN"]);
 /** Words that practice offers as new: those being learned or already known. */
 const isPractisable = (w: WordInfo) => w.state === "learning" || w.state === "known";
 const NO_WORDS: ReadonlySet<string> = new Set();
+/** Wrong choices without which there is no choice exercise, and how many a named word gets. */
+const LEAST_CHOICES = 2;
+const ENOUGH_CHOICES = 6;
+/** Words per dictionary call when looking for them (one call takes at most 2,000). */
+const LOOKUP_BATCH = 500;
 /**
  * Words whose practice items count as today's and tomorrow's work: every word except an ignored
  * one. A word you practiced comes back on its schedule whatever its state, also a word you only
@@ -636,6 +642,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return out;
   }
 
+  /** Words with their lemma, part of speech, meanings and article: from the texts, then the dictionary. */
+  async function describeWords(
+    entries: readonly { key: string; info: WordInfo | null }[],
+    occ: ReadonlyMap<string, Occurrence>,
+  ) {
+    // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
+    // with the meaning's own English first (the card's gloss).
+    const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
+    const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
+    return entries.map(({ key, info }) => {
+      const o = occ.get(key);
+      const lemma = wordOf(key);
+      const dictEntries = dict[lemma];
+      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
+      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
+      return { key, info, lemma, pos, glosses, article, o };
+    });
+  }
+
   /**
    * The engine's WordData for some words, the one assembly used by practice and courses:
    * lemma, part of speech and frequency (zipf) from the learner's texts,
@@ -647,14 +672,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     lang: string,
     entries: readonly { key: string; info: WordInfo | null }[],
     model?: LearnerModel,
+    read?: readonly AnalysedText[],
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
     const learner = model ?? (await deps.model());
-    const texts = await analysedTexts();
+    const texts = read ?? (await analysedTexts());
     const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts);
-    // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
-    // with the meaning's own English first (the card's gloss).
-    const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
-    const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -664,14 +686,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const siblings = (key: string, lemma: string) =>
       (meanings.get(lemma) ?? []).filter((k) => k !== key);
 
-    const base = entries.map(({ key, info }) => {
-      const o = occ.get(key);
-      const lemma = wordOf(key);
-      const dictEntries = dict[lemma];
-      const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
-      const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
-      return { key, info, lemma, pos, glosses, article, o };
-    });
+    const base = await describeWords(entries, occ);
 
     const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       deps.data.forms(
@@ -729,6 +744,65 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return word;
     });
     return { words, aiByKey };
+  }
+
+  /**
+   * Other words to add as wrong choices for the `named` ones. The pool of a lesson is cut without a
+   * look at the part of speech, so a pronoun can have fewer than two others there although the
+   * learner has many. Only then the rest of the learner's words are looked up. The caller never
+   * asks these words.
+   */
+  async function moreChoices(
+    lang: string,
+    named: ReadonlySet<string>,
+    words: readonly WordData[],
+    infos: readonly WordInfo[],
+    model: LearnerModel,
+    now: number,
+  ): Promise<WordData[]> {
+    const rng = createRng(now);
+    /** How many choices a word still needs. */
+    const needs = new Map<WordData, number>();
+    for (const w of words) {
+      if (!named.has(w.key) || !w.glosses[0]) continue;
+      const has = distractors(w, words, LEAST_CHOICES, rng).length;
+      if (has < LEAST_CHOICES) needs.set(w, ENOUGH_CHOICES - has);
+    }
+    if (needs.size === 0) return [];
+    const inPool = new Set(words.map((w) => w.key));
+    const rest = infos.filter((w) => keepsSchedule(w) && !inPool.has(w.key));
+    // Words you have begun come first.
+    const others = [...rest.filter(isPractisable), ...rest.filter((w) => !isPractisable(w))];
+    const texts = await analysedTexts();
+    const occ = await occurrences(new Set(others.map((w) => w.key)), model, texts);
+    const picked = new Set<string>();
+    for (let from = 0; from < others.length && needs.size > 0; from += LOOKUP_BATCH) {
+      const batch = others.slice(from, from + LOOKUP_BATCH);
+      const described = await describeWords(
+        batch.map((info) => ({ key: info.key, info })),
+        occ,
+      );
+      const candidates = described.map(({ key, info, lemma, pos, glosses, o }): WordData => ({
+        key,
+        lemma,
+        pos,
+        glosses,
+        zipf: o?.zipf ?? 0,
+        state: info?.state ?? "unknown",
+        pKnown: info?.pKnown ?? 0,
+        sentences: [],
+      }));
+      for (const [w, n] of needs) {
+        const got = distractors(w, candidates, n, rng, (x) => x.key);
+        for (const key of got) picked.add(key);
+        if (got.length < n) needs.set(w, n - got.length);
+        else needs.delete(w);
+      }
+    }
+    if (picked.size === 0) return [];
+    const added = others.filter((w) => picked.has(w.key));
+    const entries = added.map((info) => ({ key: info.key, info }));
+    return (await buildWordData(lang, entries, model, texts)).words;
   }
 
   /**
@@ -896,6 +970,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
       ...(plan ? { cannot: await kindsNotToAsk(heard) } : heard ? {} : { cannot: () => HEARD }),
     };
+    // They have no signals, so the lesson does not ask them.
+    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now)));
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
       {
@@ -1296,6 +1372,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
+    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now)));
 
     // New items: normally at most 40% of a session, but when few reviews are due (e.g. the first
     // sessions) let new items fill the rest, so the session has the length the learner chose.
@@ -1686,8 +1763,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * What the first answer to an item of the plan does to its card, to be run after the answer is
-   * saved. An item that starts a card (`n:`, `x:`) does so also by choice. Null for every other
-   * exercise: by choice, a second go, another example (S9).
+   * saved. An item that starts a card (`n:`, `x:`) does so whatever kind its exercise is. Null for
+   * every other exercise: by choice, a second go, another example (S9).
    */
   async function cardAnswer(
     lang: string,

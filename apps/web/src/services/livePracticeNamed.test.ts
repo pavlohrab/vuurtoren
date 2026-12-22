@@ -1,4 +1,5 @@
-import { type Exercise, type Skill, UNGRADED } from "@app/core";
+import { type Exercise, STEP_OF, type Skill, UNGRADED } from "@app/core";
+import { type AppEvent, contentHash } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it } from "vitest";
 import { AT_9, DAY, DAY0, answered, cards, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
@@ -121,6 +122,158 @@ describe("a lesson of named words that have a card (review of Task 39)", () => {
       expect(asked(await kit.services.startPractice({ keys: named }))).toEqual(named);
     },
   );
+});
+
+/** The most words a dictionary looks up in one call, on the device and on the server. */
+const MOST_AT_ONCE = 2000;
+
+/**
+ * Words that are being learned and have a card. The keys say the sort ("bw3" is an adverb) and
+ * all but `bare` have a sentence; `english` gives a word another meaning than its own.
+ */
+function learning(
+  words: readonly string[],
+  o: { english?: (key: string) => string; events?: AppEvent[] } = {},
+) {
+  const posOfKey = (k: string) =>
+    k.startsWith("bw") ? "adv" : k.startsWith("vnw") ? "pron" : "noun";
+  return todaySetup({
+    starter: [],
+    events: [
+      ...usedApp(),
+      cards(
+        words.map((key, i) => ({ key, id: 10 + i, due: DAY0 + 5 * DAY, lastReview: DAY0 - DAY })),
+      ),
+      ...words.map((key) => ({
+        type: "WordStateSet" as const,
+        lang: "nl",
+        key,
+        state: "learning" as const,
+      })),
+      ...(o.events ?? []),
+    ],
+    practice: {
+      data,
+      dictionary: async (lemmas) =>
+        Object.fromEntries(
+          lemmas
+            .slice(0, MOST_AT_ONCE)
+            .map((l) => [
+              l,
+              [{ pos: posOfKey(l), glosses: [o.english?.(l) ?? `${l}-en`], article: null }],
+            ]),
+        ),
+      composeGlosses: (_info, entries) => ({
+        glosses: entries?.flatMap((e) => e.glosses) ?? [],
+        article: undefined,
+      }),
+    },
+  });
+}
+
+const list = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+
+describe("a named word whose sort is rare among the learner's words", () => {
+  /** The lesson of one named word, and the same with only the skills that are choices. */
+  async function lessons(kit: Awaited<ReturnType<typeof todaySetup>>, key: string) {
+    const skills: Skill[] = ["recognition"];
+    return [
+      await kit.services.startPractice({ keys: [key] }),
+      await kit.services.startPractice({ keys: [key], skills }),
+    ];
+  }
+  /** Asks the word, and no word that came along, at Understand. */
+  function expectChoice(lesson: readonly Exercise[], key: string) {
+    const graded = lesson.filter((e) => !UNGRADED.has(e.kind));
+    expect(graded.map((e) => e.key)).toEqual([key]);
+    expect(STEP_OF[graded[0]!.kind]).toBeLessThan(3);
+  }
+
+  it.each([false, true])(
+    "is a choice: an adverb among 60 nouns with 3 other adverbs, plan for the day: %s",
+    async (plan) => {
+      const kit = await learning(["bw", ...list("aa", 60), ...list("bwx", 3)]);
+      if (plan) await kit.services.today();
+      for (const lesson of await lessons(kit, "bw")) expectChoice(lesson, "bw");
+    },
+  );
+
+  it("is a choice in the day's lesson too", async () => {
+    const kit = await learning(["bw", ...list("aa", 60), ...list("bwx", 3)]);
+    await kit.services.today();
+    const { plan } = (await kit.repo.planAt("nl", AT_9))!;
+    // The card of "bw".
+    expectChoice(await kit.services.lessonFromRefs(["c:10"], plan), "bw");
+  });
+
+  it("is a choice: a pronoun in a list of 1,500 words", async () => {
+    const kit = await learning(["vnw", ...list("aa", 1490), ...list("vnwx", 9)]);
+    for (const lesson of await lessons(kit, "vnw")) expectChoice(lesson, "vnw");
+  });
+
+  it("is a choice with more words than the dictionary looks up at once", async () => {
+    const kit = await learning(["vnw", ...list("aa", MOST_AT_ONCE + 100), ...list("vnwx", 3)]);
+    for (const lesson of await lessons(kit, "vnw")) expectChoice(lesson, "vnw");
+  });
+
+  it("is a choice when most others of its sort mean the same", async () => {
+    const same = list("bwa", 10);
+    const kit = await learning(["bw", ...list("aa", 60), ...same, ...list("bwx", 2)], {
+      english: (k) => (k === "bw" || same.includes(k) ? "soon" : `${k}-en`),
+    });
+    for (const lesson of await lessons(kit, "bw")) {
+      expectChoice(lesson, "bw");
+      expect(lesson.flatMap((e) => e.choices ?? []).filter((c) => same.includes(c))).toEqual([]);
+    }
+  });
+
+  it("takes the sort of the others from the texts they are in", async () => {
+    // The dictionary has these two as nouns; in the text they are adverbs.
+    const content = "Laat vroeg.";
+    const kit = await learning(["bw", ...list("aa", 60), "laat", "vroeg"], {
+      events: [
+        {
+          type: "TextImported",
+          textId: "t",
+          title: "t",
+          lang: "nl",
+          content,
+          source: { kind: "paste" },
+        } as AppEvent,
+        {
+          type: "TextAnalyzed",
+          textId: "t",
+          contentHash: contentHash(content),
+          tokens: ["Laat", "vroeg"].map((text, i) => ({
+            i,
+            text,
+            lemma: text.toLowerCase(),
+            alt_lemmas: [],
+            pos: "ADV",
+            morph: "",
+            dep: "",
+            head: i,
+            sent: 0,
+            start: i * 5,
+            end: i * 5 + text.length,
+            is_word: true,
+            particle_of: null,
+            zipf: 4,
+          })),
+        } as unknown as AppEvent,
+      ],
+    });
+    for (const lesson of await lessons(kit, "bw")) expectChoice(lesson, "bw");
+  });
+
+  it("is asked above Understand with one other adverb only", async () => {
+    const kit = await learning(["bw", ...list("aa", 60), "bwx"]);
+    const [lesson, choicesOnly] = await lessons(kit, "bw");
+    const graded = lesson!.filter((e) => !UNGRADED.has(e.kind));
+    expect(graded.map((e) => e.key)).toEqual(["bw"]);
+    expect(STEP_OF[graded[0]!.kind]).toBeGreaterThanOrEqual(3);
+    expect(choicesOnly).toEqual([]);
+  });
 });
 
 describe("the count of words with a card", () => {
