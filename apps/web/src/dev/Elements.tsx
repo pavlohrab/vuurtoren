@@ -220,15 +220,17 @@ function MenuSheet() {
         onOpenChange={setOpen}
         label="Sample menu"
       >
-        <div data-look="0.5">
+        <ul className="k-list" data-look="0.5">
           {["Grammar", "Exam", "Courses", "Settings"].map((item) => (
-            <button key={item} type="button" className="k-row" onClick={() => setOpen(false)}>
-              <span className="k-row-main">
-                <span className="k-row-title">{item}</span>
-              </span>
-            </button>
+            <li key={item}>
+              <button type="button" className="k-row" onClick={() => setOpen(false)}>
+                <span className="k-row-main">
+                  <span className="k-row-title">{item}</span>
+                </span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       </Sheet>
     </Part>
   );

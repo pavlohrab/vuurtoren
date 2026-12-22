@@ -1,6 +1,6 @@
 /* The 0.5.0 look of Button, links, Field, Select, Chip, Tabs, the rows, the toast, the menu, the
-   dialog and the notices (elements 4, 5, 6, 13, 16, 17 and 18). It applies inside data-look="0.5", which a screen puts on its outermost element
-   when it moves to 0.5.0. `:root` makes these rules win over siteLook.css. */
+   dialog and the notices (elements 4, 5, 6, 13, 16, 17 and 18). It applies inside
+   data-look="0.5", which a screen puts on its outermost element when it moves to 0.5.0. `:root` makes these rules win over siteLook.css. */
 
 /* ---------- Buttons ---------- */
 :root [data-look="0.5"] .k-btn {
@@ -378,11 +378,13 @@
 /* ---------- Dialog ---------- */
 /* The dialog's `look` prop puts the attribute on the dialog itself. */
 :root .k-dialog[data-look="0.5"] {
+  width: min(480px, calc(100vw - 40px));
   padding: 20px;
   border: 2px solid var(--tower);
   background: var(--sheet);
 }
 :root .k-dialog[data-look="0.5"] .k-dialog-title {
+  margin-bottom: 10px;
   font-size: 17px;
 }
 :root .k-dialog[data-look="0.5"] .k-dialog-actions {
@@ -461,9 +463,16 @@
   }
 }
 
-/* Forced colors drop the chosen chip's fill: its edge says it. */
+/* Forced colors drop the chosen chip's fill and the ruled tab's shadow: an edge says it. A disabled
+   field is already in the system's gray. */
 @media (forced-colors: active) {
   :root [data-look="0.5"] .k-fchip[aria-pressed="true"] {
     border-color: Highlight;
+  }
+  :root [data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="active"] {
+    border-bottom: 2px solid Highlight;
+  }
+  :root [data-look="0.5"] :is(.k-input, .k-textarea, .k-select-trigger):disabled {
+    opacity: 1;
   }
 }

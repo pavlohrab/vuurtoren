@@ -656,6 +656,20 @@ describe("the 0.5.0 look (Task 19)", () => {
   it("a play button keeps the mock's edge", () => {
     expect(body(`${IN} .play-btn.k-btn--icon`)).toContain("border: 1px solid var(--line-strong)");
   });
+  it("in forced colors a disabled field is dimmed once, by the system's own gray", () => {
+    const forced = body(
+      `${IN} :is(.k-input, .k-textarea, .k-select-trigger):disabled`,
+      "@media (forced-colors: active)",
+    );
+    expect(forced).toContain("opacity: 1");
+  });
+  it("in forced colors the chosen ruled tab keeps its rule", () => {
+    const forced = body(
+      `${IN} .k-tabs-list--ruled .k-tabs-trigger[data-state="active"]`,
+      "@media (forced-colors: active)",
+    );
+    expect(forced).toContain("border-bottom: 2px solid Highlight");
+  });
   it("the menu looks like the select's list", () => {
     expect(body(`${HAS} .k-menu`)).toContain("border-color: var(--line-strong)");
     const item = body(`${HAS} .k-menu-item`);
@@ -673,7 +687,8 @@ describe("the 0.5.0 look (Task 19)", () => {
     expect(body(DLG)).toContain("padding: 20px");
     expect(body(DLG)).toContain("border: 2px solid var(--tower)");
     expect(body(DLG)).toContain("background: var(--sheet)");
-    expect(body(`${DLG} .k-dialog-title`)).toContain("font-size: 17px");
+    expect(body(`${DLG} .k-dialog-title`)).toMatch(/margin-bottom: 10px; font-size: 17px/);
+    expect(body(DLG)).toContain("width: min(480px, calc(100vw - 40px))");
     expect(body(`${DLG} .k-dialog-actions`)).toMatch(
       /gap: 12px; bottom: -20px; margin-bottom: -20px; padding-bottom: 20px; background: var\(--sheet\)/,
     );
