@@ -28,22 +28,30 @@ export function DropdownMenu({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  // Whether the menu was open as a finger came down; null for a mouse or a key. Read then,
-  // since the press outside has closed the menu again by the click.
-  const touched = useRef<boolean | null>(null);
+  // The press a click ends: "mouse", or for a finger or a pen whether the menu was open as it
+  // came down (the press outside has closed it again by the click). Null when a click comes with
+  // no press, as a screen reader sends it.
+  const press = useRef<"mouse" | { wasOpen: boolean } | null>(null);
   return (
     <RMenu.Root modal={false} open={open} onOpenChange={setOpen}>
       <RMenu.Trigger
         asChild
         onPointerDown={(e) => {
-          touched.current = null;
-          if (e.pointerType === "mouse") return;
-          touched.current = open;
+          if (e.pointerType === "mouse") {
+            press.current = "mouse";
+            return;
+          }
+          press.current = { wasOpen: open };
           e.preventDefault(); // Radix then leaves this press alone
         }}
+        onPointerCancel={() => {
+          press.current = null;
+        }}
         onClick={() => {
-          if (touched.current !== null) setOpen(!touched.current);
-          touched.current = null;
+          const p = press.current;
+          press.current = null;
+          // Radix has answered a mouse as it pressed down.
+          if (p !== "mouse") setOpen(p ? !p.wasOpen : !open);
         }}
       >
         {trigger}

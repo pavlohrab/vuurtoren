@@ -122,4 +122,32 @@ describe("DropdownMenu", () => {
     await user.keyboard(" ");
     await waitFor(() => expect(item("Rename")).toHaveFocus());
   });
+
+  // As a screen reader sends it.
+  it("a click with no press before it opens it, and a second one closes it", () => {
+    const button = show();
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a canceled touch does not decide a later click", () => {
+    const button = show();
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0 });
+    fireEvent.pointerCancel(button, { pointerType: "touch" });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("a mouse press does not decide a later click", () => {
+    const button = show();
+    fireEvent.pointerDown(button, { pointerType: "mouse", button: 0 });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });
