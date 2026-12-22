@@ -4,9 +4,20 @@
  * shown as a pair for the learner to decide. A merge keeps the note with the most answers (on a
  * tie one from Anki or a file, then the oldest), so its review history stays, and fills in what
  * it lacks from the other note: the article, a meaning, the sentence, the recordings, and the
- * other word as an alias. By itself only Vuurtoren's own copies (starter words, Add to my words)
- * are removed; a note from Anki or a file goes only when the learner merges a pair.
+ * other word as an alias. `mergeWords` works out what one card of a word gets from all of its notes,
+ * their answers included. `exactMerges` removes only Vuurtoren's own copies (starter words, Add to
+ * my words) and leaves their answers.
  */
+import { VUURTOREN_NOTETYPE, cleanField } from "@app/anki";
+import {
+  type CardReview,
+  type CardSchedule,
+  type DeckOptions,
+  type NativeCard,
+  type NativeNote,
+  replayReviews,
+  splitMeaningKey,
+} from "@app/core";
 import type { AppEvent, NativeNoteFill, NativeWordNote } from "@app/db";
 
 export interface MergePlan {
@@ -34,21 +45,31 @@ function better(a: NativeWordNote, b: NativeWordNote): number {
   );
 }
 
-/** What `keep` lacks and `others` have; their keys become aliases. */
+/** Texts that differ only in case or spaces are the same. */
+const same = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * What `keep` lacks and `others` have; their keys become aliases. A translation and a recording of
+ * a sentence come only from a note with that sentence.
+ */
 export function fillFrom(keep: NativeWordNote, others: readonly NativeWordNote[]): NativeNoteFill {
   const fill: NativeNoteFill = {};
-  for (const k of [
-    "article",
-    "gloss",
-    "sentence",
-    "sentenceTranslation",
-    "audio",
-    "sentenceAudio",
-  ] as const) {
-    if (keep.note[k]) continue;
-    const v = others.find((o) => o.note[k])?.note[k];
-    if (v) fill[k] = v;
-  }
+  const take = (
+    from: readonly NativeWordNote[],
+    keys: readonly Exclude<keyof NativeNoteFill, "aliases">[],
+  ) => {
+    for (const k of keys) {
+      if (keep.note[k]) continue;
+      const v = from.find((o) => o.note[k])?.note[k];
+      if (v) fill[k] = v;
+    }
+  };
+  take(others, ["article", "gloss", "sentence", "audio"]);
+  const sentence = same(keep.note.sentence ?? fill.sentence ?? "");
+  take(
+    others.filter((o) => same(o.note.sentence ?? "") === sentence),
+    ["sentenceTranslation", "sentenceAudio"],
+  );
   const aliases = others
     .flatMap((o) => [o.note.key ?? "", ...(o.note.aliases ?? [])])
     .filter((a) => a && a !== keep.note.key && !(keep.note.aliases ?? []).includes(a));
@@ -76,6 +97,278 @@ export function exactMerges(notes: readonly NativeWordNote[]): MergePlan[] {
     });
   }
   return plans;
+}
+
+/** Cards of one direction that become one. */
+interface CardMerge {
+  card: number;
+  /** The cards whose answers go to `card`. */
+  from: number[];
+  /** The schedule of `card` after it; null when it is new. */
+  schedule: CardSchedule | null;
+  /** On hold after it: only when all of the cards were. */
+  suspended: boolean;
+}
+
+/** A card that goes to the note that stays, which has no card of that direction. */
+interface CardMove {
+  card: number;
+  note: number;
+}
+
+/** One word held by two or more notes: the note that stays, and what it gets. */
+export interface WordMerge {
+  keep: number;
+  from: number[];
+  fill: NativeNoteFill;
+  /** What the others say differently and `keep` does not have yet, to add to its own `more`. */
+  more: NonNullable<NativeNote["more"]>;
+  /** Tags of the others that `keep` does not have. */
+  tags?: string[];
+  cards: CardMerge[];
+  moves: CardMove[];
+}
+
+const secondOf = (at: number) => Math.floor(at / 1000);
+
+/**
+ * The answers of several cards by time. Two answers in the same second with the same rating are one
+ * answer that came in twice.
+ */
+export function joinReviews(lists: readonly (readonly CardReview[])[]): CardReview[] {
+  const seen = new Set<string>();
+  return lists
+    .flat()
+    .sort((a, b) => a.at - b.at || a.rating - b.rating || a.cardId - b.cardId)
+    .filter((r) => {
+      const id = `${secondOf(r.at)}:${r.rating}`;
+      return !seen.has(id) && !!seen.add(id);
+    });
+}
+
+/**
+ * A card's answers since it was last made new, without the manual changes. `replayReviews` reads a
+ * manual change before a "learn" answer as a reset, and in joined histories that answer can be the
+ * other card's first one.
+ */
+function answersThatCount(reviews: readonly CardReview[]): CardReview[] {
+  const sorted = [...reviews].sort((a, b) => a.at - b.at);
+  let out: CardReview[] = [];
+  sorted.forEach((r, i) => {
+    if (r.rating !== 0) out.push(r);
+    else if (sorted.slice(i + 1).find((x) => x.rating !== 0)?.kind === "learn") out = [];
+  });
+  return out;
+}
+
+/**
+ * The schedule of cards that become one: the memory from all of their answers, and the place in the
+ * queue (date, interval, state) of the card answered last. A card without a schedule is new, or was
+ * made new again, so its answers say nothing about the memory now.
+ */
+function joinedSchedule(
+  cards: readonly NativeCard[],
+  reviews: ReadonlyMap<number, readonly CardReview[]>,
+  ctx: { options: DeckOptions; params: number[] },
+): CardSchedule | null {
+  const studied = cards.flatMap((c) =>
+    c.schedule
+      ? [{ schedule: c.schedule, answers: answersThatCount(reviews.get(c.id) ?? []) }]
+      : [],
+  );
+  if (!studied.length) return null;
+  const last = studied.reduce((a, b) =>
+    b.schedule.lastReview > a.schedule.lastReview ? b : a,
+  ).schedule;
+  if (studied.length === 1) return last;
+  const answers = joinReviews(studied.map((s) => s.answers));
+  const newest = answers.at(-1);
+  // Marked known since the last answer, or a card whose history Anki did not have.
+  if (!newest || secondOf(newest.at) < secondOf(last.lastReview)) return last;
+  const memory = replayReviews(answers, ctx);
+  if (!memory) return last;
+  return {
+    ...memory,
+    due: last.due,
+    scheduledDays: last.scheduledDays,
+    state: last.state,
+    learningSteps: last.learningSteps,
+    lastReview: Math.max(memory.lastReview, last.lastReview),
+  };
+}
+
+const PICTURE = /<img\b[^>]*>/gi;
+const SOUND = /\[sound:[^\]]*\]/gi;
+
+/** A picture by its file, however the tag is written. */
+const pictureId = (tag: string) =>
+  /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)?.slice(1).find(Boolean) ?? tag;
+
+/** Values not met before, by `id`; starts with the ones the note has. */
+function fresh(has: readonly string[], id: (s: string) => string) {
+  const seen = new Set(has.map(id));
+  const added: string[] = [];
+  return {
+    added,
+    add(values: readonly (string | undefined)[]) {
+      for (const v of values) {
+        if (!v || !id(v) || seen.has(id(v))) continue;
+        seen.add(id(v));
+        added.push(v);
+      }
+    },
+  };
+}
+
+/** The sentences of the others, each with its own translation. */
+function furtherSentences(keep: NativeNote, others: readonly NativeNote[]) {
+  type Sentence = { text: string; translation?: string };
+  const sentencesOf = (n: NativeNote): Sentence[] => [
+    ...(n.sentence
+      ? [
+          {
+            text: n.sentence,
+            ...(n.sentenceTranslation ? { translation: n.sentenceTranslation } : {}),
+          },
+        ]
+      : []),
+    ...(n.more?.sentences ?? []),
+  ];
+  const has = sentencesOf(keep);
+  const added: Sentence[] = [];
+  for (const s of others.flatMap(sentencesOf)) {
+    const alike = [...has, ...added].filter((x) => same(x.text) === same(s.text));
+    const translation = s.translation && same(s.translation);
+    if (alike.some((x) => !translation || same(x.translation ?? "") === translation)) continue;
+    const bare = added.find((x) => alike.includes(x) && !x.translation);
+    if (bare && s.translation) bare.translation = s.translation;
+    else added.push({ ...s });
+  }
+  return added;
+}
+
+/** What `others` have that `keep` (filled in already) says differently or does not have. */
+function furtherContent(keep: NativeNote, others: readonly NativeNote[]): WordMerge["more"] {
+  const found = (n: NativeNote, what: RegExp) => n.fields.flatMap((f) => f.match(what) ?? []);
+  const glossesOf = (n: NativeNote) => [n.gloss ?? "", ...(n.more?.glosses ?? [])];
+  const picturesOf = (n: NativeNote) => [...found(n, PICTURE), ...(n.more?.pictures ?? [])];
+  const audioOf = (n: NativeNote) => [
+    n.audio ?? "",
+    n.sentenceAudio ?? "",
+    ...found(n, SOUND),
+    ...(n.more?.audio ?? []),
+  ];
+
+  const glosses = fresh(glossesOf(keep), same);
+  const pictures = fresh(picturesOf(keep), pictureId);
+  const audio = fresh(audioOf(keep), (s) => s.trim());
+  const fields = fresh([...keep.fields.map(cleanField), ...(keep.more?.fields ?? [])], same);
+  for (const n of others) {
+    glosses.add(glossesOf(n));
+    pictures.add(picturesOf(n));
+    audio.add(audioOf(n));
+    fields.add(n.more?.fields ?? []);
+    // Vuurtoren's own word type has no other fields than the ones above and the source.
+    if (n.notetypeId === VUURTOREN_NOTETYPE.id) continue;
+    const word = splitMeaningKey(n.key ?? "").lemma;
+    // "het bank" beside "de bank" is something the learner wrote, so it stays as text.
+    const article = keep.article === n.article ? n.article : undefined;
+    const known = new Set(
+      [
+        word,
+        article ? `${article} ${word}` : "",
+        ...(n.aliases ?? []),
+        n.gloss ?? "",
+        n.sentence ?? "",
+        n.sentenceTranslation ?? "",
+      ].map(same),
+    );
+    fields.add(n.fields.map(cleanField).filter((f) => !known.has(same(f))));
+  }
+  const sentences = furtherSentences(keep, others);
+  return {
+    ...(glosses.added.length ? { glosses: glosses.added } : {}),
+    ...(sentences.length ? { sentences } : {}),
+    ...(pictures.added.length ? { pictures: pictures.added } : {}),
+    ...(audio.added.length ? { audio: audio.added } : {}),
+    ...(fields.added.length ? { fields: fields.added } : {}),
+  };
+}
+
+function groupBy<K, X>(list: readonly X[], keyOf: (x: X) => K): Map<K, X[]> {
+  const out = new Map<K, X[]>();
+  for (const x of list) {
+    const group = out.get(keyOf(x));
+    if (group) group.push(x);
+    else out.set(keyOf(x), [x]);
+  }
+  return out;
+}
+
+/** Says how a note came in, not what the learner calls it: it makes a new word count as not met. */
+const STARTER_TAG = "vuurtoren::starter";
+
+/**
+ * Every word held twice or more under the same key, wherever its notes came from: the note that
+ * stays (`better`) and what it gets. Nothing of the others is lost: their answers go to the card of
+ * the same direction, or the card itself moves, and their content fills gaps or goes into `more`.
+ * The result is the same in whatever order the notes, cards and answers are given.
+ */
+export function mergeWords(
+  notes: readonly NativeWordNote[],
+  cards: readonly NativeCard[],
+  reviews: ReadonlyMap<number, readonly CardReview[]>,
+  deps: { options(deck: string): DeckOptions; params: number[] },
+): WordMerge[] {
+  const byKey = groupBy(
+    notes.filter((n) => n.note.key),
+    (n) => n.note.key!,
+  );
+  const cardsOf = groupBy(cards, (c) => c.noteId);
+  const merges: WordMerge[] = [];
+  for (const group of byKey.values()) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort(better);
+    const keep = sorted[0]!;
+    const others = sorted.slice(1);
+    const fill = fillFrom(keep, others);
+    const tags = fresh([...keep.note.tags, STARTER_TAG], (t) => t);
+    tags.add(others.flatMap((o) => o.note.tags));
+    const merge: WordMerge = {
+      keep: keep.note.id,
+      from: others.map((o) => o.note.id).sort((a, b) => a - b),
+      fill,
+      more: furtherContent(
+        { ...keep.note, ...fill },
+        others.map((o) => o.note),
+      ),
+      ...(tags.added.length ? { tags: tags.added } : {}),
+      cards: [],
+      moves: [],
+    };
+    // The cards of the note that stays come first, then the others' in the same order as the notes.
+    const all = sorted.flatMap((n) =>
+      [...(cardsOf.get(n.note.id) ?? [])].sort((a, b) => a.id - b.id),
+    );
+    const directions = [...groupBy(all, (c) => c.ord)].sort(([a], [b]) => a - b);
+    for (const [, [card, ...gone]] of directions) {
+      if (!card) continue;
+      if (card.noteId !== keep.note.id) merge.moves.push({ card: card.id, note: keep.note.id });
+      if (!gone.length) continue;
+      const joined = [card, ...gone];
+      merge.cards.push({
+        card: card.id,
+        from: gone.map((c) => c.id).sort((a, b) => a - b),
+        schedule: joinedSchedule(joined, reviews, {
+          options: deps.options(card.deck),
+          params: deps.params,
+        }),
+        suspended: joined.every((c) => c.suspended === true),
+      });
+    }
+    merges.push(merge);
+  }
+  return merges.sort((a, b) => a.keep - b.keep);
 }
 
 /** One letter added, left out or changed. */
