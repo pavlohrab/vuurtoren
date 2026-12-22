@@ -1173,6 +1173,16 @@ describe("the start level of someone who brings words (S39)", () => {
     expect(own.profile().starterFrom).toBe(5);
   });
 
+  it("the common words of the first visit leave the found level, a picked one counts", async () => {
+    const { live, profile } = await setup(defaultProfile("nl", [], "native"));
+    await know(1000);
+    await importDeck(live);
+    await live.addStarterLevels({ levels: [1], from: 1 });
+    expect(profile().starterFrom).toBe(3);
+    await live.addStarterLevels({ levels: [1], from: 5 });
+    expect(profile().starterFrom).toBe(5);
+  });
+
   it("an import after the first answer leaves the route where it began", async () => {
     for (const starterFrom of [1, undefined]) {
       const { live, profile } = await setup({

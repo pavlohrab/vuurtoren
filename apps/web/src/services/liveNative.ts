@@ -966,7 +966,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       ))
         held.set(k.key, [...(held.get(k.key) ?? []), k.card]);
       const profile = await deps.profile();
-      if (from !== undefined && from !== (profile.starterFrom ?? 1))
+      // 1 is the default the first visit passes, so it never replaces a saved level.
+      if (from !== undefined && from !== 1 && from !== profile.starterFrom)
         await deps.saveProfile({ ...profile, starterFrom: from });
       const result = await addStarterWords((e) => repo.append(e), {
         lang,
