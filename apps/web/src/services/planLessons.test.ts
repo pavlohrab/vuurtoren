@@ -13,6 +13,7 @@ import {
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { grammarTopic } from "@app/content";
+import type { PracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServerUnreachableError } from "./errors.js";
 import {
@@ -806,6 +807,69 @@ describe("practice by choice on a day with a plan", () => {
     expect(lesson.map((e) => e.key).sort()).toEqual(["y", "z"]);
   });
 
+  it("asks them in the same order with more due words than the lesson holds", async () => {
+    const keys = ["z", "y", "x", "v", "u", "t", "s", "r"];
+    const events = [...OTHERS, ...dueItems(8, DAY0 - DAY, keys)];
+    const kit = await setup({ starter: [], events });
+    await look(kit);
+    const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 4 }));
+    expect(lesson.map((e) => e.key)).toEqual(["z", "y", "x", "v"]);
+  });
+
+  it("due words that cannot be asked do not hold up the ones after them", async () => {
+    // Five words with no meaning and no sentence are due longest, and there is no Dutch voice.
+    const empty = ["leeg0", "leeg1", "leeg2", "leeg3", "leeg4"];
+    const normal = ["aap", "beer", "draak", "ezel", "fiets"];
+    const events = [
+      ...dueItems(5, DAY0 - DAY, empty),
+      ...dueItems(5, DAY0, normal),
+      ...[...empty, ...normal].map((k) => word(k, "learning")),
+    ];
+    const has = (l: string) => !l.startsWith("leeg");
+    const kit = await setup({
+      starter: [],
+      events,
+      practice: {
+        canHear: async () => false,
+        dictionary: async (lemmas) =>
+          Object.fromEntries(
+            lemmas
+              .filter(has)
+              .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+          ),
+        data: {
+          degraded: () => false,
+          forms: async () => ({}),
+          similar: async () => ({}),
+          sentences: async (_l: string, lemmas: string[]) =>
+            Object.fromEntries(
+              lemmas.filter(has).map((l) => [
+                l,
+                [
+                  {
+                    text: `Wij zien ${l} niet.`,
+                    translation: `We do not see ${l}.`,
+                    target: [9, 9 + l.length],
+                    source: "tatoeba",
+                  },
+                ],
+              ]),
+            ),
+        } as unknown as PracticeData,
+      },
+    });
+    await look(kit);
+    const lesson = graded(
+      await kit.services.startPractice({
+        dueOnly: true,
+        size: 5,
+        skills: ["recognition", "gender", "form", "recall"],
+        noVoice: true,
+      }),
+    );
+    expect(lesson.map((e) => e.key).sort()).toEqual(normal);
+  });
+
   it("a second go makes no item for tomorrow", async () => {
     const events = once(DAY0 - 2 * DAY, { due: DAY0 });
     const kit = await setup({ starter: [], events });
@@ -827,7 +891,7 @@ describe("practice by choice on a day with a plan", () => {
       const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
       const kit = await setup({ starter: [], events, practice: noVoice });
       await look(kit);
-      const lesson = graded(await kit.services.startPractice({ skills, size: 10 }));
+      const lesson = graded(await kit.services.startPractice({ skills, size: 10, noVoice: true }));
       expect(lesson).toHaveLength(10);
       expect(lesson.map((e) => stageOf(STEP_OF[e.kind]))).toEqual(Array(10).fill(1));
       expect(lesson.filter((e) => HEARD.has(e.kind))).toEqual([]);
@@ -845,6 +909,35 @@ describe("practice by choice on a day with a plan", () => {
       await look(kit);
       const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 2, skills }));
       expect(lesson.map((e) => e.key).sort()).toEqual(["lees1", "lees2"]);
+    });
+
+    it("keeps the rungs when a voice arrives after the screen decided", async () => {
+      const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+      const kit = await setup({ starter: [], events, practice: { canHear: async () => true } });
+      await look(kit);
+      const lesson = graded(await kit.services.startPractice({ skills, size: 10, noVoice: true }));
+      expect(lesson.map((e) => stageOf(STEP_OF[e.kind]))).toEqual(Array(10).fill(1));
+      expect(lesson.filter((e) => HEARD.has(e.kind))).toEqual([]);
+    });
+
+    it("does not wait for the speech engine, also with a plan and due words", async () => {
+      const canHear = vi.fn(async () => false);
+      const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+      const kit = await setup({ starter: [], events, practice: { canHear } });
+      await look(kit);
+      canHear.mockClear();
+      for (const dueOnly of [false, true])
+        await kit.services.startPractice({ skills, size: 10, dueOnly, noVoice: true });
+      expect(canHear).not.toHaveBeenCalled();
+    });
+
+    it("another skill left out is still the learner's choice", async () => {
+      const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+      const kit = await setup({ starter: [], events, practice: noVoice });
+      await look(kit);
+      const lesson = await kit.services.startPractice({ skills: ["recall"], noVoice: true });
+      expect(lesson.length).toBeGreaterThan(0);
+      expect(lesson.every((e) => e.askedRung === undefined)).toBe(true);
     });
 
     it("with a voice, Listening left out under Options is the learner's choice", async () => {

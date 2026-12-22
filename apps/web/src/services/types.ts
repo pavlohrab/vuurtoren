@@ -353,6 +353,8 @@ export interface TopicPracticeOptions {
 export interface PracticeOptions {
   size?: number;
   skills?: Skill[];
+  /** The screen left Listening out of `skills` itself: the device has no Dutch voice. */
+  noVoice?: boolean;
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;

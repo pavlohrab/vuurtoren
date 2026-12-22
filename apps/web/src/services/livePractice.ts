@@ -730,7 +730,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // its own skill alone a word can have no exercise at its open rung.
     if (opts.dueOnly && held) {
       forgetOtherDays(held.plan.day);
-      const first = states.sort((a, b) => a.due - b.due).slice(0, size);
+      // A pool, not the size: a word with no exercise here must not hold up the ones after it.
+      const first = states.sort((a, b) => a.due - b.due).slice(0, Math.max(30, size * 4));
       const keys = first.map((i) => i.key);
       const [startDay, below] = await Promise.all([
         repo.startDay(lang),
@@ -828,7 +829,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const planDay = plan !== undefined || held !== null;
     const rules = {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
-      ...(plan ? { cannot: await kindsNotToAsk() } : heard ? {} : { cannot: () => HEARD }),
+      ...(plan ? { cannot: await kindsNotToAsk(heard) } : heard ? {} : { cannot: () => HEARD }),
     };
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
@@ -889,8 +890,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** Per word, the kinds a plan lesson leaves out on this device now. */
-  async function kindsNotToAsk(): Promise<(key: string) => ReadonlySet<ExerciseKind>> {
-    const hears = (await deps.canHear?.().catch(() => false)) ?? true;
+  async function kindsNotToAsk(
+    listening = true,
+  ): Promise<(key: string) => ReadonlySet<ExerciseKind>> {
+    // With Listening out there is nothing to ask the device.
+    const hears = listening && ((await deps.canHear?.().catch(() => false)) ?? true);
     const { kinds } = handedOut;
     // A copy: what this lesson hands out must not change the lesson itself.
     const had = new Map([...kinds].map(([key, xs]) => [key, new Set(xs)]));
@@ -1163,11 +1167,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const now = clock();
     const skills = opts.skills;
     const left = skills ? ALL_SKILLS.filter((sk) => !skills.includes(sk)) : [];
-    // The screen leaves Listening out by itself when the device has no Dutch voice.
-    const noVoice = async () =>
-      left.every((sk) => sk === "listening") &&
-      (await deps.canHear?.().catch(() => false)) === false;
-    if (!skills || left.length === 0 || (await noVoice())) return startLesson(opts, lang, now);
+    // Without a Dutch voice the screen leaves Listening out by itself: not the learner's choice.
+    const choice = left.some((sk) => sk !== "listening" || !opts.noVoice);
+    if (!skills || !choice) return startLesson(opts, lang, now);
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
     const [infos, items, model] = await Promise.all([

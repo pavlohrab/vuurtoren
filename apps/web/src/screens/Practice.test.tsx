@@ -213,6 +213,7 @@ describe("Practice start view", () => {
     const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
     expect(call.skills).not.toContain("listening");
     expect(call.skills).toContain("recognition");
+    expect(call.noVoice).toBe(true);
   });
 
   it("says so when the language server is unreachable", async () => {
@@ -303,7 +304,9 @@ describe("Practice session", () => {
       await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
     );
     expect(startPractice).toHaveBeenCalledTimes(2);
-    expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
+    expect(startPractice.mock.lastCall).toEqual([
+      expect.objectContaining({ dueOnly: true, noVoice: true }),
+    ]);
   });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
