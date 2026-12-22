@@ -1,5 +1,5 @@
-import { parseRef, SECONDS_PER_ITEM } from "./refs.js";
-import type { DayPlan, DoneFacts, ItemRef, StepKind } from "./types.js";
+import { parseRef } from "./refs.js";
+import type { DayPlan, DoneFacts, ItemRef, PlanStep, StepKind } from "./types.js";
 
 /** Done rules of spec 5.5, read against the facts of the plan's window. */
 export function isDone(r: ItemRef, facts: DoneFacts): boolean {
@@ -26,31 +26,42 @@ export function lessonCount(n: number, size: number): number {
   return Math.floor(n / size) + (2 * (n % size) >= size ? 1 : 0);
 }
 
+/** Items in the first lesson of a step of n items. */
+export function firstLessonSize(n: number, size: number): number {
+  return lessonCount(n, size) > 1 ? size : n;
+}
+
 export interface LessonSlot {
   step: StepKind;
   refs: ItemRef[];
 }
 
-function stepSlots(step: StepKind, items: ItemRef[], size: number): LessonSlot[] {
-  const count = lessonCount(items.length, size);
+/** A grammar topic is one lesson at every lesson size. */
+function stepLessons(step: PlanStep, size: number): number {
+  return step.kind === "grammar" ? 1 : lessonCount(step.items.length, size);
+}
+
+function stepSlots(step: PlanStep, size: number): LessonSlot[] {
+  const { kind, items } = step;
+  const count = stepLessons(step, size);
   return Array.from({ length: count }, (_, i) => ({
-    step,
+    step: kind,
     refs: items.slice(i * size, i === count - 1 ? items.length : (i + 1) * size),
   }));
 }
 
-/** The day's lessons in lesson order: the extra's slots come right after the first slot. */
+/** The day's lessons in lesson order: one of words and one of grammar in turn, words first. */
 export function lessonSlots(plan: DayPlan, size: number): LessonSlot[] {
-  const main: LessonSlot[] = [];
-  const extra: LessonSlot[] = [];
-  for (const s of plan.steps) {
-    (s.kind === "extra" ? extra : main).push(...stepSlots(s.kind, s.items, size));
-  }
-  return [...main.slice(0, 1), ...extra, ...main.slice(1)];
+  const slotsOf = (steps: PlanStep[]) => steps.flatMap((s) => stepSlots(s, size));
+  const words = slotsOf(plan.steps.filter((s) => s.kind !== "grammar"));
+  const grammar = slotsOf(plan.steps.filter((s) => s.kind === "grammar"));
+  const turns = Array.from({ length: Math.max(words.length, grammar.length) }, (_, i) => i);
+  return turns.flatMap((i) => [...words.slice(i, i + 1), ...grammar.slice(i, i + 1)]);
 }
 
-export function minutesFor(items: number): number {
-  return Math.round((items * SECONDS_PER_ITEM) / 60);
+/** Minutes for `items` at `pace` seconds an item, at least 1 when there are any. */
+export function minutesFor(items: number, pace: number): number {
+  return items ? Math.max(1, Math.round((items * pace) / 60)) : 0;
 }
 
 export interface StepProgress {
@@ -77,7 +88,7 @@ export function planProgress(plan: DayPlan, facts: DoneFacts, size: number): Pla
     kind: s.kind,
     total: s.items.length,
     done: s.items.filter((r) => isDone(r, facts)).length,
-    lessons: lessonCount(s.items.length, size),
+    lessons: stepLessons(s, size),
   }));
   const total = steps.reduce((a, s) => a + s.total, 0);
   const done = steps.reduce((a, s) => a + s.done, 0);

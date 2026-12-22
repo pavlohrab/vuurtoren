@@ -1,28 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
-import { awayDays, awayStage, usualSize } from "./away.js";
-import { ref } from "./refs.js";
-import type { DayPlan } from "./types.js";
+import { awayDays, awayStage } from "./away.js";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 // A Thursday; local time, with no DST change in the week before it.
 const DAY0 = studyDayStart(new Date(2026, 5, 18, 12).getTime());
-
-const refs = (n: number) => Array.from({ length: n }, (_, i) => ref.card(i));
-
-/** A plan with `words` items in Your words and an extra of 8. */
-const plan = (words: number): DayPlan => ({
-  day: DAY0,
-  dayEnd: DAY0 + DAY,
-  stop: "A2",
-  steps: [
-    { kind: "words", items: refs(words) },
-    { kind: "extra", items: refs(8), extra: { kind: "grammar" } },
-  ],
-  spread: 0,
-  newWordsPaused: false,
-});
 
 describe("the way back", () => {
   it("stages from the days away", () => {
@@ -42,18 +25,5 @@ describe("the way back", () => {
     expect(awayStage(awayDays(evening(12), monday))).toBe(0);
     expect(awayDays(evening(11), monday)).toBe(3);
     expect(awayStage(awayDays(evening(11), monday))).toBe(1);
-  });
-  it("usual size is the mean of the last 14 plans, at most 50", () => {
-    expect(usualSize([])).toBe(50);
-    expect(usualSize([plan(30), plan(40), plan(41)])).toBe(37);
-    expect(usualSize([...Array(10).fill(plan(80)), ...Array(14).fill(plan(20))])).toBe(20);
-    expect(usualSize([plan(70), plan(70)])).toBe(50);
-  });
-  it("usual size is at least 10", () => {
-    expect(usualSize([plan(0), plan(0)])).toBe(10);
-    expect(usualSize([plan(4), plan(9)])).toBe(10);
-  });
-  it("usual size counts the words, never the extra", () => {
-    expect(usualSize([plan(21)])).toBe(21);
   });
 });

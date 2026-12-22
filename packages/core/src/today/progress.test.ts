@@ -13,35 +13,30 @@ import type { DayPlan, DoneFacts, ItemRef } from "./types.js";
 const DAY = new Date(2026, 11, 22, 4).getTime();
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-const normalDay: DayPlan = {
+/** A plan with `words` cards and one grammar step per entry of `grammar`, each on its own topic. */
+const planOf = (o: { words: number; grammar: number[] }): DayPlan => ({
   day: DAY,
   dayEnd: DAY + 86_400_000,
   stop: "A2",
+  minutes: 20,
+  pace: 30,
   steps: [
-    {
-      kind: "words",
-      items: [
-        ...range(30).map((i) => ref.card(100 + i)),
-        ...range(10).map((i) => ref.newWord(`new${i}`)),
-      ],
-    },
-    {
-      kind: "extra",
-      items: range(8).map((i) => ref.grammar("separable-verbs", i)),
-      extra: { kind: "grammar", topic: "separable-verbs" },
-    },
+    ...(o.words > 0
+      ? [{ kind: "words" as const, items: range(o.words).map((i) => ref.card(i)) }]
+      : []),
+    ...o.grammar.map((n, t) => ({
+      kind: "grammar" as const,
+      topic: `topic${t}`,
+      items: range(n).map((i) => ref.grammar(`topic${t}`, i)),
+    })),
   ],
   spread: 0,
-  newWordsPaused: false,
-};
-
-const extraOf14: DayPlan = {
-  ...normalDay,
-  steps: [
-    { kind: "words", items: range(10).map((i) => ref.newWord(`new${i}`)) },
-    { kind: "extra", items: range(14).map((i) => ref.item(`word${i}`, "recall")) },
-  ],
-};
+  grammarSaved: 0,
+});
+/** 32 words and 8 grammar exercises. */
+const normalDay = planOf({ words: 32, grammar: [8] });
+const sizes = (p: DayPlan, size: number) =>
+  lessonSlots(p, size).map((s) => [s.step, s.refs.length]);
 
 const none: DoneFacts = {
   items: new Set(),
@@ -66,11 +61,17 @@ function factsWith(...refs: ItemRef[]): DoneFacts {
 }
 
 describe("today's progress", () => {
-  it("normal day is 48 items in 5 lessons", () => {
+  it("normal day is 40 items in 4 lessons", () => {
     const p = planProgress(normalDay, none, 10);
-    expect([p.total, p.lessons, p.left]).toEqual([48, 5, 48]);
-    expect([minutesFor(48), minutesFor(10), minutesFor(80), minutesFor(43)]).toEqual([
-      24, 5, 40, 22,
+    expect([p.total, p.lessons, p.left]).toEqual([40, 4, 40]);
+    expect(p.steps.map((s) => [s.kind, s.total, s.lessons])).toEqual([
+      ["words", 32, 3],
+      ["grammar", 8, 1],
+    ]);
+  });
+  it("minutes follow the pace, and are at least 1 for any item", () => {
+    expect([minutesFor(40, 30), minutesFor(40, 24), minutesFor(1, 15), minutesFor(0, 30)]).toEqual([
+      20, 16, 1, 0,
     ]);
   });
   it("lessonCount follows the slot rule", () => {
@@ -79,34 +80,53 @@ describe("today's progress", () => {
     ]);
     expect(lessonCount(8, 5)).toBe(2);
   });
-  it("the extra is lesson 2", () => {
-    const slots = lessonSlots(normalDay, 10);
-    expect(slots.map((s) => [s.step, s.refs.length])).toEqual([
+  it("grammar is lesson 2, a second topic lesson 4", () => {
+    expect(sizes(planOf({ words: 32, grammar: [8, 6] }), 10)).toEqual([
       ["words", 10],
-      ["extra", 8],
+      ["grammar", 8],
       ["words", 10],
-      ["words", 10],
-      ["words", 10],
+      ["grammar", 6],
+      ["words", 12],
     ]);
-    const n = nextLesson(normalDay, factsWith(...slots[0]!.refs), 10)!;
-    expect([n.step, n.index, n.of]).toEqual(["extra", 2, 5]);
+    const first = lessonSlots(normalDay, 10)[0]!.refs;
+    expect(nextLesson(normalDay, factsWith(...first), 10)).toMatchObject({
+      step: "grammar",
+      index: 2,
+      of: 4,
+    });
   });
-  it("only an extra is lesson 1", () => {
-    const onlyExtra = { ...normalDay, steps: [normalDay.steps[1]!] };
-    expect(nextLesson(onlyExtra, none, 10)).toMatchObject({ step: "extra", index: 1, of: 1 });
+  it("grammar lessons past the last words lesson come at the end", () => {
+    expect(sizes(planOf({ words: 9, grammar: [8, 8, 7] }), 10)).toEqual([
+      ["words", 9],
+      ["grammar", 8],
+      ["grammar", 8],
+      ["grammar", 7],
+    ]);
   });
-  it("halfway: 32 of 48, 2 lessons left, lesson 4 with 6 refs", () => {
+  it("only grammar: grammar is lesson 1", () => {
+    const only = planOf({ words: 0, grammar: [8] });
+    expect(nextLesson(only, none, 10)).toMatchObject({ step: "grammar", index: 1, of: 1 });
+  });
+  it("a grammar topic is one lesson at every lesson size", () => {
+    const p = planOf({ words: 5, grammar: [8] });
+    for (const size of [5, 10, 15, 20]) {
+      expect(sizes(p, size)).toEqual([
+        ["words", 5],
+        ["grammar", 8],
+      ]);
+      expect(planProgress(p, none, size)).toMatchObject({ lessons: 2, lessonsLeft: 2 });
+      expect(planProgress(p, none, size).steps[1]!.lessons).toBe(1);
+    }
+  });
+  it("halfway: 22 of 40, 2 lessons left, lesson 3 with 6 refs", () => {
     const s = lessonSlots(normalDay, 10);
-    const f = factsWith(...s[0]!.refs, ...s[1]!.refs, ...s[2]!.refs, ...s[3]!.refs.slice(0, 4));
-    expect(planProgress(normalDay, f, 10)).toMatchObject({ done: 32, lessonsLeft: 2 });
-    expect(nextLesson(normalDay, f, 10)).toMatchObject({ index: 4, planned: 10 });
+    const f = factsWith(...s[0]!.refs, ...s[1]!.refs, ...s[2]!.refs.slice(0, 4));
+    expect(planProgress(normalDay, f, 10)).toMatchObject({ done: 22, lessonsLeft: 2 });
+    expect(nextLesson(normalDay, f, 10)).toMatchObject({ index: 3, planned: 10 });
     expect(nextLesson(normalDay, f, 10)!.refs).toHaveLength(6);
   });
   it("a step of 14 is one lesson of 14", () => {
-    expect(lessonSlots(extraOf14, 10).map((s) => [s.step, s.refs.length])).toEqual([
-      ["words", 10],
-      ["extra", 14],
-    ]);
+    expect(sizes(planOf({ words: 14, grammar: [] }), 10)).toEqual([["words", 14]]);
   });
   it("lesson size 20 makes the normal day 3 lessons", () => {
     expect(planProgress(normalDay, none, 20).lessons).toBe(3);
@@ -125,8 +145,8 @@ describe("today's progress", () => {
   it("answers out of order still find the first open slot", () => {
     const s = lessonSlots(normalDay, 10);
     const f = factsWith(...s[0]!.refs, ...s[3]!.refs);
-    expect(nextLesson(normalDay, f, 10)).toMatchObject({ step: "extra", index: 2 });
-    expect(planProgress(normalDay, f, 10).lessonsLeft).toBe(3);
+    expect(nextLesson(normalDay, f, 10)).toMatchObject({ step: "grammar", index: 2 });
+    expect(planProgress(normalDay, f, 10).lessonsLeft).toBe(2);
   });
   it("finished when every item is done, null next lesson", () => {
     const all = factsWith(...normalDay.steps.flatMap((x) => x.items));

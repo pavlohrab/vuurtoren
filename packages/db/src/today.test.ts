@@ -40,9 +40,11 @@ const planOf = (items: ItemRef[], day = DAY): DayPlan => ({
   day,
   dayEnd: day + DAYMS,
   stop: "A2",
+  minutes: 20,
+  pace: 30,
   steps: items.length > 0 ? [{ kind: "words", items }] : [],
   spread: 0,
-  newWordsPaused: false,
+  grammarSaved: 0,
 });
 const planned = (day: number, plan: DayPlan): AppEvent => ({
   type: "TodayPlanned",

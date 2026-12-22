@@ -1,3 +1,5 @@
+import type { Minutes } from "./minutes.js";
+
 /**
  * The day plan of Today (spec 5.5). Built in packages/core/src/today, stored by packages/db
  * (TodayPlanned), shown by apps/web.
@@ -6,22 +8,20 @@
 /** A planned item, stable across devices. Formats in refs.ts. */
 export type ItemRef = string;
 
-export type StepKind = "words" | "extra";
-
-export type ExtraKind = "grammar" | "met" | "mistakes";
+export type StepKind = "words" | "grammar";
 
 export type StopLevel = "A1" | "A2" | "B1" | "B2";
 
 export interface PlanStep {
   kind: StepKind;
   items: ItemRef[];
-  extra?: { kind: ExtraKind; topic?: string; textId?: string };
+  /** The grammar page id of a grammar step. */
+  topic?: string;
 }
 
-/** The first day back after a break: days away, items waiting. `awayStage(days)` is not stored. */
+/** The first day back after a break. `awayStage(days)` is not stored. */
 export interface DayAway {
   days: number;
-  waiting: number;
 }
 
 export interface DayPlan {
@@ -30,10 +30,15 @@ export interface DayPlan {
   /** Start of the next study day, ms. */
   dayEnd: number;
   stop: StopLevel;
-  /** In order words, extra; an empty step is left out. */
+  minutes: Minutes;
+  /** Seconds an item, the same on every device. */
+  pace: number;
+  /** Your words, then a step per grammar topic; an empty step is left out. */
   steps: PlanStep[];
+  /** Due items that wait for later days. */
   spread: number;
-  newWordsPaused: boolean;
+  /** Grammar exercises left over for the next plan, fewer than a lesson. */
+  grammarSaved: number;
   away?: DayAway;
 }
 

@@ -1,34 +1,31 @@
 /**
- * The day plan of Today (spec S7, S9, S13, S13b and S20): what steps 1 and 2 hold, how much
- * waits for later days, and today's extra.
+ * The day plan of Today (spec S7, S12 to S14): the due words, new words, known checks and grammar
+ * that fit in the minutes a day, and how much waits for later days.
  */
-import type { Rng } from "../practice/rng.js";
 import { ALL_SKILLS, type Skill } from "../practice/types.js";
+import { grammarSets } from "./grammar.js";
 import {
-  extraItems,
-  metExtra,
-  mistakesExtra,
-  pickExtra,
-  type ExtraCandidate,
-  type RecentExtra,
-  type Tap,
-} from "./extra.js";
-import {
-  AWAY_DAYS,
-  DAY_BACK_NEW_WORDS,
-  isItemRef,
-  KNOWN_CHECKS_PER_DAY,
-  MAX_CAP,
-  NORMAL_CAP,
-  ref,
-} from "./refs.js";
+  daySize,
+  FIRST_DAY_NEW_WORDS,
+  grammarShare,
+  type Minutes,
+  newWordPlaces,
+  newWordRange,
+} from "./minutes.js";
+import { firstLessonSize } from "./progress.js";
+import { AWAY_DAYS, isItemRef, KNOWN_CHECKS_PER_DAY, ref } from "./refs.js";
 import type { DayPlan, ItemRef, PlanStep, StopLevel } from "./types.js";
+
+/** Known checks at the start of the day; the others come last. */
+const CHECKS_FIRST = 3;
 
 /** A card or practice item due before the day's end. */
 export interface DueEntry {
   ref: ItemRef;
   key: string;
   due: number;
+  /** The chance that the learner still knows it now, 0 to 1. Only a day back reads it. */
+  recall?: number;
 }
 
 export interface DayPlanInput {
@@ -36,88 +33,120 @@ export interface DayPlanInput {
   day: number;
   dayEnd: number;
   stop: StopLevel;
+  /** The learner's first day: 10 new words and nothing else. */
+  first: boolean;
+  minutes: Minutes;
+  /** Seconds an item. */
+  pace: number;
+  /** Items in a lesson. Only a day back reads it, for the cards of its first lesson. */
+  lessonSize: number;
   /** Words with a card. Their practice items are retired (S9). */
   cardKeys: ReadonlySet<string>;
-  /** Due cards, already within the learner's own review caps. */
+  /** All due cards. */
   cards: readonly DueEntry[];
   items: readonly DueEntry[];
   /** Keys marked I know it that wait for their check, oldest first. */
   knownChecks: readonly string[];
-  /** Keys of the stop's new words. */
-  newWords: readonly string[];
-  newWordsPerDay: number;
-  grammar: ExtraCandidate | null;
-  taps: readonly Tap[];
-  practiced: ReadonlySet<string>;
-  misses: readonly { key: string; at: number }[];
-  weekStart: number;
-  /** Extras of earlier days, newest first, at most one entry per study day. */
-  recent: readonly RecentExtra[];
-  stopHasTopicsLeft: boolean;
-  /** Days away and the usual size from before the break. */
-  away: { days: number; usual: number } | null;
+  /** Saved words never practiced, newest first. No key is in two of the lists of new words. */
+  saved: readonly string[];
+  /** The stop's new words, then new words of lower levels. */
+  level: readonly string[];
+  /** Words of lower levels that come before they are due; they take places of new words. */
+  early: readonly DueEntry[];
+  /** Words that take a place only when nothing else can. */
+  tapped: readonly string[];
+  /** The topics in the order of S17, and `grammarSaved` of the last plan. */
+  grammar: {
+    topics: readonly { topic: string; fresh: number }[];
+    allMastered: boolean;
+    saved: number;
+  };
+  away: { days: number } | null;
 }
 
-export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
-  const items = input.items.filter((i) => !input.cardKeys.has(i.key));
-  const pile = [...input.cards, ...items].sort(
-    (a, b) => a.due - b.due || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0),
-  );
-  const due = pile.length;
-  const back = input.away && input.away.days >= AWAY_DAYS ? input.away : null;
-
-  // Room for new words under the day's size. On a day back they take at most half of the usual
-  // size while due words wait, so that the day still brings old words back.
-  const room = back
-    ? Math.min(DAY_BACK_NEW_WORDS, Math.max(Math.floor(back.usual / 2), back.usual - due))
-    : Math.max(0, NORMAL_CAP - due);
-  const newKeys = input.newWords.slice(0, Math.min(input.newWordsPerDay, room));
-  const kept = pile.slice(0, back ? back.usual - newKeys.length : MAX_CAP);
-  const checks = input.knownChecks.slice(0, KNOWN_CHECKS_PER_DAY);
-
-  // One step, "Your words", holds the pile between checks and new words.
-  const words = [...checks.map(ref.known), ...kept.map((e) => e.ref), ...newKeys.map(ref.newWord)];
-  const steps: PlanStep[] = words.length > 0 ? [{ kind: "words", items: words }] : [];
-
-  const inPlan = new Set([...checks, ...kept.map((e) => e.key), ...newKeys]);
-  const candidates = [
-    input.grammar,
-    metExtra(input.taps, input.practiced, inPlan, input.day),
-    mistakesExtra(input.misses, inPlan, input.weekStart),
-  ].filter((c) => c !== null);
-  const extra = pickExtra(
-    candidates,
-    {
-      heavy: !back && due > NORMAL_CAP,
-      recent: input.recent,
-      stopHasTopicsLeft: input.stopHasTopicsLeft,
-      stop: input.stop,
-      today: input.day,
-    },
-    rng,
-  );
-  if (extra) {
-    const { kind, topic, textId } = extra;
-    steps.push({
-      kind: "extra",
-      items: extraItems(extra),
-      extra: {
-        kind,
-        ...(topic !== undefined && { topic }),
-        ...(textId !== undefined && { textId }),
-      },
-    });
+export function buildDayPlan(input: DayPlanInput): DayPlan {
+  const { day, dayEnd, stop, minutes, pace } = input;
+  const head = { day, dayEnd, stop, minutes, pace };
+  if (input.first) {
+    const items = [...input.level, ...input.saved].slice(0, FIRST_DAY_NEW_WORDS).map(ref.newWord);
+    return { ...head, steps: wordsStep(items), spread: 0, grammarSaved: 0 };
   }
 
+  const size = daySize(minutes, pace);
+  const grammar = grammarSets({
+    share: grammarShare(minutes, size, input.grammar.allMastered),
+    saved: input.grammar.saved,
+    topics: input.grammar.topics,
+  });
+  const room = size - grammar.sets.reduce((n, s) => n + s.size, 0);
+  // A grammar lesson can fill the smallest day, so the checks fit in the room too.
+  const checks = input.knownChecks
+    .slice(0, Math.min(KNOWN_CHECKS_PER_DAY, Math.floor(size / 4), room))
+    .map(ref.known);
+  const free = room - checks.length;
+
+  const pile = [...input.cards, ...input.items.filter((i) => !input.cardKeys.has(i.key))].sort(
+    byDue,
+  );
+  const { few, most } = newWordRange(minutes, size);
+  const top = pile.length === 0 ? free : most;
+  const fresh = newWords(input, Math.min(free, Math.max(few, Math.min(top, free - pile.length))));
+  const kept = pile.slice(0, free - fresh.length);
+
+  const back = input.away && input.away.days >= AWAY_DAYS ? input.away : null;
+  const first = checks.slice(0, CHECKS_FIRST);
+  const total = checks.length + kept.length + fresh.length;
+  const old = back
+    ? knownFirst(kept, firstLessonSize(total, input.lessonSize) - first.length)
+    : kept;
+
   return {
-    day: input.day,
-    dayEnd: input.dayEnd,
-    stop: input.stop,
-    steps,
-    spread: back ? 0 : Math.max(0, due - MAX_CAP),
-    newWordsPaused: !back && due >= NORMAL_CAP,
-    ...(back && { away: { days: back.days, waiting: due - kept.length } }),
+    ...head,
+    steps: [
+      ...wordsStep([...first, ...old.map((e) => e.ref), ...fresh, ...checks.slice(CHECKS_FIRST)]),
+      ...grammar.sets.map((s): PlanStep => ({
+        kind: "grammar",
+        topic: s.topic,
+        items: Array.from({ length: s.size }, (_, i) => ref.grammar(s.topic, i)),
+      })),
+    ],
+    spread: pile.length - kept.length,
+    grammarSaved: grammar.saved,
+    ...(back && { away: { days: back.days } }),
   };
+}
+
+function wordsStep(items: ItemRef[]): PlanStep[] {
+  return items.length > 0 ? [{ kind: "words", items }] : [];
+}
+
+/** Earliest due first, ties by ref, so every device gets the same order. */
+function byDue(a: DueEntry, b: DueEntry): number {
+  return a.due - b.due || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0);
+}
+
+/**
+ * At most n new words: 3 in 10 for the level and the rest for saved words. A place one side
+ * cannot fill goes to the other, then to a tapped word.
+ */
+function newWords(input: DayPlanInput, n: number): ItemRef[] {
+  const saved = input.saved.map(ref.newWord);
+  const level = [...input.level.map(ref.newWord), ...input.early.map((e) => e.ref)];
+  const places = newWordPlaces(n);
+  const fromLevel = Math.min(level.length, Math.max(places.level, n - saved.length));
+  const fromSaved = Math.min(saved.length, n - fromLevel);
+  const tapped = input.tapped.slice(0, n - fromLevel - fromSaved).map(ref.newWord);
+  return [...saved.slice(0, fromSaved), ...level.slice(0, fromLevel), ...tapped];
+}
+
+/**
+ * The pile of a day back: the n entries the learner most likely still knows go first, for the
+ * first lesson, and the others keep their order. An entry without a recall counts as least known.
+ */
+function knownFirst(pile: readonly DueEntry[], n: number): DueEntry[] {
+  const first = [...pile].sort((a, b) => (b.recall ?? -1) - (a.recall ?? -1)).slice(0, n);
+  const chosen = new Set(first);
+  return [...first, ...pile.filter((e) => !chosen.has(e))];
 }
 
 /** The refs a graded answer does (spec 5.5). A grammar topic answer does only the ones it carries. */
@@ -127,15 +156,7 @@ export function answerRefs(a: {
   fromTopic?: boolean;
   planRefs?: readonly ItemRef[];
 }): ItemRef[] {
-  const word = a.fromTopic
-    ? []
-    : [
-        ref.item(a.key, a.skill),
-        ref.newWord(a.key),
-        ref.known(a.key),
-        ref.met(a.key),
-        ref.mistake(a.key),
-      ];
+  const word = a.fromTopic ? [] : [ref.item(a.key, a.skill), ref.newWord(a.key), ref.known(a.key)];
   return [...word, ...(a.planRefs ?? [])];
 }
 
