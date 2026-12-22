@@ -108,7 +108,10 @@ export interface LivePracticeDeps {
   /** "Use it": the AI checks the learner's own sentence; absent or not ready = no such step. */
   aiUse?: {
     ready: () => boolean;
-    check: (ask: { word: string; meaning?: string; sentence: string }) => Promise<UseResult>;
+    check: (
+      ask: { word: string; meaning?: string; sentence: string },
+      left?: AbortSignal,
+    ) => Promise<UseResult>;
   };
   /** AI example sentences (docs/ai.md); absent or not ready = no generation. */
   aiSentences?: {
@@ -1156,16 +1159,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { asks, wouldAsk };
   }
 
-  async function answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
+  async function answerExercise(
+    exercise: Exercise,
+    attempt: AttemptInput,
+    left?: AbortSignal,
+  ): Promise<AnswerResult> {
     const lang = await deps.lang();
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
     const used =
       exercise.kind === "use" && deps.aiUse
         ? await deps.aiUse
-            .check({
-              word: exercise.prompt.text,
-              ...(exercise.prompt.hint ? { meaning: exercise.prompt.hint } : {}),
-              sentence: attempt.answer,
+            .check(
+              {
+                word: exercise.prompt.text,
+                ...(exercise.prompt.hint ? { meaning: exercise.prompt.hint } : {}),
+                sentence: attempt.answer,
+              },
+              left,
+            )
+            // A verdict for a learner who has left is not graded: the lesson offers it again.
+            .then((verdict) => {
+              left?.throwIfAborted();
+              return verdict;
             })
             // Nothing is written yet, so the lesson may go on without this sentence.
             .catch((e: unknown) => {
@@ -1221,6 +1236,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(wrong.length ? { misused: wrong } : {}),
       };
     }
+    // Left while the words were read: still nothing written.
+    if (used) left?.throwIfAborted();
     rememberSentence(
       deps.storage,
       lang,

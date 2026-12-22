@@ -425,6 +425,15 @@ export function usePracticeSession(
     return () => window.clearTimeout(t);
   }, [s.leaving, s.step]);
 
+  // Leaving the lesson stops an AI check still running, so it isn't graded behind the learner's
+  // back while the kept lesson offers the same exercise again.
+  const left = useRef<AbortController>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    left.current = controller;
+    return () => controller.abort();
+  }, []);
+
   // Leaving the lesson: nothing keeps talking. Leaving by the sidebar (or closing the app)
   // after three answers still counts the lesson for today; ending it normally counts it in
   // `finish`.
@@ -466,12 +475,16 @@ export function usePracticeSession(
     const step = s.step;
     dispatch({ type: "answer-sent" });
     try {
-      const result = await services.answerExercise(current, {
-        exerciseId: current.id,
-        answer: sub.answer,
-        hintsUsed: sub.hintsUsed,
-        ms: Date.now() - shownAt.current,
-      });
+      const result = await services.answerExercise(
+        current,
+        {
+          exerciseId: current.id,
+          answer: sub.answer,
+          hintsUsed: sub.hintsUsed,
+          ms: Date.now() - shownAt.current,
+        },
+        left.current?.signal,
+      );
       // One second go per word: not again after a retry, and not for a second go itself.
       const again =
         !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)

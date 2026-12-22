@@ -613,7 +613,12 @@ export interface AppServices
    */
   lessonSources?(lastText: string | null): Promise<LessonSources>;
   /** Grade an answer, schedule the (word, skill) pair and record it. */
-  answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult>;
+  /** `left` aborts when the learner leaves the lesson: an AI check then writes nothing. */
+  answerExercise(
+    exercise: Exercise,
+    attempt: AttemptInput,
+    left?: AbortSignal,
+  ): Promise<AnswerResult>;
   /**
    * A missed word's second go at the end of the lesson: another kind, one step easier
    * (algorithms.md 5.7.8). Null when there is none.

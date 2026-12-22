@@ -1174,6 +1174,27 @@ describe("a sentence the AI can't check", () => {
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
   });
 
+  it("stops the check when the learner leaves, and keeps the exercise unanswered", async () => {
+    const app = setup([sentence("fiets"), sentence("huis")]);
+    let signal: AbortSignal | undefined;
+    app.services.answerExercise = vi.fn((_x, _a, s?: AbortSignal) => {
+      signal = s;
+      return new Promise<never>(() => undefined);
+    });
+    await begin(app.user);
+    await app.user.type(
+      await screen.findByRole("textbox", { name: "Your answer" }),
+      "Ik fiets.{Enter}",
+    );
+    expect(signal?.aborted).toBe(false);
+    void app.history.push("/settings?section=ai");
+    await screen.findByRole("button", { name: "Test connection" });
+    expect(signal?.aborted).toBe(true);
+    app.history.back();
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
+  });
+
   it("offers no Continue when saving an answer fails", async () => {
     const app = setup([sentence("fiets")]);
     app.services.answerExercise = async () => {

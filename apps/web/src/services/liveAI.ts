@@ -157,12 +157,18 @@ const monthOf = (d = new Date()) => d.toISOString().slice(0, 7);
 /** How long "Use it" waits for the AI's verdict. */
 const CHECK_TIMEOUT_MS = 30_000;
 
-/** `checkUse`, stopped after CHECK_TIMEOUT_MS. A later answer is dropped. */
+/**
+ * `checkUse`, stopped after CHECK_TIMEOUT_MS or when `left` says the learner is gone. A later
+ * answer is dropped.
+ */
 async function checkInTime(
   p: AIProvider,
   ask: { word: string; meaning?: string; sentence: string },
+  left?: AbortSignal,
 ): Promise<UseCheck> {
+  left?.throwIfAborted();
   const stop = new AbortController();
+  let leave: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Rejects by itself too, for a provider that does not heed the signal.
   const late = new Promise<never>((_, reject) => {
@@ -170,11 +176,17 @@ async function checkInTime(
       reject(new AIError("No answer within 30 seconds.", "timeout"));
       stop.abort();
     }, CHECK_TIMEOUT_MS);
+    leave = () => {
+      reject(left!.reason as Error);
+      stop.abort();
+    };
+    left?.addEventListener("abort", leave);
   });
   try {
     return await Promise.race([checkUse(p, ask, stop.signal), late]);
   } finally {
     clearTimeout(timer);
+    if (leave) left?.removeEventListener("abort", leave);
   }
 }
 
@@ -186,7 +198,10 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     /** The chosen model, the one whose English is stored as from the AI. */
     aiModel: () => string;
     /** "Use it" in Practice: is the learner's sentence right, and which of its words were used. */
-    checkUse: (ask: { word: string; meaning?: string; sentence: string }) => Promise<UseResult>;
+    checkUse: (
+      ask: { word: string; meaning?: string; sentence: string },
+      left?: AbortSignal,
+    ) => Promise<UseResult>;
     /** English translations from the provider, one per sentence ("" when it left one out). */
     translateSentences: (sentences: string[]) => Promise<string[]>;
   } {
@@ -563,8 +578,8 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     fillSentences,
     aiReady: () => status().configured,
     aiModel: () => getSettings().model,
-    async checkUse(ask: { word: string; meaning?: string; sentence: string }) {
-      const check = await checkInTime(await provider(), ask);
+    async checkUse(ask: { word: string; meaning?: string; sentence: string }, left?: AbortSignal) {
+      const check = await checkInTime(await provider(), ask, left);
       // Which word is which comes from the language server, not the AI. Without it, none count.
       const tokens = await analyze(ask.sentence).catch(() => [] as AnalyzedToken[]);
       const wrong = new Set((check.wrong ?? []).map((w) => w.toLowerCase()));

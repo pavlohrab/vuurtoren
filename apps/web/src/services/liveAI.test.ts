@@ -518,3 +518,40 @@ describe("a saved key that is locked", () => {
     );
   });
 });
+
+describe("Use it: the learner leaves while it checks", () => {
+  it("stops the request", async () => {
+    let signal!: AbortSignal;
+    let reached!: () => void;
+    const sent = new Promise<void>((r) => (reached = r));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        signal = init.signal!;
+        reached();
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const left = new AbortController();
+    const done = ai.checkUse({ word: "koffie", sentence: "Ik drink koffie." }, left.signal);
+    await sent;
+    left.abort();
+    await expect(done).rejects.toMatchObject({ name: "AbortError" });
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("sends nothing when the learner had already left", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { ai } = await setup();
+    await ai.saveAIKey("sk-x");
+    const left = new AbortController();
+    left.abort();
+    await expect(
+      ai.checkUse({ word: "koffie", sentence: "Ik." }, left.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

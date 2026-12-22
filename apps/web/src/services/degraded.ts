@@ -7,7 +7,7 @@
  */
 
 import { type PlaceKind, placeName } from "@app/db";
-import { NO_LANGUAGE_SERVER_SAID, SCAN_AGAIN } from "./errors.js";
+import { errorText, NO_LANGUAGE_SERVER_SAID, SCAN_AGAIN, withoutAddress } from "./errors.js";
 import type { SyncStatus } from "./syncTypes.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
@@ -38,8 +38,15 @@ function emit(next: readonly DegradedEntry[]): void {
   for (const l of listeners) l();
 }
 
-const detailOf = (e: unknown): string | undefined =>
-  e === undefined ? undefined : e instanceof Error ? e.message : String(e);
+/**
+ * The line under a source's message. An AI provider's own words are not shown, only ours, and the
+ * learner's own addresses are taken out of any other.
+ */
+function detailOf(source: DegradedSource, e: unknown): string | undefined {
+  if (e === undefined) return undefined;
+  if (source === "ai" || (e instanceof Error && e.name === "AIError")) return errorText(e);
+  return withoutAddress(e instanceof Error ? e.message : String(e), e);
+}
 
 /** Report that `source` works in a degraded way; repeated reports keep the first `since`. */
 export function reportDegraded(
@@ -50,7 +57,7 @@ export function reportDegraded(
   opts: { stopped?: boolean } = {},
 ): void {
   const prev = entries.find((e) => e.source === source);
-  const detail = detailOf(cause);
+  const detail = detailOf(source, cause);
   const stopped = opts.stopped === true;
   if (prev && prev.message === message && prev.detail === detail && !!prev.stopped === stopped)
     return;

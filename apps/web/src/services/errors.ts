@@ -47,7 +47,7 @@ const isAIError = (e: unknown): e is AIError => e instanceof Error && e.name ===
  * may be written without http ("192.168.1.5:8000"), so the word after "unreachable at" and
  * "parse URL from" goes too, and the host an AI error names.
  */
-function withoutAddress(text: string, e: unknown): string {
+export function withoutAddress(text: string, e: unknown): string {
   const host = isAIError(e) ? e.address?.host : undefined;
   return (host ? text.replaceAll(host, "<server>") : text)
     .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>")

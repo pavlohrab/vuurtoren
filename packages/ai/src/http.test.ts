@@ -68,4 +68,94 @@ describe("postJson", () => {
     expect(e.kind).toBe("cors");
     expect(e.address).toEqual({ host, check });
   });
+
+  const GEMINI = {
+    error: {
+      code: 400,
+      message: "API key not valid. Please pass a valid API key.",
+      status: "INVALID_ARGUMENT",
+      details: [{ reason: "API_KEY_INVALID" }],
+    },
+  };
+
+  it.each([
+    ["as an object", GEMINI],
+    ["inside an array", [GEMINI]],
+  ])("takes Gemini's refused key %s as a refused key", async (_name, body) => {
+    const e = await failure(answering(400, body));
+    expect(e.kind).toBe("auth");
+    expect(e.message).toBe("400: API key not valid. Please pass a valid API key.");
+  });
+
+  it.each([
+    ["the connection drops", new TypeError("network error")],
+    ["the stream breaks", new TypeError("Error in input stream")],
+  ])("says the provider can't be reached when %s while the answer is read", async (_n, cause) => {
+    for (const status of [200, 500]) {
+      const dropped = (async () => ({
+        ok: status === 200,
+        status,
+        text: () => Promise.reject(cause),
+      })) as unknown as typeof fetch;
+      // Also for a local address: it answered, so the address is right.
+      const e = await failure(dropped, "http://localhost:11434/v1/x");
+      expect(e.kind).toBe("network");
+      expect(e.address).toBeUndefined();
+      expect(e.message).toBe(cause.message);
+    }
+  });
+
+  it("leaves an abort while the answer is read an abort", async () => {
+    const stop = (async () => ({
+      ok: true,
+      status: 200,
+      text: () => Promise.reject(new DOMException("stopped", "AbortError")),
+    })) as unknown as typeof fetch;
+    await expect(failure(stop)).resolves.toMatchObject({ name: "AbortError" });
+  });
+
+  const SENTENCE = "Gisteren ik ben met de fiets naar mijn werk gegaan.";
+  const send = (reply: unknown, key = "sk-proj-AbC123dEf456GhI789") =>
+    postJson(
+      answering(400, reply),
+      "https://api.example.com/v1/x",
+      { authorization: `Bearer ${key}` },
+      {
+        model: "gpt-x",
+        messages: [
+          { role: "system", content: "You check one Dutch sentence written by a learner." },
+          { role: "user", content: `Word: fiets (bike)\nSentence: ${SENTENCE}` },
+        ],
+      },
+    ).then(
+      () => "",
+      (e: unknown) => (e as AIError).message,
+    );
+
+  it.each([
+    ["the key it sent", "Incorrect API key: sk-proj-AbC123dEf456GhI789", "AbC123"],
+    ["a masked key", "Received=sk-proj-AbC1********GhI7", "AbC1"],
+    ["someone's Google key", "bad key AIzaSyA1234567890abcdefghijk", "AIza"],
+    ["the sentence", `Invalid input: ${SENTENCE}`, "fiets"],
+    ["part of the sentence", "Bad text near 'met de fiets naar mijn werk'", "fiets"],
+    ["the instructions", "Rejected: check one Dutch sentence written by a learner", "Dutch"],
+  ])("keeps %s out of the error", async (_name, said, secret) => {
+    const message = await send({ error: { message: said } });
+    expect(message).toMatch(/^400: /);
+    expect(message).not.toContain(secret);
+  });
+
+  it("takes a short key out too, and a whole request echoed as the body", async () => {
+    expect(await send({ error: { message: "bad key hunter2" } }, "hunter2")).toBe(
+      "400: bad key <removed>",
+    );
+    const echoed = await send(`{"input":"Sentence: ${SENTENCE}"}`);
+    expect(echoed).not.toContain("fiets");
+  });
+
+  it("keeps the provider's own words", async () => {
+    expect(await send({ error: { message: "The model `gpt-x` does not exist" } })).toBe(
+      "400: The model `gpt-x` does not exist",
+    );
+  });
 });

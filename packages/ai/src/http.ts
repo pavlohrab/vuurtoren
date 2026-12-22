@@ -1,4 +1,5 @@
 import { PRESETS } from "./presets.js";
+import { redact } from "./redact.js";
 import { AIError, type FetchLike } from "./types.js";
 
 /** localhost, a private range, a .local name or a name without a dot. */
@@ -17,6 +18,11 @@ function unreached(url: string): { host: string; check: boolean } {
   const { host, hostname } = new URL(url);
   const preset = PRESETS.some((p) => p.baseUrl && new URL(p.baseUrl).hostname === hostname);
   return { host, check: atHome(hostname) || !preset };
+}
+
+interface ErrorBody {
+  error?: { message?: string; code?: string; type?: string } | string;
+  message?: string;
 }
 
 /** POST JSON and return the parsed body, mapping failures to AIError kinds. */
@@ -46,28 +52,35 @@ export async function postJson(
       address,
     );
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    // The connection dropped. The provider did answer, so the address is not in question.
+    throw new AIError(e instanceof Error ? e.message : String(e), "network");
+  }
   if (!res.ok) {
-    let detail = text.slice(0, 300);
+    let detail = text;
     let codes: (string | undefined)[] = [];
     try {
-      const j = JSON.parse(text) as {
-        error?: { message?: string; code?: string; type?: string } | string;
-        message?: string;
-      };
+      const parsed = JSON.parse(text) as ErrorBody | ErrorBody[];
+      // Gemini wraps its error in a list of one.
+      const j = Array.isArray(parsed) && parsed.length === 1 ? parsed[0]! : (parsed as ErrorBody);
       if (typeof j.error === "object") codes = [j.error?.code, j.error?.type];
       const m = typeof j.error === "string" ? j.error : (j.error?.message ?? j.message);
       if (m) detail = m;
     } catch {
       /* keep raw text */
     }
+    detail = redact(detail.slice(0, 2000), headers, body).slice(0, 300);
     const quota =
       res.status === 402 ||
       codes.includes("insufficient_quota") ||
       /credit balance is too low|exceeded your current quota/i.test(text);
     const kind = quota
       ? "quota"
-      : res.status === 401 || res.status === 403
+      : res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid/i.test(text)
         ? "auth"
         : res.status === 429
           ? "rate-limit"

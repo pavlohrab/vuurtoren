@@ -264,3 +264,69 @@ describe("Use it: the AI cannot check", () => {
     expect(await repo.events()).toEqual(before);
   });
 });
+
+describe("Use it: the verdict arrives after the learner left", () => {
+  const exercise = {
+    id: "fiets-use",
+    kind: "use",
+    skill: "recall",
+    key: "fiets",
+    instruction: "Use it",
+    prompt: { text: "fiets" },
+    answer: "fiets",
+  } as const;
+  const attempt = { exerciseId: "fiets-use", answer: "Ik fiets.", hintsUsed: 0, ms: 5 };
+  const verdict = { verdict: "right" as const, keys: [], wrongKeys: [] };
+
+  it("still saves another kind of answer when the learner leaves at once", async () => {
+    const { repo, practice } = await setup([["fiets", "learning"]]);
+    const left = new AbortController();
+    left.abort();
+    await practice.answerExercise(
+      { ...exercise, id: "fiets-typed", kind: "cloze-typed" },
+      attempt,
+      left.signal,
+    );
+    expect(await repo.practiceLog("nl", 10)).toHaveLength(1);
+  });
+
+  it.each([false, true])(
+    "writes nothing, and the sentence sent again is graded once (topic session: %s)",
+    async (fromTopic) => {
+      const { repo } = await setup([["fiets", "learning"]]);
+      const signals: (AbortSignal | undefined)[] = [];
+      let answer!: () => void;
+      const practice = createLivePractice({
+        repo,
+        lang: async () => "nl",
+        model: async () => (await repo.learnerModel("nl")) as LearnerModel,
+        dictionary: async () => ({}),
+        composeGlosses: () => ({ glosses: [], article: undefined }),
+        data,
+        aiUse: {
+          ready: () => true,
+          // A check that answers when told to, whatever the signal says.
+          check: (_ask, signal) => {
+            signals.push(signal);
+            return new Promise((r) => (answer = () => r(verdict)));
+          },
+        },
+      });
+      const x = { ...exercise, ...(fromTopic ? { fromTopic: true as const } : {}) };
+      const before = await repo.events();
+      const left = new AbortController();
+      const late = practice.answerExercise(x, attempt, left.signal).catch((e: unknown) => e);
+      await vi.waitFor(() => expect(signals).toEqual([left.signal]));
+      left.abort();
+      answer();
+      expect(await late).toMatchObject({ name: "AICheckError" });
+      expect(await repo.events()).toEqual(before);
+
+      const again = practice.answerExercise(x, attempt, new AbortController().signal);
+      await vi.waitFor(() => expect(signals).toHaveLength(2));
+      answer();
+      await again;
+      expect(await repo.practiceLog("nl", 10)).toHaveLength(1);
+    },
+  );
+});

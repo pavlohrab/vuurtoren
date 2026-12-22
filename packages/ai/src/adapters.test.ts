@@ -61,6 +61,18 @@ describe("Anthropic adapter", () => {
     expect((err as AIError).message).toContain("bad key");
   });
 
+  it("keeps an echoed Anthropic key and prompt out of the error", async () => {
+    const said = `bad x-api-key ${cfg.apiKey}: "You are a careful teacher of Dutch"`;
+    const err = await createProvider(cfg, stubFetch({ error: { message: said } }, 401).f)
+      .chat({
+        system: "You are a careful teacher of Dutch.",
+        messages: [{ role: "user", content: "x" }],
+      })
+      .catch((e: unknown) => e);
+    expect((err as AIError).message).not.toContain(cfg.apiKey);
+    expect((err as AIError).message).not.toContain("careful teacher");
+  });
+
   it("an empty reply is unusable, a refusal to write keeps its own kind", async () => {
     const ask = (body: unknown) =>
       createProvider(cfg, stubFetch(body).f)
