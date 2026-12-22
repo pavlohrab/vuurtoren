@@ -9,8 +9,8 @@ const FILL = { duration: MOTION.fill, easing: MOTION.easeFill };
  * A number that rolls to its new value when it changes (NumberFlow), never on mount. Screen
  * readers and tests read the plain number once; the rolling digits are hidden from them. `trend`
  * 1 rolls every digit up, for counts that only rise. With `from`, it mounts at `from` and rolls
- * once to `value` after `delay` ms, on the fill curve. No roll under reduced motion or with
- * `animated={false}` (Practice's Movement setting).
+ * once to `value` after `delay` ms, on the fill curve; later changes roll at once, as without it.
+ * No roll under reduced motion or with `animated={false}` (Practice's Movement setting).
  */
 export function Count({
   value,
@@ -38,12 +38,18 @@ export function Count({
   const on = useMotion(animated);
   const counting = from !== undefined;
   const [shown, setShown] = useState(on && counting ? from : value);
+  // "wait" until the one count from `from`, "counted" after it, "live" once `value` moves on.
+  const [phase, setPhase] = useState<"wait" | "counted" | "live">("wait");
+  if (phase === "counted" && value !== shown) setPhase("live");
   useEffect(() => {
-    if (!counting || !on) return;
-    const t = setTimeout(() => setShown(value), delay);
+    if (!counting || !on || phase !== "wait") return;
+    const t = setTimeout(() => {
+      setShown(value);
+      setPhase("counted");
+    }, delay);
     return () => clearTimeout(t);
-  }, [counting, on, value, delay]);
-  const roll = counting ? FILL : ROLL;
+  }, [counting, on, phase, value, delay]);
+  const roll = counting && phase !== "live" ? FILL : ROLL;
   return (
     <span className={className ? `k-count ${className}` : "k-count"} {...motionAttr(on)}>
       <span className="k-sr">
@@ -51,7 +57,7 @@ export function Count({
       </span>
       <NumberFlow
         aria-hidden
-        value={counting && on ? shown : value}
+        value={counting && on && phase === "wait" ? shown : value}
         locales="en"
         {...(format ? { format } : {})}
         {...(trend !== undefined ? { trend } : {})}

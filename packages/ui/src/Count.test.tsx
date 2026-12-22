@@ -7,6 +7,18 @@ const seen = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock("@number-flow/react", () => ({
   default: (p: Record<string, unknown>) => (seen.push(p), (<span>{String(p.value)}</span>)),
 }));
+const fakeTime = () =>
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
+  });
 beforeEach(() => {
   seen.length = 0;
 });
@@ -55,20 +67,13 @@ it("a suffix is read with the number, as one text", () => {
 });
 
 it("with from, it mounts at from and rolls once to the value on the fill curve", () => {
-  vi.useFakeTimers({
-    toFake: [
-      "setTimeout",
-      "clearTimeout",
-      "setInterval",
-      "clearInterval",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "performance",
-    ],
-  });
+  fakeTime();
   const { container } = render(<Count value={10} from={0} delay={80} />);
   expect(seen.at(-1)).toMatchObject({ value: 0 });
-  act(() => void vi.advanceTimersByTime(80));
+  expect(container.querySelector(".k-sr")).toHaveTextContent("10");
+  act(() => void vi.advanceTimersByTime(79));
+  expect(seen.at(-1)).toMatchObject({ value: 0 });
+  act(() => void vi.advanceTimersByTime(1));
   expect(seen.at(-1)).toMatchObject({
     value: 10,
     transformTiming: { duration: 700, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
@@ -81,4 +86,22 @@ it("with from, reduced motion shows the value at once", () => {
   render(<Count value={10} from={0} />);
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.every((p) => p.value === 10)).toBe(true);
+});
+
+it("with from, animated={false} shows the value at once", () => {
+  render(<Count value={10} from={0} animated={false} />);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((p) => p.value === 10)).toBe(true);
+});
+
+it("once it has counted, a new value shows with no delay and rolls with the app's timing", () => {
+  fakeTime();
+  const { rerender } = render(<Count value={10} from={0} delay={80} />);
+  act(() => void vi.advanceTimersByTime(80));
+  rerender(<Count value={11} from={0} delay={80} />);
+  expect(seen.at(-1)).toMatchObject({
+    value: 11,
+    transformTiming: { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    spinTiming: { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+  });
 });
