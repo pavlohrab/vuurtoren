@@ -10,7 +10,7 @@
  * and slide in or out with the card. Under reduced motion the card's content cross-fades.
  */
 
-import { SPRING, springSettled, stepSpring } from "@app/ui";
+import { rubber, SPRING, springSettled, stepSpring } from "@app/ui";
 
 /** The card's spring: the sheet's (stiffness 273.4, damping 29.76). */
 const SHEET = SPRING.sheet;
@@ -29,8 +29,6 @@ export type Part =
 
 /** How far (px) a part that comes or goes slides with the card. */
 const SLIDE = 12;
-/** The most (px) the card gives way past its top. */
-const RUBBER = 48;
 /** The fastest (px/ms) the card leaves at when let go: events in one millisecond read as more. */
 const MAX_SPEED = 5;
 
@@ -73,11 +71,6 @@ export function partStyle(part: Part, p: number): { transform: string; opacity: 
         opacity: clamp01(1 - p),
       };
   }
-}
-
-/** Past the card's top: the finger's way in, giving way less and less, never past RUBBER. */
-export function rubber(over: number): number {
-  return over <= 0 ? 0 : (RUBBER * over) / (over + RUBBER);
 }
 
 /** The card's offset (px below its full place) for a drag `dy` from its peek, `rest` below. */
@@ -407,7 +400,7 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           );
           last = now;
           const settled = springSettled(state, goal);
-          // Past its place the card gives way as under the finger: never more than RUBBER.
+          // Past its place the card gives way as under the finger: never more than 48 px.
           const past = (state.x - goal) * toward;
           y = settled ? goal : past > 0 ? goal + toward * rubber(past) : state.x;
           // The card may spring past its place; its parts stay within their two places.

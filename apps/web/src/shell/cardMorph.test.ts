@@ -1,10 +1,10 @@
 /** The word card between its peek and its full layout: the parts move with the card. */
+import { rubber } from "@app/ui";
 import { describe, expect, it, vi } from "vitest";
 import {
   loadingPeek,
   partStyle,
   planPart,
-  rubber,
   prepareMorph,
   sheetYForDrag,
   startMorph,
@@ -99,6 +99,11 @@ describe("the card under the finger", () => {
     expect(rubber(0)).toBe(0);
     expect(rubber(4)).toBeGreaterThan(3);
     expect(rubber(400)).toBeLessThan(60);
+  });
+
+  it("the shared rubber band gives the card what its own gave: 48 px at most, by over / (over + 48)", () => {
+    for (let over = -20; over <= 1000; over += 0.25)
+      expect(rubber(over)).toBe(over <= 0 ? 0 : (48 * over) / (over + 48));
   });
 });
 
