@@ -331,8 +331,38 @@ describe("the sheet (R6)", () => {
     expect(reg).toMatch(/initial-value:\s*0px/);
     expect(rule(".k-sheet[data-above]::after")).toMatch(/--sheet-over:\s*inherit/);
   });
-  it("the handle is a 36 x 4 grip in a 28 px strip with a 44 px target (F19)", () => {
-    expect(rule(".k-sheet-strip")).toMatch(/height:\s*28px/);
+  it("the paper under the sheet goes 2 px up behind it, so no line shows where an edge falls between two pixels", () => {
+    const paper = rule(".k-sheet::after");
+    expect(paper).toMatch(/inset:\s*calc\(100% - 2px\) 0 auto/);
+    // A pull lifts it 46.67 px and a spring less than 48.
+    expect(paper).toMatch(/height:\s*66px/);
+    // Behind the content, which reaches the same edge.
+    expect(paper).toMatch(/z-index:\s*-1/);
+    expect(rule(".k-sheet[data-above]::after")).toMatch(
+      /height:\s*calc\(var\(--sheet-over, 0px\) \+ 2px\)/,
+    );
+  });
+  it("the sheet itself has no focus ring, also after a key, and what is in it keeps its own", () => {
+    // As heavy as styles.css's :focus-visible and earlier in the file, .k-sheet alone would lose.
+    expect(rule(".k-sheet:focus-visible")).toMatch(/outline:\s*none/);
+    const off = rules().filter((r) => /outline(-width|-style)?:\s*(none|0)/.test(r.body));
+    expect(off.map((r) => r.selector)).toEqual([".k-sheet:focus-visible"]);
+  });
+  it("content starts right under a 32 px strip, and More's padding is 8, 16 and 12 px, as in the mock", () => {
+    // 4 of the 32 px are the content's own, so a focus ring at its top is not cut off.
+    expect(rule(".k-sheet-strip")).toMatch(/margin-bottom:\s*-4px/);
+    const under = rule(".k-sheet-strip + .k-sheet-title, .k-sheet-strip + .k-sheet-body");
+    expect(under).toMatch(/padding-top:\s*4px/);
+    const more = rule('.k-sheet[data-live="tabs"] .k-sheet-body');
+    expect(more).toMatch(/padding-top:\s*8px/);
+    expect(more).toMatch(/padding-bottom:\s*12px/);
+    const at = (s: string) => rules().findIndex((r) => r.selector === s);
+    expect(at('.k-sheet[data-live="tabs"] .k-sheet-body')).toBeGreaterThan(
+      at(".k-sheet[data-above] .k-sheet-body"),
+    );
+  });
+  it("the handle is a 36 x 4 grip in a 32 px strip with a 44 px target (F19)", () => {
+    expect(rule(".k-sheet-strip")).toMatch(/height:\s*32px/);
     expect(rule(".k-sheet-strip")).toMatch(/touch-action:\s*none/);
     expect(rule(".k-sheet-handle")).toMatch(/min-height:\s*44px/);
     const grip = rule(".k-sheet-handle::before");

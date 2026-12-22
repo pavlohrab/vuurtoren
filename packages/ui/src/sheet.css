@@ -26,14 +26,20 @@
   border-top: 1px solid var(--line-strong);
   border-radius: 16px 16px 0 0;
   box-shadow: var(--shadow-sheet);
+}
+/* A drag sheet takes the focus itself as it opens. A ring around all of it says nothing. */
+.k-sheet:focus-visible {
   outline: none;
 }
-/* The paper goes on below the screen, so a sheet lifted past its place shows no gap. */
+/* The paper goes on below the screen, so a sheet lifted past its place shows no gap. It starts
+   2 px higher, behind the content: where the edge falls between two pixels, both papers would
+   draw that row only in part and the page would show through as a line. */
 .k-sheet::after {
   content: "";
   position: absolute;
-  inset: 100% 0 auto;
-  height: 64px;
+  z-index: -1;
+  inset: calc(100% - 2px) 0 auto;
+  height: 66px;
   background: inherit;
 }
 .k-sheet[data-above] {
@@ -42,7 +48,7 @@
 /* Above the tab bar only the gap itself is filled (Sheet.tsx sets how much), not the bar. */
 .k-sheet[data-above]::after {
   --sheet-over: inherit;
-  height: var(--sheet-over, 0px);
+  height: calc(var(--sheet-over, 0px) + 2px);
 }
 /* At the peek it is as tall as the peek, so what is pinned at its bottom shows. */
 .k-sheet[data-size="peek"]:not([data-moving]) {
@@ -89,7 +95,9 @@
   z-index: 1;
   display: flex;
   justify-content: center;
-  height: 28px;
+  height: 32px;
+  /* The content's top padding, there for its focus ring, is part of the 32. */
+  margin-bottom: -4px;
   touch-action: none;
   cursor: grab;
 }
@@ -133,9 +141,18 @@
   padding: 10px calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom))
     calc(16px + var(--safe-left));
 }
+.k-sheet-strip + .k-sheet-title,
+.k-sheet-strip + .k-sheet-body {
+  padding-top: 4px;
+}
 /* The tab bar already keeps clear of the gesture line. */
 .k-sheet[data-above] .k-sheet-body {
   padding-bottom: 20px;
+}
+/* More, as in the mock. */
+.k-sheet[data-live="tabs"] .k-sheet-body {
+  padding-top: 8px;
+  padding-bottom: 12px;
 }
 /* Close, for a screen reader: a finger has the scrim and a keyboard has Esc. */
 .k-sheet-close {
