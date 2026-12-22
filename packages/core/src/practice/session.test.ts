@@ -194,3 +194,15 @@ describe("sentence variety within a lesson", () => {
     expect(new Set(used).size).toBe(used.length);
   });
 });
+
+describe("a meaning choice in a session", () => {
+  it("has no sentence, as the card does not show one", () => {
+    const got = Array.from({ length: 10 }, (_, seed) =>
+      buildSession(vocab(10), [], opts({ skills: ["recognition"] }), createRng(seed + 1)),
+    )
+      .flat()
+      .filter((e) => e.kind === "meaning-choice");
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.every((e) => e.prompt.sentence === undefined)).toBe(true);
+  });
+});

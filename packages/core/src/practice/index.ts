@@ -2,12 +2,12 @@ export * from "./types.js";
 export { createRng, shuffle, type Rng } from "./rng.js";
 export { checkAnswer, stripAccents } from "./check.js";
 export { sharesMeaning } from "./distractors.js";
-export { generate } from "./generate.js";
+export { generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";
 export { buildSession } from "./session.js";
 export { gradeAttempt } from "./grade.js";
-export { recallAt, review, practiceStats } from "./schedule.js";
+export { notBefore, recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";
 export {
   aiCanFillTopic,
@@ -64,6 +64,7 @@ export {
   anotherExample,
   comeBack,
   extraTile,
+  topicOfKind,
   weakPoints,
   type LessonInput,
 } from "./lesson.js";

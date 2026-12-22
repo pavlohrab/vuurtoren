@@ -201,6 +201,12 @@ export interface Exercise {
    * topic sessions (with `fromTopic`).
    */
   topic?: string;
+  /** The one check of a word marked "I know it" (lessons from a plan). */
+  knownCheck?: boolean;
+  /**
+   * The rung of the kind a planned item was given (1 Understand, 2 Build, 3 Write), for its grade.
+   */
+  askedRung?: 1 | 2 | 3;
   /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
   fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */

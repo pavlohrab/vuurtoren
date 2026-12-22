@@ -1,4 +1,4 @@
-import { generate } from "./generate.js";
+import { generate, withoutMetSentence } from "./generate.js";
 import { shuffle, type Rng } from "./rng.js";
 import {
   type Exercise,
@@ -48,8 +48,9 @@ function exerciseFor(
     (a, b) => (usage.get(a) ?? 0) - (usage.get(b) ?? 0),
   );
   for (const kind of kinds) {
-    const ex = generate(kind, word, pool, rng);
-    if (ex) {
+    const made = generate(kind, word, pool, rng);
+    if (made) {
+      const ex = withoutMetSentence(made);
       usage.set(kind, (usage.get(kind) ?? 0) + 1);
       // A sentence used once in the lesson steps back, so the word's other exercises show
       // another one where it has one. (Word order and dictation carry their sentence as the

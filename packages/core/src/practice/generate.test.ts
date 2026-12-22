@@ -30,6 +30,25 @@ describe("meaning-choice", () => {
   });
 });
 
+describe("meaning-choice in a sentence (S63)", () => {
+  const hond = (sentences: WordData["sentences"]) => word("hond", { glosses: ["dog"], sentences });
+  const inSentence = (w: WordData) =>
+    generate("meaning-choice", w, [w, ...pool], rng())!.prompt.sentence;
+
+  it("shows the word in the first sentence it was met in", () => {
+    const sentences = [
+      sentence("Een hond blaft.", "hond", { source: "tatoeba" }),
+      sentence("De hond slaapt.", "hond", { source: "text" }),
+    ];
+    expect(inSentence(hond(sentences))).toBe("De hond slaapt.");
+  });
+
+  it("has no sentence when the word was met in none", () => {
+    expect(inSentence(hond([]))).toBeUndefined();
+    expect(inSentence(hond([sentence("Een hond.", "hond", { source: "ai" })]))).toBeUndefined();
+  });
+});
+
 describe("word-choice", () => {
   const hond = word("hond", { glosses: ["dog"] });
   it("prompts with the gloss and offers lemmas", () => {

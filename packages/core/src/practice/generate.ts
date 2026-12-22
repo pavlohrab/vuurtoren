@@ -56,7 +56,30 @@ function clozeSentence(word: WordData): ExampleSentence | undefined {
   return rankSentences(word.sentences).find((s) => occurrences(s.text, targetSurface(s)) === 1);
 }
 
-/** meaning-choice: "de hond" -> four English glosses (answer = first gloss). */
+/** The sentence where the learner met the word: the first one from Anki or a text. */
+export const metIn = (word: WordData): ExampleSentence | undefined =>
+  word.sentences.find((x) => x.source === "anki" || x.source === "text");
+
+/**
+ * For lessons and sessions that are not from a plan: the card does not show a meaning choice's
+ * sentence, so it is taken off and stays under "Where you met it".
+ */
+export function withoutMetSentence(ex: Exercise): Exercise {
+  if (ex.kind !== "meaning-choice") return ex;
+  const prompt = { ...ex.prompt };
+  delete prompt.sentence;
+  return { ...ex, prompt };
+}
+
+const metSentence = (word: WordData): { sentence?: string } => {
+  const s = metIn(word);
+  return s ? { sentence: s.text } : {};
+};
+
+/**
+ * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
+ * sentence from Anki or a text that the word was met in.
+ */
 const meaningChoice: Generator = (word, pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
@@ -64,7 +87,7 @@ const meaningChoice: Generator = (word, pool, rng) => {
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("meaning-choice", word, rng, {
     instruction: "Choose the meaning",
-    prompt: { text: withArticle(word) },
+    prompt: { text: withArticle(word), ...metSentence(word) },
     choices: shuffle([gloss, ...wrong], rng),
     answer: gloss,
   });

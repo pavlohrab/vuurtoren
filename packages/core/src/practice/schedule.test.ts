@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FSRS_PARAMS } from "../native/schedule.js";
-import { recallAt, review } from "./schedule.js";
+import { nextStudyDayStart } from "../native/text.js";
+import { notBefore, recallAt, review } from "./schedule.js";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -33,5 +34,17 @@ describe("practice schedule with a skill's own parameters", () => {
     const later = NOW + 30 * DAY;
     expect(recallAt(s, later, tuned)).not.toBeCloseTo(recallAt(s, later), 3);
     expect(recallAt(s, NOW + 9 * DAY, tuned)).toBeCloseTo(0.9, 6);
+  });
+});
+
+describe("earliest tomorrow", () => {
+  it("a miss is due no earlier than the next day start", () => {
+    const s = review(undefined, "kat", "recall", "again", NOW);
+    const tomorrow = nextStudyDayStart(NOW);
+    expect(notBefore(s, tomorrow)).toEqual({ ...s, due: tomorrow });
+  });
+  it("a later due date stays", () => {
+    const s = review(undefined, "kat", "recall", "good", NOW);
+    expect(notBefore(s, NOW)).toEqual(s);
   });
 });

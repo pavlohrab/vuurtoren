@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  LESSON_SIZES,
   UNGRADED,
   anotherExample,
   buildLesson,
   comeBack,
   extraTile,
+  topicOfKind,
   weakPoints,
+  type LessonInput,
 } from "./lesson.js";
 import { generate } from "./generate.js";
 import { STEP_OF } from "./choose.js";
@@ -582,5 +585,218 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
       const got = kinds({ ...input, answers: [right("kat", kind, TODAY_START - HOUR)] });
       expect([...got]).toEqual([kind === "word-choice" ? "meaning-choice" : "word-choice"]);
     }
+  });
+});
+
+describe("a lesson from a plan (S8, S20, S22, S63)", () => {
+  const HOUR = 3_600_000;
+  const TODAY_START = studyDayStart(NOW);
+  const right = (key: string, kind: ExerciseKind, at: number) => ({ key, kind, result: 1, at });
+  const twoDaysRight = (key: string, kind: ExerciseKind) => [
+    right(key, kind, TODAY_START - 30 * HOUR),
+    right(key, kind, TODAY_START - 2 * HOUR),
+  ];
+  const sentenced = (lemma: string, over: Partial<WordData> = {}) =>
+    word(lemma, {
+      state: "learning",
+      pKnown: 0.5,
+      article: "de",
+      sentences: [
+        sentence(`De ${lemma} staat bij de deur.`, lemma, {
+          translation: "It is by the door.",
+        }),
+      ],
+      ...over,
+    });
+  const kat = sentenced("kat");
+  const lessonBase: LessonInput = {
+    words: [kat, ...pool],
+    signals: [sig("kat", { hasCard: false })],
+    states: [],
+    answers: [],
+    now: NOW,
+    firstPlanDay: TODAY_START - 10 * 24 * HOUR,
+    only: new Set(["kat"]),
+  };
+  /** No sentence, so no Build kind: pick it, de or het, or write it. */
+  const bareKat = word("kat", { state: "learning", pKnown: 0.5, article: "de" });
+  const noBuild = { ...lessonBase, words: [bareKat, ...pool] };
+  /** No sentence and no article: only step 1 and Write. */
+  const stepOneKat = word("kat", { state: "learning", pKnown: 0.5 });
+  const cardOnlyStepOne = {
+    ...lessonBase,
+    words: [stepOneKat, ...pool],
+    signals: [sig("kat")],
+  };
+  const planned = [{ key: "kat", skill: "recognition" }] as const;
+  const graded = (input: LessonInput, seed = 1) =>
+    buildLesson(input, createRng(seed)).filter((e) => !UNGRADED.has(e.kind));
+
+  it("lesson sizes are 5, 10, 15, 20", () => expect(LESSON_SIZES).toEqual([5, 10, 15, 20]));
+
+  it("a due recognition item with Build open gets a Build kind and keeps skill recognition", () => {
+    const [ex, ...more] = graded({
+      ...lessonBase,
+      answers: twoDaysRight("kat", "meaning-choice"),
+      states: [itemState("kat", "recognition", { due: NOW - HOUR })],
+      scheduled: planned,
+    });
+    expect(more).toEqual([]);
+    expect(STEP_OF[ex!.kind]).toBeGreaterThanOrEqual(3);
+    expect(ex!.skill).toBe("recognition");
+    expect(ex!.askedRung).toBe(2);
+  });
+
+  it("with no Build kind it falls back to Understand and never to Write", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded(
+        { ...noBuild, answers: twoDaysRight("kat", "meaning-choice"), scheduled: planned },
+        seed,
+      );
+      expect(STEP_OF[ex!.kind]).toBeLessThanOrEqual(2);
+      expect(ex!.askedRung).toBe(1);
+    }
+  });
+
+  it("a card word with only step 1 kinds gets one", () => {
+    const [ex] = graded({ ...cardOnlyStepOne, scheduled: planned });
+    expect(STEP_OF[ex!.kind]).toBe(1);
+    expect(ex!.askedRung).toBe(1);
+  });
+
+  it("a scheduled item due later today is built in its own skill", () => {
+    const [ex] = graded({
+      ...lessonBase,
+      states: [itemState("kat", "recall", { due: NOW + 6 * HOUR })],
+      scheduled: [{ key: "kat", skill: "recall" }],
+    });
+    expect(ex!.skill).toBe("recall");
+    expect(ex!.askedRung).toBe(1);
+  });
+
+  it("a due item that is not scheduled is not built beside the scheduled one", () => {
+    const got = graded({
+      ...lessonBase,
+      states: [itemState("kat", "gender", { due: NOW - HOUR })],
+      scheduled: planned,
+    });
+    expect(got.map((e) => e.skill)).toEqual(["recognition"]);
+  });
+
+  it("without scheduled, an item due later is not built and no rung is asked", () => {
+    const got = buildLesson(
+      {
+        ...lessonBase,
+        states: [itemState("kat", "recall", { due: NOW + 6 * HOUR })],
+        dueOnly: true,
+      },
+      createRng(1),
+    );
+    expect(got).toEqual([]);
+    expect(graded(lessonBase)[0]!.askedRung).toBeUndefined();
+  });
+
+  it("a word marked known is asked at Build, then at Write after 2 right days there", () => {
+    const known = {
+      ...lessonBase,
+      words: [{ ...kat, state: "known" as const }, ...pool],
+      scheduled: planned,
+    };
+    expect(graded(known)[0]!.askedRung).toBe(2);
+    const [ex] = graded({ ...known, answers: twoDaysRight("kat", "scramble") });
+    expect(STEP_OF[ex!.kind]).toBe(5);
+    expect(ex!.askedRung).toBe(3);
+  });
+
+  it("yesterday's kind gives way within the rung, not by dropping a rung", () => {
+    const answers = [
+      right("kat", "meaning-choice", TODAY_START - 50 * HOUR),
+      right("kat", "meaning-choice", TODAY_START - 26 * HOUR),
+      right("kat", "scramble", TODAY_START - HOUR),
+    ];
+    const [other] = graded({ ...lessonBase, answers, scheduled: planned });
+    expect(other!.kind).toBe("listen-build");
+    expect(other!.askedRung).toBe(2);
+    // Both Build kinds used yesterday: one of them again rather than a rung lower.
+    const both = [...answers, right("kat", "listen-build", TODAY_START - HOUR)];
+    const [again] = graded({ ...lessonBase, answers: both, scheduled: planned });
+    expect(STEP_OF[again!.kind]).toBeGreaterThanOrEqual(3);
+    expect(again!.askedRung).toBe(2);
+    const understand = [right("kat", "cloze-choice", TODAY_START - HOUR)];
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded({ ...lessonBase, answers: understand, scheduled: planned }, seed);
+      expect(ex!.kind).not.toBe("cloze-choice");
+      expect(ex!.askedRung).toBe(1);
+    }
+  });
+
+  it("a due item outside the plan's list never goes above the open rung", () => {
+    const input = {
+      ...lessonBase,
+      states: [itemState("kat", "recall", { due: NOW - HOUR })],
+      dueOnly: true,
+    };
+    // Recall has Write kinds only, and Understand is the open rung.
+    expect(buildLesson(input, createRng(1))).toEqual([]);
+    expect(buildLesson({ ...input, firstPlanDay: undefined }, createRng(1))).toHaveLength(1);
+  });
+
+  it("a known check is one Understand exercise marked knownCheck, with no card before it", () => {
+    const gesprek = sentenced("gesprek", { state: "known", pKnown: 0.99 });
+    const input = {
+      ...lessonBase,
+      words: [gesprek, ...pool],
+      signals: [sig("gesprek", { state: "known", hasCard: false, pKnown: 0.99 })],
+      knownChecks: new Set(["gesprek"]),
+      only: new Set(["gesprek"]),
+    };
+    for (let seed = 1; seed < 20; seed++) {
+      const lesson = buildLesson(input, createRng(seed));
+      expect(lesson).toHaveLength(1);
+      expect(STEP_OF[lesson[0]!.kind]).toBe(1);
+      expect(lesson[0]!.knownCheck).toBe(true);
+    }
+    expect(buildLesson({ ...input, dueOnly: true }, createRng(1))).toHaveLength(1);
+  });
+
+  it("a known check of a card word is a step 2 kind, else step 1", () => {
+    const check = { knownChecks: new Set(["kat"]) };
+    const [two] = graded({ ...lessonBase, signals: [sig("kat")], ...check });
+    expect(STEP_OF[two!.kind]).toBe(2);
+    const [one] = graded({ ...cardOnlyStepOne, ...check });
+    expect(STEP_OF[one!.kind]).toBe(1);
+    expect(one!.knownCheck).toBe(true);
+  });
+
+  it("the come-back carries no asked rung and no known check", () => {
+    const [ex] = graded({
+      ...lessonBase,
+      answers: twoDaysRight("kat", "meaning-choice"),
+      scheduled: planned,
+    });
+    expect(ex!.askedRung).toBe(2);
+    const back = comeBack(ex!, lessonBase, createRng(1))!;
+    expect(back.askedRung).toBeUndefined();
+    expect(back.knownCheck).toBeUndefined();
+  });
+
+  it("a meaning choice in a plan lesson keeps its sentence, not a second 'met it'", () => {
+    const long = "De kat van de buren staat al de hele lange middag bij onze deur.";
+    const met = word("kat", { state: "learning", sentences: [sentence(long, "kat")] });
+    const input = { ...lessonBase, words: [met, ...pool.map((w) => ({ ...w, lemma: "hond" }))] };
+    const [ex] = graded(input);
+    expect(ex!.kind).toBe("meaning-choice");
+    expect(ex!.prompt.sentence).toBe(long);
+    expect(ex!.metIn).toBeUndefined();
+    // Without a plan day the lesson is as it was: the sentence is under "Where you met it".
+    const [old] = graded({ ...input, firstPlanDay: undefined });
+    expect(old!.prompt.sentence).toBeUndefined();
+    expect(old!.metIn?.text).toBe(long);
+  });
+
+  it("old answers find their topic by kind", () => {
+    expect(
+      (["separable", "gender", "verb-form", "meaning-choice"] as const).map(topicOfKind),
+    ).toEqual(["separable-verbs", "de-het", undefined, undefined]);
   });
 });
