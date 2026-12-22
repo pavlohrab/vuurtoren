@@ -12,7 +12,6 @@ import {
   DEFAULT_FSRS_PARAMS,
   type LanguageProfile,
   defaultProfile,
-  formatInterval,
   isDone,
   meaningKey,
   nextStudyDayStart,
@@ -385,8 +384,7 @@ describe("native services", () => {
     expect(card).toMatchObject({ layout: "vocab", word: "de kat", gloss: "cat", isNew: true });
     // It came from a deck file, so the review shows its deck.
     expect(card.fromAnki).toBe(true);
-    const next = formatInterval(nextStudyDayStart(NOW) - NOW);
-    expect(card.intervals).toEqual({ 1: "1m", 2: next, 3: next, 4: expect.stringMatching(/d$/) });
+    expect(card.intervals).toEqual({ 1: "1m", 2: "1d", 3: "1d", 4: expect.stringMatching(/d$/) });
     const blob = await live.mediaFile(card.media["k.png"]!);
     expect(blob?.type).toBe("image/png");
 
@@ -399,7 +397,7 @@ describe("native services", () => {
     });
     expect(after).toMatchObject({ due: 0, fresh: 0 });
     expect(after.cards[0]).toMatchObject({ cardId: 11, isNew: false });
-    expect(after.cards[0]?.intervals[1]).toBe(formatInterval(nextStudyDayStart(NOW) - NOW - 1000));
+    expect(after.cards[0]?.intervals[1]).toBe("1d");
     expect(await live.reviewQueue()).toMatchObject({ due: 0, fresh: 0, waiting: 0, cards: [] });
     tick(60 * 60_000);
     expect(await live.reviewQueue()).toMatchObject({ cards: [] });
@@ -461,7 +459,7 @@ describe("native services", () => {
     await live.answerReview(10, 3, 2000);
     const s = (await repo!.nativeCard("nl", 10))!.card.schedule!;
     expect(s.scheduledDays).toBeGreaterThan(7);
-    expect(new Date(s.due).getDay()).toBe(0);
+    expect(new Date(studyDayStart(s.due)).getDay()).toBe(0);
   });
 
   it("lets Practice and blanks answer the word's due card, once a day", async () => {
@@ -881,16 +879,21 @@ describe("a card answered today waits for the next day", () => {
   const MIN = 60_000;
   const tomorrow = nextStudyDayStart(NOW);
 
+  async function setupBeforeMove() {
+    const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card;
+    return { ...s, card };
+  }
+
   /** The deck moved from Anki: card 10 is in review, card 20 is new. */
   async function moved() {
-    const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    const s = await setupBeforeMove();
     await s.live.moveFromAnki();
-    const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card;
     /** The queue as the Review screen asks for it after answering `ids` in this run. */
     const run = async (ids: number[]) =>
       s.live.reviewQueue(undefined, { day: studyDayStart(s.at()), ids });
     const ids = async (ids: number[] = []) => (await run(ids)).cards.map((c) => c.cardId);
-    return { ...s, card, run, ids };
+    return { ...s, run, ids };
   }
 
   it("keeps a failed new card off Review until the next study day starts", async () => {
@@ -986,19 +989,48 @@ describe("a card answered today waits for the next day", () => {
   it("shows on the buttons when each answer brings the card back", async () => {
     const { live, tick, run } = await moved();
     const fresh = (await live.reviewQueue()).cards.find((c) => c.cardId === 20)!;
-    const next = formatInterval(tomorrow - NOW);
     // A miss comes back in the run after its step; Hard and Good wait for the next day.
     expect(fresh.intervals).toEqual({
       1: "1m",
-      2: next,
-      3: next,
+      2: "1d",
+      3: "1d",
       4: expect.stringMatching(/d$/),
     });
     await live.answerReview(20, 1, 3000);
     tick(MIN);
     const again = (await run([20])).cards.find((c) => c.cardId === 20)!;
     // It has had its one return: a second miss waits too.
-    expect(again.intervals[1]).toBe(formatInterval(tomorrow - NOW - MIN));
+    expect(again.intervals[1]).toBe("1d");
+  });
+
+  it("says 1d just before the study day ends, and 10m for a review card's step", async () => {
+    const { live, tick, at, card } = await moved();
+    const due = (await card(10)).schedule!.due;
+    tick(nextStudyDayStart(due) - 5 * MIN - at());
+    const cards = (await live.reviewQueue()).cards;
+    expect(cards.find((c) => c.cardId === 20)!.intervals).toMatchObject({ 2: "1d", 3: "1d" });
+    expect(cards.find((c) => c.cardId === 10)!.intervals[1]).toBe("10m");
+  });
+
+  it("writes the next study day with each answer of the app, and not in Anki mode", async () => {
+    const { live, evidence, tick, at, card } = await setupBeforeMove();
+    const answers = async () =>
+      (await repo!.exportEvents()).flatMap(({ event: e }) =>
+        e.type === "CardReviewed" ? [e] : [],
+      );
+    expect(await evidence.exercise("huis", "good", 3000)).toBe(false);
+    expect(await answers()).toEqual([]);
+    await live.moveFromAnki();
+    // The reviews that came with the deck are no answers of the app.
+    expect(await answers()).toEqual([]);
+    tick((await card(10)).schedule!.due - at() + MIN);
+    await live.answerReview(20, 1, 3000);
+    expect(await evidence.exercise("huis", "good", 3000)).toBe(true);
+    const day = nextStudyDayStart(at());
+    expect(await answers()).toMatchObject([
+      { cardId: 20, notBefore: day },
+      { cardId: 10, via: "practice", notBefore: day },
+    ]);
   });
 
   it("holds a word missed in a reader blank until the next day too", async () => {

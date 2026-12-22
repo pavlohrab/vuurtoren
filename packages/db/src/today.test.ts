@@ -17,6 +17,8 @@ import { PROJECTION_VERSION, type VuurtorenRepository, createRepository } from "
 import { MIGRATIONS, PROJECTION_TABLES, SCHEMA_VERSION } from "./schema.js";
 import { type AppEvent, type SqlDriver, type SyncEvent, canApply, eventVersion } from "./types.js";
 
+type Row = Record<string, unknown>;
+
 const HOUR = 3_600_000;
 const DAYMS = 86_400_000;
 const DAY = Date.UTC(2026, 11, 14, 3);
@@ -880,6 +882,13 @@ describe("the upgrade from 0.4.8", () => {
   const ownLog = own.map((e, i) => at(i + 1, e));
   /** From a synced 0.5.0 device, kept unapplied by 0.4.8. */
   const synced = at(90, planned(DAY, PLAN_A), "Y");
+  const morning = nextStudyDayStart(T + 7 * DAYMS);
+  /** An answer from that device, with the day it holds the card to. */
+  const syncedAnswer = at(
+    91,
+    { ...reviewed(11, T + 7 * DAYMS, false), notBefore: morning } as AppEvent,
+    "Y",
+  );
 
   /** Every row of every table, in a fixed order. */
   const dump = async (driver: SqlDriver) => {
@@ -970,7 +979,7 @@ describe("the upgrade from 0.4.8", () => {
   // The synced plan adds a rebuild before the one for the version, so both starts are stopped.
   it.each([
     { what: "its own log", log: ownLog, plans: 0 },
-    { what: "a synced TodayPlanned", log: [...ownLog, synced], plans: 1 },
+    { what: "a synced TodayPlanned and answer", log: [...ownLog, synced, syncedAnswer], plans: 1 },
   ])(
     "stopped anywhere and started again, ends as if not stopped: $what",
     async (c) => {
@@ -1010,6 +1019,9 @@ describe("the upgrade from 0.4.8", () => {
       expect(wanted.version).toBe(SCHEMA_VERSION);
       expect(wanted.tables["events"]).toEqual(before.tables["events"]);
       expect(wanted.tables["today_plans"]).toHaveLength(c.plans);
+      expect(
+        new Set(wanted.tables["native_reviews"]!.map((r) => (JSON.parse(r) as Row)["not_before"])),
+      ).toEqual(new Set(c.plans > 0 ? [null, morning] : [null]));
 
       const list = whole.statements;
       const migration = list.indexOf(MIGRATIONS[23]![0]!);

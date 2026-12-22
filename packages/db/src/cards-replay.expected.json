@@ -220,7 +220,8 @@
       "kind": "learn",
       "duration_ms": 3000,
       "source": "vuurtoren",
-      "previous": null
+      "previous": null,
+      "not_before": null
     },
     {
       "id": "event0:1",
@@ -231,7 +232,8 @@
       "kind": "review",
       "duration_ms": 2000,
       "source": "vuurtoren",
-      "previous": null
+      "previous": null,
+      "not_before": null
     },
     {
       "id": "event16",
@@ -242,7 +244,8 @@
       "kind": "review",
       "duration_ms": 900,
       "source": "vuurtoren",
-      "previous": "{\"due\":1772366400005,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}"
+      "previous": "{\"due\":1772366400005,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
+      "not_before": null
     }
   ],
   "known_marks": [

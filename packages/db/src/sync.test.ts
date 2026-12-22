@@ -7,7 +7,6 @@ import {
   DEFAULT_FSRS_PARAMS,
   type NativeNotetype,
   answerCard,
-  cardNotBefore,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
@@ -136,8 +135,7 @@ describe("sync between devices", () => {
     });
     await send(a.repo, b.repo);
     await send(b.repo, a.repo);
-    const later = T0 + DAY + 3_600_000;
-    const expected = cardNotBefore(answerCard(good, 1, later, ctx), later);
+    const expected = answerCard(good, 1, T0 + DAY + 3_600_000, ctx);
     for (const r of [a.repo, b.repo]) {
       expect((await r.nativeCard("nl", 11))?.card.schedule).toEqual(expected);
       expect((await r.nativeReviews("nl")).map((x) => x.rating)).toEqual([3, 1]);

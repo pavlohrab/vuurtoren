@@ -528,11 +528,11 @@ export async function applyNativeEvent(
           params,
           fuzz: false,
         });
-        schedule = cardNotBefore(again, e.at);
+        schedule = cardNotBefore(again, e.notBefore);
       }
       await setSchedule(driver, e.cardId, schedule);
       await driver.exec(
-        "INSERT OR REPLACE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT OR REPLACE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous, not_before) VALUES (?,?,?,?,?,?,?,?,?,?)",
         [
           ctx.id,
           e.lang,
@@ -543,6 +543,7 @@ export async function applyNativeEvent(
           Math.max(0, Math.round(e.durationMs)),
           e.via ?? "vuurtoren",
           current ? JSON.stringify(current) : null,
+          e.notBefore ?? null,
         ],
       );
       return;
@@ -561,7 +562,7 @@ export async function applyNativeEvent(
       // replayed from the schedule before the undone answer through each of them, in order.
       // Rows are inserted in the order events apply, which is clock order on every device.
       const later = await driver.exec(
-        `SELECT id, at, rating FROM native_reviews
+        `SELECT id, at, rating, not_before FROM native_reviews
           WHERE card_id = ? AND rowid > ? AND rating > 0 ORDER BY rowid`,
         [e.cardId, Number(row["seq"])],
       );
@@ -581,9 +582,14 @@ export async function applyNativeEvent(
             schedule ? JSON.stringify(schedule) : null,
             String(r["id"]),
           ]);
-          const at = Number(r["at"]);
-          const next = answerCard(schedule, Number(r["rating"]) as CardRating, at, ctx);
-          schedule = cardNotBefore(next, at);
+          const next = answerCard(
+            schedule,
+            Number(r["rating"]) as CardRating,
+            Number(r["at"]),
+            ctx,
+          );
+          const notBefore = r["not_before"];
+          schedule = cardNotBefore(next, notBefore === null ? undefined : Number(notBefore));
         }
       }
       await setSchedule(driver, e.cardId, schedule ?? null);

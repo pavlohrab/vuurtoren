@@ -1,6 +1,7 @@
 import {
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  type CardSchedule,
   type NativeNotetype,
   answerCard,
   defaultProfile,
@@ -11,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
-import type { AppEvent, SqlValue } from "./types.js";
+import { type AppEvent, type SqlValue, eventVersion } from "./types.js";
 
 type Row = Record<string, SqlValue>;
 
@@ -1123,30 +1124,193 @@ describe("native cards on two devices", () => {
     expect((await schedule(a, 102))?.stability).toBe(22);
   });
 
-  it("an answer replayed after another device's waits for the next study day", async () => {
+  /** Run `fn` as on a device in `zone`. */
+  async function inZone<T>(zone: string, fn: () => Promise<T>): Promise<T> {
+    const before = process.env["TZ"];
+    process.env["TZ"] = zone;
+    try {
+      return await fn();
+    } finally {
+      if (before === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = before;
+    }
+  }
+
+  /** An answer as 0.5.0 writes it on a device in `zone`; `shift` days as the workload spreads. */
+  const answerIn = (
+    d: Device,
+    zone: string,
+    cardId: number,
+    rating: 1 | 3,
+    when: number,
+    shift = 0,
+  ) =>
+    inZone(zone, async () => {
+      d.at(when);
+      const previous = await schedule(d, cardId);
+      const notBefore = nextStudyDayStart(when);
+      const next = answerCard(previous, rating, when, ctx);
+      return d.repo.append({
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating,
+        at: when,
+        durationMs: 1000,
+        schedule: { ...next, due: Math.max(next.due + shift * DAY, notBefore) },
+        notBefore,
+        ...(previous ? { previous } : {}),
+      });
+    });
+  const AMS = "Europe/Amsterdam";
+  const NYC = "America/New_York";
+  /** Each device receives what the other wrote, in its own zone. */
+  async function exchangeIn(a: Device, za: string, b: Device, zb: string) {
+    await inZone(zb, async () => b.repo.importEvents(await a.repo.exportEvents()));
+    await inZone(za, async () => a.repo.importEvents(await b.repo.exportEvents()));
+  }
+
+  it.each([
+    { za: AMS, zb: NYC },
+    { za: NYC, zb: AMS },
+    { za: AMS, zb: "Pacific/Auckland" },
+    { za: AMS, zb: AMS },
+  ])("two devices in $za and $zb keep one due time for a card", async ({ za, zb }) => {
     const { a, b } = await pair();
-    // Both answer the same card before they sync: the second is scheduled again on replay.
-    await answer(a, 101, 1, T0 + 1000);
-    await answer(b, 101, 1, T0 + 2000);
-    await exchange(a, b);
-    await expectSame(a, b);
-    expect((await schedule(a, 101))?.due).toBe(nextStudyDayStart(T0 + 2000));
-    await a.repo.rebuild();
-    await expectSame(a, b);
+    /** Both sync at `now` and show the same cards. */
+    const same = async (now: number) => {
+      a.at(now);
+      b.at(now);
+      await exchangeIn(a, za, b, zb);
+      await expectSame(a, b);
+    };
+    // Both miss the card before they sync: the second answer is scheduled again on replay, to
+    // the next study day of the device that gave it.
+    await answerIn(a, za, 101, 1, T0 + 1000);
+    await answerIn(b, zb, 101, 1, T0 + 2000);
+    await same(T0 + 3000);
+    const morning = await inZone(zb, async () => nextStudyDayStart(T0 + 2000));
+    expect((await schedule(a, 101))?.due).toBe(morning);
+    // Later answers, spread by the workload, stay as the app showed them.
+    let when = T0 + DAY;
+    for (const [d, zone, shift] of [
+      [a, za, 0],
+      [b, zb, 2],
+      [a, za, -1],
+    ] as const) {
+      await answerIn(d, zone, 101, 3, when, shift);
+      const shown = await schedule(d, 101);
+      await same(when + 500);
+      expect(await schedule(a, 101)).toEqual(shown);
+      when = shown!.due + 3_600_000;
+    }
+    // A takes an answer back that B has already answered after.
+    const first = await answerIn(a, za, 102, 3, when);
+    await same(when + 500);
+    await answerIn(b, zb, 102, 1, when + 1000);
+    a.at(when + 2000);
+    await a.repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 102, reviewId: first.id });
+    await same(when + 3000);
+    expect((await schedule(a, 102))?.due).toBe(
+      await inZone(zb, async () => nextStudyDayStart(when + 1000)),
+    );
+    // A rebuild on either, also after the device traveled, moves nothing.
+    const kept = [await schedule(a, 101), await schedule(a, 102)];
+    for (const [d, zone] of [
+      [a, za],
+      [b, zb],
+      [a, zb],
+      [b, za],
+      [a, "Pacific/Honolulu"],
+    ] as const) {
+      await inZone(zone, () => d.repo.rebuild());
+      expect([await schedule(d, 101), await schedule(d, 102)]).toEqual(kept);
+    }
   });
 
-  it("an undo replays a later answer to the next study day at the earliest", async () => {
-    const { a, b } = await pair();
-    const first = await answer(a, 101, 3, T0 + 1000);
-    await exchange(a, b);
-    await answer(b, 101, 1, T0 + 2000);
-    a.at(T0 + 3000);
-    await a.repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 101, reviewId: first.id });
-    await exchange(a, b);
-    await expectSame(a, b);
-    expect((await schedule(a, 101))?.due).toBe(nextStudyDayStart(T0 + 2000));
-    await a.repo.rebuild();
-    await expectSame(a, b);
+  it("keeps every due date of a 0.4.8 log with merged and undone answers", async () => {
+    const driver = await createNodeDriver();
+    let t = T0;
+    const open = () => createRepository(driver, { deviceId: "A", now: () => t++ });
+    const repo = await open();
+    await repo.append(cards);
+    const shown = new Map<number, unknown>();
+    const review = (cardId: number, rating: 1 | 3, when: number, previous: CardSchedule, d = 0) => {
+      const next = answerCard(previous, rating, when, ctx);
+      const event: AppEvent = {
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating,
+        at: when,
+        durationMs: 1000,
+        schedule: { ...next, scheduledDays: next.scheduledDays + d, due: next.due + d * DAY },
+        previous,
+      };
+      t = when;
+      return { event, after: event.schedule };
+    };
+    /** The card as 0.4.8 shows it: answered again from `current`, with no floor. */
+    const merged = (current: CardSchedule, rating: 1 | 3, when: number) =>
+      answerCard(current, rating, when, ctx);
+
+    // Card 101: two devices answered the card as it was, then three answers spread by days.
+    const good = review(101, 3, T0 + 1000, due);
+    await repo.append(good.event);
+    await repo.append(review(101, 1, T0 + 2000, due).event);
+    let now101 = merged(good.after, 1, T0 + 2000);
+    expect(now101.due).toBeLessThan(T0 + DAY / 24);
+    expect((await repo.nativeCard("nl", 101))?.card.schedule).toEqual(now101);
+    let when = now101.due + 60_000;
+    for (const shift of [1, 2, 4]) {
+      const next = review(101, 3, when, now101, shift);
+      await repo.append(next.event);
+      now101 = next.after;
+      when = now101.due + 3_600_000;
+    }
+    shown.set(101, now101);
+
+    // Card 102: an answer taken back after another device's, then one more.
+    const first = review(102, 3, when, notYet);
+    const { id } = await repo.append(first.event);
+    await repo.append(review(102, 1, when + 1000, first.after).event);
+    t = when + 2000;
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 102, reviewId: id });
+    const missed = merged(notYet, 1, when + 1000);
+    expect((await repo.nativeCard("nl", 102))?.card.schedule).toEqual(missed);
+    const last = review(102, 3, missed.due + 60_000, missed, 3);
+    await repo.append(last.event);
+    shown.set(102, last.after);
+
+    const check = async (r: typeof repo) => {
+      for (const [cardId, schedule] of shown)
+        expect((await r.nativeCard("nl", cardId))?.card.schedule).toEqual(schedule);
+    };
+    await check(repo);
+    // The first start of the new version makes the projections again.
+    await driver.exec("UPDATE meta SET value = '18' WHERE key = 'projection_version'");
+    await check(await open());
+  });
+
+  it("holds the day in an optional field that 0.4.8 may ignore; imports have none", async () => {
+    const { a } = await pair();
+    const { event } = await answerIn(a, AMS, 101, 1, T0 + 1000);
+    expect(event).toMatchObject({ notBefore: Date.UTC(2026, 2, 2, 3) });
+    // The version 0.4.8 applies.
+    expect(eventVersion(event)).toBe(1);
+
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "C", now: () => T0 });
+    await repo.append(imported);
+    await repo.append(event);
+    const rows = await driver.exec("SELECT source, not_before FROM native_reviews ORDER BY rowid");
+    expect(rows).toEqual([
+      ...(imported as Extract<AppEvent, { type: "NativeNotesAdded" }>).reviews!.map(() => ({
+        source: "apkg",
+        not_before: null,
+      })),
+      { source: "vuurtoren", not_before: Date.UTC(2026, 2, 2, 3) },
+    ]);
   });
 
   it("an undo on one device keeps a later answer from the other", async () => {

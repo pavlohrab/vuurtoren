@@ -524,6 +524,11 @@ export type AppEvent =
        * Practice exercise or a reader blank answered the word's due card.
        */
       via?: "practice" | "cloze";
+      /**
+       * When the next study day starts on the device that answered: the card is not due before
+       * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
+       */
+      notBefore?: number;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card

@@ -19,7 +19,6 @@ import {
 } from "ts-fsrs";
 import { toFsrsCard } from "../fsrsCard.js";
 import type { CardMemory } from "../memory.js";
-import { nextStudyDayStart } from "./text.js";
 import type { CardRating, CardReview, CardSchedule, DeckOptions } from "./types.js";
 
 const DAY_MS = 86_400_000;
@@ -106,12 +105,14 @@ export function answerCard(
 }
 
 /**
- * A card answered in Vuurtoren is due at the earliest when the next study day starts, so a
- * learning step of minutes does not bring it back the same day. Imported reviews keep their due.
+ * A card answered in Vuurtoren is due at the earliest when the next study day starts (`earliest`),
+ * so a learning step of minutes does not bring it back the same day. The answer keeps that time,
+ * as the day starts at another moment in another time zone. Without one the due stays as it is.
  */
-export function cardNotBefore(schedule: CardSchedule, answeredAt: number): CardSchedule {
-  const earliest = nextStudyDayStart(answeredAt);
-  return schedule.due >= earliest ? schedule : { ...schedule, due: earliest };
+export function cardNotBefore(schedule: CardSchedule, earliest: number | undefined): CardSchedule {
+  return earliest === undefined || schedule.due >= earliest
+    ? schedule
+    : { ...schedule, due: earliest };
 }
 
 /**

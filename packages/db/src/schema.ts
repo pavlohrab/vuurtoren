@@ -406,6 +406,8 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        conversation_id TEXT PRIMARY KEY,
        lang TEXT NOT NULL
      )`,
+    // The next study day of the device that gave the answer, empty for answers from before 0.5.0.
+    `ALTER TABLE native_reviews ADD COLUMN not_before INTEGER`,
   ],
 ];
 

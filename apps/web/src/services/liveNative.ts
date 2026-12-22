@@ -56,6 +56,7 @@ import {
   paramsDecay,
   destinationDecks,
   formatInterval,
+  nextStudyDayStart,
   normalizeKey,
   previewCard,
   profileMode,
@@ -234,8 +235,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const intervals = {} as Record<CardRating, string>;
     for (const r of [1, 2, 3, 4] as const) {
       const returns = r === 1 && !answeredToday && preview[r].state !== 2;
-      const next = returns ? preview[r] : cardNotBefore(preview[r], at);
-      intervals[r] = formatInterval(next.due - at);
+      const wait = preview[r].due - at;
+      intervals[r] = formatInterval(returns ? wait : Math.max(wait, DAY_MS));
     }
     // Vuurtoren lays out a vocabulary card itself when it shows the word on the front (a
     // recognition card); other templates (production cards, clozes) keep their own layout.
@@ -594,7 +595,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       });
       if (schedule.state === 2)
         schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
-      schedule = cardNotBefore(schedule, at);
+      const notBefore = nextStudyDayStart(at);
+      schedule = cardNotBefore(schedule, notBefore);
       const stored = await repo.append({
         type: "CardReviewed",
         lang,
@@ -603,6 +605,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         at,
         durationMs: Math.max(0, Math.round(durationMs)),
         schedule,
+        notBefore,
         ...(v.card.schedule ? { previous: v.card.schedule } : {}),
       });
       deps.changed();
@@ -1095,7 +1098,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (schedule.state === 2) {
       schedule = await balanced(lang, schedule, prev, at, target.options.maxInterval);
     }
-    schedule = cardNotBefore(schedule, at);
+    const notBefore = nextStudyDayStart(at);
+    schedule = cardNotBefore(schedule, notBefore);
     await repo.append({
       type: "CardReviewed",
       lang,
@@ -1104,6 +1108,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       at,
       durationMs: Math.max(0, Math.round(durationMs)),
       schedule,
+      notBefore,
       previous: prev,
       via,
     });
