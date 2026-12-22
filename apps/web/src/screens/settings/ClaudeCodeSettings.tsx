@@ -1,5 +1,5 @@
 /**
- * Settings → AI → Use with Claude: connect Claude Code or Claude Desktop to the Vuurtoren MCP
+ * Settings → AI settings → Use with Claude: connect Claude Code or Claude Desktop to the Vuurtoren MCP
  * server on this computer (apps/mcp, stdio), which opens the desktop app's data file, so the
  * learner's subscription can write stories, quizzes and explanations from their data. No API
  * key needed. A browser keeps its data where no other program can reach it, so there it needs

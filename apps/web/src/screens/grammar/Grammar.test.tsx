@@ -485,7 +485,7 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
   });
 
-  it("an empty session sends to Settings → AI only where AI sentences could fill it", async () => {
+  it("an empty session sends to Settings → AI settings only where AI sentences could fill it", async () => {
     setup("/grammar/inversion/practice", (s) => ({
       ...noAI(s),
       startTopicPractice: async () => [],
@@ -493,10 +493,10 @@ describe("Topic exercises", () => {
     }));
     const lede = await emptyLede();
     expect(lede).toHaveTextContent(
-      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI settings.`,
     );
     expect(
-      within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI (optional)" }),
+      within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI settings" }),
     ).toHaveAttribute("href", "/settings?section=ai");
     cleanup();
     // The check says an AI provider would not fill it.
@@ -624,7 +624,7 @@ describe("Practice shows only with 5 items", () => {
   it("the button row says why there is no Practice: no AI provider", async () => {
     await notReady();
     expect(note()).toHaveTextContent(
-      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI settings.`,
     );
     expect(practiceLink("inversion")).toBeNull();
     expect(document.querySelector(".grammar-practice-wait")).toBeNull();
@@ -648,7 +648,7 @@ describe("Practice shows only with 5 items", () => {
   it("the no-provider line's link opens Settings at AI", async () => {
     const { history } = await notReady();
     const link = within(note() as HTMLElement).getByRole("link", {
-      name: "choose an AI provider in Settings → AI (optional)",
+      name: "choose an AI provider in Settings → AI settings",
     });
     expect(link).toHaveAttribute("href", "/settings?section=ai");
     await userEvent.click(link);

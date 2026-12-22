@@ -24,7 +24,7 @@ describe("Write a story", () => {
     ],
     [
       new AIError("401: bad key", "auth", 401),
-      "The text couldn't be written. Your AI provider did not accept your API key. Open Settings → AI (optional), enter the key again or enter a new one, and press Save key.",
+      "The text couldn't be written. Your AI provider did not accept your API key. Open Settings → AI settings, enter the key again or enter a new one, and press Save key.",
     ],
   ])(
     "says why the story wasn't written, with Try again, and keeps the form",

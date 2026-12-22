@@ -11,7 +11,7 @@ import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 import { topicsReadyChanged } from "../grammar/topicReady.js";
 
-/** Settings → AI: provider, model, key (stored on this device only), test and spend note. */
+/** Settings → AI settings: provider, model, key (stored on this device only), test and spend note. */
 export function AISettings() {
   const services = useServices();
   const qc = useQueryClient();

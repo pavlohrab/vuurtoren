@@ -183,7 +183,7 @@ export function NotReadyText({ why }: { why: NotReadyWhy }) {
         <>
           {NEEDS_SENTENCES} Read a text that uses it, or{" "}
           <Link to="/settings" search={{ section: "ai" }} className="k-link topic-practice-link">
-            choose an AI provider in Settings → AI (optional)
+            choose an AI provider in Settings → AI settings
           </Link>
           .
         </>

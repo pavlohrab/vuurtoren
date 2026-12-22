@@ -507,11 +507,11 @@ describe("a saved key that is locked", () => {
     expect(describeError(e)).toEqual({
       source: "other",
       message: "Your API key is locked.",
-      next: "Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+      next: "Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.",
       go: { section: "ai", label: "AI settings" },
     });
     expect(errorText(e)).toBe(
-      "Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+      "Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.",
     );
     await expect(later.checkUse({ word: "koffie", sentence: "Ik." })).rejects.toThrow(
       "Your API key is locked.",
