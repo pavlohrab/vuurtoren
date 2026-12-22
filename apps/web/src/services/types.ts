@@ -612,8 +612,10 @@ export interface AppServices
    * text the reader opened last on this device.
    */
   lessonSources?(lastText: string | null): Promise<LessonSources>;
-  /** Grade an answer, schedule the (word, skill) pair and record it. */
-  /** `left` aborts when the learner leaves the lesson: an AI check then writes nothing. */
+  /**
+   * Grade an answer, schedule the (word, skill) pair and record it. `left` aborts when the
+   * learner leaves the lesson: an AI check then writes nothing.
+   */
   answerExercise(
     exercise: Exercise,
     attempt: AttemptInput,

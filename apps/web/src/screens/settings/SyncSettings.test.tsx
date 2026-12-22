@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type Mock, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { answered } from "../../answered.test-util.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
@@ -609,15 +610,6 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(within(list).getByText(/It does not open/)).toBeVisible();
   });
 });
-
-/** The query has its answer and the screen has drawn it. */
-async function answered(query: Mock<() => Promise<boolean>>): Promise<void> {
-  await waitFor(() => expect(query).toHaveBeenCalled());
-  await act(async () => {
-    await query.mock.results[0]!.value;
-    await new Promise((r) => setTimeout(r, 0));
-  });
-}
 
 const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
 

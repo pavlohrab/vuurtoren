@@ -43,9 +43,12 @@ async function withUseExercise(page: Page): Promise<void> {
       at: Date.now() - day * 86_400_000,
     });
   await repo.close();
+  const reloaded = page.waitForEvent("load");
   await page.getByLabel("Backup file").setInputFiles(file);
   await page.getByRole("button", { name: "Replace my data" }).click();
   await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
+  // The app reloads itself with the restored data.
+  await reloaded;
   await page.evaluate(
     (baseUrl) =>
       localStorage.setItem(

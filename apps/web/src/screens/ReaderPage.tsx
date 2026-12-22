@@ -604,8 +604,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       delete root.dataset["bookBare"];
     };
   }, [flow, bare, complete]);
-  // Bars down: ⋯ and the ribbon float exactly where the bar has them, so nothing moves. The bar
-  // keeps its layout while it is slid away, so its buttons are measured there, its slide taken off.
+  // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
+  // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
+  // so its buttons are measured there, its slide taken off.
   const marginRef = useRef<HTMLDivElement>(null);
   const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
   useEffect(() => {

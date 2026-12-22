@@ -7,10 +7,13 @@ import { NewerSynced } from "./NewerSynced.js";
 
 const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
 
-function show(newer: boolean, as: "note" | "hint") {
+function show(newer: boolean | Error, as: "note" | "hint") {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
-    newerSynced: async () => newer,
+    newerSynced: async () => {
+      if (newer instanceof Error) throw newer;
+      return newer;
+    },
   };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -40,5 +43,11 @@ describe("NewerSynced", () => {
     const qc = show(false, "note");
     await expect.poll(() => qc.getQueryData(["sync", "newer"])).toBe(false);
     expect(screen.queryByText(NEWER)).toBeNull();
+  });
+
+  it("is nothing when the question fails", async () => {
+    const qc = show(new Error("The database is busy."), "note");
+    await expect.poll(() => qc.getQueryState(["sync", "newer"])?.status).toBe("error");
+    expect(document.body).toHaveTextContent(/^$/);
   });
 });

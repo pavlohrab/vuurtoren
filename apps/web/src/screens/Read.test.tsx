@@ -1,10 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type Mock, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { App } from "../App.js";
+import { answered } from "../answered.test-util.js";
 import { createLiveLibrary } from "../services/liveLibrary.js";
 import { createMockServices } from "../services/mock.js";
 import { loadStories } from "../services/stories.js";
@@ -339,15 +340,6 @@ describe("A newer Vuurtoren synced to this device", () => {
     });
     expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
-  /** The query has its answer and the screen has drawn it. */
-  async function answered(query: Mock<() => Promise<boolean>>): Promise<void> {
-    await waitFor(() => expect(query).toHaveBeenCalled());
-    await act(async () => {
-      await query.mock.results[0]!.value;
-      await new Promise((r) => setTimeout(r, 0));
-    });
-  }
 
   it("is not there otherwise", async () => {
     const newerSynced = vi.fn(async () => false);

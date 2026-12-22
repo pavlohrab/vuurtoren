@@ -1,16 +1,22 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AIError } from "@app/ai";
 import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
+import { play as playSound } from "../practice/feel.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
 import type { AppServices, AttemptInput } from "../services/types.js";
+
+vi.mock("../practice/feel.js", async (load) => {
+  const real = await load<typeof import("../practice/feel.js")>();
+  return { ...real, play: vi.fn(real.play) };
+});
 
 function setup(
   exercises: Exercise[] = MOCK_EXERCISES,
@@ -1077,6 +1083,7 @@ describe("a sentence the AI can't check", () => {
     prompt: { text: id },
     answer: "",
   });
+  beforeEach(() => vi.mocked(playSound).mockClear());
   const LEAD =
     "The AI could not check your sentence. If you go on, it will not count as right or wrong.";
 
@@ -1134,6 +1141,7 @@ describe("a sentence the AI can't check", () => {
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeInTheDocument();
     expect(screen.getByText("1 of 1 correct.")).toBeInTheDocument();
+    expect(playSound).toHaveBeenCalledWith("done", expect.anything());
     expect(screen.queryByRole("button", { name: "fiets" })).not.toBeInTheDocument();
   });
 
@@ -1143,6 +1151,7 @@ describe("a sentence the AI can't check", () => {
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByText("No exercises were answered.")).toBeInTheDocument();
     expect(document.querySelector(".done-ring")).toBeNull();
+    expect(playSound).not.toHaveBeenCalledWith("done", expect.anything());
     expect(screen.queryByText(/0\/0/)).not.toBeInTheDocument();
     expect(screen.queryByText(/lessons? today/)).not.toBeInTheDocument();
     expect(localStorage.getItem("vuurtoren.practice.today")).toBeNull();
