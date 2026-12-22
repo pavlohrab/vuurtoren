@@ -3,7 +3,7 @@
  * computer with the mouse, in Book and in Scroll. In Book the hold sits on top of the page turn:
  * the page never turns during or after a hold, and a swipe or a tap after it turns as before.
  */
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import {
   type Word,
   between,
@@ -89,6 +89,22 @@ async function staysAt(page: Page, at: string): Promise<void> {
     expect(await bookAt(page)).toBe(at);
   }
 }
+/** Waits until the text has stopped scrolling: the same scrollTop for 20 frames in a row. */
+const scrollEnds = (flow: Locator) =>
+  flow.evaluate(
+    (el) =>
+      new Promise<void>((done) => {
+        let last = el.scrollTop;
+        let still = 0;
+        const frame = () => {
+          still = el.scrollTop === last ? still + 1 : 0;
+          last = el.scrollTop;
+          if (still >= 20) done();
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
 /** The middle of handle `which`'s knob. */
 async function knob(page: Page, which: "start" | "end"): Promise<{ x: number; y: number }> {
   const b = (await page.locator(`[data-sel-handle="${which}"]`).boundingBox())!;
@@ -183,8 +199,9 @@ test.describe("phone 412px", () => {
     expect(await selected(page)).toEqual([a!.i]);
     await expect(bar(page)).toBeHidden();
     await nothingOnHeader(page);
-    // Back to the top (the swipe may have flung the text further than one swipe brings back).
-    await page.waitForTimeout(800);
+    // Back to the top (the swipe may have flung the text further than one swipe brings back), once
+    // the fling has ended: a running one scrolls on after scrollTo.
+    await scrollEnds(flow);
     await flow.evaluate((el) => el.scrollTo({ top: 0 }));
     await expect.poll(() => flow.evaluate((el) => el.scrollTop)).toBe(0);
     await expect(bar(page)).toBeVisible();

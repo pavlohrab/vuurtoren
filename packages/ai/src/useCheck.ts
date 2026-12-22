@@ -3,7 +3,7 @@
  * it is right (algorithms.md 5.7.3). It judges the sentence; which word is which is not its job.
  */
 import { extractJson } from "./json.js";
-import type { AIProvider } from "./types.js";
+import { AIError, type AIProvider } from "./types.js";
 
 export interface UseCheck {
   /** "right": correct Dutch with the word used well; "almost": the word is right, something else
@@ -41,6 +41,7 @@ When the main mistake is one of these, add "point" with its name: "word-order", 
 export async function checkUse(
   provider: AIProvider,
   ask: { word: string; meaning?: string; sentence: string },
+  signal?: AbortSignal,
 ): Promise<UseCheck> {
   const res = await provider.chat({
     system: SYSTEM,
@@ -52,11 +53,12 @@ export async function checkUse(
     ],
     json: true,
     maxTokens: 300,
+    ...(signal ? { signal } : {}),
   });
   const j = extractJson(res.text);
   const v = j?.["verdict"];
   if (v !== "right" && v !== "almost" && v !== "wrong")
-    throw new Error("The AI's answer could not be read. Try again.");
+    throw new AIError("The AI's answer could not be read. Try again.", "unusable");
   const out: UseCheck = { verdict: v };
   if (v !== "right" && typeof j?.["better"] === "string") out.better = j["better"];
   if (v !== "right" && typeof j?.["why"] === "string") out.why = j["why"];

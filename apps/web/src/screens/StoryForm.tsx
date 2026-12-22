@@ -13,6 +13,7 @@ import { grammarTopic, grammarTopics } from "@app/content";
 import { Button, Input, Spinner, useToast } from "@app/ui";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
 import { useServices } from "../services/context.js";
+import { errorText, STORY_NOT_WRITTEN } from "../services/errors.js";
 
 /** The length stops: named for what they are, the word count beside the name. */
 const LENGTHS: { value: StoryLength; label: string }[] = [
@@ -24,13 +25,7 @@ const LENGTHS: { value: StoryLength; label: string }[] = [
 ];
 /** The text couldn't be written: why, in plain words (a timeout says so). */
 function writeError(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  const slow =
-    (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) ||
-    /time(d)? ?out|took too long/i.test(msg);
-  return slow
-    ? "The text couldn't be written: the AI provider took too long."
-    : `The text couldn't be written: ${msg}`;
+  return `${STORY_NOT_WRITTEN} ${errorText(e)}`;
 }
 
 /** What the button writes, per format. */

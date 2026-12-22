@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fakeProvider } from "./test-util.js";
 import type { AIProvider } from "./types.js";
 import { checkUse } from "./useCheck.js";
 
@@ -9,6 +10,17 @@ const answering = (text: string) =>
   }) as unknown as AIProvider;
 
 describe("checkUse", () => {
+  it("fails as an unusable answer when there is no verdict", async () => {
+    await expect(
+      checkUse(answering("no json here"), { word: "fiets", sentence: "Ik fiets." }),
+    ).rejects.toMatchObject({ name: "AIError", kind: "unusable" });
+  });
+  it("hands the abort signal to the provider", async () => {
+    const stop = new AbortController();
+    const ai = fakeProvider(['{"verdict":"right"}']);
+    await checkUse(ai, { word: "fiets", sentence: "Ik fiets." }, stop.signal);
+    expect(ai.calls[0]!.signal).toBe(stop.signal);
+  });
   it("reads a right answer without extras", async () => {
     expect(
       await checkUse(answering('{"verdict":"right","better":"x"}'), {

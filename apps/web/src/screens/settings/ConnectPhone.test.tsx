@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentDevice } from "../../platform/index.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
+import { NewerSynced } from "../library/NewerSynced.js";
 import { ConnectPhone } from "./ConnectPhone.js";
 import { PhoneAsking } from "../../shell/PhoneAsking.js";
 
@@ -20,6 +21,7 @@ function setup(
     firewallOpen?: boolean | null;
     ufw?: boolean;
     asking?: { id: string; name: string } | null;
+    newerSynced?: () => Promise<boolean>;
   } = {},
 ) {
   let open = opts.firewallOpen ?? null;
@@ -63,10 +65,16 @@ function setup(
       ({ recoveryKey: opts.recovery ?? null, folder: opts.folder ?? "/data/sync-place" }) as never,
   );
   const phoneHandover = vi.fn(async () => "S0VZ");
-  const services = { ...createMockServices({ latencyMs: 0 }), startForPhones, phoneHandover };
+  const services = {
+    ...createMockServices({ latencyMs: 0 }),
+    startForPhones,
+    phoneHandover,
+    ...(opts.newerSynced ? { newerSynced: opts.newerSynced } : {}),
+  };
   render(
     <ServicesProvider services={services}>
       <QueryClientProvider client={new QueryClient()}>
+        <NewerSynced as="hint" />
         <ConnectPhone />
         <PhoneAsking />
       </QueryClientProvider>
@@ -91,6 +99,18 @@ describe("Connect a phone", () => {
     expect(dialog).toHaveTextContent("Pixel 8");
     await userEvent.click(screen.getByRole("button", { name: "Yes, it's mine" }));
     expect(lan.answer).toHaveBeenCalledWith("w1", true);
+  });
+
+  it("shows the code while the database is still busy", async () => {
+    // The newer-app line on the same page asks the database, which can wait behind an import.
+    const newerSynced = vi
+      .fn(async () => false)
+      .mockImplementationOnce(async () => false)
+      .mockImplementation(() => new Promise(() => undefined));
+    setup({ newerSynced });
+    await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
+    expect(await screen.findByText("ABCDE-FGHJK")).toBeVisible();
+    expect(newerSynced).toHaveBeenCalledTimes(2);
   });
 
   it("No ends the code: a new one is needed", async () => {

@@ -53,7 +53,12 @@ const PAIRS: Record<number, SentencePairs> = {
     source: "offline",
   },
 };
-const DUTCH: Record<number, string> = { 3: "Ik bel mijn zus op.", 4: "Ze woont.", 5: "Niet." };
+const DUTCH: Record<number, string> = {
+  3: "Ik bel mijn zus op.",
+  4: "Ze woont.",
+  5: "Niet.",
+  6: "Hij kijkt.",
+};
 
 const none = (sent: number, retry = false): SentencePairs => ({
   sent,
@@ -264,6 +269,74 @@ describe("TranslatePop", () => {
     unmount();
     expect(last()).toEqual([]);
   });
+
+  const lit = () => [...document.querySelectorAll(".tr-en [data-sel]")].map((e) => e.textContent);
+
+  it("marks the English of the selected Dutch words, and only those", async () => {
+    show(services().s, { sents: [3], lit: new Set([12, 13]) });
+    await screen.findByRole("button", { name: "sister" });
+    expect(lit()).toEqual(["my", " ", "sister"]);
+  });
+
+  it("a pair is marked when any of its Dutch words is selected", async () => {
+    // "op" alone (14) marks the whole pair "'m calling"; nothing lies between "I" and "'m".
+    show(services().s, { sents: [3], lit: new Set([14]) });
+    await screen.findByRole("button", { name: "calling" });
+    expect(lit()).toEqual(["'m", " ", "calling"]);
+  });
+
+  it("across sentences, each sentence marks its own words; punctuation between them stays unmarked", async () => {
+    show(services().s, { sents: [3, 4], lit: new Set([13, 20]) });
+    await screen.findByRole("button", { name: "She" });
+    expect(lit()).toEqual(["sister", "She"]);
+  });
+
+  it("a whole sentence selected word by word marks every paired word and the spaces between", async () => {
+    show(services().s, { sents: [3], lit: new Set([10, 11, 12, 13, 14]) });
+    await screen.findByRole("button", { name: "sister" });
+    expect(lit()).toEqual(["I", "'m", " ", "calling", " ", "my", " ", "sister"]);
+  });
+
+  it("without lit nothing is marked", async () => {
+    show(services().s, { sents: [3, 4] });
+    await screen.findByRole("button", { name: "sister" });
+    expect(lit()).toEqual([]);
+  });
+
+  it("English without pairs, and the plain sentence translation, are never marked", async () => {
+    // Sentence 5 has English and no pairs; sentence 6 falls back to the plain translation.
+    const { s } = services({
+      textSentenceTranslations: vi.fn(async () => ({ [DUTCH[6]!]: "Plain." })),
+    });
+    show(s, { sents: [5, 6], lit: new Set([30, 31, 40]) });
+    await screen.findByText(/Plain\./);
+    expect(lit()).toEqual([]);
+  });
+
+  it("a tapped word keeps its mark and takes its pair's color", async () => {
+    show(services().s, { sents: [3], lit: new Set([13]) });
+    await userEvent.click(await screen.findByRole("button", { name: "sister" }));
+    const sister = screen.getByRole("button", { name: "sister" });
+    expect(sister.dataset["c"]).toBe("yellow");
+    expect(sister.hasAttribute("data-sel")).toBe(true);
+  });
+
+  it("the space inside a tapped pair takes the pair's color, and loses it on a second tap", async () => {
+    show(services().s, { sents: [3], lit: new Set([12, 14]) });
+    // Marked: "'m calling my". The space inside the pair, then the one before "my".
+    const calling = await screen.findByRole("button", { name: "calling" });
+    const gaps = () =>
+      [...document.querySelectorAll<HTMLElement>(".tr-gap[data-sel]")].map((g) => g.dataset["c"]);
+    expect(gaps()).toEqual([undefined, undefined]);
+    await userEvent.click(calling);
+    expect(calling.dataset["c"]).toBe("yellow");
+    // The space between two pairs belongs to neither: it keeps the selection's mark.
+    expect(gaps()).toEqual(["yellow", undefined]);
+    await userEvent.click(screen.getByRole("button", { name: "my" }));
+    expect(gaps()).toEqual(["yellow", undefined]);
+    await userEvent.click(calling);
+    expect(gaps()).toEqual([undefined, undefined]);
+  });
 });
 
 /* ---------- In the reader ---------- */
@@ -349,5 +422,22 @@ describe("Translate in the reader", () => {
     await waitFor(() => expect(boxes()).toEqual([]));
     expect(calls).toEqual([]);
     expect(await base.annotations!(TEXT)).toEqual([]);
+  });
+
+  it("the English of the held word is marked when Translate opens", async () => {
+    const s = createMockServices({ latencyMs: 0, demoLibrary: true });
+    render(
+      <App services={s} history={createMemoryHistory({ initialEntries: [`/read/${TEXT}`] })} />,
+    );
+    await screen.findAllByText("zus", { selector: "[data-tok]" }, SLOW);
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Translate" }));
+    await waitFor(() =>
+      expect(bar.querySelector(".tr-en")?.textContent).toBe("I'm calling my sister."),
+    );
+    expect([...bar.querySelectorAll(".tr-en [data-sel]")].map((e) => e.textContent)).toEqual([
+      "sister",
+    ]);
   });
 });

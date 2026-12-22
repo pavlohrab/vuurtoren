@@ -5,6 +5,7 @@
  * understand, one next step, and the original text as details.
  */
 
+import type { AIError } from "@app/ai";
 import { DEMO_SITE } from "../platform/demoSite.js";
 
 type ErrorSource = "nlp" | "anki" | "network" | "other";
@@ -30,13 +31,60 @@ export type SettingsPlace = {
 export const SETTINGS_PLACES = {
   words: { section: "words", label: "Your words" },
   devices: { section: "devices", label: "Your devices" },
-  ai: { section: "ai", label: "AI" },
+  ai: { section: "ai", label: "AI settings" },
   data: { section: "data", label: "Data" },
   reading: { section: "reading", label: "Reading" },
 } as const satisfies Record<string, SettingsPlace>;
 
 const rawMessage = (e: unknown): string =>
   e instanceof Error ? e.message : typeof e === "string" ? e : e == null ? "" : String(e);
+
+/** By name, with a type-only import: `@app/ai` stays out of the app's first chunk. */
+const isAIError = (e: unknown): e is AIError => e instanceof Error && e.name === "AIError";
+
+/**
+ * The text without the learner's own addresses: they never go on screen or into a report. One
+ * may be written without http ("192.168.1.5:8000"), so the word after "unreachable at" and
+ * "parse URL from" goes too, and the host an AI error names.
+ */
+export function withoutAddress(text: string, e: unknown): string {
+  const host = isAIError(e) ? e.address?.host : undefined;
+  return (host ? text.replaceAll(host, "<server>") : text)
+    .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>")
+    .replace(/(unreachable at |parse URL from )[^\s)]+/g, "$1<server>");
+}
+
+/** A provider's error: what to say, and whether the fix is in Settings → AI. */
+function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
+  const say = (text: keyof typeof AI_TEXTS, button = false): Omit<FriendlyError, "details"> => ({
+    source: "other",
+    ...AI_TEXTS[text],
+    ...(button ? { go: SETTINGS_PLACES.ai } : {}),
+  });
+  switch (e.kind) {
+    case "auth":
+      return say("auth", true);
+    case "quota":
+      return say("quota");
+    case "rate-limit":
+      return say("rateLimit");
+    case "cors":
+    case "network":
+      return e.address?.check ? say("local", true) : say("offline");
+    case "timeout":
+      return say("timeout");
+    case "model":
+      return say("model", true);
+    case "bad-request":
+      return say("badRequest", true);
+    case "unusable":
+      return say("unusable", true);
+    case "server":
+      if (e.status !== undefined) return say("server");
+      // Our own plain words stay as they are.
+      return raw && !technical(raw) ? { source: "other", message: raw } : say("unusable", true);
+  }
+}
 
 /**
  * An error whose message we wrote for the learner. It is shown as it is, whatever its length;
@@ -46,6 +94,72 @@ export class OurError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "OurError";
+  }
+}
+
+/** What an AI provider's error says, one entry per cause. Each text is here once. */
+const AI_TEXTS = {
+  auth: {
+    message: "Your AI provider did not accept your API key.",
+    next: "Open Settings → AI (optional), enter the key again or enter a new one, and press Save key.",
+  },
+  quota: {
+    message: "Your AI provider says that you have no credit left or have reached your limit.",
+    next: "Check your account on their website.",
+  },
+  rateLimit: {
+    message: "Your AI provider is asking you to wait.",
+    next: "Try again in a few minutes.",
+  },
+  offline: {
+    message: "Vuurtoren can't reach your AI provider.",
+    next: "Check your internet connection, then try again.",
+  },
+  local: {
+    message: "Vuurtoren can't reach your AI provider.",
+    next: "Make sure that it is running and that its address is right in Settings → AI (optional) → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
+  },
+  timeout: { message: "Your AI provider took too long to answer.", next: "Try again." },
+  server: { message: "Your AI provider has a problem right now.", next: "Try again later." },
+  model: {
+    message: "Your AI provider can't find the AI model that is set in Vuurtoren.",
+    next: "Open Settings → AI (optional) and choose another one under Model.",
+  },
+  badRequest: {
+    message: "Your AI provider did not accept what Vuurtoren sent.",
+    next: "Open Settings → AI (optional), choose another AI model under Model, then try again.",
+  },
+  locked: {
+    message: "Your API key is locked.",
+    next: "Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+  },
+  unusable: {
+    message: "The AI's reply could not be read.",
+    next: "Try again. If it happens again, open Settings → AI (optional) and choose another AI model under Model.",
+  },
+} as const;
+/** In a lesson, said before the message of a check that failed. */
+export const AI_CHECK_LEAD =
+  "The AI could not check your sentence. If you go on, it will not count as right or wrong.";
+/** Said before the reason when the AI could not write a story. */
+export const STORY_NOT_WRITTEN = "The text couldn't be written.";
+
+/** The saved API key needs its passphrase, once per session. Not a key the provider refused. */
+export class AILockedError extends Error {
+  override readonly name = "AILockedError";
+  constructor() {
+    super(`${AI_TEXTS.locked.message} ${AI_TEXTS.locked.next}`);
+  }
+}
+
+/**
+ * The AI could not check a sentence in Practice. Nothing was written, so the lesson may go on
+ * without grading it. It is described by its cause.
+ */
+export class AICheckError extends Error {
+  override readonly name = "AICheckError";
+  constructor(override readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
   }
 }
 
@@ -148,24 +262,28 @@ const technical = (m: string) => looksTechnical(m) || m.length > 160;
 export function underlyingError(e: unknown): string | undefined {
   let at = e;
   while (at instanceof OurError && at.cause !== undefined) at = at.cause;
-  // The server's address is the learner's own: it never goes on screen or into a report. It
-  // may be written without http ("192.168.1.5:8000"), so the word after "unreachable at" and
-  // "parse URL from" goes too.
-  const raw = rawMessage(at)
-    .trim()
-    .replace(/\bhttps?:\/\/[^\s)]+/g, "<server>")
-    .replace(/(unreachable at |parse URL from )[^\s)]+/g, "$1<server>");
+  const raw = withoutAddress(rawMessage(at).trim(), at);
   return raw && raw !== describeError(e).message ? raw : undefined;
 }
 
 /** Map any thrown value to a plain message, a next step and the technical details. */
 export function describeError(e: unknown, fallback = "Something went wrong."): FriendlyError {
+  // A cause with no plain words of its own counts as an answer that could not be used.
+  if (e instanceof AICheckError) return describeError(e.cause, AI_TEXTS.unusable.message);
   const raw = rawMessage(e).trim();
   const details = raw || undefined;
   const withDetails = (f: Omit<FriendlyError, "details">): FriendlyError =>
     details ? { ...f, details } : f;
 
   if (e instanceof OurError && raw) return { source: "other", message: raw };
+
+  if (e instanceof AILockedError)
+    return { source: "other", ...AI_TEXTS.locked, go: SETTINGS_PLACES.ai };
+
+  if (isAIError(e)) {
+    const said = describeAI(e, raw);
+    return said.message === raw ? said : { ...said, details: withoutAddress(raw, e) };
+  }
 
   if (raw.includes("no language server on this phone")) {
     return withDetails({

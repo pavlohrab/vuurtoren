@@ -157,9 +157,11 @@ test.describe("phone 412px", () => {
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
     await openDemoStory(page);
     // One flow: one quiet line says where the reader is ("2 of 11"), no other counters.
-    const where = page.locator(".book-left");
-    await expect(where).toHaveText(/^(Page )?\d+ of \d+ · \d+ min left$/);
+    await expect(page.locator(".book-left")).toHaveText(/^(Page )?\d+ of \d+ · \d+ min left$/);
     await expect(page.locator(".reader-pager-count")).toHaveCount(0);
+    // The page part alone: the minutes left can change while the page stays the same.
+    const where = page.locator(".book-left > span").first();
+    await expect(where).toHaveText(/^(Page )?\d+ of \d+/);
     const first = await where.textContent();
     // The text area is one screen wide: nothing sticks out.
     const vp = (await page.locator(".book-vp").boundingBox())!;

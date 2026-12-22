@@ -72,6 +72,8 @@ export function AISettings() {
   if (!form) return null;
   const preset = presetFor(form.provider);
   const st = status.data;
+  // "Other" may be a hosted service: its key is optional.
+  const takesKey = preset.needsKey || st?.keySaved || preset.id === "custom";
   const set = (patch: Partial<AISettingsData>) => setDraft({ ...form, ...patch });
   const pickProvider = (id: string) => {
     const p = presetFor(id as ProviderId);
@@ -94,7 +96,7 @@ export function AISettings() {
       <p className="k-hint" style={{ margin: 0 }}>
         {preset.note}
       </p>
-      {preset.needsKey || st?.keySaved ? (
+      {takesKey ? (
         <Input
           label="API key"
           type="password"
@@ -177,7 +179,7 @@ export function AISettings() {
             value={form.baseUrl}
             onChange={(e) => set({ baseUrl: e.target.value })}
           />
-          {preset.needsKey || st?.keySaved ? (
+          {takesKey ? (
             <Input
               label="Key passphrase (optional)"
               type="password"
