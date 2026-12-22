@@ -1061,7 +1061,13 @@ async function fetchBundles(
         ) {
           bundle.extras = null;
         }
-        if (!bundle.extras && (bundle.grammar?.version ?? 0) <= old.grammar!) {
+        // Without its English the bundle is taken only for newer grammar on the same analysis,
+        // which the English kept indexes.
+        if (
+          !bundle.extras &&
+          (bundle.analyzerVersion !== old.analyzerVersion ||
+            (bundle.grammar?.version ?? 0) <= old.grammar!)
+        ) {
           kept[w.textId] = at;
           continue;
         }

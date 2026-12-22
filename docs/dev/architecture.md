@@ -200,7 +200,8 @@ text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/serv
 A device that has them takes a newer bundle only for an unopened text that gets English from AI, in
 its first day (`newerBundle`, section 4.12 of algorithms.md). A device whose hits are of an older
 grammar version (`GRAMMAR_VERSION`) also takes the newer hits, but its English changes only by that
-rule. When a bundle brings no newer hits, it asks again a day later.
+rule, and it keeps its own analysis when the bundle's is of another analyzer version. When it takes
+nothing from a bundle, it asks again a day later.
 
 ## A phone and its computer
 
