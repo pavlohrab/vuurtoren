@@ -12,7 +12,12 @@ import {
   DEFAULT_FSRS_PARAMS,
   type LanguageProfile,
   defaultProfile,
+  formatInterval,
+  isDone,
   meaningKey,
+  nextStudyDayStart,
+  ref,
+  reviewRefs,
   studyDayStart,
 } from "@app/core";
 import { inYourWords } from "@app/ui";
@@ -380,11 +385,12 @@ describe("native services", () => {
     expect(card).toMatchObject({ layout: "vocab", word: "de kat", gloss: "cat", isNew: true });
     // It came from a deck file, so the review shows its deck.
     expect(card.fromAnki).toBe(true);
-    expect(card.intervals).toEqual({ 1: "1m", 2: "6m", 3: "10m", 4: expect.stringMatching(/d$/) });
+    const next = formatInterval(nextStudyDayStart(NOW) - NOW);
+    expect(card.intervals).toEqual({ 1: "1m", 2: next, 3: next, 4: expect.stringMatching(/d$/) });
     const blob = await live.mediaFile(card.media["k.png"]!);
     expect(blob?.type).toBe("image/png");
 
-    const { reviewId } = await live.answerReview(card.cardId, 3, 4000);
+    const { reviewId } = await live.answerReview(card.cardId, 1, 4000);
     tick(1000);
     // It can come forward in this session, even though it is already off the Today list.
     const after = await live.reviewQueue(undefined, {
@@ -393,7 +399,7 @@ describe("native services", () => {
     });
     expect(after).toMatchObject({ due: 0, fresh: 0 });
     expect(after.cards[0]).toMatchObject({ cardId: 11, isNew: false });
-    expect(after.cards[0]?.intervals[1]).toBe("1m");
+    expect(after.cards[0]?.intervals[1]).toBe(formatInterval(nextStudyDayStart(NOW) - NOW - 1000));
     expect(await live.reviewQueue()).toMatchObject({ due: 0, fresh: 0, waiting: 0, cards: [] });
     tick(60 * 60_000);
     expect(await live.reviewQueue()).toMatchObject({ cards: [] });
@@ -868,5 +874,152 @@ describe("starter words", () => {
     const de = col.notes.find((n) => n.fields[0]?.startsWith("de["))!;
     expect(de.fields[0]).toBe("de[sound:word-600ccd1b71569232.mp3]");
     expect(col.notes.filter((n) => n.fields.join("").includes("[sound:"))).toHaveLength(1);
+  });
+});
+
+describe("a card answered today waits for the next day", () => {
+  const MIN = 60_000;
+  const tomorrow = nextStudyDayStart(NOW);
+
+  /** The deck moved from Anki: card 10 is in review, card 20 is new. */
+  async function moved() {
+    const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await s.live.moveFromAnki();
+    const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card;
+    /** The queue as the Review screen asks for it after answering `ids` in this run. */
+    const run = async (ids: number[]) =>
+      s.live.reviewQueue(undefined, { day: studyDayStart(s.at()), ids });
+    const ids = async (ids: number[] = []) => (await run(ids)).cards.map((c) => c.cardId);
+    return { ...s, card, run, ids };
+  }
+
+  it("keeps a failed new card off Review until the next study day starts", async () => {
+    const { live, tick, card, ids } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 1, 3000);
+    tick(15 * MIN);
+    expect(await ids()).not.toContain(20);
+    expect((await card(20)).schedule!.due).toBe(tomorrow);
+    tick(tomorrow - NOW);
+    expect(await ids()).toContain(20);
+  });
+
+  it("does not bring a new card answered Good back in the same run", async () => {
+    const { live, tick, card, run } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 3, 3000);
+    expect((await card(20)).schedule!).toMatchObject({ state: 1, due: tomorrow });
+    tick(15 * MIN);
+    const q = await run([20]);
+    expect(q.cards.map((c) => c.cardId)).not.toContain(20);
+    expect(q).toMatchObject({ waiting: 0, nextDue: null });
+  });
+
+  it.each([1, 3] as const)(
+    "brings a failed new card back once in the same run (retry rated %i)",
+    async (retry) => {
+      const { live, tick, at, card, run, ids } = await moved();
+      await live.reviewQueue();
+      await live.answerReview(20, 1, 3000);
+      await live.answerReview(10, 3, 3000);
+      // Missed a moment ago: it waits its learning step of one minute.
+      expect((await run([20])).nextDue).toBe(at() + MIN);
+      tick(MIN);
+      expect(await ids([20])).toContain(20);
+      await live.answerReview(20, retry, 3000);
+      expect((await card(20)).schedule!.due).toBeGreaterThanOrEqual(tomorrow);
+      tick(15 * MIN);
+      expect(await run([20])).toMatchObject({ waiting: 0, nextDue: null });
+      expect(await ids([20])).not.toContain(20);
+    },
+  );
+
+  it("brings a failed review card back once after its relearning step", async () => {
+    const { live, tick, at, card, run, ids } = await moved();
+    tick((await card(10)).schedule!.due - at() + MIN);
+    await live.reviewQueue();
+    await live.answerReview(10, 1, 3000);
+    await live.answerReview(20, 3, 3000);
+    expect((await card(10)).schedule!.due).toBe(nextStudyDayStart(at()));
+    expect((await run([10])).nextDue).toBe(at() + 10 * MIN);
+    tick(10 * MIN);
+    expect(await ids([10])).toContain(10);
+    await live.answerReview(10, 1, 3000);
+    tick(15 * MIN);
+    expect(await ids([10])).not.toContain(10);
+  });
+
+  it("puts the card's earlier due time back when a review is undone", async () => {
+    const { live, tick, at, card } = await moved();
+    tick((await card(10)).schedule!.due - at() + MIN);
+    const before = (await card(10)).schedule!;
+    const first = await live.answerReview(10, 1, 3000);
+    const failed = (await card(10)).schedule!;
+    const second = await live.answerReview(10, 3, 3000);
+    await live.undoReview(10, second.reviewId);
+    expect((await card(10)).schedule).toEqual(failed);
+    await live.undoReview(10, first.reviewId);
+    expect((await card(10)).schedule).toEqual(before);
+  });
+
+  it("does a card's plan item with its first answer", async () => {
+    const { live, card } = await moved();
+    const done = async () => {
+      const reviews = (await repo!.nativeReviews("nl")).filter((r) => r.at >= studyDayStart(NOW));
+      const refs = reviews.flatMap((r) =>
+        reviewRefs({ cardId: r.cardId, key: null, first: false }),
+      );
+      const facts = {
+        items: new Set<string>(),
+        keys: new Set<string>(),
+        cards: new Set(reviews.map((r) => r.cardId)),
+        planRefs: new Set(refs),
+      };
+      return isDone(ref.card(20), facts);
+    };
+    expect(await done()).toBe(false);
+    await live.answerReview(20, 1, 3000);
+    expect(await done()).toBe(true);
+    expect((await card(20)).schedule!.due).toBe(tomorrow);
+  });
+
+  it("shows on the buttons when each answer brings the card back", async () => {
+    const { live, tick, run } = await moved();
+    const fresh = (await live.reviewQueue()).cards.find((c) => c.cardId === 20)!;
+    const next = formatInterval(tomorrow - NOW);
+    // A miss comes back in the run after its step; Hard and Good wait for the next day.
+    expect(fresh.intervals).toEqual({
+      1: "1m",
+      2: next,
+      3: next,
+      4: expect.stringMatching(/d$/),
+    });
+    await live.answerReview(20, 1, 3000);
+    tick(MIN);
+    const again = (await run([20])).cards.find((c) => c.cardId === 20)!;
+    // It has had its one return: a second miss waits too.
+    expect(again.intervals[1]).toBe(formatInterval(tomorrow - NOW - MIN));
+  });
+
+  it("holds a word missed in a reader blank until the next day too", async () => {
+    const { evidence, card } = await moved();
+    expect(await evidence.cloze("huis", false, false)).toBe(true);
+    expect((await card(10)).schedule!).toMatchObject({ state: 3, due: tomorrow });
+  });
+
+  it("keeps the same due time after a rebuild and on a device that syncs", async () => {
+    const { live, card } = await moved();
+    await live.reviewQueue();
+    await live.answerReview(20, 3, 3000);
+    const stored = (await card(20)).schedule!;
+    await repo!.rebuild();
+    expect((await card(20)).schedule).toEqual(stored);
+    const other = await createRepository(await createNodeDriver(), { deviceId: "e" });
+    try {
+      await other.importEvents(await repo!.exportEvents());
+      expect((await other.nativeCard("nl", 20))!.card.schedule).toEqual(stored);
+    } finally {
+      await other.close();
+    }
   });
 });

@@ -15,6 +15,8 @@ import {
   type NativeNotetype,
   type WordKnowledge,
   answerCard,
+  cardNotBefore,
+  retryDue,
   classifyCard,
   mergeKnowledge,
   nextStudyDayStart,
@@ -521,11 +523,12 @@ export async function applyNativeEvent(
         // disagree slightly on such a card until its next answer.
         const options = (await deckOptions(driver, e.lang)).get(String(row["deck"]));
         const params = (await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS;
-        schedule = answerCard(current, e.rating, e.at, {
+        const again = answerCard(current, e.rating, e.at, {
           options: options ?? DEFAULT_DECK_OPTIONS,
           params,
           fuzz: false,
         });
+        schedule = cardNotBefore(again, e.at);
       }
       await setSchedule(driver, e.cardId, schedule);
       await driver.exec(
@@ -578,7 +581,9 @@ export async function applyNativeEvent(
             schedule ? JSON.stringify(schedule) : null,
             String(r["id"]),
           ]);
-          schedule = answerCard(schedule, Number(r["rating"]) as CardRating, Number(r["at"]), ctx);
+          const at = Number(r["at"]);
+          const next = answerCard(schedule, Number(r["rating"]) as CardRating, at, ctx);
+          schedule = cardNotBefore(next, at);
         }
       }
       await setSchedule(driver, e.cardId, schedule ?? null);
@@ -1107,30 +1112,36 @@ export function nativeQueries(driver: SqlDriver) {
       const ids = [...new Set([...plan.ids, ...more, ...retries])];
       const retrySet = new Set(retries);
       const available = new Map<number, NativeCard>();
-      const repeat: NativeCard[] = [];
+      const repeat: { card: NativeCard; at: number }[] = [];
       let nextRepeat = Infinity;
+      const options = await deckOptions(driver, lang);
       for (const row of ids.length
         ? await driver.exec(
-            `SELECT c.*, EXISTS (SELECT 1 FROM native_reviews r
-           WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ? AND r.rating > 0) AS answered
-         FROM native_cards c WHERE c.lang = ? AND c.suspended = 0
-           AND c.id IN (SELECT value FROM json_each(?))`,
+            `SELECT c.*,
+           (SELECT r.rating FROM native_reviews r
+             WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ?1 AND r.rating > 0
+             ORDER BY r.rowid DESC LIMIT 1) AS last,
+           (SELECT count(*) FROM native_reviews r
+             WHERE r.card_id = c.id AND r.lang = c.lang AND r.at >= ?1 AND r.rating = 1) AS misses
+         FROM native_cards c WHERE c.lang = ?2 AND c.suspended = 0
+           AND c.id IN (SELECT value FROM json_each(?3))`,
             [dayStart, lang, JSON.stringify(ids)],
           )
         : []) {
         const card = toCard(row);
         const step = card.schedule;
-        if (!row["answered"]) {
+        if (row["last"] === null) {
           available.set(card.id, card);
-        } else if (
-          retrySet.has(card.id) &&
-          step &&
-          (step.state === 1 || step.state === 3) &&
-          step.due <= learnAheadUntil(now)
-        ) {
-          repeat.push(card);
-          nextRepeat = Math.min(nextRepeat, step.due);
+          continue;
         }
+        // A missed card comes back once in its Review run, when its step ends, although its due
+        // time is already the next study day. A second miss that day waits with the rest.
+        const missedOnce = Number(row["last"]) === 1 && Number(row["misses"]) === 1;
+        if (!retrySet.has(card.id) || !step || !missedOnce) continue;
+        const at = retryDue(step, options.get(card.deck) ?? DEFAULT_DECK_OPTIONS);
+        if (at === undefined || at > learnAheadUntil(now)) continue;
+        repeat.push({ card, at });
+        nextRepeat = Math.min(nextRepeat, at);
       }
       const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
       const plannedIds = new Set(plan.ids);
@@ -1138,8 +1149,9 @@ export function nativeQueries(driver: SqlDriver) {
         .filter((id) => !plannedIds.has(id))
         .flatMap((id) => available.get(id) ?? []);
       const ready = repeat
-        .sort((a, b) => a.schedule!.due - b.schedule!.due)
-        .filter((card) => card.schedule!.due <= now || planned.length + optional.length === 0);
+        .sort((a, b) => a.at - b.at)
+        .filter((r) => r.at <= now || planned.length + optional.length === 0)
+        .map((r) => r.card);
       const cards = [...ready, ...planned, ...optional];
       const fresh = planned.filter((card) => !card.schedule).length;
       return {
@@ -1161,9 +1173,9 @@ export function nativeQueries(driver: SqlDriver) {
       for (const r of await driver.exec(
         `SELECT CAST((due - ?) / ? AS INTEGER) AS d, count(*) AS n FROM native_cards
           WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due >= ? AND due < ?
-            AND json_extract(schedule, '$.state') = 2
+            AND (json_extract(schedule, '$.state') = 2 OR due >= ?)
           GROUP BY d`,
-        [from, DAY_MS, lang, from, from + days * DAY_MS],
+        [from, DAY_MS, lang, from, from + days * DAY_MS, nextStudyDayStart(from)],
       )) {
         const d = Number(r["d"]);
         if (d >= 0 && d < out.length) out[d] = Number(r["n"]);

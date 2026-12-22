@@ -19,6 +19,7 @@ import {
 } from "ts-fsrs";
 import { toFsrsCard } from "../fsrsCard.js";
 import type { CardMemory } from "../memory.js";
+import { nextStudyDayStart } from "./text.js";
 import type { CardRating, CardReview, CardSchedule, DeckOptions } from "./types.js";
 
 const DAY_MS = 86_400_000;
@@ -102,6 +103,27 @@ export function answerCard(
 ): CardSchedule {
   const f = schedulerFor(ctx.options, ctx.params, ctx.fuzz ?? true);
   return fromCard(f.next(toCard(schedule, now), new Date(now), rating as Grade).card, now);
+}
+
+/**
+ * A card answered in Vuurtoren is due at the earliest when the next study day starts, so a
+ * learning step of minutes does not bring it back the same day. Imported reviews keep their due.
+ */
+export function cardNotBefore(schedule: CardSchedule, answeredAt: number): CardSchedule {
+  const earliest = nextStudyDayStart(answeredAt);
+  return schedule.due >= earliest ? schedule : { ...schedule, due: earliest };
+}
+
+/**
+ * When the learning or relearning step of a missed card ends, for its one return in the same
+ * Review run. Undefined for a card with no step to wait for.
+ */
+export function retryDue(schedule: CardSchedule, options: DeckOptions): number | undefined {
+  if (schedule.state === 2) return undefined;
+  const steps = schedule.state === 3 ? options.relearningSteps : options.learningSteps;
+  const step = steps[schedule.learningSteps];
+  if (step === undefined) return undefined;
+  return schedule.lastReview + Math.max(1, Math.round(step)) * 60_000;
 }
 
 /** What each button would do now: the next schedule per rating. */

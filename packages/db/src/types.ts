@@ -1296,7 +1296,7 @@ export interface Repository {
   ): Promise<NativeQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a
-   * study day), for spreading new due dates.
+   * study day), for spreading new due dates. Learning cards count from the second day on.
    */
   nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
   /**

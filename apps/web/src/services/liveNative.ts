@@ -48,6 +48,7 @@ import {
   NORMAL_WEEK,
   type WeekLoad,
   answerCard,
+  cardNotBefore,
   balanceInterval,
   clozeNumbers,
   dailyLoad,
@@ -227,8 +228,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
       ? renderTemplate(tmpl.back, fields, card.ord, true, front.html)
       : { html: note.fields.slice(1).join("<br>"), audio: [] };
     const preview = previewCard(card.schedule, at, { options: v.options, params: p, fuzz: false });
+    // The buttons say when the card comes back: the next study day at the earliest. A first miss
+    // of the day is the exception, back in this run when its step ends.
+    const answeredToday = (card.schedule?.lastReview ?? 0) >= studyDayStart(at);
     const intervals = {} as Record<CardRating, string>;
-    for (const r of [1, 2, 3, 4] as const) intervals[r] = formatInterval(preview[r].due - at);
+    for (const r of [1, 2, 3, 4] as const) {
+      const returns = r === 1 && !answeredToday && preview[r].state !== 2;
+      const next = returns ? preview[r] : cardNotBefore(preview[r], at);
+      intervals[r] = formatInterval(next.due - at);
+    }
     // Vuurtoren lays out a vocabulary card itself when it shows the word on the front (a
     // recognition card); other templates (production cards, clozes) keep their own layout.
     const vocab = notetype.vocab;
@@ -586,6 +594,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       });
       if (schedule.state === 2)
         schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
+      schedule = cardNotBefore(schedule, at);
       const stored = await repo.append({
         type: "CardReviewed",
         lang,
@@ -1086,6 +1095,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (schedule.state === 2) {
       schedule = await balanced(lang, schedule, prev, at, target.options.maxInterval);
     }
+    schedule = cardNotBefore(schedule, at);
     await repo.append({
       type: "CardReviewed",
       lang,

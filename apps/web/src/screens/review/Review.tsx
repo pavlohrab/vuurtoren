@@ -377,8 +377,8 @@ export function Review() {
   }, [card, shown, setShown, answer, takeBack, wordSaying, play]);
 
   const waiting = queue.data?.waiting ?? 0;
-  // To go: the cards ready now. A new card answered once comes back later and counts under
-  // "to retry" until then, so the number moves with every first answer.
+  // To go: the cards ready now. A missed card comes back once and counts under "to retry" until
+  // then, so the number moves with every first answer.
   const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
   const left = toGo + waiting;
   const deferred = queue.data?.deferred ?? 0;

@@ -4,6 +4,7 @@ import {
   type NativeNotetype,
   answerCard,
   defaultProfile,
+  nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
@@ -882,6 +883,25 @@ describe("native card store", () => {
     expect(counts[dueDay]).toBe(1);
   });
 
+  it("counts a learning card that waits for a coming day, not one due today", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const step = answerCard(undefined, 1, T0, ctx);
+    const reviewed = (cardId: number, due: number): AppEvent => ({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId,
+      rating: 1,
+      at: T0,
+      durationMs: 1000,
+      schedule: { ...step, due },
+    });
+    await repo.append(reviewed(102, T0 + DAY));
+    expect((await repo.nativeDueCounts("nl", T0, 2))[1]).toBe(1);
+    await repo.append(reviewed(103, T0 + 60_000));
+    expect((await repo.nativeDueCounts("nl", T0, 2))[0]).toBe(0);
+  });
+
   it("lists due words, a card's history and the last answer to undo; reviews count as activity", async () => {
     const { repo, clock } = await newRepo();
     await repo.append(imported);
@@ -1101,6 +1121,32 @@ describe("native cards on two devices", () => {
     await expectSame(a, b);
     expect((await a.repo.fsrsParams("nl"))?.params).toEqual(pb);
     expect((await schedule(a, 102))?.stability).toBe(22);
+  });
+
+  it("an answer replayed after another device's waits for the next study day", async () => {
+    const { a, b } = await pair();
+    // Both answer the same card before they sync: the second is scheduled again on replay.
+    await answer(a, 101, 1, T0 + 1000);
+    await answer(b, 101, 1, T0 + 2000);
+    await exchange(a, b);
+    await expectSame(a, b);
+    expect((await schedule(a, 101))?.due).toBe(nextStudyDayStart(T0 + 2000));
+    await a.repo.rebuild();
+    await expectSame(a, b);
+  });
+
+  it("an undo replays a later answer to the next study day at the earliest", async () => {
+    const { a, b } = await pair();
+    const first = await answer(a, 101, 3, T0 + 1000);
+    await exchange(a, b);
+    await answer(b, 101, 1, T0 + 2000);
+    a.at(T0 + 3000);
+    await a.repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 101, reviewId: first.id });
+    await exchange(a, b);
+    await expectSame(a, b);
+    expect((await schedule(a, 101))?.due).toBe(nextStudyDayStart(T0 + 2000));
+    await a.repo.rebuild();
+    await expectSame(a, b);
   });
 
   it("an undo on one device keeps a later answer from the other", async () => {
