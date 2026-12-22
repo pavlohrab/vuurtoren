@@ -1,5 +1,5 @@
 import { MIN_TOPIC_ITEMS } from "../practice/topic.js";
-import type { Skill } from "../practice/types.js";
+import { ALL_SKILLS, type Skill } from "../practice/types.js";
 import type { ItemRef } from "./types.js";
 
 /** Items in steps 1 and 2 on a usual day. */
@@ -36,12 +36,14 @@ export const USUAL_MIN = 10;
 export const DAY_BACK_NEW_WORDS = 10;
 
 /**
- * The stored New words a day as the plan reads it: 5 to 100, and 0 only with Anki.
+ * The stored New words a day as the plan reads it: 5 to 100, 0 only with Anki, and the default
+ * for a value that is no number.
  * The caller never saves the result back.
  */
 export function newWordsPerDayOf(stored: number, anki: boolean): number {
   if (stored === 0 && anki) return 0;
-  return Math.min(100, Math.max(5, stored));
+  const n = Math.min(100, Math.max(5, stored));
+  return Number.isNaN(n) ? NEW_WORDS_PER_DAY : n;
 }
 
 export const ref = {
@@ -60,28 +62,47 @@ export type ParsedRef =
   | { type: "n" | "k" | "m" | "e"; key: string }
   | { type: "g"; topic: string; index: number };
 
-/** Reads a ref back. Splits on the first ":" only, since keys may hold one. */
-export function parseRef(r: ItemRef): ParsedRef {
+/** A whole number of 0 or more, written in digits. */
+const WHOLE = /^\d+$/;
+
+/** Reads a ref back, or null. Splits on the first ":" only, since keys may hold one. */
+function readRef(r: ItemRef): ParsedRef | null {
   const at = r.indexOf(":");
   const type = r.slice(0, at);
   const rest = r.slice(at + 1);
   switch (type) {
     case "x": {
       const nul = rest.indexOf("\u0000");
-      return { type, key: rest.slice(0, nul), skill: rest.slice(nul + 1) as Skill };
+      const skill = ALL_SKILLS.find((s) => s === rest.slice(nul + 1));
+      return nul > 0 && skill ? { type, key: rest.slice(0, nul), skill } : null;
     }
     case "c":
-      return { type, cardId: Number(rest) };
+      return WHOLE.test(rest) ? { type, cardId: Number(rest) } : null;
     case "n":
     case "k":
     case "m":
     case "e":
-      return { type, key: rest };
+      return rest ? { type, key: rest } : null;
     case "g": {
       const colon = rest.indexOf(":");
-      return { type, topic: rest.slice(0, colon), index: Number(rest.slice(colon + 1)) };
+      const index = rest.slice(colon + 1);
+      return colon > 0 && WHOLE.test(index)
+        ? { type, topic: rest.slice(0, colon), index: Number(index) }
+        : null;
     }
     default:
-      throw new Error(`Unknown item ref: ${r}`);
+      return null;
   }
+}
+
+/** Reads a ref back. Throws on a ref this app cannot read; `isItemRef` tells first. */
+export function parseRef(r: ItemRef): ParsedRef {
+  const parsed = readRef(r);
+  if (!parsed) throw new Error(`Unknown item ref: ${r}`);
+  return parsed;
+}
+
+/** True for a ref this app can read. A synced plan or answer may hold refs of a newer app. */
+export function isItemRef(r: unknown): r is ItemRef {
+  return typeof r === "string" && readRef(r) !== null;
 }

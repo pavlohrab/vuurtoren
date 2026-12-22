@@ -16,6 +16,7 @@ import {
   NEW_WORDS_PER_DAY,
   NORMAL_CAP,
   USUAL_PLANS,
+  isItemRef,
   newWordsPerDayOf,
   parseRef,
   ref,
@@ -39,6 +40,32 @@ describe("item refs", () => {
   it("keeps keys with colons and meaning rows", () => {
     expect(parseRef(ref.known("bank~bench"))).toEqual({ type: "k", key: "bank~bench" });
     expect(parseRef(ref.met("a:b"))).toEqual({ type: "m", key: "a:b" });
+    expect(parseRef(ref.mistake("a:b"))).toEqual({ type: "e", key: "a:b" });
+    expect(parseRef(ref.item("a:b", "form"))).toEqual({ type: "x", key: "a:b", skill: "form" });
+  });
+  const malformed = [
+    "",
+    "fiets",
+    "z:fiets",
+    "n:",
+    "x:fiets",
+    "x:\u0000recall",
+    "x:fiets\u0000smell",
+    "c:",
+    "c:fiets",
+    "c:1.5",
+    "g:prepositions",
+    "g::0",
+    "g:prepositions:",
+    "g:prepositions:-1",
+    "g:prepositions:x",
+  ];
+  it.each(malformed)("%j is no ref", (r) => {
+    expect(() => parseRef(r)).toThrow("item ref");
+    expect(isItemRef(r)).toBe(false);
+  });
+  it("a ref that is no text is no ref", () => {
+    expect([isItemRef(3), isItemRef(null), isItemRef(ref.card(3))]).toEqual([false, false, true]);
   });
   it("holds the spec's numbers", () => {
     expect([
@@ -70,5 +97,9 @@ describe("item refs", () => {
       newWordsPerDayOf(13, false),
       newWordsPerDayOf(150, false),
     ]).toEqual([5, 0, 5, 13, 100]);
+  });
+  it("reads a stored New words a day that is no number as the default", () => {
+    expect(newWordsPerDayOf(Number.NaN, false)).toBe(NEW_WORDS_PER_DAY);
+    expect(newWordsPerDayOf(undefined as unknown as number, true)).toBe(NEW_WORDS_PER_DAY);
   });
 });

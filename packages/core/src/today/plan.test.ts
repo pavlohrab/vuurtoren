@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
 import { createRng } from "../practice/rng.js";
+import { ALL_SKILLS } from "../practice/types.js";
 import { awayStage, usualSize } from "./away.js";
 import type { Tap } from "./extra.js";
-import { buildDayPlan, choosePlan, type DayPlanInput, type DueEntry } from "./plan.js";
+import {
+  answerRefs,
+  buildDayPlan,
+  choosePlan,
+  readablePlan,
+  reviewRefs,
+  type DayPlanInput,
+  type DueEntry,
+} from "./plan.js";
 import { ref } from "./refs.js";
-import type { DayPlan } from "./types.js";
+import type { DayPlan, ItemRef } from "./types.js";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -337,30 +346,89 @@ describe("buildDayPlan", () => {
 });
 
 describe("choosePlan", () => {
-  const plan = (spread: number): DayPlan => ({
-    day: DAY0,
-    dayEnd: DAY0 + DAY,
-    stop: "A2",
-    steps: [],
-    spread,
-    newWordsPaused: false,
+  const plan = (hlc: string, items: ItemRef[], day = DAY0) => ({
+    hlc,
+    plan: {
+      day,
+      dayEnd: day + DAY,
+      stop: "A2",
+      steps: [{ kind: "words", items }],
+      spread: 0,
+      newWordsPaused: false,
+    } as DayPlan,
   });
-  const A = plan(1);
-  const B = plan(2);
+  const answer = (hlc: string, refs: ItemRef[], at = DAY0 + HOUR) => ({ hlc, at, refs });
+  const [k1, k2, k3] = [ref.card(1), ref.card(2), ref.card(3)];
+  const A = plan("1", [k1]);
+  const B = plan("3", [k1, k2]);
 
-  it("lower hlc plan wins whatever the arrival order", () => {
-    expect(
-      choosePlan([
-        { hlc: "b", plan: B },
-        { hlc: "a", plan: A },
-      ]),
-    ).toBe(A);
-    expect(
-      choosePlan([
-        { hlc: "a", plan: A },
-        { hlc: "b", plan: B },
-      ]),
-    ).toBe(A);
+  it("the newest plan wins while nothing is answered, whatever the arrival order", () => {
+    expect(choosePlan([A, B], [])).toBe(B);
+    expect(choosePlan([B, A], [])).toBe(B);
   });
-  it("no plan stored gives none", () => expect(choosePlan([])).toBeNull());
+  it("the newest plan older than the first answer wins", () => {
+    const C = plan("5", [k1]);
+    for (const plans of [
+      [A, B, C],
+      [C, B, A],
+      [B, C, A],
+    ]) {
+      expect(choosePlan(plans, [answer("4", [k2])])).toBe(B);
+      expect(choosePlan(plans, [answer("4", [k2]), answer("2", [k1])])).toBe(A);
+    }
+  });
+  it("the oldest plan wins when every plan is younger than the first answer", () => {
+    expect(choosePlan([B, A], [answer("0", [k2])])).toBe(A);
+  });
+  it("an answer to nothing planned, or outside the plan's day, changes nothing", () => {
+    expect(choosePlan([A, B], [answer("2", [k3])])).toBe(B);
+    expect(choosePlan([A, B], [answer("2", [k1], DAY0 - 1)])).toBe(B);
+    expect(choosePlan([A, B], [answer("2", [k1], DAY0 + DAY)])).toBe(B);
+  });
+  it("no plan stored gives none", () => expect(choosePlan([], [])).toBeNull());
+});
+
+describe("readablePlan", () => {
+  it("leaves out refs this app cannot read, and a step with none left", () => {
+    const p: DayPlan = {
+      day: DAY0,
+      dayEnd: DAY0 + DAY,
+      stop: "A2",
+      steps: [
+        { kind: "words", items: [ref.card(1), "q:new-kind", "c:x"] },
+        { kind: "extra", items: ["q:1"], extra: { kind: "grammar", topic: "prepositions" } },
+      ],
+      spread: 0,
+      newWordsPaused: false,
+    };
+    expect(readablePlan(p)).toEqual({ ...p, steps: [{ kind: "words", items: [ref.card(1)] }] });
+  });
+});
+
+describe("refs an answer or a review does", () => {
+  it("an answer does its item, its word's refs and the refs it carries", () => {
+    expect(answerRefs({ key: "kat", skill: "recall", planRefs: ["g:prepositions:0"] })).toEqual([
+      ref.item("kat", "recall"),
+      ref.newWord("kat"),
+      ref.known("kat"),
+      ref.met("kat"),
+      ref.mistake("kat"),
+      "g:prepositions:0",
+    ]);
+  });
+  it("a grammar topic answer does only the refs it carries", () => {
+    const topic = { key: "kat", skill: "recall", fromTopic: true } as const;
+    expect(answerRefs({ ...topic, planRefs: ["g:prepositions:0"] })).toEqual(["g:prepositions:0"]);
+    expect(answerRefs(topic)).toEqual([]);
+  });
+  it("a review does its card and its word's items, and the new word when it was new", () => {
+    const items = ALL_SKILLS.map((s) => ref.item("kat", s));
+    expect(reviewRefs({ cardId: 1, key: "kat", first: false })).toEqual([ref.card(1), ...items]);
+    expect(reviewRefs({ cardId: 1, key: "kat", first: true })).toEqual([
+      ref.card(1),
+      ...items,
+      ref.newWord("kat"),
+    ]);
+    expect(reviewRefs({ cardId: 1, key: null, first: true })).toEqual([ref.card(1)]);
+  });
 });

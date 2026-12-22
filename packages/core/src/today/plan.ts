@@ -3,6 +3,7 @@
  * waits for later days, and today's extra.
  */
 import type { Rng } from "../practice/rng.js";
+import { ALL_SKILLS, type Skill } from "../practice/types.js";
 import {
   extraItems,
   metExtra,
@@ -15,6 +16,7 @@ import {
 import {
   AWAY_DAYS,
   DAY_BACK_NEW_WORDS,
+  isItemRef,
   KNOWN_CHECKS_PER_DAY,
   MAX_CAP,
   NORMAL_CAP,
@@ -127,11 +129,74 @@ export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
   };
 }
 
+/** The refs a graded answer does (spec 5.5). A grammar topic answer does only the ones it carries. */
+export function answerRefs(a: {
+  key: string;
+  skill: Skill;
+  fromTopic?: boolean;
+  planRefs?: readonly ItemRef[];
+}): ItemRef[] {
+  const word = a.fromTopic
+    ? []
+    : [
+        ref.item(a.key, a.skill),
+        ref.newWord(a.key),
+        ref.known(a.key),
+        ref.met(a.key),
+        ref.mistake(a.key),
+      ];
+  return [...word, ...(a.planRefs ?? [])];
+}
+
 /**
- * Of the plans two devices made for one day, the one written first: the lowest HLC, which sorts
- * as text.
+ * The refs a card review does: the card, the practice items of its word (planned before the word
+ * had a card) and, on the card's first review, the new word.
  */
-export function choosePlan(plans: readonly { hlc: string; plan: DayPlan }[]): DayPlan | null {
-  const [first] = [...plans].sort((a, b) => (a.hlc < b.hlc ? -1 : a.hlc > b.hlc ? 1 : 0));
-  return first?.plan ?? null;
+export function reviewRefs(r: { cardId: number; key: string | null; first: boolean }): ItemRef[] {
+  const { key } = r;
+  if (key === null) return [ref.card(r.cardId)];
+  return [
+    ref.card(r.cardId),
+    ...ALL_SKILLS.map((s) => ref.item(key, s)),
+    ...(r.first ? [ref.newWord(key)] : []),
+  ];
+}
+
+/**
+ * Which of the plans made for one day holds: the newest one older than the day's first answer to
+ * a planned item. With no such answer it is the newest plan, and the oldest when every plan is
+ * younger than the answer. An answer counts when any of the plans holds one of its refs. The
+ * result depends only on the plans and answers, so devices agree. `hlc` sorts as text.
+ */
+export function choosePlan<P extends { hlc: string; plan: DayPlan }>(
+  plans: readonly P[],
+  answers: readonly { hlc: string; at: number; refs: readonly ItemRef[] }[],
+): P | null {
+  if (plans.length === 0) return null;
+  const held = plans.map(({ plan }) => ({
+    from: plan.day,
+    to: plan.dayEnd,
+    refs: new Set(plan.steps.flatMap((s) => s.items)),
+  }));
+  let first: string | null = null;
+  for (const a of answers) {
+    if (first !== null && a.hlc >= first) continue;
+    if (held.some((p) => a.at >= p.from && a.at < p.to && a.refs.some((r) => p.refs.has(r))))
+      first = a.hlc;
+  }
+  const newest = (list: readonly P[]) => list.reduce((a, b) => (b.hlc > a.hlc ? b : a));
+  if (first === null) return newest(plans);
+  const cut = first;
+  const older = plans.filter((p) => p.hlc < cut);
+  return older.length > 0 ? newest(older) : plans.reduce((a, b) => (b.hlc < a.hlc ? b : a));
+}
+
+/** A stored plan without the refs this app cannot read, and without a step they leave empty. */
+export function readablePlan(plan: DayPlan): DayPlan {
+  return {
+    ...plan,
+    steps: plan.steps
+      .map((s) => ({ ...s, items: s.items.filter(isItemRef) }))
+      .filter((s) => s.items.length > 0),
+  };
 }
