@@ -1220,8 +1220,11 @@ export interface Repository {
     includeCoverSample?: boolean;
   }): Promise<(TextSummary & { coverSample?: string })[]>;
   getText(id: string): Promise<StoredText | null>;
-  /** Merged learner model for a language: Anki snapshot overlaid with app word-state events. */
-  learnerModel(lang: string): Promise<LearnerModel>;
+  /**
+   * Merged learner model for a language: Anki snapshot overlaid with app word-state events. With
+   * `own`, from Vuurtoren's own cards whatever the profile says, for words that are moving in.
+   */
+  learnerModel(lang: string, opts?: { own?: boolean }): Promise<LearnerModel>;
   word(lang: string, key: string): Promise<WordInfo | null>;
   words(
     lang: string,
@@ -1414,9 +1417,15 @@ export interface Repository {
   nativeReviews(lang: string): Promise<CardReview[]>;
   /**
    * Native mode: the note types, notes, cards, review history and media of some decks (and
-   * their subdecks); every deck when `decks` is empty. For an export.
+   * their subdecks); every deck when `decks` is empty. `reviews: false` leaves the history out.
    */
-  nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
+  nativeCollection(
+    lang: string,
+    decks: string[],
+    opts?: { reviews?: boolean },
+  ): Promise<NativeCollection>;
+  /** Native mode: the word notes of an Anki note type that can still become Vuurtoren words. */
+  nativeUnconverted(lang: string): Promise<{ id: number; key: string }[]>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
   /** Native mode: which notes and cards were merged into the ones there are. */

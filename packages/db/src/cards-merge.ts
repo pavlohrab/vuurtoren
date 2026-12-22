@@ -831,8 +831,9 @@ export async function filledMerged(
 }
 
 /**
- * Notes made Vuurtoren word notes: the new text of one that took in others keeps what it had, since
- * a device without the merge writes the note without it.
+ * Notes made Vuurtoren word notes. One that took in others keeps what it had and its key, since a
+ * device without the merge writes the note without them. One that is a Vuurtoren word already
+ * (another device made it one first) keeps what it had beside the new text.
  */
 export async function convertedMerged(
   driver: SqlDriver,
@@ -842,8 +843,14 @@ export async function convertedMerged(
   const ids = [...notes.keys()];
   const moves = await movesOf(driver, lang, "note", ids);
   const out = new Map(notes);
-  const joined = ids.filter((id) => moves.into(id).length > 0);
-  if (joined.length)
-    for (const [id, was] of await readNotes(driver, joined)) out.set(id, takeIn(out.get(id)!, was));
+  for (const [id, was] of await readNotes(driver, ids)) {
+    const joined = moves.into(id).length > 0;
+    const made = out.get(id)!;
+    const again = [was, made].every((n) => n.notetypeId === "vuurtoren-word");
+    if (!joined && !again) continue;
+    const next = takeIn(made, was);
+    if (joined && was.key) next.key = was.key;
+    out.set(id, next);
+  }
   return out;
 }

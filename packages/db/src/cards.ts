@@ -1278,7 +1278,25 @@ export function nativeQueries(driver: SqlDriver) {
 
     fsrsParams: (lang: string) => paramsOf(driver, lang),
 
-    async nativeCollection(lang: string, decks: string[]): Promise<NativeCollection> {
+    async nativeUnconverted(lang: string): Promise<{ id: number; key: string }[]> {
+      return (
+        await driver.exec(
+          `SELECT n.id, n.key FROM native_notes n JOIN native_notetypes t ON t.id = n.notetype_id
+            WHERE n.lang = ? AND n.key IS NOT NULL AND t.id <> 'vuurtoren-word'
+              AND json_extract(t.data, '$.kind') = 'standard'
+              AND json_extract(t.data, '$.vocab') IS NOT NULL
+              AND (SELECT max(c.ord) FROM native_cards c WHERE c.note_id = n.id) <= 1
+            ORDER BY n.id`,
+          [lang],
+        )
+      ).map((r) => ({ id: Number(r["id"]), key: String(r["key"]) }));
+    },
+
+    async nativeCollection(
+      lang: string,
+      decks: string[],
+      opts: { reviews?: boolean } = {},
+    ): Promise<NativeCollection> {
       const options = await deckOptions(driver, lang);
       const all = decks.length === 0;
       const inDeck = (name: string) =>
@@ -1304,12 +1322,14 @@ export function nativeQueries(driver: SqlDriver) {
         )
       ).map((r) => json<NativeNotetype>(r["data"]));
       const cardIds = new Set(cards.map((c) => c.id));
-      const reviews = (
-        await driver.exec(
-          "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
-          [lang],
-        )
-      )
+      const answers =
+        opts.reviews === false
+          ? []
+          : await driver.exec(
+              "SELECT card_id, at, rating, kind, duration_ms FROM native_reviews WHERE lang = ? ORDER BY at, id",
+              [lang],
+            );
+      const reviews = answers
         .filter((r) => cardIds.has(Number(r["card_id"])))
         .map((r) => ({
           cardId: Number(r["card_id"]),

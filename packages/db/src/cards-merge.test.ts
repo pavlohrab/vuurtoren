@@ -17,6 +17,7 @@ import {
   answerCard,
   cardNotBefore,
   contentOf,
+  defaultProfile,
   joinedSchedule,
   knownSchedule,
   newContent,
@@ -1522,4 +1523,106 @@ describe("random devices", () => {
     expect(merges).toBeGreaterThan(SEEDS);
     expect(undone).toBeGreaterThan(SEEDS / 4);
   }, 240_000);
+});
+
+describe("a word made ordinary on two devices", () => {
+  const converted = (id: number, note: Partial<NativeNote>): AppEvent => ({
+    type: "NativeNotesConverted",
+    lang: "nl",
+    notetypes: [WORD],
+    decks: [],
+    cards: [],
+    notes: [{ id, notetypeId: WORD.id, fields: ["de fiets"], tags: [], key: "fiets", ...note }],
+  });
+
+  it("the merged word keeps its key when the other device took the note for another meaning", async () => {
+    for (const mergeFirst of [true, false]) {
+      const { list, sync } = await devices("a", "b");
+      const [a, b] = list as [Device, Device];
+      // The Anki note has the most answers, so it stays.
+      await a.repo.append(added({ ...STARTER, answers: 1 }));
+      await a.repo.append(added({ ...ANKI, answers: 6 }));
+      await sync(a);
+      await sync(b);
+      const one = async () => {
+        await a.repo.append(converted(20, { gloss: "bike", more: { glosses: ["my old bike"] } }));
+        await a.repo.append(await merge(a.repo, 20, [5]));
+      };
+      const two = () => b.repo.append(converted(20, { key: "fiets~wheel", gloss: "wheel" }));
+      if (mergeFirst) await one();
+      await two();
+      if (!mergeFirst) await one();
+      for (const d of [a, b, a]) await sync(d);
+      for (const d of [a, b]) {
+        const words = await d.repo.nativeWordNotes("nl");
+        expect(words.map((w) => [w.note.id, w.note.key, w.reviews])).toEqual([[20, "fiets", 7]]);
+        const { glosses } = contentOf(words[0]!.note);
+        expect(glosses).toEqual(expect.arrayContaining(["bike", "wheel", "my old bike"]));
+      }
+    }
+  });
+
+  it("a second convert does not take the meaning the learner set, or what was kept", async () => {
+    const { repo } = await device("a");
+    await repo.append(added(ANKI));
+    await repo.append(converted(20, { gloss: "bicycle", more: { fields: ["van oma"] } }));
+    await repo.append({
+      type: "NativeNoteMeaningSet",
+      lang: "nl",
+      noteId: 20,
+      key: "fiets",
+      gloss: "two-wheeler",
+    });
+    await repo.append(converted(20, { gloss: "bicycle" }));
+    const [word] = await repo.nativeWordNotes("nl");
+    expect(contentOf(word!.note).glosses).toContain("two-wheeler");
+    expect(word!.note.more!.fields).toEqual(["van oma"]);
+  });
+});
+
+describe("reads for the move from Anki", () => {
+  const BASIC = { ...WORD, id: "anki:1" };
+  const anki = (id: number, key: string, type: NativeNotetype, ords = [0]): AppEvent => ({
+    type: "NativeNotesAdded",
+    lang: "nl",
+    origin: "anki",
+    notetypes: [type],
+    notes: [{ id, notetypeId: type.id, fields: [key], tags: [], key }],
+    cards: ords.map((ord) => ({ id: id * 10 + ord, noteId: id, ord, deck: "D", position: 0 })),
+  });
+
+  it("lists the notes that can still become Vuurtoren words", async () => {
+    const { repo } = await device("a");
+    await repo.append(anki(1, "zeis", BASIC));
+    await repo.append(anki(2, "kat", WORD));
+    await repo.append(anki(3, "hond", { ...BASIC, id: "anki:2", kind: "cloze" }));
+    await repo.append(anki(4, "huis", BASIC, [0, 2]));
+    const noWords: NativeNotetype = { ...BASIC, id: "anki:3" };
+    delete noWords.vocab;
+    await repo.append(anki(5, "boom", noWords));
+    expect(await repo.nativeUnconverted("nl")).toEqual([{ id: 1, key: "zeis" }]);
+  });
+
+  it("reads a collection without its answers", async () => {
+    const { repo } = await device("a");
+    await repo.append(added(ANKI));
+    const all = await repo.nativeCollection("nl", []);
+    expect(all.reviews).toHaveLength(2);
+    expect(await repo.nativeCollection("nl", [], { reviews: false })).toEqual({
+      ...all,
+      reviews: [],
+    });
+  });
+
+  it("knows Vuurtoren's own cards before the words live here", async () => {
+    const { repo } = await device("a");
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl", [], "connected") },
+    });
+    await repo.append(added({ ...ANKI, answers: 12, last: 1 }));
+    expect((await repo.learnerModel("nl")).get("fiets")).toBeUndefined();
+    const own = await repo.learnerModel("nl", { own: true });
+    expect(own.get("fiets")?.state).toBeDefined();
+  });
 });

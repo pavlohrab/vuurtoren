@@ -561,6 +561,7 @@ export async function createRepository(
     lang: string,
     keys?: string[],
     statesOnly = false,
+    own = false,
   ): Promise<Map<string, WordInfo>> {
     // One JSON parameter instead of one per key: no SQLite variable limit for large batches.
     const k = keys === undefined ? "" : " AND key IN (SELECT value FROM json_each(?))";
@@ -576,9 +577,11 @@ export async function createRepository(
     )[0];
     // No profile yet: Vuurtoren's own cards, like profileMode, unless Anki was used before
     // profiles existed (synced or written to; that learner stays connected).
-    const native = profileRow
-      ? profileMode(json<LanguageProfile>(profileRow["profile"])) === "native"
-      : !(await usedAnki(lang));
+    const native =
+      own ||
+      (profileRow
+        ? profileMode(json<LanguageProfile>(profileRow["profile"])) === "native"
+        : !(await usedAnki(lang)));
     if (native) {
       // Native mode: Vuurtoren's own cards are the record; Anki snapshots and notes added to Anki
       // from connected days are left aside.
@@ -754,11 +757,11 @@ export async function createRepository(
         })),
       ),
 
-    learnerModel: (lang) =>
+    learnerModel: (lang, opts) =>
       serial(async () => {
         const model: LearnerModel = new Map();
         const meanings: [string, { state: WordState; pKnown: number }][] = [];
-        for (const [key, w] of await loadWords(lang, undefined, true)) {
+        for (const [key, w] of await loadWords(lang, undefined, true, opts?.own)) {
           model.set(key, { state: w.state, pKnown: w.pKnown });
           // A meaning key (`bank~bench`) also speaks for its word below.
           if (key.includes("~")) meanings.push([key.slice(0, key.indexOf("~")), w]);
