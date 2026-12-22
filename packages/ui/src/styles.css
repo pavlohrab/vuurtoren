@@ -24,6 +24,7 @@
 @import "./stepSlider.css";
 @import "./pageHead.css";
 @import "./look050.css";
+@import "./logo.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
@@ -2566,18 +2567,12 @@ svg.lucide {
   flex: none;
   display: block;
   fill: currentColor;
-  /* the word starts 12 grid units (of 64) past the end of the beam */
+  /* the word starts 8 grid units (of 64) past the end of the beam */
   margin-left: calc(var(--k-logo-size, 24px) * 0.125);
 }
 .k-logo-mark {
   flex: none;
   display: block;
-}
-.k-logo-beam {
-  fill: var(--accent);
-}
-.k-logo-ink {
-  fill: currentColor;
 }
 .k-ring-value {
   stroke-dasharray: 1 2;
