@@ -25,6 +25,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -105,9 +106,21 @@ function specFiles() {
   return [...out, CONFIG];
 }
 
-/** sha256 over the spec files' names and contents, as they are on the branch. */
+/** The Playwright version and the Chromium build it drives (its folder names the revision). */
+function browserVersion() {
+  const need = createRequire(join(repo, "apps/web/package.json"));
+  const { version } = need("@playwright/test/package.json");
+  const chromium = need("@playwright/test").chromium.executablePath();
+  return `playwright ${version}, ${relative(dirname(dirname(dirname(chromium))), chromium)}`;
+}
+
+/**
+ * sha256 over the spec files' names and contents, as they are on the branch, and the browser: a
+ * new spec or a new Chromium retakes the base stills.
+ */
 function specHash(files) {
   const hash = createHash("sha256");
+  hash.update(`${browserVersion()}\0`);
   for (const f of files)
     hash
       .update(`${f}\0`)
@@ -170,6 +183,7 @@ function allowList() {
     const line = raw.replace(/#.*/, "").trim();
     if (!line) continue;
     const [name, ...reason] = line.split(/\s+/);
+    if (reason.length === 0) throw new Error(`${ALLOW}: "${name}" has no reason`);
     allowed.set(name.replace(/\.png$/, ""), reason.join(" "));
   }
   return allowed;
@@ -181,7 +195,7 @@ async function main() {
     ? git("rev-parse", `${baseRef}^{commit}`)
     : git("merge-base", "HEAD", "origin/main");
   const headSha = git("rev-parse", "HEAD");
-  const dirty = git("status", "--porcelain", "--untracked-files=no") !== "";
+  const dirty = git("status", "--porcelain") !== "";
   const baseDir = join(look, "base", baseSha);
   const doneFile = join(baseDir, "done.json");
   mkdirSync(look, { recursive: true });

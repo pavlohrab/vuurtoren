@@ -34,6 +34,12 @@ interface Screen {
   open: (page: Page, phone: boolean) => Promise<void>;
   /** The page's scroller is grown to its full height (false: the screen as it shows). */
   grow?: boolean;
+  /**
+   * Something that lies over the page (a sheet, a dialog), opened after the page has grown, so
+   * nothing scrolls or resizes under it. On a phone it is also shot at the window's own height
+   * first, then closed with Escape.
+   */
+  over?: (page: Page) => Promise<void>;
   /** Reader prefs written before the app starts. */
   prefs?: Record<string, unknown>;
   /** Only on a phone (the More sheet). */
@@ -66,7 +72,12 @@ const h1 = (page: Page, name: string | RegExp) =>
 /** A text's "…" menu in Your texts (its name is "More for …" on the base, "Menu of …" after). */
 async function openTextMenu(page: Page): Promise<Locator> {
   await h1(page, "Read");
-  await page.locator(".lib-item-menu").first().click();
+  // Once the page has stopped growing (shelves and covers load late), or the scroll below moves.
+  await hiddenBelow(page);
+  const button = page.locator(".lib-item-menu").first();
+  // In the middle of the window, so the page has scrolled the same way on every run.
+  await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await button.click();
   // The menu's visible box: the popover around the menu, or the menu that is the popover.
   const content = page.locator(".k-popover:has([role=menu]), .k-popover[role=menu]");
   await expect(content).toBeVisible();
@@ -304,10 +315,9 @@ const SCREENS: Screen[] = [
   { id: "wordcard", grow: false, open: (page) => openWordCard(page) },
   {
     id: "more-sheet",
-    // Over Read, which the today shots hold: the window as it shows.
-    grow: false,
     phoneOnly: true,
-    open: async (page) => {
+    open: (page) => h1(page, "Read"),
+    over: async (page) => {
       await page
         .getByRole("navigation", { name: "Main" })
         .getByRole("button", { name: "More", exact: true })
@@ -317,9 +327,8 @@ const SCREENS: Screen[] = [
   },
   {
     id: "delete-dialog",
-    // Over Read, which the today shots hold: the window as it shows.
-    grow: false,
-    open: async (page) => {
+    open: (page) => h1(page, "Read"),
+    over: async (page) => {
       await openTextMenu(page);
       await page.getByRole("menuitem", { name: /^Delete/ }).click();
       const dialog = page.locator(".k-dialog");
@@ -348,11 +357,39 @@ async function start(page: Page, prefs: Record<string, unknown> | undefined): Pr
   // Date.now(), and a millisecond between two of them changes the order of a shelf.
   await page.clock.setFixedTime(TODAY);
   await page.addInitScript(seedRandom);
-  // Headless Chromium has no voices; a user's browser has a Dutch one (Exam warns without).
+  // Headless Chromium has no voices; a user's browser has a Dutch one (Exam warns without). This
+  // voice and the demo's word clips end at once: a clip ended at a different moment on each run,
+  // so the play button was lit in some stills and not in others.
   await page.addInitScript(() => {
     const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
-    const synth = window.speechSynthesis;
-    if (synth) synth.getVoices = () => [nl as SpeechSynthesisVoice];
+    class Utterance {
+      onend: ((e: Event) => void) | null = null;
+      onerror: ((e: Event) => void) | null = null;
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      constructor(readonly text: string) {}
+    }
+    const synth = {
+      speaking: false,
+      pending: false,
+      paused: false,
+      onvoiceschanged: null,
+      getVoices: () => [nl],
+      speak: (u: Utterance) => setTimeout(() => u.onend?.(new Event("end")), 0),
+      cancel: () => {},
+      pause: () => {},
+      resume: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    // A word's clip (a quarter second of silence in the demo) ends at once too.
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      setTimeout(() => this.dispatchEvent(new Event("ended")), 0);
+      return Promise.resolve();
+    };
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: Utterance });
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
   });
   if (prefs)
     await page.addInitScript(
@@ -371,22 +408,44 @@ async function settle(page: Page, setup: Setup): Promise<void> {
   await page.mouse.move(0, setup.height - 1);
 }
 
-/** What `#content` hides below the window, once it has kept one height for half a second. */
+/** The look of a still: every pixel counts, with no color tolerance. */
+const EXACT = { maxDiffPixels: 0, threshold: 0, animations: "disabled" } as const;
+
+/** The text's menu, hidden for the page shot: its place (Radix's) and its shadow are free. */
+const HIDE_MENU =
+  ".k-popover:has([role=menu]), .k-popover[role=menu] { visibility: hidden !important; }";
+
+/**
+ * The scroller that hides the most below its bottom edge (the page's `#content`, a list, a rail, a
+ * panel), once that amount has held for half a second (data still loading makes a page grow).
+ */
 const hiddenBelow = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<number>((done) => {
-        const el = document.querySelector<HTMLElement>("#content");
-        if (!el) return done(0);
+      new Promise<{ px: number; where: string }>((done) => {
+        const measure = () => {
+          let px = 0;
+          let where = "";
+          for (const el of document.querySelectorAll<HTMLElement>("*")) {
+            if (el.clientHeight === 0 || !/auto|scroll/.test(getComputedStyle(el).overflowY))
+              continue;
+            const h = el.scrollHeight - el.clientHeight;
+            if (h > px) {
+              px = h;
+              where = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${[...el.classList].join(".")}`;
+            }
+          }
+          return { px, where };
+        };
         let last = -1;
         let since = performance.now();
         const check = () => {
-          const h = el.scrollHeight - el.clientHeight;
-          if (h !== last) {
-            last = h;
+          const m = measure();
+          if (m.px !== last) {
+            last = m.px;
             since = performance.now();
           }
-          if (performance.now() - since >= 500) done(h);
+          if (performance.now() - since >= 500) done(m);
           else requestAnimationFrame(check);
         };
         check();
@@ -394,20 +453,36 @@ const hiddenBelow = (page: Page) =>
   );
 
 /**
- * The page scrolls inside the shell's `#content`, so a full-page still would show only the
- * window. The window grows by what `#content` hides, up to MAX_HEIGHT, until nothing is hidden:
- * a taller window can load more (shelves and covers load as they come into view).
+ * The page and its columns scroll inside their own boxes, so a full-page still would show only
+ * the window. The window grows by what the fullest scroller hides until none hides anything (a
+ * taller window can load more: shelves and covers load as they come into view). A page that stays
+ * cut at MAX_HEIGHT fails, naming the scroller.
  */
 async function growToContent(page: Page, setup: Setup): Promise<void> {
   let height = setup.height;
-  for (let round = 0; round < 10; round++) {
+  for (let round = 0; round < 12; round++) {
     const hidden = await hiddenBelow(page);
-    if (hidden <= 0 || height >= MAX_HEIGHT) break;
-    height = Math.min(height + hidden, MAX_HEIGHT);
+    // A pixel is rounding (a box at a fractional height), not content.
+    if (hidden.px <= 1) return;
+    if (height >= MAX_HEIGHT) break;
+    height = Math.min(height + hidden.px, MAX_HEIGHT);
     await page.setViewportSize({ width: setup.width, height });
     await page.evaluate(() => document.fonts.ready);
   }
+  const hidden = await hiddenBelow(page);
+  if (hidden.px > 1)
+    throw new Error(`${hidden.where} still hides ${hidden.px} px at a ${height} px window`);
 }
+
+// Raster that comes out the same on every run. Partial raster repaints only the changed part of a
+// tile over the old pixels, and the corners of rounded boxes then came out 1 off in a channel
+// (Words at 1440). Subpixel (LCD) text is chosen per layer as it is painted, and the cover labels
+// under the Delete dialog came out either way.
+test.use({
+  launchOptions: {
+    args: ["--disable-partial-raster", "--disable-lcd-text"],
+  },
+});
 
 test.describe("look", () => {
   test.skip(!process.env["LOOK"], "set LOOK=1 to take the look gate's stills");
@@ -421,6 +496,9 @@ test.describe("look", () => {
         isMobile: setup.phone,
         colorScheme: setup.theme,
         reducedMotion: "reduce",
+        // TODAY is a local time: the same zone and language on every machine.
+        timezoneId: "Europe/Amsterdam",
+        locale: "en-US",
       });
 
       for (const screen of SCREENS) {
@@ -429,33 +507,50 @@ test.describe("look", () => {
           await start(page, screen.prefs);
           await screen.open(page, setup.phone);
           await settle(page, setup);
-          if (screen.grow !== false) await growToContent(page, setup);
+          if (screen.grow !== false) {
+            // A phone also at its own height: what sits over the page (bars, sheets) shows there.
+            if (setup.phone) {
+              if (screen.over) await screen.over(page);
+              await settle(page, setup);
+              await expect
+                .soft(page)
+                .toHaveScreenshot(`${screen.id}-window-${setup.width}-${setup.theme}.png`, EXACT);
+              if (screen.over) {
+                await page.keyboard.press("Escape");
+                await expect(page.locator(".k-dialog, [role=menu]")).toHaveCount(0);
+                // Escape gives the focus back to the button with a ring; the full shot has none.
+                await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+              }
+            }
+            await growToContent(page, setup);
+          }
+          if (screen.over) await screen.over(page);
+          await settle(page, setup);
           await expect(page).toHaveScreenshot(`${screen.id}-${setup.width}-${setup.theme}.png`, {
+            ...EXACT,
             fullPage: true,
-            maxDiffPixels: 0,
-            animations: "disabled",
           });
         });
       }
 
       test(`menu-text-${setup.width}-${setup.theme}`, async ({ page }) => {
         await start(page, undefined);
+        await h1(page, "Read");
+        await settle(page, setup);
+        // Grown first, so opening the menu scrolls nothing.
+        await growToContent(page, setup);
         const menuContent = await openTextMenu(page);
         await settle(page, setup);
         // Soft: the page is compared too when the menu differs.
         await expect
           .soft(menuContent)
-          .toHaveScreenshot(`menu-text-content-${setup.width}-${setup.theme}.png`, {
-            maxDiffPixels: 0,
-            animations: "disabled",
-          });
+          .toHaveScreenshot(`menu-text-content-${setup.width}-${setup.theme}.png`, EXACT);
+        await page.addStyleTag({ content: HIDE_MENU });
         await expect
           .soft(page)
           .toHaveScreenshot(`menu-text-page-${setup.width}-${setup.theme}.png`, {
+            ...EXACT,
             fullPage: true,
-            maxDiffPixels: 0,
-            animations: "disabled",
-            mask: [menuContent],
           });
       });
     });
