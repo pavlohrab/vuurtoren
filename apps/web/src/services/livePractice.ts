@@ -1616,7 +1616,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
    */
   async function passedForCard(lang: string, key: string): Promise<Rung> {
     const [rows, infos, startDay, held] = await Promise.all([
-      repo.practiceAnswers(lang),
+      repo.practiceAnswers(lang, key),
       repo.wordsByKeys(lang, [key]),
       repo.startDay(lang),
       repo.planAt(lang, clock()),

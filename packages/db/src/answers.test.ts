@@ -36,6 +36,35 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
     ]);
   });
 
+  it("reads the answers of one word as the full read has them", async () => {
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => T,
+    });
+    const keys = ["huis", "Huis", "fiets", "Nederland", "op de hoogte"];
+    await repo.appendAll(
+      keys.flatMap((key, i) =>
+        (["cloze-typed", "scramble"] as const).map((kind, n) => ({
+          type: "ExerciseAnswered" as const,
+          lang: n === 1 && i === 0 ? "de" : "nl",
+          key,
+          skill: "form" as const,
+          kind,
+          grade: "good" as const,
+          correct: true,
+          ms: 900,
+          at: T + 10 * n + i,
+          state: { key, skill: "form" } as never,
+        })),
+      ),
+    );
+    const all = await repo.practiceAnswers("nl");
+    for (const key of [...keys, "nederland", "boom"])
+      expect(await repo.practiceAnswers("nl", key)).toEqual(all.filter((a) => a.key === key));
+    expect(await repo.practiceAnswers("nl", "Huis")).toHaveLength(2);
+    expect(await repo.practiceAnswers("nl", "huis")).toHaveLength(1);
+  });
+
   it("remembers when a word was last tapped", async () => {
     const clock = { t: T };
     const repo = await createRepository(await createNodeDriver(), {

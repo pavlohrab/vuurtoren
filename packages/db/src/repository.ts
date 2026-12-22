@@ -807,12 +807,13 @@ export async function createRepository(
         ).map((r) => String(r["key"])),
       ),
 
-    practiceAnswers: (lang) =>
+    practiceAnswers: (lang, key) =>
       serial(async () =>
         (
           await driver.exec(
-            "SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers WHERE lang = ? ORDER BY at, key, kind",
-            [lang],
+            `SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers
+             WHERE lang = ?${key === undefined ? "" : " AND key = ?"} ORDER BY at, key, kind`,
+            key === undefined ? [lang] : [lang, key],
           )
         ).map((r) => ({
           key: String(r["key"]),

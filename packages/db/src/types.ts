@@ -1181,8 +1181,14 @@ export interface Repository {
    * until the next day (algorithms.md 5.7.2).
    */
   cardReviewedKeys(lang: string, since: number): Promise<string[]>;
-  /** Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3). */
-  practiceAnswers(lang: string): Promise<
+  /**
+   * Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3); with `key`, those
+   * of that word only.
+   */
+  practiceAnswers(
+    lang: string,
+    key?: string,
+  ): Promise<
     {
       key: string;
       kind: string;
