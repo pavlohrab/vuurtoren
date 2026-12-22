@@ -728,3 +728,18 @@ describe("what wins inside the 0.5.0 look (Task 19)", () => {
     ]);
   });
 });
+
+describe("the select's list in forced colors", () => {
+  it("the option the keys are on keeps an outline", () => {
+    const forced = cssRules(css)
+      .filter(
+        (r) =>
+          r.selector === ".k-select-item[data-highlighted]" &&
+          r.at.includes("@media (forced-colors: active)"),
+      )
+      .map((r) => r.body)
+      .join(" ");
+    expect(forced).toMatch(/outline:\s*2px solid Highlight/);
+    expect(forced).toMatch(/outline-offset:\s*-2px/);
+  });
+});
