@@ -54,33 +54,24 @@ describe("grammarSets", () => {
       saved: 0,
     });
   });
-  it("with no topic to practice a small share is not saved either", () => {
-    expect(grammarSets({ share: 3, saved: 1, topics: [] })).toEqual({ sets: [], saved: 0 });
-    expect(grammarSets({ share: 1, saved: 0, topics: [{ topic: "a", fresh: 4 }] })).toEqual({
-      sets: [],
-      saved: 0,
-    });
+  it("a day with no topic to practice saves nothing of its share and keeps what was saved", () => {
+    const short = [{ topic: "a", fresh: 4 }];
+    expect(grammarSets({ share: 3, saved: 1, topics: [] })).toEqual({ sets: [], saved: 1 });
+    expect(grammarSets({ share: 10, saved: 4, topics: short })).toEqual({ sets: [], saved: 4 });
+    expect(grammarSets({ share: 1, saved: 0, topics: short })).toEqual({ sets: [], saved: 0 });
   });
 });
 
 describe("grammarTopicOrder", () => {
   it("a topic unanswered for 60 days goes ahead of an In progress topic", () => {
-    expect(grammarTopicOrder([inProgress("b", 12), masteredIdle("c", 61)], NOW)[0]!.topic).toBe(
-      "c",
-    );
-    expect(
-      grammarTopicOrder([inProgress("b", 12), masteredIdle("c", 59)], NOW).map((t) => t.topic),
-    ).toEqual(["b"]);
+    expect(grammarTopicOrder([inProgress("b", 12), masteredIdle("c", 61)], NOW)[0]).toBe("c");
+    expect(grammarTopicOrder([inProgress("b", 12), masteredIdle("c", 59)], NOW)).toEqual(["b"]);
   });
   it("an open stop topic wins over a due refresh", () => {
-    expect(
-      grammarTopicOrder([masteredIdle("c", 31), inProgress("b", 12)], NOW).map((t) => t.topic),
-    ).toEqual(["b"]);
+    expect(grammarTopicOrder([masteredIdle("c", 31), inProgress("b", 12)], NOW)).toEqual(["b"]);
   });
   it("a refresh when every topic is mastered", () => {
-    expect(grammarTopicOrder([masteredIdle("a", 10), masteredIdle("c", 31)], NOW)).toEqual([
-      { topic: "c", refreshDue: true, stuckWeek: false },
-    ]);
+    expect(grammarTopicOrder([masteredIdle("a", 10), masteredIdle("c", 31)], NOW)).toEqual(["c"]);
   });
   it("lists idle topics, then In progress by answers, then Not met in list order", () => {
     const topics = [
@@ -91,31 +82,14 @@ describe("grammarTopicOrder", () => {
       inProgress("many", 9),
       masteredIdle("idler", 70),
     ];
-    expect(grammarTopicOrder(topics, NOW).map((t) => t.topic)).toEqual([
-      "idler",
-      "idle",
-      "many",
-      "few",
-      "n1",
-      "n2",
-    ]);
-  });
-  it("stuck once In progress for 7 days", () => {
-    const order = grammarTopicOrder(
-      [topic("old", 3, false, NOW - 7 * DAY), topic("new", 2, false, NOW - 6 * DAY)],
-      NOW,
-    );
-    expect(order.map((t) => [t.topic, t.stuckWeek])).toEqual([
-      ["old", true],
-      ["new", false],
-    ]);
+    expect(grammarTopicOrder(topics, NOW)).toEqual(["idler", "idle", "many", "few", "n1", "n2"]);
   });
   it("a topic without exercises is never in the order", () => {
     expect(
       grammarTopicOrder(
         [{ ...notMet("prepositions"), practicable: false }, notMet("separable-verbs")],
         NOW,
-      ).map((t) => t.topic),
+      ),
     ).toEqual(["separable-verbs"]);
   });
 });

@@ -169,6 +169,11 @@ describe("buildDayPlan", () => {
   it("with one word due, new words take at most half of the minutes", () => {
     expect(kinds(buildDayPlan(day({ cards: due(1), grammar: topics(90) })))).toEqual([1, 10, 0]);
   });
+  it("between few and half of the minutes, new words take the room the due words leave", () => {
+    expect(kinds(buildDayPlan(day({ cards: due(25), grammar: topics(90) })))).toEqual([25, 7, 0]);
+    const long = day({ minutes: 45, cards: due(50), grammar: topics(90, 90, 90) });
+    expect(kinds(buildDayPlan(long))).toEqual([50, 17, 0]);
+  });
   it("no sentences: the time goes to words and nothing is saved", () => {
     const p = buildDayPlan(day({ cards: due(300), grammar: topics(4) }));
     expect([p.steps.map((s) => s.kind), kinds(p), p.grammarSaved]).toEqual([
