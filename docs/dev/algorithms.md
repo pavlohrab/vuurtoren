@@ -1092,7 +1092,7 @@ In native mode, an answer you give outside the review screen can answer the word
 
 - A card gets at most one answer a day this way, also when you answered it on the review screen first. A lesson can also answer new and learning cards, a blank only review cards. Suspended cards are left alone.
 - A second go, another example and practice you choose yourself grade no card.
-- When two cards of a word become one, the word is counted and asked through the card that stays. An answer in a lesson that was already open goes to that card too, unless the card has its answer of the day.
+- When two cards of a word become one, the word is counted and asked through the card that stays. An answer in a lesson that was already open goes to that card too, unless the card has its answer of the day. When that card is not due yet, a wrong answer is Again, as in a reader blank.
 - A word can get a started card after the day's list was made, for example from a deck file. When that card is due, the word's planned exercise answers it.
 - These answers are reviews (source `practice` or `cloze`), so the optimizer trains on them.
 - Reading a word without a lookup is not recall, and neither is a lookup, so neither moves a review date. A lookup still makes a new word `seen` (3.6) and counts for Practice (5.7.2).

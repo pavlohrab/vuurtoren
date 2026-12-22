@@ -252,6 +252,56 @@ describe.each(NAMES)("a lesson that is open when fiets goes into %s from Anki", 
   );
 });
 
+describe.each([
+  { due: DAY0 + 200 * DAY, lastReview: DAY0 - 10 * DAY, stability: 210 },
+  // Not a word you know yet, so a miss on it would be Hard.
+  { due: DAY0 + 12 * DAY, lastReview: DAY0 - 3 * DAY, stability: 15 },
+])("a missed exercise whose card went into one that is not due ($stability days)", (card) => {
+  const { due } = card;
+  const started = cards([{ key: "fiets", id: 1, ...card }], { origin: "apkg" });
+
+  /** The lesson has card 2; card 1, from Anki on the laptop, stays. */
+  async function missed(mine: { due?: number }, order: "join" | "miss", right = false) {
+    const { phone, laptop } = await pair([
+      ...usedApp(),
+      cards([{ key: "fiets", id: 2, ...mine }]),
+      cards([{ key: "hond", id: 3, due: DAY0 - DAY }]),
+    ]);
+    const { exercises } = (await phone.services.startToday())!;
+    const ex = exercises.find((e) => e.key === "fiets" && !UNGRADED.has(e.kind))!;
+    await laptop.repo.append(started);
+    expect((await joinWords(laptop.repo, "fiets")).cards[0]!.card).toBe(1);
+    if (order === "join") await sync(phone, laptop);
+    await answer(phone, ex, right);
+    await sync(phone, laptop);
+    for (const kit of [phone, laptop])
+      expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
+    const [review] = await reviewsToday(phone);
+    const [stayed] = await laptop.repo.nativeKeyCards("nl", ["fiets"], DAY0);
+    return { rating: review!.rating, due: stayed!.card.schedule!.due };
+  }
+
+  it.each([
+    ["a new word", "join", {}, 1],
+    ["a new word", "miss", {}, 2],
+    ["a due card", "join", { due: DAY0 - DAY }, 1],
+    ["a due card", "miss", { due: DAY0 - DAY }, 2],
+  ] as const)("%s, %s first", async (_, order, mine, rating) => {
+    const got = await missed(mine, order);
+    expect(got.rating).toBe(rating);
+    // Rated Again as a missed blank is, it comes back the next day.
+    if (rating === 1) expect(got.due).toBeLessThan(DAY0 + 2 * DAY);
+    // A due card missed before the join keeps the date that miss gave it (S65).
+    if (!("due" in mine)) expect(got.due).toBeLessThan(due);
+  });
+
+  it("a right answer is Good and moves it on", async () => {
+    const got = await missed({}, "join", true);
+    expect(got.rating).toBe(3);
+    expect(got.due).toBeGreaterThan(due);
+  });
+});
+
 describe("exercises of words whose cards have not started", () => {
   const events = () => [
     ...usedApp(),

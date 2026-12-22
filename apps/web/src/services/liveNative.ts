@@ -1161,9 +1161,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return (v.card.schedule?.lastReview ?? -Infinity) < since ? v : undefined;
   }
 
+  const isDue = (c: CardToAnswer): boolean =>
+    !c.card.schedule || c.card.schedule.due < studyDayStart(now()) + DAY_MS;
+
   /**
    * The word's review card when it is due today, or, for a wrong answer, any review card of the
-   * word. One answer per word a day.
+   * word: a miss on a card that is not due yet is Again. One answer per word a day.
    */
   async function dueCard(
     lang: string,
@@ -1175,11 +1178,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
       (c) => c.card.schedule?.state === 2 && !c.card.suspended,
     );
     if (cards.some((c) => c.answeredToday)) return undefined;
-    return (
-      cards.find((c) => c.card.schedule!.due < start + DAY_MS) ??
-      (rating === 1 ? cards[0] : undefined)
-    );
+    return cards.find(isDue) ?? (rating === 1 ? cards[0] : undefined);
   }
+
+  /** A card that a merge put in the place of a planned one can be not due: a miss is as above. */
+  const planRating = (grade: Grade, c: CardToAnswer): CardRating =>
+    grade !== "good" && grade !== "easy" && !isDue(c) ? 1 : RATING_OF[grade];
 
   /**
    * The card that the first answer to a new word starts: the one the lesson was made for (`was`),
@@ -1211,7 +1215,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
    */
   function feedWord(
     find: (lang: string) => Promise<CardToAnswer | undefined>,
-    rating: CardRating,
+    rating: (card: CardToAnswer) => CardRating,
     durationMs: number,
     via: "practice" | "cloze",
   ): Promise<boolean> {
@@ -1220,7 +1224,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const lang = await deps.lang();
       const target = await find(lang);
       if (!target) return false;
-      await answerFor(lang, target, rating, durationMs, via);
+      await answerFor(lang, target, rating(target), durationMs, via);
       return true;
     });
     feeding = mine.catch(() => undefined);
@@ -1264,14 +1268,29 @@ export function createLiveNative(deps: LiveNativeDeps) {
   const evidence = {
     /** An exercise of the day's plan was answered for its `card`. */
     exercise: (key: string, grade: Grade, ms: number, card: PlannedCard) =>
-      feedWord((lang) => plannedCard(lang, key, card), RATING_OF[grade], ms, "practice"),
+      feedWord(
+        (lang) => plannedCard(lang, key, card),
+        (c) => planRating(grade, c),
+        ms,
+        "practice",
+      ),
     /** The first answer to a new word of the day's plan starts its card. */
     introduce: (key: string, grade: "good" | "hard", card?: PlannedCard): Promise<boolean> =>
-      feedWord((lang) => newCard(lang, key, card), RATING_OF[grade], 0, "practice"),
+      feedWord(
+        (lang) => newCard(lang, key, card),
+        (c) => planRating(grade, c),
+        0,
+        "practice",
+      ),
     /** A reader blank was answered (first answer per blank). */
     cloze: (key: string, correct: boolean, hinted: boolean) => {
       const rating = !correct ? 1 : hinted ? 2 : 3;
-      return feedWord((lang) => dueCard(lang, key, rating), rating, 0, "cloze");
+      return feedWord(
+        (lang) => dueCard(lang, key, rating),
+        () => rating,
+        0,
+        "cloze",
+      );
     },
     // Reading past a word or looking it up is not recall: it moves no review date.
   };
