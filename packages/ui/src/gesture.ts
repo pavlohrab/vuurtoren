@@ -171,8 +171,9 @@ export function throwEnd(
 }
 
 /**
- * Where a let-go sheet goes, as `proto.js` line 215. `y` in px, down positive; `v` in px/ms,
- * down positive. A sheet with no peek treats full as its peek.
+ * Where a let-go sheet goes, as `proto.js` line 215, measured from full (spec R4). `y` in px,
+ * down positive; `v` in px/ms, down positive. A sheet with no peek treats full as its peek and
+ * reports "full" where one with a peek would report "peek".
  */
 export function sheetRelease(o: {
   y: number;

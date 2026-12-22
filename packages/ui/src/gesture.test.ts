@@ -83,6 +83,10 @@ describe("gesture", () => {
     expect(decideSwipe(10, -95, still, "xy")).toBe("up");
     expect(decideSwipe(0, 120, still, "x")).toBeNull();
   });
+  it("an xy flick goes by the full speed and the way the finger goes", () => {
+    expect(decideSwipe(5, -30, { vx: 0, vy: -0.5, speed: 0.5 }, "xy")).toBe("up");
+    expect(decideSwipe(5, -30, { vx: 0.5, vy: 0, speed: 0.5 }, "xy")).toBeNull();
+  });
   it("the tilt is one degree per 30 px, with two decimals", () => {
     expect([tiltDeg(60), tiltDeg(-20), tiltDeg(0)]).toEqual([2, -0.67, 0]);
   });
@@ -122,6 +126,7 @@ describe("gesture", () => {
     expect(sheetRelease({ y: 300, v: 1, rests })).toBe("closed"); // past 60% of the way to the peek
     expect(sheetRelease({ y: 200, v: 1, rests })).toBe("peek"); // a flick down from near full goes to the peek
     expect(sheetRelease({ y: 560, v: 0.2, rests })).toBe("closed");
+    // no peek: full stands in for the peek and the result is reported as "full"
     expect(sheetRelease({ y: 300, v: 0.2, rests: { full: 0, closed: 800 } })).toBe("full");
     expect(sheetRelease({ y: 100, v: 1, rests: { full: 0, closed: 800 } })).toBe("closed");
   });
