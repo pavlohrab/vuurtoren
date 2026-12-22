@@ -4,6 +4,7 @@ import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it } from "vitest";
+import { ONBOARDING_DRAFT, awaitProfile } from "../screens/onboarding/unfinished.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { Settings } from "./types.js";
@@ -95,6 +96,7 @@ const nlp = {
 
 let repo: VuurtorenRepository | null = null;
 afterEach(async () => {
+  localStorage.clear();
   await repo?.close();
   repo = null;
 });
@@ -147,6 +149,23 @@ describe("live language profile", () => {
     // Saved as an event, so it is stable and visible to the MCP server.
     expect(await repo.languageProfile("nl")).toEqual(p);
     expect((await live.services.deckChoices("converse")).deck).toBe("Vuurtoren::Reading");
+  });
+
+  it.each([
+    ["still in the welcome", () => localStorage.setItem(ONBOARDING_DRAFT, "{}")],
+    ["waiting for its computer's profile", awaitProfile],
+  ])("a device %s does not make a profile from the settings (S67)", async (_, begin) => {
+    const { repo, live } = await setup(collection());
+    begin();
+    // A changed setting saves the target deck, which is what marks a user from before profiles.
+    await repo.append({
+      type: "SettingChanged",
+      key: "settings",
+      value: { targetDeck: "Vuurtoren::Nederlands", theme: "dark" },
+    });
+    live.invalidate();
+    expect(await live.services.languageProfile()).toBeNull();
+    expect(await repo.languageProfile("nl")).toBeNull();
   });
 
   it("the snapshot reads only confirmed sources plus course-mapped decks", async () => {

@@ -25,6 +25,7 @@ import {
 import type { VuurtorenRepository } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
 import type { DeckOption } from "@app/ui";
+import { onboardingUnfinished, profileAwaited } from "../screens/onboarding/unfinished.js";
 import { placementBands } from "./placementWords.js";
 import type {
   CourseDeckContext,
@@ -64,7 +65,9 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     if (cache?.lang === lang) return cache.profile;
     let profile = await repo.languageProfile(lang);
     if (profile && !isLanguageProfile(profile)) profile = null;
-    if (!profile) {
+    // Not in the welcome or while a computer's profile is awaited (S67): a sync can bring the
+    // settings without the profile, and one made here would be the newer one and win.
+    if (!profile && !onboardingUnfinished() && !profileAwaited()) {
       const saved = await repo.setting<Partial<Settings>>("settings");
       const snap = await repo.lastSnapshot(lang);
       if (snap || saved?.targetDeck) {

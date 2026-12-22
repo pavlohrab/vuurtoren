@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LanguageProfile } from "@app/core";
+import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
@@ -459,7 +459,8 @@ describe("onboarding", () => {
       const { user, saveLanguageProfile } = setup();
       await user.click(await screen.findByRole("button", { name: "Yes" }));
       expect(await screen.findByRole("heading", { name: "Connect your phone" })).toBeVisible();
-      expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("native");
+      // Not yet: a computer may bring its own place for the words (S67).
+      expect(saveLanguageProfile).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Not now" }));
       expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
       expect(screen.getByText(/Anki Deck Package/)).toBeVisible();
@@ -469,6 +470,9 @@ describe("onboarding", () => {
       expect(
         await screen.findByRole("heading", { name: "You start with the 500 most common words" }),
       ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(saveLanguageProfile).toHaveBeenCalledOnce());
+      expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("native");
     } finally {
       vi.mocked(currentDevice).mockImplementation(() => real);
     }
@@ -625,5 +629,144 @@ describe("onboarding", () => {
     );
     expect(await screen.findByRole("navigation", { name: "Main" })).toBeVisible();
     expect(history.location.pathname).toBe("/words");
+  });
+});
+
+/**
+ * S67: a phone that joins a computer keeps the computer's place for the words. The phone's sync
+ * brings the computer's profile only when the phone saved none: a later save of its own wins
+ * (last write wins).
+ */
+describe("a phone that joins a computer", () => {
+  const real = currentDevice();
+  let arrive = () => {};
+  const links = {
+    take: async () => [],
+    onArrive: (callback: () => void) => {
+      arrive = callback;
+      return () => {
+        arrive = () => {};
+      };
+    },
+  };
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+
+  const SOURCE = {
+    deck: "Dutch::Core 2k",
+    modelName: "Basic",
+    wordField: "Front",
+  };
+  const COMPUTER: LanguageProfile = {
+    ...defaultProfile("nl", [SOURCE], "connected"),
+    starterFrom: 3,
+  };
+
+  async function visitAsPhone({
+    computer,
+    sync = "works",
+    answer = "No",
+  }: {
+    computer?: LanguageProfile;
+    /** "none": Not now. "paired": the code, not the passphrase. */
+    sync?: "none" | "paired" | "works" | "fails";
+    answer?: "Yes" | "No";
+  } = {}) {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android", links });
+    let saved: LanguageProfile | null = null;
+    const base = createMockServices({ latencyMs: 0 });
+    const addStarterLevels = vi.fn(base.addStarterLevels);
+    const saveLanguageProfile = vi.fn(async (p: LanguageProfile) => {
+      saved = p;
+    });
+    const joins = sync === "works" || sync === "fails";
+    // Sync is set up on Connect your phone, not before.
+    let connected = false;
+    let pending: string | null = null;
+    const { user, history } = setup({
+      languageProfile: async () => saved,
+      saveLanguageProfile,
+      addStarterLevels,
+      syncStatus: async () => ({
+        ...(await base.syncStatus()),
+        scan: true,
+        place: connected && joins ? { kind: "server", label: "my computer" } : null,
+        paired: connected && sync === "paired" ? "https://home.example.org" : null,
+      }),
+      pendingConnectLink: async () => pending,
+      connectServer: async () => {
+        connected = true;
+        pending = null;
+        return base.syncStatus();
+      },
+      syncNow: async () => {
+        if (sync === "fails") throw new Error("The computer can't be reached.");
+        saved ??= computer ?? null;
+        return base.syncStatus();
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: answer }));
+    await screen.findByRole("heading", { name: "Connect your phone" });
+    if (sync !== "none") {
+      // The computer's code, scanned.
+      await screen.findByRole("button", { name: "Scan the code" });
+      pending =
+        "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+      act(() => arrive());
+      // Again until it lands: the question is drawn anew while the link is read.
+      await waitFor(() => {
+        screen.queryByRole("button", { name: "Connect" })?.click();
+        expect(connected).toBe(true);
+      });
+      if (joins) await screen.findByText(/Sync is on/);
+    }
+    await user.click(screen.getByRole("button", { name: joins ? "Continue" : "Not now" }));
+    if (answer === "Yes") await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    return { user, history, saveLanguageProfile, addStarterLevels, profile: () => saved };
+  }
+
+  it("does not move the words that are in Anki", async () => {
+    const { profile, saveLanguageProfile } = await visitAsPhone({ computer: COMPUTER });
+    expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
+    expect(profile()).toEqual(COMPUTER);
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+
+  const startReading = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(localStorage.getItem("vuurtoren.onboarding")).toBeNull());
+  };
+
+  it("keeps the computer's words and first new level, also with Yes to Anki", async () => {
+    const { profile, addStarterLevels } = await visitAsPhone({ computer: COMPUTER, answer: "Yes" });
+    await waitFor(() => expect(addStarterLevels).toHaveBeenCalled());
+    expect(addStarterLevels.mock.calls[0]![0].from).toBe(3);
+    expect(profile()).toEqual(COMPUTER);
+  });
+
+  it.each([
+    ["on its own", { sync: "none" }],
+    ["whose computer has no profile yet", { sync: "works" }],
+  ] as const)("a phone %s keeps its words in Vuurtoren", async (_, visit) => {
+    const { user, profile, saveLanguageProfile } = await visitAsPhone(visit);
+    await startReading(user);
+    expect(profile()).toMatchObject({ mode: "native", sources: [], tags: ["nl"] });
+    expect(saveLanguageProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["its first sync fails", { sync: "fails" }],
+    ["it has the code but not the passphrase", { sync: "paired" }],
+  ] as const)("saves no place for the words when %s, and is done", async (_, visit) => {
+    const { user, history, saveLanguageProfile } = await visitAsPhone({
+      computer: COMPUTER,
+      ...visit,
+    });
+    await startReading(user);
+    // Not sent back to the welcome: the profile comes with a later sync.
+    await waitFor(() => expect(history.location.pathname).not.toBe("/welcome"));
+    expect(await screen.findByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(history.location.pathname).not.toBe("/welcome");
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
   });
 });

@@ -1,13 +1,14 @@
 /**
  * Root route: the app shell, or the full-page onboarding at /welcome. A learner with no language
  * profile, or with an onboarding they started and didn't finish, is sent to onboarding (never in
- * ?demo). Onboarding can't be skipped.
+ * ?demo). Onboarding can't be skipped. A phone that finished it before its computer's data came in
+ * has no profile until a sync brings it, and stays in the app.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useServices } from "../services/context.js";
-import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
+import { onboardingUnfinished, profileAwaited } from "../screens/onboarding/unfinished.js";
 import { AppShell } from "./AppShell.js";
 import { useConnectLinks } from "./useConnectLinks.js";
 import { useAppInfo } from "./AppInfo.js";
@@ -30,7 +31,8 @@ export function Root() {
     enabled: !demo,
     staleTime: Infinity,
   });
-  const needsSetup = !demo && (profile.data === null || onboardingUnfinished());
+  const needsSetup =
+    !demo && ((profile.data === null && !profileAwaited()) || onboardingUnfinished());
   useEffect(() => {
     if (needsSetup && path !== "/welcome") void navigate({ to: "/welcome", replace: true });
   }, [needsSetup, path, navigate]);
