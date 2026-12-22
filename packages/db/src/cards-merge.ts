@@ -88,8 +88,10 @@ async function writeMoves(
     `UPDATE ${t.name} SET ${t.to} = m."to"
       FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS "to"
               FROM json_each(?)) AS m
-      WHERE ${t.name}.lang = ? AND ${t.name}.${t.to} = m.id`,
-    [JSON.stringify([...moves]), lang],
+      WHERE ${t.name}.lang = ? AND ${t.name}.${t.to} = m.id
+        AND ${t.name}.${t.to} IN (SELECT value FROM json_each(?))`,
+    // The ids once more: without them every move is compared with every row of the table.
+    [JSON.stringify([...moves]), lang, JSON.stringify([...moves.keys()])],
   );
   await insertMany(
     driver,
@@ -315,35 +317,45 @@ export async function applyMerges(
     const missing = entryIds.filter((id) => !ids.has(cardNow(id)));
     if (!rest.length && !missing.length) return;
 
-    // The result in the event holds unless one of the cards has since had an answer or a mark, or
-    // has taken in a card the event does not know of.
-    const known = new Set(entryIds);
-    const newest = Math.max(...same.map((c) => c.schedule?.lastReview ?? -1));
-    const seen =
-      entry !== undefined &&
-      same.every((c) => known.has(c.id) && intoCard(c.id).every((id) => known.has(id))) &&
-      newest <= (entry.schedule?.lastReview ?? -1);
     const lists = same.map((c) => answers.get(c.id) ?? []);
-    if (seen) {
-      setCard(stay, entry.schedule, entry.suspended);
+    const studied = same.filter((c) => c.schedule);
+    const suspended = (studied.length ? studied : same).every((c) => c.suspended === true);
+    // The schedule in the event holds when the cards are as they were for it, and saves a replay
+    // of their answers.
+    const asBefore = (c: NativeCard) => {
+      const i = entryIds.indexOf(c.id);
+      const was = entry?.before[i];
+      return (
+        i >= 0 &&
+        was?.lastReview === c.schedule?.lastReview &&
+        was?.due === c.schedule?.due &&
+        intoCard(c.id).every((id) => entryIds.includes(id))
+      );
+    };
+    const fromEvent = entry !== undefined && same.every(asBefore);
+    if (fromEvent) {
+      setCard(stay, entry.schedule, entry.suspended && suspended);
     } else if (rest.length) {
-      const studied = same.filter((c) => c.schedule);
       const schedule = joinedSchedule(
         withSchedule(same.map((c, i) => ({ schedule: c.schedule, answers: lists[i]! }))),
         { options: scheduler.options(stay.deck), params: scheduler.params },
       );
-      setCard(
-        stay,
-        schedule,
-        (studied.length ? studied : same).every((c) => c.suspended === true),
-      );
+      setCard(stay, schedule, suspended);
     }
     changedCards.add(stay);
     if (rest.length) {
       const { stay: list, drop } = oneHistory(lists);
-      const joined = list.map((r) => ({ ...r, cardId: stay.id }));
-      answers.set(stay.id, joined);
-      for (const r of joined) changedAnswers.set(r.id, r);
+      const was = new Map(lists.flat().map((r) => [r.id, r]));
+      answers.set(
+        stay.id,
+        list.map((r) => ({ ...r, cardId: stay.id })),
+      );
+      for (const r of list) {
+        // An imported answer that stays where it is has no `previous` to replace.
+        const unchanged = r.cardId === stay.id && r.kind === was.get(r.id)!.kind;
+        if (!unchanged || !IMPORTED.has(r.source))
+          changedAnswers.set(r.id, { id: r.id, cardId: stay.id, kind: r.kind });
+      }
       for (const id of drop) changedAnswers.delete(id);
       dropped.push(...drop);
     }

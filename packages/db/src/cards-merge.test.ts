@@ -24,7 +24,7 @@ import { type VuurtorenRepository, createRepository } from "./repository.js";
 import { SCHEMA_VERSION } from "./schema.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
-import type { AppEvent, NativeWordNote, SqlDriver, WordMerge } from "./types.js";
+import type { AppEvent, NativeCardChange, NativeWordNote, SqlDriver, WordMerge } from "./types.js";
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 1, 12);
@@ -60,6 +60,7 @@ interface Seed {
   note?: Partial<NativeNote>;
   /** Reviews in place of `answers`. */
   reviews?: CardReview[];
+  held?: boolean;
 }
 
 const added = (s: Seed): AppEvent => {
@@ -82,6 +83,7 @@ const added = (s: Seed): AppEvent => {
         deck: "Dutch",
         position: 0,
         ...(schedule ? { schedule } : {}),
+        ...(s.held ? { suspended: true } : {}),
       },
     ],
     reviews,
@@ -145,6 +147,9 @@ async function merge(repo: VuurtorenRepository, keep: number, from: number[]): P
       {
         card: card!.id,
         from: gone.map((c) => c.id),
+        before: cards.map(({ schedule: s }) =>
+          s ? { lastReview: s.lastReview, due: s.due } : null,
+        ),
         schedule: joinedSchedule(
           cards.flatMap((c) =>
             c.schedule
@@ -158,7 +163,9 @@ async function merge(repo: VuurtorenRepository, keep: number, from: number[]): P
           ),
           CTX,
         ),
-        suspended: false,
+        suspended: (cards.some((c) => c.schedule) ? cards.filter((c) => c.schedule) : cards).every(
+          (c) => c.suspended === true,
+        ),
       },
     ],
     moves: [],
@@ -218,6 +225,14 @@ async function mixed(
   seeds: Seed[] = [STARTER, ANKI],
   mergeOn: (repo: VuurtorenRepository) => Promise<unknown> = async (repo) =>
     repo.append(await merge(repo, 5, [20])),
+  /** `shared` is on every device before; with `oldFirst` the other device writes before the merge. */
+  {
+    shared,
+    oldFirst = false,
+  }: {
+    shared?: (repo: VuurtorenRepository) => Promise<unknown>;
+    oldFirst?: boolean;
+  } = {},
 ) {
   const results = [];
   for (const mergeFirst of [true, false]) {
@@ -225,12 +240,15 @@ async function mixed(
     const { list, sync } = await devices("a", "b", "c");
     const [a, b, c] = list as [Device, Device, Device];
     for (const s of seeds) await a.repo.append(added(s));
+    await shared?.(a.repo);
     await sync(a);
     await sync(b);
+    if (oldFirst) await old(b.repo);
+    clock += 60_000;
     await mergeOn(a.repo);
     const before = await tables(a);
     clock += 60_000;
-    await old(b.repo);
+    if (!oldFirst) await old(b.repo);
     for (const d of mergeFirst ? [a, c, b, c, a] : [b, c, a, c, b]) await sync(d);
     const got = await tables(c);
     expect(await tables(a)).toEqual(got);
@@ -275,6 +293,15 @@ describe("notes of one word become one", () => {
       notes: new Map([[5, [20]]]),
       cards: new Map([[50, [200]]]),
     });
+  });
+
+  it("the schedule in the event is used as it is while the cards are as they were for it", async () => {
+    const { repo } = await single(STARTER, ANKI);
+    const event = (await merge(repo, 5, [20])) as Extract<AppEvent, { type: "NativeCardsMerged" }>;
+    const entry = event.merges[0]!.cards[0]!;
+    entry.schedule = { ...entry.schedule!, stability: 123 };
+    await repo.append(event);
+    expect((await scheduleOf(repo, 50))!.stability).toBe(123);
   });
 
   it("the same answer counts once", async () => {
@@ -665,6 +692,97 @@ describe("a device that does not know of the merge", () => {
     await repo.append(added({ ...ANKI, reviews: again }));
     expect(await repo.nativeReviews("nl")).toEqual(before);
     expect(await scheduleOf(repo, 50)).toEqual(s);
+  });
+});
+
+describe("done before the merge and synced after it", () => {
+  const change = (cardId: number, reason: "undo" | "first", to: Partial<NativeCardChange>) =>
+    ({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason,
+      changes: [{ cardId, suspended: false, ...to }],
+    }) satisfies AppEvent;
+  const mergeOn = async (a: VuurtorenRepository) => a.append(await merge(a, 5, [20]));
+
+  it.each([
+    ["the card answered last", 50, 200],
+    ["the card not answered last", 200, 50],
+  ])("an Undo of Again on %s stays", async (_, id, other) => {
+    const again: string[] = [];
+    const { repo } = await mixed(
+      (b) =>
+        b.append({
+          type: "CardReviewUndone",
+          lang: "nl",
+          cardId: id,
+          reviewId: again.at(-1)!,
+        }),
+      [STARTER, ANKI],
+      mergeOn,
+      {
+        oldFirst: true,
+        shared: async (a) => {
+          if (id === 200) await answer(a, other, T0 + 2 * DAY);
+          again.push((await answer(a, id, T0 + DAY, 1)).id);
+        },
+      },
+    );
+    const all = await repo.nativeReviews("nl");
+    expect(all.filter((r) => r.rating === 1)).toEqual([]);
+    const s = (await scheduleOf(repo, 50))!;
+    expect([s.lapses, s.reps]).toEqual([0, all.length]);
+    expect(s.lastReview).toBe(Math.max(...all.map((r) => r.at)));
+  });
+
+  it("Learn it again stays: the card is new when the other one is", async () => {
+    const { repo } = await mixed(
+      (b) => b.append(change(50, "undo", { schedule: null })),
+      [STARTER, { ...ANKI, answers: 0 }],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect(await scheduleOf(repo, 50)).toBeUndefined();
+    expect(await repo.nativeReviews("nl")).toHaveLength(9);
+  });
+
+  it("Learn it again stays: only the other card's memory counts", async () => {
+    const { repo } = await mixed(
+      (b) => b.append(change(200, "undo", { schedule: null })),
+      [STARTER, ANKI],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect(await scheduleOf(repo, 50)).toEqual(replayReviews(history(50, 9, 3), CTX));
+  });
+
+  it("a card taken off hold stays off hold", async () => {
+    const { repo } = await mixed(
+      (b) => b.append(change(50, "first", { position: -1 })),
+      [
+        { ...STARTER, answers: 0, held: true },
+        { ...ANKI, answers: 0, held: true },
+      ],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect((await repo.nativeCard("nl", 50))!.card.suspended).toBeFalsy();
+  });
+
+  it("a card taken off hold stays off hold when the other one was taken out", async () => {
+    const { repo } = await mixed(
+      async (b) => {
+        await b.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5] });
+        await b.append(change(200, "first", { position: -1 }));
+      },
+      [
+        { ...STARTER, answers: 0, held: true },
+        { ...ANKI, answers: 0, held: true },
+      ],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect((await repo.nativeCard("nl", 200))!.card.suspended).toBeFalsy();
   });
 });
 

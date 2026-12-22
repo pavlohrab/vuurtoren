@@ -184,11 +184,16 @@ export function mergeGroup(group: readonly NativeWordNote[], deps: MergeDeps): W
     if (card.noteId !== keep.note.id) merge.moves.push({ card: card.id, note: keep.note.id });
     if (!gone.length) continue;
     const joined = [card, ...gone];
+    const from = gone.map((c) => c.id).sort((a, b) => a - b);
     // A starter card not met yet says nothing about a card the learner put on hold.
     const studied = joined.filter((c) => c.schedule);
     merge.cards.push({
       card: card.id,
-      from: gone.map((c) => c.id).sort((a, b) => a - b),
+      from,
+      before: [card.id, ...from].map((id) => {
+        const s = joined.find((c) => c.id === id)!.schedule;
+        return s ? { lastReview: s.lastReview, due: s.due } : null;
+      }),
       schedule: joinedSchedule(
         studied.map((c) => ({ schedule: c.schedule!, answers: deps.reviews.get(c.id) ?? [] })),
         {

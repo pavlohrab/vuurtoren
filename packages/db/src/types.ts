@@ -842,6 +842,12 @@ export interface CardMerge {
   card: number;
   /** The cards whose answers go to `card`. */
   from: number[];
+  /**
+   * `card` and then each of `from` as they were when this was worked out; null for a new card. When
+   * one of them is different by the time the event applies (an answer, an Undo, a mark), `schedule`
+   * is worked out again.
+   */
+  before: ({ lastReview: number; due: number } | null)[];
   /** The schedule of `card` after it; null when it is new. */
   schedule: CardSchedule | null;
   /** On hold after it: only when all of the studied cards were, or all when none was studied. */

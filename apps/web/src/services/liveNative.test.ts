@@ -338,7 +338,15 @@ describe("native services", () => {
           from: [900],
           fill: {},
           more: {},
-          cards: [{ card: 10, from: [9000], schedule, suspended: false }],
+          cards: [
+            {
+              card: 10,
+              from: [9000],
+              before: [{ lastReview: schedule.lastReview, due: schedule.due }, null],
+              schedule,
+              suspended: false,
+            },
+          ],
           moves: [],
         },
       ],
