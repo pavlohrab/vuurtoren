@@ -682,6 +682,14 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
         e.key,
         JSON.stringify(e.value ?? null),
       ]);
+      // The start day: the earliest one written holds, not the last (spec S29b).
+      if (e.key.startsWith("start:") && typeof e.value === "number") {
+        await driver.exec(
+          `INSERT INTO start_days (lang, day) VALUES (?,?)
+           ON CONFLICT(lang) DO UPDATE SET day = excluded.day WHERE excluded.day < day`,
+          [e.key.slice("start:".length), e.value],
+        );
+      }
       return;
     case "LanguageProfileSet": {
       // Last write wins by HLC, independent of arrival order.

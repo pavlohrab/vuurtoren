@@ -166,7 +166,7 @@ describe("choosing a word's exercise (5.7.3)", () => {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** The first plan's day, and later study days. */
+/** The start day, and later study days. */
 const D0 = studyDayStart(1_800_000_000_000);
 const [D1, D2, D3, D4] = [1, 2, 3, 4].map((n) => D0 + n * DAY + HOUR) as [
   number,
@@ -226,7 +226,7 @@ describe("rungs, card grades and rotation", () => {
     ).toBe(3);
   });
 
-  it("Build before the plan and 2 days at Build open Write", () => {
+  it("Build before the start day and 2 days at Build open Write", () => {
     const a = [
       right("kat", "scramble", D0 - DAY),
       right("kat", "scramble", D1),
@@ -274,13 +274,13 @@ describe("rungs, card grades and rotation", () => {
     expect(openRung(one, "kat", D0)).toBe(1);
   });
 
-  it("a pre-plan Build answer gives credit 2 and keeps Build open", () => {
+  it("a Build answer from before the start day gives credit 2 and keeps Build open", () => {
     expect(creditRung([right("kat", "scramble", D0 - DAY)], "kat", D0, NO_FLOOR)).toBe(2);
     expect(openRung([right("kat", "scramble", D0 - DAY)], "kat", D0)).toBe(2);
     expect(openRung([right("kat", "scramble", D0 + HOUR)], "kat", D0)).toBe(1);
   });
 
-  it("with no plan yet every answer is from before it", () => {
+  it("with no start day yet every answer is from before it", () => {
     expect(openRung([right("kat", "scramble", D4)], "kat", null)).toBe(2);
     expect(creditRung([right("kat", "cloze-typed", D4)], "kat", null, NO_FLOOR)).toBe(3);
     expect(openRung([right("kat", "use", D4)], "kat", null)).toBe(3);

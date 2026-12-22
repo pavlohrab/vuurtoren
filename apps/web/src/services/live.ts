@@ -6,7 +6,7 @@
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
 import { noteSync } from "./syncSeen.js";
-import type { VuurtorenRepository } from "@app/db";
+import { type VuurtorenRepository, ensureStartDay } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { androidListenAvailable } from "../platform/androidListen.js";
 import { createLiveAI } from "./liveAI.js";
@@ -396,6 +396,8 @@ export function createLiveServices(
       if (r.error && r.place) reportSyncFailed(r.place, r.error, r.stopped);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
+      // The start day, on the first open. A joining device may get an earlier one by sync first.
+      if (!sync.firstSyncPending()) await ensureStartDay(repo, await lang(), Date.now());
       return r.changed;
     },
   };

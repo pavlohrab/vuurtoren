@@ -7,8 +7,15 @@ import {
   choosePlan,
   readablePlan,
   reviewRefs,
+  studyDayStart,
 } from "@app/core";
-import type { SqlDriver, SqlValue } from "./types.js";
+import type { Repository, SqlDriver, SqlValue } from "./types.js";
+
+/** Writes the start day once per language: the study day of `now`, when none is there yet. */
+export async function ensureStartDay(repo: Repository, lang: string, now: number): Promise<void> {
+  if ((await repo.startDay(lang)) !== null) return;
+  await repo.append({ type: "SettingChanged", key: `start:${lang}`, value: studyDayStart(now) });
+}
 
 /**
  * The reviews given in Vuurtoren (`r`, with their event `e`): each has the id of its CardReviewed

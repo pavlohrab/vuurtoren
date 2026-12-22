@@ -1173,8 +1173,11 @@ export interface Repository {
   todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
   /** The plans of the `n` newest planned days before `day`, oldest first. */
   lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
-  /** Start of the first study day that has a plan (not the time it was made), or null. */
-  firstPlanDay(lang: string): Promise<number | null>;
+  /**
+   * The study day the learner started on 0.5.0, the earliest one any device wrote, or null.
+   * Rules about what came before go by it, with a day plan or without one.
+   */
+  startDay(lang: string): Promise<number | null>;
   /**
    * Answers with a grammar topic, by time and then event id: topic session answers, and word
    * answers whose exercise is about a grammar page. A right answer with a hint is right.

@@ -408,6 +408,11 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
     // The next study day of the device that gave the answer, empty for answers from before 0.5.0.
     `ALTER TABLE native_reviews ADD COLUMN not_before INTEGER`,
+    // The study day of the first 0.5.0 open per language (SettingChanged `start:<lang>`).
+    `CREATE TABLE start_days (
+       lang TEXT PRIMARY KEY,
+       day INTEGER NOT NULL
+     )`,
   ],
 ];
 
@@ -433,6 +438,7 @@ export const PROJECTION_TABLES = [
   "known_marks",
   "last_active",
   "talk_langs",
+  "start_days",
   "word_evidence",
   "reading_progress",
   "read_pages",

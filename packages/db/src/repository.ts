@@ -217,7 +217,7 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before.
  */
 export const PROJECTION_VERSION = 19;
 
@@ -868,12 +868,10 @@ export async function createRepository(
         ),
       ),
 
-    firstPlanDay: (lang) =>
+    startDay: (lang) =>
       serial(async () => {
-        const rows = await driver.exec("SELECT min(day) AS day FROM today_plans WHERE lang = ?", [
-          lang,
-        ]);
-        return rows[0]?.["day"] == null ? null : Number(rows[0]["day"]);
+        const rows = await driver.exec("SELECT day FROM start_days WHERE lang = ?", [lang]);
+        return rows[0] ? Number(rows[0]["day"]) : null;
       }),
 
     topicAnswers: (lang) =>

@@ -86,6 +86,8 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   the newest when nothing is answered. `known_marks` keeps the words marked "I know it" until the
   mark is taken back, and `last_active` the time of the last activity per language, also when the
   text read is deleted later.
+- **Start day**: the first open writes `SettingChanged` `start:<lang>` with the study day
+  (`ensureStartDay`). `startDay` reads the earliest one written on any device.
 - **Mode**: when the language profile is native, the learner model takes its per-word facts from
   the native cards (`nativeWordEntries`, same classification as Anki cards) instead of
   `anki_words`, and Vuurtoren-added notes not yet answered count as pending (`learning`, 0.2);

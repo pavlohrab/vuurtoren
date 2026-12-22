@@ -102,44 +102,44 @@ export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 
 }
 
 /**
- * The rung reached before the first plan: that of the hardest right answer then, so a learner keeps
- * what they had. With no plan yet (null), every answer is from before it.
+ * The rung reached before the start day: that of the hardest right answer then, so a learner keeps
+ * what they had. With no start day yet (null), every answer is from before it.
  */
-function rungBeforePlan(
+function rungBeforeStart(
   answers: readonly EloAnswer[],
   key: string,
-  firstPlanDay: number | null,
+  startDay: number | null,
 ): Rung {
-  const before = firstPlanDay === null ? answers : answers.filter((a) => a.at < firstPlanDay);
+  const before = startDay === null ? answers : answers.filter((a) => a.at < startDay);
   return asRung(hardestRight(before, key));
 }
 
-/** The rung a word is asked at: one above the passed one, or the one reached before the plan. */
+/** The rung a word is asked at: one above the passed one, or the one reached before the start day. */
 export function openRung(
   answers: readonly EloAnswer[],
   key: string,
-  firstPlanDay: number | null,
+  startDay: number | null,
   floor: 0 | 1 = 0,
 ): 1 | 2 | 3 {
   return Math.max(
     Math.min(3, passedRung(answers, key, floor) + 1),
-    rungBeforePlan(answers, key, firstPlanDay),
+    rungBeforeStart(answers, key, startDay),
   ) as 1 | 2 | 3;
 }
 
 /**
  * The rung a word counts at, everywhere it is counted: the passed one (at least Understand for
- * a word marked known or with a known card), or the one reached before the plan.
+ * a word marked known or with a known card), or the one reached before the start day.
  */
 export function creditRung(
   answers: readonly EloAnswer[],
   key: string,
-  firstPlanDay: number | null,
+  startDay: number | null,
   floor: { marked: boolean; cardKnown: boolean },
 ): Rung {
   return Math.max(
     passedRung(answers, key, floor.marked || floor.cardKnown ? 1 : 0),
-    rungBeforePlan(answers, key, firstPlanDay),
+    rungBeforeStart(answers, key, startDay),
   ) as Rung;
 }
 

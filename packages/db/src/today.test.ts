@@ -3,7 +3,9 @@ import {
   type DayPlan,
   type ItemRef,
   type NativeCard,
+  defaultProfile,
   nextStudyDayStart,
+  openRung,
   ref,
   studyDayStart,
 } from "@app/core";
@@ -15,6 +17,7 @@ import { driverFromSync } from "./driver-core.js";
 import { createNodeDriver, createNodeSyncDb } from "./node.js";
 import { PROJECTION_VERSION, type VuurtorenRepository, createRepository } from "./repository.js";
 import { MIGRATIONS, PROJECTION_TABLES, SCHEMA_VERSION } from "./schema.js";
+import { ensureStartDay } from "./today.js";
 import { type AppEvent, type SqlDriver, type SyncEvent, canApply, eventVersion } from "./types.js";
 
 type Row = Record<string, unknown>;
@@ -100,6 +103,12 @@ async function everyOrder<T>(
 const only = <T>(values: T[], value: T) => {
   for (const v of values) expect(v).toEqual(value);
 };
+
+const startDay = (lang: string, value: number): AppEvent => ({
+  type: "SettingChanged",
+  key: `start:${lang}`,
+  value,
+});
 
 const PLAN_A = planOf([ref.newWord("kat"), ref.item("fiets", "recall")]);
 const PLAN_B = planOf([ref.newWord("kat"), ref.newWord("hond")]);
@@ -344,14 +353,6 @@ describe("the day's plan (TodayPlanned)", () => {
     expect((await repo.lastPlansBefore("nl", DAY, 14)).map((p) => p.day)).toEqual(
       Array.from({ length: 14 }, (_, i) => DAY - (113 - i) * DAYMS),
     );
-  });
-  it("the first plan's day is the plan's day, not the time of the event", async () => {
-    const repo = await memRepo();
-    expect(await repo.firstPlanDay("nl")).toBeNull();
-    await repo.append(planned(DAY + 2 * DAYMS, PLAN_A));
-    await repo.append(planned(DAY, PLAN_B));
-    expect(await repo.firstPlanDay("nl")).toBe(DAY);
-    expect(await repo.firstPlanDay("de")).toBeNull();
   });
   it("refs of a newer app are left out of a plan", async () => {
     const repo = await memRepo();
@@ -976,6 +977,15 @@ describe("the upgrade from 0.4.8", () => {
     await repo.close();
   });
 
+  it("a start day synced before the upgrade is read after the one rebuild", async () => {
+    const log = [...ownLog, at(92, startDay("nl", DAY), "Y")];
+    const driver = await createNodeDriver(await released("start.db", log));
+    const { repo, rebuilds } = await start(driver);
+    expect(rebuilds).toBe(1);
+    expect(await repo.startDay("nl")).toBe(DAY);
+    await repo.close();
+  });
+
   // The synced plan adds a rebuild before the one for the version, so both starts are stopped.
   it.each([
     { what: "its own log", log: ownLog, plans: 0 },
@@ -1048,4 +1058,36 @@ describe("the upgrade from 0.4.8", () => {
     },
     120_000,
   );
+});
+
+describe("the start day (S29b)", () => {
+  const day0 = studyDayStart(NOW);
+
+  it("the earliest start day holds on both devices", async () => {
+    const [a, b] = [await memRepo("a"), await memRepo("b")];
+    await a.append(startDay("nl", DAY + DAYMS));
+    await b.append(startDay("nl", DAY));
+    await a.importEvents(await b.exportEvents());
+    await b.importEvents(await a.exportEvents());
+    expect([await a.startDay("nl"), await b.startDay("nl")]).toEqual([DAY, DAY]);
+    await a.rebuild();
+    expect([await a.startDay("nl"), await a.startDay("de")]).toEqual([DAY, null]);
+  });
+
+  it("it is written once, also with words in Anki", async () => {
+    const repo = await memRepo();
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "connected"),
+    });
+    await ensureStartDay(repo, "nl", day0 + HOUR);
+    await ensureStartDay(repo, "nl", day0 + 5 * DAYMS);
+    expect(await repo.startDay("nl")).toBe(day0);
+    expect((await repo.events()).filter((e) => e.event.type === "SettingChanged")).toHaveLength(1);
+  });
+
+  it("one right answer after the start day opens nothing, without a plan too", () => {
+    const right = { key: "kat", kind: "scramble" as const, result: 1, at: DAY + HOUR };
+    expect(openRung([right], "kat", DAY)).toBe(1);
+  });
 });

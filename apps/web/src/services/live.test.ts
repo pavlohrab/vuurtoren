@@ -8,6 +8,7 @@ import {
   metMeaningEntry,
   senseEntry,
   textDifficulty,
+  studyDayStart,
 } from "@app/core";
 import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
@@ -3814,5 +3815,44 @@ describe("live plans and a text's extras", () => {
     // Planned with the new extras: kept.
     await texts.view("t1");
     expect(seed).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the start day on the first open (S29b)", () => {
+  const open = async (stored: Record<string, string> = {}) => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "d" });
+    const m = new Map(Object.entries(stored));
+    const services = createLiveServices(repo, {
+      platform: {
+        fetch: () => Promise.reject(new TypeError("offline")),
+        storage: {
+          getItem: (k) => m.get(k) ?? null,
+          setItem: (k, v) => void m.set(k, v),
+          removeItem: (k) => void m.delete(k),
+        },
+      },
+    });
+    return { repo, services };
+  };
+
+  it("writes today's study day when the app opens", async () => {
+    const { repo, services } = await open();
+    const before = studyDayStart(Date.now());
+    await services.autoSync!("start");
+    expect(await repo.startDay("nl")).toBeGreaterThanOrEqual(before);
+    expect(await repo.startDay("nl")).toBeLessThanOrEqual(studyDayStart(Date.now()));
+  });
+
+  it("waits while the first sync of a joining device has not finished", async () => {
+    const saved = {
+      place: { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" },
+      deviceName: "Phone",
+      last: null,
+      error: null,
+      devices: [],
+    };
+    const { repo, services } = await open({ "vuurtoren.sync": JSON.stringify(saved) });
+    await services.autoSync!("start");
+    expect(await repo.startDay("nl")).toBeNull();
   });
 });

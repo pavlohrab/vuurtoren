@@ -56,11 +56,11 @@ export interface LessonInput {
   only?: ReadonlySet<string>;
   dueOnly?: boolean;
   /**
-   * The first day with a plan, null before there is one. Given, a rung must be opened, a word does
+   * The learner's start day (S29b), null before there is one. Given, a rung must be opened, a word does
    * not get a kind it had the last day it was asked when another fits, and a meaning choice has its
    * sentence.
    */
-  firstPlanDay?: number | null | undefined;
+  startDay?: number | null | undefined;
   /**
    * The planned items of a plan lesson, built in place of the due ones, whatever their due date.
    * Each is asked at the word's open rung, or the next one down, and keeps its own skill. A word
@@ -116,7 +116,7 @@ function candidates(
   word: WordData,
   pool: readonly WordData[],
   rng: Rng,
-  input: Pick<LessonInput, "speaking" | "writing" | "beginner" | "coverage" | "firstPlanDay">,
+  input: Pick<LessonInput, "speaking" | "writing" | "beginner" | "coverage" | "startDay">,
 ): Exercise[] {
   const { speaking, writing, beginner, coverage } = input;
   const out: Exercise[] = [];
@@ -128,7 +128,7 @@ function candidates(
     // Building needs the sentence's English on top (5.7.4); without it, no building.
     if (ex && beginner && ex.kind === "verb-form" && /past tense/.test(ex.instruction)) continue;
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
-      out.push(input.firstPlanDay === undefined ? withoutMetSentence(ex) : ex);
+      out.push(input.startDay === undefined ? withoutMetSentence(ex) : ex);
   }
   return out;
 }
@@ -363,16 +363,16 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     let chosen: Exercise | null;
     if (check) chosen = askCheck(ask);
     else if (planned) {
-      const open = openRung(input.answers, key, input.firstPlanDay ?? null, floor);
+      const open = openRung(input.answers, key, input.startDay ?? null, floor);
       chosen =
         rotate((avoid) => askAt({ ...ask, avoid }, open), leaveOut, hasCard) ??
         askAbove(ask, item.skill, leaveOut);
-    } else if (input.firstPlanDay === undefined) {
+    } else if (input.startDay === undefined) {
       chosen =
         chooseExercise(ask) ??
         (item ? (choices.find((ex) => ex.kind !== "use") ?? choices[0] ?? null) : null);
     } else {
-      const open = openRung(input.answers, key, input.firstPlanDay, floor);
+      const open = openRung(input.answers, key, input.startDay, floor);
       // A due item with nothing within the guard rail is asked, but never above its open rung.
       const guarded = chooseExercise({ ...ask, open }) !== null;
       chosen = rotate(
@@ -456,7 +456,7 @@ export function anotherExample(
   const fresh = (ex: Exercise | null): ex is Exercise =>
     !!ex && !!ex.prompt.sentence && ex.prompt.sentence !== used;
   const made = generate(shown.kind, forKind(rest, shown.kind, input.coverage), input.words, rng);
-  const same = made && input.firstPlanDay === undefined ? withoutMetSentence(made) : made;
+  const same = made && input.startDay === undefined ? withoutMetSentence(made) : made;
   const ex = fresh(same)
     ? same
     : candidates(rest, input.words, rng, input).find(

@@ -491,7 +491,7 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     states: [],
     answers: [],
     now: NOW,
-    firstPlanDay: null,
+    startDay: null,
   };
   // Pool words all spelled alike leave too few lemmas to pick from, so no "which word".
   const onlyMeaningChoice = {
@@ -518,8 +518,8 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     // Only the last day asked counts: a kind from before it may come again.
     const since = [...nineDays, right("kat", "meaning-choice", TODAY_START - 48 * HOUR)];
     expect([...kinds({ ...input, answers: since })]).toContain("cloze-choice");
-    // A caller that passes no first plan day keeps the old picks.
-    expect([...kinds({ ...input, answers: nineDays, firstPlanDay: undefined })]).toContain(
+    // A caller that passes no start day keeps the old picks.
+    expect([...kinds({ ...input, answers: nineDays, startDay: undefined })]).toContain(
       "cloze-choice",
     );
   });
@@ -554,17 +554,17 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     expect([...kinds(input)]).toEqual(["gender"]);
   });
 
-  it("Build waits for 2 days at Understand, but not without a first plan day", () => {
+  it("Build waits for 2 days at Understand, but not without a start day", () => {
     const input = {
       ...lessonBase,
       signals: [sig("kat", { hasCard: false, pKnown: 0.99 })],
       answers: [right("kat", "scramble", TODAY_START - 3 * 24 * HOUR)],
       only: new Set(["kat"]),
     };
-    const builds = (firstPlanDay: number | null | undefined) =>
-      [...kinds({ ...input, firstPlanDay })].some((k) => STEP_OF[k] >= 3);
+    const builds = (startDay: number | null | undefined) =>
+      [...kinds({ ...input, startDay })].some((k) => STEP_OF[k] >= 3);
     expect(builds(undefined)).toBe(true);
-    // Answered before the plan, or with no plan yet: Build stays open (R14.5).
+    // Answered before the start day, or with no start day yet: Build stays open (R14.5).
     expect(builds(null)).toBe(true);
     expect(builds(TODAY_START)).toBe(true);
     expect(builds(TODAY_START - 10 * 24 * HOUR)).toBe(false);
@@ -581,7 +581,7 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
         right("kat", "gender", TODAY_START - 3 * 24 * HOUR),
       ],
       only: new Set(["kat"]),
-      firstPlanDay: TODAY_START - 10 * 24 * HOUR,
+      startDay: TODAY_START - 10 * 24 * HOUR,
     };
     const got = [...kinds(input)];
     expect(got.some((k) => STEP_OF[k] === 4)).toBe(true);
@@ -640,7 +640,7 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     states: [],
     answers: [],
     now: NOW,
-    firstPlanDay: TODAY_START - 10 * 24 * HOUR,
+    startDay: TODAY_START - 10 * 24 * HOUR,
     only: new Set(["kat"]),
   };
   /** No sentence, so no Build kind: pick it, de or het, or write it. */
@@ -866,7 +866,7 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     };
     // Recall has Write kinds only, and Understand is the open rung.
     expect(buildLesson(input, createRng(1))).toEqual([]);
-    expect(buildLesson({ ...input, firstPlanDay: undefined }, createRng(1))).toHaveLength(1);
+    expect(buildLesson({ ...input, startDay: undefined }, createRng(1))).toHaveLength(1);
   });
 
   it("a known check is one Understand exercise marked knownCheck, with no card before it", () => {
@@ -1023,7 +1023,7 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(ex!.prompt.sentence).toBe(long);
     expect(ex!.metIn).toBeUndefined();
     // Without a plan day the lesson is as it was: the sentence is under "Where you met it".
-    const [old] = graded({ ...input, firstPlanDay: undefined });
+    const [old] = graded({ ...input, startDay: undefined });
     expect(old!.prompt.sentence).toBeUndefined();
     expect(old!.metIn?.text).toBe(long);
   });
