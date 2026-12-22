@@ -661,6 +661,30 @@ for (const size of SIZES) {
       }
     });
 
+    test("a card in Check your level opens its word when a finger moves 16 to 24 px", async ({
+      page,
+    }) => {
+      // Past the finger's 16 px the card is taken, so no click of its own comes; within 24 px
+      // of the start it is still a tap, and the sheet stays open after it.
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=cards");
+      const card = page.getByRole("group", { name: /Swipe right/ });
+      await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
+      const word = await card.locator("h2").textContent();
+      const shell = page.locator(".shell");
+      const box = (await card.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await swipe(page, [x, y], [x + 20, y], { steps: 4 });
+      await expect(shell).toHaveAttribute("data-inspector", "open");
+      await page.waitForTimeout(300);
+      await expect(shell, "a moment later").toHaveAttribute("data-inspector", "open");
+      // Nothing was answered.
+      await expect(page.getByRole("status").filter({ hasText: /Marked|Kept/ })).toHaveCount(0);
+      await expect(card.locator("h2")).toHaveText(word!);
+    });
+
     test("a row of the word list opens its word again after the sheet is closed", async ({
       page,
     }) => {
