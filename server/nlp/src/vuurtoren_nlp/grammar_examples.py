@@ -12,6 +12,8 @@ few milliseconds per sentence, so the scan is **incremental and cached**:
   first request for a rare topic may return fewer than asked and a later one finds more;
 * the cache is thrown away when the detectors or :data:`MAX_PER_TOPIC` change (hash of
   ``grammar.py``, ``rules/nl/`` and the number);
+* a sentence with a word of ``rules/nl/example_skip.txt`` or an id of
+  ``example_skip_ids.txt`` is never stored;
 * when the cache cannot be written (the Docker image ships it precomputed in a read-only
   ``/data``), it is only read: no scanning, and a cache built by other detectors counts as empty.
 
@@ -27,6 +29,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -46,6 +49,10 @@ MAX_WORDS = 14
 """Only sentences of this many words are scanned (good examples are short and not trivial).
 The best of the cached examples (lowest ``score``) are returned."""
 DEFAULT_BUDGET_S = 4.0
+
+SKIP_WORDS = frozenset(rules.words("example_skip.txt"))
+SKIP_IDS = frozenset(int(x) for x in rules.words("example_skip_ids.txt"))
+"""Sentences never stored as examples: with one of these words, or with one of these ids."""
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +82,11 @@ def detector_version() -> str:
     return h.hexdigest()[:16]
 
 
+def _unfit(sid: int, text: str) -> bool:
+    """True when the sentence is on a skip list. Words match whole: «kont» is not in «kon»."""
+    return sid in SKIP_IDS or not SKIP_WORDS.isdisjoint(re.findall(r"[^\W\d_]+", text.casefold()))
+
+
 class GrammarExamples:
     """Lazy, cached scan of the Tatoeba sentence DB with the grammar detectors."""
 
@@ -82,6 +94,7 @@ class GrammarExamples:
         self.sentences_db = sentences_db
         self.cache_db = cache_db or default_cache_path()
         self._lock = threading.Lock()
+        self._order: list[int] | None = None
 
     # ------------------------------------------------------------------ cache housekeeping
 
@@ -158,20 +171,37 @@ class GrammarExamples:
 
     # ------------------------------------------------------------------------- scanning
 
+    def _scan_order(self, sdb: sqlite3.Connection) -> list[int]:
+        """Ids of the sentences to scan, in the order the cursor counts; read once."""
+        if self._order is None:
+            rows = sdb.execute(
+                "SELECT id FROM sentences WHERE n_words BETWEEN ? AND ?"
+                " ORDER BY (id * 2654435761) % 4294967296, id",
+                (MIN_WORDS, MAX_WORDS),
+            )
+            self._order = [r[0] for r in rows]
+        return self._order
+
     def _scan_batch(self, con: sqlite3.Connection, sdb: sqlite3.Connection) -> bool:
         """Scan the next batch; False when the sentence list is exhausted."""
         cursor = self._meta(con, "cursor")
-        rows = sdb.execute(
-            "SELECT id, text, translation, score FROM sentences WHERE n_words BETWEEN ? AND ?"
-            " ORDER BY (id * 2654435761) % 4294967296, id LIMIT ? OFFSET ?",
-            (MIN_WORDS, MAX_WORDS, BATCH, cursor),
-        ).fetchall()
-        if not rows:
+        ids = self._scan_order(sdb)[cursor : cursor + BATCH]
+        if not ids:
             con.execute("UPDATE meta SET value='1' WHERE key='finished'")
             con.commit()
             return False
+        places = ",".join("?" * len(ids))
+        found = {
+            r[0]: r
+            for r in sdb.execute(
+                f"SELECT id, text, translation, score FROM sentences WHERE id IN ({places})", ids
+            )
+        }
+        rows = [found[i] for i in ids]
         analyses = analyze_texts("nl", [r[1] for r in rows])
         for (sid, text, translation, score), analysis in zip(rows, analyses, strict=True):
+            if _unfit(sid, text):
+                continue
             seen: set[str] = set()
             for hit in grammar.detect_grammar(text, analysis):
                 if hit.topic in seen:

@@ -231,3 +231,69 @@ def test_build_script_scans_all_sentences_by_default(
     monkeypatch.setattr(sys, "argv", ["build_grammar_examples.py"])
     assert build_grammar_examples.main() == 0
     assert next(scans, None) is None  # it went on past 60,000 to the end
+
+
+def test_skipped_sentences_are_never_stored_or_served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pairs = [
+        (1, "Hij gaf mij niet zomaar een schop onder mijn kont.", "He kicked me."),
+        (2, "Verdomme, dat is niet waar.", "Damn, that is not true."),
+        # The id of a sentence on the list, here with a text that has no listed word.
+        (6105420, "De kappers zijn vandaag niet thuis.", "The barbers are not home."),
+        (3, "Ik kon gisteren niet naar school komen.", "I could not come to school."),
+        (4, "Pikant eten vind ik niet lekker.", "I do not like spicy food."),
+    ]
+    path = tmp_path / "skip.sqlite"
+    build_sentence_db(pairs, lambda t: analyze_texts("nl", t), path)
+    monkeypatch.setenv("VUURTOREN_SENTENCES_PATH", str(path))
+    monkeypatch.setenv("VUURTOREN_GRAMMAR_CACHE_PATH", str(tmp_path / "skip-cache.sqlite"))
+    served = client.get("/grammar/examples", params={"topic": "negation", "limit": 400}).json()
+    assert {e["text"] for e in served} == {pairs[3][1], pairs[4][1]}
+    con = sqlite3.connect(tmp_path / "skip-cache.sqlite")
+    assert {r[0] for r in con.execute("SELECT DISTINCT sid FROM examples")} == {3, 4}
+    con.close()
+
+
+def test_the_scan_keeps_its_order(
+    negation_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stored cursor counts into this order, so it must not move."""
+    con = sqlite3.connect(negation_db)
+    want = [
+        r[0]
+        for r in con.execute(
+            "SELECT text FROM sentences WHERE n_words BETWEEN 5 AND 14"
+            " ORDER BY (id * 2654435761) % 4294967296, id"
+        )
+    ]
+    con.close()
+    seen: list[str] = []
+
+    def record(lang: str, texts: list[str]):
+        seen.extend(texts)
+        return analyze_texts(lang, texts)
+
+    monkeypatch.setattr(grammar_examples, "analyze_texts", record)
+    monkeypatch.setattr(grammar_examples, "BATCH", 4)
+    cache = tmp_path / "order.sqlite"
+    GrammarExamples(negation_db, cache).examples("negation", 3)  # stops early
+    assert 0 < len(seen) < len(want)
+    GrammarExamples(negation_db, cache).examples("negation", 400)  # resumes at the cursor
+    assert seen == want
+
+
+@pytest.mark.parametrize("name", ["example_skip.txt", "example_skip_ids.txt"])
+def test_a_changed_skip_list_builds_the_cache_again(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    from vuurtoren_nlp import rules
+
+    copy = tmp_path / "nl"
+    shutil.copytree(rules._DIR, copy)
+    monkeypatch.setattr(rules, "_DIR", copy)
+    before = grammar_examples.detector_version()
+    (copy / name).write_bytes((copy / name).read_bytes() + b"\n999999999\n")
+    assert grammar_examples.detector_version() != before
