@@ -202,7 +202,7 @@ export interface ChooseInput {
   open?: 1 | 2 | 3;
   /**
    * Ask at this rung, or the next one down when no kind fits, whatever the word was answered
-   * before.
+   * before. A card word with only step 1 kinds gives null here; `askAt` (lesson.ts) takes one.
    */
   atRung?: 1 | 2 | 3;
   /** Grammar points the learner often misses: their kinds win close calls (5.7.3). */

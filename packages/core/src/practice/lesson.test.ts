@@ -3,6 +3,7 @@ import {
   LESSON_SIZES,
   UNGRADED,
   anotherExample,
+  askAt,
   buildLesson,
   comeBack,
   extraTile,
@@ -11,6 +12,7 @@ import {
   type LessonInput,
 } from "./lesson.js";
 import { generate } from "./generate.js";
+import { replay } from "./elo.js";
 import { STEP_OF } from "./choose.js";
 import { studyDayStart } from "../native/text.js";
 import { rankSentences } from "./sentences.js";
@@ -778,6 +780,112 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     const back = comeBack(ex!, lessonBase, createRng(1))!;
     expect(back.askedRung).toBeUndefined();
     expect(back.knownCheck).toBeUndefined();
+  });
+
+  /** A verb with forms but no meaning or sentence: nothing at Understand or Build. */
+  const bellen = word("bellen", {
+    pos: "VERB",
+    state: "learning",
+    glosses: [],
+    forms: { present: { ik: "bel" } },
+  });
+  const bellenBase = {
+    ...lessonBase,
+    words: [bellen, ...pool],
+    signals: [sig("bellen", { hasCard: false })],
+    only: new Set(["bellen"]),
+    scheduled: [{ key: "bellen", skill: "form" }] as const,
+  };
+
+  it("a planned word with nothing up to its open rung gets the lowest kind above it", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded(bellenBase, seed);
+      expect(ex!.kind).toBe("verb-form");
+      expect(ex!.askedRung).toBe(3);
+      expect(ex!.skill).toBe("form");
+    }
+  });
+
+  it("above the open rung, yesterday's kind still gives way and 'use' is never taken", () => {
+    const [ex] = graded({
+      ...bellenBase,
+      scheduled: [{ key: "bellen", skill: "recognition" }],
+      answers: [right("bellen", "dictation", TODAY_START - HOUR)],
+      writing: true,
+    });
+    expect(ex!.kind).toBe("verb-form");
+  });
+
+  it("the lowest step above the open rung wins over the planned skill's higher one", () => {
+    // Only Build and Write kinds: no meaning for "pick it", no article.
+    const lopen = word("lopen", {
+      state: "learning",
+      glosses: [],
+      sentences: [sentence("Hij loopt naar huis toe.", "loopt", { translation: "He walks." })],
+    });
+    const [ex] = graded({
+      ...lessonBase,
+      words: [lopen, ...pool],
+      signals: [sig("lopen", { hasCard: false })],
+      only: new Set(["lopen"]),
+      scheduled: [{ key: "lopen", skill: "listening" }],
+    });
+    expect(ex!.kind).toBe("scramble");
+    expect(ex!.askedRung).toBe(2);
+  });
+
+  it("a word with a kind at its open rung or below never gets one above it", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded(
+        { ...noBuild, scheduled: [{ key: "kat", skill: "recall" }], writing: true },
+        seed,
+      );
+      expect(STEP_OF[ex!.kind]).toBeLessThanOrEqual(2);
+      expect(ex!.askedRung).toBe(1);
+    }
+  });
+
+  it("a planned word that fits nothing is left out and the others are built", () => {
+    const empty = word("leeg", { lemma: "", glosses: [], state: "learning" });
+    const got = graded({
+      ...lessonBase,
+      words: [kat, empty, ...pool],
+      signals: [sig("kat", { hasCard: false }), sig("leeg", { hasCard: false })],
+      only: new Set(["kat", "leeg"]),
+      scheduled: [{ key: "leeg", skill: "recognition" }, ...planned],
+    });
+    expect(got.map((e) => e.key)).toEqual(["kat"]);
+  });
+
+  it("another example carries no asked rung", () => {
+    const two = word("kat", {
+      state: "learning",
+      pKnown: 0.5,
+      sentences: ["De kat staat bij de deur.", "De kat zit op de bank."].map((text) =>
+        sentence(text, "kat", { translation: "The cat." }),
+      ),
+    });
+    // Pool words spelled alike, so "pick the meaning" is the only kind at Understand.
+    const input = { ...lessonBase, words: [two, ...pool.map((w) => ({ ...w, lemma: "hond" }))] };
+    const [ex] = graded({ ...input, scheduled: planned });
+    expect(ex!.askedRung).toBe(1);
+    const more = anotherExample(ex!, input, createRng(1))!;
+    expect(more.prompt.sentence).not.toBe(ex!.prompt.sentence);
+    expect(more.askedRung).toBeUndefined();
+  });
+
+  it("askAt gives a card word with only step 1 kinds one of them", () => {
+    const pick = generate("meaning-choice", stepOneKat, pool, createRng(1))!;
+    const ask = {
+      key: "kat",
+      state: "learning" as const,
+      hasCard: true,
+      start: { pKnown: 0.5, recentTaps: 0, netClozes: 0 },
+      candidates: [pick],
+      elo: replay([], new Map()),
+      answers: [],
+    };
+    expect(askAt(ask, 1)?.kind).toBe("meaning-choice");
   });
 
   it("a meaning choice in a plan lesson keeps its sentence, not a second 'met it'", () => {

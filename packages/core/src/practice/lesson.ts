@@ -35,7 +35,10 @@ export interface LessonInput {
   signals: readonly WordSignals[];
   states: readonly ItemState[];
   answers: readonly EloAnswer[];
-  /** Number of words (default 10). */
+  /**
+   * Number of words (default 10). Planned items, then known checks, count toward it, and those
+   * past it are left out.
+   */
   size?: number;
   now: number;
   /** The language server can hear speech: "say" exercises may come in. */
@@ -59,7 +62,9 @@ export interface LessonInput {
   firstPlanDay?: number | null | undefined;
   /**
    * The planned items of a plan lesson, built in place of the due ones, whatever their due date.
-   * Each is asked at the word's open rung and keeps its own skill.
+   * Each is asked at the word's open rung, or the next one down, and keeps its own skill. A word
+   * with nothing there gets its lowest kind above it. An item whose word is missing or fits no
+   * kind is left out, so the caller compares by key and skill.
    */
   scheduled?: readonly Item[] | undefined;
   /** Words marked "I know it" that get their one Understand check. */
@@ -221,11 +226,28 @@ function spreadKinds(xs: Exercise[]): Exercise[] {
  * The exercise at a rung, else at the next one down. A card word takes a "pick it" kind when the
  * word has nothing else.
  */
-function askAt(ask: ChooseInput, atRung: 1 | 2 | 3): Exercise | null {
+export function askAt(ask: ChooseInput, atRung: 1 | 2 | 3): Exercise | null {
   return (
     chooseExercise({ ...ask, atRung }) ??
     (ask.hasCard ? chooseExercise({ ...ask, hasCard: false, atRung: 1 }) : null)
   );
+}
+
+/**
+ * For a planned item with nothing at its open rung or below: the lowest step above it, in the
+ * item's own skill if it has one there. Never "use".
+ */
+function askAbove(
+  ask: ChooseInput,
+  skill: Skill,
+  avoid: ReadonlySet<ExerciseKind>,
+): Exercise | null {
+  const above = ask.candidates.filter((ex) => ex.kind !== "use");
+  const step = Math.min(...above.map((ex) => STEP_OF[ex.kind]));
+  const lowest = above.filter((ex) => STEP_OF[ex.kind] === step);
+  const own = lowest.filter((ex) => ex.skill === skill);
+  const from = { ...ask, candidates: own.length ? own : lowest };
+  return chooseExercise({ ...from, atRung: 3, avoid }) ?? chooseExercise({ ...from, atRung: 3 });
 }
 
 /** A planned item: not yesterday's kind, when another kind of the same rung fits. */
@@ -331,13 +353,10 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const avoid = kindsYesterday(input.answers, key, studyDayStart(input.now));
     let chosen: Exercise | null;
     if (check) chosen = askCheck(ask);
-    else if (planned)
-      chosen = askPlanned(
-        ask,
-        openRung(input.answers, key, input.firstPlanDay ?? null, floor),
-        avoid,
-      );
-    else if (input.firstPlanDay === undefined) {
+    else if (planned) {
+      const open = openRung(input.answers, key, input.firstPlanDay ?? null, floor);
+      chosen = askPlanned(ask, open, avoid) ?? askAbove(ask, item.skill, avoid);
+    } else if (input.firstPlanDay === undefined) {
       chosen =
         chooseExercise(ask) ??
         (item ? (choices.find((ex) => ex.kind !== "use") ?? choices[0] ?? null) : null);

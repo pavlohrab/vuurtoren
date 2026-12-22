@@ -62,6 +62,7 @@ export {
   buildLesson,
   UNGRADED,
   anotherExample,
+  askAt,
   comeBack,
   extraTile,
   topicOfKind,
