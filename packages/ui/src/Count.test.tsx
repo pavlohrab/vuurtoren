@@ -104,4 +104,7 @@ it("once it has counted, a new value shows with no delay and rolls with the app'
     transformTiming: { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
     spinTiming: { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
   });
+  expect(
+    seen.filter((p) => p.value === 11).map((p) => (p.transformTiming as EffectTiming).duration),
+  ).not.toContain(700);
 });

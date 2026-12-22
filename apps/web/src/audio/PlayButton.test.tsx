@@ -75,26 +75,27 @@ describe("the reader's word button", () => {
     return useReaderAudio().wordButton(entry);
   }
 
-  it("is named by what the recording says, not by the form in the text", async () => {
-    const entry = {
-      tokenIndex: 0,
-      surface: "buurmannen",
-      lemma: "buurman",
-      article: "de",
-    } as InspectorEntry;
-    const services = {
-      ...createMockServices({ latencyMs: 0 }),
-      audioClip: async () => new Blob(["x"], { type: "audio/mpeg" }),
-    };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ServicesProvider services={services}>
-          <ToastProvider>
-            <WordButton entry={entry} />
-          </ToastProvider>
-        </ServicesProvider>
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByRole("button", { name: "Play de buurman" })).toBeInTheDocument();
-  });
+  it.each([
+    ["buurmannen", { lemma: "buurman", article: "de" }, "Play de buurman"],
+    ["loopt", { lemma: "lopen" }, "Play lopen"],
+  ])(
+    "is named by what the recording says, not by the form in the text: %s",
+    async (surface, word, name) => {
+      const entry = { tokenIndex: 0, surface, ...word } as InspectorEntry;
+      const services = {
+        ...createMockServices({ latencyMs: 0 }),
+        audioClip: async () => new Blob(["x"], { type: "audio/mpeg" }),
+      };
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ServicesProvider services={services}>
+            <ToastProvider>
+              <WordButton entry={entry} />
+            </ToastProvider>
+          </ServicesProvider>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+    },
+  );
 });

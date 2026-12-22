@@ -911,7 +911,15 @@ for (const size of SIZES) {
               // A small control can take taps around it: an absolute ::before centered on it,
               // larger than it is (the cover's "…"). Count that area, as a finger does.
               const pre = getComputedStyle(el, "::before");
-              const hit = pre.content !== "none" && pre.position === "absolute";
+              // One that is off its center counts for nothing: its far side would be out of reach.
+              const mid = (at: string, size: string, full: number, shift: number) =>
+                Math.abs(parseFloat(at) + shift + parseFloat(size) / 2 - full / 2) <= 1.5;
+              const t = new DOMMatrix(pre.transform === "none" ? "" : pre.transform);
+              const hit =
+                pre.content !== "none" &&
+                pre.position === "absolute" &&
+                mid(pre.left, pre.width, el.clientWidth, t.e) &&
+                mid(pre.top, pre.height, el.clientHeight, t.f);
               const r = {
                 width: Math.max(b.width, hit ? parseFloat(pre.width) || 0 : 0),
                 height: Math.max(b.height, hit ? parseFloat(pre.height) || 0 : 0),

@@ -9,5 +9,7 @@ describe("countText", () => {
     expect(countText(1, "{n} card is due", "{n} cards are due")).toBe("1 card is due");
     expect(countText(23, "{n} card is due", "{n} cards are due")).toBe("23 cards are due");
     expect(formatNumber(12000)).toBe("12,000");
+    expect(countText(-1, "card", "cards")).toBe("-1 card");
+    expect(countText(1234, "{n} word", "{n} of {n} words")).toBe("1,234 of 1,234 words");
   });
 });

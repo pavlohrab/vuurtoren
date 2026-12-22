@@ -1,7 +1,7 @@
 /**
  * The phone's keyboard, as the page can tell: a text field has the focus and the window got
- * shorter at the same width. The Android app ends its WebView above the keyboard
- * (MainActivity.kt), and Chrome on Android does the same for `interactive-widget=resizes-content`
+ * shorter at the same width. The Android app ends its WebView above the keyboard,
+ * except on a tablet on its side, where that would leave too little (MainActivity.kt), and Chrome on Android does the same for `interactive-widget=resizes-content`
  * (index.html). A height alone says nothing: split screen makes a window shorter too, but with no
  * field in use.
  *

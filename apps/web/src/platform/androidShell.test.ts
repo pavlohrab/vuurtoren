@@ -18,7 +18,7 @@ it("the keyboard resizes the page and the phone may turn", () => {
   );
 });
 
-it("the IME inset is consumed before the WebView's own handling", () => {
+it("the IME inset is set to zero before the WebView's own handling", () => {
   expect(mainActivity).toMatch(
     /setInsets\(\s*WindowInsetsCompat\.Type\.ime\(\),\s*Insets\.NONE\s*\)/,
   );
