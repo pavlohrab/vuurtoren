@@ -88,7 +88,14 @@ function setup(p: Props) {
   const onTap = vi.fn();
   const r = render(<Harness onDecide={onDecide} onTap={onTap} {...p} />);
   const card = r.getByTestId("card");
-  return { card, zone: r.getByTestId("zone"), onDecide, onTap, unmount: r.unmount };
+  return {
+    card,
+    zone: r.getByTestId("zone"),
+    onDecide,
+    onTap,
+    unmount: r.unmount,
+    rerender: (q: Props) => r.rerender(<Harness onDecide={onDecide} onTap={onTap} {...q} />),
+  };
 }
 
 /** Presses land away from the zone's top edge. */
@@ -363,6 +370,84 @@ it("a key during a flight lands the copy and answers", () => {
   act(() => hook.decide("right", "key"));
   expect(copies()).toHaveLength(0);
   expect(onDecide).toHaveBeenCalledTimes(2);
+});
+
+it("a key while the card is off leaves the flying copy alone", () => {
+  const { onDecide, rerender } = setup({ axes: "x" });
+  act(() => hook.decide("left", "button"));
+  expect(copies()).toHaveLength(1);
+  // The answer is being saved: the screen turns the card off, and a key comes.
+  rerender({ axes: "x", enabled: false });
+  act(() => hook.decide("right", "key"));
+  expect(copies()).toHaveLength(1);
+  expect(onDecide).toHaveBeenCalledOnce();
+  wait(200);
+  expect(copies()).toHaveLength(0);
+});
+
+it("the copy flies without the attributes named in copyStrip; the card keeps them", () => {
+  const { card } = setup({ axes: "x", copyStrip: ["data-enter", "data-swipe"] });
+  card.setAttribute("data-enter", "");
+  card.setAttribute("data-swipe", "right");
+  card.setAttribute("data-other", "kept");
+  act(() => hook.decide("right", "button"));
+  const copy = copies()[0]!;
+  expect(copy).not.toHaveAttribute("data-enter");
+  expect(copy).not.toHaveAttribute("data-swipe");
+  expect(copy).toHaveAttribute("data-other", "kept");
+  expect(card).toHaveAttribute("data-enter");
+  expect(card).toHaveAttribute("data-swipe", "right");
+});
+
+it("the sort card names the side it leans to from 20 px, for its label", () => {
+  const { card } = setup({ axes: "x" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [20, 0],
+    ],
+    "mouse",
+    { end: null },
+  );
+  expect(card).not.toHaveAttribute("data-lean");
+  fire(card, "pointerMove", [21, 0], "mouse");
+  expect(card).toHaveAttribute("data-lean", "right");
+  fire(card, "pointerMove", [-30, 0], "mouse");
+  expect(card).toHaveAttribute("data-lean", "left");
+  fire(card, "pointerMove", [100, 0], "mouse");
+  fire(card, "pointerUp", [100, 0], "mouse");
+  // The copy keeps its label; the card at rest has none.
+  expect(copies()[0]).toHaveAttribute("data-lean", "right");
+  expect(card).not.toHaveAttribute("data-lean");
+});
+
+it("Review's card names no side: its colored edge comes from `leaning`", () => {
+  const { card } = setup({ axes: "xy" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [60, 0],
+    ],
+    "mouse",
+    { end: null },
+  );
+  expect(card).not.toHaveAttribute("data-lean");
+});
+
+it("the sort card takes a press at the zone's top edge: it has no swipe down", () => {
+  const { card } = setup({ axes: "x" });
+  for (const kind of ["pointerDown", "pointerMove"] as const) {
+    const ev = createEvent[kind](card, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: kind === "pointerDown" ? 100 : 160,
+      clientY: 10,
+    });
+    act(() => void fireEvent(card, ev));
+  }
+  expect(at(card)).toEqual(placed(60, 0, 2));
 });
 
 it("a button throws in 200 ms on --ease-out", () => {

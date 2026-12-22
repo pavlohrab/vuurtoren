@@ -15,17 +15,6 @@ import type { RefObject } from "react";
 /** The app root: the copy flies over the whole app, so the screen does not clip it. */
 const appRoot = () => document.getElementById("root") ?? document.body;
 
-/**
- * The copy is cloned from the card as it is, and would fly with the answer's colored edge
- * (`data-swipe`) and the rise's marker (`data-enter`) that React wrote on the card.
- */
-function plainCopies(host: HTMLElement) {
-  for (const copy of host.querySelectorAll(":scope > .k-swipe-copy")) {
-    copy.removeAttribute("data-swipe");
-    copy.removeAttribute("data-enter");
-  }
-}
-
 export function useSwipe(opts: {
   enabled: boolean;
   /** The card that follows the finger. */
@@ -48,9 +37,11 @@ export function useSwipe(opts: {
     enabled: opts.enabled,
     riseOpacity: true,
     copyHost: appRoot,
+    // The copy is cloned from the card as it is: without these it would fly with the answer's
+    // colored edge and the rise's marker that React wrote on the card.
+    copyStrip: ["data-swipe", "data-enter"],
     onDecide(dir, via) {
       const thrown = via !== "key";
-      if (thrown) plainCopies(appRoot());
       if (dir === "left") opts.onLeft(thrown);
       else if (dir === "right") opts.onRight(thrown);
       else if (dir === "down") opts.onDown(thrown);

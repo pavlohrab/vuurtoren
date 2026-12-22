@@ -35,8 +35,8 @@ import { MOTION, useMotion } from "./motion.js";
 import { type SpringRun, springTo } from "./springTo.js";
 
 /**
- * A swipe that starts this close (px) to the top of the zone is left to the system: on Android
- * a swipe down from there opens the notification shade.
+ * On a card that swipes down (`"xy"`), a press this close (px) to the top of the zone is left to
+ * the system: on Android a swipe down from there opens the notification shade.
  */
 const TOP_EDGE = 24;
 const STILL: Velocity = { vx: 0, vy: 0, speed: 0 };
@@ -120,6 +120,11 @@ export interface SwipeCardOptions {
    * card's box.
    */
   copyHost?: () => HTMLElement;
+  /**
+   * Attributes the screen renders on the card that the thrown copy must not carry (Review's
+   * colored edge, the rise's `data-enter`): taken off the copy before it is placed.
+   */
+  copyStrip?: readonly string[];
   onDecide(dir: Direction, via: "swipe" | "button" | "key"): void;
   /**
    * A captured drag that ended within 24 px of its start with no answer: still a tap. On a
@@ -184,6 +189,9 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     const side = clamp01((Math.abs(x) - GESTURE.labelFrom) / (GESTURE.decides - GESTURE.labelFrom));
     if (side) el.style.setProperty("--lean", String(round(side, 3)));
     else el.style.removeProperty("--lean");
+    // The sort card's label shows on the side it leans to, as much as `--lean` says.
+    if (axes === "x" && side) el.setAttribute("data-lean", x < 0 ? "left" : "right");
+    else if (axes === "x") el.removeAttribute("data-lean");
     const d = directionOf(x, y, GESTURE.leanAt, axes);
     if (d !== s.leaning) setLeaning((s.leaning = d));
     // Only the sort card shows a label that grows with the lean; Review's card renders only
@@ -240,6 +248,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     copy.removeAttribute("id");
     for (const n of copy.querySelectorAll("[id]")) n.removeAttribute("id");
     copy.removeAttribute("data-swipe-card");
+    for (const name of opts.current.copyStrip ?? []) copy.removeAttribute(name);
     copy.setAttribute("aria-hidden", "true");
     copy.inert = true;
     copy.classList.add("k-swipe-copy");
@@ -299,10 +308,10 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
   };
 
   const answer = (dir: Direction, via: "swipe" | "button" | "key", v: Velocity = STILL) => {
-    // A second answer during a flight lands the first copy, then answers the next card.
-    landCopy(live.current);
     if (!opts.current.enabled) return;
     const s = live.current;
+    // A second answer during a flight lands the first copy, then answers the next card.
+    landCopy(s);
     halt();
     s.press = null;
     endRise();
@@ -372,7 +381,8 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
         const el = card.current;
         // A card on its way back is caught at once, wherever the press lands on it.
         const caught = !!s.spring && !!el && el.contains(e.target as Node);
-        if (!caught) {
+        // Only a card that swipes down meets the notification shade.
+        if (!caught && axes === "xy") {
           const top = Math.max(0, e.currentTarget.getBoundingClientRect().top);
           if (e.clientY - top < TOP_EDGE) return;
         }
