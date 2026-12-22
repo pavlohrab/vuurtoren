@@ -343,7 +343,7 @@ The NLP image holds code and libraries only. Its data come as versioned **data p
 | `dictionary-nl`       | Wiktionary (Kaikki) glosses, forms           | 18 MB   | 39 MB     |
 | `sentences-nl`        | Tatoeba sentences + lemma index              | 20 MB   | 47 MB     |
 | `mt-nl-en`            | OPUS-MT nl→en, CTranslate2 int8              | 70 MB   | 84 MB     |
-| `grammar-examples-nl` | derived: example sentences per topic         | 0.1 MB  | 0.4 MB    |
+| `grammar-examples-nl` | derived: example sentences per topic         | 1.2 MB  | 4 MB      |
 | `audio-nl`            | optional: spoken starter words, sentences    | 230 MB  | —         |
 | `tts-nl`              | Piper Dutch voice, for computers without one | 58 MB   | —         |
 | `asr-nl`              | on request: Dutch speech recognition         | 94 MB   | —         |

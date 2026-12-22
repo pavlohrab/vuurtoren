@@ -1,12 +1,14 @@
 """``/grammar`` and ``/grammar/examples`` over the real pipeline on a tiny corpus."""
 
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from vuurtoren_nlp import app as app_module
+from vuurtoren_nlp import grammar_examples
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.grammar_examples import GrammarExamples
 from vuurtoren_nlp.pipeline import analyze_texts
@@ -75,7 +77,7 @@ def test_examples_endpoint(sentence_db: Path) -> None:
 def test_examples_unknown_topic_and_bad_input(sentence_db: Path) -> None:
     assert client.get("/grammar/examples", params={"topic": "register"}).json() == []
     assert client.get("/grammar/examples", params={"topic": "Bad Topic"}).status_code == 422
-    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 401}).status_code == 422
 
 
 def test_examples_missing_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,6 +170,64 @@ def test_app_module_exposes_routes() -> None:
     assert {"/grammar", "/grammar/examples"} <= {r.path for r in text.router.routes}
 
 
-def test_examples_limit_is_40(sentence_db: Path) -> None:
-    assert client.get("/grammar/examples", params={"topic": "er", "limit": 40}).status_code == 200
-    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422
+NAMES = ["Jan", "Piet", "Anna", "Sara", "Tom", "Eva", "Noor", "Daan", "Lotte"]
+PLACES = ["school", "huis", "kantoor", "Amsterdam", "bed"]
+
+
+@pytest.fixture
+def negation_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """45 sentences with "niet", more than the 40 a request without a limit gets."""
+    texts = [f"{name} gaat vandaag niet naar {place}." for name in NAMES for place in PLACES]
+    path = tmp_path / "negation.sqlite"
+    pairs = [(i, text, "Not today.") for i, text in enumerate(texts, 1)]
+    build_sentence_db(pairs, lambda t: analyze_texts("nl", t), path)
+    monkeypatch.setenv("VUURTOREN_SENTENCES_PATH", str(path))
+    monkeypatch.setenv("VUURTOREN_GRAMMAR_CACHE_PATH", str(tmp_path / "negation-cache.sqlite"))
+    return path
+
+
+def test_examples_up_to_400(negation_db: Path) -> None:
+    res = client.get("/grammar/examples", params={"topic": "negation", "limit": 400})
+    assert res.status_code == 200
+    assert 40 < len(res.json()) <= 400
+    over = client.get("/grammar/examples", params={"topic": "negation", "limit": 401})
+    assert over.status_code == 422
+
+
+def test_examples_without_a_limit_are_40(negation_db: Path) -> None:
+    """The app of 0.4.8 and 0.4.9 asks without a limit or with 40."""
+    client.get("/grammar/examples", params={"topic": "negation", "limit": 400})
+    bare = client.get("/grammar/examples", params={"topic": "negation"}).json()
+    asked = client.get("/grammar/examples", params={"topic": "negation", "limit": 40}).json()
+    assert len(bare) == 40
+    assert bare == asked
+    assert set(bare[0]) == {"text", "translation", "marks", "note", "source"}
+
+
+def test_a_cache_with_another_limit_is_built_again(
+    negation_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "c.sqlite"
+    monkeypatch.setattr(grammar_examples, "MAX_PER_TOPIC", 40)
+    old = GrammarExamples(negation_db, cache)
+    old.examples("negation", 40, budget_s=5)
+    assert old.progress()[0] > 0
+    monkeypatch.setattr(grammar_examples, "MAX_PER_TOPIC", 400)
+    new = GrammarExamples(negation_db, cache)
+    assert not new.cache_version_ok()
+    new.examples("negation", 400, budget_s=0)
+    assert new.progress()[0] == 0
+
+
+def test_build_script_scans_all_sentences_by_default(
+    sentence_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import build_grammar_examples
+
+    scans = iter([(60_000, False), (97_108, True)])
+    monkeypatch.setattr(GrammarExamples, "examples", lambda *_a, **_k: [])
+    monkeypatch.setattr(GrammarExamples, "progress", lambda _self: next(scans))
+    monkeypatch.setattr(sys, "argv", ["build_grammar_examples.py"])
+    assert build_grammar_examples.main() == 0
+    assert next(scans, None) is None  # it went on past 60,000 to the end

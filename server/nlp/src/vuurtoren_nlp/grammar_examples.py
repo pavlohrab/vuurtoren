@@ -10,7 +10,8 @@ few milliseconds per sentence, so the scan is **incremental and cached**:
   in a small side database, together with the scan position;
 * a request scans on until its topic has enough examples or its time budget is spent, so the
   first request for a rare topic may return fewer than asked and a later one finds more;
-* the cache is thrown away when the detectors change (hash of ``grammar.py`` and ``rules/nl/``);
+* the cache is thrown away when the detectors or :data:`MAX_PER_TOPIC` change (hash of
+  ``grammar.py``, ``rules/nl/`` and the number);
 * when the cache cannot be written (the Docker image ships it precomputed in a read-only
   ``/data``), it is only read: no scanning, and a cache built by other detectors counts as empty.
 
@@ -39,7 +40,7 @@ from vuurtoren_nlp.pipeline import analyze_texts
 BATCH = 128
 """Sentences analysed per step."""
 MAX_PER_TOPIC = GRAMMAR_EXAMPLE_LIMIT
-"""Examples kept per topic; ``GET /grammar/examples`` hands out all of them."""
+"""Examples kept per topic; ``GET /grammar/examples`` hands out up to all of them."""
 MIN_WORDS = 5
 MAX_WORDS = 14
 """Only sentences of this many words are scanned (good examples are short and not trivial).
@@ -64,9 +65,10 @@ def default_cache_path() -> Path:
 
 
 def detector_version() -> str:
-    """Hash of the detector source and the word lists it reads (``rules/nl/``, sorted by name):
-    the cache is only valid for the detectors that built it."""
+    """Hash of the detector source, the word lists it reads (``rules/nl/``, sorted by name) and
+    :data:`MAX_PER_TOPIC`: the cache is only valid for the detectors and the size that built it."""
     h = hashlib.sha256(Path(grammar.__file__).read_bytes())
+    h.update(f"max={MAX_PER_TOPIC}".encode())
     for f in sorted(rules._DIR.iterdir()):
         if f.is_file():
             h.update(f.name.encode() + b"\0" + f.read_bytes())

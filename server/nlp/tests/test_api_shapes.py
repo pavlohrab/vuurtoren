@@ -707,7 +707,7 @@ CASES: list[Case] = [
         "GET",
         "/grammar/examples",
         422,
-        request={"params": {"topic": "er", "limit": 41}},
+        request={"params": {"topic": "er", "limit": 401}},
     ),
     # ---- imports / OCR (group I)
     Case(
