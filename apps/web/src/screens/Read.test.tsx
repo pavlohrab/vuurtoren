@@ -320,6 +320,51 @@ describe("Read screen", () => {
   });
 });
 
+describe("A newer Vuurtoren synced to this device", () => {
+  const NEWER = "A newer Vuurtoren synced to this device. Update to see the same numbers.";
+
+  function show(patch: (base: AppServices) => Partial<AppServices>) {
+    const base = createMockServices({ latencyMs: 0 });
+    const services: AppServices = { ...base, ...patch(base) };
+    render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
+  }
+
+  it("is a note under the Today strip, only then", async () => {
+    show((base) => ({ syncStatus: async () => ({ ...(await base.syncStatus()), newer: true }) }));
+    const note = (await screen.findByText(NEWER)).closest('[role="note"]')!;
+    expect(note).toHaveClass("banner");
+    const strip = await waitFor(() => {
+      const found = document.querySelector(".today, .today-setup");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is not there otherwise", async () => {
+    show(() => ({}));
+    await screen.findByRole("heading", { name: "Your texts" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(NEWER)).toBeNull();
+  });
+
+  it("appears after a sync by itself brought the changes, without a restart", async () => {
+    let newer = false;
+    show((base) => ({
+      syncStatus: async () => ({ ...(await base.syncStatus()), newer }),
+      autoSync: async (why) => why === "focus" && newer,
+    }));
+    await screen.findByRole("heading", { name: "Your texts" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(NEWER)).toBeNull();
+    newer = true;
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByText(NEWER)).toBeVisible();
+  });
+});
+
 describe("Today on Read", () => {
   /** The Daily section, named apart from the Today region of Continue. */
   const findDaily = () => screen.findByRole("region", { name: "Today's story and news" });

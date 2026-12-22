@@ -6,6 +6,7 @@
 import { ChevronRight, Dices } from "lucide-react";
 import { makePassphrase } from "../../sync/passphrase.js";
 import { currentDevice } from "../../platform/index.js";
+import { NewerSynced } from "../library/NewerSynced.js";
 import { ScanOverlay } from "./ScanOverlay.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
@@ -1008,6 +1009,7 @@ function SyncOn({ status }: { status: SyncStatus }) {
           </span>
         ) : null}
       </p>
+      <NewerSynced as="hint" />
       {status.needsKey ? (
         <Unlock />
       ) : stopped ? (

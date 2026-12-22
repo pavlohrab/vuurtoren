@@ -20,6 +20,7 @@ export function createMockSync(
     stopped: null,
     devices: [],
     problems: [],
+    newer: false,
   };
   const devices = (name: string, at: number) => [
     { id: "demo-self", name, at, self: true },

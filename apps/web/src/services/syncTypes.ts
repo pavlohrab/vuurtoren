@@ -84,6 +84,11 @@ export interface SyncStatus {
   devices: SyncDevice[];
   /** Files and changes sync left out or still waits for. */
   problems: SyncProblem[];
+  /**
+   * A newer Vuurtoren sent changes this version keeps but cannot show, so the numbers here can
+   * differ.
+   */
+  newer: boolean;
 }
 
 export interface SyncServices {

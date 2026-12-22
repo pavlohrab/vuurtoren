@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createMockSync } from "./mockSync.js";
 
 describe("demo sync", () => {
+  it("never has a newer app's changes", async () => {
+    expect((await createMockSync(async () => undefined).syncStatus()).newer).toBe(false);
+  });
+
   it("reports the computer's certificate, like live sync", async () => {
     const sync = createMockSync(async () => undefined);
     const cert = "ab".repeat(32);
