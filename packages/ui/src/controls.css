@@ -1,0 +1,104 @@
+/* Switch (Switch.tsx) and Checkbox (Checkbox.tsx), element 16. */
+
+/* The box holds the track and its knob, which is an element of its own: an input draws no
+   ::after in every browser. */
+.k-switch-box,
+.k-check-box {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.k-switch {
+  appearance: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.k-switch:checked {
+  background: var(--accent);
+}
+.k-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--sheet);
+  pointer-events: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.k-switch:checked + .k-switch-knob {
+  transform: translateX(18px);
+}
+.k-spinner.k-switch-spinner {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+}
+
+/* A checkbox and its label. A long label wraps. */
+.k-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.k-checkbox {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--ink-muted);
+  background: transparent;
+  cursor: pointer;
+}
+/* The 44 px a finger needs, centered on the box. */
+.k-checkbox::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+.k-checkbox:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.k-checkbox-tick {
+  position: absolute;
+  inset: 2px;
+  color: var(--accent-ink);
+  visibility: hidden;
+  pointer-events: none;
+}
+.k-checkbox:checked + .k-checkbox-tick {
+  visibility: visible;
+}
+
+/* Disabled: the control and its row's label. The line with the reason keeps its full strength. */
+.k-switch-box:has(> [aria-disabled="true"]),
+.k-check-box:has(> [aria-disabled="true"]) {
+  opacity: 0.45;
+}
+label:has(.k-switch[aria-disabled="true"]) .k-control-label,
+label:has(.k-checkbox[aria-disabled="true"]) .k-control-label {
+  opacity: 0.45;
+}
+label:has([aria-disabled="true"]),
+label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
+  cursor: not-allowed;
+}

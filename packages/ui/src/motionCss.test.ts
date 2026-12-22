@@ -431,3 +431,53 @@ describe("menus (R7)", () => {
     );
   });
 });
+
+describe("switches and checkboxes (R7)", () => {
+  const rules = () => cssRules(read("src/controls.css"));
+  const rule = (selector: string) =>
+    rules()
+      .filter((r) => r.selector === selector && r.at.length === 0)
+      .map((r) => r.body)
+      .join(" ");
+  it("the controls' sizes, edges and motion", () => {
+    expect(css).toMatch(/@import "\.\/controls\.css";/);
+    const track = rule(".k-switch");
+    expect(track).toMatch(/width:\s*44px/);
+    expect(track).toMatch(/height:\s*26px/);
+    expect(track).toMatch(/border-radius:\s*999px/);
+    expect(track).toMatch(/background:\s*var\(--ink-muted\)/);
+    expect(track).toMatch(/transition:\s*background-color var\(--dur-fast\) var\(--ease-out\)/);
+    expect(rule(".k-switch:checked")).toMatch(/background:\s*var\(--accent\)/);
+    const knob = rule(".k-switch-knob");
+    expect(knob).toMatch(/width:\s*20px/);
+    expect(knob).toMatch(/height:\s*20px/);
+    expect(knob).toMatch(/top:\s*3px/);
+    expect(knob).toMatch(/left:\s*3px/);
+    expect(knob).toMatch(/background:\s*var\(--sheet\)/);
+    expect(knob).toMatch(/transition:\s*transform var\(--dur-fast\) var\(--ease-out\)/);
+    expect(rule(".k-switch:checked + .k-switch-knob")).toMatch(/transform:\s*translateX\(18px\)/);
+    const box = rule(".k-checkbox");
+    expect(box).toMatch(/width:\s*20px/);
+    expect(box).toMatch(/height:\s*20px/);
+    expect(box).toMatch(/border:\s*1\.5px solid var\(--ink-muted\)/);
+    const hit = rule(".k-checkbox::before");
+    expect(hit).toMatch(/min-width:\s*44px/);
+    expect(hit).toMatch(/min-height:\s*44px/);
+    expect(hit).toMatch(/transform:\s*translate\(-50%, -50%\)/);
+    expect(rule(".k-checkbox:checked")).toMatch(/background:\s*var\(--accent\)/);
+    expect(rule(".k-checkbox-tick")).toMatch(/color:\s*var\(--accent-ink\)/);
+    for (const r of rules()) {
+      expect(r.body, r.selector).not.toMatch(/nowrap/);
+      if (/label|k-check$/.test(r.selector))
+        expect(r.body, r.selector).not.toMatch(/(^|;)\s*height:/);
+    }
+  });
+  it("disabled dims the control and its row's label, never the line with the reason", () => {
+    const dimmed = rules().filter((r) => /opacity:\s*0\.45/.test(r.body));
+    expect(dimmed.map((r) => r.selector)).toEqual([
+      '.k-switch-box:has(> [aria-disabled="true"]), .k-check-box:has(> [aria-disabled="true"])',
+      'label:has(.k-switch[aria-disabled="true"]) .k-control-label, label:has(.k-checkbox[aria-disabled="true"]) .k-control-label',
+    ]);
+    expect(rules().filter((r) => /opacity/.test(r.body))).toEqual(dimmed);
+  });
+});

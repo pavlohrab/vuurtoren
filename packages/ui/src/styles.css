@@ -20,6 +20,7 @@
 @import "./swipe.css";
 @import "./sheet.css";
 @import "./menu.css";
+@import "./controls.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

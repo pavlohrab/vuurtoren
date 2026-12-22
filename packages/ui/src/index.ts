@@ -7,6 +7,8 @@ export * from "./Tabs.js";
 export * from "./Overlay.js";
 export * from "./Sheet.js";
 export * from "./DropdownMenu.js";
+export * from "./Switch.js";
+export * from "./Checkbox.js";
 export * from "./Toast.js";
 export * from "./Chip.js";
 export * from "./CoverageMeter.js";
