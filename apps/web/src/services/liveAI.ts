@@ -255,7 +255,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     }
   };
 
-  /** Model lists per provider and address, for this session (Settings → AI picker). */
+  /** Model lists per provider and address, for this session (Settings → AI settings picker). */
   const modelCache = new Map<string, ModelChoices>();
 
   async function provider(useCarefulModel = false): Promise<AIProvider> {

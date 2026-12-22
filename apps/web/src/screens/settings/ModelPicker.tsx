@@ -1,5 +1,5 @@
 /**
- * Settings → AI model picker: a searchable combobox over the provider's model list (fetched
+ * Settings → AI settings model picker: a searchable combobox over the provider's model list (fetched
  * with the key when the provider allows it from the browser, else a curated list), with the
  * preset's default marked "Recommended". Any other name can still be typed.
  */

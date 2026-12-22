@@ -86,7 +86,7 @@ const CASES = [
   {
     name: "a refused key (401)",
     answer: refused(401, { message: "bad key" }),
-    said: "Your AI provider did not accept your API key. Open Settings → AI (optional), enter the key again or enter a new one, and press Save key.",
+    said: "Your AI provider did not accept your API key. Open Settings → AI settings, enter the key again or enter a new one, and press Save key.",
     settings: true,
   },
   {
@@ -98,7 +98,7 @@ const CASES = [
   {
     name: "an aborted connection",
     answer: (route: Route) => route.abort("connectionrefused"),
-    said: "Vuurtoren can't reach your AI provider. Make sure that it is running and that its address is right in Settings → AI (optional) → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
+    said: "Vuurtoren can't reach your AI provider. Make sure that it is running and that its address is right in Settings → AI settings → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
     settings: true,
   },
   {

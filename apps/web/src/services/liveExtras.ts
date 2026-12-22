@@ -93,7 +93,7 @@ export interface LiveExtrasDeps {
   opened?: (textId: string) => boolean;
   /** Wait between two texts of the background run (ms). */
   pauseMs?: number;
-  /** The AI provider (Settings, AI): English for every sentence when the learner chose it. */
+  /** The AI provider (Settings → AI settings): English for every sentence when the learner chose it. */
   ai?: { ready: () => boolean; translate: (s: string[]) => Promise<string[]>; model: () => string };
   /**
    * Where the English comes from (Settings, Reading): the offline model, or the AI for texts
