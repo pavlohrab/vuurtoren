@@ -168,6 +168,12 @@ export function SettingsScreen() {
           )}
         </section>
       </div>
+      {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
+      {import.meta.env.VITE_ELEMENTS === "1" ? (
+        <Link to={"/elements" as "/"} className="k-link">
+          Elements
+        </Link>
+      ) : null}
     </div>
   );
 }
