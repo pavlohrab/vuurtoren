@@ -34,15 +34,19 @@ const OWN_AUXILIARIES: [RegExp, Set<string>][] = [
 ];
 /**
  * The same, for a verb that is paired with the auxiliary alone: "word" is "be", "hoeft" is "have
- * (to)" and "liet … bouwen" is "had … built". Beside another word that word says it: "was …
- * becoming" is "becoming".
+ * (to)", "gaan koken" is "will cook" and "liet … bouwen" is "had … built". Beside another word
+ * that word says it: "was … becoming" is "becoming".
  */
 const OWN_WHEN_ALONE: typeof OWN_AUXILIARIES = [
   ...OWN_AUXILIARIES,
   [/^worden$/, words(BE)],
   [/^(moeten|hoeven|laten)$/, words(HAVE)],
+  [/^gaan$/, words("will would shall")],
+  [/^(horen|dienen)$/, words("should must")],
 ];
 const AUXILIARIES = words(`${MODALS} ${BE} ${DO} ${HAVE}`);
+/** What is left of these without "n't", and "cannot", by the auxiliary they are made with. */
+const NEGATED: Record<string, string> = { ca: "can", cannot: "can", wo: "will", sha: "shall" };
 /** What a verb is made with ("give up", "look at"). */
 const PARTICLES = words(
   "about across after again along apart around at away back by down for from in into off on onto out " +
@@ -66,6 +70,7 @@ function isSmall(w: string, nl: DutchWord): boolean {
   if (OWN_AUXILIARIES.some(([verb, own]) => verb.test(nl.lemma) && own.has(base))) return false;
   return SMALL_FOR_VERB.has(base) || end === "t";
 }
+
 /**
  * Only auxiliaries, and none of them the verb's own: "maak" in "Ik maak me zorgen" (I am worried)
  * is not "am".
@@ -73,11 +78,15 @@ function isSmall(w: string, nl: DutchWord): boolean {
 function isOnlyAuxiliary(all: readonly string[], nl: DutchWord): boolean {
   // Without a lemma we do not know whose auxiliary it is.
   if (nl.pos !== "VERB" || !nl.lemma) return false;
-  const bases = all.map((w) => lower(w).replace(/(n't|'.*)$/, ""));
+  const bases = all.map((w) => {
+    const base = lower(w).replace(/(n't|'.*)$/, "");
+    return NEGATED[base] ?? base;
+  });
   const own = (w: string) =>
     OWN_WHEN_ALONE.some(([verb, list]) => verb.test(nl.lemma) && list.has(w));
   return bases.every((w) => AUXILIARIES.has(w)) && !bases.some(own);
 }
+
 /** Can the word be the meaning on its own? "Away" can for "weg", not for a verb or a noun. */
 const isContent = (w: string, nl: DutchWord) =>
   !isSmall(w, isVerb(nl) ? nl : VERB) &&

@@ -172,6 +172,23 @@ describe("pairText: an auxiliary alone", () => {
     expect(said("He did it.", ["did"], "VERB", "laten")).toBeUndefined();
   });
 
+  it("is the modal that 'gaan', 'horen' and 'dienen' are said with", () => {
+    expect(said("I will cook.", ["will"], "VERB", "gaan")).toBe("will");
+    expect(said("You should be quiet.", ["should"], "VERB", "horen")).toBe("should");
+    expect(said("You must report it.", ["must"], "VERB", "dienen")).toBe("must");
+    expect(said("He is outside.", ["is"], "VERB", "gaan")).toBeUndefined();
+  });
+
+  it("is also 'can't', 'won't', 'shan't' and 'cannot'", () => {
+    expect(said("He can't sleep.", ["can", "'t"], "VERB", "slapen")).toBeUndefined();
+    expect(said("He won't sleep.", ["won", "'t"], "VERB", "slapen")).toBeUndefined();
+    expect(said("I shan't sleep.", ["shan", "'t"], "VERB", "slapen")).toBeUndefined();
+    expect(said("He cannot sleep.", ["cannot"], "VERB", "slapen")).toBeUndefined();
+    expect(said("He can't sleep.", ["can", "'t"], "VERB", "kunnen")).toBe("can't");
+    expect(said("He won't sleep.", ["won", "'t"], "VERB", "willen")).toBe("won't");
+    expect(said("He cannot sleep.", ["cannot"], "VERB", "kunnen")).toBe("cannot");
+  });
+
   it("stays for a Dutch auxiliary, and with a word that says more", () => {
     expect(said("He has gone home.", ["has"], "AUX", "zijn")).toBe("has");
     expect(said("Sam is lying in bed.", ["is", "lying"], "VERB", "liggen")).toBe("is lying");
