@@ -429,8 +429,8 @@ def _build_grammar_cache() -> None:
     scanner = GrammarExamples(sentences_path())
     if not scanner.writable():
         raise RuntimeError(f"cannot write {scanner.cache_db}")
-    # Same stopping rule as scripts/build_grammar_examples.py: every topic full, the DB done or
-    # GRAMMAR_SCAN_MAX sentences scanned (rare topics then fill up lazily on request).
+    # Stops when every topic is full or every sentence of rules/nl/example_ids.txt is scanned.
+    # That list is shorter than GRAMMAR_SCAN_MAX, so a rare topic gets all it can have here.
     while True:
         counts = [len(scanner.examples(t, MAX_PER_TOPIC, budget_s=0.5)) for t in sorted(TOPICS)]
         scanned, finished = scanner.progress()
