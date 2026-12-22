@@ -205,6 +205,17 @@ describe("the word stack", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("the play button on the card plays and does not open the word", async () => {
+    setup();
+    await ready();
+    const play = (await card()).querySelector("button")!;
+    fireEvent.pointerDown(play);
+    fireEvent.pointerUp(play);
+    fireEvent.click(play);
+    await wait(50);
+    expect(sheet()).toBe("closed");
+  });
+
   it("90 px right is I know it; 89 px springs back", async () => {
     setup();
     await ready();

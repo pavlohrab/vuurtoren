@@ -313,7 +313,7 @@ export function WordStack({
   // The card follows the finger on the shared swipe card (`useSwipeCard`, sideways): past 90 px,
   // or a quick flick a shorter way, it answers at once and a copy of it flies off, so the card is
   // ready for the next word. A short drag springs back. The hook writes the card's transform and
-  // its label's lean itself, so a drag renders nothing per move.
+  // its label's lean itself, so a drag does not render the stack on every move.
   const cardRef = useRef<HTMLDivElement>(null);
   /** The next card rises: the answer came by a swipe or a button. */
   const riseNext = useRef(false);
@@ -341,9 +341,10 @@ export function WordStack({
   const rise = useEffectEvent(() => swipe.rise());
   const topKey = top?.key ?? null;
   useLayoutEffect(() => {
-    if (!topKey) return;
+    // An answer to the last card leaves nothing to rise; a card that comes back later is there.
     const rising = riseNext.current;
     riseNext.current = false;
+    if (!topKey) return;
     if (cardRef.current) cardRef.current.scrollTop = 0;
     setEnter(rising);
     setArrivedAt(performance.now() + (rising ? MOTION.base : 0));

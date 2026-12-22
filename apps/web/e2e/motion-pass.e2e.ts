@@ -1385,15 +1385,12 @@ test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", as
           );
         at("pointerdown", 0);
         // Held 8 ms by the clock, not a timer, which a busy machine can make much later. Once
-        // past 45 px the page gets one task's turn (a message, queued after React's render), so
-        // React can mark the card with the answer it shows.
+        // past 45 px the page gets a few turns (2 ms or so), until React has marked the card
+        // with the answer it shows.
         for (const dx of [20, 60, 120]) {
-          if (dx === 120)
-            await new Promise((r) => {
-              const turn = new MessageChannel();
-              turn.port1.onmessage = r;
-              turn.port2.postMessage(0);
-            });
+          const t = performance.now();
+          while (dx === 120 && !el.hasAttribute("data-swipe") && performance.now() - t < 100)
+            await new Promise((r) => setTimeout(r, 0));
           const until = performance.now() + 8;
           while (performance.now() < until);
           at("pointermove", dx);
