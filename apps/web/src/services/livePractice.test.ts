@@ -2,6 +2,7 @@ import {
   type AnalyzedToken,
   DEFAULT_FSRS_PARAMS,
   nextStudyDayStart,
+  notBefore,
   practiceParamsKey,
   review,
   studyDayStart,
@@ -242,7 +243,9 @@ describe("live practice", () => {
       ms: 1500,
     });
     const at = right.next!.lastReview!;
-    expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
+    // The tuned schedule, and never before tomorrow (S3).
+    const own = review(undefined, first!.key, "gender", right.grade, at, tuned);
+    expect(right.next).toEqual(notBefore(own, nextStudyDayStart(at)));
     expect(right.next!.stability).not.toBeCloseTo(
       review(undefined, first!.key, "gender", right.grade, at).stability,
       3,

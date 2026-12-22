@@ -12,10 +12,12 @@ import {
   type LanguageProfile,
   type PlanStep,
   type StopLevel,
+  UNGRADED,
+  answerRefs,
   buildDayPlan,
   isDone,
   minutesFor,
-  nextLesson,
+  openLessons,
   parseRef,
   planProgress,
   wordsHere,
@@ -23,14 +25,8 @@ import {
 import { grammarTopic } from "@app/content";
 import type { HeldPlan, VuurtorenRepository } from "@app/db";
 import { startStop } from "./startStop.js";
-import {
-  dayPlanInput,
-  lessonSizeOf,
-  minutesOf,
-  orElse,
-  topicOrder,
-  windowOf,
-} from "./todayInput.js";
+import { dayPlanInput, lessonSizeOf, minutesOf, orElse, windowOf } from "./todayInput.js";
+import { topicOrder } from "./topicOrder.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
 
 /** The name of the step with the day's words. */
@@ -41,6 +37,8 @@ const SYNC_WAIT_MS = 2000;
 const LATELY_MS = 5 * 86_400_000;
 /** The study day the sentences of topics were last counted for, per device. */
 const COUNTED_KEY = "vuurtoren.topicsCounted";
+/** The refs of today's plan that this device found no exercise for. */
+const NOT_ASKED_KEY = "vuurtoren.notAsked";
 
 export interface LiveTodayDeps {
   repo: VuurtorenRepository;
@@ -108,9 +106,44 @@ export function createLiveToday(deps: LiveTodayDeps) {
     };
   }
 
+  let notAsked: { day: number; refs: string[] } | null = null;
+  /** The refs of the plan's day that this device found no exercise for, at the last try. */
+  function notAskedOn(day: number): ReadonlySet<string> {
+    if (notAsked?.day !== day) {
+      notAsked = { day, refs: [] };
+      try {
+        const kept = JSON.parse(deps.storage?.getItem(NOT_ASKED_KEY) ?? "null") as typeof notAsked;
+        if (kept?.day === day && Array.isArray(kept.refs)) notAsked = kept;
+      } catch {
+        // Blocked or broken storage: the next Start finds them again.
+      }
+    }
+    return new Set(notAsked.refs);
+  }
+
+  /** Remembers which refs of a lesson no exercise stands for. Not an answer, and on this device only. */
+  function noteNotAsked(day: number, refs: readonly ItemRef[], exercises: readonly Exercise[]) {
+    const asked = new Set(exercises.filter((e) => !UNGRADED.has(e.kind)).flatMap(answerRefs));
+    const before = notAskedOn(day);
+    const now = new Set(before);
+    for (const r of refs) {
+      // A card is answered on Review, whatever a lesson can do with it.
+      if (asked.has(r) || parseRef(r).type === "c") now.delete(r);
+      else now.add(r);
+    }
+    if (now.size === before.size && [...now].every((r) => before.has(r))) return;
+    notAsked = { day, refs: [...now] };
+    try {
+      deps.storage?.setItem(NOT_ASKED_KEY, JSON.stringify(notAsked));
+    } catch {
+      // Blocked storage: known until the app closes.
+    }
+  }
+
   /**
    * The facts, with what needs no answer any more counted as done, so that a day can end: a card or
-   * word that is gone, and what another device did before the day while this plan did not know it.
+   * word that is gone, what another device did before the day while this plan did not know it, and,
+   * when nothing else is left, the items that cannot be asked here.
    */
   async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
     const open = itemsOf(plan)
@@ -146,6 +179,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       items: new Set(facts.items),
       keys: new Set(facts.keys),
       cards: new Set(facts.cards),
+      planRefs: new Set(facts.planRefs),
     };
     for (const { p } of open) {
       if (p.type === "c") {
@@ -166,6 +200,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
         if (did || ["ignored", "known"].includes(state.get(p.key) ?? "")) out.keys.add(p.key);
       }
     }
+    const left = open.filter(({ r }) => !isDone(r, out));
+    const stuck = notAskedOn(plan.day);
+    if (left.every(({ r }) => stuck.has(r)))
+      for (const { r, p } of left) {
+        if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
+        else if (p.type === "g") out.planRefs.add(r);
+        else if (p.type !== "c") out.keys.add(p.key);
+      }
     return out;
   }
 
@@ -286,12 +328,15 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const { lang, plan } = now;
     const size = lessonSizeOf(await deps.settings());
-    const lesson = nextLesson(plan, await doneFacts(lang, plan), size);
-    if (!lesson) return null;
-    const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
-    if (lesson.step !== "grammar") return { lesson, stepName: YOUR_WORDS, exercises };
-    const step = plan.steps.find((s) => s.items.includes(lesson.refs[0]!));
-    return { lesson, stepName: topicTitle(exercises[0]?.topic ?? step?.topic), exercises };
+    for (const lesson of openLessons(plan, await doneFacts(lang, plan), size)) {
+      const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
+      noteNotAsked(plan.day, lesson.refs, exercises);
+      // Nothing to ask here: the lesson waits, and the next one opens.
+      if (exercises.length === 0) continue;
+      const stepName = lesson.step === "grammar" ? topicTitle(exercises[0]!.topic) : YOUR_WORDS;
+      return { lesson, stepName, exercises };
+    }
+    return null;
   };
 
   /** The plan and its refs not done yet, for Review; null without a plan. */

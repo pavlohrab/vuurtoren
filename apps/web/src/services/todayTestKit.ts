@@ -24,10 +24,11 @@ import {
 } from "@app/core";
 import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
 import { composeGlosses } from "./liveDictionary.js";
 import { createLiveNative } from "./liveNative.js";
-import { createLivePractice } from "./livePractice.js";
+import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import type { Settings } from "./types.js";
@@ -196,6 +197,9 @@ export interface Kit {
   storage?: ReturnType<typeof memoryStorage>;
   driver?: (d: SqlDriver) => SqlDriver;
   deps?: Partial<LiveTodayDeps>;
+  practice?: Partial<LivePracticeDeps>;
+  /** Sentences per grammar topic, one scramble each; without it no topic has any. */
+  topicSentences?: Record<string, number>;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -227,6 +231,7 @@ export async function todaySetup(o: Kit = {}) {
   if (o.events) await repo.appendAll(o.events);
   t = start;
   const counts = { ...o.topicCounts };
+  const sentences = { ...o.topicSentences };
   const storage = o.storage ?? memoryStorage();
   const practice = createLivePractice({
     repo,
@@ -259,6 +264,22 @@ export async function todaySetup(o: Kit = {}) {
         ),
     } as unknown as PracticeData,
     evidence: () => native.evidence,
+    topicMaterial: async (detects) => {
+      const topic = Object.keys(sentences).find(
+        (id) => grammarTopic(id)?.detects[0] === detects[0],
+      );
+      return {
+        words: [],
+        sentences: Array.from({ length: topic ? sentences[topic]! : 0 }, (_, i) => ({
+          text: `Wij zien ${topic} nummer ${i} niet.`,
+          translation: `no ${i}`,
+          marks: [[0, 3]] as [number, number][],
+          source: "tatoeba" as const,
+          key: "wij",
+        })),
+      };
+    },
+    ...o.practice,
   });
   const saveProfile = async (p: LanguageProfile) => {
     profile = p;
@@ -314,6 +335,7 @@ export async function todaySetup(o: Kit = {}) {
     clock,
     storage,
     counts,
+    sentences,
     saveProfile,
     profile: () => profile,
     lessonsBuilt: () => built,
@@ -330,12 +352,18 @@ export const refsOf = (plan: DayPlan, type: string): string[] =>
 export const plansMade = async (repo: VuurtorenRepository) =>
   (await repo.events()).filter((e) => e.event.type === "TodayPlanned");
 
-async function answer(kit: Pick<TodayKit, "services">, ex: Exercise, correct: boolean) {
-  await kit.services.answerExercise(ex, {
+/** Answers one exercise, right or wrong. */
+export async function answer(
+  kit: Pick<TodayKit, "services">,
+  ex: Exercise,
+  correct = true,
+  ms = 3000,
+) {
+  return kit.services.answerExercise(ex, {
     exerciseId: ex.id,
     answer: correct ? ex.answer : "fout",
     hintsUsed: 0,
-    ms: 3000,
+    ms,
   });
 }
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */

@@ -213,6 +213,11 @@ export interface Exercise {
    * none, since its key and skill name its item.
    */
   planRefs?: ItemRef[];
+  /**
+   * A second go or another example of a planned item: its answer is kept, and the item's schedule
+   * stays as the first answer set it.
+   */
+  repeat?: true;
   /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
   fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */

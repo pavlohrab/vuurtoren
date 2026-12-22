@@ -2,6 +2,7 @@
 import { addStarterWords, starterKey } from "@app/anki";
 import {
   type DayPlan,
+  type ItemRef,
   FUNCTION_WORDS,
   type LanguageProfile,
   defaultProfile,
@@ -1084,11 +1085,15 @@ describe("a lesson of the plan", () => {
     expect([...got].sort()).toEqual([...two].sort());
   });
 
-  it("has nothing for cards and new words", async () => {
+  it("has a new word's exercise and nothing for a card", async () => {
     const kit = await setup();
-    expect(await kit.practice.lessonFromRefs([ref.card(1), ref.newWord("w1")], planOf([]))).toEqual(
-      [],
-    );
+    const lesson = (refs: ItemRef[]) => kit.practice.lessonFromRefs(refs, planOf([]));
+    expect(await lesson([ref.card(1)])).toEqual([]);
+    const both = await lesson([ref.card(1), ref.newWord("w1")]);
+    expect(both.map((e) => [e.key, e.kind === "meet"])).toEqual([
+      ["w1", true],
+      ["w1", false],
+    ]);
   });
 });
 

@@ -10,6 +10,7 @@ import { type VuurtorenRepository, ensureStartDay } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { normalizeKey, profileMode } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
+import { dutchVoiceAvailable } from "../practice/speech.js";
 import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
 import { composeGlosses, createLiveDictionary } from "./liveDictionary.js";
@@ -269,6 +270,7 @@ export function createLiveServices(
     // Speaking: only a phone with its own recogniser for now. On a computer (Whisper in the
     // language server) it's switched off until after the release.
     canListen: () => androidListenAvailable(),
+    canHear: () => dutchVoiceAvailable(),
     topicMaterial: grammar.topicMaterial,
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },

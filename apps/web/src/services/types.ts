@@ -125,7 +125,10 @@ export interface TodayServices {
    * words are in Anki, before setup is done, and on a device that waits for its first sync.
    */
   today(): Promise<TodayView | null>;
-  /** The next lesson of the plan; null when there is no plan or everything is done. */
+  /**
+   * The next lesson of the plan that has something to ask on this device; null when there is no plan,
+   * when everything is done, and when only cards for Review are left.
+   */
   startToday(opts?: { aiSentences?: boolean }): Promise<TodayLesson | null>;
 }
 

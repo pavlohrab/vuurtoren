@@ -26,7 +26,6 @@ import {
   awayDays,
   creditRung,
   daySize,
-  grammarTopicOrder,
   newWordRange,
   nextStudyDayStart,
   paceOf,
@@ -35,12 +34,11 @@ import {
   ref,
   retrievability,
   studyDayStart,
-  topicScore,
 } from "@app/core";
 import type { GivenAnswer, NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
-import { practicableTopics } from "./grammarLevels.js";
 import { toEloAnswers } from "./lessonSignals.js";
 import { KNOWN_KINDS } from "./livePractice.js";
+import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
 const DAY_MS = 86_400_000;
@@ -76,30 +74,6 @@ export const minutesOf = (s: Settings): Minutes =>
   MINUTES.find((m) => m === s.minutesPerDay) ?? MINUTES_DEFAULT;
 export const lessonSizeOf = (s: Settings): LessonSize =>
   LESSON_SIZES.find((n) => n === s.lessonSize) ?? LESSON_SIZE;
-
-/** The topics the day's grammar may take, best first. */
-export async function topicOrder(
-  repo: VuurtorenRepository,
-  lang: string,
-  stop: StopLevel,
-  day: number,
-): Promise<{ order: string[]; allMastered: boolean }> {
-  const answers = new Map<string, { correct: boolean; at: number }[]>();
-  for (const a of await repo.topicAnswers(lang)) {
-    const list = answers.get(a.topic);
-    if (list) list.push(a);
-    else answers.set(a.topic, [a]);
-  }
-  const topics = practicableTopics(stop).map((id) => ({
-    id,
-    practicable: true,
-    score: topicScore(answers.get(id) ?? [], day),
-  }));
-  return {
-    order: grammarTopicOrder(topics, day),
-    allMastered: topics.every((t) => t.score.state === "mastered"),
-  };
-}
 
 /** Answer time and items of each of the last study days with answers. */
 async function paceDays(repo: VuurtorenRepository, lang: string, day: number) {
