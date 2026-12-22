@@ -365,6 +365,41 @@ describe("native services", () => {
     vi.unstubAllGlobals();
   });
 
+  it("I know it keeps a word due in a year and moves one due in three days; Undo and a rebuild", async () => {
+    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await live.moveFromAnki();
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    const card = async () => (await repo!.nativeCard("nl", 10))!.card.schedule!;
+    for (const inDays of [365, 3]) {
+      const before = { ...(await card()), due: Date.now() + inDays * DAY, stability: inDays };
+      await repo!.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: [{ cardId: 10, schedule: before }],
+      });
+      const { undo } = await app.markKnown(await app.inspectWord("huis"));
+      const after = await card();
+      const days = (after.due - after.lastReview) / DAY;
+      if (inDays === 365) {
+        expect([after.due, after.stability]).toEqual([before.due, 365]);
+      } else {
+        expect(days).toBeGreaterThanOrEqual(21);
+        expect(days).toBeLessThanOrEqual(35);
+      }
+      expect(after.scheduledDays).toBe(Math.round(days));
+      // The event holds the kept date too, for an app that applies it as written.
+      const written = (await repo!.exportEvents()).at(-1)!.event;
+      expect(written).toMatchObject({ reason: "known", changes: [{ schedule: after }] });
+      await repo!.rebuild();
+      expect(await card()).toEqual(after);
+      await app.undoKnown!(undo!);
+      expect(await card()).toEqual(before);
+    }
+    vi.unstubAllGlobals();
+  });
+
   it("I know it, Undo, Learn it again, tuning and Remove work on a merged word", async () => {
     const optimizer = vi.fn<RunOptimizer>(async (seqs) => ({
       params: DEFAULT_FSRS_PARAMS.map((w, i) => (i < 4 ? w * 2 : w)),

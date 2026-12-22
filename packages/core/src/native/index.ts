@@ -6,6 +6,7 @@ export {
   cardNotBefore,
   formatInterval,
   knownSchedule,
+  neverSooner,
   paramsDecay,
   previewCard,
   replayReviews,

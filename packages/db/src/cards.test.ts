@@ -5,6 +5,7 @@ import {
   type NativeNotetype,
   answerCard,
   defaultProfile,
+  knownSchedule,
   nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
@@ -1612,5 +1613,63 @@ describe("native cards on two devices", () => {
     expect((await repo.compact()).removed).toBe(0);
     await repo.rebuild();
     expect(await tables()).toEqual(live);
+  });
+});
+
+describe("I know it never brings a card back sooner", () => {
+  const later: CardSchedule = {
+    ...mature,
+    due: T0 + 365 * DAY,
+    stability: 400,
+    scheduledDays: 405,
+  };
+  const mark = knownSchedule(undefined, T0, () => 0.5);
+  const known = (notSooner: boolean): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "known",
+    ...(notSooner ? { notSooner: true as const } : {}),
+    changes: [101, 102].map((cardId) => ({ cardId, schedule: mark, suspended: false })),
+  });
+  /** Card 101 due in a year, card 102 new; then the mark, worked out from neither. */
+  async function marked(notSooner: boolean) {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    await repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "undo",
+      changes: [{ cardId: 101, schedule: later }],
+    });
+    await repo.append(known(notSooner));
+    const cards = async () =>
+      Promise.all([101, 102].map(async (id) => (await repo.nativeCard("nl", id))!.card.schedule));
+    return { repo, cards };
+  }
+
+  it("keeps the later date of the card as it is, also after a rebuild", async () => {
+    const { repo, cards } = await marked(true);
+    const expected = [
+      {
+        ...mark,
+        due: later.due,
+        stability: 400,
+        scheduledDays: 365,
+        difficulty: later.difficulty,
+        reps: later.reps + 1,
+        lapses: later.lapses,
+      },
+      mark,
+    ];
+    expect(await cards()).toEqual(expected);
+    await repo.rebuild();
+    expect(await cards()).toEqual(expected);
+  });
+
+  it("applies an event of 0.4.9 as it was written", async () => {
+    const { repo, cards } = await marked(false);
+    expect(await cards()).toEqual([mark, mark]);
+    await repo.rebuild();
+    expect(await cards()).toEqual([mark, mark]);
   });
 });

@@ -44,6 +44,7 @@ and how your reviews went. On a phone, tap your level (A1, A2…) in
 keep learning it, as the arrows on **I know it** and **Keep learning** show.
 
 If you already know a word, press **I know it**, here or while reading, and it leaves your review.
+A word never comes back sooner than it would have.
 If you pressed it by mistake, press **Undo**, or later **Learn it again** on the word's card.
 
 ## A word with more than one meaning

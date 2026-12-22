@@ -5,6 +5,7 @@
  * (reader, Words, Talk, courses, MCP) goes through one command layer.
  */
 import {
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   type NativeCard,
   escapeHtml,
@@ -81,6 +82,7 @@ export interface NativeCardsChangedEvent {
   type: "NativeCardsChanged";
   lang: string;
   reason: "known" | "first";
+  notSooner?: true;
   changes: {
     cardId: number;
     schedule?: ReturnType<typeof knownSchedule>;
@@ -188,7 +190,14 @@ export async function addWord(
 /** Mark known in native mode: the cards get a mature interval (or the word is added as known). */
 export async function markNativeKnown(
   record: RecordEvent<NativeCardsChangedEvent | NativeWordAddedEvent>,
-  req: { lang: string; key: string; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    cardIds: number[];
+    add?: AddWordRequest;
+    /** Each card's schedule now; a new card has none. */
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
   now: number = Date.now(),
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
   if (req.cardIds.length === 0) {
@@ -204,9 +213,10 @@ export async function markNativeKnown(
     type: "NativeCardsChanged",
     lang: req.lang,
     reason: "known",
+    notSooner: true,
     changes: req.cardIds.map((cardId) => ({
       cardId,
-      schedule: knownSchedule(undefined, now),
+      schedule: knownSchedule(req.schedules?.get(cardId), now),
       suspended: false,
     })),
   });
@@ -235,7 +245,14 @@ export async function markKnown(
   record: RecordEvent<
     MarkedKnownEvent | NoteAddedEvent | NativeCardsChangedEvent | NativeWordAddedEvent
   >,
-  req: { lang: string; key: string; noteIds: number[]; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    noteIds: number[];
+    cardIds: number[];
+    add?: AddWordRequest;
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
   if (native) return markNativeKnown(record, req);
   return markWordKnown(await anki(), record, req);

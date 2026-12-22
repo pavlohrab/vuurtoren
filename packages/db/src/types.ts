@@ -561,6 +561,11 @@ export type AppEvent =
       changes: NativeCardChange[];
       /** Reason "memory": the FSRS parameters the memory was replayed with. */
       params?: number[];
+      /**
+       * Reason "known": the mark is applied to the card as it is then and never brings it back
+       * sooner. Events without it (0.4.9) are applied as written.
+       */
+      notSooner?: true;
     }
   /**
    * Native mode: FSRS parameters trained on the learner's reviews (or the defaults). Log loss

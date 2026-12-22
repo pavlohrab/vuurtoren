@@ -4,6 +4,7 @@
  * `nativeWordEntries` gives the learner model the same per-word facts an Anki snapshot gives.
  */
 import {
+  neverSooner,
   type CardRating,
   type CardReview,
   type CardSchedule,
@@ -144,6 +145,7 @@ async function changeCards(
   changes: readonly NativeCardChange[],
   paramsInUse: boolean,
   reverse: boolean,
+  notSooner: boolean,
 ): Promise<void> {
   const rows = await driver.exec(
     "SELECT id, schedule, suspended, held FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
@@ -171,7 +173,13 @@ async function changeCards(
   for (const c of changes) {
     const card = cards.get(c.cardId);
     if (!card) continue;
-    if (c.schedule !== undefined) schedule(card, c.schedule);
+    if (c.schedule !== undefined) {
+      const beside = notSooner && c.schedule && card.schedule !== null;
+      schedule(
+        card,
+        beside ? neverSooner(json<CardSchedule>(card.schedule), c.schedule!) : c.schedule,
+      );
+    }
     if ((c.due || c.memory) && card.schedule !== null) {
       const next = intended(
         json<CardSchedule>(card.schedule),
@@ -623,6 +631,7 @@ export async function applyNativeEvent(
         await mergedChanges(driver, e),
         paramsInUse,
         e.reason === "reverse",
+        e.reason === "known" && e.notSooner === true,
       );
       return;
     }

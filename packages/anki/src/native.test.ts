@@ -1,5 +1,6 @@
 import { defaultProfile } from "@app/core";
 import { describe, expect, it } from "vitest";
+import { knownSchedule } from "@app/core";
 import { addWord, markNativeKnown, studyNativeFirst } from "./native.js";
 
 describe("native word commands", () => {
@@ -45,5 +46,21 @@ describe("native word commands", () => {
     expect(events[0]?.changes[0]?.schedule?.scheduledDays).toBeGreaterThanOrEqual(21);
     await studyNativeFirst(record, { lang: "nl", cardIds: [7] }, 5000);
     expect(events[1]?.changes[0]?.position).toBe(-5000);
+  });
+
+  it("Mark known keeps a later date, and says so for the replay", async () => {
+    const events: unknown[] = [];
+    const record = async (e: unknown) => events.push(e);
+    const day = 86_400_000;
+    const later = { ...knownSchedule(undefined, 1000), due: 1000 + 365 * day, stability: 400 };
+    await markNativeKnown(
+      record,
+      { lang: "nl", key: "huis", cardIds: [7], schedules: new Map([[7, later]]) },
+      1000,
+    );
+    expect(events[0]).toMatchObject({
+      notSooner: true,
+      changes: [{ cardId: 7, schedule: { due: later.due, stability: 400, scheduledDays: 365 } }],
+    });
   });
 });

@@ -1673,3 +1673,44 @@ describe("reads for the move from Anki", () => {
     expect(own.get("fiets")?.state).toBeDefined();
   });
 });
+
+describe("I know it on two devices", () => {
+  it("keeps the later date of an answer the other device had not seen", async () => {
+    const { list, sync } = await devices("a", "b");
+    const [a, b] = list as [Device, Device];
+    await a.repo.append(added(STARTER));
+    await sync(a);
+    await sync(b);
+    const card = (await a.repo.nativeCollection("nl", [])).cards[0]!.id;
+    const long = { ...knownSchedule(undefined, T0, () => 0.5), due: T0 + 365 * DAY };
+    await a.repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: card,
+      rating: 3,
+      at: T0,
+      durationMs: 1000,
+      schedule: long,
+      previous: (await scheduleOf(a.repo, card))!,
+    });
+    clock += 1000;
+    await b.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "known",
+      notSooner: true,
+      changes: [
+        {
+          cardId: card,
+          schedule: knownSchedule(undefined, T0 + 1000, () => 0.5),
+          suspended: false,
+        },
+      ],
+    });
+    await sync(a);
+    await sync(b);
+    await sync(a);
+    expect((await scheduleOf(a.repo, card))!.due).toBe(long.due);
+    expect(await tables(a)).toEqual(await tables(b));
+  });
+});

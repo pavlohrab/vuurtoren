@@ -960,6 +960,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
         noteIds: entry.anki.noteIds,
         cardIds: entry.anki.cardIds,
         add: await addRequest(entry, opts),
+        schedules: new Map(
+          before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
+        ),
       });
       learner.changed();
       const cards = before.flatMap((v) =>
