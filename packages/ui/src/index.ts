@@ -23,6 +23,7 @@ export * from "./TextCover.js";
 export * from "./readingThemes.js";
 export * from "./motion.js";
 export * from "./spring.js";
+export * from "./gesture.js";
 export {
   NativeModeContext,
   NativeModeKnownContext,
