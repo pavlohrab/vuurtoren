@@ -150,7 +150,13 @@ async function placeIsSaved(page: Page, count = 1): Promise<void> {
 }
 
 /** The story onboarding suggests, long enough to scroll, in Scroll, with two words tapped. */
-async function openStory(page: Page, pages: Mode = "scroll", extra: object = {}): Promise<void> {
+async function openStory(
+  page: Page,
+  pages: Mode = "scroll",
+  extra: object = {},
+  /** Another story of the shelf, by its title. */
+  title?: string,
+): Promise<void> {
   await page.addInitScript(
     ([p, x]) =>
       localStorage.setItem(
@@ -164,6 +170,13 @@ async function openStory(page: Page, pages: Mode = "scroll", extra: object = {})
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
+  if (title) {
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: new RegExp(title) })
+      .first()
+      .click();
+  }
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
   const words = page.locator(".k-reader .k-tok");
   for (const i of [0, 3, 6]) await words.nth(i).click({ force: true });
@@ -542,7 +555,8 @@ test.describe("a long text", () => {
     test("at the end of the text too, where the lift has no room to become scroll", async ({
       page,
     }) => {
-      await openStory(page, "scroll", { size: 4 });
+      // The folktale's last screen covers a low word by more than the 20 px this needs.
+      await openStory(page, "scroll", { size: 4 }, "De koe op de toren");
       await scrollTo(page, 1e6);
       const left = page.locator(".scroll-left");
       await expect(left).toHaveText(/^You are at [1-9]/);

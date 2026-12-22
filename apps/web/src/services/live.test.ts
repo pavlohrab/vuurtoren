@@ -2429,6 +2429,74 @@ describe("a gloss is the word's meaning in its sentence (Gloss mode)", () => {
     // The word sheet lists the determiner's meaning first, not the adverb card's.
     expect((await services.inspect("koe", at("alle"))).glosses[0]).toBe("all, all of");
   });
+
+  it("the pronoun 'het' is 'it' and a card of its own, the article keeps the card 'the'", async () => {
+    const IT = "it; third-person singular neuter subjective personal pronoun";
+    const backend = fakeBackend({
+      dict: {
+        het: [
+          { pos: "article", glosses: ["the"] },
+          {
+            pos: "pron",
+            glosses: [IT, "it; third-person singular neuter objective personal pronoun"],
+          },
+        ],
+      },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const profile = { ...defaultProfile("nl"), mode: "native" as const };
+    await repo.append({ type: "LanguageProfileSet", profile });
+    const content = "Het regent. Ik zie het huis.";
+    const tokens = tokenize(content).map((t) =>
+      t.text === "Het" ? { ...t, pos: "PRON" } : t.text === "het" ? { ...t, pos: "DET" } : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "regen",
+      title: "Regen",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "regen",
+      contentHash: contentHash(content),
+      tokens,
+    });
+    const at = (surface: string) => tokens.find((t) => t.text === surface)!.i;
+    await repo.saveTextExtras({
+      textId: "regen",
+      contentHash: contentHash(content),
+      analyzerVersion: null,
+      madeAt: 1,
+      mtModel: "opus-mt-nl-en",
+      sentences: [{ sent: 0, english: "It rains.", pairs: [], align: [[at("Het"), "It", 0.9]] }],
+    });
+    const starter = (await loadStarterWords()).filter((w) => w.word === "het");
+    expect(starter.map((w) => w.gloss)).toEqual(["the"]);
+    await addStarterWords((e) => repo.append(e), {
+      lang: "nl",
+      words: starter,
+      levels: [1],
+      held: new Map(),
+      tags: profile.tags,
+    });
+    expect((await services.glosses("regen", [at("Het")]))[at("Het")]).toEqual({ text: "it" });
+    const it = await services.inspect("regen", at("Het"));
+    expect(it.glosses[0]).toBe("it");
+    expect(it.key).toBe(meaningKey("het", IT));
+    expect(it.studyGloss).toBe(IT);
+    const the = await services.inspect("regen", at("het"));
+    expect(the.glosses[0]).toBe("the");
+    expect(the.key).toBe("het");
+    // Words to decide lists the meaning that was read, beside the card the learner has.
+    const rows = await services.wordsToDecide({});
+    expect(rows.map((r) => r.key).filter((k) => k.startsWith("het"))).toEqual([
+      meaningKey("het", IT),
+    ]);
+  });
 });
 
 describe("a starter card keeps its meaning", () => {
@@ -2786,6 +2854,92 @@ describe("a separable verb's meaning from its joined pair", () => {
       expect(entry.meaning).toBeUndefined();
       expect(entry.senseHere).toBeUndefined();
     }
+  });
+});
+
+describe("a separable verb whose pair is none of its meanings", () => {
+  const STREET = "Ik ga de straat op.";
+  const senses = ["to go up, ascend", "to be a candidate, to make an attempt"];
+
+  async function inspectStreet(surface: string, pair: { en: number[]; confidence: number }) {
+    const backend = fakeBackend({ dict: { opgaan: [{ pos: "verb", glosses: senses }] } });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const tokens = tokenize(STREET).map((t) =>
+      t.text === "ga"
+        ? { ...t, lemma: "opgaan", pos: "VERB" }
+        : t.text === "op"
+          ? { ...t, pos: "ADP", particle_of: 1 }
+          : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "s",
+      title: "Straat",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: STREET,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "s",
+      contentHash: contentHash(STREET),
+      tokens,
+    });
+    await repo.saveTextExtras({
+      textId: "s",
+      contentHash: contentHash(STREET),
+      analyzerVersion: null,
+      madeAt: 1,
+      mtModel: "opus-mt-nl-en",
+      sentences: [
+        {
+          sent: 0,
+          english: "I go out into the street.",
+          pairs: [{ nl: [1, 4], ...pair }],
+          align: [[1, "go", 0.9]],
+        },
+      ],
+    });
+    return services.inspect("s", tokens.find((t) => t.text === surface)!.i);
+  }
+
+  it("shows the pair's English for this sentence, on the verb and on its particle", async () => {
+    for (const w of ["ga", "op"]) {
+      const entry = await inspectStreet(w, { en: [1, 2, 3], confidence: 0.72 });
+      expect(entry.sentenceGloss).toBe("go out into");
+      // The card is still the verb's own meaning.
+      expect(entry.glosses).toEqual(senses);
+      expect(entry.studyGloss).toBe("to go up, ascend");
+    }
+  });
+
+  it("shows only the dictionary's when the pairing is not sure, or saw one word", async () => {
+    for (const pair of [
+      { en: [1, 2, 3], confidence: 0.45 },
+      { en: [1], confidence: 0.9 },
+    ])
+      expect((await inspectStreet("ga", pair)).sentenceGloss).toBeUndefined();
+  });
+});
+
+describe("a story's pair that is no meaning", () => {
+  it("leaves the dictionary's, and not a word of the server's other translation", async () => {
+    // "Op nummer drie woont Peter": the pair is "Peter" and "number", from two ends of the line.
+    const backend = fakeBackend({
+      dict: { nummer: [{ pos: "noun", glosses: ["number"] }] },
+      aligned: { nummer: "at" },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const textId = await services.openStory("de-kat-van-iedereen");
+    const { tokens } = (await services.getReading(textId))!;
+    const nummer = tokens.find((t) => t.text === "nummer")!;
+    expect((await services.inspect(textId, nummer.i)).glosses).toEqual(["number"]);
   });
 });
 
