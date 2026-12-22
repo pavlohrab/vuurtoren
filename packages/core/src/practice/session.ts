@@ -109,7 +109,8 @@ export function buildSession(
   const allowed = new Set<Skill>(opts.skills ?? ALL_SKILLS);
   const byKey = new Map(words.map((w) => [w.key, w]));
   const tracked = new Set(states.map((s) => pairId(s.key, s.skill)));
-  const usable = states.filter((s) => allowed.has(s.skill) && byKey.has(s.key));
+  const asked = (key: string) => !opts.othersOnly?.has(key);
+  const usable = states.filter((s) => allowed.has(s.skill) && byKey.has(s.key) && asked(s.key));
   const asItem = (s: ItemState): Item => ({ key: s.key, skill: s.skill });
 
   const due = usable
@@ -130,7 +131,7 @@ export function buildSession(
   const newCap = Math.min(opts.newItems, opts.size - dueEx.length);
   // Ties (many words share a state and recall) go to more frequent words, not the alphabet.
   const candidates = words
-    .filter((w) => w.state !== "ignored")
+    .filter((w) => w.state !== "ignored" && asked(w.key))
     .map((w) => ({ w, tie: rng() }))
     .sort(
       (x, y) =>

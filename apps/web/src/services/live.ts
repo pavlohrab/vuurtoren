@@ -262,6 +262,7 @@ export function createLiveServices(
     storage: platform.storage,
     studyReady,
     lang,
+    nativeMode: async () => profileMode(await profile.current()) === "native",
     model,
     dictionary: dictionary.dictionaryFor,
     composeGlosses,

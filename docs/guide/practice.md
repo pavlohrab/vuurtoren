@@ -38,6 +38,10 @@ Practice gives priority to words that are ready for another exercise. It uses yo
 to estimate how hard each exercise will be. If you've reviewed a flashcard for a word today,
 the regular lesson leaves that word for another day.
 
+With Vuurtoren's own cards, a word you have already reviewed as a card is left to its card.
+Practice doesn't count it as due or put it in a regular lesson. The words from a text and your
+mistakes still include it.
+
 ## When you get it wrong
 
 Practice shows you the right answer. For grammar, like **de** or **het** or a verb form, it also

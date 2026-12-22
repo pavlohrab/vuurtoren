@@ -20,6 +20,7 @@ import {
   UNGRADED,
   defaultProfile,
   parseRef,
+  profileMode,
   studyDayStart,
 } from "@app/core";
 import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
@@ -264,6 +265,7 @@ export async function todaySetup(o: Kit = {}) {
         ),
     } as unknown as PracticeData,
     evidence: () => native.evidence,
+    nativeMode: async () => profileMode(profile) === "native",
     topicMaterial: async (detects) => {
       const topic = Object.keys(sentences).find(
         (id) => grammarTopic(id)?.detects[0] === detects[0],

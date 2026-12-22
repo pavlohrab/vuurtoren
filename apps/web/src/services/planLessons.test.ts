@@ -271,10 +271,16 @@ describe("new words", () => {
       expect([ex.askedRung, STEP_OF[ex.kind] >= 3]).toEqual([2, true]);
       await answer(kit, ex, false);
       kit.clock.set(AT_9 + DAY);
+      // Before the day's first lesson, which fixes the day's practice items.
+      await kit.repo.append(
+        answered("w2", DAY0 - DAY, { skill: "form", kind: "scramble", due: DAY0 }),
+      );
       expect(itemsOf((await look(kit)).plan)).toContain(await cardRef(kit, "w1"));
       expect((await asked(kit, "w1")).askedRung).toBe(2);
+      // w1's card has started, so it is not among the due exercises by choice (S9). w2, whose card
+      // has not started, still is.
       const chosen = graded(await kit.services.startPractice({ dueOnly: true }));
-      expect(chosen.map((e) => [e.key, e.askedRung])).toEqual([["w1", 2]]);
+      expect(chosen.map((e) => [e.key, e.askedRung])).toEqual([["w2", 2]]);
     });
 
     it("fall to Understand when no Build kind fits", async () => {

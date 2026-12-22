@@ -273,6 +273,8 @@ export interface SessionOptions {
   now: number;
   /** Restrict to these skills (default all available). */
   skills?: Skill[];
+  /** Words that are never asked: they are only there as wrong choices. */
+  othersOnly?: ReadonlySet<string>;
 }
 
 /*

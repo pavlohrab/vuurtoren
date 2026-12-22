@@ -815,6 +815,8 @@ Practice items that are due (FSRS, 5.1) come first. The rest of the places go to
 
 Every word you practiced keeps its schedule, also a word you only tapped while reading, and only an ignored word drops out. Its items are due on the day FSRS sets, count in today's exercises and in the number for tomorrow, and never come back on the day you answered them. A word you never practiced has no items, so on a new learner's first day nothing is due (`keepsSchedule` in `livePractice.ts`).
 
+With the app's own cards, a word whose card has started has that card as its one schedule. We leave its practice items out of today's and tomorrow's numbers and the due exercises, and a lesson where no words are named does not ask it, although it can still give the wrong choices for another word. A lesson from a list (this text, mistakes) asks it. Progress still counts its items under Learned in practice and By skill. A word whose card has not started is counted like any other (`cardWords` in `livePractice.ts`).
+
 - **Need** is highest when you recall the word only partly (0.3 to 0.9). The upper end, 0.9, comes from one study, where practice aimed at 86% and 94% recall kept memory best<sup>30</sup>, although a right answer that comes easily teaches less per trial<sup>31</sup>. The lower end, 0.3, is chosen, not fitted. Need goes up when you looked the word up twice or more, when you looked it up in the last 3 days, and when you got it wrong in the last 7 days. Spacing the answers out helps, and the total gap matters more than whether the gaps grow<sup>27,32,33,34</sup>.
 - **Use** is higher for more common words.
 - **Left out:** ignored words and words you reviewed on their own card today (the app's cards, or Anki as of the last sync). A word with recall 0.95 or more whose last three practice answers were all right keeps a tenth of its score, so it comes up only now and then as a check.
@@ -862,7 +864,7 @@ The aim is about 98% known words<sup>19</sup>.
 
 #### 5.7.5 Words you know, and your cards
 
-- **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss lowers θ but never touches the card.
+- **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss in that check lowers θ but never touches the card.
 - **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>46</sup>.
 - **With the app's own cards**, a due card with a word is asked as an exercise in the day's lesson, and the first answer grades the card (7.5.1). Exercises you choose yourself don't.
 
@@ -1080,11 +1082,11 @@ The word buttons are the same as in connected mode (section 3.8), but they act o
 
 In native mode, an answer you give outside the review screen can answer the word's card (`evidence` in `apps/web/src/services/liveNative.ts`), so one word has one memory state.
 
-| What you do                                                     | What happens to the word's review card                                                                                                               |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Answer the exercise of a **due card** in the day's lesson       | right is Good; wrong is Hard at a stage the word has not passed yet, and Again at one it has (`cardGrade`)                                           |
-| Answer the first exercise of a **new word** in the day's lesson | the answer starts the card: right is Good, wrong is Hard                                                                                             |
-| Answer a **reader blank** (first answer)                        | when the card is due today: wrong is Again, right after a letter hint is Hard, right is Good; a wrong answer also answers a card that is not due yet |
+| What you do                                                                                                       | What happens to the word's review card                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Answer the exercise of a **due card** in the day's lesson                                                         | right is Good; wrong is Hard at a stage the word has not passed yet, and Again at one it has (`cardGrade`)                                           |
+| Answer the first exercise of a **new word** in the day's lesson, or of a practice item whose card has not started | the answer starts the card: right is Good, wrong is Hard                                                                                             |
+| Answer a **reader blank** (first answer)                                                                          | when the card is due today: wrong is Again, right after a letter hint is Hard, right is Good; a wrong answer also answers a card that is not due yet |
 
 - A card gets at most one answer a day this way, also when you answered it on the review screen first. A lesson can also answer new and learning cards, a blank only review cards. Suspended cards are left alone.
 - A second go, another example and practice you choose yourself grade no card.
