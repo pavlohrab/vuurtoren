@@ -476,6 +476,20 @@ describe("notes of one word become one", () => {
     expect(await repo.nativeReviews("nl")).toHaveLength(13);
   });
 
+  it("the answers of one word are also those of the word that went into it", async () => {
+    const { repo } = await single(STARTER, { ...ANKI, key: "fietsen" });
+    await repo.append(exercise("fietsen", clock));
+    await repo.append(exercise("fiets", clock + 1));
+    await repo.append(exercise("hond", clock + 2));
+    await repo.append(await merge(repo, 5, [20]));
+    for (const name of ["fiets", "fietsen"])
+      expect((await repo.practiceAnswers("nl", name)).map((a) => a.key)).toEqual([
+        "fiets",
+        "fiets",
+      ]);
+    expect(await repo.practiceAnswers("nl", "hond")).toHaveLength(1);
+  });
+
   describe("an existing database with the event in its log opens with one replay", () => {
     /** The tables and columns 0.4.9 does not have (schema 23). */
     const back = async (driver: SqlDriver) => {
@@ -517,12 +531,30 @@ describe("notes of one word become one", () => {
       ["of 0.4.9", 18, () => Promise.resolve()],
       ["with the day's plan only", 19, (d: SqlDriver) => apply(d, MIGRATIONS[23]!)],
       ["with the merge only", 19, (d: SqlDriver) => apply(d, OWN)],
+      [
+        "with both, before a second go lost its topic",
+        20,
+        async (d: SqlDriver) => {
+          await apply(d, MIGRATIONS[23]!);
+          await apply(d, MIGRATIONS[24]!);
+          await d.exec("PRAGMA user_version = 25");
+        },
+      ],
     ])("%s", async (_, projection, forward) => {
       const { repo, driver } = await single(STARTER, { ...ANKI, key: "fietsen" });
       await repo.append(planned("c:200", ref.newWord("fietsen")));
       await repo.append(known(200, clock));
       await answer(repo, 50, clock, 3, DAY0 + DAY);
       await repo.append(await merge(repo, 5, [20]));
+      // A second go in a grammar lesson: it names no topic and counts for no score.
+      await repo.append({
+        ...(exercise("k", clock) as Extract<AppEvent, { type: "ExerciseAnswered" }>),
+        kind: "gender",
+        fromTopic: true,
+      });
+      const answers = () =>
+        driver.exec("SELECT key, topic, from_topic, plan_refs FROM practice_answers ORDER BY id");
+      const wantedAnswers = await answers();
       const wanted = await tables({ repo, driver });
       const wantedSchema = await schema(driver);
       const log = await repo.eventCount();
@@ -531,15 +563,17 @@ describe("notes of one word become one", () => {
       await driver.exec("UPDATE meta SET value = ? WHERE key = 'projection_version'", [
         String(projection),
       ]);
+      await driver.exec("UPDATE practice_answers SET topic = 'de-het' WHERE from_topic = 1");
       await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
       let replays = 0;
       const probe = { replayed: () => void replays++ };
-      const again = await createRepository(driver, { probe });
+      const opened = await createRepository(driver, { probe });
       expect(replays).toBe(1);
-      expect(await tables({ repo: again, driver })).toEqual(wanted);
+      expect(await tables({ repo: opened, driver })).toEqual(wanted);
+      expect(await answers()).toEqual(wantedAnswers);
       expect(await schema(driver)).toEqual(wantedSchema);
-      expect(await again.eventCount()).toBe(log);
-      expect(await again.hasNewerEvents()).toBe(false);
+      expect(await opened.eventCount()).toBe(log);
+      expect(await opened.hasNewerEvents()).toBe(false);
       await createRepository(driver, { probe });
       expect(replays).toBe(1);
     });

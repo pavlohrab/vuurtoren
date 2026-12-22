@@ -309,6 +309,29 @@ describe("a planned exercise of a word that got a due card since", () => {
   });
 });
 
+describe("a word on the list that was answered in Anki this morning", () => {
+  it.each(["c", "n", "x"])("is not asked again when that card joins ours (%s)", async (type) => {
+    const mine = {
+      c: [cards([{ key: "fiets", id: 1, due: DAY0 - DAY }])],
+      n: [cards([{ key: "fiets", id: 1 }])],
+      x: [...met("fiets"), answered("fiets", DAY0 - 3 * DAY, { due: DAY0 - HOUR })],
+    }[type]!;
+    const kit = await todaySetup({
+      starter: [],
+      events: [...usedApp(), ...mine, cards([{ key: "hond", id: 3, due: DAY0 - DAY }])],
+    });
+    expect((await kit.services.today())!.progress.total).toBe(2);
+    await kit.repo.append(
+      cards([{ key: "fiets", id: 2, due: DAY0 + 9 * DAY, lastReview: DAY0 + HOUR }], {
+        origin: "apkg",
+      }),
+    );
+    if (type !== "x") await joinWords(kit.repo, "fiets");
+    expect((await kit.today.reviewPlan())!.open).toEqual(["c:3"]);
+    expect(asked((await kit.services.startToday())!.exercises)).toEqual(["hond"]);
+  });
+});
+
 describe("another meaning of a word has a card of its own (decisions 68 and 69)", () => {
   const overview = async (carded: string, practiced: string) => {
     const kit = await todaySetup({

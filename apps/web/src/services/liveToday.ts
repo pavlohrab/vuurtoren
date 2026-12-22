@@ -170,8 +170,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
       for (const i of await repo.practiceItems(lang))
         if (asked.has(i.key)) itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
     }
-    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.day;
-    /** Answered shortly before the day, and not due in it any more. */
+    /** Also an answer of today that came in with a deck: it is no answer of the day's window. */
+    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.dayEnd;
+    /** Answered shortly before the day or in it, and not due in it any more. */
     const notDue = (s: Practiced) =>
       started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
     const out = {
