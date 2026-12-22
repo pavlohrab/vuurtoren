@@ -1,3 +1,4 @@
+import { DEFAULT_DECK_OPTIONS, DEFAULT_FSRS_PARAMS, answerCard } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { PROJECTION_VERSION, createRepository } from "./repository.js";
@@ -98,6 +99,40 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
     });
     expect((await repo.word("nl", "brug"))?.ankiLastReview).toBe(T - 60_000);
     expect((await repo.word("nl", "trap"))?.ankiLastReview).toBeUndefined();
+  });
+
+  it("a review answered in a lesson is not a review in the activity", async () => {
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => T,
+    });
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [],
+      notes: [{ id: 1, notetypeId: "w", fields: ["kat"], tags: [], key: "kat" }],
+      cards: [101, 102].map((id) => ({ id, noteId: 1, ord: id - 101, deck: "D", position: id })),
+    });
+    const reviewed = (cardId: number, at: number, via?: "practice"): AppEvent => ({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId,
+      rating: 3,
+      at,
+      durationMs: 1000,
+      schedule: answerCard(undefined, 3, at, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+      }),
+      ...(via ? { via } : {}),
+    });
+    await repo.append(reviewed(101, T + 1, "practice"));
+    await repo.append(reviewed(102, T + 2));
+    expect(await repo.nativeReviews("nl")).toHaveLength(2);
+    expect((await repo.activity(T)).filter((a) => a.kind === "review")).toEqual([
+      { kind: "review", at: T + 2 },
+    ]);
   });
 
   describe("grammar topic answers (ExerciseAnswered v2)", () => {
