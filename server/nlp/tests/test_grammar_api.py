@@ -2,13 +2,14 @@
 
 import sqlite3
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from vuurtoren_nlp import app as app_module
-from vuurtoren_nlp import grammar_examples
+from vuurtoren_nlp import grammar_examples, packs
 from vuurtoren_nlp.app import app
 from vuurtoren_nlp.grammar_examples import GrammarExamples
 from vuurtoren_nlp.pipeline import analyze_texts
@@ -26,10 +27,16 @@ PAIRS = [
 ]
 
 
+def use_ids(monkeypatch: pytest.MonkeyPatch, ids: Iterable[int]) -> None:
+    """The list of read sentences holds Tatoeba ids, so made-up sentences need their own."""
+    monkeypatch.setattr(grammar_examples, "EXAMPLE_IDS", frozenset(ids))
+
+
 @pytest.fixture
 def sentence_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "sentences.sqlite"
     build_sentence_db(PAIRS, lambda texts: analyze_texts("nl", texts), path)
+    use_ids(monkeypatch, (i for i, _, _ in PAIRS))
     monkeypatch.setenv("VUURTOREN_SENTENCES_PATH", str(path))
     monkeypatch.setenv("VUURTOREN_GRAMMAR_CACHE_PATH", str(tmp_path / "cache.sqlite"))
     return path
@@ -181,6 +188,7 @@ def negation_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "negation.sqlite"
     pairs = [(i, text, "Not today.") for i, text in enumerate(texts, 1)]
     build_sentence_db(pairs, lambda t: analyze_texts("nl", t), path)
+    use_ids(monkeypatch, (i for i, _, _ in pairs))
     monkeypatch.setenv("VUURTOREN_SENTENCES_PATH", str(path))
     monkeypatch.setenv("VUURTOREN_GRAMMAR_CACHE_PATH", str(tmp_path / "negation-cache.sqlite"))
     return path
@@ -233,25 +241,18 @@ def test_build_script_scans_all_sentences_by_default(
     assert next(scans, None) is None  # it went on past 60,000 to the end
 
 
-def test_skipped_sentences_are_never_stored_or_served(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_sentence_outside_the_list_is_never_stored_or_served(
+    negation_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pairs = [
-        (1, "Hij gaf mij niet zomaar een schop onder mijn kont.", "He kicked me."),
-        (2, "Verdomme, dat is niet waar.", "Damn, that is not true."),
-        # The id of a sentence on the list, here with a text that has no listed word.
-        (6105420, "De kappers zijn vandaag niet thuis.", "The barbers are not home."),
-        (3, "Ik kon gisteren niet naar school komen.", "I could not come to school."),
-        (4, "Pikant eten vind ik niet lekker.", "I do not like spicy food."),
-    ]
-    path = tmp_path / "skip.sqlite"
-    build_sentence_db(pairs, lambda t: analyze_texts("nl", t), path)
-    monkeypatch.setenv("VUURTOREN_SENTENCES_PATH", str(path))
-    monkeypatch.setenv("VUURTOREN_GRAMMAR_CACHE_PATH", str(tmp_path / "skip-cache.sqlite"))
+    listed = set(range(1, 46, 3))
+    use_ids(monkeypatch, listed)
     served = client.get("/grammar/examples", params={"topic": "negation", "limit": 400}).json()
-    assert {e["text"] for e in served} == {pairs[3][1], pairs[4][1]}
-    con = sqlite3.connect(tmp_path / "skip-cache.sqlite")
-    assert {r[0] for r in con.execute("SELECT DISTINCT sid FROM examples")} == {3, 4}
+    con = sqlite3.connect(negation_db)
+    want = {t for i, t in con.execute("SELECT id, text FROM sentences") if i in listed}
+    con.close()
+    assert {e["text"] for e in served} == want
+    con = sqlite3.connect(tmp_path / "negation-cache.sqlite")
+    assert {r[0] for r in con.execute("SELECT DISTINCT sid FROM examples")} == listed
     con.close()
 
 
@@ -283,9 +284,40 @@ def test_the_scan_keeps_its_order(
     assert seen == want
 
 
-@pytest.mark.parametrize("name", ["example_skip.txt", "example_skip_ids.txt"])
-def test_a_changed_skip_list_builds_the_cache_again(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_only_listed_sentences_are_analysed_and_in_the_same_order(
+    negation_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = set(range(1, 46, 2))
+    use_ids(monkeypatch, listed)
+    con = sqlite3.connect(negation_db)
+    want = [
+        text
+        for i, text in con.execute(
+            "SELECT id, text FROM sentences WHERE n_words BETWEEN 5 AND 14"
+            " ORDER BY (id * 2654435761) % 4294967296, id"
+        )
+        if i in listed
+    ]
+    con.close()
+    seen: list[str] = []
+
+    def record(lang: str, texts: list[str]):
+        seen.extend(texts)
+        return analyze_texts(lang, texts)
+
+    monkeypatch.setattr(grammar_examples, "analyze_texts", record)
+    monkeypatch.setattr(grammar_examples, "BATCH", 4)
+    cache = GrammarExamples(negation_db, tmp_path / "listed.sqlite")
+    cache.examples("negation", 400)
+    assert seen == want
+    assert cache.progress() == (len(listed), True)
+    # Asking for more than the list holds does not scan again.
+    assert len(cache.examples("negation", 400)) == len(listed)
+    assert seen == want
+
+
+def test_a_changed_id_list_builds_the_cache_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import shutil
 
@@ -295,21 +327,11 @@ def test_a_changed_skip_list_builds_the_cache_again(
     shutil.copytree(rules._DIR, copy)
     monkeypatch.setattr(rules, "_DIR", copy)
     before = grammar_examples.detector_version()
-    (copy / name).write_bytes((copy / name).read_bytes() + b"\n999999999\n")
+    ids = copy / "example_ids.txt"
+    ids.write_bytes(ids.read_bytes() + b"\n999999999\n")
     assert grammar_examples.detector_version() != before
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Verdómme, dat is niet waar.",  # accents are for stress and do not change the word
-        "Verdo\u0301mme, dat is niet waar.",  # the same with a separate accent mark
-        "Er gebeuren hier idiote dingen.",  # another form of a listed word
-    ],
-)
-def test_a_listed_word_is_found_with_accents_and_in_its_forms(text: str) -> None:
-    assert grammar_examples._unfit(0, text)
-
-
-def test_a_word_with_accents_that_is_not_listed_stays() -> None:
-    assert not grammar_examples._unfit(0, "Eén coördinator kón niet komen.")
+def test_a_device_reads_the_whole_list() -> None:
+    """The build on a device stops at GRAMMAR_SCAN_MAX, so the list has to be shorter."""
+    assert 0 < len(grammar_examples.EXAMPLE_IDS) < packs.GRAMMAR_SCAN_MAX

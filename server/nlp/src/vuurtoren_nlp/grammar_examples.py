@@ -12,8 +12,7 @@ few milliseconds per sentence, so the scan is **incremental and cached**:
   first request for a rare topic may return fewer than asked and a later one finds more;
 * the cache is thrown away when the detectors or :data:`MAX_PER_TOPIC` change (hash of
   ``grammar.py``, ``rules/nl/`` and the number);
-* a sentence with a word of ``rules/nl/example_skip.txt`` or an id of
-  ``example_skip_ids.txt`` is never stored;
+* only the sentences of ``rules/nl/example_ids.txt`` are scanned: every one of them was read;
 * when the cache cannot be written (the Docker image ships it precomputed in a read-only
   ``/data``), it is only read: no scanning, and a cache built by other detectors counts as empty.
 
@@ -29,11 +28,9 @@ import hashlib
 import json
 import logging
 import os
-import re
 import sqlite3
 import threading
 import time
-import unicodedata
 from pathlib import Path
 
 from vuurtoren_nlp import grammar, rules
@@ -51,9 +48,8 @@ MAX_WORDS = 14
 The best of the cached examples (lowest ``score``) are returned."""
 DEFAULT_BUDGET_S = 4.0
 
-SKIP_WORDS = frozenset(rules.words("example_skip.txt"))
-SKIP_IDS = frozenset(int(x) for x in rules.words("example_skip_ids.txt"))
-"""Sentences never stored as examples: with one of these words, or with one of these ids."""
+EXAMPLE_IDS = frozenset(int(x) for x in rules.words("example_ids.txt"))
+"""The sentences that were read, the only ones that can be examples."""
 
 log = logging.getLogger(__name__)
 
@@ -81,17 +77,6 @@ def detector_version() -> str:
         if f.is_file():
             h.update(f.name.encode() + b"\0" + f.read_bytes())
     return h.hexdigest()[:16]
-
-
-def _plain_words(text: str) -> list[str]:
-    """The words of ``text`` in lower case and without accents (Verdómme -> verdomme)."""
-    letters = unicodedata.normalize("NFD", text.casefold())
-    return re.findall(r"[^\W\d_]+", "".join(c for c in letters if not unicodedata.combining(c)))
-
-
-def _unfit(sid: int, text: str) -> bool:
-    """True when the sentence is on a skip list. Words match whole: «kont» is not in «kon»."""
-    return sid in SKIP_IDS or not SKIP_WORDS.isdisjoint(_plain_words(text))
 
 
 class GrammarExamples:
@@ -186,7 +171,7 @@ class GrammarExamples:
                 " ORDER BY (id * 2654435761) % 4294967296, id",
                 (MIN_WORDS, MAX_WORDS),
             )
-            self._order = [r[0] for r in rows]
+            self._order = [r[0] for r in rows if r[0] in EXAMPLE_IDS]
         return self._order
 
     def _scan_batch(self, con: sqlite3.Connection, sdb: sqlite3.Connection) -> bool:
@@ -207,8 +192,6 @@ class GrammarExamples:
         rows = [found[i] for i in ids]
         analyses = analyze_texts("nl", [r[1] for r in rows])
         for (sid, text, translation, score), analysis in zip(rows, analyses, strict=True):
-            if _unfit(sid, text):
-                continue
             seen: set[str] = set()
             for hit in grammar.detect_grammar(text, analysis):
                 if hit.topic in seen:
