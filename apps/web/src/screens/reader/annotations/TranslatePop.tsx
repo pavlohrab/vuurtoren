@@ -164,23 +164,33 @@ export function TranslatePop(props: {
     let cursor = 0;
     // English token indices paired with a selected Dutch word.
     const lit = new Set(sp.pairs.flatMap((p) => (p.nl.some((i) => props.lit?.has(i)) ? p.en : [])));
+    /** The colored pair an English token belongs to. */
+    const markOf = (j: number) => {
+      const pair = sp.pairs.findIndex((p) => p.en.includes(j));
+      return pair < 0 ? undefined : markAt(sp.sent, pair);
+    };
     sp.englishTokens.forEach((et, j) => {
       const gap = sp.english.slice(cursor, et.start);
-      // A space between two marked words is marked too, so a run reads as one.
+      const m = markOf(j);
+      // A space between two marked words is marked too, so a run reads as one. Inside a tapped
+      // pair it takes the pair's color.
       if (gap && lit.has(j - 1) && lit.has(j))
         out.push(
-          <span key={`g${j}`} className="tr-gap" data-sel="">
+          <span
+            key={`g${j}`}
+            className="tr-gap tr-ink"
+            data-sel=""
+            {...(m && m === markOf(j - 1) ? { "data-c": m.c } : {})}
+          >
             {gap}
           </span>,
         );
       else if (gap) out.push(gap);
       cursor = et.end;
-      const pair = sp.pairs.findIndex((p) => p.en.includes(j));
-      if (pair < 0) {
+      if (!sp.pairs.some((p) => p.en.includes(j))) {
         out.push(et.text);
         return;
       }
-      const m = markAt(sp.sent, pair);
       out.push(
         <button
           key={j}
@@ -191,7 +201,7 @@ export function TranslatePop(props: {
           {...(m ? { "data-c": m.c } : {})}
           onClick={() => tap(sp, j)}
         >
-          {et.text}
+          <span className="tr-ink">{et.text}</span>
         </button>,
       );
     });

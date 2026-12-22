@@ -320,6 +320,23 @@ describe("TranslatePop", () => {
     expect(sister.dataset["c"]).toBe("yellow");
     expect(sister.hasAttribute("data-sel")).toBe(true);
   });
+
+  it("the space inside a tapped pair takes the pair's color, and loses it on a second tap", async () => {
+    show(services().s, { sents: [3], lit: new Set([12, 14]) });
+    // Marked: "'m calling my". The space inside the pair, then the one before "my".
+    const calling = await screen.findByRole("button", { name: "calling" });
+    const gaps = () =>
+      [...document.querySelectorAll<HTMLElement>(".tr-gap[data-sel]")].map((g) => g.dataset["c"]);
+    expect(gaps()).toEqual([undefined, undefined]);
+    await userEvent.click(calling);
+    expect(calling.dataset["c"]).toBe("yellow");
+    // The space between two pairs belongs to neither: it keeps the selection's mark.
+    expect(gaps()).toEqual(["yellow", undefined]);
+    await userEvent.click(screen.getByRole("button", { name: "my" }));
+    expect(gaps()).toEqual(["yellow", undefined]);
+    await userEvent.click(calling);
+    expect(gaps()).toEqual([undefined, undefined]);
+  });
 });
 
 /* ---------- In the reader ---------- */
