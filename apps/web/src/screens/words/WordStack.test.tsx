@@ -2,7 +2,8 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOTION } from "@app/ui";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
@@ -21,6 +22,62 @@ vi.mock("@app/ui", async (importOriginal) => {
     },
   };
 });
+
+/** What `Element.animate` played, in order: jsdom has none, so a recorder stands in. */
+let played: { el: Element; keyframes: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
+beforeEach(() => {
+  played = [];
+  Element.prototype.animate = function (this: Element, keyframes, timing) {
+    played.push({
+      el: this,
+      keyframes: keyframes as Keyframe[],
+      timing: timing as KeyframeAnimationOptions,
+    });
+    return { cancel() {}, finish() {}, onfinish: null, oncancel: null } as unknown as Animation;
+  };
+});
+afterEach(() => {
+  delete (Element.prototype as { animate?: unknown }).animate;
+  vi.useRealTimers();
+});
+
+/** The Global fake clock: timers, frames and `performance.now()` move together. */
+const fakeTime = () =>
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
+  });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * The sort buttons take a press 100 ms after a card shows (the arming rule); after a thrown
+ * answer, 300 ms ("the sort buttons wait for the next card").
+ */
+const pastFirstArming = () => wait(120);
+const copies = () => document.querySelectorAll(".k-swipe-copy");
+/** The numbers in a transform: translate x and y, rotate, and scale when there is one. */
+function parts(transform: string) {
+  const n = (re: RegExp) => Number(re.exec(transform)?.[1] ?? NaN);
+  const t = /translate\(([-\d.]+)px(?:,\s*([-\d.]+)px)?\)/.exec(transform);
+  return {
+    x: Number(t?.[1] ?? NaN),
+    y: Number(t?.[2] ?? 0),
+    rotate: n(/rotate\(([-\d.]+)deg\)/),
+    scale: n(/scale\(([-\d.]+)\)/),
+  };
+}
+/** A press and click on a button, as a pointer gives them. */
+function press(button: HTMLElement) {
+  fireEvent.pointerDown(button);
+  fireEvent.click(button);
+}
+const sheet = () => document.querySelector(".shell")?.getAttribute("data-inspector");
 
 function setup(url = "/words/all") {
   const services: AppServices = createMockServices({ latencyMs: 0, native: true });
@@ -42,11 +99,15 @@ async function ready(): Promise<void> {
   (await card()).focus();
 }
 
-/** A pointer event with its own time; jsdom's timeStamp is read-only, so it is defined on the event. */
-function pointer(el: Element, type: string, x: number, t: number, y = 100) {
+/**
+ * A pointer event with its own time; jsdom's timeStamp is read-only, so it is defined on the
+ * event. The times start at 1000 ms: React reads a zero timeStamp as missing.
+ */
+function pointer(el: Element, type: string, x: number, t: number, y = 100, pointerType = "mouse") {
   const ev = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 });
   Object.defineProperty(ev, "pointerId", { value: 1 });
-  Object.defineProperty(ev, "timeStamp", { value: t });
+  Object.defineProperty(ev, "pointerType", { value: pointerType });
+  Object.defineProperty(ev, "timeStamp", { value: 1000 + t });
   fireEvent(el, ev);
 }
 /** A drag of `dx` px in `ms`, in 3 moves, then let go right after the last one. */
@@ -77,7 +138,9 @@ describe("the word stack", () => {
     const { markKnown } = setup();
     const c = await card();
     drag(c, 40, 1000);
-    expect(c.style.transform).toBe("");
+    // It springs back to rest, answering nothing.
+    expect(parts(c.style.transform).x).toBe(40);
+    await waitFor(() => expect(c.style.transform).toBe(""));
     expect(screen.queryByRole("status")).toBeNull();
     drag(c, 40, 30);
     expect(await screen.findByRole("status")).toHaveTextContent(/Marked as known/);
@@ -93,7 +156,7 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 170, 500);
     pointer(c, "pointermove", 150, 530);
     pointer(c, "pointerup", 150, 535);
-    expect(c.style.transform).toBe("");
+    await waitFor(() => expect(c.style.transform).toBe(""));
     expect(c).not.toHaveAttribute("data-leaving");
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -106,18 +169,114 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 140, 500);
     pointer(c, "pointermove", 145, 530, 160);
     pointer(c, "pointerup", 145, 535, 160);
-    expect(c.style.transform).toBe("");
+    await waitFor(() => expect(c.style.transform).toBe(""));
     expect(c).not.toHaveAttribute("data-leaving");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("the card moves by its own transform, not by variables", async () => {
+  it("the card moves by its own transform, translate(x, 0px), not by variables", async () => {
     setup();
     const c = await card();
     pointer(c, "pointerdown", 100, 0);
     pointer(c, "pointermove", 130, 500);
-    expect(c.style.transform).toBe("translateX(30px) rotate(1.67deg)");
+    expect(parts(c.style.transform)).toEqual({ x: 30, y: 0, rotate: 1, scale: NaN });
+    expect(c.style.transform).toMatch(/^translate\(30px(, 0px)?\) rotate\(1deg\)$/);
     expect(c.style.getPropertyValue("--drag-x")).toBe("");
+  });
+
+  it("a finger that moves 12 px and lets go opens the word; a drag that springs back does not", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    // 40 px slowly: the card springs back, and its click opens nothing.
+    pointer(c, "pointerdown", 100, 0, 100, "touch");
+    pointer(c, "pointermove", 140, 500, 100, "touch");
+    pointer(c, "pointerup", 140, 505, 100, "touch");
+    fireEvent.click(c);
+    await wait(50);
+    expect(sheet()).toBe("closed");
+    expect(screen.queryByRole("status")).toBeNull();
+    // 12 px with a finger is under its 16 px: still a tap.
+    pointer(c, "pointerdown", 100, 1000, 100, "touch");
+    pointer(c, "pointermove", 112, 1050, 100, "touch");
+    pointer(c, "pointerup", 112, 1060, 100, "touch");
+    fireEvent.click(c);
+    await waitFor(() => expect(sheet()).toBe("open"));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("90 px right is I know it; 89 px springs back", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    const first = await wordOf();
+    drag(c, 89, 1000);
+    expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(c.style.transform).toBe(""));
+    expect(await wordOf()).toBe(first);
+    drag(c, 90, 1000);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Marked as known/);
+    expect(screen.getByRole("status")).toHaveTextContent(first.replace(/^(de|het) /, ""));
+  });
+
+  it("the card tilts one degree per 30 px and has no opacity step when it rises", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    pointer(c, "pointerdown", 100, 0);
+    pointer(c, "pointermove", 160, 500);
+    expect(parts(c.style.transform)).toMatchObject({ x: 60, y: 0, rotate: 2 });
+    // The label leans the same way, as far as the card does.
+    expect(c).toHaveAttribute("data-lean", "right");
+    expect(c.style.getPropertyValue("--lean")).toBe("0.571");
+    pointer(c, "pointermove", 220, 520);
+    pointer(c, "pointerup", 220, 525);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+    // The next card (the same element, with the next word) rises from 8 px lower and scale 0.96,
+    // at full opacity.
+    const next = c;
+    expect(next).toHaveAttribute("data-enter");
+    expect(parts(next.style.transform)).toEqual({ x: 0, y: 8, rotate: 0, scale: 0.96 });
+    expect(next.style.opacity).toBe("");
+    await waitFor(() => expect(next).not.toHaveAttribute("data-enter"));
+    expect(next.style.transform).toBe("");
+    expect(next.style.opacity).toBe("");
+  });
+
+  it("the sort buttons wait for the next card", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    fakeTime();
+    // A swipe left answers Keep learning; the next card rises for 200 ms.
+    drag(c, -120, 100);
+    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    const known = screen.getByRole("button", { name: /I know it/ });
+    act(() => void vi.advanceTimersByTime(150));
+    press(known);
+    expect(screen.getByRole("status")).toHaveTextContent(/Kept for learning/);
+    act(() => void vi.advanceTimersByTime(170));
+    press(known);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+  });
+
+  it("the first card's buttons work 100 ms after it shows", async () => {
+    fakeTime();
+    setup();
+    const shown = () => screen.queryByRole("group", { name: /Swipe right/ });
+    for (let ms = 0; ms < 5000 && !shown(); ms += 4)
+      await act(() => vi.advanceTimersByTimeAsync(4));
+    expect(shown()).not.toBeNull();
+    const known = screen.getByRole("button", { name: /I know it/ });
+    // It showed in the last 4 ms: 46 to 50 ms later is too soon.
+    act(() => void vi.advanceTimersByTime(46));
+    press(known);
+    expect(screen.queryByRole("status")).toBeNull();
+    // Nothing was taken, nor is it given later.
+    act(() => void vi.advanceTimersByTime(200));
+    expect(screen.queryByRole("status")).toBeNull();
+    press(known);
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
   });
 
   it("→ answers at once, without a flight", async () => {
@@ -125,23 +284,34 @@ describe("the word stack", () => {
     await ready();
     const c = await card();
     await user.keyboard("{ArrowRight}");
-    expect(c).not.toHaveAttribute("data-leaving");
+    expect(copies()).toHaveLength(0);
+    expect(played).toHaveLength(0);
+    expect(c.style.transform).toBe("");
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
   });
 
-  it("the first card is just there; the card after an answer comes in; a new set's first is there", async () => {
+  it("the first card is just there; after a swipe or a button the next rises, after a key it is just there; a new set's first is there", async () => {
     const { user } = setup();
     await ready();
     expect(await card()).not.toHaveAttribute("data-enter");
     const first = await wordOf();
+    // A key: nothing flies and the next card is simply there.
     await user.keyboard("{ArrowRight}");
     await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    expect(await card()).not.toHaveAttribute("data-enter");
+    // A button: the next card rises.
+    await ready();
+    await pastFirstArming();
+    const second = await wordOf();
+    await user.click(screen.getByRole("button", { name: /I know it/ }));
+    await waitFor(async () => expect(await wordOf()).not.toBe(second));
     expect(await card()).toHaveAttribute("data-enter");
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(async () => expect(await wordOf()).toBe(first));
+    await waitFor(async () => expect(await wordOf()).toBe(second));
     expect(await card()).not.toHaveAttribute("data-enter");
-    (await card()).focus();
-    await user.keyboard("{ArrowRight}");
+    // A swipe: the next card rises.
+    await ready();
+    drag(await card(), 120, 100);
     await waitFor(async () => expect(await card()).toHaveAttribute("data-enter"));
     const other = screen
       .getAllByRole("radio")
@@ -166,52 +336,57 @@ describe("the word stack", () => {
     expect(await card()).not.toHaveAttribute("data-enter");
   });
 
-  it("a button flies the card in --dur from where it is", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      setup();
-      const c = await card();
-      await ready();
-      act(() => screen.getByRole("button", { name: /I know it/ }).click());
-      expect(c).toHaveAttribute("data-leaving", "known");
-      expect(screen.queryByRole("status")).toBeNull();
-      act(() => vi.advanceTimersByTime(200));
-      expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("a button throws a copy in 200 ms and the next card rises", async () => {
+    setup();
+    await ready();
+    const c = await card();
+    const first = await wordOf();
+    await pastFirstArming();
+    press(screen.getByRole("button", { name: /I know it/ }));
+    const risingFrom = c.style.transform;
+    // The answer is given at once.
+    expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+    // The copy goes right after the card and flies in 200 ms.
+    expect(copies()).toHaveLength(1);
+    const copy = copies()[0] as HTMLElement;
+    expect(c.nextElementSibling).toBe(copy);
+    expect(copy.querySelector("h2")?.textContent).toBe(first);
+    expect(copy).toHaveAttribute("aria-hidden", "true");
+    expect(copy).not.toHaveAttribute("data-enter");
+    const thrown = played.find((p) => p.el === copy)!;
+    expect(thrown.timing).toMatchObject({ duration: 200, easing: MOTION.easeOut });
+    // The card shows the next word at once, rising.
+    expect(await card()).toBe(c);
+    expect(c.querySelector("h2")?.textContent).not.toBe(first);
+    expect(c).toHaveAttribute("data-enter");
+    expect(parts(risingFrom)).toEqual({ x: 0, y: 8, rotate: 0, scale: 0.96 });
+    await waitFor(() => expect(copies()).toHaveLength(0));
   });
 
-  it("a second answer during the flight lands the flying card now, answered once", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { markKnown } = setup();
-      const first = await wordOf();
-      await ready();
-      const c = await card();
-      act(() => screen.getByRole("button", { name: /I know it/ }).click());
-      // → 50 ms into the flight: the flying card lands now; the next card waits for its own answer.
-      act(() => vi.advanceTimersByTime(50));
-      act(() => {
-        fireEvent.keyDown(c, { key: "ArrowRight" });
-      });
-      expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
-      await waitFor(async () => expect(await wordOf()).not.toBe(first));
-      act(() => vi.advanceTimersByTime(500));
-      expect(markKnown).not.toHaveBeenCalled();
-      expect(await card()).not.toHaveAttribute("data-leaving");
-      // Undo brings back the first card: it was the only answer.
-      act(() => screen.getByRole("button", { name: /Undo/ }).click());
-      await waitFor(async () => expect(await wordOf()).toBe(first));
-    } finally {
-      vi.useRealTimers();
-    }
+  it("two answers in a row answer two cards; the first copy lands at once", async () => {
+    const { markKnown, view } = setup();
+    await ready();
+    const first = await wordOf();
+    await pastFirstArming();
+    press(screen.getByRole("button", { name: /I know it/ }));
+    expect(copies()).toHaveLength(1);
+    const second = await wordOf();
+    expect(second).not.toBe(first);
+    // → while the copy still flies: it lands now, and → answers the card now on top.
+    fireEvent.keyDown(await card(), { key: "ArrowRight" });
+    expect(copies()).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent(second.replace(/^(de|het) /, ""));
+    await waitFor(async () => expect(await wordOf()).not.toBe(second));
+    view.unmount();
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(2));
+    expect(markKnown.mock.calls.map((c) => c[0].key)).toEqual(
+      [first, second].map((w) => w.replace(/^(de|het) /, "")),
+    );
   });
 
   it("opens the word's details again after they were closed", async () => {
     const { user } = setup();
     await ready();
-    const sheet = () => document.querySelector(".shell")?.getAttribute("data-inspector");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(sheet()).toBe("open"));
     const close = () => user.click(screen.getByRole("button", { name: /Close the word panel/ }));
@@ -246,6 +421,7 @@ describe("the word stack", () => {
   it("Undo brings the card back and saves nothing", async () => {
     const { markKnown, learnNext, addToAnki, user, view } = setup();
     const first = await wordOf();
+    await pastFirstArming();
     await user.click(screen.getByRole("button", { name: /Keep learning/ }));
     expect(await screen.findByRole("status")).toHaveTextContent(/Kept for learning/);
     await user.click(screen.getByRole("button", { name: /Undo/ }));
@@ -260,27 +436,26 @@ describe("the word stack", () => {
   it("leaving the page saves the waiting answer", async () => {
     const { learnNext, addToAnki, user, view } = setup();
     await card();
+    await pastFirstArming();
     await user.click(screen.getByRole("button", { name: /Keep learning/ }));
     await screen.findByRole("status");
     view.unmount();
     await waitFor(() => expect(addToAnki.mock.calls.length + learnNext.mock.calls.length).toBe(2));
   });
 
-  it("leaving the page while a card flies saves its answer", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { markKnown, view } = setup();
-      const first = await wordOf();
-      await ready();
-      act(() => screen.getByRole("button", { name: /I know it/ }).click());
-      // 50 ms into the 200 ms flight.
-      act(() => vi.advanceTimersByTime(50));
-      view.unmount();
-      await waitFor(() => expect(markKnown).toHaveBeenCalledOnce());
-      expect(markKnown.mock.calls[0]![0].key).toBe(first.replace(/^(de|het) /, ""));
-    } finally {
-      vi.useRealTimers();
-    }
+  it("leaving the page right after a thrown answer saves it once", async () => {
+    const { markKnown, view } = setup();
+    const first = await wordOf();
+    await ready();
+    await pastFirstArming();
+    press(screen.getByRole("button", { name: /I know it/ }));
+    expect(copies()).toHaveLength(1);
+    view.unmount();
+    expect(copies()).toHaveLength(0);
+    await waitFor(() => expect(markKnown).toHaveBeenCalledOnce());
+    expect(markKnown.mock.calls[0]![0].key).toBe(first.replace(/^(de|het) /, ""));
+    await wait(400);
+    expect(markKnown).toHaveBeenCalledOnce();
   });
 
   it("the search icon opens the list with its search field ready", async () => {
@@ -346,6 +521,7 @@ describe("a meaning met while reading, in the stack", () => {
 
   it("Keep learning adds the meaning's own card with that sentence", async () => {
     const { addToAnki, view, user } = await meaningSetup();
+    await pastFirstArming();
     await user.click(screen.getByRole("button", { name: /Keep learning/ }));
     await screen.findByRole("status");
     view.unmount();

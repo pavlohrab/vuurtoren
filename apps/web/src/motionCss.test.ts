@@ -252,17 +252,35 @@ describe("review cards (H3, H4)", () => {
 
 describe("the word stack (H5, H7, H9)", () => {
   const stackCss = read("src/screens/words/wordStack.css");
-  it("the card has no drag variables; it flies in --dur --ease-out", () => {
-    const rules = cssRules(stackCss);
+  const rules = cssRules(stackCss);
+  it("the card has no drag variables and no CSS flight or transition: useSwipeCard draws its moves", () => {
     expect(stackCss).not.toMatch(/--drag-/);
-    expect(rules.find((r) => r.selector === ".word-stack-card[data-leaving]")!.body).toBe(
-      "transition: transform var(--dur) var(--ease-out);",
+    expect(rules.filter((r) => r.selector.includes("[data-leaving]"))).toEqual([]);
+    expect(rules.filter((r) => r.selector.includes("[data-dragging]"))).toEqual([]);
+    const card = rules.filter((r) => r.selector.startsWith(".word-stack-card"));
+    expect(card.length).toBeGreaterThan(0);
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/transition|animation:\s*word/);
+  });
+  it("the card after an answer has no CSS entrance: the rise is drawn in the drag's own transform", () => {
+    // A keyframe entrance as well would draw the rise twice (useSwipeCard's `rise()` draws it).
+    expect(rules.filter((r) => r.selector.includes("[data-enter]"))).toEqual([]);
+    expect(stackCss).not.toMatch(/@keyframes\s+word-stack-in/);
+  });
+  it("the thrown copy sits over the card and takes no room while it flies", () => {
+    expect(rules.find((r) => r.selector === ".word-stack-deck > .k-swipe-copy")!.body).toBe(
+      "position: absolute; inset: 0; z-index: 1;",
     );
   });
-  it("the next card rises by translate and scale, which a drag can take over", () => {
-    const k = cssRules(stackCss).filter((r) => r.at.includes("@keyframes word-stack-in"));
-    expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["from", "translate: 0 10px; scale: 0.96;"],
+  it("the label shows on the side the card leans to, as much as it leans, with no transition", () => {
+    const sides = rules.find((r) => r.selector.includes('.word-stack-card[data-lean="right"]'))!;
+    expect(sides.selector.split(",").map((x) => x.trim())).toEqual([
+      '.word-stack-card[data-lean="right"] .word-stack-stamp--known',
+      '.word-stack-card[data-lean="left"] .word-stack-stamp--learn',
     ]);
+    expect(
+      rules.find((r) => r.selector.includes('.word-stack-card[data-lean="right"]'))!.body,
+    ).toBe("opacity: var(--lean, 0);");
+    const stamp = rules.filter((r) => r.selector.includes(".word-stack-stamp"));
+    expect(stamp.map((r) => r.body).join("\n")).not.toMatch(/transition/);
   });
 });

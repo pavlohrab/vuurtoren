@@ -109,23 +109,21 @@
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
-  transition: transform var(--spring-card-d) var(--spring-card);
 }
-/* The card after an answer rises into place; the first card of a set is just there. */
-.word-stack-card[data-enter] {
-  animation: word-stack-in var(--dur-slow) var(--ease-out);
+/* The card's moves are drawn in its own transform by useSwipeCard (drag, spring back, rise), so
+   no CSS transition or entrance stands in their way. */
+.word-stack-card:active {
+  cursor: grabbing;
+}
+/* The thrown copy (useSwipeCard) sits over the card and takes no room while it flies. */
+.word-stack-deck > .k-swipe-copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 .word-stack-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-.word-stack-card[data-dragging] {
-  cursor: grabbing;
-  transition: none;
-}
-/* Flying off: the drag (or the button) sets where to, from where the card is. */
-.word-stack-card[data-leaving] {
-  transition: transform var(--dur) var(--ease-out);
 }
 .word-stack-card--under {
   position: absolute;
@@ -136,15 +134,8 @@
   animation: none;
   cursor: default;
 }
-/* By `translate` and `scale`, so a finger that takes the card while it rises moves it at once
-   (the drag writes `transform`, which an animation of its own would hold). */
-@keyframes word-stack-in {
-  from {
-    translate: 0 10px;
-    scale: 0.96;
-  }
-}
-/* While dragged, the card says what letting go does. */
+/* While dragged, the card says what letting go does, as clearly as it leans (`--lean`, 0 at
+   20 px to 1 at 90 px, written with the side by useSwipeCard). */
 .word-stack-stamp {
   position: absolute;
   top: var(--s-4);
@@ -156,7 +147,6 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0;
-  transition: opacity var(--dur) var(--ease-out);
 }
 .word-stack-stamp--known {
   left: var(--s-4);
@@ -166,11 +156,9 @@
   right: var(--s-4);
   color: var(--accent);
 }
-.word-stack-card[data-lean="known"] .word-stack-stamp--known,
-.word-stack-card[data-leaving="known"] .word-stack-stamp--known,
-.word-stack-card[data-lean="learn"] .word-stack-stamp--learn,
-.word-stack-card[data-leaving="learn"] .word-stack-stamp--learn {
-  opacity: 1;
+.word-stack-card[data-lean="right"] .word-stack-stamp--known,
+.word-stack-card[data-lean="left"] .word-stack-stamp--learn {
+  opacity: var(--lean, 0);
 }
 .word-stack-head {
   display: flex;
@@ -272,10 +260,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .word-stack-card,
-  .word-stack-card[data-leaving],
-  .word-stack-card[data-enter],
-  .word-stack-stamp,
   .word-stack-undo {
     transition: none;
     animation: none;

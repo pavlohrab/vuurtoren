@@ -66,6 +66,12 @@ describe("gesture", () => {
     t.reset();
     expect(t.velocity(10)).toEqual({ vx: 0, vy: 0, speed: 0 });
   });
+  it("the tracker keeps the sign, so a pull back reads as going back", () => {
+    const t = createTracker();
+    t.add(70, 0, 0);
+    t.add(50, -10, 20);
+    expect(t.velocity(20)).toEqual({ vx: -1, vy: -0.5, speed: Math.hypot(1, 0.5) });
+  });
   it("the direction is the larger axis at the given distance", () => {
     expect(directionOf(-90, 10, 90, "xy")).toBe("left");
     expect(directionOf(10, 95, 90, "xy")).toBe("down");
@@ -80,6 +86,8 @@ describe("gesture", () => {
     expect(decideSwipe(28, 0, { vx: 0.45, vy: 0, speed: 0.45 }, "x")).toBe("right");
     expect(decideSwipe(30, 0, { vx: -0.5, vy: 0, speed: 0.5 }, "x")).toBeNull();
     expect(decideSwipe(27, 0, { vx: 2, vy: 0, speed: 2 }, "x")).toBeNull();
+    // Moving, but slower than a flick.
+    expect(decideSwipe(40, 0, { vx: 0.44, vy: 0, speed: 0.44 }, "x")).toBeNull();
     expect(decideSwipe(10, -95, still, "xy")).toBe("up");
     expect(decideSwipe(0, 120, still, "x")).toBeNull();
   });

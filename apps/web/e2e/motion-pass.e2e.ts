@@ -1367,8 +1367,9 @@ test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", as
   // thrown: quicker than the 700 ms of a card let go still. The moves come 8 ms apart, as a
   // quick finger on a 120 Hz screen (Playwright's mouse steps arrive a round trip apart).
   const first = await page.locator(".review-card:not(.k-swipe-copy) .review-word").textContent();
-  const flick = await nextCopy(page, () =>
-    card.evaluate(
+  let leanBefore: string | null = null;
+  const flick = await nextCopy(page, async () => {
+    leanBefore = await card.evaluate(
       async (el, [x0, y0]) => {
         const at = (type: string, dx: number) =>
           el.dispatchEvent(
@@ -1383,17 +1384,29 @@ test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", as
             }),
           );
         at("pointerdown", 0);
-        // Held 8 ms by the clock, not a timer, which a busy machine can make much later.
+        // Held 8 ms by the clock, not a timer, which a busy machine can make much later. Once
+        // past 45 px the page gets one task's turn (a message, queued after React's render), so
+        // React can mark the card with the answer it shows.
         for (const dx of [20, 60, 120]) {
+          if (dx === 120)
+            await new Promise((r) => {
+              const turn = new MessageChannel();
+              turn.port1.onmessage = r;
+              turn.port2.postMessage(0);
+            });
           const until = performance.now() + 8;
           while (performance.now() < until);
           at("pointermove", dx);
         }
+        const lean = el.getAttribute("data-swipe");
         at("pointerup", 120);
+        return lean;
       },
       [x, y],
-    ),
-  );
+    );
+  });
+  // The card showed Good before it was let go, and its copy flies without it.
+  expect(leanBefore).toBe("right");
   expect(flick.onRoot).toBe(true);
   expect(flick.lean).toBeNull();
   expect(flick.keyframes[0]!.transform).toMatch(/^translate\(120px, 0px\) rotate\(4deg\)/);
@@ -1488,14 +1501,14 @@ test("H2 H4: keys answer at once and nothing rises; under reduced motion a butto
 async function demoStack(page: Page): Promise<Locator> {
   await page.goto("/?demo");
   await page.goto("/words/all?layout=cards&demo");
-  const card = page.locator(".word-stack-card:not(.word-stack-card--under)");
+  const card = page.locator(".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)");
   await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
   await finishAll(page);
   return card;
 }
 
-test("H5 H6 H7: the stack card follows by transform, takes a flick and flies (412)", async ({
+test("H5 H6 H7: the stack card follows by transform, takes a flick and throws a copy (412)", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
@@ -1505,59 +1518,89 @@ test("H5 H6 H7: the stack card follows by transform, takes a flick and flies (41
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
 
-  // H5: the drag writes the card's own transform; H8: let go short, it springs back.
+  // H5: the drag writes the card's own transform, one degree per 30 px; H8: let go short, it
+  // springs back to rest.
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 20, y, { steps: 2 });
   await page.mouse.move(x + 36, y, { steps: 2 });
-  expect(await cardTransform(card)).toBe("translateX(36px) rotate(2deg)");
+  expect(await cardTransform(card)).toBe("translate(36px, 0px) rotate(1.2deg)");
   expect(await card.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--drag-x"))).toBe(
     "",
   );
   await page.waitForTimeout(150);
   await page.mouse.up();
-  expect(await cardTransform(card)).toBe("");
+  await expect.poll(() => cardTransform(card)).toBe("");
   await expect(page.getByRole("status")).toHaveCount(0);
 
-  // H6 H7: a 40 px flick in 3 steps over 30 ms answers, and the card flies from where it was.
-  await holdNext(page, ".word-stack-card", 100, () =>
-    card.evaluate(
-      (el, [x0, y0]) => {
-        const t0 = performance.now();
-        const at = (type: string, dx: number, ms: number) => {
-          const ev = new PointerEvent(type, {
-            bubbles: true,
-            pointerId: 1,
-            pointerType: "mouse",
-            isPrimary: true,
-            button: 0,
-            buttons: type === "pointerup" ? 0 : 1,
-            clientX: x0! + dx,
-            clientY: y0!,
+  // H6 H7: a 40 px flick in 3 steps over 30 ms answers at once, and a copy of the card flies
+  // from where it was let go, over the card and taking no room.
+  const deckHeight = (await page.locator(".word-stack-deck").boundingBox())!.height;
+  const seen = page.evaluate(
+    () =>
+      new Promise<{
+        from: string;
+        duration: number;
+        afterCard: boolean;
+        position: string;
+        deckHeight: number;
+      }>((done) => {
+        const deck = document.querySelector(".word-stack-deck")!;
+        const watch = new MutationObserver(() => {
+          const copy = deck.querySelector<HTMLElement>(":scope > .k-swipe-copy");
+          const a = copy?.getAnimations()[0];
+          if (!copy || !a) return;
+          watch.disconnect();
+          const effect = a.effect as KeyframeEffect;
+          done({
+            from: String(effect.getKeyframes()[0]!.transform),
+            duration: Number(effect.getTiming().duration),
+            afterCard: !!copy.previousElementSibling?.matches(
+              ".word-stack-card:not(.k-swipe-copy)",
+            ),
+            position: getComputedStyle(copy).position,
+            deckHeight: deck.getBoundingClientRect().height,
           });
-          Object.defineProperty(ev, "timeStamp", { value: t0 + ms });
-          el.dispatchEvent(ev);
-        };
-        at("pointerdown", 0, 0);
-        for (let i = 1; i <= 3; i++) at("pointermove", (40 * i) / 3, 10 * i);
-        at("pointerup", 40, 35);
-      },
-      [x, y],
-    ),
+        });
+        watch.observe(deck, { childList: true });
+      }),
   );
-  // Read in one go: the card lands on a timer, which the held animations do not stop.
-  const flying = await card.evaluate((el) => ({
-    leaving: el.getAttribute("data-leaving"),
-    duration: getComputedStyle(el).transitionDuration,
-    moved: new DOMMatrix(getComputedStyle(el).transform).e,
-  }));
-  expect(flying.leaving).toBe("known");
-  expect(flying.duration).toBe("0.2s");
-  expect(flying.moved).toBeGreaterThan(40);
-  await still(page, info, "h7-fly-412");
-  await finishAll(page);
+  await card.evaluate(
+    (el, [x0, y0]) => {
+      const t0 = performance.now();
+      const at = (type: string, dx: number, ms: number) => {
+        const ev = new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX: x0! + dx,
+          clientY: y0!,
+        });
+        Object.defineProperty(ev, "timeStamp", { value: t0 + ms });
+        el.dispatchEvent(ev);
+      };
+      at("pointerdown", 0, 0);
+      for (let i = 1; i <= 3; i++) at("pointermove", (40 * i) / 3, 10 * i);
+      at("pointerup", 40, 35);
+    },
+    [x, y],
+  );
+  const flying = await seen;
+  expect(flying.from).toMatch(/^translate\(40px, 0px\) rotate\(1\.33deg\)/);
+  expect(flying.duration).toBeGreaterThanOrEqual(200);
+  expect(flying.duration).toBeLessThanOrEqual(700);
+  expect(flying.afterCard).toBe(true);
+  expect(flying.position).toBe("absolute");
+  expect(flying.deckHeight).toBe(deckHeight);
+  // The answer is given at once, and the card shows the next word.
   await expect(page.getByRole("status")).toContainText("Marked as known");
   await expect(card.locator("h2")).not.toHaveText(word!);
+  await still(page, info, "h7-fly-412");
+  await finishAll(page);
+  await expect(page.locator(".k-swipe-copy")).toHaveCount(0);
 });
 
 test("H7: → answers at once, the next card shows (1440)", async ({ page }, info) => {
@@ -1567,7 +1610,7 @@ test("H7: → answers at once, the next card shows (1440)", async ({ page }, inf
   await card.focus();
   await page.keyboard.press("ArrowRight");
   await expect(card.locator("h2")).not.toHaveText(word!, { timeout: 150 });
-  await expect(page.locator(".word-stack-card[data-leaving]")).toHaveCount(0);
+  await expect(page.locator(".k-swipe-copy")).toHaveCount(0);
   await finishAll(page);
   await still(page, info, "h7-key-1440");
 });

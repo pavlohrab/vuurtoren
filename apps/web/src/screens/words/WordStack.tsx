@@ -21,15 +21,27 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { clipId, wordClipText } from "@app/anki";
 import { isMeaningKey, metMeaningEntry } from "@app/core";
-import { Button, Count, EmptyState, MOTION, Skeleton, useNativeMode, useToast } from "@app/ui";
+import {
+  Button,
+  Count,
+  type Direction,
+  EmptyState,
+  isDrag,
+  MOTION,
+  Skeleton,
+  useArmed,
+  useNativeMode,
+  useSwipeCard,
+  useToast,
+} from "@app/ui";
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
-import { FLICK_MIN, isFlick, tilt } from "../../shell/flick.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
@@ -54,10 +66,6 @@ export type StackAnswer = "known" | "learn";
 
 /** How long (ms) an answer waits for Undo before it is saved. */
 const UNDO_MS = 5000;
-/** A drag this far (px) sideways is an answer, and so is a flick; less springs back. */
-const DECIDES = 96;
-/** The card tilts one degree for every this many px it is dragged. */
-const TILT_PER = 18;
 /** Cards loaded per choice. */
 const STACK_SIZE = 200;
 
@@ -148,13 +156,6 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
-function reducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 export function WordStack({
   levels,
   initialChoice,
@@ -238,7 +239,10 @@ export function WordStack({
       });
   }, [next, qc, services]);
 
-  /** The top card came after an answer, so it comes in; the first card of a set is just there. */
+  /**
+   * The top card rises into place (`data-enter`): it came after a swipe or a button. After a key,
+   * an undo, or as the first card of a set it is just there.
+   */
   const [enter, setEnter] = useState(false);
 
   const deck = deckChoice.chosen;
@@ -258,7 +262,6 @@ export function WordStack({
           await Promise.all(WORD_VIEWS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
         } catch (err) {
           // Back on the list as it was: just there, as after an undo.
-          setEnter(false);
           setAnswered((a) => a.filter((k) => k !== p.key));
           toast(
             p.answer === "known"
@@ -278,7 +281,6 @@ export function WordStack({
     (key: string, a: StackAnswer) => {
       // The answer before this one is saved now.
       if (pendingRef.current) commit(pendingRef.current);
-      setEnter(true);
       setAnswered((list) => [...list, key]);
       const p: Pending = { key, answer: a, timer: setTimeout(() => commit(p), UNDO_MS) };
       pendingRef.current = p;
@@ -293,7 +295,6 @@ export function WordStack({
     clearTimeout(p.timer);
     pendingRef.current = null;
     setPending(null);
-    setEnter(false);
     setAnswered((list) => list.filter((k) => k !== p.key));
   };
 
@@ -309,122 +310,72 @@ export function WordStack({
     };
   }, [commit]);
 
-  // The card follows the finger (with a little rotation) and springs away or back. The drag
-  // writes the card's transform itself: no render per move, and no variables that every child
-  // would have to work out again.
+  // The card follows the finger on the shared swipe card (`useSwipeCard`, sideways): past 90 px,
+  // or a quick flick a shorter way, it answers at once and a copy of it flies off, so the card is
+  // ready for the next word. A short drag springs back. The hook writes the card's transform and
+  // its label's lean itself, so a drag renders nothing per move.
   const cardRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{
-    x: number;
-    y: number;
-    id: number;
-    dx: number;
-    moved: boolean;
-    trail: { x: number; y: number; t: number }[];
-  } | null>(null);
+  /** The next card rises: the answer came by a swipe or a button. */
+  const riseNext = useRef(false);
+  const swipe = useSwipeCard({
+    card: cardRef,
+    axes: "x",
+    enabled: top !== null,
+    // The copy is cloned from the card as it is: it does not rise again where it flies.
+    copyStrip: ["data-enter"],
+    onDecide(dir, via) {
+      if (!top) return;
+      riseNext.current = via !== "key";
+      answer(top.key, dir === "right" ? "known" : "learn");
+    },
+    // A drag that was captured but ended near where it started: its click opens the word.
+    onTap: () => {
+      tap.current = true;
+    },
+  });
+  /** When the top card arrived (a `performance.now()` time), for the sort buttons' arming rule. */
+  const [arrivedAt, setArrivedAt] = useState(0);
+  const armed = useArmed(arrivedAt);
+  // After a swipe or a button the next card rises into place, and is marked while it does; its
+  // buttons wait for it. The card is the same element for every word, so it starts at its top.
+  const rise = useEffectEvent(() => swipe.rise());
+  const topKey = top?.key ?? null;
+  useLayoutEffect(() => {
+    if (!topKey) return;
+    const rising = riseNext.current;
+    riseNext.current = false;
+    if (cardRef.current) cardRef.current.scrollTop = 0;
+    setEnter(rising);
+    setArrivedAt(performance.now() + (rising ? MOTION.base : 0));
+    if (!rising) return;
+    rise();
+    const t = window.setTimeout(() => setEnter(false), MOTION.base);
+    return () => window.clearTimeout(t);
+  }, [topKey]);
+
   // A tap opens the word on its click, not on the finger lifting: opened earlier, the card
   // re-renders under the finger, the click goes to the page and the sheet takes it for a tap
-  // outside, closing at once.
-  const tapped = useRef(false);
-  const [leaving, setLeaving] = useState<StackAnswer | null>(null);
-  /** The card in flight: its answer is given when it lands. */
-  const flight = useRef<{ key: string; answer: StackAnswer; timer: number } | null>(null);
-  const place = (dx: number) => {
-    const el = cardRef.current;
-    if (!el) return;
-    el.style.transform = dx ? `translateX(${dx}px) rotate(${tilt(dx, TILT_PER)})` : "";
-    el.dataset["lean"] = dx > 24 ? "known" : dx < -24 ? "learn" : "";
-  };
-  /** The card in flight lands now and gives its answer. */
-  const land = () => {
-    const f = flight.current;
-    if (!f) return;
-    flight.current = null;
-    window.clearTimeout(f.timer);
-    setLeaving(null);
-    place(0);
-    answer(f.key, f.answer);
-  };
-  /**
-   * Answer the top card: a key at once, a swipe or a button by throwing the card off from where
-   * it is. A second answer while one card flies lands that card now, and is not taken for the
-   * next card, which has not been seen yet.
-   */
-  const fling = (a: StackAnswer, fly = true) => {
-    if (flight.current) {
-      land();
-      return;
-    }
-    if (!top) return;
-    const el = cardRef.current;
-    if (!fly || !el || reducedMotion()) {
-      place(0);
-      answer(top.key, a);
-      return;
-    }
-    // The flight's transition comes with `data-leaving`, set here with the transform so the
-    // two change together, from where the finger let go.
-    el.dataset["leaving"] = a;
-    el.style.transform =
-      a === "known" ? "translateX(120vw) rotate(18deg)" : "translateX(-120vw) rotate(-18deg)";
-    setLeaving(a);
-    flight.current = { key: top.key, answer: a, timer: window.setTimeout(land, MOTION.base) };
-  };
-  // Leaving the page while a card flies saves its answer, as it saves a waiting one.
-  const saveFlight = useEffectEvent(() => {
-    const f = flight.current;
-    if (!f) return;
-    flight.current = null;
-    window.clearTimeout(f.timer);
-    commit({ key: f.key, answer: f.answer });
-  });
-  useEffect(() => () => saveFlight(), []);
-
+  // outside, closing at once. A press that became a drag opens nothing.
+  const tap = useRef(false);
+  const pressAt = useRef<{ x: number; y: number; type: string } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || leaving) return;
-    tapped.current = false;
-    if ((e.target as Element).closest("button")) return;
-    drag.current = {
-      x: e.clientX,
-      y: e.clientY,
-      id: e.pointerId,
-      dx: 0,
-      moved: false,
-      trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
-    };
-    cardRef.current?.setAttribute("data-dragging", "");
+    tap.current = true;
+    pressAt.current = { x: e.clientX, y: e.clientY, type: e.pointerType };
+    swipe.handlers.onPointerDown(e);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || e.pointerId !== d.id) return;
-    d.dx = e.clientX - d.x;
-    d.trail = [...d.trail.slice(-1), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
-    if (!d.moved && Math.abs(d.dx) > 6 && Math.abs(d.dx) > Math.abs(e.clientY - d.y)) {
-      d.moved = true;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    }
-    if (d.moved) place(d.dx);
+    const p = pressAt.current;
+    if (p && isDrag(e.clientX - p.x, e.clientY - p.y, p.type)) tap.current = false;
+    swipe.handlers.onPointerMove(e);
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || e.pointerId !== d.id) return;
-    drag.current = null;
-    cardRef.current?.removeAttribute("data-dragging");
-    if (!d.moved) {
-      tapped.current = e.type === "pointerup";
-      return;
-    }
-    // Far enough, or a quick flick a shorter way (Review's numbers): a flick sideways, the way
-    // the card leans. A quick pull back toward the middle or a throw mostly down is no answer.
-    const f = e.type === "pointerup" ? isFlick(d.trail, e.timeStamp) : null;
-    const sideways = !!f?.fast && Math.abs(f.vx) > Math.abs(f.vy);
-    if (d.dx >= DECIDES || (sideways && d.dx >= FLICK_MIN && f.vx > 0)) fling("known");
-    else if (d.dx <= -DECIDES || (sideways && d.dx <= -FLICK_MIN && f.vx < 0)) fling("learn");
-    else place(0);
+    pressAt.current = null;
+    swipe.handlers.onPointerUp(e);
   };
 
   const onClick = () => {
-    if (!tapped.current || !top) return;
-    tapped.current = false;
+    if (!tap.current || !top) return;
+    tap.current = false;
     onOpen(top.key);
   };
 
@@ -432,15 +383,22 @@ export function WordStack({
     if (!top || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      fling("known", false);
+      swipe.decide("right", "key");
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      fling("learn", false);
+      swipe.decide("left", "key");
     } else if (e.key === "Enter" && e.target === e.currentTarget) {
       e.preventDefault();
       onOpen(top.key);
     }
   };
+  /** A sort button: it throws a copy of the card in 200 ms, once the card has arrived. */
+  const button = (dir: Direction) => ({
+    onPointerDownCapture: armed.onPointerDownCapture,
+    onClick: () => {
+      if (armed.take()) swipe.decide(dir, "button");
+    },
+  });
 
   const chips: { id: StackChoice; label: string }[] = [
     { id: "reading", label: "Met while reading" },
@@ -532,10 +490,8 @@ export function WordStack({
           <div className="word-stack-deck">
             {next ? <div className="word-stack-card word-stack-card--under" aria-hidden /> : null}
             <div
-              key={top.key}
               ref={cardRef}
               className="word-stack-card"
-              data-leaving={leaving ?? undefined}
               data-enter={enter ? "" : undefined}
               role="group"
               aria-roledescription="word card"
@@ -545,7 +501,8 @@ export function WordStack({
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
+              onPointerCancel={swipe.handlers.onPointerCancel}
+              onLostPointerCapture={swipe.handlers.onLostPointerCapture}
               onClick={onClick}
             >
               <span className="word-stack-stamp word-stack-stamp--known" aria-hidden>
@@ -594,10 +551,10 @@ export function WordStack({
           </div>
           <div className="word-stack-actions">
             {/* Each button carries the arrow of its swipe, on the side the card goes. */}
-            <Button onClick={() => fling("learn")}>
+            <Button {...button("left")}>
               <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
             </Button>
-            <Button variant="primary" onClick={() => fling("known")}>
+            <Button variant="primary" {...button("right")}>
               I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
             </Button>
           </div>
