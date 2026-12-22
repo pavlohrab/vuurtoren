@@ -140,7 +140,7 @@ export function mono(size = 512) {
   return svg("18 18 72 72", size, size, `<g fill="currentColor">${inner}</g>`);
 }
 
-/** The README's logo: the mark beside the word, in the frame the word has always had there. */
+/** The mark beside the word, for docs/images/logo-*.svg, in the frame the word has always had. */
 export function lockup(colors, wordInk) {
   return svg(
     "1 5 287.14 57.5",
