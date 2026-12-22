@@ -2283,7 +2283,7 @@ dl.card-meaning dd,
   :root[data-book-bare] .book-margin-title {
     color: var(--ink-muted);
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 32px;
     opacity: 0.7;
   }
   :root[data-book-bare] .book-margin-back {
@@ -2293,11 +2293,11 @@ dl.card-meaning dd,
     text-decoration: none;
     white-space: nowrap;
   }
-  /* A 44 px finger target around the small link, without moving anything. */
+  /* A 44 px finger target around the link's 32 px line, without moving anything. */
   .book-margin-back::after {
     content: "";
     position: absolute;
-    inset: -12px -10px;
+    inset: -6px -10px;
   }
   :root[data-book-bare] .book-margin-title {
     flex: 0 1 auto;
@@ -2561,8 +2561,9 @@ dl.card-meaning dd,
     opacity: 0.8;
   }
 }
-/* Placed from the bar's own buttons (ReaderPage measures them): the same boxes, so nothing moves
-   when the bars come and go. Without a measure the corner above holds. */
+/* Placed from the bar's own buttons (ReaderPage measures them). A computer keeps the bar's boxes;
+   a phone moves them into the band, above the text (below). Without a measure the corner above
+   holds. */
 :root[data-book-bare] .book-margin[data-placed] .book-margin-more,
 :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
   right: auto;
@@ -2588,6 +2589,21 @@ dl.card-meaning dd,
 @media (max-width: 699px), (max-height: 559px) {
   :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
     padding-left: 16px;
+  }
+  /* On a phone the placed buttons sit on the band's foot, 6 px above the text, at the bar's x
+     centres, in the band's 34 x 32 size. */
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    top: auto;
+    bottom: 2px;
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+    left: calc(var(--float-more-x) + (var(--float-more-w) - 34px) / 2);
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    left: calc(var(--float-ribbon-x) + (var(--float-ribbon-w) - 34px) / 2);
   }
 }
 

@@ -78,6 +78,41 @@ export function expectSameBox(a: Box, b: Box, what: string): void {
     );
 }
 
+/**
+ * On a phone with the bars down, the float's box keeps the bar's x centre, is 34 × 32 on the
+ * band's foot, and ends at least 6 px above the text. The band is `.book-margin`'s box; the text's
+ * top is the top of `.book-vp, .scroll-flow`.
+ */
+export async function expectInBand(page: Page, bar: Box, float: Box, what: string): Promise<void> {
+  const band = await boxOf(page, ".book-margin");
+  const textTop = await page.evaluate(
+    () => document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect().top,
+  );
+  const cx = (b: Box) => b.x + b.width / 2;
+  const foot = band.y + band.height - 2;
+  const bottom = float.y + float.height;
+  expect(
+    Math.abs(cx(float) - cx(bar)),
+    `${what} x centre: bar ${cx(bar)}, float ${cx(float)}`,
+  ).toBeLessThanOrEqual(1);
+  expect(Math.abs(float.width - 34), `${what} width: 34, float ${float.width}`).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs(float.height - 32),
+    `${what} height: 32, float ${float.height}`,
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(bottom - foot),
+    `${what} bottom: band foot ${foot}, float ${bottom}`,
+  ).toBeLessThanOrEqual(1);
+  expect(
+    textTop - bottom,
+    `${what} clear of the text: text ${textTop}, float ${bottom}`,
+  ).toBeGreaterThanOrEqual(5.5);
+  expect(float.y, `${what} top: 0, float ${float.y}`).toBeGreaterThanOrEqual(0);
+}
+
 /** A point in the middle third of the page that is not on a word. */
 export async function emptyMiddle(page: Page): Promise<{ x: number; y: number }> {
   const spot = await page.evaluate(() => {
