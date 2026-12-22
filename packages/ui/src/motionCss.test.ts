@@ -694,6 +694,13 @@ describe("the 0.5.0 look (Task 19)", () => {
     ])
       expect(notice).toContain(d);
   });
+  it("on a computer the error box and the empty state's title are 15 px, as the text beside them", () => {
+    const small = body(
+      `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty-title)`,
+      "@media (min-width: 700px)",
+    );
+    expect(small).toContain("font-size: 15px");
+  });
   it("what is drawn smaller than 44 px has a 44 px hit area", () => {
     const hit = body(
       `${IN} :is(.k-link--sm, .k-fchip, .k-tabs-trigger, .k-select-trigger--row, .k-btn--icon)::before`,
