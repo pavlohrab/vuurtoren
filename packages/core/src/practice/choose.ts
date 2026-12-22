@@ -90,7 +90,7 @@ const asRung = (step: number) => Math.min(3, stageOf(step)) as Rung;
 
 /**
  * The highest rung with right answers on 2 study days, whatever the rungs below. Half credit and
- * grammar topic answers do not count. With floor 1 (a word marked known or known in Anki), the
+ * grammar topic answers do not count. With floor 1 (a word marked known or with a known card), the
  * rung is at least Understand.
  */
 export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
@@ -129,16 +129,16 @@ export function openRung(
 
 /**
  * The rung a word counts at, everywhere it is counted: the passed one (at least Understand for
- * a word marked known or known in Anki), or the one reached before the plan.
+ * a word marked known or with a known card), or the one reached before the plan.
  */
 export function creditRung(
   answers: readonly EloAnswer[],
   key: string,
   firstPlanDay: number | null,
-  floor: { marked: boolean; anki: boolean },
+  floor: { marked: boolean; cardKnown: boolean },
 ): Rung {
   return Math.max(
-    passedRung(answers, key, floor.marked || floor.anki ? 1 : 0),
+    passedRung(answers, key, floor.marked || floor.cardKnown ? 1 : 0),
     rungBeforePlan(answers, key, firstPlanDay),
   ) as Rung;
 }

@@ -35,11 +35,11 @@ const normalDay: DayPlan = {
   newWordsPaused: false,
 };
 
-const ankiDay: DayPlan = {
+const extraOf14: DayPlan = {
   ...normalDay,
   steps: [
-    { kind: "words", items: range(10).map((i) => ref.newWord(`anki${i}`)) },
-    { kind: "exercises", items: range(14).map((i) => ref.item(`word${i}`, "recall")) },
+    { kind: "words", items: range(10).map((i) => ref.newWord(`new${i}`)) },
+    { kind: "extra", items: range(14).map((i) => ref.item(`word${i}`, "recall")) },
   ],
 };
 
@@ -102,10 +102,10 @@ describe("today's progress", () => {
     expect(nextLesson(normalDay, f, 10)).toMatchObject({ index: 4, planned: 10 });
     expect(nextLesson(normalDay, f, 10)!.refs).toHaveLength(6);
   });
-  it("anki day is 2 lessons, the 14 exercises one lesson of 14", () => {
-    expect(lessonSlots(ankiDay, 10).map((s) => [s.step, s.refs.length])).toEqual([
+  it("a step of 14 is one lesson of 14", () => {
+    expect(lessonSlots(extraOf14, 10).map((s) => [s.step, s.refs.length])).toEqual([
       ["words", 10],
-      ["exercises", 14],
+      ["extra", 14],
     ]);
   });
   it("lesson size 20 makes the normal day 3 lessons", () => {

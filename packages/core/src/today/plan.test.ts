@@ -42,7 +42,6 @@ const empty: DayPlanInput = {
   day: DAY0,
   dayEnd: DAY0 + DAY,
   stop: "A2",
-  native: true,
   cardKeys: new Set(),
   cards: [],
   items: [],
@@ -73,7 +72,7 @@ describe("buildDayPlan", () => {
       newWordsPaused: false,
     });
   });
-  it("native normal day: 30 cards, 10 new words and a grammar extra of 8 is 48", () => {
+  it("normal day: 30 cards, 10 new words and a grammar extra of 8 is 48", () => {
     const p = buildDayPlan(
       {
         ...empty,
@@ -102,19 +101,7 @@ describe("buildDayPlan", () => {
     expect(p.steps.flatMap((s) => s.items)).toEqual([]);
     expect(p.spread).toBe(0);
   });
-  it("anki keeps the items of card words", () => {
-    const p = buildDayPlan(
-      {
-        ...empty,
-        native: false,
-        cardKeys: new Set(["fiets"]),
-        items: [{ ref: ref.item("fiets", "recall"), key: "fiets", due: DAY0 - 9 * DAY }],
-      },
-      createRng(1),
-    );
-    expect(p.steps).toEqual([{ kind: "exercises", items: [ref.item("fiets", "recall")] }]);
-  });
-  it("a native item of a word without a card joins Your words", () => {
+  it("an item of a word without a card joins Your words", () => {
     const p = buildDayPlan({ ...empty, cards: due(2, "c"), items: due(1, "x") }, createRng(1));
     expect(p.steps.map((s) => s.kind)).toEqual(["words"]);
     expect(p.steps[0]!.items).toContain(ref.item("x0", "recall"));
@@ -277,41 +264,11 @@ describe("buildDayPlan", () => {
     expect(words.filter((r) => r.startsWith("k:"))).toEqual(keysOf(10).map(ref.known));
     expect(words.filter((r) => r.startsWith("n:"))).toHaveLength(5);
   });
-  it("anki plan keeps Your exercises, and 0 new words a day gives none", () => {
-    const p = buildDayPlan(
-      {
-        ...empty,
-        native: false,
-        items: due(14, "x"),
-        newWords: starter(500),
-        newWordsPerDay: 0,
-      },
-      createRng(1),
-    );
-    expect(p.steps.map((s) => [s.kind, s.items.length])).toEqual([["exercises", 14]]);
-  });
-  it("anki: checks and new words are Your words, ahead of Your exercises", () => {
-    const p = buildDayPlan(
-      {
-        ...empty,
-        native: false,
-        items: due(2, "x"),
-        knownChecks: keysOf(1),
-        newWords: starter(2),
-      },
-      createRng(1),
-    );
-    expect(p.steps).toEqual([
-      { kind: "words", items: [ref.known("w0"), ref.newWord("s0"), ref.newWord("s1")] },
-      { kind: "exercises", items: [ref.item("x0", "recall"), ref.item("x1", "recall")] },
-    ]);
-  });
   it("the extra's piles are counted after steps 1 and 2", () => {
     const taps = tapsOf("t1", 7);
     const p = buildDayPlan(
       {
         ...empty,
-        native: false,
         items: taps
           .slice(0, 3)
           .map((t) => ({ ref: ref.item(t.key, "recall"), key: t.key, due: DAY0 })),

@@ -175,7 +175,7 @@ const [D1, D2, D3, D4] = [1, 2, 3, 4].map((n) => D0 + n * DAY + HOUR) as [
   number,
 ];
 const TODAY_START = D0 + 10 * DAY;
-const NO_FLOOR = { marked: false, anki: false };
+const NO_FLOOR = { marked: false, cardKnown: false };
 
 const right = (key: string, kind: ExerciseKind, at: number): EloAnswer => ({
   key,
@@ -256,9 +256,9 @@ describe("rungs, card grades and rotation", () => {
     ).toBe(3);
   });
 
-  it("a mark or Anki gives credit 1", () => {
-    expect(creditRung([], "kat", D0, { marked: true, anki: false })).toBe(1);
-    expect(creditRung([], "kat", D0, { marked: false, anki: true })).toBe(1);
+  it("a mark or a known card gives credit 1", () => {
+    expect(creditRung([], "kat", D0, { marked: true, cardKnown: false })).toBe(1);
+    expect(creditRung([], "kat", D0, { marked: false, cardKnown: true })).toBe(1);
   });
 
   it("a known word counts Understand as passed, so Write opens after 2 days at Build", () => {
@@ -268,8 +268,8 @@ describe("rungs, card grades and rotation", () => {
     expect(openRung(one, "kat", D0, 1)).toBe(2);
     expect(passedRung(two, "kat", 1)).toBe(2);
     expect(openRung(two, "kat", D0, 1)).toBe(3);
-    expect(creditRung(two, "kat", D0, { marked: true, anki: false })).toBe(2);
-    expect(creditRung(two, "kat", D0, { marked: false, anki: true })).toBe(2);
+    expect(creditRung(two, "kat", D0, { marked: true, cardKnown: false })).toBe(2);
+    expect(creditRung(two, "kat", D0, { marked: false, cardKnown: true })).toBe(2);
     expect(passedRung([], "kat", 1)).toBe(1);
     expect(openRung(one, "kat", D0)).toBe(1);
   });

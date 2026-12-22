@@ -7,9 +7,19 @@ import {
   noteTags,
   resolveDeck,
   wordKey,
+  wordsHere,
 } from "./profile.js";
 
 describe("language profile", () => {
+  it("words are here only in native mode", () => {
+    expect([
+      wordsHere(null),
+      wordsHere({ mode: "native" }),
+      wordsHere({ mode: "connected" }),
+      wordsHere({}),
+    ]).toEqual([true, true, false, false]);
+  });
+
   it("default profile routes each source to its own subdeck", () => {
     const p = defaultProfile("nl");
     expect(resolveDeck(p, { source: "reading" })).toBe("Vuurtoren::Nederlands::Reading");

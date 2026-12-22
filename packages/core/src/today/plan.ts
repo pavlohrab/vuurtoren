@@ -36,8 +36,7 @@ export interface DayPlanInput {
   day: number;
   dayEnd: number;
   stop: StopLevel;
-  native: boolean;
-  /** Words with a card. In native mode their practice items are retired (S9). */
+  /** Words with a card. Their practice items are retired (S9). */
   cardKeys: ReadonlySet<string>;
   /** Due cards, already within the learner's own review caps. */
   cards: readonly DueEntry[];
@@ -60,7 +59,7 @@ export interface DayPlanInput {
 }
 
 export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
-  const items = input.items.filter((i) => !(input.native && input.cardKeys.has(i.key)));
+  const items = input.items.filter((i) => !input.cardKeys.has(i.key));
   const pile = [...input.cards, ...items].sort(
     (a, b) => a.due - b.due || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0),
   );
@@ -76,17 +75,9 @@ export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
   const kept = pile.slice(0, back ? back.usual - newKeys.length : MAX_CAP);
   const checks = input.knownChecks.slice(0, KNOWN_CHECKS_PER_DAY);
 
-  // Native mode has one step, "Your words", which holds the pile between checks and new words.
-  const dueRefs = kept.map((e) => e.ref);
-  const words = [
-    ...checks.map(ref.known),
-    ...(input.native ? dueRefs : []),
-    ...newKeys.map(ref.newWord),
-  ];
-  const steps: PlanStep[] = [
-    { kind: "words" as const, items: words },
-    { kind: "exercises" as const, items: input.native ? [] : dueRefs },
-  ].filter((s) => s.items.length > 0);
+  // One step, "Your words", holds the pile between checks and new words.
+  const words = [...checks.map(ref.known), ...kept.map((e) => e.ref), ...newKeys.map(ref.newWord)];
+  const steps: PlanStep[] = words.length > 0 ? [{ kind: "words", items: words }] : [];
 
   const inPlan = new Set([...checks, ...kept.map((e) => e.key), ...newKeys]);
   const candidates = [

@@ -11,14 +11,13 @@ const DAY0 = studyDayStart(new Date(2026, 5, 18, 12).getTime());
 
 const refs = (n: number) => Array.from({ length: n }, (_, i) => ref.card(i));
 
-/** A plan with `words` items in step 1, `exercises` in step 2 and an extra of 8. */
-const plan = (words: number, exercises = 0): DayPlan => ({
+/** A plan with `words` items in Your words and an extra of 8. */
+const plan = (words: number): DayPlan => ({
   day: DAY0,
   dayEnd: DAY0 + DAY,
   stop: "A2",
   steps: [
     { kind: "words", items: refs(words) },
-    { kind: "exercises", items: refs(exercises) },
     { kind: "extra", items: refs(8), extra: { kind: "grammar" } },
   ],
   spread: 0,
@@ -54,7 +53,7 @@ describe("the way back", () => {
     expect(usualSize([plan(0), plan(0)])).toBe(10);
     expect(usualSize([plan(4), plan(9)])).toBe(10);
   });
-  it("usual size counts words and exercises, never the extra", () => {
-    expect(usualSize([plan(12, 9)])).toBe(21);
+  it("usual size counts the words, never the extra", () => {
+    expect(usualSize([plan(21)])).toBe(21);
   });
 });

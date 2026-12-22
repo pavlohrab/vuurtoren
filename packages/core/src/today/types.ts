@@ -6,7 +6,7 @@
 /** A planned item, stable across devices. Formats in refs.ts. */
 export type ItemRef = string;
 
-export type StepKind = "words" | "exercises" | "extra";
+export type StepKind = "words" | "extra";
 
 export type ExtraKind = "grammar" | "met" | "mistakes";
 
@@ -30,7 +30,7 @@ export interface DayPlan {
   /** Start of the next study day, ms. */
   dayEnd: number;
   stop: StopLevel;
-  /** In order words, exercises, extra; an empty step is left out. */
+  /** In order words, extra; an empty step is left out. */
   steps: PlanStep[];
   spread: number;
   newWordsPaused: boolean;
