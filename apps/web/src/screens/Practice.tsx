@@ -1151,7 +1151,9 @@ function CheckFailedNotice({
   onContinue: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.scrollIntoView?.({ block: "nearest" }), []);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   return (
     <div className="practice-unchecked" ref={ref}>
       <p className="error-text" role="alert">

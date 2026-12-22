@@ -603,7 +603,9 @@ function when(at: number): string {
 /** The conversation with Pavlo, oldest first, scrolled to the newest. */
 function Thread({ messages }: { messages: Message[] }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
   if (!messages.length)
     return (
       <div className="fb-thread fb-thread--empty">
