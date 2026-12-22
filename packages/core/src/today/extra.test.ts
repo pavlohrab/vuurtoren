@@ -78,6 +78,19 @@ describe("need scores", () => {
 describe("pickExtra", () => {
   it("never yesterday's kind", () =>
     expect(pickExtra([g, met], o(["met"]), createRng(1))?.kind).toBe("grammar"));
+  it("yesterday's met or mistakes leave nothing when no other kind is ready", () => {
+    expect(pickExtra([met], o(["met"]), createRng(1))).toBeNull();
+    expect(pickExtra([mis], o(["mistakes"]), createRng(1))).toBeNull();
+  });
+  it("a fifth extra 6 days ago still counts toward the 5", () => {
+    expect(
+      pickExtra(
+        [g, met, mis],
+        o(["met", "grammar", "mistakes", "grammar", null, "met"]),
+        createRng(1),
+      ),
+    ).toBeNull();
+  });
   it("fewer than 5 is no candidate, also for grammar", () => {
     expect(
       pickExtra([{ ...met, pile: 4 }], o([], { stopHasTopicsLeft: false }), createRng(1)),
@@ -155,6 +168,9 @@ describe("extraItems", () => {
       extraItems(met).length,
       extraItems({ ...mis, pile: 23, keys: keys(23) }).length,
     ]).toEqual([8, 6, 7, 10]);
+  });
+  it("a grammar extra holds at most 8", () => {
+    expect(extraItems({ ...g, pile: 12 })).toHaveLength(8);
   });
   it("names each item by its kind", () => {
     expect([extraItems(g)[7], extraItems(met)[0], extraItems(mis)[0]]).toEqual([
@@ -248,6 +264,10 @@ describe("metExtra and mistakesExtra", () => {
       score: metNeed(6, 3),
       keys: ["t1-0", "t1-1", "t1-2", "t1-3", "t1-4", "t1-5"],
     });
+  });
+  it("met: a tap later than `now` has no age", () => {
+    // The plan passes the day start, so a tap of this morning is ahead of it.
+    expect(metExtra(tapsOf("t1", 6), new Set(), new Set(), TODAY)!.score).toBe(metNeed(6, 0));
   });
   it("mistakes: each word once, newest miss first", () => {
     const misses = keys(6).map((key, i) => ({ key, at: NOW - (i + 2) * HOUR }));

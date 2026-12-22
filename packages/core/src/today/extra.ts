@@ -10,6 +10,7 @@ import {
   EXTRA_MAX,
   EXTRA_MIN,
   EXTRAS_PER_WEEK,
+  GRAMMAR_EXTRA_MAX,
   GRAMMAR_EXTRA_MIN,
   GRAMMAR_PER_WEEK,
   GRAMMAR_PER_WEEK_B1,
@@ -112,7 +113,7 @@ export function metExtra(
   return {
     kind: "met",
     pile: keys.size,
-    score: metNeed(keys.size, (now - oldest) / DAY),
+    score: metNeed(keys.size, Math.max(0, now - oldest) / DAY),
     textId,
     keys: [...keys],
   };
@@ -178,7 +179,8 @@ export function pickExtra(
 /** The plan's items for the chosen extra. */
 export function extraItems(c: ExtraCandidate): ItemRef[] {
   if (c.kind === "grammar") {
-    return Array.from({ length: c.pile }, (_, i) => ref.grammar(c.topic!, i));
+    const n = Math.min(c.pile, GRAMMAR_EXTRA_MAX);
+    return Array.from({ length: n }, (_, i) => ref.grammar(c.topic!, i));
   }
   const toRef = c.kind === "met" ? ref.met : ref.mistake;
   return c.keys!.slice(0, Math.min(c.pile, EXTRA_MAX)).map(toRef);
