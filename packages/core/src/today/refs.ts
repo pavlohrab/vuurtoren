@@ -30,6 +30,8 @@ export const SECONDS_PER_ITEM = 30;
 export const AWAY_DAYS = 3;
 /** Past plans read for the usual size. */
 export const USUAL_PLANS = 14;
+/** Smallest usual size, so a day back is never empty while words wait. */
+export const USUAL_MIN = 10;
 /** New words on the first day back. */
 export const DAY_BACK_NEW_WORDS = 10;
 

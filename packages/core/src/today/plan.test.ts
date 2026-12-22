@@ -233,6 +233,21 @@ describe("buildDayPlan", () => {
     expect(p.steps[0]!.items).toHaveLength(50);
     expect(p.away).toEqual({ days: 20, stage: 3, waiting: 260 });
   });
+  it("a day back after empty plans still brings 10 of the saved words", () => {
+    const before: DayPlan[] = Array.from({ length: 3 }, () => ({
+      day: DAY0 - 9 * DAY,
+      dayEnd: DAY0 - 8 * DAY,
+      stop: "A2",
+      steps: [],
+      spread: 0,
+      newWordsPaused: false,
+    }));
+    const p = buildDayPlan(
+      { ...empty, newWords: keysOf(30), away: { days: 7, usual: usualSize(before) } },
+      createRng(1),
+    );
+    expect(p.steps).toEqual([{ kind: "words", items: keysOf(10).map(ref.newWord) }]);
+  });
   it("away 2 days follows the normal rules", () => {
     const p = buildDayPlan(
       { ...empty, cards: due(99, "c"), away: { days: 2, usual: 40 } },
