@@ -1,0 +1,76 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { DropdownMenu } from "./DropdownMenu.js";
+
+function show(onSelect = vi.fn()) {
+  render(
+    <DropdownMenu
+      className="lib-menu"
+      trigger={<button type="button">Menu of Het weer</button>}
+      items={[
+        { label: "Rename", onSelect },
+        { label: "Move", onSelect: () => {} },
+        { label: "Delete", onSelect: () => {}, danger: true },
+      ]}
+    />,
+  );
+  return screen.getByRole("button", { name: "Menu of Het weer" });
+}
+
+const item = (name: string) => screen.getByRole("menuitem", { name });
+
+describe("DropdownMenu", () => {
+  it("opens a menu from its button and returns focus on Esc", async () => {
+    const user = userEvent.setup();
+    const button = show();
+    expect(button).toHaveAttribute("aria-haspopup", "menu");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu", { name: "Menu of Het weer" })).toBeInTheDocument();
+    await waitFor(() => expect(item("Rename")).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(item("Move")).toHaveFocus());
+    await user.keyboard("{End}");
+    await waitFor(() => expect(item("Delete")).toHaveFocus());
+    await user.keyboard("{Home}");
+    await waitFor(() => expect(item("Rename")).toHaveFocus());
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(item("Delete")).toHaveFocus());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("a chosen row runs and closes the menu", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    await user.click(show(onSelect));
+    await user.click(item("Rename"));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("the menu does not lock the page", async () => {
+    const user = userEvent.setup();
+    await user.click(show());
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(document.body.style.pointerEvents).toBe("");
+    expect(document.body.style.overflow).toBe("");
+    expect(document.body).not.toHaveAttribute("data-scroll-locked");
+  });
+
+  it("the menu is marked for reduced motion and keeps its caller's look", async () => {
+    const user = userEvent.setup();
+    await user.click(show());
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveAttribute("data-rm-fade");
+    expect(menu).toHaveClass("k-popover", "k-menu", "lib-menu");
+    expect(item("Delete")).toHaveClass("k-menu-item");
+    expect(item("Delete")).toHaveAttribute("data-danger");
+    expect(item("Rename")).not.toHaveAttribute("data-danger");
+  });
+});

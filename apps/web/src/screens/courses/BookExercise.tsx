@@ -207,7 +207,7 @@ function Item({
       <SourceNote item={item} />
       <MenuButton
         className="cs-item-menu"
-        label={`More for item ${index + 1}`}
+        label={`Menu of item ${index + 1}`}
         items={[
           {
             label: "Fix answer…",

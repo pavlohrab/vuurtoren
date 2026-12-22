@@ -402,3 +402,32 @@ describe("the sheet (R6)", () => {
     }
   });
 });
+
+describe("menus (R7)", () => {
+  const rules = () => cssRules(read("src/menu.css"));
+  const find = (selector: string, rm = false) =>
+    rules()
+      .filter((r) => r.selector === selector && r.at.includes(RM) === rm)
+      .map((r) => r.body)
+      .join(" ");
+  it("a menu grows from its button in --dur-fast (D3)", () => {
+    expect(css).toMatch(/@import "\.\/menu\.css";/);
+    const open = find('.k-menu[data-state="open"]');
+    expect(open).toMatch(/animation:\s*k-pop-in var\(--dur-fast\) var\(--ease-out\)/);
+    expect(open).toMatch(
+      /transform-origin:\s*var\(--radix-dropdown-menu-content-transform-origin\)/,
+    );
+    expect(find('.k-menu[data-state="closed"]')).toMatch(
+      /animation:\s*k-fade-out-plain var\(--dur-fast\) var\(--ease-in-out\) forwards/,
+    );
+    expect(frames("k-pop-in")).toMatch(/transform:\s*scale\(0\.96\)/);
+  });
+  it("under reduced motion a menu fades and never grows (F8)", () => {
+    expect(find('.k-menu[data-rm-fade][data-state="open"]', true)).toMatch(
+      /animation-name:\s*k-appear/,
+    );
+    expect(find('.k-menu[data-rm-fade][data-state="closed"]', true)).toMatch(
+      /animation-name:\s*k-fade-out-plain/,
+    );
+  });
+});

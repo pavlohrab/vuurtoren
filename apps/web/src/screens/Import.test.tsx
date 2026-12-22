@@ -375,7 +375,7 @@ describe("Careful mode on Add text", () => {
       "A solid line marks a word the AI changed. Accept or undo each change, then press Add text.",
     );
     // No Skip review while a change waits: it would add the text.
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     expect(screen.queryByRole("menuitem", { name: "Skip review" })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(
@@ -600,7 +600,7 @@ describe("Add a photo on the computer, with headings", () => {
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("img", { name: "The scanned page" });
     // The fix is in the title: the title stays a heading with its new text.
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
     // The check screen's Add text, not its back link of the same name.
     const add = screen

@@ -19,6 +19,7 @@
 /* Each shared element's own rules. */
 @import "./swipe.css";
 @import "./sheet.css";
+@import "./menu.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

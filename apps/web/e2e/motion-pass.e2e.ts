@@ -93,7 +93,7 @@ test("D2: a dialog fades without moving under reduced motion", async ({ page }) 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?demo");
   await page
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^Menu of / })
     .first()
     .click();
   // Sample from the first frame the dialog is in the page.
@@ -564,7 +564,7 @@ test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
 /** Deletes the first text whose menu is on the page, and confirms. */
 async function deleteAText(page: Page) {
   await page
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^Menu of / })
     .first()
     .click();
   await page.getByRole("menuitem", { name: /^Delete/ }).click();
@@ -577,7 +577,7 @@ for (const w of WIDTHS) {
   }, info) => {
     await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
     await page.goto("/?demo");
-    await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+    await expect(page.getByRole("button", { name: /^Menu of / }).first()).toBeVisible({
       timeout: 20000,
     });
     await deleteAText(page);
@@ -621,7 +621,7 @@ test("D4: under reduced motion a toast fades in where it rests", async ({ page }
   await page.setViewportSize({ width: 412, height: 915 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?demo");
-  await expect(page.getByRole("button", { name: /^More for / }).first()).toBeVisible({
+  await expect(page.getByRole("button", { name: /^Menu of / }).first()).toBeVisible({
     timeout: 20000,
   });
   const sampled = page.evaluate(
@@ -745,7 +745,7 @@ async function deleteFirstText(page: Page): Promise<{ gone: Locator; next: Locat
   const gone = row.locator(`[data-leave-key="${goneId}"]`);
   const next = row.locator(`[data-leave-key="${nextId}"]`);
   await gone.scrollIntoViewIfNeeded();
-  await gone.getByRole("button", { name: /^More for / }).click();
+  await gone.getByRole("button", { name: /^Menu of / }).click();
   await page.getByRole("menuitem", { name: /Delete/ }).click();
   return { gone, next };
 }

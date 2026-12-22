@@ -715,7 +715,7 @@ export function OcrReview({
         </p>
         <div className="ocr-review__actions">
           {menu.length ? (
-            <MenuButton label="More for this text" items={menu} className="ocr-review__more" />
+            <MenuButton label="Menu of this text" items={menu} className="ocr-review__more" />
           ) : null}
           {editingAll === null ? actions : null}
         </div>

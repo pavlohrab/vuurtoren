@@ -114,7 +114,7 @@ function setup(path = "/library", services?: AppServices) {
 }
 
 const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-  await user.click((await screen.findAllByRole("button", { name: `More for ${title}` }))[0]!);
+  await user.click((await screen.findAllByRole("button", { name: `Menu of ${title}` }))[0]!);
 };
 
 describe("Read screen", () => {

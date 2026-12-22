@@ -113,7 +113,7 @@ export function Courses() {
                     </Link>
                   ) : null}
                   <MenuButton
-                    label={`More for ${c.course.title}`}
+                    label={`Menu of ${c.course.title}`}
                     items={[
                       {
                         label: "Delete course…",
