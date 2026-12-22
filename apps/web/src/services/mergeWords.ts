@@ -106,7 +106,7 @@ interface CardMerge {
   from: number[];
   /** The schedule of `card` after it; null when it is new. */
   schedule: CardSchedule | null;
-  /** On hold after it: only when all of the cards were. */
+  /** On hold after it: only when all of the studied cards were, or all of them when none was studied. */
   suspended: boolean;
 }
 
@@ -161,10 +161,19 @@ function answersThatCount(reviews: readonly CardReview[]): CardReview[] {
   return out;
 }
 
+/** The one with the highest value; the first of equals. */
+const highest = <X>(list: readonly X[], value: (x: X) => number): X =>
+  list.reduce((a, b) => (value(b) > value(a) ? b : a));
+
 /**
  * The schedule of cards that become one: the memory from all of their answers, and the place in the
  * queue (date, interval, state) of the card answered last. A card without a schedule is new, or was
  * made new again, so its answers say nothing about the memory now.
+ *
+ * Some schedules know more than the answers do: the word was marked known, or Anki did not have the
+ * card's history. When that is newer than every answer, the strongest memory and the latest date
+ * hold. When such a card was answered since, its date holds like any other, and its memory unless
+ * the answers together give a stronger one.
  */
 function joinedSchedule(
   cards: readonly NativeCard[],
@@ -177,23 +186,30 @@ function joinedSchedule(
       : [],
   );
   if (!studied.length) return null;
-  const last = studied.reduce((a, b) =>
-    b.schedule.lastReview > a.schedule.lastReview ? b : a,
-  ).schedule;
-  if (studied.length === 1) return last;
+  const schedules = studied.map((s) => s.schedule);
+  const last = highest(studied, (s) => s.schedule.lastReview);
+  if (studied.length === 1) return last.schedule;
   const answers = joinReviews(studied.map((s) => s.answers));
+  const replayed = replayReviews(answers, ctx);
   const newest = answers.at(-1);
-  // Marked known since the last answer, or a card whose history Anki did not have.
-  if (!newest || secondOf(newest.at) < secondOf(last.lastReview)) return last;
-  const memory = replayReviews(answers, ctx);
-  if (!memory) return last;
+  const stability = (s: CardSchedule) => s.stability;
+  let memory: CardSchedule;
+  let date = last.schedule;
+  if (!replayed || !newest || secondOf(newest.at) < secondOf(last.schedule.lastReview)) {
+    memory = highest([...schedules, ...(replayed ? [replayed] : [])], stability);
+    date = highest(schedules, (s) => s.due);
+  } else if (last.answers[0] && last.answers[0].kind !== "learn") {
+    memory = highest([replayed, last.schedule], stability);
+  } else {
+    memory = replayed;
+  }
   return {
     ...memory,
-    due: last.due,
-    scheduledDays: last.scheduledDays,
-    state: last.state,
-    learningSteps: last.learningSteps,
-    lastReview: Math.max(memory.lastReview, last.lastReview),
+    due: date.due,
+    scheduledDays: date.scheduledDays,
+    state: date.state,
+    learningSteps: date.learningSteps,
+    lastReview: Math.max(newest?.at ?? 0, last.schedule.lastReview),
   };
 }
 
@@ -356,6 +372,8 @@ export function mergeWords(
       if (card.noteId !== keep.note.id) merge.moves.push({ card: card.id, note: keep.note.id });
       if (!gone.length) continue;
       const joined = [card, ...gone];
+      // A starter card not met yet says nothing about a card the learner put on hold.
+      const studied = joined.filter((c) => c.schedule);
       merge.cards.push({
         card: card.id,
         from: gone.map((c) => c.id).sort((a, b) => a - b),
@@ -363,7 +381,7 @@ export function mergeWords(
           options: deps.options(card.deck),
           params: deps.params,
         }),
-        suspended: joined.every((c) => c.suspended === true),
+        suspended: (studied.length ? studied : joined).every((c) => c.suspended === true),
       });
     }
     merges.push(merge);

@@ -4,6 +4,7 @@ import {
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type NativeCard,
+  answerCard,
   knownSchedule,
   replayReviews,
 } from "@app/core";
@@ -279,12 +280,72 @@ describe("two cards of a word become one", () => {
     expect([held(true, true), held(true, false), held(false, true)]).toEqual([true, false, false]);
   });
 
+  it("a card never studied has no say on the hold, unless none was studied", () => {
+    const held = (studied: number, a: boolean, b: boolean) =>
+      merge([
+        note(5, "kat", "vuurtoren", 0, { suspended: a }),
+        note(20, "kat", "apkg", studied, { suspended: b }),
+      ])[0]!.cards[0]!.suspended;
+    expect([held(6, false, true), held(6, true, false)]).toEqual([true, false]);
+    expect([held(0, false, true), held(0, true, true)]).toEqual([false, true]);
+  });
+
   it("a word marked known after its last answer stays known", () => {
     const starter = note(5, "kat", "vuurtoren", 0);
     const known = knownSchedule(undefined, DAY0 + 9 * DAY, () => 0.5);
     starter.cards[0]!.schedule = known;
     const m = merge([starter, note(20, "kat", "apkg", 2, { last: DAY0 })]);
     expect(m[0]!.cards[0]!.schedule).toEqual(known);
+  });
+
+  it("a word marked known after its Anki answers keeps the stronger memory and the later date", () => {
+    // Good each time on the day it was due, the last one 30 days before the mark.
+    const answered = (n: number) => {
+      const list: CardReview[] = [];
+      let s: CardSchedule | undefined;
+      for (let i = 0; i < n; i++) {
+        const r = rev(s?.due ?? DAY0, 3, {
+          cardId: 200,
+          kind: s?.state === 2 ? "review" : "learn",
+        });
+        list.push(r);
+        s = answerCard(s, 3, r.at, { ...CTX, fuzz: false });
+      }
+      const anki = note(20, "kat", "apkg", 0);
+      anki.word.reviews = n;
+      anki.reviews.set(200, list);
+      anki.cards[0]!.schedule = s!;
+      return { anki, schedule: s!, today: list.at(-1)!.at + 30 * DAY };
+    };
+    const seen = [4, 6, 7].map((n) => {
+      const { anki, schedule, today } = answered(n);
+      const starter = note(5, "kat", "vuurtoren", 0);
+      const known = knownSchedule(undefined, today, () => 0.5);
+      starter.cards[0]!.schedule = known;
+      const got = merge([anki, starter])[0]!.cards[0]!.schedule!;
+      expect(got.lastReview).toBe(today);
+      const later = schedule.due > known.due ? schedule : known;
+      expect([got.due, got.scheduledDays]).toEqual([later.due, later.scheduledDays]);
+      return [Math.round(got.stability), Math.round((got.due - today) / DAY)];
+    });
+    expect(seen).toEqual([
+      [46, 28],
+      [498, 468],
+      [1348, 1318],
+    ]);
+  });
+
+  it("a word marked known and then answered keeps what the mark said, and the date of the answer", () => {
+    const starter = note(5, "kat", "vuurtoren", 0);
+    const known = knownSchedule(undefined, DAY0 + 5 * DAY, () => 0.5);
+    const at = DAY0 + 33 * DAY;
+    const answered = answerCard(known, 3, at, { ...CTX, fuzz: false });
+    starter.cards[0]!.schedule = answered;
+    starter.reviews.set(50, [rev(at, 3, { cardId: 50 })]);
+    const got = merge([starter, note(20, "kat", "apkg", 2, { last: DAY0 })])[0]!.cards[0]!
+      .schedule!;
+    expect(got.stability).toBe(answered.stability);
+    expect([got.due, got.scheduledDays]).toEqual([answered.due, answered.scheduledDays]);
   });
 
   it("a card without a history in Anki keeps its schedule beside a new card", () => {
@@ -494,15 +555,24 @@ describe("random groups of 2 to 4 notes", () => {
           .slice(0, r.below(6))
           .sort((a, b) => a - b);
         const list = at.map((d, i) =>
-          rev(DAY0 + d * DAY + r.below(900), r.pick([1, 3, 4]), {
+          // Further and further apart, so that some memories are stronger than a mark.
+          rev(DAY0 + d * d * DAY + r.below(900), r.pick([1, 3, 4]), {
             cardId: c.id,
             kind: i ? "review" : "learn",
           }),
         );
         h.reviews.set(c.id, list);
-        const s = r.chance(0.1)
-          ? knownSchedule(undefined, DAY0 + r.below(12) * DAY, () => 0.5)
-          : replayReviews(list, CTX);
+        let s = replayReviews(list, CTX);
+        if (r.chance(0.3)) {
+          // Marked known in the evening, after the card's own answers.
+          const at = (list.at(-1)?.at ?? DAY0) + (r.below(70) + 0.5) * DAY;
+          s = knownSchedule(undefined, at, () => 0.5);
+          if (!list.length && r.chance(0.4)) {
+            const next = rev(at + 28 * DAY, r.pick([1, 3]), { cardId: c.id });
+            s = answerCard(s, next.rating as 1 | 3, next.at, { ...CTX, fuzz: false });
+            list.push(next);
+          }
+        }
         if (s) c.schedule = s;
         h.word.reviews += list.length;
       }
@@ -535,6 +605,7 @@ describe("random groups of 2 to 4 notes", () => {
 
   it("lose nothing, hold everything once, and give one result everywhere", () => {
     const zones = new Set<number>();
+    const met = { strongerThanMark: 0, answeredAfterMark: 0, holdKept: 0 };
     for (let seed = 1; seed <= 400; seed++) {
       const r = random(seed);
       const group = randomGroup(r);
@@ -570,6 +641,37 @@ describe("random groups of 2 to 4 notes", () => {
         expect(joined.map((x) => x.at)).toEqual(joined.map((x) => x.at).sort((a, b) => a - b));
       }
 
+      for (const merged of m!.cards) {
+        const alike = [merged.card, ...merged.from].map((id) => cards.find((c) => c.id === id)!);
+        const studied = alike.filter((c) => c.schedule);
+        // Only studied cards have a say on the hold; when there are none, all do.
+        const voters = studied.length ? studied : alike;
+        expect(merged.suspended, `hold, seed ${seed}`).toBe(voters.every((c) => c.suspended));
+        if (merged.suspended && !alike.every((c) => c.suspended)) met.holdKept++;
+        if (!studied.length) {
+          expect(merged.schedule).toBeNull();
+          continue;
+        }
+        const got = merged.schedule!;
+        const newest = Math.max(...studied.map((c) => c.schedule!.lastReview));
+        const last = studied.filter((c) => c.schedule!.lastReview === newest);
+        const lists = studied.map((c) => reviews.get(c.id)!);
+        if (lists.flat().every((x) => x.at < newest)) {
+          // Marked known last: no weaker and no sooner than any of the cards.
+          const strongest = Math.max(...studied.map((c) => c.schedule!.stability));
+          expect(got.stability, `mark, seed ${seed}`).toBeGreaterThanOrEqual(strongest);
+          expect(got.due).toBe(Math.max(...studied.map((c) => c.schedule!.due)));
+          if (strongest > last[0]!.schedule!.stability) met.strongerThanMark++;
+        } else {
+          expect(last.map((c) => c.schedule!.due)).toContain(got.due);
+          if (last.length === 1 && reviews.get(last[0]!.id)![0]?.kind === "review") {
+            const own = last[0]!.schedule!.stability;
+            expect(got.stability, `answered, seed ${seed}`).toBeGreaterThanOrEqual(own);
+            if (studied.length > 1) met.answeredAfterMark++;
+          }
+        }
+      }
+
       // Every meaning, sentence, picture, sound and text is on the note that stays, once.
       const keep = group.find((h) => h.word.note.id === m!.keep)!.word.note;
       const before = contentOf(keep);
@@ -599,6 +701,8 @@ describe("random groups of 2 to 4 notes", () => {
       const other = r.shuffle(group).map((h) => ({ ...h, cards: r.shuffle(h.cards) }));
       expect(merge(other), `seed ${seed}`).toEqual([m]);
     }
+    // The cases above really came up.
+    expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(5);
     // The time zone really changed.
     expect(zones.size).toBe(2);
   });
