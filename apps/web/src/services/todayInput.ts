@@ -26,7 +26,6 @@ import {
   awayDays,
   creditRung,
   daySize,
-  grammarTopicOrder,
   newWordRange,
   nextStudyDayStart,
   paceOf,
@@ -35,12 +34,11 @@ import {
   ref,
   retrievability,
   studyDayStart,
-  topicScore,
 } from "@app/core";
 import type { GivenAnswer, NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
-import { practicableTopics } from "./grammarLevels.js";
 import { toEloAnswers } from "./lessonSignals.js";
 import { KNOWN_KINDS } from "./livePractice.js";
+import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
 const DAY_MS = 86_400_000;
@@ -77,30 +75,6 @@ export const minutesOf = (s: Settings): Minutes =>
 export const lessonSizeOf = (s: Settings): LessonSize =>
   LESSON_SIZES.find((n) => n === s.lessonSize) ?? LESSON_SIZE;
 
-/** The topics the day's grammar may take, best first. */
-export async function topicOrder(
-  repo: VuurtorenRepository,
-  lang: string,
-  stop: StopLevel,
-  day: number,
-): Promise<{ order: string[]; allMastered: boolean }> {
-  const answers = new Map<string, { correct: boolean; at: number }[]>();
-  for (const a of await repo.topicAnswers(lang)) {
-    const list = answers.get(a.topic);
-    if (list) list.push(a);
-    else answers.set(a.topic, [a]);
-  }
-  const topics = practicableTopics(stop).map((id) => ({
-    id,
-    practicable: true,
-    score: topicScore(answers.get(id) ?? [], day),
-  }));
-  return {
-    order: grammarTopicOrder(topics, day),
-    allMastered: topics.every((t) => t.score.state === "mastered"),
-  };
-}
-
 /** Answer time and items of each of the last study days with answers. */
 async function paceDays(repo: VuurtorenRepository, lang: string, day: number) {
   const days = await repo.answerDays(lang, day, PACE_DAYS);
@@ -116,9 +90,14 @@ async function paceDays(repo: VuurtorenRepository, lang: string, day: number) {
   return days.map((d) => ({ ms: byDay.get(d)!.ms, items: byDay.get(d)!.done.size }));
 }
 
-/** A word in one skill is one item however often it was answered; a grammar exercise is one each. */
-const itemsOfAnswer = (a: GivenAnswer, i: number): string[] =>
-  a.fromTopic ? (a.planRefs ?? [`answer ${i}`]) : [`${a.key}\u0000${a.skill}`];
+/**
+ * A word in one skill is one item however often it was answered. A grammar exercise is one each,
+ * and its second go, which names no topic, is none.
+ */
+function itemsOfAnswer(a: GivenAnswer, i: number): string[] {
+  if (!a.fromTopic) return [`${a.key}\u0000${a.skill}`];
+  return a.topic ? (a.planRefs ?? [`answer ${i}`]) : [];
+}
 
 export async function dayPlanInput(
   o: PlanSources & {
@@ -128,6 +107,8 @@ export async function dayPlanInput(
     dayEnd: number;
     now: number;
     stop: StopLevel;
+    /** The starter level new words start from (S39). */
+    starterFrom: number;
     settings: Settings;
   },
 ): Promise<DayPlanInput> {
@@ -186,7 +167,8 @@ export async function dayPlanInput(
   const size = daySize(minutes, pace);
 
   const practiced = new Set(items.map((i) => i.key));
-  const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop });
+  const { starterFrom } = o;
+  const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop, starterFrom });
   let level = [...words.stop, ...words.lower];
   let early: DueEntry[] = [];
   if (first) {
@@ -268,12 +250,15 @@ function newWordLists(o: {
   cardKeys: ReadonlySet<string>;
   doneToday: ReadonlySet<string>;
   stop: StopLevel;
+  starterFrom: number;
 }) {
   const listed = new Set<string>();
   const at = STOPS.indexOf(o.stop);
   const saved: string[] = [];
   const bands = new Map<StopLevel, string[]>(STOPS.map((s) => [s, []]));
   const fromAnki: string[] = [];
+  /** The stop's words of levels under the chosen one. */
+  const under: string[] = [];
   // By position: saved words first, the newest one lowest, then the starter words by rank.
   for (const c of o.fresh) {
     const { key } = c;
@@ -285,8 +270,10 @@ function newWordLists(o: {
     // A word the learner saved counts as "learning" from the start, before its first answer.
     if (c.position < 0) saved.push(key);
     else if (state === "learning" && starter !== null) continue;
-    else if (starter !== null) bands.get(starterBand(starter))!.push(key);
-    else fromAnki.push(key);
+    else if (starter !== null) {
+      const band = starterBand(starter);
+      (band === o.stop && starter < o.starterFrom ? under : bands.get(band)!).push(key);
+    } else fromAnki.push(key);
     listed.add(key);
   }
   const tapped = [...o.info.values()]
@@ -303,7 +290,7 @@ function newWordLists(o: {
     .map((w) => w.key);
   return {
     saved,
-    stop: bands.get(o.stop)!,
+    stop: [...bands.get(o.stop)!, ...under],
     lower: STOPS.slice(0, at).flatMap((s) => bands.get(s)!),
     stopAndAbove: STOPS.slice(at).flatMap((s) => bands.get(s)!),
     fromAnki,

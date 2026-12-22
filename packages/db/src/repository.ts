@@ -236,9 +236,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic).
  */
-export const PROJECTION_VERSION = 20;
+export const PROJECTION_VERSION = 21;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -827,13 +827,21 @@ export async function createRepository(
         ).map((r) => String(r["key"])),
       ),
 
-    practiceAnswers: (lang) =>
+    practiceAnswers: (lang, key) =>
       serial(async () => {
         const words = await wordsNow(driver, lang);
+        // Of one word: also the answers to the words merged into it.
+        const now = key === undefined ? undefined : (words.get(key) ?? key);
+        const names =
+          now === undefined
+            ? []
+            : [now, ...[...words].flatMap(([from, to]) => (to === now ? [from] : []))];
         return (
           await driver.exec(
-            "SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers WHERE lang = ? ORDER BY at, key, kind",
-            [lang],
+            `SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers
+              WHERE lang = ?${now === undefined ? "" : " AND key IN (SELECT value FROM json_each(?))"}
+              ORDER BY at, key, kind`,
+            now === undefined ? [lang] : [lang, JSON.stringify(names)],
           )
         ).map((r) => ({
           key: words.get(String(r["key"])) ?? String(r["key"]),

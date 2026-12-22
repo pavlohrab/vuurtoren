@@ -38,12 +38,12 @@ describe("demo practice", () => {
     });
   });
 
-  it("a topic miss does not come back and has no other example, as in the app", async () => {
+  it("a topic miss comes back as itself and has no other example", async () => {
     const practice = createMockPractice(async () => {});
     const brug = MOCK_EXERCISES.find((e) => e.key === "brug" && e.prompt.sentence)!;
     expect(await practice.comeBack(brug)).not.toBeNull();
     const ex = { ...brug, topic: "de-het", fromTopic: true as const };
-    expect(await practice.comeBack(ex)).toBeNull();
+    expect(await practice.comeBack(ex)).toEqual({ ...ex, id: `${ex.id}-again`, repeat: true });
     expect(await practice.anotherExample(ex)).toBeNull();
   });
 });

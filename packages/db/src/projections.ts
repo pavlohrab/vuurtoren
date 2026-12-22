@@ -483,8 +483,9 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
           e.correct ? (e.grade === "hard" ? 0.5 : 1) : 0,
           e.at,
           e.point ?? null,
-          // An older answer names no topic; its kind may still be about one grammar page.
-          e.topic ?? topicOfKind(e.kind) ?? null,
+          // An older answer names no topic; its kind may still be about one grammar page. A second
+          // go in a topic session names none, since it counts for no score.
+          e.topic ?? (e.fromTopic ? null : (topicOfKind(e.kind) ?? null)),
           e.fromTopic ? 1 : 0,
           Array.isArray(e.planRefs) ? JSON.stringify(e.planRefs) : null,
         ],

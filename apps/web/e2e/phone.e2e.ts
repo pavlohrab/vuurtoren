@@ -520,7 +520,7 @@ for (const size of SIZES) {
       await finishOnboarding(page);
       // A word studied while reading gives the first lesson something to ask.
       await page
-        .locator(".k-reader .k-tok", { hasText: /^kerk$/ })
+        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
         .first()
         .click();
       await page

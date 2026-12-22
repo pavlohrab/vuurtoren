@@ -2,6 +2,7 @@ import {
   type AnalyzedToken,
   DEFAULT_FSRS_PARAMS,
   nextStudyDayStart,
+  notBefore,
   practiceParamsKey,
   review,
   studyDayStart,
@@ -242,7 +243,9 @@ describe("live practice", () => {
       ms: 1500,
     });
     const at = right.next!.lastReview!;
-    expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
+    // The tuned schedule, and never before tomorrow (S3).
+    const own = review(undefined, first!.key, "gender", right.grade, at, tuned);
+    expect(right.next).toEqual(notBefore(own, nextStudyDayStart(at)));
     expect(right.next!.stability).not.toBeCloseTo(
       review(undefined, first!.key, "gender", right.grade, at).stability,
       3,
@@ -671,7 +674,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         ],
         words: [],
       }),
-      evidence: () => ({ exercise }),
+      evidence: () => ({ exercise, introduce: exercise }),
     });
     const exs = await practice.startTopicPractice({
       detects: ["inversion"],
@@ -719,7 +722,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect((await practice.lessonSources(null)).mistakes).toEqual([]);
   });
 
-  it("a missed topic exercise does not come back as a lesson word", async () => {
+  it("a missed topic exercise comes back in its topic, never as a lesson word", async () => {
     const { practice, ex } = await topicSetup();
     const lesson = await practice.startPractice({ size: 20 });
     expect(lesson.some((e) => e.key === "fiets")).toBe(true);
@@ -731,8 +734,14 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     delete plain.fromTopic;
     expect(await practice.comeBack(plain)).not.toBeNull();
     expect(await practice.anotherExample(plain)).not.toBeNull();
-    expect(await practice.comeBack(shown)).toBeNull();
+    const back = (await practice.comeBack(shown))!;
+    expect(back).toMatchObject({ topic: "inversion", fromTopic: true, repeat: true });
+    expect(back.id.endsWith("-again")).toBe(true);
     expect(await practice.anotherExample(shown)).toBeNull();
+    // After the app starts again the session is not known any more: the same sentence.
+    const later = await topicSetup();
+    const other = { ...later.ex, topic: "negation" };
+    expect(await later.practice.comeBack(other)).toMatchObject({ answer: other.answer });
   });
 
   it("a word answered only in a topic session keeps your own reading sentence first", async () => {

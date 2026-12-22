@@ -1,7 +1,7 @@
 export * from "./types.js";
 export { createRng, shuffle, type Rng } from "./rng.js";
 export { checkAnswer, stripAccents } from "./check.js";
-export { sharesMeaning } from "./distractors.js";
+export { distractors, sharesMeaning } from "./distractors.js";
 export { generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";
@@ -16,6 +16,7 @@ export {
   MIN_TOPIC_ITEMS,
   orderTopicSentences,
   SENTENCE_KINDS,
+  topicComeBack,
   type TopicSentence,
   type TopicSessionInput,
 } from "./topic.js";

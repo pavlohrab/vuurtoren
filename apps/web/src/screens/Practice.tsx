@@ -205,17 +205,26 @@ function PracticeSession({
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const [lastOptions, setLastOptions] = useState(readStartOptions);
+  const [lastOptions, setLastOptions] = useState<StartOptions & { noVoice?: boolean }>(
+    readStartOptions,
+  );
   const [reviewOnly, setReviewOnly] = useState(false);
-  const start = async (size: number, skills: Skill[], aiSentences: boolean, dueOnly = false) => {
+  const start = async (
+    size: number,
+    skills: Skill[],
+    aiSentences: boolean,
+    dueOnly = false,
+    noVoice = false,
+  ) => {
     setError(null);
     setReviewOnly(dueOnly);
-    setLastOptions({ size, skills, ai: aiSentences });
+    setLastOptions({ size, skills, ai: aiSentences, noVoice });
     setPhase({ name: "loading" });
     try {
       const exercises = await services.startPractice({
         size,
         skills,
+        ...(noVoice ? { noVoice } : {}),
         ...(dueOnly ? { dueOnly: true } : {}),
         ...(focus ? { keys: focus } : {}),
         ...(aiSentences ? { aiSentences } : {}),
@@ -305,8 +314,8 @@ function PracticeSession({
             onContinueDue={() => {
               if (focus) void navigate({ to: "/practice", search: { start: "1" } });
               else {
-                const { size, skills, ai } = lastOptions;
-                void start(size, skills, ai, true);
+                const { size, skills, ai, noVoice } = lastOptions;
+                void start(size, skills, ai, true, noVoice);
               }
             }}
             {...(focus
@@ -420,7 +429,13 @@ function StartView({
 }: {
   loading: boolean;
   error: unknown;
-  onStart: (size: number, skills: Skill[], aiSentences: boolean, dueOnly?: boolean) => void;
+  onStart: (
+    size: number,
+    skills: Skill[],
+    aiSentences: boolean,
+    dueOnly?: boolean,
+    noVoice?: boolean,
+  ) => void;
   /** Practise only these words. */
   focus: string[] | null;
   /** Start with the remembered options as soon as there is something to practise (?start=1). */
@@ -478,7 +493,7 @@ function StartView({
       }),
       replace: true,
     });
-    onStart(size, effective, aiReady && aiFill, startReviews);
+    onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   });
 
   const toggle = (s: Skill) =>
@@ -509,7 +524,7 @@ function StartView({
       e.preventDefault();
       if (src?.page && !startReviews) practise(src.page.keys);
       else if (canStart && !loading && effective.length > 0)
-        onStart(size, effective, aiReady && aiFill, startReviews);
+        onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -526,7 +541,7 @@ function StartView({
     !src?.page &&
     !src?.mistakes.length
   ) {
-    const fresh = o.learned === 0 && o.lastSession === null;
+    const fresh = o.learned === 0 && o.lastSession === null && !o.cardWords;
     return (
       <>
         <PageHeader title="Practice" />
@@ -559,7 +574,7 @@ function StartView({
     );
   }
 
-  const go = () => onStart(size, effective, aiReady && aiFill, startReviews);
+  const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
     <details className="k-disclosure practice-more" open={wide || undefined}>
       <summary>

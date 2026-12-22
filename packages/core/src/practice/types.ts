@@ -6,6 +6,7 @@
  * Practice results never go to Anki: each (word, skill) has its own FSRS state.
  */
 import type { WordState } from "../memory.js";
+import type { ItemRef } from "../today/types.js";
 
 /** What an exercise trains; each (key, skill) pair is scheduled separately. */
 export type Skill = "recognition" | "recall" | "form" | "gender" | "listening";
@@ -207,6 +208,23 @@ export interface Exercise {
    * The rung of the kind a planned item was given (1 Understand, 2 Build, 3 Write), for its grade.
    */
   askedRung?: 1 | 2 | 3;
+  /**
+   * A due card of the day's plan: the card that the first answer grades. An exercise without it
+   * grades no card.
+   */
+  cardId?: number;
+  /** A new word of the day's plan: the first answer starts its card, when it has one. */
+  startsCard?: true;
+  /**
+   * A grammar lesson of the day's plan: the `g:` refs its answer stands for. A word exercise needs
+   * none, since its key and skill name its item.
+   */
+  planRefs?: ItemRef[];
+  /**
+   * A second go, or another example of a planned item: its answer is kept, and the schedule stays
+   * as the first answer set it. A grammar topic's second go does not count for its score either.
+   */
+  repeat?: true;
   /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
   fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */
@@ -255,6 +273,8 @@ export interface SessionOptions {
   now: number;
   /** Restrict to these skills (default all available). */
   skills?: Skill[];
+  /** Words that are never asked: they are only there as wrong choices. */
+  othersOnly?: ReadonlySet<string>;
 }
 
 /*

@@ -80,6 +80,18 @@ describe("buildSession", () => {
     expect(s.map((e) => e.key)).toEqual(["woord2", "woord1", "woord0"]);
   });
 
+  it("asks no word of `othersOnly`, neither due, new nor early", () => {
+    const words = vocab(6);
+    const states = [
+      itemState("woord0", "gender", { due: NOW - 10 }),
+      itemState("woord1", "gender", { due: NOW + 10 }),
+    ];
+    const othersOnly = new Set(["woord0", "woord1", "woord2"]);
+    const s = buildSession(words, states, opts({ othersOnly }), createRng(1));
+    expect(s.length).toBeGreaterThan(0);
+    expect(s.filter((e) => othersOnly.has(e.key))).toEqual([]);
+  });
+
   it("never exceeds size", () => {
     const s = buildSession(vocab(30), [], opts({ size: 6, newItems: 20 }), createRng(1));
     expect(s.length).toBe(6);

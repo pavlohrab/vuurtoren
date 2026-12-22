@@ -699,6 +699,25 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(ex!.askedRung).toBe(1);
   });
 
+  it("an exercise names the card or the new word it stands for, and what follows it does not", () => {
+    const [card] = graded({
+      ...lessonBase,
+      scheduled: [{ key: "kat", skill: "recognition", cardId: 7 }],
+    });
+    expect(card).toMatchObject({ key: "kat", cardId: 7 });
+    expect(card!.startsCard).toBeUndefined();
+    const [fresh] = graded({
+      ...lessonBase,
+      scheduled: [{ key: "kat", skill: "recognition", startsCard: true }],
+    });
+    expect(fresh).toMatchObject({ key: "kat", startsCard: true });
+    expect(fresh!.cardId).toBeUndefined();
+    for (const ex of [card!, fresh!]) {
+      const back = comeBack(ex, lessonBase, createRng(1))!;
+      expect([back.cardId, back.startsCard]).toEqual([undefined, undefined]);
+    }
+  });
+
   it("a due item that is not scheduled is not built beside the scheduled one", () => {
     const got = graded({
       ...lessonBase,
@@ -958,6 +977,64 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     });
     expect(ex!.kind).toBe("scramble");
     expect(ex!.askedRung).toBe(2);
+  });
+
+  const HEARD: ReadonlySet<ExerciseKind> = new Set(["dictation", "listen-build"]);
+
+  it("a kind the device cannot do gives way to another of the rung, then to the next rung down", () => {
+    const answers = HISTORY[2];
+    for (let seed = 1; seed < 20; seed++) {
+      const [ex] = graded(
+        {
+          ...lessonBase,
+          answers: [...answers, onDay(1, "scramble")],
+          scheduled: planned,
+          cannot: () => HEARD,
+        },
+        seed,
+      );
+      expect([ex!.kind, ex!.askedRung]).toEqual(["scramble", 2]);
+      const [down] = graded(
+        {
+          ...lessonBase,
+          answers,
+          scheduled: planned,
+          cannot: (key) => (key === "kat" ? new Set([...HEARD, "scramble"]) : new Set()),
+        },
+        seed,
+      );
+      expect(down!.askedRung).toBe(1);
+    }
+  });
+
+  it("another example leaves out what the device cannot do", () => {
+    const two = sentenced("kat", {
+      sentences: ["De kat staat bij de deur.", "De kat zit op de bank."].map((text) =>
+        sentence(text, "kat", { translation: "The cat." }),
+      ),
+    });
+    const input = { ...lessonBase, words: [two, ...pool], speaking: true };
+    const said = generate("say", two, pool, createRng(1))!;
+    expect(anotherExample(said, input, createRng(1))!.kind).toBe("say");
+    const cannot = () => new Set<ExerciseKind>(["say"]);
+    expect(anotherExample(said, { ...input, cannot }, createRng(1))?.kind).not.toBe("say");
+  });
+
+  it("a word from below the stop is asked at Build the first time, at Understand when nothing fits", () => {
+    const ask = { scheduled: planned, startAtBuild: new Set(["kat"]) };
+    expect(graded({ ...lessonBase, ...ask })[0]!.askedRung).toBe(2);
+    expect(graded({ ...noBuild, ...ask })[0]!.askedRung).toBe(1);
+  });
+
+  it("a word planned in two skills is asked in two ways", () => {
+    const two = [...planned, { key: "kat", skill: "recall" }] as const;
+    for (const open of [1, 2, 3] as const)
+      for (let seed = 1; seed < 20; seed++) {
+        const got = graded({ ...lessonBase, answers: HISTORY[open], scheduled: two }, seed);
+        expect(got.map((e) => e.skill).sort()).toEqual(["recall", "recognition"]);
+        expect(new Set(got.map((e) => e.kind)).size).toBe(2);
+        expect(got.map((e) => e.askedRung)).toEqual([open, open]);
+      }
   });
 
   it("a word with a kind at its open rung or below never gets one above it", () => {

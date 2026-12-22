@@ -13,7 +13,9 @@ import storyFixture from "./story.fixture.json";
 import {
   type BundledStory,
   STORY_LEVELS,
+  loadShelf,
   loadStories,
+  shelfCovers,
   storyCovers,
   storyEnglish,
   storyRows,
@@ -163,6 +165,40 @@ describe("stories", () => {
       expect(storyEnglish(s, s.content, s.tokens).size).toBe(s.sentences.length);
       expect(s.tokens.every((t) => t.text === s.content.slice(t.start, t.end))).toBe(true);
     }
+  });
+});
+
+describe("the first story", () => {
+  const bundleShelf = async () => shelfCovers(await loadShelf(), known(), []);
+  const a1Shelf = async () => (await bundleShelf()).filter((c) => c.level === "A1");
+
+  it("a new A1 learner is offered De kat van iedereen first", async () => {
+    const shelf = await a1Shelf();
+    expect(storyToStart(shelf)?.slug).toBe("de-kat-van-iedereen");
+    expect(firstStoryFor("A1", shelf)).toBe("de-kat-van-iedereen");
+  });
+
+  it("is the pick even as a stretch beside comfortable stories", async () => {
+    const shelf = (await a1Shelf()).map((c) => ({
+      ...c,
+      stretch: c.slug === "de-kat-van-iedereen",
+    }));
+    expect(storyToStart(shelf)?.slug).toBe("de-kat-van-iedereen");
+  });
+
+  it("the folktale stays in the Library", async () => {
+    expect((await a1Shelf()).map((c) => c.slug)).toContain("de-koe-op-de-toren");
+  });
+
+  it("once De kat is opened, the old rule picks the next", async () => {
+    const shelf = (await a1Shelf()).map((c) =>
+      c.slug === "de-kat-van-iedereen" ? { ...c, textId: "t1" } : c,
+    );
+    expect(storyToStart(shelf)?.slug).toBe("de-koe-op-de-toren");
+  });
+
+  it("a found level above A1 keeps its first story", async () => {
+    expect(firstStoryFor("A2", await bundleShelf())).toBe("de-witte-wieven");
   });
 });
 

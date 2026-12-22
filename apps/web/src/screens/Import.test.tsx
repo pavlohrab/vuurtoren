@@ -262,7 +262,7 @@ describe("Careful mode on Add text", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     const retry = await screen.findByRole("button", { name: "Retry" });
-    // Settings → AI changed while the text waited.
+    // Settings → AI settings changed while the text waited.
     status.mockImplementation(async () => later);
     await user.click(retry);
     await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));

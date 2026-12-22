@@ -2,7 +2,7 @@
 
 Usage (from server/nlp)::
 
-    uv run python scripts/build_grammar_examples.py            # scan until every topic is full
+    uv run python scripts/build_grammar_examples.py            # until full or all are read
     uv run python scripts/build_grammar_examples.py --max 20000
 
 Scans the Tatoeba sentence DB with the grammar detectors and keeps the best examples per topic
@@ -24,7 +24,7 @@ from vuurtoren_nlp.sentences import default_db_path
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--max", type=int, default=40_000, help="most sentences to scan")
+    parser.add_argument("--max", type=int, help="most sentences to scan (default: all)")
     args = parser.parse_args()
     path = default_db_path()
     if not path.is_file():
@@ -39,15 +39,20 @@ def main() -> int:
         # One request per topic with a tiny budget advances the shared scan.
         counts = {t: len(scanner.examples(t, MAX_PER_TOPIC, budget_s=0.5)) for t in sorted(TOPICS)}
         scanned, finished = scanner.progress()
-        if all(n >= MAX_PER_TOPIC for n in counts.values()) or finished or scanned >= args.max:
+        if (
+            all(n >= MAX_PER_TOPIC for n in counts.values())
+            or finished
+            or (args.max is not None and scanned >= args.max)
+        ):
             break
         print(
             f"{time.monotonic() - start:6.0f}s  {scanned} sentences"
             f"  min {min(counts.values())}/{MAX_PER_TOPIC}",
             flush=True,
         )
-    for topic, n in counts.items():
-        print(f"{topic:22} {n}")
+    # Counted again: the requests after a topic's own can have found more for it.
+    for topic in sorted(TOPICS):
+        print(f"{topic:22} {len(scanner.examples(topic, MAX_PER_TOPIC, budget_s=0))}")
     return 0
 
 

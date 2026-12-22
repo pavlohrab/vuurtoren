@@ -10,6 +10,7 @@ import {
   buildTopicSession,
   orderTopicSentences,
   sentencesWithHits,
+  topicComeBack,
   type TopicSentence,
 } from "./topic.js";
 
@@ -399,5 +400,49 @@ describe("aiCanFillTopic", () => {
     expect(aiCanFillTopic(["topic-cloze"])).toBe(false);
     expect(aiCanFillTopic(["gender"])).toBe(false);
     expect(aiCanFillTopic([])).toBe(false);
+  });
+});
+
+describe("topicComeBack", () => {
+  const sentences = [
+    "Het meisje heeft een hondje.",
+    "Ik wil een koekje.",
+    "Dat is een huisje.",
+  ].map((text) => topicSentence(text, text.split(" ").at(-1)!.replace(".", "")));
+  const nouns = ["huisje", "kopje"].map((l) => word(l, { article: "het", sentences: [] }));
+  const input = { topicId: "diminutives", kinds: ["scramble"] as const, sentences, words: [] };
+  const lesson = buildTopicSession({ ...input, size: 2 }, createRng(1));
+
+  it("gives another sentence of the topic, without the lesson's own", () => {
+    const back = topicComeBack(lesson[0]!, lesson, input, createRng(2))!;
+    expect(back.kind).toBe("scramble");
+    expect(lesson.map((e) => e.answer)).not.toContain(back.answer);
+    expect(topicComeBack(lesson[0]!, [...lesson, back], input, createRng(2))).toBeNull();
+  });
+
+  it("finds the only other sentence of a word that the lesson had twice", () => {
+    const op = ["tafel", "straat", "zolder"].map((w) => ({
+      ...topicSentence(`De kat zit op de ${w}.`, "op"),
+      translation: `The cat ${w}.`,
+    }));
+    const cloze = { topicId: "prepositions", kinds: ["topic-cloze"] as const, words: [] };
+    for (let seed = 1; seed < 10; seed++) {
+      const had = buildTopicSession({ ...cloze, sentences: op }, createRng(seed));
+      expect(had).toHaveLength(2);
+      const back = topicComeBack(had[0]!, had, { ...cloze, sentences: op }, createRng(seed + 1));
+      expect(had.map((e) => e.prompt.sentence)).not.toContain(back?.prompt.sentence);
+      expect(back).not.toBeNull();
+    }
+  });
+
+  it("is one step easier when the topic has that, and never harder", () => {
+    const both = { ...input, kinds: ["gender", "scramble"] as const, words: nouns };
+    for (let seed = 1; seed < 10; seed++) {
+      const back = topicComeBack(lesson[0]!, lesson, both, createRng(seed))!;
+      expect(back.kind).toBe("gender");
+      const next = topicComeBack(back, [...lesson, back], both, createRng(seed))!;
+      expect([next.kind, next.key === back.key]).toEqual(["gender", false]);
+      expect(topicComeBack(next, [...lesson, back, next], both, createRng(seed))).toBeNull();
+    }
   });
 });

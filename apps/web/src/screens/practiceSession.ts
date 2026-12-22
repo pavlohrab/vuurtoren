@@ -475,8 +475,10 @@ export function usePracticeSession(
     const step = s.step;
     dispatch({ type: "answer-sent" });
     try {
+      // Try again is a second go: it moves no date.
+      const sent = s.retried.has(current.id) ? { ...current, repeat: true as const } : current;
       const result = await services.answerExercise(
-        current,
+        sent,
         {
           exerciseId: current.id,
           answer: sub.answer,

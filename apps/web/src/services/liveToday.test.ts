@@ -2,6 +2,7 @@
 import { addStarterWords, starterKey } from "@app/anki";
 import {
   type DayPlan,
+  type ItemRef,
   FUNCTION_WORDS,
   type LanguageProfile,
   defaultProfile,
@@ -626,6 +627,31 @@ describe("the stop's words", () => {
     expect(refsOf(a2.plan, "n")).not.toContain("huis");
   });
 
+  it("starts at the chosen level inside a stop, the stop's lower words after it", async () => {
+    const low = starterList(1, 30, { 3: "huis" });
+    const high = starterList(501, 505, { 503: "kat" });
+    const starter = [...low, ...high];
+    const word = (w: (typeof low)[number]) => w.word;
+    const chosen = { profile: { starterFrom: 2 } };
+    const later = await look(await setup({ starter, ...chosen, events: usedApp() }));
+    expect(later.plan.stop).toBe("A1");
+    expect(refsOf(later.plan, "n")).toEqual([...high, ...low].map(word));
+    // The story's words of a level under the chosen one do not lead the first day either.
+    const firstStory = async () => ["huis", "kat"];
+    const first = await look(await setup({ starter, ...chosen, deps: { firstStory } }));
+    expect(refsOf(first.plan, "n").slice(0, 6)).toEqual([
+      "kat",
+      "w501",
+      "w502",
+      "w504",
+      "w505",
+      "w1",
+    ]);
+    // With no level chosen the order is by rank.
+    const usual = await look(await setup({ starter, events: usedApp() }));
+    expect(refsOf(usual.plan, "n")).toEqual([...low, ...high].map(word));
+  });
+
   it("after Not now the day has saved words, never the tapped ones", async () => {
     const tap = (key: string): AppEvent => ({
       type: "WordLookedUp",
@@ -1059,11 +1085,15 @@ describe("a lesson of the plan", () => {
     expect([...got].sort()).toEqual([...two].sort());
   });
 
-  it("has nothing for cards and new words", async () => {
+  it("has a new word's exercise and nothing for a card", async () => {
     const kit = await setup();
-    expect(await kit.practice.lessonFromRefs([ref.card(1), ref.newWord("w1")], planOf([]))).toEqual(
-      [],
-    );
+    const lesson = (refs: ItemRef[]) => kit.practice.lessonFromRefs(refs, planOf([]));
+    expect(await lesson([ref.card(1)])).toEqual([]);
+    const both = await lesson([ref.card(1), ref.newWord("w1")]);
+    expect(both.map((e) => [e.key, e.kind === "meet"])).toEqual([
+      ["w1", true],
+      ["w1", false],
+    ]);
   });
 });
 

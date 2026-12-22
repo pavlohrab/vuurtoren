@@ -2,7 +2,7 @@ import type { AnalyzedToken } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { describe, expect, it } from "vitest";
 import { degradedEntries, resetDegraded } from "./degraded.js";
-import { type LivePairsDeps, createLivePairs, englishTokens } from "./livePairs.js";
+import { type LivePairsDeps, createLivePairs, englishTokens, pairedEnglish } from "./livePairs.js";
 import type { ReadingView } from "./types.js";
 
 const TEXT = "Hallo. Morgen bel ik op.";
@@ -181,6 +181,34 @@ describe("sentencePairs", () => {
     const [t] = await offline.sentencePairs("t", [1]);
     expect(down.calls).toHaveLength(0);
     expect(t?.retry).toBeUndefined();
+  });
+});
+
+describe("pairedEnglish", () => {
+  const says = (english: string, en: number[], word = 0) =>
+    pairedEnglish(
+      { english, pairs: [{ nl: [word], en, confidence: 0.9 }] },
+      tokens().filter((t) => t.sent === 1),
+      word + 2,
+    );
+
+  it("shows a contraction as it is written, and never half of one", () => {
+    // He | doesn | 't | come: the numbers are the server's and stay as they are.
+    expect(englishTokens("He doesn't come.").map((t) => t.text)).toEqual([
+      "He",
+      "doesn",
+      "'t",
+      "come",
+      ".",
+    ]);
+    expect(says("He doesn't come.", [1, 2])?.text).toBe("doesn't");
+    expect(says("He doesn't come.", [2])).toBeNull();
+  });
+
+  it("is no meaning when the words do not belong together", () => {
+    expect(says("Peter lives at number three.", [0, 3])).toBeNull();
+    // No pair at all: the server may still know.
+    expect(pairedEnglish({ english: "Yes.", pairs: [] }, tokens(), 2)).toBeUndefined();
   });
 });
 

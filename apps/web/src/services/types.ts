@@ -125,7 +125,10 @@ export interface TodayServices {
    * words are in Anki, before setup is done, and on a device that waits for its first sync.
    */
   today(): Promise<TodayView | null>;
-  /** The next lesson of the plan; null when there is no plan or everything is done. */
+  /**
+   * The next lesson of the plan that has something to ask on this device; null when there is no plan,
+   * when everything is done, and when only cards for Review are left.
+   */
   startToday(opts?: { aiSentences?: boolean }): Promise<TodayLesson | null>;
 }
 
@@ -264,6 +267,8 @@ export interface PracticeOverview {
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
+  /** Words with a started card, which Review schedules. None in Anki mode. */
+  cardWords?: number;
   /** Items in long-term review, over all skills. */
   learned: number;
   /** Learned items per skill. */
@@ -350,6 +355,8 @@ export interface TopicPracticeOptions {
 export interface PracticeOptions {
   size?: number;
   skills?: Skill[];
+  /** The screen left Listening out of `skills` itself: the device has no Dutch voice. */
+  noVoice?: boolean;
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;

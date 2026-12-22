@@ -268,6 +268,30 @@ describe("native card store", () => {
     expect(ahead.cards.map((c) => c.card.id)).toEqual([102, 101]);
   });
 
+  it("continues with the overdue cards first, the longest overdue one ahead", async () => {
+    const { repo } = await newRepo();
+    // Cards 1 to 24 are overdue, 25 to 54 are not due yet.
+    const ids = Array.from({ length: 54 }, (_, i) => i + 1);
+    await repo.append({
+      ...imported,
+      notes: ids.map((id) => ({ id, notetypeId: WORD.id, fields: [`w${id}`, "", ""], tags: [] })),
+      cards: ids.map((id) => ({
+        id,
+        noteId: id,
+        ord: 0,
+        deck: "Dutch",
+        position: id,
+        schedule: { ...mature, due: id <= 24 ? T0 - (25 - id) * DAY : T0 + id * DAY },
+      })),
+      reviews: [],
+    });
+    const more = await repo.nativePlannedQueue("nl", T0, T0 - 3600_000, { ids: [] }, 50, [], {
+      kind: "learning",
+      count: 20,
+    });
+    expect(more.cards.map((c) => c.card.id)).toEqual(ids.slice(0, 20));
+  });
+
   it("takes every new card by position, whatever the deck's stored new per day", async () => {
     const { repo } = await newRepo();
     await repo.append(imported);

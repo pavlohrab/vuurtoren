@@ -221,6 +221,7 @@ describe("Practice start view", () => {
     const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
     expect(call.skills).not.toContain("listening");
     expect(call.skills).toContain("recognition");
+    expect(call.noVoice).toBe(true);
   });
 
   it("says so when the language server is unreachable", async () => {
@@ -311,7 +312,9 @@ describe("Practice session", () => {
       await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
     );
     expect(startPractice).toHaveBeenCalledTimes(2);
-    expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
+    expect(startPractice.mock.lastCall).toEqual([
+      expect.objectContaining({ dueOnly: true, noVoice: true }),
+    ]);
   });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
@@ -387,6 +390,20 @@ describe("Practice session", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
+  });
+
+  it.each([
+    [3, "All caught up", "You’re done with today’s exercises."],
+    [0, "Nothing to practice yet", "Exercises start with the words you study while you read."],
+  ])("with %i words on cards and no practice yet says %s", async (cardWords, title, text) => {
+    const { services } = emptyServices(false);
+    const overview = services.practiceOverview;
+    services.practiceOverview = async () => ({ ...(await overview()), cardWords });
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("an empty Practice starts at the level the check found", async () => {
@@ -1177,7 +1194,7 @@ describe("a sentence the AI can't check", () => {
   it("says a locked key is locked, with Continue and the AI settings", async () => {
     const { user } = await failing([sentence("fiets")], new AILockedError());
     expect(await write(user)).toHaveTextContent(
-      `${LEAD} Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.`,
+      `${LEAD} Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.`,
     );
     expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();

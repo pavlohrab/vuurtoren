@@ -343,7 +343,7 @@ The NLP image holds code and libraries only. Its data come as versioned **data p
 | `dictionary-nl`       | Wiktionary (Kaikki) glosses, forms           | 18 MB   | 39 MB     |
 | `sentences-nl`        | Tatoeba sentences + lemma index              | 20 MB   | 47 MB     |
 | `mt-nl-en`            | OPUS-MT nl→en, CTranslate2 int8              | 70 MB   | 84 MB     |
-| `grammar-examples-nl` | derived: example sentences per topic         | 0.1 MB  | 0.4 MB    |
+| `grammar-examples-nl` | derived: example sentences per topic         | 1.2 MB  | 4 MB      |
 | `audio-nl`            | optional: spoken starter words, sentences    | 230 MB  | —         |
 | `tts-nl`              | Piper Dutch voice, for computers without one | 58 MB   | —         |
 | `asr-nl`              | on request: Dutch speech recognition         | 94 MB   | —         |
@@ -384,9 +384,9 @@ from there.
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives
   (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The detector hash
-  covers `grammar.py` and the word lists in `rules/nl/`, so a changed list also needs a new archive. The offline installer
-  and the `-full` image bundle it, and the server unpacks it when it fits the installed sentences
-  and the current detectors. The standard installer and the standard image build it on the device
+  covers `grammar.py`, the lists in `rules/nl/` and the number of examples a topic keeps (400), so
+  a change in any of them needs a new archive. The offline installer and the `-full` image bundle
+  it, and the server unpacks it when it fits the installed sentences and the current detectors. The standard installer and the standard image build it on the device
   after the sentence pack arrives (about a minute), as they do when the detectors change.
 - **Audio** (`audio-nl`, optional, about 230 MB) holds the starter words, their example sentences
   and the bundled stories (sentences and paragraphs), spoken with Google Chirp 3 HD, Aoede and

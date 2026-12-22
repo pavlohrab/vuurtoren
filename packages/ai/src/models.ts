@@ -1,5 +1,5 @@
 /**
- * Model lists for the model picker in Settings → AI: the provider's own list when it can be
+ * Model lists for the model picker in Settings → AI settings: the provider's own list when it can be
  * fetched from the browser (needs the key, and CORS), else a short curated list per preset.
  * The preset's default model always comes first, marked recommended.
  */

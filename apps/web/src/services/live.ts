@@ -10,6 +10,7 @@ import { type VuurtorenRepository, ensureStartDay } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { normalizeKey, profileMode } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
+import { dutchVoiceAvailable } from "../practice/speech.js";
 import { createLiveAI } from "./liveAI.js";
 import { createLiveCourses } from "./liveCourses.js";
 import { composeGlosses, createLiveDictionary } from "./liveDictionary.js";
@@ -215,8 +216,10 @@ export function createLiveServices(
     // Native mode is created later: bound late, as `evidence` is.
     todayWords: () => native.todayWords(),
     storyLines: (text, tokens) => stories.storyLines(text, tokens),
-    pairAlign: async (text, tokens, i) =>
-      (await stories.storyAlign(text, tokens, i)) ?? extras.joinedAlign(text, tokens, i),
+    pairAlign: async (text, tokens, i) => {
+      const story = await stories.storyAlign(text, tokens, i);
+      return story === undefined ? extras.joinedAlign(text, tokens, i) : story;
+    },
     synced: () => {
       changed();
       texts.clearPlans();
@@ -263,14 +266,17 @@ export function createLiveServices(
     storage: platform.storage,
     studyReady,
     lang,
+    nativeMode: async () => profileMode(await profile.current()) === "native",
     model,
     dictionary: dictionary.dictionaryFor,
+    searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
     composeGlosses,
     data: practiceData,
     translate: dictionary.translateSentences,
     // Speaking: only a phone with its own recogniser for now. On a computer (Whisper in the
     // language server) it's switched off until after the release.
     canListen: () => androidListenAvailable(),
+    canHear: () => dutchVoiceAvailable(),
     topicMaterial: grammar.topicMaterial,
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },

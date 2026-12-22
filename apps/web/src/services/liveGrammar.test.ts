@@ -469,6 +469,36 @@ describe("live grammar", () => {
     expect(m.words[0]?.sentence.translation).toBe("Tomorrow I am going to school.");
   });
 
+  describe("a bundled story below a newer text that has no grammar, without the server", () => {
+    const STORY = "Daarom blijft zij thuis vandaag.";
+    const HIT = { topic: "inversion", tokens: [1, 2], sent: 0, start: 0, end: 32, note: "story" };
+    const story = () =>
+      grammar(chunkText, { storyGrammar: async (t) => (t.id === "story" ? [HIT] : null) });
+    beforeEach(async () => {
+      await addText("story", STORY);
+      const at = Date.now();
+      // The newest text comes first, so the two may not share a millisecond.
+      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(at), { interval: 1 });
+      await addText("own", TEXT);
+      expect((await repo.listTexts()).map((t) => t.id)).toEqual(["own", "story"]);
+      fail = true;
+    });
+
+    it("still gives its sentences, and only the other text counts as missing", async () => {
+      const m = await story().topicMaterial(["inversion"]);
+      expect(m.sentences.map((s) => s.text)).toEqual([STORY]);
+      expect(await story().grammarOverview()).toMatchObject({ texts: 1, missing: 1 });
+      expect(nlp.grammar).toHaveBeenCalledTimes(2);
+    });
+
+    it("still gets its grammar in the background round", async () => {
+      expect(await story().fillGrammar()).toBe(1);
+      expect((await repo.textGrammar("story"))?.hits).toEqual([HIT]);
+      expect(await repo.textGrammar("own")).toBeNull();
+      expect(nlp.grammar).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("keeps showing older hits when the newer ones cannot be made (no language server)", async () => {
     await addText("t1", TEXT);
     await storeOldHits("t1", TEXT);

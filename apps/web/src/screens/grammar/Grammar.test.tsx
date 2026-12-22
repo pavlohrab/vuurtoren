@@ -387,6 +387,13 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("button", { name: /Another example/ })).toBeNull();
   });
 
+  /** A missed exercise comes back at the end of the session. */
+  async function secondGo(word: string, key: string) {
+    await screen.findByText(word);
+    await userEvent.keyboard(key);
+    await userEvent.keyboard("{Enter}");
+  }
+
   it("ends without the missed line for the topic it practised", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
@@ -398,6 +405,8 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/missed\./)).toBeNull();
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
@@ -415,6 +424,7 @@ describe("Topic exercises", () => {
     // schuur takes de (missed), boek takes het (right).
     await userEvent.keyboard("h");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
     expect(head.parentElement!.querySelector(".done-book")).toHaveTextContent(
       grammarTopic("de-het")!.title,
@@ -438,7 +448,8 @@ describe("Topic exercises", () => {
         startTopicPractice: async () => [...list],
       }));
       await screen.findByText("schuur");
-      await userEvent.keyboard("h");
+      // Right, so no second go is added.
+      await userEvent.keyboard("d");
       await userEvent.keyboard("{Enter}");
       await screen.findByText("boek");
       await userEvent.keyboard("{Escape}");
@@ -460,6 +471,8 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/to practice again/)).toBeNull();
     expect(screen.queryByText(/lessons? today/)).toBeNull();
@@ -485,7 +498,7 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("link", { name: "Back to The imperative" })).toBeInTheDocument();
   });
 
-  it("an empty session sends to Settings → AI only where AI sentences could fill it", async () => {
+  it("an empty session sends to Settings → AI settings only where AI sentences could fill it", async () => {
     setup("/grammar/inversion/practice", (s) => ({
       ...noAI(s),
       startTopicPractice: async () => [],
@@ -493,10 +506,10 @@ describe("Topic exercises", () => {
     }));
     const lede = await emptyLede();
     expect(lede).toHaveTextContent(
-      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI settings.`,
     );
     expect(
-      within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI (optional)" }),
+      within(lede).getByRole("link", { name: "choose an AI provider in Settings → AI settings" }),
     ).toHaveAttribute("href", "/settings?section=ai");
     cleanup();
     // The check says an AI provider would not fill it.
@@ -624,7 +637,7 @@ describe("Practice shows only with 5 items", () => {
   it("the button row says why there is no Practice: no AI provider", async () => {
     await notReady();
     expect(note()).toHaveTextContent(
-      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI (optional).`,
+      `${NEEDS} Read a text that uses it, or choose an AI provider in Settings → AI settings.`,
     );
     expect(practiceLink("inversion")).toBeNull();
     expect(document.querySelector(".grammar-practice-wait")).toBeNull();
@@ -648,7 +661,7 @@ describe("Practice shows only with 5 items", () => {
   it("the no-provider line's link opens Settings at AI", async () => {
     const { history } = await notReady();
     const link = within(note() as HTMLElement).getByRole("link", {
-      name: "choose an AI provider in Settings → AI (optional)",
+      name: "choose an AI provider in Settings → AI settings",
     });
     expect(link).toHaveAttribute("href", "/settings?section=ai");
     await userEvent.click(link);
