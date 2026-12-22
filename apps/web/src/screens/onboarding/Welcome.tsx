@@ -57,7 +57,7 @@ import {
 import { startTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
-import { ONBOARDING_DRAFT, awaitProfile } from "./unfinished.js";
+import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
 import { readLocalJSON, writeLocal, writeLocalJSON } from "../../storage/local.js";
 import { runAnkiSync } from "../../shell/ankiSync.js";
@@ -295,20 +295,19 @@ export function Welcome() {
     staleTime: Infinity,
   });
 
-  // Native from the start, or connected until the move has imported the decks.
-  const chosenProfile = (own: boolean): LanguageProfile => ({
-    ...draft.profile,
-    lang: draft.lang,
-    mode: own ? "native" : "connected",
-    sources: own ? [] : draft.sources,
-    tags: [draft.lang],
-  });
-
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
     mutationFn: async (opts: { native?: boolean }) => {
-      // A phone may still join a computer: it saves after its first sync, at the starter words.
-      if (!phone) await services.saveLanguageProfile(chosenProfile(opts.native ?? native));
+      const own = opts.native ?? native;
+      // Native from the start, or connected until the move has imported the decks.
+      const profile: LanguageProfile = {
+        ...draft.profile,
+        lang: draft.lang,
+        mode: own ? "native" : "connected",
+        sources: own ? [] : draft.sources,
+        tags: [draft.lang],
+      };
+      await services.saveLanguageProfile(profile);
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
@@ -354,35 +353,21 @@ export function Welcome() {
       // With sync set up (a phone joining a computer), bring the other devices' words in first:
       // the starter words they already have are then skipped, not added a second time.
       // At most 15 s: offline or slow, the words are added and compaction drops repeats later.
-      const status = await services.syncStatus();
-      // The computer's data is still to come: its code is here without the passphrase, or the
-      // sync below does not finish.
-      let waiting = !!status.paired && !status.pairedEmpty;
-      if (status.place)
-        waiting = !(await Promise.race([
-          services.syncNow().then(
-            () => true,
-            () => false,
-          ),
-          new Promise<boolean>((done) => setTimeout(() => done(false), 15_000)),
-        ]));
-      const profile = await services.languageProfile();
-      // S67: a synced profile stays as it is. A phone's own save would be the newer one and win
-      // over the computer's, so it saves only when none is to come.
-      if (phone && !profile) {
-        if (waiting) awaitProfile();
-        else await services.saveLanguageProfile(chosenProfile(true));
-      }
+      if (sync.data?.place)
+        await Promise.race([
+          services.syncNow().catch(() => {}),
+          new Promise((done) => setTimeout(done, 15_000)),
+        ]);
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
-          from: profile?.starterFrom ?? 1,
+          from: 1,
         },
         (done, total) => setAdded({ done, total }),
       );
     },
     onSuccess: async () => {
-      for (const k of ["languageProfile", "learner", "review", "words", "home"]) {
+      for (const k of ["learner", "review", "words", "home"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
       // Then the first story: a learner who came to read reads first. A lesson and Check your level
