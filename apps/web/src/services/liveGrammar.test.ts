@@ -295,7 +295,7 @@ describe("live grammar", () => {
       }),
     } as unknown as NlpClient;
     const m = await grammar(chunkText, { nlp: async () => older }).topicMaterial(["inversion"]);
-    expect(asked).toEqual([40, 10]);
+    expect(asked).toEqual([400, 40, 10]);
     expect(m.sentences.filter((s) => s.source === "tatoeba")).toHaveLength(10);
   });
 
@@ -337,8 +337,8 @@ describe("live grammar", () => {
     const g = grammar(chunkText, { nlp: async () => older });
     await g.topicMaterial(["inversion"]);
     await g.topicMaterial(["negation"]);
-    expect(asked).toEqual([40, 10, 10]);
-    // Another server (a new address): asked for 40 again.
+    expect(asked).toEqual([400, 40, 10, 10]);
+    // Another server (a new address): asked for 400 again.
     const newer = {
       url: "http://new",
       grammarExamples: vi.fn(async () => []),
@@ -348,7 +348,80 @@ describe("live grammar", () => {
     await h.topicMaterial(["inversion"]);
     client = newer;
     await h.topicMaterial(["inversion"]);
-    expect(newer.grammarExamples).toHaveBeenCalledWith("inversion", 40);
+    expect(newer.grammarExamples).toHaveBeenCalledWith("inversion", 400);
+  });
+
+  /** A server that answers 422 above `serverLimit`, with that many examples a topic. */
+  function limited(url: string, serverLimit: number) {
+    const limits: number[] = [];
+    const client = {
+      url,
+      grammarExamples: vi.fn(async (topic: string, limit: number) => {
+        limits.push(limit);
+        if (limit > serverLimit) throw new NlpError("limit too high", 422);
+        return Array.from({ length: limit }, (_, i) => ({
+          text: `${topic} zin ${i} hier.`,
+          translation: `${topic} ${i}`,
+          marks: [[0, 2]] as [number, number][],
+          note: "n",
+          source: "tatoeba" as const,
+        }));
+      }),
+    } as unknown as NlpClient;
+    return { client, limits };
+  }
+
+  it("asks for 400, then 40, then 10", async () => {
+    const { client, limits } = limited("http://a", 40);
+    const g = grammar(chunkText, { nlp: async () => client });
+    expect((await g.topicMaterial(["negation"])).sentences).toHaveLength(40);
+    await g.topicMaterial(["modal-verbs"]);
+    expect(limits).toEqual([400, 40, 40]);
+  });
+
+  it("forgets the number that worked once the learner connects to another server", async () => {
+    const a = limited("http://a", 40);
+    const b = limited("http://b", 400);
+    let client = a.client;
+    const g = grammar(chunkText, { nlp: async () => client });
+    await g.topicMaterial(["negation"]);
+    client = b.client;
+    expect((await g.topicMaterial(["negation"])).sentences).toHaveLength(400);
+    client = a.client;
+    await g.topicMaterial(["negation"]);
+    expect(a.limits).toEqual([400, 40, 400, 40]);
+    expect(b.limits).toEqual([400]);
+  });
+
+  it("says how many examples the server has, and nothing when it did not answer", async () => {
+    const at = (n: number) =>
+      grammar(chunkText, {
+        nlp: async () =>
+          ({
+            grammarExamples: async () =>
+              Array.from({ length: n }, (_, i) => ({
+                text: `zin ${i}`,
+                translation: "",
+                marks: [[0, 3]] as [number, number][],
+                note: "",
+                source: "tatoeba" as const,
+              })),
+          }) as unknown as NlpClient,
+      }).topicMaterial(["negation"], 10);
+    expect((await at(6)).server).toEqual({ count: 6, capped: false });
+    expect((await at(10)).server).toEqual({ count: 10, capped: true });
+    fail = true;
+    expect((await grammar().topicMaterial(["negation"])).server).toBeUndefined();
+  });
+
+  it("puts the learner's sentences not used lately first, within the 40 it takes", async () => {
+    const lines = Array.from({ length: 45 }, (_, i) => `Morgen ga ik naar ${"a".repeat(i + 1)}.`);
+    await addText("many", lines.join("\n\n"));
+    const used = new Set(lines.slice(0, 10));
+    const m = await grammar().topicMaterial(["inversion"], 10, (s) => used.has(s));
+    const texts = m.sentences.filter((s) => s.source === "text").map((s) => s.text);
+    expect(texts).toHaveLength(40);
+    expect(texts.slice(0, 35).filter((t) => used.has(t))).toEqual([]);
   });
 
   it("asks the server for as many examples as the caller wants", async () => {

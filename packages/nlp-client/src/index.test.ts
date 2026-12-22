@@ -404,9 +404,11 @@ describe("NlpClient grammar endpoints", () => {
       source: "tatoeba",
     };
     const { client, calls } = mockClient([example]);
-    const res = await client.grammarExamples("relative-pronouns", 50);
+    const res = await client.grammarExamples("relative-pronouns", 500);
     expect(res[0]?.marks[0]).toEqual([7, 9]);
-    expect(calls[0]?.url).toBe("http://nlp.test/grammar/examples?topic=relative-pronouns&limit=40");
+    expect(calls[0]?.url).toBe(
+      "http://nlp.test/grammar/examples?topic=relative-pronouns&limit=400",
+    );
     expect(calls[0]?.init.method).toBeUndefined();
     await client.grammarExamples("er", 3);
     expect(calls[1]?.url).toBe("http://nlp.test/grammar/examples?topic=er&limit=3");

@@ -36,6 +36,14 @@ import type {
 } from "@app/db";
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
+import { grammarTopic } from "@app/content";
+import {
+  TOPIC_MEMORY_MS,
+  rememberServerExamples,
+  rememberUsed,
+  serverExamples,
+  usedSentences,
+} from "./topicSentences.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
@@ -104,7 +112,11 @@ export interface LivePracticeDeps {
   /** Offline sentence translation (cached); missing entries when it is unavailable. */
   translate?: (sentences: string[]) => Promise<Map<string, string>>;
   /** Hit sentences and words of a grammar topic (topic exercises). */
-  topicMaterial?: (detects: string[], examples?: number) => Promise<TopicMaterial>;
+  topicMaterial?: (
+    detects: string[],
+    examples?: number,
+    used?: (sentence: string) => boolean,
+  ) => Promise<TopicMaterial>;
   /** "Use it": the AI checks the learner's own sentence; absent or not ready = no such step. */
   aiUse?: {
     ready: () => boolean;
@@ -980,9 +992,50 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
   }
 
+  /** What `freshCount` reads, shared by the calls that are on their way together. */
+  let counting: Promise<{
+    hits: Map<string, Set<string>>;
+    answered: Map<string, number>;
+  }> | null = null;
+
+  /** Hit sentences of the learner's texts per detector, and recent answers per topic. */
+  async function countFacts() {
+    const hits = new Map<string, Set<string>>();
+    for (const text of await repo.listTexts()) {
+      if (!text.analyzed) continue;
+      // Stored hits only: nothing is asked of the server.
+      for (const h of (await repo.textGrammar(text.id))?.hits ?? []) {
+        let at = hits.get(h.topic);
+        if (!at) hits.set(h.topic, (at = new Set()));
+        at.add(`${text.id}\u0000${h.start}`);
+      }
+    }
+    const answered = new Map<string, number>();
+    const since = clock() - TOPIC_MEMORY_MS;
+    for (const a of await repo.topicAnswers("nl")) {
+      if (a.at > since) answered.set(a.topic, (answered.get(a.topic) ?? 0) + 1);
+    }
+    return { hits, answered };
+  }
+
+  /**
+   * About how many sentences a topic has that the learner did not have in the last 60 days: the
+   * hit sentences in their texts and the server examples of the last look, less the answers.
+   */
+  async function freshCount(topicId: string): Promise<number> {
+    counting ??= countFacts().finally(() => (counting = null));
+    const { hits, answered } = await counting;
+    const own = new Set(
+      (grammarTopic(topicId)?.detects ?? []).flatMap((d) => [...(hits.get(d) ?? [])]),
+    );
+    const there = own.size + serverExamples(deps.storage, topicId);
+    return Math.max(0, there - (answered.get(topicId) ?? 0));
+  }
+
   /**
    * A session for one grammar topic: the topic's exercise kinds, built only from sentences in
-   * which the topic was detected (the learner's texts first, then Tatoeba).
+   * which the topic was detected (the learner's texts first, then Tatoeba). Sentences this
+   * device showed in the last 60 days are left out, unless too few others are left.
    */
   /** Empty because the server's examples could not be reached: a ServerUnreachableError. */
   async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
@@ -1002,7 +1055,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
     // The check needs 5 items: 10 server examples decide it (a session builds as much from 40).
-    const material = await deps.topicMaterial(opts.detects, check ? READY_EXAMPLES : undefined);
+    const used = check ? undefined : usedSentences(deps.storage, opts.topicId, clock());
+    const material = await deps.topicMaterial(
+      opts.detects,
+      check ? READY_EXAMPLES : undefined,
+      used,
+    );
+    if (material.server)
+      rememberServerExamples(deps.storage, opts.topicId, material.server, clock());
     const { asks: aiFill, wouldAsk } = await addTopicAI(lang, opts, material, check);
     const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<
@@ -1060,19 +1120,33 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return word;
     });
     const model = await deps.model();
-    const session = buildTopicSession(
-      {
-        topicId: opts.topicId,
-        kinds: opts.kinds,
-        sentences: material.sentences,
-        words,
-        size: opts.size ?? 10,
-        known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
-      },
-      createRng(clock()),
+    const build = (sentences: readonly TopicSentence[]) =>
+      buildTopicSession(
+        {
+          topicId: opts.topicId,
+          kinds: opts.kinds,
+          sentences,
+          words,
+          size: opts.size ?? 10,
+          known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
+        },
+        createRng(clock()),
+      );
+    let session = build(
+      used ? material.sentences.filter((s) => !used(s.text)) : material.sentences,
     );
+    // Too few unused ones for a lesson the learner chose: old ones again.
+    if (used && session.length < MIN_TOPIC_ITEMS) session = build(material.sentences);
+    if (session.length < MIN_TOPIC_ITEMS) session = [];
+    else if (!check) {
+      const shown = new Set(material.sentences.map((s) => s.text.trim().replace(/\s+/g, " ")));
+      const had = session
+        .flatMap((x) => [x.prompt.sentence, x.answer, x.prompt.speak])
+        .filter((s): s is string => !!s && shown.has(s.trim().replace(/\s+/g, " ")));
+      rememberUsed(deps.storage, opts.topicId, had, clock());
+    }
     return {
-      session: session.length < MIN_TOPIC_ITEMS ? [] : session,
+      session,
       aiFill,
       wouldAsk,
       ...(material.unreachable ? { unreachable: material.unreachable } : {}),
@@ -1261,6 +1335,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     startPractice,
     startTopicPractice,
     topicPracticeReady,
+    freshCount,
     answerExercise,
     comeBack,
     anotherExample,
