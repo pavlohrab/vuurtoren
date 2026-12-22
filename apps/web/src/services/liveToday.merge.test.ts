@@ -11,9 +11,8 @@ import {
   nextStudyDayStart,
   ref,
 } from "@app/core";
-import type { AppEvent, VuurtorenRepository } from "@app/db";
+import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import {
   AT_9,
   DAY,
@@ -28,6 +27,7 @@ import {
   closeAll,
   dueCards,
   itemsOf,
+  joinWords,
   plansMade,
   refsOf,
   starterList,
@@ -40,24 +40,6 @@ afterEach(closeAll);
 
 const look = async (kit: TodayKit) => (await kit.services.today())!;
 const open = async (kit: TodayKit) => (await kit.today.reviewPlan())!.open;
-
-/** The notes of these words as one, worked out from what `repo` holds. */
-async function merge(repo: VuurtorenRepository, ...keys: string[]) {
-  const col = await repo.nativeCollection("nl", []);
-  const notes = (await repo.nativeWordNotes("nl")).filter((n) => keys.includes(n.note.key!));
-  const reviews = new Map(
-    col.cards.map((c) => [c.id, col.reviews.filter((r) => r.cardId === c.id)]),
-  );
-  const ids = new Set(notes.map((n) => n.note.id));
-  const m = mergeGroup(notes, {
-    cards: col.cards.filter((c) => ids.has(c.noteId)),
-    reviews,
-    options: () => DEFAULT_DECK_OPTIONS,
-    params: [...DEFAULT_FSRS_PARAMS],
-  });
-  for (const e of mergedEvents("nl", [m])) await repo.append(e);
-  return m;
-}
 
 /** A phone and a laptop with the same words, and the phone's plan on both. */
 async function pair(events: Kit["events"], o: Kit = {}) {
@@ -103,7 +85,7 @@ describe("a merge on a day with a plan", () => {
   it("two planned cards that become one are one question, and the day ends on both", async () => {
     const { phone, laptop } = await pair([cards(NEAR)]);
     expect(itemsOf((await look(phone)).plan)).toEqual(["c:2", "c:1", "c:3"]);
-    const m = await merge(laptop.repo, "fiets", "fietsen");
+    const m = await joinWords(laptop.repo, "fiets", "fietsen");
     const stays = ref.card(m.cards[0]!.card);
     const view = await agree(phone, laptop);
     expect(view.progress).toMatchObject({ total: 3, done: 0, lessons: 1 });
@@ -124,7 +106,7 @@ describe("a merge on a day with a plan", () => {
     const { phone, laptop } = await pair([cards(NEAR)]);
     await answerRef(phone, ref.card(id));
     await sync(phone, laptop);
-    await merge(laptop.repo, "fiets", "fietsen");
+    await joinWords(laptop.repo, "fiets", "fietsen");
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2 });
     expect(await finish(phone)).toEqual(["c:3"]);
     // S3: the merged card waits for the next day.
@@ -134,7 +116,7 @@ describe("a merge on a day with a plan", () => {
 
   it("an answer of a device that did not know of the merge does the item everywhere", async () => {
     const { phone, laptop } = await pair([cards(NEAR)]);
-    const m = await merge(laptop.repo, "fiets", "fietsen");
+    const m = await joinWords(laptop.repo, "fiets", "fietsen");
     // As 0.4.9 writes it: on the card that went, without the next study day.
     const gone = m.cards[0]!.from[0]!;
     const previous = (await phone.repo.nativeCard("nl", gone))!.card.schedule!;
@@ -166,7 +148,7 @@ describe("a merge on a day with a plan", () => {
       ]),
     ]);
     expect(refsOf((await look(phone)).plan, "n").sort()).toEqual(["fiets", "fietsen", "hond"]);
-    await merge(phone.repo, "fiets", "fietsen");
+    await joinWords(phone.repo, "fiets", "fietsen");
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 0 });
     expect((await phone.services.reviewQueue()).cards).toHaveLength(2);
     expect(await finish(laptop)).toHaveLength(2);
@@ -184,7 +166,7 @@ describe("a merge on a day with a plan", () => {
     ]);
     const x = ref.item("fietsen", "recall");
     expect(itemsOf((await look(phone)).plan).sort()).toEqual(["c:1", x].sort());
-    await merge(phone.repo, "fiets", "fietsen");
+    await joinWords(phone.repo, "fiets", "fietsen");
     const { progress } = await agree(phone, laptop);
     expect(progress.total).toBe(2);
     expect(await open(phone)).toEqual(["c:1"]);
@@ -197,7 +179,7 @@ describe("a merge on a day with a plan", () => {
       cards(NEAR),
       answered("fietsen", DAY0 - 3 * DAY, { due: DAY0 + DAY }),
     ]);
-    await merge(phone.repo, "fiets", "fietsen");
+    await joinWords(phone.repo, "fiets", "fietsen");
     await finish(phone);
     phone.clock.set(AT_9 + 200 * DAY);
     laptop.clock.set(AT_9 + 200 * DAY);
@@ -217,7 +199,7 @@ describe("a merge on a day with a plan", () => {
         ...usedApp(),
       ],
     });
-    await merge(kit.repo, "fiets");
+    await joinWords(kit.repo, "fiets");
     expect(refsOf((await look(kit)).plan, "n").sort()).toEqual(["fiets", "hond"]);
     expect(await finish(kit)).toHaveLength(2);
   });
@@ -235,7 +217,7 @@ describe("a merge on a day with a plan", () => {
       reason: "known",
       changes: [{ cardId: 2, schedule: knownSchedule(undefined, laptop.clock.now(), () => 0.5) }],
     });
-    await merge(phone.repo, "fiets", "fietsen");
+    await joinWords(phone.repo, "fiets", "fietsen");
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 2 });
     expect((await phone.repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
   });
@@ -245,7 +227,7 @@ describe("a merge while a lesson or Review is open", () => {
   it("Review: the answer to the card that went counts for the word, and its Undo too", async () => {
     const { phone, laptop } = await pair([cards(NEAR)]);
     const shown = (await phone.services.reviewQueue()).cards.map((c) => c.cardId);
-    const m = await merge(laptop.repo, "fiets", "fietsen");
+    const m = await joinWords(laptop.repo, "fiets", "fietsen");
     const gone = m.cards[0]!.from[0]!;
     expect(shown).toContain(gone);
     await sync(phone, laptop);
@@ -269,7 +251,7 @@ describe("a merge while a lesson or Review is open", () => {
       dueCards(1),
     ]);
     const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fietsen")!;
-    await merge(laptop.repo, "fiets", "fietsen");
+    await joinWords(laptop.repo, "fiets", "fietsen");
     await sync(phone, laptop);
     await phone.services.answerExercise(ex, {
       exerciseId: ex.id,
@@ -284,7 +266,7 @@ describe("a merge while a lesson or Review is open", () => {
 
   it("an exercise on the word that went still answers its due card", async () => {
     const { phone, laptop } = await pair([cards(NEAR)]);
-    await merge(laptop.repo, "fiets", "fietsen");
+    await joinWords(laptop.repo, "fiets", "fietsen");
     await sync(phone, laptop);
     await phone.services.answerExercise(
       {
@@ -294,6 +276,9 @@ describe("a merge while a lesson or Review is open", () => {
         kind: "cloze-typed",
         prompt: { text: "Wij ___ niet." },
         answer: "fietsen",
+        // As the day's lesson gives it: a card is graded only by the exercise planned for it (S9).
+        cardId: 2,
+        askedRung: 3,
       } as never,
       { exerciseId: "e", answer: "fietsen", hintsUsed: 0, ms: 3000 },
     );

@@ -10,6 +10,8 @@ import {
 } from "@app/anki";
 import {
   type CardSchedule,
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type Exercise,
   type ItemRef,
@@ -32,6 +34,7 @@ import { createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
+import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import type { Settings } from "./types.js";
 
 export const MIN = 60_000;
@@ -404,4 +407,22 @@ export async function sync(a: TodayKit, b: TodayKit): Promise<void> {
     await k.repo.importEvents(events.filter((e) => e.deviceId !== k.repo.deviceId));
     k.practice.invalidate();
   }
+}
+
+/** The notes of these words as one, worked out from what `repo` holds. */
+export async function joinWords(repo: VuurtorenRepository, ...keys: string[]) {
+  const col = await repo.nativeCollection("nl", []);
+  const notes = (await repo.nativeWordNotes("nl")).filter((n) => keys.includes(n.note.key!));
+  const reviews = new Map(
+    col.cards.map((c) => [c.id, col.reviews.filter((r) => r.cardId === c.id)]),
+  );
+  const ids = new Set(notes.map((n) => n.note.id));
+  const m = mergeGroup(notes, {
+    cards: col.cards.filter((c) => ids.has(c.noteId)),
+    reviews,
+    options: () => DEFAULT_DECK_OPTIONS,
+    params: [...DEFAULT_FSRS_PARAMS],
+  });
+  for (const e of mergedEvents("nl", [m])) await repo.append(e);
+  return m;
 }

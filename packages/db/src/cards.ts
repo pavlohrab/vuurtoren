@@ -1050,6 +1050,8 @@ export function nativeQueries(driver: SqlDriver) {
       }));
     },
 
+    nativeWordsNow: (lang: string) => wordsNow(driver, lang),
+
     async nativeCardNow(lang: string, cardId: number): Promise<number> {
       return (await cardsNow(driver, lang)).get(cardId) ?? cardId;
     },

@@ -1399,6 +1399,8 @@ export interface Repository {
   nativeFresh(
     lang: string,
   ): Promise<{ id: number; key: string | null; deck: string; position: number }[]>;
+  /** Native mode: the words that went in a merge, each with the word that stayed. */
+  nativeWordsNow(lang: string): Promise<ReadonlyMap<string, string>>;
   /** Native mode: the card itself, or the one it was merged into. */
   nativeCardNow(lang: string, cardId: number): Promise<number>;
   /** Native mode: the cards `ids` that are still there, or every card that was answered. */

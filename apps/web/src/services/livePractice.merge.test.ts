@@ -1,0 +1,362 @@
+/**
+ * Two words made one (a word from Anki and ours) and what lessons and Practice do with them: the
+ * word is counted and asked once, through the card that stayed, also when the merge comes in while
+ * a lesson is open (spec S9, S65).
+ */
+import { type Exercise, type Skill, UNGRADED, ref } from "@app/core";
+import type { AppEvent } from "@app/db";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  HOUR,
+  type Kit,
+  MIN,
+  type TodayKit,
+  answer,
+  answered,
+  cards,
+  closeAll,
+  joinWords,
+  sync,
+  todaySetup,
+  usedApp,
+} from "./todayTestKit.js";
+
+afterEach(closeAll);
+
+const SKILLS: Skill[] = ["recognition", "recall"];
+const asked = (xs: readonly Exercise[]) =>
+  xs.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.key);
+const reviewsToday = async (kit: TodayKit) =>
+  (await kit.repo.nativeReviews("nl")).filter((r) => r.at >= DAY0);
+/** Saved while reading, looked up and marked by hand: what the app keeps by word. */
+const met = (key: string): AppEvent[] => [
+  { type: "WordLookedUp", lang: "nl", key, textId: "t", at: DAY0 - 2 * DAY } as AppEvent,
+  { type: "WordStateSet", lang: "nl", key, state: "learning" },
+];
+/** The word from Anki, by its own name or by the same one. */
+const NAMES = ["fietsen", "fiets"];
+
+/** Our card of "fiets" (1) and Anki's (2), both answered `last` days ago, with other words. */
+const both = (anki: string, due: number, lastReview = due - 10 * DAY): AppEvent[] => [
+  ...usedApp(),
+  cards([
+    // Due first, so a day with one card a word has this one. It goes: Anki's stays.
+    { key: "fiets", id: 1, due: due - HOUR, lastReview },
+    { key: "hond", id: 3, due: DAY0 + 5 * DAY, lastReview: DAY0 - DAY },
+    { key: "boom", id: 4, due: DAY0 + 5 * DAY, lastReview: DAY0 - DAY },
+  ]),
+  cards([{ key: anki, id: 2, due, lastReview }], { origin: "apkg" }),
+];
+
+async function pair(events: AppEvent[], o: Kit = {}) {
+  const phone = await todaySetup({ starter: [], events, ...o });
+  await phone.services.today();
+  const laptop = await todaySetup({ starter: [], deviceId: "e", ...o });
+  await sync(phone, laptop);
+  await phone.services.today();
+  phone.clock.set(AT_9 + MIN);
+  laptop.clock.set(AT_9 + MIN);
+  return { phone, laptop };
+}
+
+describe.each(NAMES)("Practice after fiets went into %s from Anki", (anki) => {
+  const history = (due: number) => [
+    ...both(anki, DAY0 + 5 * DAY, DAY0 - DAY),
+    ...met("fiets"),
+    ...met(anki),
+    answered("fiets", DAY0 - 3 * DAY, { due }),
+    answered(anki, DAY0 - 2 * DAY, { due, skill: "listening", correct: false, kind: "dictation" }),
+    ...met("vis"),
+    answered("vis", DAY0 - 3 * DAY, { due }),
+  ];
+
+  it.each([DAY0 - HOUR, DAY0 + DAY + HOUR])("counts neither's exercises (due %d)", async (due) => {
+    const kit = await todaySetup({ starter: [], events: history(due) });
+    await joinWords(kit.repo, "fiets", anki);
+    const o = await kit.services.practiceOverview();
+    const soon = due < DAY0 + DAY;
+    expect(o).toMatchObject({ due: soon ? 1 : 0, tomorrow: soon ? 0 : 1, newAvailable: 0 });
+    expect(o.cardWords).toBe(3);
+    expect((await kit.services.lessonSources!(null)).tomorrow).toEqual(soon ? [] : ["vis"]);
+  });
+
+  it.each([undefined, SKILLS])("asks neither by choice (skills: %s)", async (skills) => {
+    const kit = await todaySetup({ starter: [], events: history(DAY0 - HOUR) });
+    await joinWords(kit.repo, "fiets", anki);
+    const lesson = await kit.services.startPractice({ size: 20, ...(skills ? { skills } : {}) });
+    expect(new Set(asked(lesson))).toEqual(new Set(["vis"]));
+  });
+
+  it("is one of the mistakes until it is right", async () => {
+    const kit = await todaySetup({ starter: [], events: history(DAY0 - HOUR) });
+    await joinWords(kit.repo, "fiets", anki);
+    expect((await kit.services.lessonSources!(null)).mistakes).toEqual([anki]);
+    const [ex] = await kit.services.startPractice({ keys: ["fiets"], size: 5 });
+    await answer(kit, ex!);
+    expect((await kit.services.lessonSources!(null)).mistakes).toEqual([]);
+    // An exercise by choice grades no card (S9).
+    expect(await reviewsToday(kit)).toEqual([]);
+  });
+
+  it.each([undefined, SKILLS])("is asked once when named by both (skills: %s)", async (skills) => {
+    const kit = await todaySetup({ starter: [], events: history(DAY0 - HOUR) });
+    await joinWords(kit.repo, "fiets", anki);
+    const keys = [...new Set([anki, "fiets"])];
+    const o = { size: 5, ...(skills ? { skills } : {}) };
+    const lesson = await kit.services.startPractice({ keys, ...o });
+    expect(new Set(asked(lesson))).toEqual(new Set([anki]));
+    // The word that went by itself: the lesson of the word that stayed.
+    const alone = await kit.services.startPractice({ keys: ["fiets"], ...o });
+    expect(asked(alone).length).toBeGreaterThan(0);
+    expect(new Set(asked(alone))).toEqual(new Set([anki]));
+  });
+
+  it("the day's plan of the next day has it once, on its card", async () => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...history(DAY0 - HOUR),
+        cards([{ key: "tas", id: 9, deck: "Vuurtoren::Dutch 1–500" }]),
+      ],
+    });
+    await joinWords(kit.repo, "fiets", anki);
+    kit.clock.set(AT_9 + 6 * DAY);
+    const plan = (await kit.services.today())!.plan;
+    const mine = plan.steps.flatMap((s) => s.items).filter((r) => /fiets|^c:[12]$/.test(r));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatch(/^c:/);
+  });
+});
+
+describe("a word that was only met, merged into a card", () => {
+  it("is no new word of the day beside its card", async () => {
+    const seen = { type: "WordLookedUp", lang: "nl", key: "fietsen", textId: "t", at: DAY0 - DAY };
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY),
+        seen as AppEvent,
+        cards([{ key: "tas", id: 9, deck: "Vuurtoren::Dutch 1–500" }]),
+      ],
+    });
+    await joinWords(kit.repo, "fiets", "fietsen");
+    const items = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
+    expect(items).toContain(ref.newWord("tas"));
+    expect(items.filter((r) => r.includes("fiets"))).toEqual([]);
+  });
+
+  it("the words tapped in a text name it once", async () => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        {
+          type: "TextImported",
+          textId: "t",
+          title: "T",
+          lang: "nl",
+          source: { kind: "paste" },
+          content: "Een fiets.",
+        } as AppEvent,
+        ...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY),
+        ...met("fiets"),
+        ...met("fietsen"),
+      ],
+    });
+    await joinWords(kit.repo, "fiets", "fietsen");
+    expect((await kit.services.lessonSources!("t")).page!.keys).toEqual(["fietsen"]);
+  });
+});
+
+describe.each(NAMES)("a lesson that is open when fiets goes into %s from Anki", (anki) => {
+  /** The exercise of the card that goes, and the card that stays. */
+  async function openLesson(events: AppEvent[]) {
+    const { phone, laptop } = await pair(events);
+    const { exercises } = (await phone.services.startToday())!;
+    const m = await joinWords(laptop.repo, "fiets", anki);
+    const stays = m.cards[0]!.card;
+    const gone = m.cards[0]!.from[0]!;
+    return { phone, laptop, exercises, stays, gone };
+  }
+  const due = () => both(anki, DAY0 - DAY);
+
+  it.each([true, false])(
+    "the answer reaches the card that stays, once (right: %s)",
+    async (right) => {
+      const { phone, laptop, exercises, stays, gone } = await openLesson(due());
+      await sync(phone, laptop);
+      const ex = exercises.find((e) => e.cardId === gone)!;
+      await answer(phone, ex, right);
+      // Another name has an exercise of its own in this lesson: the card has its answer of the day.
+      const other = exercises.find((e) => e.cardId === stays);
+      if (other) await answer(phone, other, right);
+      await sync(phone, laptop);
+      for (const kit of [phone, laptop]) {
+        expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([stays]);
+        const [card] = await kit.repo.nativeKeyCards("nl", ["fiets"], DAY0);
+        expect(card!.card.schedule!.lastReview).toBe(AT_9 + MIN);
+        expect((await kit.services.today())!.progress).toMatchObject({ left: 0 });
+      }
+    },
+  );
+
+  it("is not graded again when the other device answered the card that stays", async () => {
+    const { phone, laptop, exercises, stays, gone } = await openLesson(due());
+    await laptop.services.answerReview(stays, 3, 1000);
+    await sync(phone, laptop);
+    phone.clock.set(AT_9 + 2 * MIN);
+    await answer(
+      phone,
+      exercises.find((e) => e.cardId === gone)!,
+    );
+    await sync(phone, laptop);
+    for (const kit of [phone, laptop]) expect(await reviewsToday(kit)).toHaveLength(1);
+  });
+
+  it("gives the same when the merge comes after the answer", async () => {
+    const { phone, laptop, exercises, stays, gone } = await openLesson(due());
+    await answer(
+      phone,
+      exercises.find((e) => e.cardId === gone)!,
+    );
+    await sync(phone, laptop);
+    for (const kit of [phone, laptop])
+      expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([stays]);
+  });
+
+  it.each([true, false])(
+    "a new word's first answer reaches the started card (synced: %s)",
+    async (first) => {
+      const { phone, laptop } = await pair([
+        ...usedApp(),
+        cards([{ key: anki, id: 2 }]),
+        cards([{ key: "hond", id: 3, due: DAY0 - DAY }]),
+      ]);
+      const { exercises } = (await phone.services.startToday())!;
+      // The laptop has the word from Anki as well, with answers.
+      await laptop.repo.append(
+        cards([{ key: "fiets", id: 1, due: DAY0 + 3 * DAY, lastReview: DAY0 - 6 * DAY }], {
+          origin: "apkg",
+        }),
+      );
+      const stays = (await joinWords(laptop.repo, "fiets", anki)).cards[0]!.card;
+      const ex = exercises.find((e) => e.startsCard)!;
+      expect(ex.key).toBe(anki);
+      if (first) await sync(phone, laptop);
+      await answer(phone, ex);
+      await sync(phone, laptop);
+      for (const kit of [phone, laptop])
+        expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([stays]);
+    },
+  );
+});
+
+describe("exercises of words whose cards have not started", () => {
+  const events = () => [
+    ...usedApp(),
+    cards([{ key: "fiets", id: 1 }]),
+    cards([{ key: "fietsen", id: 2 }], { origin: "apkg" }),
+    ...met("fiets"),
+    ...met("fietsen"),
+    answered("fietsen", DAY0 - 100 * DAY, { due: DAY0 - HOUR }),
+  ];
+
+  it("an open one goes on from the schedule it had", async () => {
+    const stateAfter = async (merge: boolean) => {
+      const { phone, laptop } = await pair(events());
+      const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fietsen")!;
+      await joinWords(laptop.repo, "fiets", "fietsen");
+      if (merge) await sync(phone, laptop);
+      return (await answer(phone, ex)).next!;
+    };
+    const { key: _a, ...with_ } = await stateAfter(true);
+    const { key: _b, ...without } = await stateAfter(false);
+    expect(with_).toEqual(without);
+  });
+
+  it("one that was due today is still due after a merge at noon", async () => {
+    const kit = await todaySetup({ starter: [], events: events() });
+    expect((await kit.services.practiceOverview()).due).toBe(1);
+    await joinWords(kit.repo, "fiets", "fietsen");
+    kit.practice.invalidate();
+    expect((await kit.services.practiceOverview()).due).toBe(1);
+  });
+});
+
+describe("a planned exercise of a word that got a due card since", () => {
+  it("is answered through the card, once", async () => {
+    const { phone, laptop } = await pair([
+      ...usedApp(),
+      ...met("fiets"),
+      answered("fiets", DAY0 - 3 * DAY, { due: DAY0 - HOUR }),
+    ]);
+    // A deck file with the word, imported on the laptop.
+    await laptop.repo.append(cards([{ key: "fiets", id: 2, due: DAY0 - DAY }], { origin: "apkg" }));
+    await sync(phone, laptop);
+    const { exercises } = (await phone.services.startToday())!;
+    expect(asked(exercises)).toEqual(["fiets"]);
+    await answer(
+      phone,
+      exercises.find((e) => !UNGRADED.has(e.kind))!,
+    );
+    expect((await reviewsToday(phone)).map((r) => r.cardId)).toEqual([2]);
+    expect((await phone.services.today())!.progress).toMatchObject({ left: 0 });
+    phone.clock.set(AT_9 + DAY);
+    const next = (await phone.services.today())!.plan.steps.flatMap((s) => s.items);
+    expect(next.filter((r) => /fiets|c:2/.test(r))).toEqual([]);
+  });
+});
+
+describe("another meaning of a word has a card of its own (decisions 68 and 69)", () => {
+  const overview = async (carded: string, practiced: string) => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        cards([{ key: carded, id: 1, due: DAY0 + 5 * DAY, lastReview: DAY0 - DAY }]),
+        ...met(practiced),
+        answered(practiced, DAY0 - 3 * DAY, { due: DAY0 - HOUR }),
+      ],
+    });
+    const items = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
+    return { due: (await kit.services.practiceOverview()).due, items };
+  };
+
+  it.each([
+    ["bank~bench", "bank"],
+    ["bank", "bank~bench"],
+  ])("a started card of %s leaves the exercises of %s", async (carded, practiced) => {
+    const { due, items } = await overview(carded, practiced);
+    expect(due).toBe(1);
+    expect(items).toContain(ref.item(practiced, "recall"));
+  });
+
+  it.each(["bank~bench", "bank"])("and takes those of %s itself", async (key) => {
+    expect(await overview(key, key)).toEqual({ due: 0, items: [] });
+  });
+});
+
+it("a card whose meaning is named while its lesson is open keeps its answer", async () => {
+  const kit = await todaySetup({
+    starter: [],
+    events: [...usedApp(), cards([{ key: "bank", id: 1, due: DAY0 - DAY }], { origin: "apkg" })],
+  });
+  const { exercises } = (await kit.services.startToday())!;
+  const [note] = await kit.repo.nativeWordNotes("nl");
+  await kit.repo.append({
+    type: "NativeNotesConverted",
+    lang: "nl",
+    notetypes: [],
+    decks: [],
+    notes: [{ ...note!.note, key: "bank~bench" }],
+    cards: [{ id: 1, deck: "Vuurtoren::Reading", position: 1 }],
+  });
+  await answer(
+    kit,
+    exercises.find((e) => e.cardId === 1)!,
+  );
+  expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
+  expect((await kit.services.today())!.progress).toMatchObject({ left: 0 });
+});

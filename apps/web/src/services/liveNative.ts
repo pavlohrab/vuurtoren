@@ -57,6 +57,7 @@ import {
   renderTemplate,
   replayReviews,
   stripHtml,
+  splitMeaningKey,
   studyDayStart,
   trainingSequences,
   tuningDue,
@@ -71,6 +72,7 @@ import {
   type NativeKeyCard,
   mixIn,
 } from "@app/db";
+import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
@@ -1145,14 +1147,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
   type CardToAnswer = Pick<NativeKeyCard, "card" | "options">;
 
-  /** The planned card, unless it was answered since, taken out of the reviews, or has another word. */
+  /**
+   * The planned card, or the one it was merged into since, unless that was answered since, taken out
+   * of the reviews, or has another word. The same word with its meaning named is no other word: a
+   * word from Anki gets that when it comes in.
+   */
   async function plannedCard(
     lang: string,
     key: string,
     { id, since }: PlannedCard,
   ): Promise<CardToAnswer | undefined> {
-    const v = await repo.nativeCard(lang, id);
-    if (!v || v.card.suspended || v.note.key !== key) return undefined;
+    const v = await repo.nativeCard(lang, await repo.nativeCardNow(lang, id));
+    const word = v?.note.key;
+    const same = word === key || (word && splitMeaningKey(word).lemma === key);
+    if (!v || v.card.suspended || !same) return undefined;
     return (v.card.schedule?.lastReview ?? -Infinity) < since ? v : undefined;
   }
 
@@ -1176,13 +1184,21 @@ export function createLiveNative(deps: LiveNativeDeps) {
     );
   }
 
-  /** The first new card of a word that has no answered card yet. */
-  async function newCard(lang: string, key: string): Promise<CardToAnswer | undefined> {
-    const cards = await repo.nativeKeyCards(lang, [normalizeKey(key)], studyDayStart(now()));
-    if (cards.some((c) => c.card.schedule)) return undefined;
-    return cards
-      .filter((c) => !c.card.suspended)
-      .sort((a, b) => a.card.position - b.card.position || a.card.id - b.card.id)[0];
+  /**
+   * The first new card of a word that has no answered card yet. When the card the lesson was made
+   * for (`was`) went into an answered one since, the answer is for that one, as it is when the merge
+   * comes after the answer.
+   */
+  async function newCard(
+    lang: string,
+    key: string,
+    was?: PlannedCard,
+  ): Promise<CardToAnswer | undefined> {
+    const fresh = firstNewCard(
+      await repo.nativeKeyCards(lang, [normalizeKey(key)], studyDayStart(now())),
+    );
+    if (fresh || !was || (await repo.nativeCardNow(lang, was.id)) === was.id) return fresh;
+    return plannedCard(lang, key, was);
   }
 
   let feeding: Promise<unknown> = Promise.resolve();
@@ -1248,8 +1264,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
     exercise: (key: string, grade: Grade, ms: number, card: PlannedCard) =>
       feedWord((lang) => plannedCard(lang, key, card), RATING_OF[grade], ms, "practice"),
     /** The first answer to a new word of the day's plan starts its card. */
-    introduce: (key: string, grade: "good" | "hard"): Promise<boolean> =>
-      feedWord((lang) => newCard(lang, key), RATING_OF[grade], 0, "practice"),
+    introduce: (key: string, grade: "good" | "hard", card?: PlannedCard): Promise<boolean> =>
+      feedWord((lang) => newCard(lang, key, card), RATING_OF[grade], 0, "practice"),
     /** A reader blank was answered (first answer per blank). */
     cloze: (key: string, correct: boolean, hinted: boolean) => {
       const rating = !correct ? 1 : hinted ? 2 : 3;
