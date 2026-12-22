@@ -50,8 +50,9 @@ def main() -> int:
             f"  min {min(counts.values())}/{MAX_PER_TOPIC}",
             flush=True,
         )
-    for topic, n in counts.items():
-        print(f"{topic:22} {n}")
+    # Counted again: the requests after a topic's own can have found more for it.
+    for topic in sorted(TOPICS):
+        print(f"{topic:22} {len(scanner.examples(topic, MAX_PER_TOPIC, budget_s=0))}")
     return 0
 
 

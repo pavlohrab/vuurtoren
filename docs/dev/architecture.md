@@ -384,9 +384,9 @@ from there.
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives
   (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The detector hash
-  covers `grammar.py` and the word lists in `rules/nl/`, so a changed list also needs a new archive. The offline installer
-  and the `-full` image bundle it, and the server unpacks it when it fits the installed sentences
-  and the current detectors. The standard installer and the standard image build it on the device
+  covers `grammar.py`, the lists in `rules/nl/` and the number of examples a topic keeps (400), so
+  a change in any of them needs a new archive. The offline installer and the `-full` image bundle
+  it, and the server unpacks it when it fits the installed sentences and the current detectors. The standard installer and the standard image build it on the device
   after the sentence pack arrives (about a minute), as they do when the detectors change.
 - **Audio** (`audio-nl`, optional, about 230 MB) holds the starter words, their example sentences
   and the bundled stories (sentences and paragraphs), spoken with Google Chirp 3 HD, Aoede and

@@ -241,6 +241,27 @@ def test_build_script_scans_all_sentences_by_default(
     assert next(scans, None) is None  # it went on past 60,000 to the end
 
 
+def test_build_script_prints_what_each_topic_has_at_the_end(
+    sentence_db: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every request moves the shared scan, so a topic counted early can have more at the end."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import build_grammar_examples
+
+    found = 0
+
+    def examples(_self: GrammarExamples, _topic: str, _limit: int, budget_s: float) -> list[None]:
+        nonlocal found
+        found += budget_s > 0
+        return [None] * found
+
+    monkeypatch.setattr(GrammarExamples, "examples", examples)
+    monkeypatch.setattr(GrammarExamples, "progress", lambda _self: (45, True))
+    monkeypatch.setattr(sys, "argv", ["build_grammar_examples.py"])
+    assert build_grammar_examples.main() == 0
+    assert {int(line.split()[1]) for line in capsys.readouterr().out.splitlines()} == {found}
+
+
 def test_a_sentence_outside_the_list_is_never_stored_or_served(
     negation_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
