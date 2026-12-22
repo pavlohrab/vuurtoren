@@ -83,7 +83,7 @@ export function AISettings() {
   // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
   return (
-    <section className="stack" aria-label="AI">
+    <section className="stack" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
       <div style={{ maxWidth: 320 }}>
         <Select
