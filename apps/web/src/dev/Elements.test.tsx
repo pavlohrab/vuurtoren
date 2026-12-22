@@ -84,3 +84,34 @@ it("has a field with an icon, a disabled select, and a play button playing and w
   expect(screen.getByRole("button", { name: "Playing" })).toHaveAttribute("data-playing");
   expect(screen.getByRole("button", { name: "No recording" })).toHaveClass("play-btn--none");
 });
+it.each([
+  ["left", -60, 0, "Again", "var(--danger)"],
+  ["down", 0, 60, "Hard", "#b7791f"],
+  ["right", 60, 0, "Good", "var(--success)"],
+  ["up", 0, -60, "Easy", "#2f6fa8"],
+])("the Review card leans %s in the color of its answer, and rests on --tower", (...row) => {
+  const [, dx, dy, label, color] = row;
+  draw();
+  const card = document.querySelector<HTMLElement>('[data-swipe-card="xy"]')!;
+  const edge = () => card.style.getPropertyValue("--edge");
+  const send = (kind: "pointerDown" | "pointerMove" | "pointerCancel", x: number, y: number) =>
+    fireEvent[kind](card, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      buttons: 1,
+      clientX: 200 + x,
+      clientY: 300 + y,
+    });
+  expect(edge()).toBe("var(--tower)");
+  send("pointerDown", 0, 0);
+  send("pointerMove", dx, dy);
+  expect(edge()).toBe(color);
+  expect(card).toHaveTextContent(label);
+  expect(screen.getByRole("button", { name: label }).style.color).toBe("var(--rate)");
+  expect(screen.getByRole("button", { name: label }).style.getPropertyValue("--rate")).toBe(color);
+  // It leans no more once it is back under 45 px.
+  send("pointerMove", dx / 3, dy / 3);
+  expect(edge()).toBe("var(--tower)");
+  expect(card.style.border).toContain("var(--edge)");
+});

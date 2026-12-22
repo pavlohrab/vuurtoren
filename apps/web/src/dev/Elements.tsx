@@ -48,11 +48,12 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 
 const LONG = "verzekeringsmaatschappij";
 const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
-const ANSWERS: [Direction, string][] = [
-  ["left", "Again"],
-  ["down", "Hard"],
-  ["right", "Good"],
-  ["up", "Easy"],
+/** Each answer with its color, as in Review (review.css). */
+const ANSWERS: [Direction, string, string][] = [
+  ["left", "Again", "var(--danger)"],
+  ["down", "Hard", "#b7791f"],
+  ["right", "Good", "var(--success)"],
+  ["up", "Easy", "#2f6fa8"],
 ];
 
 const line: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 };
@@ -166,27 +167,43 @@ function SortCard() {
   );
 }
 
+/** A grade button in the color of its answer. */
+const rated = (rate: string) =>
+  ({
+    "--rate": rate,
+    color: "var(--rate)",
+    border: "1.5px solid color-mix(in srgb, var(--rate) 55%, var(--line-strong))",
+  }) as CSSProperties;
+
 function ReviewCard() {
   const { card, swipe, word, last } = useCard("xy");
+  const leaning = ANSWERS.find(([d]) => d === swipe.leaning);
   return (
     <Part name="Review card">
       <div {...swipe.handlers} style={{ paddingTop: 24, touchAction: "pan-y" }}>
         <div
           ref={card}
           data-swipe-card="xy"
-          style={{ ...paper, ...(swipe.leaning ? { borderColor: "var(--accent)" } : {}) }}
+          style={
+            {
+              ...paper,
+              "--edge": leaning?.[2] ?? "var(--tower)",
+              border: "2px solid var(--edge)",
+              boxShadow: leaning
+                ? "0 0 0 4px color-mix(in srgb, var(--edge) 18%, transparent)"
+                : "none",
+            } as CSSProperties
+          }
         >
           <span lang="nl" style={{ font: "500 28px/1.2 var(--font-reading)" }}>
             {word}
           </span>
-          <span className="k-hint">
-            {ANSWERS.find(([d]) => d === swipe.leaning)?.[1] ?? "Swipe four ways"}
-          </span>
+          <span className="k-hint">{leaning?.[1] ?? "Swipe four ways"}</span>
         </div>
       </div>
       <div style={line}>
-        {ANSWERS.map(([dir, label]) => (
-          <Button key={dir} onClick={() => swipe.decide(dir, "button")}>
+        {ANSWERS.map(([dir, label, rate]) => (
+          <Button key={dir} style={rated(rate)} onClick={() => swipe.decide(dir, "button")}>
             {label}
           </Button>
         ))}
