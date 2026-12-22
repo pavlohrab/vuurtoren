@@ -311,6 +311,55 @@ describe("focus and what stays live", () => {
   });
 });
 
+describe("the focus after a dialog or a sheet", () => {
+  it("a dialog in a sheet gives it back to the sheet, and Escape then closes the sheet", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const page = (child: boolean) => (
+      <Page start kind="drag" onOpenChange={onOpenChange}>
+        <button type="button">Move</button>
+        <Dialog title="Delete?" open={child} onOpenChange={() => rerender(page(false))} />
+      </Page>
+    );
+    const { rerender } = render(page(false));
+    expect(sheet()).toHaveFocus();
+    rerender(page(true));
+    await user.keyboard("{Escape}");
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(document.querySelector(".k-sheet")).toHaveFocus();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+  it("a sheet whose opener is gone gives it to what is left nearest", async () => {
+    const user = userEvent.setup();
+    const page = (open: boolean, row: boolean) => (
+      <main>
+        <ul>
+          <li>{row ? <button type="button">Menu of Het weer</button> : null}</li>
+          <li>
+            <button type="button">Menu of De buren</button>
+          </li>
+        </ul>
+        <Sheet
+          kind="menu"
+          label="Menu"
+          open={open}
+          onOpenChange={() => rerender(page(false, false))}
+        >
+          <button type="button">Delete</button>
+        </Sheet>
+      </main>
+    );
+    const { rerender } = render(page(false, true));
+    button("Menu of Het weer").focus();
+    rerender(page(true, true));
+    expect(button("Delete")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(button("Menu of De buren")).toHaveFocus();
+  });
+});
+
 describe("the menu sheet's exit", () => {
   it("a menu sheet leaves in 200 ms and stays mounted until then", async () => {
     const style = document.createElement("style");

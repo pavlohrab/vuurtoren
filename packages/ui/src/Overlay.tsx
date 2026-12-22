@@ -2,6 +2,7 @@ import * as RDialog from "@radix-ui/react-dialog";
 import * as RPopover from "@radix-ui/react-popover";
 import * as RTooltip from "@radix-ui/react-tooltip";
 import { type CSSProperties, type ReactNode, useRef } from "react";
+import { useFocusBack } from "./focusBack.js";
 
 export interface DialogProps {
   open: boolean;
@@ -11,8 +12,12 @@ export interface DialogProps {
   children?: ReactNode;
 }
 
-/** Modal dialog with focus trap, Esc to close and a required accessible title. */
+/**
+ * Modal dialog with focus trap, Esc to close and a required accessible title. The screen opens it,
+ * so Radix knows no trigger to give the focus back to, and we do that.
+ */
 export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
+  const giveBack = useFocusBack(open);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -20,6 +25,10 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <RDialog.Content
           className="k-dialog"
           data-rm-fade=""
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            giveBack();
+          }}
           {...(description ? {} : { "aria-describedby": undefined })}
         >
           <RDialog.Title className="k-dialog-title">{title}</RDialog.Title>

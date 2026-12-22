@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { useFocusBack } from "./focusBack.js";
 import { motionAttr, useMotion } from "./motion.js";
 import { makeInert, tabFrom, tabStops } from "./sheetFocus.js";
 import { type SheetSize, useDragSheet } from "./useDragSheet.js";
@@ -92,19 +93,15 @@ export function Sheet(p: SheetProps) {
     p.onSizeChange?.(s);
   };
 
-  // As it opens, before anything in it takes the focus: what had it, and how far a sheet on its
-  // way out had come.
+  const giveBack = useFocusBack(open);
+  // As it opens: how far a sheet on its way out had come.
   const [was, setWas] = useState(false);
   const [mounted, setMounted] = useState(open);
-  const [opener, setOpener] = useState<Element | null>(null);
   const [turn, setTurn] = useState<Turn>(null);
   if (open !== was) {
     setWas(open);
     if (!drag) setTurn(readTurn(el, scrim));
-    if (open) {
-      setMounted(true);
-      setOpener(document.activeElement);
-    }
+    if (open) setMounted(true);
   }
 
   const close = () => p.onOpenChange(false);
@@ -165,12 +162,6 @@ export function Sheet(p: SheetProps) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, el]);
 
-  /** The focus goes back to what opened it, unless the learner has moved on. */
-  const giveBack = () => {
-    const now = document.activeElement;
-    if (now && now !== document.body && !el?.contains(now)) return;
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-  };
   const takeFocus = () => {
     const first = drag || !body ? undefined : tabStops(body)[0];
     (first ?? el)?.focus({ preventScroll: true });
@@ -179,7 +170,7 @@ export function Sheet(p: SheetProps) {
   // on its way out takes it again, since Radix gives it only to one that is new on the page.
   useLayoutEffect(() => {
     if (!el) return;
-    if (!open) giveBack();
+    if (!open) giveBack(el);
     else if (!el.contains(document.activeElement)) takeFocus();
   }, [open]);
 
@@ -238,7 +229,7 @@ export function Sheet(p: SheetProps) {
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            giveBack();
+            giveBack(el);
           }}
         >
           {drag ? (
