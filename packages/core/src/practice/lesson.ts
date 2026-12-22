@@ -57,7 +57,8 @@ export interface LessonInput {
   dueOnly?: boolean;
   /**
    * The first day with a plan, null before there is one. Given, a rung must be opened, a word does
-   * not get a kind it had the last day it was asked when another fits, and a meaning choice has its sentence.
+   * not get a kind it had the last day it was asked when another fits, and a meaning choice has its
+   * sentence.
    */
   firstPlanDay?: number | null | undefined;
   /**
@@ -239,7 +240,7 @@ export function askAt(ask: ChooseInput, atRung: 1 | 2 | 3): Exercise | null {
  * the meaning".
  */
 function rotate(
-  pick: (avoid: ReadonlySet<ExerciseKind>) => Exercise | null,
+  pick: (avoid: ReadonlySet<ExerciseKind>, rung?: number) => Exercise | null,
   leaveOut: readonly ReadonlySet<ExerciseKind>[],
   hasCard: boolean,
 ): Exercise | null {
@@ -247,7 +248,7 @@ function rotate(
   if (!any) return null;
   const rung = stageOf(STEP_OF[any.kind]);
   for (const avoid of leaveOut) {
-    const other = pick(avoid);
+    const other = pick(avoid, rung);
     if (!other || stageOf(STEP_OF[other.kind]) !== rung) continue;
     if (!(hasCard && STEP_OF[other.kind] === 1 && STEP_OF[any.kind] > 1)) return other;
   }
@@ -372,11 +373,20 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
         (item ? (choices.find((ex) => ex.kind !== "use") ?? choices[0] ?? null) : null);
     } else {
       const open = openRung(input.answers, key, input.firstPlanDay, floor);
-      // A due item is asked, but never above its open rung.
+      // A due item with nothing within the guard rail is asked, but never above its open rung.
+      const guarded = chooseExercise({ ...ask, open }) !== null;
       chosen = rotate(
-        (avoid) =>
-          chooseExercise({ ...ask, open, avoid }) ??
-          (item ? askAt({ ...ask, open, avoid }, open) : null),
+        (avoid, rung) => {
+          const from = {
+            ...ask,
+            open,
+            avoid,
+            // The pick runs over all open rungs, so another kind is looked for in this one.
+            candidates: rung ? choices.filter((ex) => stageOf(STEP_OF[ex.kind]) === rung) : choices,
+          };
+          if (guarded) return chooseExercise(from);
+          return item ? askAt(from, open) : null;
+        },
         leaveOut,
         hasCard,
       );

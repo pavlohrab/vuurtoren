@@ -588,6 +588,17 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     expect(got.every((k) => STEP_OF[k] <= 4)).toBe(true);
   });
 
+  it("another kind of the rung is taken although the best pick is on another rung", () => {
+    const input = {
+      ...lessonBase,
+      words: [{ ...kat, state: "known" as const }, ...pool],
+      signals: [sig("kat", { state: "known", hasCard: false, pKnown: 0.65 })],
+      answers: [right("kat", "scramble", TODAY_START - HOUR)],
+      only: new Set(["kat"]),
+    };
+    expect([...kinds(input)]).toEqual(["listen-build"]);
+  });
+
   it("a card word with only step 1 kinds still does not get the last one", () => {
     const input = {
       ...lessonBase,
