@@ -1,0 +1,673 @@
+/**
+ * The element gallery (/elements): every shared part of 0.5.0 in each of its states, for review
+ * and for the phone check. It is for us and is never in a release build (router.tsx).
+ */
+import { ArrowRight, MoreHorizontal, Pencil, Plus, Share2, Trash2, Volume2 } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  Count,
+  type Direction,
+  DropdownMenu,
+  Input,
+  PageHead,
+  Select,
+  Sheet,
+  StepSlider,
+  Switch,
+  Tabs,
+  Textarea,
+  useMotion,
+  useSwipeCard,
+  useToast,
+} from "@app/ui";
+
+const LONG = "verzekeringsmaatschappij";
+const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
+const ANSWERS: [Direction, string][] = [
+  ["left", "Again"],
+  ["down", "Hard"],
+  ["right", "Good"],
+  ["up", "Easy"],
+];
+
+const line: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 };
+const column: CSSProperties = { display: "flex", flexDirection: "column", gap: 12 };
+const settingRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  minHeight: 44,
+};
+/** The words take the row, so a busy switch's spinner stays beside its switch. */
+const rowLabel: CSSProperties = { flex: 1 };
+const paper: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 8,
+  height: 220,
+  padding: 26,
+  border: "2px solid var(--tower)",
+  background: "var(--sheet)",
+  overflowWrap: "anywhere",
+  userSelect: "none",
+};
+
+function Part({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <section className="k-section" style={column}>
+      <h2 className="k-section-title">{name}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Springs() {
+  const [there, setThere] = useState(false);
+  const moves = useMotion();
+  return (
+    <Part name="Springs">
+      {(["sheet", "card", "pop"] as const).map((s) => (
+        <div
+          key={s}
+          style={{
+            width: 72,
+            padding: "8px 0",
+            textAlign: "center",
+            border: "1px solid var(--line-strong)",
+            background: "var(--sheet)",
+            transform: there ? "translateX(180px)" : "none",
+            transition: moves ? `transform var(--spring-${s}-d) var(--spring-${s})` : "none",
+          }}
+        >
+          {s}
+        </div>
+      ))}
+      <div style={line}>
+        <Button onClick={() => setThere((t) => !t)}>Play the springs</Button>
+      </div>
+    </Part>
+  );
+}
+
+/** A card on `useSwipeCard` that shows the next word after each answer. */
+function useCard(axes: "x" | "xy") {
+  const card = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const [last, setLast] = useState("");
+  const rising = useRef(false);
+  const swipe = useSwipeCard({
+    card,
+    axes,
+    enabled: true,
+    riseOpacity: axes === "xy",
+    copyHost: () => document.body,
+    onDecide(dir, via) {
+      rising.current = via !== "key";
+      setLast(`${dir}, by ${via}`);
+      setAt((n) => n + 1);
+    },
+  });
+  const rise = useEffectEvent(() => swipe.rise());
+  useLayoutEffect(() => {
+    if (rising.current) rise();
+    rising.current = false;
+  }, [at]);
+  return { card, swipe, word: WORDS[at % WORDS.length]!, last };
+}
+
+function SortCard() {
+  const { card, swipe, word, last } = useCard("x");
+  return (
+    <Part name="Sort card">
+      <div {...swipe.handlers}>
+        <div ref={card} data-swipe-card="x" style={paper}>
+          <span lang="nl" style={{ font: "500 28px/1.2 var(--font-reading)" }}>
+            {word}
+          </span>
+          <span className="k-hint">Swipe right: I know it. Swipe left: Keep learning.</span>
+        </div>
+      </div>
+      <div style={line}>
+        <Button onClick={() => swipe.decide("left", "button")}>Keep learning</Button>
+        <Button onClick={() => swipe.decide("right", "button")}>I know it</Button>
+      </div>
+      <p className="k-hint" role="status">
+        {last ? `Sorted: ${last}` : "Nothing sorted yet"}
+      </p>
+    </Part>
+  );
+}
+
+function ReviewCard() {
+  const { card, swipe, word, last } = useCard("xy");
+  return (
+    <Part name="Review card">
+      <div {...swipe.handlers} style={{ paddingTop: 24, touchAction: "pan-y" }}>
+        <div
+          ref={card}
+          data-swipe-card="xy"
+          style={{ ...paper, ...(swipe.leaning ? { borderColor: "var(--accent)" } : {}) }}
+        >
+          <span lang="nl" style={{ font: "500 28px/1.2 var(--font-reading)" }}>
+            {word}
+          </span>
+          <span className="k-hint">
+            {ANSWERS.find(([d]) => d === swipe.leaning)?.[1] ?? "Swipe four ways"}
+          </span>
+        </div>
+      </div>
+      <div style={line}>
+        {ANSWERS.map(([dir, label]) => (
+          <Button key={dir} onClick={() => swipe.decide(dir, "button")}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      <p className="k-hint" role="status">
+        {last ? `Answered: ${last}` : "No answer yet"}
+      </p>
+    </Part>
+  );
+}
+
+/** What More leaves live: everything but the tab bar is inert. */
+const allButTheTabs = () => [
+  ...document.querySelectorAll(".shell > :not(.sidebar)"),
+  ...[...document.body.children].filter((n) => !n.querySelector(".shell")),
+];
+
+function MenuSheet() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Part name="Menu sheet">
+      <div style={line}>
+        <Button onClick={() => setOpen(true)}>Open the menu sheet</Button>
+      </div>
+      <Sheet
+        kind="menu"
+        live="tabs"
+        aboveTabBar
+        inertParts={allButTheTabs}
+        open={open}
+        onOpenChange={setOpen}
+        label="Sample menu"
+      >
+        <div data-look="0.5">
+          {["Grammar", "Exam", "Courses", "Settings"].map((item) => (
+            <button key={item} type="button" className="k-row" onClick={() => setOpen(false)}>
+              <span className="k-row-main">
+                <span className="k-row-title">{item}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </Part>
+  );
+}
+
+const forty = Array.from({ length: 40 }, (_, i) => i + 1);
+
+function DragSheet() {
+  const [peek, setPeek] = useState(false);
+  const [plain, setPlain] = useState(false);
+  const [tapped, setTapped] = useState("");
+  const [note, setNote] = useState("");
+  const rows = (
+    <ul className="k-list">
+      {forty.map((n) => (
+        <li key={n} className="k-row">
+          <span className="k-row-main">
+            <span className="k-row-title" lang="nl">
+              Regel {n}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <Part name="Drag sheet">
+      <p lang="nl" style={{ ...line, gap: 4, margin: 0, fontFamily: "var(--font-reading)" }}>
+        {["De", "buurman", "woont", "naast", "de", LONG].map((w, i) => (
+          <button key={i} type="button" className="k-btn k-btn--ghost" onClick={() => setTapped(w)}>
+            {w}
+          </button>
+        ))}
+      </p>
+      <p className="k-hint" role="status">
+        {tapped ? `Tapped: ${tapped}` : "The text stays live under the sheet's peek"}
+      </p>
+      <div style={line}>
+        <Button onClick={() => setPeek(true)}>Open the card sheet</Button>
+        <Button onClick={() => setPlain(true)}>Open a sheet without a peek</Button>
+      </div>
+      <Sheet
+        kind="drag"
+        live="page"
+        aboveTabBar
+        peek="min(300px, 50dvh)"
+        open={peek}
+        onOpenChange={setPeek}
+        title={<span lang="nl">de {LONG}</span>}
+      >
+        <div data-look="0.5" style={column}>
+          <div style={line}>
+            <Button onClick={() => setPeek(false)}>Close</Button>
+          </div>
+          <Input
+            label="A field in a sheet"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          {rows}
+        </div>
+      </Sheet>
+      <Sheet kind="drag" open={plain} onOpenChange={setPlain} title="A long list">
+        <div data-look="0.5">{rows}</div>
+      </Sheet>
+    </Part>
+  );
+}
+
+const menuItems = (say: (what: string) => void) => [
+  { label: "Rename", icon: <Pencil size={16} />, onSelect: () => say("Rename") },
+  { label: "Share", icon: <Share2 size={16} />, onSelect: () => say("Share") },
+  { label: "Delete", icon: <Trash2 size={16} />, onSelect: () => say("Delete"), danger: true },
+];
+
+function TextMenu({ name }: { name: string }) {
+  const [picked, setPicked] = useState("");
+  return (
+    <span style={line}>
+      <DropdownMenu
+        align="end"
+        items={menuItems(setPicked)}
+        trigger={
+          <Button variant="ghost" icon aria-label={name}>
+            <MoreHorizontal size={18} />
+          </Button>
+        }
+      />
+      {picked ? (
+        <span className="k-hint" role="status">
+          {picked}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function Controls() {
+  const [on, setOn] = useState(true);
+  const [off, setOff] = useState(false);
+  const [ticked, setTicked] = useState(true);
+  const [clear, setClear] = useState(false);
+  return (
+    <Part name="Switch and Checkbox">
+      <label style={settingRow}>
+        <span className="k-control-label" style={rowLabel}>
+          At rest
+        </span>
+        <Switch checked={off} onCheckedChange={setOff} />
+      </label>
+      <label style={settingRow}>
+        <span className="k-control-label" style={rowLabel}>
+          On
+        </span>
+        <Switch checked={on} onCheckedChange={setOn} />
+      </label>
+      <label style={settingRow}>
+        <span className="k-control-label" style={rowLabel}>
+          Disabled
+          <span className="k-hint" id="switch-why" style={{ display: "block" }}>
+            This needs the server.
+          </span>
+        </span>
+        <Switch checked={false} onCheckedChange={setOff} disabled aria-describedby="switch-why" />
+      </label>
+      <label style={settingRow}>
+        <span className="k-control-label" style={rowLabel}>
+          Busy, with a long label that wraps onto a second line
+        </span>
+        <Switch checked onCheckedChange={setOn} busy />
+      </label>
+      <Checkbox checked={clear} onCheckedChange={setClear}>
+        At rest
+      </Checkbox>
+      <Checkbox checked={ticked} onCheckedChange={setTicked}>
+        <span lang="nl">{LONG}</span>
+      </Checkbox>
+      <Checkbox checked disabled onCheckedChange={setTicked}>
+        Disabled
+      </Checkbox>
+    </Part>
+  );
+}
+
+function Heads() {
+  const back = <a href="#elements">Read</a>;
+  return (
+    <Part name="Page head">
+      <PageHead
+        focusOnOpen={false}
+        back={back}
+        title={<span lang="nl">Nederlands voor beginners</span>}
+        line="With a back link, a line and an action."
+        action={<TextMenu name="Menu of Nederlands voor beginners" />}
+      />
+      <PageHead focusOnOpen={false} title="Words" />
+    </Part>
+  );
+}
+
+function Counts() {
+  const [n, setN] = useState(1240);
+  const [run, setRun] = useState(0);
+  return (
+    <Part name="Count">
+      <p style={{ font: "800 34px/1 var(--font-title)", margin: 0 }}>
+        <Count key={run} value={n} from={0} delay={300} suffix=" words" />
+      </p>
+      <div style={line}>
+        <Button onClick={() => setN((v) => v + 10)}>Add 10</Button>
+        <Button onClick={() => setRun((r) => r + 1)}>Count again</Button>
+      </div>
+    </Part>
+  );
+}
+
+function Buttons() {
+  const variants = ["primary", "secondary", "ghost", "danger"] as const;
+  return (
+    <Part name="Buttons">
+      {(["md", "lg"] as const).map((size) => (
+        <div key={size} style={line}>
+          {variants.map((v) => (
+            <Button key={v} variant={v} size={size}>
+              {v} {size}
+            </Button>
+          ))}
+        </div>
+      ))}
+      <Button variant="primary" size="lg" className="k-btn--block">
+        Start lesson
+      </Button>
+      <div style={line}>
+        <Button variant="ghost" icon aria-label="Edit">
+          <Pencil size={18} />
+        </Button>
+        <Button variant="primary" aria-disabled="true">
+          Disabled
+        </Button>
+        <Button aria-disabled="true">Disabled</Button>
+        <Button variant="primary" aria-busy="true">
+          <span className="k-spinner" aria-hidden="true" />
+          Saving
+        </Button>
+      </div>
+      <div style={line}>
+        {(
+          [
+            ["Play in a lesson", "var(--accent)"],
+            ["Play on the word card", "var(--ink)"],
+          ] as const
+        ).map(([name, color]) => (
+          <span key={name} style={line}>
+            <Button variant="ghost" icon className="play-btn" aria-label={name} style={{ color }}>
+              <Volume2 size={18} />
+            </Button>
+            <span className="k-hint">{name}</span>
+          </span>
+        ))}
+      </div>
+    </Part>
+  );
+}
+
+function Fields() {
+  const [text, setText] = useState(`Ik woon bij de ${LONG}.`);
+  return (
+    <Part name="Fields">
+      <Input label="Empty" placeholder="Your answer" hint="A line of help." />
+      <Input label="Filled" lang="nl" value={text} onChange={(e) => setText(e.target.value)} />
+      <Input label="Disabled" disabled value="Not now" readOnly />
+      <Input label="With an error" error="Write an address." defaultValue="htp:/" />
+      <Textarea label="A tall field" lang="nl" placeholder="Schrijf wat je hoort" />
+    </Part>
+  );
+}
+
+function Selects() {
+  const [provider, setProvider] = useState("a");
+  const [turn, setTurn] = useState("paper");
+  return (
+    <Part name="Select">
+      <Select
+        label="Provider"
+        value={provider}
+        onValueChange={setProvider}
+        options={[
+          { value: "a", label: "Anthropic" },
+          { value: "o", label: "Ollama on this computer" },
+        ]}
+      />
+      <div style={settingRow}>
+        <span id="page-turn">Page turn</span>
+        <Select
+          aria-labelledby="page-turn"
+          value={turn}
+          onValueChange={setTurn}
+          options={[
+            { value: "paper", label: "Paper" },
+            { value: "slide", label: "Slide" },
+            { value: "none", label: "None" },
+          ]}
+        />
+      </div>
+    </Part>
+  );
+}
+
+function Chips() {
+  const [shelf, setShelf] = useState("All");
+  return (
+    <Part name="Chips">
+      <div style={line}>
+        <Chip>New</Chip>
+        <Chip tone="accent">In your words</Chip>
+        <Chip tone="warm">Learning</Chip>
+        <Chip tone="success">Known</Chip>
+      </div>
+      <div className="k-fchips">
+        {["All", "News", "Stories for the bus and the train in the morning", "Mine"].map((name) => (
+          <button
+            key={name}
+            type="button"
+            className="k-fchip"
+            aria-pressed={shelf === name}
+            onClick={() => setShelf(name)}
+          >
+            <span className="k-fchip-t">{name}</span>
+          </button>
+        ))}
+        <button type="button" className="k-fchip k-fchip--add">
+          <Plus size={14} aria-hidden />
+          <span className="k-fchip-t">New shelf</span>
+        </button>
+      </div>
+    </Part>
+  );
+}
+
+function TabRows() {
+  const [view, setView] = useState("cards");
+  const [source, setSource] = useState("paste");
+  return (
+    <Part name="Tabs">
+      <Tabs
+        aria-label="View"
+        value={view}
+        onValueChange={setView}
+        items={[
+          { value: "cards", label: "Cards" },
+          { value: "list", label: "List" },
+          { value: "level", label: "By level", count: 3 },
+        ]}
+      />
+      <Tabs
+        ruled
+        aria-label="Source"
+        value={source}
+        onValueChange={setSource}
+        items={[
+          { value: "paste", label: "Paste", content: <p>Paste a text.</p> },
+          { value: "web", label: "Web page", content: <p>A link.</p> },
+          { value: "photo", label: "Photo or scan", content: <p>A photo.</p> },
+        ]}
+      />
+    </Part>
+  );
+}
+
+function Rows() {
+  return (
+    <Part name="Rows">
+      <ul className="k-list">
+        <li>
+          <button type="button" className="k-row">
+            <span className="k-row-main">
+              <span className="k-row-title" lang="nl">
+                De {LONG}
+              </span>
+              <span className="k-row-hint">A row with a line</span>
+            </span>
+            <ArrowRight size={16} className="k-row-go" aria-hidden />
+          </button>
+        </li>
+        <li>
+          <button type="button" className="k-row">
+            <span className="k-row-main">
+              <span className="k-row-title">A row with a status</span>
+            </span>
+            <span className="k-row-status">3 of 10</span>
+            <ArrowRight size={16} className="k-row-go" aria-hidden />
+          </button>
+        </li>
+        <li>
+          <button type="button" className="k-row" aria-disabled="true">
+            <span className="k-row-main">
+              <span className="k-row-title">Talk about a text</span>
+              <span className="k-row-hint">Talking needs a connection.</span>
+            </span>
+            <ArrowRight size={16} className="k-row-go" aria-hidden />
+          </button>
+        </li>
+      </ul>
+    </Part>
+  );
+}
+
+function Toasts() {
+  const toast = useToast();
+  return (
+    <Part name="Toast">
+      <div style={line}>
+        <Button onClick={() => toast("Saved to your words.")}>Show a toast</Button>
+        <Button
+          onClick={() =>
+            toast(`Removed ${LONG} from your words.`, undefined, {
+              label: "Undo",
+              onAct: () => toast("Put back."),
+            })
+          }
+        >
+          Show a toast with Undo
+        </Button>
+      </div>
+    </Part>
+  );
+}
+
+function Links() {
+  return (
+    <Part name="Links">
+      <div style={line}>
+        <button type="button" className="k-link">
+          All words <ArrowRight size={16} aria-hidden />
+        </button>
+        <button type="button" className="k-link k-link--sm">
+          Undo
+        </button>
+        <button type="button" className="k-link k-link--danger">
+          Delete this text
+        </button>
+        <button type="button" className="k-link" aria-disabled="true">
+          Not now
+        </button>
+      </div>
+    </Part>
+  );
+}
+
+function Minutes() {
+  const [minutes, setMinutes] = useState(20);
+  return (
+    <Part name="Slider">
+      <p id="minutes" style={{ margin: 0 }}>
+        Minutes a day, at most: <strong>{minutes}</strong>
+      </p>
+      <StepSlider
+        aria-labelledby="minutes"
+        steps={[5, 10, 15, 20, 30, 45]}
+        value={minutes}
+        onValueChange={setMinutes}
+        valueText={(m) => `${m} minutes`}
+      />
+    </Part>
+  );
+}
+
+export function Elements() {
+  return (
+    <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
+      <PageHead focusOnOpen={false} title="Elements" line="The shared parts of 0.5.0." />
+      <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+        <Springs />
+        <SortCard />
+        <ReviewCard />
+        <MenuSheet />
+        <DragSheet />
+        <Part name="Menu">
+          <TextMenu name="Menu of the sample text" />
+        </Part>
+        <Controls />
+        <Heads />
+        <Counts />
+        <Buttons />
+        <Fields />
+        <Selects />
+        <Chips />
+        <TabRows />
+        <Rows />
+        <Toasts />
+        <Links />
+        <Minutes />
+        <Input label="A field at the end of the page" />
+      </div>
+    </div>
+  );
+}
