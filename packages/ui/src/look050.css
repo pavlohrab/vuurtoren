@@ -187,13 +187,13 @@
   border-color: var(--known);
   color: var(--known-ink);
 }
-/* A filter chip is a button with aria-pressed. Its row scrolls sideways; the 4 px above and
-   below are room for the 44 px a finger needs. */
+/* A filter chip is a button with aria-pressed. Its row scrolls sideways, and what scrolls clips:
+   the 4 px round it are room for the 44 px a finger needs and for the focus ring. */
 :root [data-look="0.5"] .k-fchips {
   display: flex;
   gap: 8px;
-  margin-block: -4px;
-  padding-block: 4px;
+  margin: -4px;
+  padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
 }

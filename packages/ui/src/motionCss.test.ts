@@ -617,6 +617,11 @@ describe("the 0.5.0 look (Task 19)", () => {
     expect(body(`${IN} .k-row`)).toMatch(/min-height: 60px; padding: 10px 0/);
     expect(body(`${HAS} .k-toast-action`)).toContain("min-height: 44px");
   });
+  it("the chips' scrolling row leaves room round the first and the last chip", () => {
+    // A row that scrolls clips what a chip draws or takes outside its box: its 44 px hit area
+    // and its focus ring.
+    expect(body(`${IN} .k-fchips`)).toContain("margin: -4px; padding: 4px;");
+  });
   it("links have the mock's sizes, and a link inside a sentence keeps the sentence's", () => {
     const link = body(`${IN} .k-link:not(.topic-practice-link)`);
     for (const d of ["min-height: 44px", "gap: 6px", "font-size: 16px", "font-weight: 600"])
