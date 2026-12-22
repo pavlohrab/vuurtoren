@@ -30,7 +30,7 @@ describe("Settings", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.firstChild?.nextSibling?.firstChild?.textContent);
-    expect(names).toEqual(["Your words", "Reading", "Your devices", "AI (optional)", "Data"]);
+    expect(names).toEqual(["Your words", "Reading", "Your devices", "AI settings", "Data"]);
     expect(screen.getByRole("heading", { level: 2, name: "Your words" })).toBeVisible();
     const anki = screen.getByRole("group", { name: "Anki connection" });
     expect(await within(anki).findByText(/Anki is (connected|not connected)/)).toBeInTheDocument();

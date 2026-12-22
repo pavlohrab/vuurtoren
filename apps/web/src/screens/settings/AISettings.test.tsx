@@ -7,7 +7,7 @@ import { createMockServices } from "../../services/mock.js";
 import { createMockAI } from "../../services/mockAI.js";
 import type { AppServices } from "../../services/types.js";
 
-/** Settings → AI with `provider` chosen and no key saved. */
+/** Settings → AI settings with `provider` chosen and no key saved. */
 async function setup(provider: "custom" | "ollama" | "lmstudio") {
   const ai = createMockAI(() => Promise.resolve(), { configured: false });
   const base: AppServices = { ...createMockServices({ latencyMs: 0 }), ...ai };
@@ -27,7 +27,7 @@ async function setup(provider: "custom" | "ollama" | "lmstudio") {
   return { services, user: userEvent.setup() };
 }
 
-describe("Settings → AI: the API key field", () => {
+describe("Settings → AI settings: the API key field", () => {
   it.each(["ollama", "lmstudio"] as const)("%s has none", async (provider) => {
     await setup(provider);
     expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();

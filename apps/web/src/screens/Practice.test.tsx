@@ -1177,7 +1177,7 @@ describe("a sentence the AI can't check", () => {
   it("says a locked key is locked, with Continue and the AI settings", async () => {
     const { user } = await failing([sentence("fiets")], new AILockedError());
     expect(await write(user)).toHaveTextContent(
-      `${LEAD} Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.`,
+      `${LEAD} Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.`,
     );
     expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();

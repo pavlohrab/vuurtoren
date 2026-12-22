@@ -11,7 +11,7 @@ import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 import { topicsReadyChanged } from "../grammar/topicReady.js";
 
-/** Settings → AI: provider, model, key (stored on this device only), test and spend note. */
+/** Settings → AI settings: provider, model, key (stored on this device only), test and spend note. */
 export function AISettings() {
   const services = useServices();
   const qc = useQueryClient();
@@ -83,7 +83,7 @@ export function AISettings() {
   // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
   return (
-    <section className="stack" aria-label="AI">
+    <section className="stack" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
       <div style={{ maxWidth: 320 }}>
         <Select
