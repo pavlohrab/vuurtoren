@@ -850,12 +850,12 @@ export function mixIn(reviews: readonly number[], fresh: readonly number[]): num
 
 /**
  * Cards beyond today's queue (custom study): new cards past the daily limits by position (words
- * added while reading first, then the starter words by frequency rank, across levels); or learned cards not due yet and not answered today, the soonest due first.
+ * added while reading first, then the starter words by frequency rank, across levels); or learned
+ * cards not answered today, the earliest due first, so overdue ones lead.
  */
 async function extraIds(
   driver: SqlDriver,
   lang: string,
-  now: number,
   dayStart: number,
   extra: QueueExtra,
 ): Promise<number[]> {
@@ -869,11 +869,11 @@ async function extraIds(
         )
       : await driver.exec(
           `SELECT c.id AS id FROM native_cards c
-            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL AND c.due > ?
+            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM native_reviews r
                                WHERE r.card_id = c.id AND r.at >= ? AND r.rating > 0)
             ORDER BY c.due, c.id LIMIT ?`,
-          [lang, now, dayStart, extra.count],
+          [lang, dayStart, extra.count],
         );
   return rows.map((r) => Number(r["id"]));
 }
@@ -954,7 +954,7 @@ export function nativeQueries(driver: SqlDriver) {
       const today = new Set([...dueIds, ...freshIds]);
       const more =
         extra && extra.count > 0
-          ? (await extraIds(driver, lang, now, dayStart, extra))
+          ? (await extraIds(driver, lang, dayStart, extra))
               .filter((id) => !today.has(id))
               .slice(0, extra.count)
           : [];
@@ -1064,7 +1064,7 @@ export function nativeQueries(driver: SqlDriver) {
     ): Promise<NativeQueue> {
       const more =
         extra && extra.count > 0
-          ? (await extraIds(driver, lang, now, dayStart, extra)).slice(0, extra.count)
+          ? (await extraIds(driver, lang, dayStart, extra)).slice(0, extra.count)
           : [];
       const ids = [...new Set([...plan.ids, ...more, ...retries])];
       const retrySet = new Set(retries);
