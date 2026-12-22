@@ -63,6 +63,22 @@
   /* Page titles. The app loads the font files (apps/web/src/siteLook.css). */
   --font-title: "Bricolage Grotesque", "Inter Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* The type scale of 0.5.0 (docs/dev/design-system.md, Typography). Each area takes these up
+     when it moves. */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-18: 18px;
+  --fs-19: 19px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-24: 24px;
+  --fs-28: 28px;
+  --fs-34: 34px;
+  --fs-44: 44px;
 
   /* Motion budget (docs/dev/design-system.md): CSS only, transform/opacity, 150–300 ms,
      nothing loops (except the busy spinner, loading skeletons and a play button's pulse while its

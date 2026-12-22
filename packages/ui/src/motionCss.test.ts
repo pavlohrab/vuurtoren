@@ -564,6 +564,18 @@ describe("the page head (R8)", () => {
   });
 });
 
+describe("the type scale (element 1)", () => {
+  it("has a token for each size of the scale", () => {
+    const root = cssRules(css)
+      .filter((r) => r.selector === ":root" && r.at.length === 0)
+      .map((r) => r.body)
+      .join(" ");
+    const tokens = [...root.matchAll(/--fs-(\d+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]);
+    const scale = [11, 12, 13, 15, 16, 17, 18, 19, 20, 22, 24, 28, 34, 44];
+    expect(tokens).toEqual(scale.map((n) => [String(n), `${n}px`]));
+  });
+});
+
 describe("reader word focus", () => {
   it("the selected reader word has a 2 px ring 3 px out", () => {
     const rule = cssRules(css).find(
