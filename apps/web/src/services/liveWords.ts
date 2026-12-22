@@ -449,10 +449,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
         const t = v.tokens[i]!;
         // A possessive, a name or a diminutive is not one of the dictionary's meanings.
         const grammar = contextGloss(t, v.tokens);
-        if (grammar.fixed || grammar.notTheCard) continue;
+        if (grammar.notTheCard) continue;
         const { glosses: senses, article } = composeGlosses(null, dict[lemma], t.pos);
         if (senses.length < 2) continue;
-        const english = await englishAt(v, i);
+        const english = grammar.fixed ?? (await englishAt(v, i));
         const sense = english ? senseInSentence(english, senses) : null;
         if (!sense) continue;
         const key = meaningKey(word, sense);
@@ -669,6 +669,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
       if (here.fixed) {
         entry.glosses = [here.fixed, ...entry.glosses.filter((g) => g !== here.fixed)];
         entry.glossNote = IN_SENTENCE;
+        // The same word as its card: this meaning can be one of the dictionary's.
+        if (!here.notTheCard) hereText = here.fixed;
       } else if (here.notTheCard && here.lemma) {
         const own = await dictionary.dictionaryFor([here.lemma]);
         // Its own meanings, or none (then the sentence's translation gives it below).

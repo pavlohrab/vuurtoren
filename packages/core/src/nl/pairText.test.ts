@@ -146,6 +146,38 @@ describe("pairText: words next to each other", () => {
   });
 });
 
+describe("pairText: an auxiliary alone", () => {
+  it("is no meaning of another verb", () => {
+    expect(said("I am worried.", ["am"], "VERB", "maken")).toBeUndefined();
+    expect(said("The rope was too tight.", ["was"], "VERB", "zitten")).toBeUndefined();
+    expect(said("He has only lived here for a year.", ["has"], "VERB", "wonen")).toBeUndefined();
+    expect(said("It will be there.", ["will", "be"], "VERB", "liggen")).toBeUndefined();
+    expect(said("He isn't there.", ["isn", "'t"], "VERB", "liggen")).toBeUndefined();
+    expect(said("He was right.", ["was"], "VERB", "hebben")).toBeUndefined();
+  });
+
+  it("is the meaning of the verb it is the English of", () => {
+    expect(said("There was a king.", ["was"], "VERB", "zijn")).toBe("was");
+    expect(said("He has no money.", ["has"], "VERB", "hebben")).toBe("has");
+    expect(said("Everyone did it.", ["did"], "VERB", "doen")).toBe("did");
+    expect(said("She could swim.", ["could"], "VERB", "kunnen")).toBe("could");
+    expect(said("I will never be poor.", ["be"], "VERB", "worden")).toBe("be");
+    expect(said("It will be cold.", ["will", "be"], "VERB", "worden")).toBe("will be");
+  });
+
+  it("is 'have' for a verb whose English is made with it ('have to', 'had it built')", () => {
+    expect(said("You don't have to come.", ["don", "have"], "VERB", "hoeven")).toBe("have");
+    expect(said("You have to come.", ["have"], "VERB", "moeten")).toBe("have");
+    expect(said("He had a fence built.", ["had"], "VERB", "laten")).toBe("had");
+    expect(said("He did it.", ["did"], "VERB", "laten")).toBeUndefined();
+  });
+
+  it("stays for a Dutch auxiliary, and with a word that says more", () => {
+    expect(said("He has gone home.", ["has"], "AUX", "zijn")).toBe("has");
+    expect(said("Sam is lying in bed.", ["is", "lying"], "VERB", "liggen")).toBe("is lying");
+  });
+});
+
 describe("withoutSmallWords", () => {
   it("cuts the small words at both ends", () => {
     expect(withoutSmallWords("just come")).toBe("come");

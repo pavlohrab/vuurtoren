@@ -13,6 +13,7 @@
  * 2. Grammar (`contextGloss`), for the closed class the aligner cannot do: possessive
  *    determiners, by the analysis's `Poss=Yes`. A complete table, not a growing list. And "ze"
  *    or "zij" as the subject, by its verb's number: "ze denken" is "they", "ze denkt" "she".
+ *    And "het" as a pronoun, which is "it"; the article is "the".
  * 3. Structure: a name (PROPN) and a diminutive are words of their own, never their lemma's
  *    card ("Kampen" is not "kamp", "bankje" is not "bank").
  */
@@ -43,6 +44,9 @@ const SUBJECT_BY_NUMBER: Record<string, Record<string, string>> = {
   zij: { Sing: "she", Plur: "they" },
 };
 
+/** "het" and its short form, "the" as an article and "it" as a pronoun. */
+const HET = /^(het|['’]t)$/;
+
 /** The number (Sing, Plur) of the finite verb of the clause `subject` is the subject of. */
 function verbNumber(subject: AnalyzedToken, tokens: readonly AnalyzedToken[]): string | null {
   const at = (i: number) => (tokens[i]?.i === i ? tokens[i] : tokens.find((x) => x.i === i));
@@ -62,7 +66,7 @@ function diminutive(surface: string): string | null {
 }
 
 export interface ContextGloss {
-  /** The meaning here, fixed by the grammar (possessives, "ze" as the subject): use it as it is. */
+  /** The meaning here, fixed by the grammar (possessives, "ze", "het"): use it as it is. */
   fixed?: string;
   /** Look this form up in the dictionary instead of the lemma (a name, a diminutive). */
   lemma?: string;
@@ -85,6 +89,7 @@ export function contextGloss(t: AnalyzedToken, tokens?: readonly AnalyzedToken[]
     // The same word as its card ("ze" is "she" or "they"): only the meaning is fixed here.
     if (fixed) return { fixed, notTheCard: false };
   }
+  if (t.pos === "PRON" && HET.test(surface)) return { fixed: "it", notTheCard: false };
   if (t.pos === "PROPN" || t.is_propn)
     return { lemma: t.text, notTheCard: surface !== t.lemma.toLocaleLowerCase("nl") };
   if (t.pos === "NOUN") {

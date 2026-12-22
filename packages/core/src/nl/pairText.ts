@@ -17,18 +17,32 @@ const SMALL = words(
   "a an the to i you he she it we they me him us them my your his her its our their",
 );
 const MODALS = "will would shall should can could may might must";
+const BE = "am is are was were be been being";
+const DO = "do does did";
+const HAVE = "have has had";
 /** The same for a verb: its auxiliaries, a negation, and what stands before or after its subject. */
 const SMALL_FOR_VERB = words(
-  `${MODALS} am is are was were be been being do does did have has had ` +
+  `${MODALS} ${BE} ${DO} ${HAVE} ` +
     "not no never only just also but this that these those every there",
 );
 /** The auxiliaries that are the meaning itself of a Dutch verb: "Wilt u …" is "Would you …". */
 const OWN_AUXILIARIES: [RegExp, Set<string>][] = [
   [/^(kunnen|moeten|mogen|willen|zullen)$/, words(MODALS)],
-  [/hebben$/, words("have has had")],
-  [/^zijn$/, words("am is are was were be been being")],
-  [/^doen$/, words("do does did")],
+  [/hebben$/, words(HAVE)],
+  [/^zijn$/, words(BE)],
+  [/^doen$/, words(DO)],
 ];
+/**
+ * The same, for a verb that is paired with the auxiliary alone: "word" is "be", "hoeft" is "have
+ * (to)" and "liet … bouwen" is "had … built". Beside another word that word says it: "was …
+ * becoming" is "becoming".
+ */
+const OWN_WHEN_ALONE: typeof OWN_AUXILIARIES = [
+  ...OWN_AUXILIARIES,
+  [/^worden$/, words(BE)],
+  [/^(moeten|hoeven|laten)$/, words(HAVE)],
+];
+const AUXILIARIES = words(`${MODALS} ${BE} ${DO} ${HAVE}`);
 /** What a verb is made with ("give up", "look at"). */
 const PARTICLES = words(
   "about across after again along apart around at away back by down for from in into off on onto out " +
@@ -51,6 +65,18 @@ function isSmall(w: string, nl: DutchWord): boolean {
   if (!isVerb(nl)) return false;
   if (OWN_AUXILIARIES.some(([verb, own]) => verb.test(nl.lemma) && own.has(base))) return false;
   return SMALL_FOR_VERB.has(base) || end === "t";
+}
+/**
+ * Only auxiliaries, and none of them the verb's own: "maak" in "Ik maak me zorgen" (I am worried)
+ * is not "am".
+ */
+function isOnlyAuxiliary(all: readonly string[], nl: DutchWord): boolean {
+  // Without a lemma we do not know whose auxiliary it is.
+  if (nl.pos !== "VERB" || !nl.lemma) return false;
+  const bases = all.map((w) => lower(w).replace(/(n't|'.*)$/, ""));
+  const own = (w: string) =>
+    OWN_WHEN_ALONE.some(([verb, list]) => verb.test(nl.lemma) && list.has(w));
+  return bases.every((w) => AUXILIARIES.has(w)) && !bases.some(own);
 }
 /** Can the word be the meaning on its own? "Away" can for "weg", not for a verb or a noun. */
 const isContent = (w: string, nl: DutchWord) =>
@@ -139,9 +165,11 @@ export function pairText(
   );
   if (negated && !isVerb(nl)) return undefined;
   const runs = runsOf(english, pieces, en);
-  if (runs.length < 2) return runs[0]?.words.join(" ");
   const said = new Map(runs.map((r) => [lower(r.words.join(" ")), r]));
-  if (said.size === 1) return runs[0]!.words.join(" ");
+  if (said.size < 2) {
+    const all = runs[0]?.words;
+    return all && !isOnlyAuxiliary(all, nl) ? all.join(" ") : undefined;
+  }
   // The English of a pronoun or an article is a small word itself.
   if (nl.pos === "PRON" || nl.pos === "DET") return undefined;
   const [first, second, ...more] = [...said.values()].filter(

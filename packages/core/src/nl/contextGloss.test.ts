@@ -135,6 +135,34 @@ describe("contextGloss: ze and zij as the subject", () => {
   });
 });
 
+describe("contextGloss: het as a pronoun", () => {
+  it("is 'it', as the subject and as the object ('Het regent.', 'Ik weet het.', '’t Is koud.')", () => {
+    const t = sentence([
+      ["Het", "het", "PRON", "Person=3|PronType=Prs"],
+      ["'t", "het", "PRON", "Person=3|PronType=Prs"],
+      ["’t", "het", "PRON", "Person=3|PronType=Prs"],
+    ]);
+    for (const het of t) expect(contextGloss(het)).toEqual({ fixed: "it", notTheCard: false });
+  });
+
+  it("is 'it' in a fixed phrase too ('Hoe gaat het?')", () => {
+    const t = parsed([
+      ["Hoe", "hoe", "ADV", "", "advmod", 1],
+      ["gaat", "gaan", "VERB", "Number=Sing|Tense=Pres|VerbForm=Fin", "ROOT", 1],
+      ["het", "het", "PRON", "Person=3|PronType=Prs", "nsubj", 1],
+    ]);
+    expect(t.map((x) => contextGloss(x, t).fixed)).toEqual([undefined, undefined, "it"]);
+  });
+
+  it("leaves the article to its card ('het huis', ''t huis')", () => {
+    const t = sentence([
+      ["het", "het", "DET", "Definite=Def"],
+      ["'t", "het", "DET", "Definite=Def"],
+    ]);
+    for (const het of t) expect(contextGloss(het)).toEqual({ notTheCard: false });
+  });
+});
+
 describe("usualMeaning", () => {
   it("a card of another part of speech does not stand for the word ('alle mannen': all, not already)", () => {
     // The card "al" is the adverb ("Ben je al thuis?"); "alle" here is the determiner.
