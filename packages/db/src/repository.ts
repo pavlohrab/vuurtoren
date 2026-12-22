@@ -193,6 +193,12 @@ export interface VuurtorenRepository extends Repository {
    */
   importEvents(events: SyncEvent[], opts?: { deferReplay?: boolean }): Promise<ImportResult>;
   /**
+   * Sync, a device that joins: the account's language profiles replace this device's own. For
+   * each language with a profile from one of `devices`, this device's profiles after `sentId`
+   * (never sent) leave the log, and the newest profile left is the one in force.
+   */
+  takeJoinedProfiles(devices: string[], sentId?: string): Promise<JoinedProfiles>;
+  /**
    * Drop what later events made useless: Anki snapshots older than the newest of their
    * language, and the contents and analyses of deleted texts. The projections do not change.
    */
@@ -200,6 +206,16 @@ export interface VuurtorenRepository extends Repository {
   /** This device's sync bookkeeping (cursors), never synced; null before the first sync. */
   syncState(): Promise<unknown>;
   setSyncState(state: unknown): Promise<void>;
+}
+
+/** What `takeJoinedProfiles` did. */
+interface JoinedProfiles {
+  /** Languages that have a profile from one of the devices. */
+  found: number;
+  /** This device's own profiles that left the log. */
+  replaced: number;
+  /** This device's own profiles not sent yet, in languages without one from the devices. */
+  unsent: number;
 }
 
 /** What `importEvents` did. */
@@ -1207,6 +1223,41 @@ export async function createRepository(
         });
         return result;
       }),
+
+    takeJoinedProfiles: (devices, sentId = "") =>
+      serial(() =>
+        driver.transaction(async () => {
+          const rows = (
+            await driver.exec(
+              "SELECT * FROM events WHERE type = 'LanguageProfileSet' ORDER BY hlc, id",
+            )
+          )
+            .map(toSync)
+            .flatMap((e) =>
+              e.event.type === "LanguageProfileSet" && canApply(e.event.type, e.v)
+                ? [{ ...e, profile: e.event.profile }]
+                : [],
+            );
+          const langs = new Set(
+            rows.filter((e) => devices.includes(e.deviceId)).map((e) => e.profile.lang),
+          );
+          const own = rows.filter((e) => e.deviceId === deviceId && e.id > sentId);
+          const replaced = own.filter((e) => langs.has(e.profile.lang));
+          for (const e of replaced) await driver.exec("DELETE FROM events WHERE id = ?", [e.id]);
+          for (const lang of new Set(replaced.map((e) => e.profile.lang))) {
+            const newest = rows.findLast((e) => e.profile.lang === lang && !replaced.includes(e))!;
+            await driver.exec(
+              "INSERT OR REPLACE INTO language_profiles (lang, profile, updated_hlc) VALUES (?,?,?)",
+              [lang, JSON.stringify(newest.profile), newest.hlc],
+            );
+          }
+          return {
+            found: langs.size,
+            replaced: replaced.length,
+            unsent: own.length - replaced.length,
+          };
+        }),
+      ),
 
     compact: () =>
       serial(async () => {
