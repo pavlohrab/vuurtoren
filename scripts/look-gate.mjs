@@ -118,6 +118,9 @@ function specHash(files) {
 
 /** Build the web app in `root` and return its dist hash. */
 function build(root) {
+  // From an empty dist: a build restored from turbo's cache adds its files to what is there, so
+  // an earlier build's chunks would stay in the hash.
+  rmSync(join(root, "apps/web/dist"), { recursive: true, force: true });
   mustRun("pnpm", ["exec", "turbo", "run", "build", "--filter=@app/web"], root, BUILD_ENV);
   return distHash(join(root, "apps/web/dist"));
 }
