@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LanguageProfile } from "@app/core";
+import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
@@ -625,5 +625,44 @@ describe("onboarding", () => {
     );
     expect(await screen.findByRole("navigation", { name: "Main" })).toBeVisible();
     expect(history.location.pathname).toBe("/words");
+  });
+});
+
+describe("a phone that joined in its first visit (S67)", () => {
+  const real = currentDevice();
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+
+  it("keeps the account's profile when it goes back to the Anki question", async () => {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    const account: LanguageProfile = {
+      ...defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected"),
+      starterFrom: 3,
+    };
+    const base = createMockServices({ latencyMs: 0 });
+    const saveLanguageProfile = vi.fn(async () => {});
+    const addStarterLevels = vi.fn(async () => ({ added: 0, skipped: 5000 }));
+    const { user } = setup(
+      {
+        languageProfile: async () => account,
+        saveLanguageProfile,
+        addStarterLevels,
+        syncNow: () => base.syncStatus(),
+        syncStatus: async () => ({
+          ...(await base.syncStatus()),
+          place: { kind: "server", label: "my computer" },
+        }),
+      },
+      "/welcome",
+    );
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    // The first new level is part of the profile too.
+    await waitFor(() =>
+      expect(addStarterLevels).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 3 }),
+        expect.any(Function),
+      ),
+    );
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
   });
 });

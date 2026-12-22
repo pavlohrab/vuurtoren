@@ -298,6 +298,10 @@ export function Welcome() {
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
     mutationFn: async (opts: { native?: boolean }) => {
+      // A phone that has joined and comes back to the Anki question keeps the synced profile: a
+      // save here would be the newer one and move the words on every device (S67).
+      if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
+        return;
       const own = opts.native ?? native;
       // Native from the start, or connected until the move has imported the decks.
       const profile: LanguageProfile = {
@@ -361,7 +365,8 @@ export function Welcome() {
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
-          from: 1,
+          // A synced profile keeps its first new level (S67).
+          from: (await services.languageProfile())?.starterFrom ?? 1,
         },
         (done, total) => setAdded({ done, total }),
       );
