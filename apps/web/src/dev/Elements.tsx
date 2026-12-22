@@ -2,7 +2,16 @@
  * The element gallery (/elements): every shared part of 0.5.0 in each of its states, for review
  * and for the phone check. It is for us and is never in a release build (router.tsx).
  */
-import { ArrowRight, MoreHorizontal, Pencil, Plus, Share2, Trash2, Volume2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Share2,
+  Trash2,
+  Volume2,
+} from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -331,8 +340,9 @@ function Controls() {
         <Switch checked={on} onCheckedChange={setOn} />
       </label>
       <label style={settingRow}>
-        <span className="k-control-label" style={rowLabel}>
-          Disabled
+        {/* The reason stays outside the label's words, so it keeps its full strength. */}
+        <span style={rowLabel}>
+          <span className="k-control-label">Disabled</span>
           <span className="k-hint" id="switch-why" style={{ display: "block" }}>
             This needs the server.
           </span>
@@ -359,7 +369,12 @@ function Controls() {
 }
 
 function Heads() {
-  const back = <a href="#elements">Read</a>;
+  const back = (
+    <a href="#elements">
+      <ArrowLeft size={16} aria-hidden />
+      Read
+    </a>
+  );
   return (
     <Part name="Page head">
       <PageHead
