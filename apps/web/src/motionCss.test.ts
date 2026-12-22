@@ -233,30 +233,20 @@ describe("pairs and a miss (G7, G8)", () => {
 
 describe("review cards (H3, H4)", () => {
   const reviewCss = read("src/screens/review/review.css");
-  it("the card after an answer rises from .6 opacity in --dur by translate and scale, which a drag can take over", () => {
+  it("the card after an answer has no CSS entrance: the rise is drawn in the drag's own transform", () => {
     const rules = cssRules(reviewCss);
-    expect(rules.find((r) => r.selector === ".review-card[data-enter]")!.body).toMatch(
-      /animation:\s*review-card-in var\(--dur\) var\(--ease-out\)/,
-    );
-    // Not `transform`: an animation on it would hold the card still under a finger until it ends.
-    const k = rules.filter((r) => r.at.includes("@keyframes review-card-in"));
-    expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["from", "translate: 0 8px; scale: 0.96; opacity: 0.6;"],
-    ]);
+    // A keyframe entrance as well would draw the rise twice (useSwipeCard's `rise()` draws it).
+    expect(rules.filter((r) => r.selector.includes("[data-enter]"))).toEqual([]);
+    expect(reviewCss).not.toMatch(/@keyframes\s+review-card-in/);
   });
-  it("with reduced motion the card after an answer does not rise: the override is as specific", () => {
-    const off = cssRules(reviewCss).find(
-      (r) =>
-        r.at.includes("@media (prefers-reduced-motion: reduce)") &&
-        r.selector === ".review-card[data-enter]",
-    );
-    expect(off?.body).toMatch(/animation:\s*none/);
+  it("with reduced motion no CSS moves the card either: the rise is a fade in useSwipeCard", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector.startsWith(".review-card"));
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/animation|transition/);
   });
-  it("a short drag springs back in --dur --ease-out", () => {
-    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card" && !r.at.length);
-    expect(card.map((r) => r.body).join("\n")).toMatch(
-      /transition:\s*transform var\(--dur\) var\(--ease-out\)/,
-    );
+  it("a short drag springs back on the card spring, with no CSS transition in the way", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card");
+    expect(card.length).toBeGreaterThan(0);
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/transition/);
   });
 });
 

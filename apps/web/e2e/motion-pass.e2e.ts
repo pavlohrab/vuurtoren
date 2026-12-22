@@ -1207,7 +1207,8 @@ async function demoReview(page: Page): Promise<Locator> {
   await page.goto("/?demo");
   await expect(page.getByText("Demo data")).toBeVisible();
   await page.goto("/review");
-  const card = page.locator(".review-card");
+  // Not the thrown copy, which keeps the card's classes while it flies.
+  const card = page.locator(".review-card:not(.k-swipe-copy)");
   await expect(card).toBeVisible();
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
   await finishAll(page);
@@ -1216,9 +1217,94 @@ async function demoReview(page: Page): Promise<Locator> {
 
 const cardTransform = (card: Locator) => card.evaluate((el) => (el as HTMLElement).style.transform);
 
+/** The numbers in an inline transform: translate x and y, and scale (1 when there is none). */
+function transformParts(t: string): { x: number; y: number; scale: number } {
+  const tr = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)/.exec(t);
+  const sc = /scale\(([-\d.e]+)\)/.exec(t);
+  return { x: Number(tr?.[1] ?? 0), y: Number(tr?.[2] ?? 0), scale: Number(sc?.[1] ?? 1) };
+}
+
+/** The first thrown copy that lands on the app root while `act` runs, with its animation. */
+async function nextCopy(
+  page: Page,
+  act: () => Promise<void>,
+): Promise<{
+  keyframes: { transform?: string; opacity?: number | string }[];
+  duration: number;
+  easing: string;
+  lean: string | null;
+  onRoot: boolean;
+}> {
+  const seen = page.evaluate(
+    () =>
+      new Promise<{
+        keyframes: { transform?: string; opacity?: number | string }[];
+        duration: number;
+        easing: string;
+        lean: string | null;
+        onRoot: boolean;
+      }>((done) => {
+        const root = document.getElementById("root")!;
+        const watch = new MutationObserver(() => {
+          const copy = root.querySelector(":scope > .k-swipe-copy");
+          const a = copy?.getAnimations()[0];
+          if (!copy || !a) return;
+          watch.disconnect();
+          const effect = a.effect as KeyframeEffect;
+          done({
+            keyframes: effect.getKeyframes().map((k) => ({
+              ...(k.transform ? { transform: String(k.transform) } : {}),
+              ...(k.opacity === undefined ? {} : { opacity: Number(k.opacity) }),
+            })),
+            duration: Number(effect.getTiming().duration),
+            easing: String(effect.getTiming().easing),
+            lean: copy.getAttribute("data-swipe"),
+            onRoot: copy.parentElement === root,
+          });
+        });
+        watch.observe(root, { childList: true });
+      }),
+  );
+  await act();
+  return seen;
+}
+
+/** The card's inline transform and opacity on every frame for `ms`, started before `act`. */
+async function framesWhile(
+  page: Page,
+  ms: number,
+  act: () => Promise<void>,
+): Promise<{ transform: string; opacity: string; enter: boolean }[]> {
+  const frames = page.evaluate(
+    (total) =>
+      new Promise<{ transform: string; opacity: string; enter: boolean }[]>((done) => {
+        const out: { transform: string; opacity: string; enter: boolean }[] = [];
+        const t0 = performance.now();
+        const read = () => {
+          const el = document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)");
+          if (el)
+            out.push({
+              transform: el.style.transform,
+              opacity: el.style.opacity,
+              enter: el.hasAttribute("data-enter"),
+            });
+          if (performance.now() - t0 > total) done(out);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+    ms,
+  );
+  await act();
+  return frames;
+}
+
+/** Grade buttons take a press 300 ms after Show answer (the arming rule). */
+const PAST_ARMING = 320;
+
 // The drag is filmed in a context of its own, kept for the check on a phone (the project's own
 // trace is kept only on failure, and a context can hold one trace).
-test("H1 H2 H4: the card follows, flies and the next one rises (412)", async ({
+test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", async ({
   browser,
 }, info) => {
   const context = await browser.newContext({
@@ -1248,105 +1334,135 @@ test("H1 H2 H4: the card follows, flies and the next one rises (412)", async ({
       return `translate(${dx}px, 0px) rotate(${+(dx / 30).toFixed(2)}deg)`;
     }),
   );
-  // H3: a short drag let go springs back from where it is.
+  // H3: a short drag let go springs back on the card spring from where it is: it starts at the
+  // 40 px it was let go, swings a little past the middle, and comes to rest.
   await page.waitForTimeout(150);
-  // From where it was let go, a transition that ends within 300 ms, then at rest. Read in the
-  // frame it starts: a round trip can take longer than the transition.
-  await card.evaluate((el) => {
-    const w = window as unknown as { __back?: Promise<unknown[]> };
-    w.__back = new Promise((done) =>
-      el.addEventListener(
-        "transitionrun",
-        () => done(el.getAnimations().map((a) => a.effect?.getComputedTiming().endTime)),
-        { once: true },
-      ),
-    );
-  });
-  await page.mouse.up();
-  expect(await cardTransform(card)).toBe("");
-  expect(
-    await page.evaluate(() => (window as unknown as { __back: Promise<unknown> }).__back),
-  ).toEqual([200]);
+  const back = await framesWhile(page, 900, () => page.mouse.up());
+  const xs = back.map((f) => transformParts(f.transform).x);
+  expect(xs[0]).toBeGreaterThan(0);
+  expect(xs[0]).toBeLessThanOrEqual(40);
+  expect(xs.some((v) => v > 0 && v < 40)).toBe(true);
+  expect(Math.min(...xs)).toBeLessThan(0);
+  expect(back.at(-1)!.transform).toBe("");
   await expect.poll(() => card.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
 
-  // H2: a flick flies at the speed it was thrown, quicker than --dur-slow.
-  const first = await page.locator(".review-word").textContent();
-  // Thrown in one task, as a quick finger lets go: Playwright's mouse steps arrive a round trip
-  // apart, slower than any flick.
-  await card.evaluate(
-    (el, [x0, y0]) => {
-      const at = (type: string, dx: number) =>
-        el.dispatchEvent(
-          new PointerEvent(type, {
-            bubbles: true,
-            pointerId: 1,
-            pointerType: "mouse",
-            isPrimary: true,
-            buttons: type === "pointerup" ? 0 : 1,
-            clientX: x0! + dx,
-            clientY: y0!,
-          }),
-        );
-      at("pointerdown", 0);
-      for (const dx of [20, 60, 120]) at("pointermove", dx);
-      at("pointerup", 120);
-    },
-    [x, y],
+  // H2: a flick answers at once and a copy flies from where it was let go, at the speed it was
+  // thrown: quicker than the 700 ms of a card let go still. The moves come 8 ms apart, as a
+  // quick finger on a 120 Hz screen (Playwright's mouse steps arrive a round trip apart).
+  const first = await page.locator(".review-card:not(.k-swipe-copy) .review-word").textContent();
+  const flick = await nextCopy(page, () =>
+    card.evaluate(
+      async (el, [x0, y0]) => {
+        const at = (type: string, dx: number) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 1,
+              pointerType: "mouse",
+              isPrimary: true,
+              buttons: type === "pointerup" ? 0 : 1,
+              clientX: x0! + dx,
+              clientY: y0!,
+            }),
+          );
+        at("pointerdown", 0);
+        for (const dx of [20, 60, 120]) {
+          await new Promise((r) => setTimeout(r, 8));
+          at("pointermove", dx);
+        }
+        at("pointerup", 120);
+      },
+      [x, y],
+    ),
   );
-  const flight = await card.evaluate((el) => getComputedStyle(el).transitionDuration);
-  expect(parseFloat(flight)).toBeLessThan(0.3);
-  await expect(page.locator(".review-word")).not.toHaveText(first!);
+  expect(flick.onRoot).toBe(true);
+  expect(flick.lean).toBeNull();
+  expect(flick.keyframes[0]!.transform).toMatch(/^translate\(120px, 0px\) rotate\(4deg\)/);
+  expect(flick.duration).toBeGreaterThanOrEqual(200);
+  expect(flick.duration).toBeLessThan(700);
+  expect(flick.easing).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
+  await expect(page.locator(".review-card:not(.k-swipe-copy) .review-word")).not.toHaveText(first!);
+  await expect(page.locator(".k-swipe-copy")).toHaveCount(0);
 
-  // H4: after an answer the next card rises from 8px, .96 and .6 opacity.
-  await expect(card).toHaveAttribute("data-enter", "");
-  await finishAll(page);
+  // H4: after an answer by a button the next card rises from 8 px lower, scale .96 and opacity
+  // .6, drawn in its own transform, marked by data-enter while it rises, then at rest.
+  await expect(card).not.toHaveAttribute("data-enter");
   await page.keyboard.press("Space");
   const ratings = page.getByRole("group", { name: "How well did you know it?" });
   await expect(ratings).toBeVisible();
-  await holdAnimation(page, "review-card-in", 100, () =>
+  await page.waitForTimeout(PAST_ARMING);
+  const rise = await framesWhile(page, 600, () =>
     ratings.getByRole("button", { name: /Good/ }).click(),
   );
-  const rise = await page
-    .locator(".review-card")
-    .evaluate((el) => [
-      getComputedStyle(el).translate,
-      getComputedStyle(el).scale,
-      getComputedStyle(el).opacity,
-    ]);
-  expect(parseFloat(rise[0]!.split(" ")[1] ?? "0")).toBeGreaterThan(0);
-  expect(parseFloat(rise[0]!.split(" ")[1] ?? "8")).toBeLessThan(8);
-  expect(parseFloat(rise[1]!)).toBeGreaterThan(0.96);
-  expect(parseFloat(rise[2]!)).toBeGreaterThan(0.6);
-  expect(parseFloat(rise[2]!)).toBeLessThan(1);
+  const rising = rise.filter((f) => f.transform.includes("scale("));
+  expect(rising.length).toBeGreaterThan(0);
+  // The last frames of the rise round to 1 (scale to 4 places, opacity to 3).
+  for (const f of rising) {
+    const p = transformParts(f.transform);
+    expect(p.x).toBe(0);
+    expect(p.y).toBeGreaterThanOrEqual(0);
+    expect(p.y).toBeLessThanOrEqual(8);
+    expect(p.scale).toBeGreaterThanOrEqual(0.96);
+    expect(p.scale).toBeLessThanOrEqual(1);
+    expect(Number(f.opacity)).toBeGreaterThanOrEqual(0.6);
+    expect(Number(f.opacity)).toBeLessThanOrEqual(1);
+    expect(f.enter).toBe(true);
+  }
+  const start = transformParts(rising[0]!.transform);
+  expect(start.y).toBeGreaterThan(4);
+  expect(start.scale).toBeLessThan(0.98);
+  expect(Number(rising[0]!.opacity)).toBeLessThan(0.8);
+  // Each frame higher and larger than the last.
+  const scales = rising.map((f) => transformParts(f.transform).scale);
+  expect(scales).toEqual([...scales].sort((a, b) => a - b));
+  expect(rise.at(-1)).toEqual({ transform: "", opacity: "", enter: false });
   await still(page, info, "h4-next-412");
   const video = page.video()!;
   await context.close();
   await info.attach("h1-drag.webm", { path: await video.path(), contentType: "video/webm" });
 });
 
-test("H2: an answer button throws the card in --dur (1440)", async ({ page }, info) => {
+test("H2: an answer button throws a copy of the card in --dur (1440)", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await demoReview(page);
   await page.keyboard.press("Space");
   const ratings = page.getByRole("group", { name: "How well did you know it?" });
   await expect(ratings).toBeVisible();
-  await holdNext(page, ".review-card", 10, () =>
-    ratings.getByRole("button", { name: /Again/ }).click(),
-  );
-  expect(await card.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.2s");
+  await page.waitForTimeout(PAST_ARMING);
+  const thrown = await nextCopy(page, () => ratings.getByRole("button", { name: /Again/ }).click());
+  expect(thrown.duration).toBe(200);
+  expect(thrown.easing).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
+  expect(thrown.keyframes[0]!.transform).toBe("none");
+  expect(thrown.keyframes.at(-1)!.transform).toMatch(/^translate\(-\d+(\.\d+)?px, 0px\)/);
+  expect(await cardTransform(card)).not.toMatch(/translate\(-/);
   await still(page, info, "h2-button-1440");
 });
 
-test("H2 H4: keys answer at once, under reduced motion nothing rises (412)", async ({ page }) => {
+test("H2 H4: keys answer at once and nothing rises; under reduced motion a button's copy fades (412)", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const card = await demoReview(page);
-  const first = await page.locator(".review-word").textContent();
+  const first = await page.locator(".review-card:not(.k-swipe-copy) .review-word").textContent();
   await page.keyboard.press("Space");
   await page.keyboard.press("3");
-  await expect(page.locator(".review-word")).not.toHaveText(first!);
-  await expect(card).toHaveAttribute("data-enter", "");
+  await expect(page.locator(".review-card:not(.k-swipe-copy) .review-word")).not.toHaveText(first!);
+  // A key: no copy, no rise, nothing animates.
+  await expect(card).not.toHaveAttribute("data-enter");
+  await expect(page.locator(".k-swipe-copy")).toHaveCount(0);
   expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0);
+  expect(await cardTransform(card)).toBe("");
+  // A button under reduced motion: the copy fades out where it is in 150 ms, and the next card
+  // fades in without moving.
+  await page.keyboard.press("Space");
+  const ratings = page.getByRole("group", { name: "How well did you know it?" });
+  await expect(ratings).toBeVisible();
+  await page.waitForTimeout(PAST_ARMING);
+  const fade = await nextCopy(page, () => ratings.getByRole("button", { name: /Good/ }).click());
+  expect(fade.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+  expect(fade.duration).toBe(150);
+  expect(await cardTransform(card)).toBe("");
 });
 
 /** The word stack in the demo, its top card's details loaded and its rise ended. */

@@ -1037,8 +1037,9 @@ test.describe("Review on a phone 412x915", () => {
     await page.goto("/?demo");
     await expect(page.getByText("Demo data")).toBeVisible();
     await page.goto("/review");
-    const card = page.locator(".review-card");
-    const word = page.locator(".review-word");
+    // Not the thrown copy, which keeps the card's classes while it flies.
+    const card = page.locator(".review-card:not(.k-swipe-copy)");
+    const word = card.locator(".review-word");
     const answered = page.getByRole("status").filter({ hasText: "answered" });
     await expect(answered).toHaveText(/^0 answered/);
     // No help line: the answer buttons carry the arrows of their swipes.
@@ -1075,7 +1076,7 @@ test.describe("Review on a phone 412x915", () => {
     await expect(word).not.toHaveText(first!);
 
     // A card longer than the screen scrolls up and down inside itself and answers nothing.
-    await page.locator(".review-sentence").evaluate((el) => {
+    await card.locator(".review-sentence").evaluate((el) => {
       el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
     });
     await expect(card).toHaveAttribute("data-long", "");
