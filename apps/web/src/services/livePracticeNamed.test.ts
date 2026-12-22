@@ -1,7 +1,8 @@
 import { type Exercise, STEP_OF, type Skill, UNGRADED } from "@app/core";
 import { type AppEvent, contentHash } from "@app/db";
-import type { PracticeData } from "@app/nlp-client";
-import { afterEach, describe, expect, it } from "vitest";
+import type { NlpClient, PracticeData } from "@app/nlp-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLiveDictionary } from "./liveDictionary.js";
 import { AT_9, DAY, DAY0, answered, cards, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -74,12 +75,49 @@ function missed(
     ],
     practice: {
       data,
-      dictionary: async (lemmas) =>
+      ...liveDictionary(async (lemmas) =>
         Object.fromEntries(
           lemmas.map((l) => [l, [{ pos: posOf(l), glosses: [`${l}-en`], article: null }]]),
         ),
+      ).deps,
     },
   });
+}
+
+type Entries = Record<string, { pos: string; glosses: string[]; article: null }[]>;
+type Lookup = (lemmas: string[]) => Promise<Entries>;
+
+/**
+ * The app's own dictionary over a pack and a server made of `lookup`. The pack lacks the words of
+ * `lacks`; with `pack: "none"` the device can hold a pack and has none yet.
+ */
+function liveDictionary(
+  lookup: Lookup,
+  o: {
+    pack?: "none" | "no such thing";
+    lacks?: (word: string) => boolean;
+    server?: Lookup;
+  } = {},
+) {
+  const pack = vi.fn(async (words: string[]) =>
+    o.pack === "none" ? null : lookup(words.filter((w) => !o.lacks?.(w))),
+  );
+  const server = vi.fn(async (_lang: string, words: string[]) => (o.server ?? lookup)(words));
+  const live = createLiveDictionary({
+    repo: { wordsByKeys: async () => [] } as never,
+    lang: async () => "nl",
+    nlp: async () => ({ gloss: server }) as unknown as NlpClient,
+    ...(o.pack === "no such thing" ? {} : { localGloss: pack }),
+  });
+  return {
+    pack,
+    server,
+    // The same two as in live.ts.
+    deps: {
+      dictionary: live.dictionaryFor,
+      searchDictionary: (words: string[]) => live.dictionaryOnDevice(words, { orServer: true }),
+    },
+  };
 }
 
 const asked = (xs: readonly Exercise[]) =>
@@ -133,10 +171,23 @@ const MOST_AT_ONCE = 2000;
  */
 function learning(
   words: readonly string[],
-  o: { english?: (key: string) => string; events?: AppEvent[] } = {},
+  o: {
+    english?: (key: string) => string;
+    events?: AppEvent[];
+    dictionary?: (lookup: Lookup) => ReturnType<typeof liveDictionary>["deps"];
+  } = {},
 ) {
   const posOfKey = (k: string) =>
     k.startsWith("bw") ? "adv" : k.startsWith("vnw") ? "pron" : "noun";
+  const lookup: Lookup = async (lemmas) =>
+    Object.fromEntries(
+      lemmas
+        .slice(0, MOST_AT_ONCE)
+        .map((l) => [
+          l,
+          [{ pos: posOfKey(l), glosses: [o.english?.(l) ?? `${l}-en`], article: null }],
+        ]),
+    );
   return todaySetup({
     starter: [],
     events: [
@@ -154,15 +205,7 @@ function learning(
     ],
     practice: {
       data,
-      dictionary: async (lemmas) =>
-        Object.fromEntries(
-          lemmas
-            .slice(0, MOST_AT_ONCE)
-            .map((l) => [
-              l,
-              [{ pos: posOfKey(l), glosses: [o.english?.(l) ?? `${l}-en`], article: null }],
-            ]),
-        ),
+      ...(o.dictionary ?? ((lookup) => liveDictionary(lookup).deps))(lookup),
       composeGlosses: (_info, entries) => ({
         glosses: entries?.flatMap((e) => e.glosses) ?? [],
         article: undefined,
@@ -273,6 +316,52 @@ describe("a named word whose sort is rare among the learner's words", () => {
     expect(graded.map((e) => e.key)).toEqual(["bw"]);
     expect(STEP_OF[graded[0]!.kind]).toBeGreaterThanOrEqual(3);
     expect(choicesOnly).toEqual([]);
+  });
+});
+
+describe("the search for wrong choices and the dictionary", () => {
+  // The lesson's own words are the first 40 by key, so the "zz" words are only searched.
+  const words = ["bw", ...list("aa", 60), ...list("bwx", 3), ...list("zz", 5)];
+  const zz = (w: string) => w.startsWith("zz");
+  const searched = (calls: readonly (readonly string[])[]) =>
+    calls.filter((c) => c.includes("zz0")).length;
+
+  async function twoLessons(o: Parameters<typeof liveDictionary>[1]) {
+    let dictionary!: ReturnType<typeof liveDictionary>;
+    const kit = await learning(words, {
+      dictionary: (lookup) => (dictionary = liveDictionary(lookup, o)).deps,
+    });
+    for (let i = 0; i < 2; i++) {
+      const lesson = await kit.services.startPractice({ keys: ["bw"] });
+      const graded = lesson.filter((e) => !UNGRADED.has(e.kind));
+      expect(graded.map((e) => e.key)).toEqual(["bw"]);
+      expect(STEP_OF[graded[0]!.kind]).toBeLessThan(3);
+    }
+    return dictionary;
+  }
+
+  it("sends nothing to the server for words the pack lacks, and looks each up once", async () => {
+    const away = async (): Promise<Entries> => {
+      throw new Error("away");
+    };
+    const { pack, server } = await twoLessons({ lacks: zz, server: away });
+    expect(server).not.toHaveBeenCalled();
+    expect(searched(pack.mock.calls.map((c) => c[0]))).toBe(1);
+  });
+
+  it.each(["none", "no such thing"] as const)(
+    "asks the server once per word without a pack (%s)",
+    async (pack) => {
+      const { server } = await twoLessons({ pack });
+      expect(searched(server.mock.calls.map((c) => c[1]))).toBe(1);
+    },
+  );
+
+  it("reads the learner's texts once for a lesson that searches", async () => {
+    const kit = await learning(words);
+    const texts = vi.spyOn(kit.repo, "listTexts");
+    await kit.services.startPractice({ keys: ["bw"] });
+    expect(texts).toHaveBeenCalledTimes(1);
   });
 });
 

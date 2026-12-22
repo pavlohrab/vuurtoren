@@ -119,6 +119,11 @@ export interface LivePracticeDeps {
   model: () => Promise<LearnerModel>;
   /** Dictionary entries per lemma (empty when the dictionary is unavailable). */
   dictionary: (lemmas: string[]) => Promise<Record<string, DictEntries>>;
+  /**
+   * The same for the search for wrong choices, which goes through many words: kept for the
+   * session, and from the pack on the device where there is one. Absent: `dictionary`.
+   */
+  searchDictionary?: (lemmas: string[]) => Promise<Record<string, DictEntries>>;
   /** Meanings (Anki gloss first) and article of a word. */
   composeGlosses: (
     info: WordInfo | null,
@@ -291,7 +296,7 @@ const NO_WORDS: ReadonlySet<string> = new Set();
 /** Wrong choices without which there is no choice exercise, and how many a named word gets. */
 const LEAST_CHOICES = 2;
 const ENOUGH_CHOICES = 6;
-/** Words per dictionary call when looking for them (one call takes at most 2,000). */
+/** Words per dictionary call when looking for them (the device drops all after 2,000). */
 const LOOKUP_BATCH = 500;
 /**
  * Words whose practice items count as today's and tomorrow's work: every word except an ignored
@@ -649,11 +654,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function describeWords(
     entries: readonly { key: string; info: WordInfo | null }[],
     occ: ReadonlyMap<string, Occurrence>,
+    look = deps.dictionary,
   ) {
     // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
     // with the meaning's own English first (the card's gloss).
     const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
-    const dict = await deps.dictionary([...new Set(entries.map((e) => wordOf(e.key)))]);
+    const dict = await look([...new Set(entries.map((e) => wordOf(e.key)))]);
     return entries.map(({ key, info }) => {
       const o = occ.get(key);
       const lemma = wordOf(key);
@@ -762,6 +768,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     infos: readonly WordInfo[],
     model: LearnerModel,
     now: number,
+    texts: readonly AnalysedText[],
   ): Promise<WordData[]> {
     const rng = createRng(now);
     /** How many choices a word still needs. */
@@ -776,7 +783,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const rest = infos.filter((w) => keepsSchedule(w) && !inPool.has(w.key));
     // Words you have begun come first.
     const others = [...rest.filter(isPractisable), ...rest.filter((w) => !isPractisable(w))];
-    const texts = await analysedTexts();
     const occ = await occurrences(new Set(others.map((w) => w.key)), model, texts);
     const picked = new Set<string>();
     for (let from = 0; from < others.length && needs.size > 0; from += LOOKUP_BATCH) {
@@ -784,6 +790,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const described = await describeWords(
         batch.map((info) => ({ key: info.key, info })),
         occ,
+        deps.searchDictionary,
       );
       const candidates = described.map(({ key, info, lemma, pos, glosses, o }): WordData => ({
         key,
@@ -907,10 +914,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       .map((x) => x.s.key);
     if (pool.every((key) => others.has(key))) return [];
     const byKey = new Map(infos.map((w) => [w.key, w]));
+    const texts = await analysedTexts();
     const { words, aiByKey } = await buildWordData(
       lang,
       pool.map((key) => ({ key, info: byKey.get(key)! })),
       model,
+      texts,
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));
@@ -974,7 +983,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(plan ? { cannot: await kindsNotToAsk(heard) } : heard ? {} : { cannot: () => HEARD }),
     };
     // They have no signals, so the lesson does not ask them.
-    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now)));
+    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now, texts)));
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
       {
@@ -1362,10 +1371,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
             .map((it) => ({ ...it, due: Math.min(it.due, now) }))
         : sessionStates;
 
+    const texts = await analysedTexts();
     const { words, aiByKey } = await buildWordData(
       lang,
       chosen.map((info) => ({ key: info.key, info })),
       model,
+      texts,
     );
 
     if (opts.aiSentences) {
@@ -1375,7 +1386,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now)));
+    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now, texts)));
 
     // New items: normally at most 40% of a session, but when few reviews are due (e.g. the first
     // sessions) let new items fill the rest, so the session has the length the learner chose.

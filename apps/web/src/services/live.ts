@@ -267,6 +267,7 @@ export function createLiveServices(
     nativeMode: async () => profileMode(await profile.current()) === "native",
     model,
     dictionary: dictionary.dictionaryFor,
+    searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
     composeGlosses,
     data: practiceData,
     translate: dictionary.translateSentences,

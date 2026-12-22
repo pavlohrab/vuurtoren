@@ -504,17 +504,23 @@ export function createLiveDictionary({
   }
 
   /**
-   * Entries for the Words lists: once per lemma for the session, from the pack on the device only
-   * (a word it lacks, a compound, is never sent to the server). With no pack, the
-   * server answers once per lemma, and a failure is not kept.
+   * Entries for the Words lists and the search for wrong choices: once per lemma for the session,
+   * from the pack on the device only (a word it lacks, a compound, is never sent to the server).
+   * With no pack, the server answers once per lemma, and a failure is not kept. A device that can
+   * hold a pack and has none yet asks the server only with `orServer`.
    */
   const listed = new Map<string, Dictionary[string]>();
-  async function dictionaryOnDevice(lemmas: string[]): Promise<Dictionary> {
+  async function dictionaryOnDevice(
+    lemmas: string[],
+    { orServer = false } = {},
+  ): Promise<Dictionary> {
     const todo = [...new Set(lemmas)].filter((w) => !listed.has(w));
     if (todo.length) {
-      const got = localGloss
-        ? await localGloss(todo).catch(() => null)
-        : await dictionaryFor(todo).then((d) => (Object.keys(d).length ? d : null));
+      let got = localGloss ? await localGloss(todo).catch(() => null) : null;
+      if (!got && (!localGloss || orServer)) {
+        const d = await dictionaryFor(todo);
+        got = Object.keys(d).length ? d : null;
+      }
       if (got) for (const w of todo) listed.set(w, got[w] ?? []);
     }
     const out: Dictionary = {};
