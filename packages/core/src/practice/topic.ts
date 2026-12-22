@@ -94,7 +94,8 @@ function sentenceItem(s: TopicSentence): WordData {
 
 /**
  * Sentences with at most one unknown word first, in a random order; then the rest by fewest
- * unknown words, ties in a random order.
+ * unknown words, ties in a random order. Among equals the learner's own texts and the other
+ * sources take turns, so the server's 400 examples do not crowd out the learner's 40.
  */
 export function orderTopicSentences(
   sentences: readonly TopicSentence[],
@@ -106,7 +107,31 @@ export function orderTopicSentences(
     n: Math.max(1, unknownOthers(s.text, [0, 0], known)),
   }));
   // A stable sort keeps the shuffled order within each count.
-  return scored.sort((x, y) => x.n - y.n).map((x) => x.s);
+  scored.sort((x, y) => x.n - y.n);
+  const out: TopicSentence[] = [];
+  for (let from = 0; from < scored.length;) {
+    let to = from;
+    while (to < scored.length && scored[to]!.n === scored[from]!.n) to++;
+    const equals = scored.slice(from, to).map((x) => x.s);
+    out.push(
+      ...takeTurns(
+        equals.filter((s) => s.source === "text"),
+        equals.filter((s) => s.source !== "text"),
+      ),
+    );
+    from = to;
+  }
+  return out;
+}
+
+/** One of each list in turn; what is left of the longer one at the end. */
+function takeTurns<T>(a: readonly T[], b: readonly T[]): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i < a.length) out.push(a[i]!);
+    if (i < b.length) out.push(b[i]!);
+  }
+  return out;
 }
 
 /**

@@ -1257,7 +1257,7 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
     const repo = await createRepository(await createNodeDriver(":memory:"));
     repoToClose = repo;
     for (const [topic, n] of Object.entries(o.libraryHits ?? {})) {
-      const lines = Array.from({ length: n }, (_, i) => line(`tekst-${topic}`, i));
+      const lines = Array.from({ length: n }, (_, i) => line(`tekst${topic}`, i));
       const content = lines.join(" ");
       const textId = `t-${topic}`;
       await repo.append({
@@ -1272,7 +1272,7 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
         type: "TextAnalyzed",
         textId,
         contentHash: contentHash(content),
-        tokens: [],
+        tokens: tokenize(content),
       });
       await repo.saveTextGrammar({
         textId,
@@ -1280,7 +1280,7 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
         version: 2,
         hits: lines.map((l, i) => {
           const start = content.indexOf(l);
-          return { topic, tokens: [0], sent: i, start, end: start + l.length, note: "" };
+          return { topic, tokens: [i * 6], sent: i, start, end: start + l.length, note: "" };
         }),
       });
     }
@@ -1324,7 +1324,7 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
       model: async () => new Map(),
       dictionary: async () => ({}),
       composeGlosses: () => ({ glosses: [], article: undefined }),
-      data: {} as PracticeData,
+      data: { forms: async () => ({}) } as unknown as PracticeData,
       topicMaterial: grammar.topicMaterial,
     });
     return { repo, practice, storage, server, clock };
@@ -1417,6 +1417,30 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
     const { practice, storage } = await practiceSetup({ serverExamples: { negation: 6 } });
     await practice.topicPracticeReady(topicOpts("negation"));
     expect(storage.getItem(USED_KEY)).toBeNull();
+  });
+
+  it("a topic with word exercises only counts no server examples: it cannot use them", async () => {
+    const { practice, storage } = await practiceSetup({
+      libraryHits: { "perfect-tense": 2 },
+      serverExamples: { "perfect-tense": 40 },
+    });
+    const opts = { ...topicOpts("perfect-tense"), kinds: ["perfect" as const] };
+    expect(await practice.topicPracticeReady(opts)).toBe(false);
+    expect(await practice.startTopicPractice(opts)).toEqual([]);
+    expect(stored(storage, READY_KEY)["perfect-tense"]).toEqual({ examples: 0, at: NOW });
+    expect(await practice.freshCount("perfect-tense")).toBe(2);
+  });
+
+  it("about half of a lesson comes from the learner's own texts, also beside 400 server examples", async () => {
+    const { practice } = await practiceSetup({
+      libraryHits: { negation: 40 },
+      serverExamples: { negation: 400 },
+    });
+    for (let i = 0; i < 3; i++) {
+      const had = sentencesOf(await practice.startTopicPractice(topicOpts("negation", 10)));
+      expect(had).toHaveLength(10);
+      expect(had.filter((x) => x.includes("tekst"))).toHaveLength(5);
+    }
   });
 
   it("a readiness check stores its server examples for the topic", async () => {

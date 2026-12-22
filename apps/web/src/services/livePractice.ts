@@ -1061,8 +1061,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
       check ? READY_EXAMPLES : undefined,
       used,
     );
+    // Word exercises are made only from the learner's texts: for a topic without a sentence kind
+    // the server's examples count as none.
     if (material.server)
-      rememberServerExamples(deps.storage, opts.topicId, material.server, clock());
+      rememberServerExamples(
+        deps.storage,
+        opts.topicId,
+        opts.kinds.some((k) => SENTENCE_KINDS.has(k))
+          ? material.server
+          : { count: 0, capped: false },
+        clock(),
+      );
     const { asks: aiFill, wouldAsk } = await addTopicAI(lang, opts, material, check);
     const needWords = opts.kinds.some((k) => !SENTENCE_KINDS.has(k));
     const byKey = new Map<
