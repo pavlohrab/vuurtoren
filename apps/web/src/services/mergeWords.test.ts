@@ -674,7 +674,9 @@ describe("random groups of 2 to 4 notes", () => {
       for (const merged of m!.cards) {
         const alike = [merged.card, ...merged.from].map((id) => cards.find((c) => c.id === id)!);
         expect(merged.before).toEqual(
-          alike.map(({ schedule: s }) => (s ? { lastReview: s.lastReview, due: s.due } : null)),
+          alike.map(({ schedule: s }) =>
+            s ? { lastReview: s.lastReview, due: s.due, stability: s.stability } : null,
+          ),
         );
         const studied = alike.filter((c) => c.schedule);
         // Only studied cards have a say on the hold; when there are none, all do.

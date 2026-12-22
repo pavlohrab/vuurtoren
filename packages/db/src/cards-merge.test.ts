@@ -148,7 +148,7 @@ async function merge(repo: VuurtorenRepository, keep: number, from: number[]): P
         card: card!.id,
         from: gone.map((c) => c.id),
         before: cards.map(({ schedule: s }) =>
-          s ? { lastReview: s.lastReview, due: s.due } : null,
+          s ? { lastReview: s.lastReview, due: s.due, stability: s.stability } : null,
         ),
         schedule: joinedSchedule(
           cards.flatMap((c) =>
@@ -783,6 +783,78 @@ describe("done before the merge and synced after it", () => {
       { oldFirst: true },
     );
     expect((await repo.nativeCard("nl", 200))!.card.suspended).toBeFalsy();
+  });
+
+  it("a tuning stays: the merged memory is worked out with its parameters", async () => {
+    const params = [...DEFAULT_FSRS_PARAMS];
+    params[2]! *= 2;
+    params[8]! *= 1.1;
+    const ctx = { ...CTX, params };
+    const { repo } = await mixed(
+      async (b) => {
+        await b.append({
+          type: "FsrsParamsSet",
+          lang: "nl",
+          params,
+          reviews: 11,
+        });
+        await b.append({
+          type: "NativeCardsChanged",
+          lang: "nl",
+          reason: "memory",
+          params,
+          changes: [history(50, 9, 3), history(200, 2, 10)].map((list) => {
+            const { stability, difficulty, lastReview } = replayReviews(list, ctx)!;
+            return { cardId: list[0]!.cardId, memory: { stability, difficulty, lastReview } };
+          }),
+        });
+      },
+      [STARTER, ANKI],
+      mergeOn,
+      { oldFirst: true },
+    );
+    const all = await repo.nativeReviews("nl");
+    expect((await scheduleOf(repo, 50))!.stability).toBe(replayReviews(all, ctx)!.stability);
+    expect(replayReviews(all, ctx)!.stability).not.toBe(replayReviews(all, CTX)!.stability);
+  });
+
+  it("cards put on hold stay on hold", async () => {
+    const { repo } = await mixed(
+      (b) =>
+        b.append({
+          type: "NativeCardsChanged",
+          lang: "nl",
+          reason: "reverse",
+          changes: [50, 200].map((cardId) => ({ cardId, suspended: true })),
+        }),
+      [STARTER, ANKI],
+      mergeOn,
+      { oldFirst: true },
+    );
+    expect((await repo.nativeCard("nl", 50))!.card.suspended).toBe(true);
+  });
+
+  it("an Again from before another merge counts also under a later 'I know it'", async () => {
+    const mark = knownSchedule(undefined, T0 + 2 * DAY, () => 0.5);
+    const { repo } = await mixed(
+      async (b) => {
+        await answer(b, 50, T0 + DAY, 1);
+        await b.append(await merge(b, 20, [5]));
+      },
+      [STARTER, ANKI, { id: 30, origin: "anki", answers: 12, last: 2 }],
+      async (a) => {
+        await a.append({
+          type: "NativeCardsChanged",
+          lang: "nl",
+          reason: "known",
+          changes: [{ cardId: 200, schedule: mark, suspended: false }],
+        });
+        await a.append(await merge(a, 20, [5, 30]));
+      },
+      { oldFirst: true },
+    );
+    // The third card was last answered before the Again, so its later date does not hold.
+    expect((await scheduleOf(repo, 200))!.due).toBe(mark.due);
   });
 });
 

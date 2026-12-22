@@ -321,7 +321,8 @@ export async function applyMerges(
     const studied = same.filter((c) => c.schedule);
     const suspended = (studied.length ? studied : same).every((c) => c.suspended === true);
     // The schedule in the event holds when the cards are as they were for it, and saves a replay
-    // of their answers.
+    // of their answers. A card that took in another one can have an Again that the event did not
+    // know of and a later mark hides, so its answers are always replayed.
     const asBefore = (c: NativeCard) => {
       const i = entryIds.indexOf(c.id);
       const was = entry?.before[i];
@@ -329,12 +330,13 @@ export async function applyMerges(
         i >= 0 &&
         was?.lastReview === c.schedule?.lastReview &&
         was?.due === c.schedule?.due &&
-        intoCard(c.id).every((id) => entryIds.includes(id))
+        was?.stability === c.schedule?.stability &&
+        !intoCard(c.id).length
       );
     };
     const fromEvent = entry !== undefined && same.every(asBefore);
     if (fromEvent) {
-      setCard(stay, entry.schedule, entry.suspended && suspended);
+      setCard(stay, entry.schedule, suspended && (!missing.length || entry.suspended));
     } else if (rest.length) {
       const schedule = joinedSchedule(
         withSchedule(same.map((c, i) => ({ schedule: c.schedule, answers: lists[i]! }))),

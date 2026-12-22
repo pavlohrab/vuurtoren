@@ -192,7 +192,7 @@ export function mergeGroup(group: readonly NativeWordNote[], deps: MergeDeps): W
       from,
       before: [card.id, ...from].map((id) => {
         const s = joined.find((c) => c.id === id)!.schedule;
-        return s ? { lastReview: s.lastReview, due: s.due } : null;
+        return s ? { lastReview: s.lastReview, due: s.due, stability: s.stability } : null;
       }),
       schedule: joinedSchedule(
         studied.map((c) => ({ schedule: c.schedule!, answers: deps.reviews.get(c.id) ?? [] })),
