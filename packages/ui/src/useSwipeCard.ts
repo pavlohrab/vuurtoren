@@ -64,6 +64,46 @@ const easeOut = bezier(0.23, 1, 0.32, 1);
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places + 0;
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
+/** Everything the gesture keeps between events. */
+function newLive() {
+  return {
+    x: 0,
+    y: 0,
+    leaning: null as Direction | null,
+    lean: 0,
+    press: null as {
+      x: number;
+      y: number;
+      id: number;
+      type: string;
+      moved: boolean;
+      /** It caught a card on its way back: no tap, as in `proto.js`. */
+      caught: boolean;
+      base: { x: number; y: number };
+      target: EventTarget | null;
+    } | null,
+    tracker: createTracker(),
+    rise: { p: 1, t0: 0, raf: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
+    spring: null as SpringRun | null,
+    copy: null as {
+      el: HTMLElement;
+      anim: Animation;
+      timer: ReturnType<typeof setTimeout>;
+    } | null,
+  };
+}
+type Live = ReturnType<typeof newLive>;
+
+/** The copy in flight lands at once. */
+function landCopy(s: Live) {
+  const c = s.copy;
+  if (!c) return;
+  s.copy = null;
+  clearTimeout(c.timer);
+  c.anim.cancel();
+  c.el.remove();
+}
+
 export interface SwipeCardOptions {
   /** The card that follows the finger. */
   card: RefObject<HTMLElement | null>;
@@ -120,29 +160,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
   const [leaning, setLeaning] = useState<Direction | null>(null);
   const [lean, setLean] = useState(0);
   /** Everything the gesture keeps between events; none of it renders. */
-  const live = useRef({
-    x: 0,
-    y: 0,
-    leaning: null as Direction | null,
-    lean: 0,
-    press: null as {
-      x: number;
-      y: number;
-      id: number;
-      type: string;
-      moved: boolean;
-      base: { x: number; y: number };
-      target: EventTarget | null;
-    } | null,
-    tracker: createTracker(),
-    rise: { p: 1, t0: 0, raf: 0, timer: 0 as ReturnType<typeof setTimeout> | 0 },
-    spring: null as SpringRun | null,
-    copy: null as {
-      el: HTMLElement;
-      anim: Animation;
-      timer: ReturnType<typeof setTimeout>;
-    } | null,
-  });
+  const live = useRef(newLive());
 
   /** Draws the card at (x, y) with its tilt, and the rise while it runs (`proto.js` `place`). */
   const place = (x: number, y: number) => {
@@ -186,17 +204,6 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     return run ? run.stop() : null;
   };
 
-  /** The copy in flight lands at once. */
-  const landCopy = () => {
-    const s = live.current;
-    const c = s.copy;
-    if (!c) return;
-    s.copy = null;
-    clearTimeout(c.timer);
-    c.anim.cancel();
-    c.el.remove();
-  };
-
   const springBack = (v: Velocity) => {
     const el = card.current;
     if (!el) return;
@@ -218,20 +225,20 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
   /** A copy of the card flies off along R4's throw from where it was let go (`proto.js` `fly`). */
   const throwCopy = (
     el: HTMLElement,
+    copy: HTMLElement,
     dir: Direction,
     via: "swipe" | "button",
     at: { x: number; y: number },
     from: string,
     v: Velocity,
   ) => {
-    const copy = el.cloneNode(true) as HTMLElement;
     copy.removeAttribute("id");
     for (const n of copy.querySelectorAll("[id]")) n.removeAttribute("id");
     copy.removeAttribute("data-swipe-card");
     copy.setAttribute("aria-hidden", "true");
     copy.inert = true;
     copy.classList.add("k-swipe-copy");
-    copy.style.transform = from;
+    // Measured with the card back at rest.
     const r = el.getBoundingClientRect();
     const host = opts.current.copyHost?.();
     if (host) {
@@ -279,7 +286,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     // Gone on finish, on cancel, or at its time even when no animation event comes.
     const done = () => {
       if (s.copy?.el !== copy) return;
-      landCopy();
+      landCopy(s);
     };
     anim.onfinish = done;
     anim.oncancel = done;
@@ -288,7 +295,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
 
   const answer = (dir: Direction, via: "swipe" | "button" | "key", v: Velocity = STILL) => {
     // A second answer during a flight lands the first copy, then answers the next card.
-    landCopy();
+    landCopy(live.current);
     if (!opts.current.enabled) return;
     const s = live.current;
     halt();
@@ -297,8 +304,10 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     const el = card.current;
     const at = { x: s.x, y: s.y };
     const from = el?.style.transform || "none";
+    // Cloned before the card goes back to rest, so the copy keeps its lean and rise.
+    const copy = el && via !== "key" ? (el.cloneNode(true) as HTMLElement) : null;
     place(0, 0);
-    if (el && via !== "key") throwCopy(el, dir, via, at, from, v);
+    if (el && copy && via !== "key") throwCopy(el, copy, dir, via, at, from, v);
     opts.current.onDecide(dir, via);
   };
 
@@ -334,13 +343,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
   useEffect(() => {
     const s = live.current;
     return () => {
-      const c = s.copy;
-      s.copy = null;
-      if (c) {
-        clearTimeout(c.timer);
-        c.anim.cancel();
-        c.el.remove();
-      }
+      landCopy(s);
       cancelAnimationFrame(s.rise.raf);
       if (s.rise.timer) clearTimeout(s.rise.timer);
       s.spring?.stop();
@@ -375,6 +378,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
           id: e.pointerId,
           type: e.pointerType,
           moved: caught,
+          caught,
           base,
           target: e.target,
         };
@@ -407,7 +411,7 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
         const dir = decideSwipe(s.x, s.y, v, axes);
         if (dir) return answer(dir, "swipe", v);
         springBack(v);
-        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < GESTURE.stillATap)
+        if (!p.caught && Math.hypot(e.clientX - p.x, e.clientY - p.y) < GESTURE.stillATap)
           opts.current.onTap?.(p.target);
       },
       onPointerCancel: cancel,

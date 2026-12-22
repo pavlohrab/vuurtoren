@@ -434,6 +434,28 @@ it("a press on a card springing back takes it at once, with no threshold", () =>
   expect(at(card)).toEqual(placed(18, 8, 0.6));
 });
 
+it("a caught card let go without a move springs back and is no tap, as in proto.js", () => {
+  const { card, onTap, onDecide } = setup({ axes: "xy" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [12, 10],
+      [25, 20],
+    ],
+    "mouse",
+  );
+  act(() => springs[0]!.opts.onUpdate(15));
+  fire(card, "pointerDown", [40, 40], "mouse");
+  fire(card, "pointerUp", [40, 40], "mouse");
+  expect(onTap).not.toHaveBeenCalled();
+  expect(onDecide).not.toHaveBeenCalled();
+  expect(springs.slice(2).map((s) => [s.from, s.to])).toEqual([
+    [15, 0],
+    [20, 0],
+  ]);
+});
+
 it("the next card rises in 200 ms on --ease-out from 0.96 and 8 px lower", () => {
   const { card } = setup({ axes: "x" });
   act(() => hook.rise());
@@ -601,18 +623,59 @@ it("the screen's own Movement setting off moves like reduced motion", () => {
 });
 
 it("leaving the screen during a flight removes the copy and answers nothing more", () => {
-  const { card, onDecide, unmount } = setup({ axes: "x" });
-  drag(card, [
-    [0, 0],
-    [60, 0],
-    [120, 0],
-  ]);
-  wait(100);
+  // The copy on a host outside the screen outlives it unless the hook removes it.
+  const { card, onDecide, unmount } = setup({ axes: "x", copyHost: () => document.body });
+  drag(
+    card,
+    [
+      [0, 0],
+      [60, 0],
+      [120, 0],
+    ],
+    "touch",
+    { holdMs: 150 },
+  );
+  expect(copies()).toHaveLength(1);
+  // a rise and a spring back are under way too
+  act(() => hook.rise());
+  drag(
+    card,
+    [
+      [0, 0],
+      [20, 0],
+    ],
+    "mouse",
+  );
+  expect(springs).toHaveLength(1);
+  const drawn = card.style.transform;
   unmount();
   expect(onDecide).toHaveBeenCalledTimes(1);
   expect(copies()).toHaveLength(0);
+  expect(springs[0]!.stop).toHaveBeenCalledOnce();
+  // no copy timer, rise frame or rise timer is left to run
+  expect(vi.getTimerCount()).toBe(0);
   wait(1000);
+  expect(card.style.transform).toBe(drawn);
   expect(onDecide).toHaveBeenCalledTimes(1);
+});
+
+it("the thrown copy keeps the lean and the rise it had when let go", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const { card } = setup({ axes: "x", riseOpacity: true, copyHost: () => host });
+  act(() => hook.rise());
+  wait(48);
+  drag(card, [
+    [0, 0],
+    [50, 0],
+    [95, 0],
+  ]);
+  const copy = copies()[0] as HTMLElement;
+  expect(copy.style.getPropertyValue("--lean")).toBe("1");
+  expect(+copy.style.opacity).toBeGreaterThan(0.6);
+  expect(+copy.style.opacity).toBeLessThan(1);
+  expect(card.style.getPropertyValue("--lean")).toBe("");
+  expect(card.style.opacity).toBe("");
 });
 
 it("the lean names the answer at 45 px and the label grows from 20 to 90 px", () => {
