@@ -9,11 +9,12 @@ import {
 } from "./lesson.js";
 import { generate } from "./generate.js";
 import { STEP_OF } from "./choose.js";
+import { studyDayStart } from "../native/text.js";
 import { rankSentences } from "./sentences.js";
 import { createRng } from "./rng.js";
 import type { WordSignals } from "./select.js";
 import { itemState, nounPool, sentence, word } from "./testutil.js";
-import type { WordData } from "./types.js";
+import type { ExerciseKind, WordData } from "./types.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -461,5 +462,98 @@ describe("a lesson (5.7)", () => {
     expect(pick(0).kind).toBe(pick().kind);
     // Forgotten: the lower grip changes the pick (cloze-choice to gender, where a guess helps).
     expect(pick(-4).kind).not.toBe(pick().kind);
+  });
+});
+
+describe("the rung gate and rotation in a lesson (S22, S23)", () => {
+  const HOUR = 3_600_000;
+  const TODAY_START = studyDayStart(NOW);
+  const right = (key: string, kind: ExerciseKind, at: number) => ({ key, kind, result: 1, at });
+  const kat = word("kat", {
+    state: "learning",
+    pKnown: 0.5,
+    article: "de",
+    glosses: ["cat"],
+    sentences: [
+      sentence("De kat slaapt op de bank.", "kat", {
+        translation: "The cat sleeps on the sofa.",
+      }),
+    ],
+  });
+  const lessonBase = {
+    words: [kat, ...pool],
+    signals: [sig("kat", { hasCard: false })],
+    states: [],
+    answers: [],
+    now: NOW,
+    firstPlanDay: null,
+  };
+  // Pool words all spelled alike leave too few lemmas to pick from, so no "which word".
+  const onlyMeaningChoice = {
+    ...lessonBase,
+    words: [
+      word("kat", { state: "learning", pKnown: 0.5, glosses: ["cat"] }),
+      ...pool.map((w) => ({ ...w, lemma: "hond" })),
+    ],
+  };
+  const kinds = (input: Parameters<typeof buildLesson>[0]) =>
+    new Set(
+      Array.from({ length: 10 }, (_, seed) => buildLesson(input, createRng(seed + 1)))
+        .flat()
+        .filter((e) => e.key === "kat" && !UNGRADED.has(e.kind))
+        .map((e) => e.kind),
+    );
+
+  it("a word does not get yesterday's kind when another fits", () => {
+    const input = { ...lessonBase, only: new Set(["kat"]) };
+    const older = [right("kat", "cloze-choice", TODAY_START - 48 * HOUR)];
+    expect([...kinds({ ...input, answers: older })]).toContain("cloze-choice");
+    const yesterday = [right("kat", "cloze-choice", TODAY_START - HOUR)];
+    const day2 = kinds({ ...input, answers: yesterday });
+    expect(day2.size).toBeGreaterThan(0);
+    expect(day2).not.toContain("cloze-choice");
+    // A caller that passes no first plan day keeps the old picks.
+    expect([...kinds({ ...input, answers: yesterday, firstPlanDay: undefined })]).toContain(
+      "cloze-choice",
+    );
+  });
+
+  it("a word gets yesterday's kind when it is the only one", () => {
+    const answers = [right("kat", "meaning-choice", TODAY_START - HOUR)];
+    const got = kinds({ ...onlyMeaningChoice, answers, only: new Set(["kat"]) });
+    expect([...got]).toEqual(["meaning-choice"]);
+  });
+
+  it("a card word gets yesterday's kind back before it gets 'pick the meaning'", () => {
+    const bare = word("kat", {
+      state: "learning",
+      pKnown: 0.5,
+      glosses: ["cat"],
+      article: "de",
+    });
+    const input = {
+      ...lessonBase,
+      words: [bare, ...pool],
+      signals: [sig("kat")],
+      answers: [right("kat", "gender", TODAY_START - HOUR)],
+      only: new Set(["kat"]),
+    };
+    expect([...kinds(input)]).toEqual(["gender"]);
+  });
+
+  it("Build waits for 2 days at Understand, but not without a first plan day", () => {
+    const input = {
+      ...lessonBase,
+      signals: [sig("kat", { hasCard: false, pKnown: 0.99 })],
+      answers: [right("kat", "scramble", TODAY_START - 3 * 24 * HOUR)],
+      only: new Set(["kat"]),
+    };
+    const builds = (firstPlanDay: number | null | undefined) =>
+      [...kinds({ ...input, firstPlanDay })].some((k) => STEP_OF[k] >= 3);
+    expect(builds(undefined)).toBe(true);
+    // Answered before the plan, or with no plan yet: Build stays open (R14.5).
+    expect(builds(null)).toBe(true);
+    expect(builds(TODAY_START)).toBe(true);
+    expect(builds(TODAY_START - 10 * 24 * HOUR)).toBe(false);
   });
 });

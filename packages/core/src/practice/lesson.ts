@@ -6,7 +6,16 @@
  */
 import { generate } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
-import { STEP_OF, chooseExercise, missesByPoint, type GrammarPoint } from "./choose.js";
+import {
+  STEP_OF,
+  chooseExercise,
+  kindsYesterday,
+  missesByPoint,
+  openRung,
+  type ChooseInput,
+  type GrammarPoint,
+} from "./choose.js";
+import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
 import type { Exercise, ExerciseKind, ItemState, WordData } from "./types.js";
@@ -42,6 +51,11 @@ export interface LessonInput {
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
   dueOnly?: boolean;
+  /**
+   * The first day with a plan, null before there is one. Given, a rung must be opened and a word
+   * does not get yesterday's kind again when another fits.
+   */
+  firstPlanDay?: number | null | undefined;
 }
 
 const startOf = (s: WordSignals | undefined): GripStart => ({
@@ -260,17 +274,28 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       input.beginner,
     );
     const choices = scheduled ? available.filter((ex) => ex.skill === scheduled.skill) : available;
+    const hasCard = s?.hasCard ?? false;
+    const ask: ChooseInput = {
+      key,
+      state: word.state,
+      hasCard,
+      start: starts.get(key)!,
+      candidates: choices,
+      elo,
+      answers: input.answers,
+      favour,
+    };
+    let chosen: Exercise | null;
+    if (input.firstPlanDay === undefined) chosen = chooseExercise(ask);
+    else {
+      ask.open = openRung(input.answers, key, input.firstPlanDay);
+      const avoid = kindsYesterday(input.answers, key, studyDayStart(input.now));
+      chosen = chooseExercise({ ...ask, avoid });
+      // Yesterday's kind again, rather than none or "pick the meaning" for a card word.
+      if (!chosen || (hasCard && STEP_OF[chosen.kind] === 1)) chosen = chooseExercise(ask);
+    }
     const ex =
-      chooseExercise({
-        key,
-        state: word.state,
-        hasCard: s?.hasCard ?? false,
-        start: starts.get(key)!,
-        candidates: choices,
-        elo,
-        answers: input.answers,
-        favour,
-      }) ?? (scheduled ? (choices.find((ex) => ex.kind !== "use") ?? choices[0]) : null);
+      chosen ?? (scheduled ? (choices.find((ex) => ex.kind !== "use") ?? choices[0]) : null);
     return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
   };
   const reviews: Exercise[] = [];

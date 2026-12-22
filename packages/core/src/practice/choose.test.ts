@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { replay, type EloAnswer } from "./elo.js";
 import {
+  STEP_OF,
+  cardGrade,
   chooseExercise,
+  creditRung,
   hardestRight,
+  kindsYesterday,
   maxStep,
   missesByPoint,
+  openRung,
+  passedRung,
+  stageOf,
   type ChooseInput,
 } from "./choose.js";
+import { studyDayStart } from "../native/text.js";
 import type { Exercise, ExerciseKind } from "./types.js";
 
 const ex = (kind: ExerciseKind, choices?: number): Exercise =>
@@ -153,5 +161,142 @@ describe("choosing a word's exercise (5.7.3)", () => {
   it("a point the AI named in your own sentence counts, even when the word was right", () => {
     const m = missesByPoint([{ ...a("use", 1, 5), point: "word-order" }], 2);
     expect(m.get("word-order")).toBe(1);
+  });
+});
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** The first plan's day, and later study days. */
+const D0 = studyDayStart(1_800_000_000_000);
+const [D1, D2, D3, D4] = [1, 2, 3, 4].map((n) => D0 + n * DAY + HOUR) as [
+  number,
+  number,
+  number,
+  number,
+];
+const TODAY_START = D0 + 10 * DAY;
+const NO_FLOOR = { marked: false, anki: false };
+
+const right = (key: string, kind: ExerciseKind, at: number): EloAnswer => ({
+  key,
+  kind,
+  result: 1,
+  at,
+});
+const wrong = (key: string, kind: ExerciseKind, at: number): EloAnswer => ({
+  ...right(key, kind, at),
+  result: 0,
+});
+
+describe("rungs, card grades and rotation", () => {
+  const base = input();
+  const noBuildKinds = input({ candidates: ALL.filter((e) => stageOf(STEP_OF[e.kind]) !== 2) });
+
+  it("right at Understand on one day gives credit 0, on two days 1", () => {
+    expect(
+      creditRung(
+        [right("kat", "meaning-choice", D1), right("kat", "cloze-choice", D1 + HOUR)],
+        "kat",
+        D0,
+        NO_FLOOR,
+      ),
+    ).toBe(0);
+    expect(
+      creditRung(
+        [right("kat", "meaning-choice", D1), right("kat", "cloze-choice", D2)],
+        "kat",
+        D0,
+        NO_FLOOR,
+      ),
+    ).toBe(1);
+  });
+
+  it("only right answers on the word pass a rung", () => {
+    const half = { ...right("kat", "cloze-choice", D2), result: 0.5 };
+    const a1 = right("kat", "meaning-choice", D1);
+    expect(passedRung([a1, half], "kat")).toBe(0);
+    expect(passedRung([a1, wrong("kat", "cloze-choice", D2)], "kat")).toBe(0);
+    expect(passedRung([a1, right("hond", "cloze-choice", D2)], "kat")).toBe(0);
+  });
+
+  it("a rung passes only when every rung below it passed", () => {
+    expect(passedRung([right("kat", "scramble", D1), right("kat", "scramble", D2)], "kat")).toBe(0);
+  });
+
+  it("Build opens after 2 days at Understand, Write after 2 days at Build", () => {
+    const a = [right("kat", "meaning-choice", D1), right("kat", "cloze-choice", D2)];
+    expect(openRung(a, "kat", D0)).toBe(2);
+    expect(
+      openRung([...a, right("kat", "scramble", D3), right("kat", "listen-build", D4)], "kat", D0),
+    ).toBe(3);
+  });
+
+  it("a mark or Anki gives credit 1", () => {
+    expect(creditRung([], "kat", D0, { marked: true, anki: false })).toBe(1);
+    expect(creditRung([], "kat", D0, { marked: false, anki: true })).toBe(1);
+  });
+
+  it("a pre-plan Build answer gives credit 2 and keeps Build open", () => {
+    expect(creditRung([right("kat", "scramble", D0 - DAY)], "kat", D0, NO_FLOOR)).toBe(2);
+    expect(openRung([right("kat", "scramble", D0 - DAY)], "kat", D0)).toBe(2);
+    expect(openRung([right("kat", "scramble", D0 + HOUR)], "kat", D0)).toBe(1);
+  });
+
+  it("with no plan yet every answer is from before it", () => {
+    expect(openRung([right("kat", "scramble", D4)], "kat", null)).toBe(2);
+    expect(creditRung([right("kat", "cloze-typed", D4)], "kat", null, NO_FLOOR)).toBe(3);
+    expect(openRung([right("kat", "use", D4)], "kat", null)).toBe(3);
+  });
+
+  it("a grammar answer moves no rung", () => {
+    const t = (at: number) => ({ ...right("kat", "scramble", at), fromTopic: true as const });
+    const u = (at: number) => ({ ...right("kat", "gender", at), fromTopic: true as const });
+    expect(passedRung([u(D1), u(D2), t(D1), t(D2)], "kat")).toBe(0);
+    expect(creditRung([t(D0 - DAY)], "kat", D0, NO_FLOOR)).toBe(0);
+    expect(openRung([t(D0 - DAY)], "kat", D0)).toBe(1);
+    expect(kindsYesterday([t(TODAY_START - HOUR)], "kat", TODAY_START)).toEqual(new Set());
+  });
+
+  it("cardGrade: right good; miss above the passed rung hard; at or below it again", () => {
+    expect(cardGrade({ correct: true, asked: 2, passed: 1 })).toBe("good");
+    expect(cardGrade({ correct: false, asked: 2, passed: 1 })).toBe("hard");
+    expect(cardGrade({ correct: false, asked: 1, passed: 1 })).toBe("again");
+    expect(cardGrade({ correct: false, asked: 3, passed: 3 })).toBe("again");
+  });
+
+  it("atRung asks at that rung and falls back one rung when no kind fits", () => {
+    expect(STEP_OF[chooseExercise({ ...base, atRung: 2 })!.kind]).toBeGreaterThanOrEqual(3);
+    expect(stageOf(STEP_OF[chooseExercise({ ...base, atRung: 2 })!.kind])).toBe(2);
+    expect(stageOf(STEP_OF[chooseExercise({ ...noBuildKinds, atRung: 2 })!.kind])).toBe(1);
+  });
+
+  it("atRung keeps the cap, the avoided kinds and the card rule", () => {
+    expect(stageOf(STEP_OF[chooseExercise({ ...base, atRung: 3, cap: 2 })!.kind])).toBe(1);
+    expect(chooseExercise({ ...base, atRung: 2, avoid: new Set(["scramble"]) })!.kind).not.toBe(
+      "scramble",
+    );
+    expect(
+      chooseExercise({ ...base, atRung: 1, hasCard: true, candidates: [ex("meaning-choice", 4)] }),
+    ).toBeNull();
+  });
+
+  it("the gate caps the step; a known word keeps its floor", () => {
+    expect(maxStep({ hardest: 2, hasCard: false, state: "learning", open: 1 })).toBe(2);
+    expect(maxStep({ hardest: 0, hasCard: false, state: "known", open: 1 })).toBe(3);
+    expect(maxStep({ hardest: 5, hasCard: false, state: "learning", open: 2 })).toBe(4);
+    expect(maxStep({ hardest: 5, hasCard: false, state: "learning", open: 3 })).toBe(6);
+    expect(chooseExercise({ ...base, open: 1, answers: [a("gender", 1)] })!.kind).not.toBe(
+      "scramble",
+    );
+  });
+
+  it("yesterday's kinds", () => {
+    const answers = [
+      right("kat", "scramble", TODAY_START - HOUR),
+      right("kat", "gender", TODAY_START - DAY - HOUR),
+      right("kat", "cloze-choice", TODAY_START + HOUR),
+      right("hond", "perfect", TODAY_START - HOUR),
+    ];
+    expect(kindsYesterday(answers, "kat", TODAY_START)).toEqual(new Set(["scramble"]));
   });
 });
