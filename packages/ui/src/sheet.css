@@ -12,6 +12,8 @@
 .k-sheet {
   /* How far its bottom edge is above the screen's. */
   --sheet-bottom: 0px;
+  /* The most it is tall; a caller can give another length (Sheet.tsx). */
+  --sheet-full: 78dvh;
   position: fixed;
   left: 0;
   right: 0;
@@ -20,7 +22,7 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-height: 78dvh;
+  max-height: var(--sheet-full);
   background: var(--sheet);
   color: var(--ink);
   border-top: 1px solid var(--line-strong);
@@ -52,7 +54,7 @@
 }
 /* At the peek it is as tall as the peek, so what is pinned at its bottom shows. */
 .k-sheet[data-size="peek"]:not([data-moving]) {
-  max-height: min(78dvh, var(--sheet-peek));
+  max-height: min(var(--sheet-full), var(--sheet-peek));
 }
 /* At the peek a drag moves it from anywhere; at full the content scrolls. */
 .k-sheet[data-size="peek"],

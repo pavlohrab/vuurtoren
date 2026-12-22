@@ -294,7 +294,12 @@ describe("the sheet (R6)", () => {
   it("the sheet's look and size hold at large text and with the keyboard", () => {
     const sheet = rule(".k-sheet");
     expect(sheet).toMatch(/background:\s*var\(--sheet\)/);
-    expect(sheet).toMatch(/max-height:\s*78dvh/);
+    // 78% of the screen, unless the caller says otherwise (Sheet.tsx sets --sheet-full).
+    expect(sheet).toMatch(/--sheet-full:\s*78dvh/);
+    expect(sheet).toMatch(/max-height:\s*var\(--sheet-full\)/);
+    expect(rule('.k-sheet[data-size="peek"]:not([data-moving])')).toMatch(
+      /max-height:\s*min\(var\(--sheet-full\), var\(--sheet-peek\)\)/,
+    );
     expect(sheet).toMatch(/border-radius:\s*16px 16px 0 0/);
     expect(sheet).toMatch(/border-top:\s*1px solid var\(--line-strong\)/);
     expect(sheet).toMatch(/box-shadow:\s*var\(--shadow-sheet\)/);

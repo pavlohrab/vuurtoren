@@ -28,6 +28,11 @@ export interface SheetProps {
   title?: ReactNode;
   /** A drag sheet's lower rest, a CSS length such as `min(401px, 50dvh)`. */
   peek?: string;
+  /**
+   * The most it is tall at full, a CSS length; 78% of the screen without it. Longer content
+   * scrolls inside.
+   */
+  full?: string;
   /** Where a drag sheet with a peek rests; without it the sheet keeps its own, from the peek. */
   size?: SheetSize;
   onSizeChange?(size: SheetSize): void;
@@ -63,6 +68,9 @@ const from = (v: string | undefined) =>
  * A sheet from the bottom edge (elements 7 and 8). Radix gives the dialog's role, name, layer and
  * Esc. The sheet itself does the rest of what a modal dialog does, because the tab bar stays live
  * under More and the text under the word card's peek: the scrim, `inert` and the focus.
+ *
+ * It is at most 78% of the screen tall. The word card asks for the mock's height instead, up to
+ * 44 px under the screen's top: `full="calc(100dvh - 44px)"`, with content that fills it.
  *
  * Two limits. Over an open modal Radix Dialog a sheet must be rendered inside that dialog, or a
  * tap in the sheet closes the dialog. And with a second sheet open over it, a modal sheet still
@@ -220,6 +228,7 @@ export function Sheet(p: SheetProps) {
           style={{
             ...from(turn?.sheet),
             ...(hasPeek ? ({ "--sheet-peek": p.peek } as CSSProperties) : {}),
+            ...(p.full ? ({ "--sheet-full": p.full } as CSSProperties) : {}),
           }}
           // A press or the focus outside never closes it: the scrim does, and a live page is live.
           onInteractOutside={(e) => e.preventDefault()}

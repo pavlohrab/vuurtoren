@@ -414,6 +414,14 @@ describe("the drag sheet", () => {
   const WITH_PEEK: Props = { peek: "min(401px, 50dvh)" };
   const handle = () => document.querySelector(".k-sheet-handle")!;
 
+  it("the caller can give it another full height, and without one the style sheet's holds", async () => {
+    const plain = await opened(WITH_PEEK);
+    expect(sheet().style.getPropertyValue("--sheet-full")).toBe("");
+    plain.unmount();
+    await opened({ ...WITH_PEEK, full: "calc(100dvh - 44px)" });
+    expect(sheet().style.getPropertyValue("--sheet-full")).toBe("calc(100dvh - 44px)");
+    expect(sheet().style.getPropertyValue("--sheet-peek")).toBe("min(401px, 50dvh)");
+  });
   it("rises on the sheet spring from below the screen", async () => {
     render(<Page start kind="drag" />);
     expect(yOf()).toBe(GONE);
