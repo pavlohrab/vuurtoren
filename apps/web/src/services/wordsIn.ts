@@ -42,8 +42,11 @@ export interface WordsInDeps {
   storage?: KeyValueStorage | undefined;
   nlp: () => Promise<NlpClient>;
   params: (lang: string) => Promise<number[]>;
-  /** Saves a file with every card, before the first merge. It never fails. */
-  backup: () => Promise<void>;
+  /**
+   * Saves a file with every card, before the first merge, and returns its name; nothing when no
+   * file was saved. It never fails.
+   */
+  backup: () => Promise<string | undefined>;
 }
 
 /** What we know of a word that has no meaning of its own on a card yet. */
@@ -80,6 +83,8 @@ interface Mark {
   kept: number[];
   /** The other Anki words after the last run, which no dictionary knew. They are asked for once. */
   asked?: number[];
+  /** The file saved before the first merge. `said`: the person has heard what was joined. */
+  backup?: { file: string; said?: true };
 }
 
 /** The Vuurtoren note a candidate becomes, or null when no one knows the word. */
@@ -238,7 +243,10 @@ export function createWordsIn(deps: WordsInDeps) {
     backup = true,
   ): Promise<void> {
     if (!groups.length) return;
-    if (backup && (await repo.nativeMerged(lang)).notes.size === 0) await deps.backup();
+    if (backup && !readMark(lang).backup && (await repo.nativeMerged(lang)).notes.size === 0) {
+      const file = await deps.backup();
+      if (file) saveMark(lang, { ...readMark(lang), backup: { file } });
+    }
     const breathe = breather();
     const col = await repo.nativeCollection(lang, [], { reviews: false });
     const options = new Map(col.decks.map((d) => [d.name, d.options]));
@@ -313,12 +321,27 @@ export function createWordsIn(deps: WordsInDeps) {
       return none;
     }
   }
+  /** Writes what a run is about. The file that was saved stays in the mark. */
   const saveMark = (lang: string, mark: Omit<Mark, "db">) => {
+    const { backup } = readMark(lang);
     try {
-      deps.storage?.setItem(storageKey(lang), JSON.stringify({ db: repo.deviceId, ...mark }));
+      deps.storage?.setItem(
+        storageKey(lang),
+        JSON.stringify({ backup, ...mark, db: repo.deviceId }),
+      );
     } catch {
       // Blocked storage: the step in Settings does the rest.
     }
+  };
+
+  /** The name of the saved file, while the person has not heard what was joined. */
+  const unsaid = (lang: string): string | undefined => {
+    const { backup } = readMark(lang);
+    return backup?.said ? undefined : backup?.file;
+  };
+  const said = (lang: string) => {
+    const mark = readMark(lang);
+    if (mark.backup) saveMark(lang, { ...mark, backup: { ...mark.backup, said: true } });
   };
 
   /** Whether one of these Anki notes has a word of the levels. */
@@ -405,7 +428,7 @@ export function createWordsIn(deps: WordsInDeps) {
     return { done: 0, merged: groups.length, waiting };
   }
 
-  return { look, all, begin, finish, mergeNotes, mergeSame, wordNotes };
+  return { look, all, begin, finish, mergeNotes, mergeSame, wordNotes, unsaid, said };
 }
 
 /** The notes of one key, two or more. */

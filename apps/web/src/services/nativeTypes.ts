@@ -216,8 +216,15 @@ export interface NativeServices {
    * At the start: go on with a move that stopped and with words that waited for the language server,
    * and merge words that are there twice since a sync.
    * `waiting`: some still do.
+   * `backup`: a file was saved before words were joined, and this has not been said yet: its name
+   * and how many words were joined. It is returned once.
    */
-  finishWords(): Promise<{ done: number; merged: number; waiting: boolean }>;
+  finishWords(): Promise<{
+    done: number;
+    merged: number;
+    waiting: boolean;
+    backup?: { file: string; words: number };
+  }>;
   /** Words that came from Anki, and the rarer words with their Zipf frequency (Words' levels). */
   wordSources(): Promise<{ fromAnki: string[]; rarer: { key: string; zipf: number }[] }>;
   /**

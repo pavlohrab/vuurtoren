@@ -284,7 +284,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
       if (!deps.saveBackup) return;
       try {
         const { bytes, fileName } = await services.exportPackage([]);
-        deps.saveBackup(bytes, fileName);
+        // A name of its own, apart from an export of the same day.
+        const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-joining-");
+        deps.saveBackup(bytes, name);
+        return name;
       } catch (e) {
         // The log keeps every card as it was too, so the words can come in without the file.
         console.warn("No backup before the merge:", e);
@@ -335,6 +338,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       onProgress: countOf(onProgress),
       last: () => settle(here ? "import" : "move"),
     });
+    // The result of the import says what was joined.
+    if (merged) wordsIn.said(lang);
     wordsChanged();
     return {
       notes: imp.notes,
@@ -748,7 +753,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const lang = await deps.lang();
         const found = await wordsIn.look(lang);
         const merged = await wordsIn.mergeSame(lang, found);
-        if (merged) wordsChanged();
+        if (merged) {
+          wordsIn.said(lang);
+          wordsChanged();
+        }
         const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
         return {
           merged,
@@ -766,6 +774,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const group = (await repo.nativeWordNotes(lang)).filter((n) => ids.has(n.note.id));
         if (group.length < 2) return;
         await wordsIn.mergeNotes(lang, [group]);
+        wordsIn.said(lang);
         wordsChanged();
       }),
 
@@ -824,9 +833,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
     finishWords: () =>
       inTurn(async () => {
         if (!wordsHere(await deps.profile())) return { done: 0, merged: 0, waiting: false };
-        const r = await wordsIn.finish(await deps.lang(), () => settle("import"));
+        const lang = await deps.lang();
+        const r = await wordsIn.finish(lang, () => settle("import"));
         if (r.done || r.merged) wordsChanged();
-        return r;
+        const file = wordsIn.unsaid(lang);
+        // Every word joined since the file was saved, also by a run that stopped.
+        const words = file ? (await repo.nativeMerged(lang)).notes.size : 0;
+        if (!file || !words) return r;
+        wordsIn.said(lang);
+        return { ...r, backup: { file, words } };
       }),
 
     async wordSources() {

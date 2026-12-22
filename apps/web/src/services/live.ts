@@ -35,7 +35,8 @@ import { assumedFamiliarKeys } from "./assumedFamiliar.js";
 import { loadStarterWords } from "./starterWords.js";
 import { createLiveWords } from "./liveWords.js";
 import { createLiveSync } from "./liveSync.js";
-import { currentDevice } from "../platform/index.js";
+import { desktopBridge } from "../desktop/bridge.js";
+import { currentDevice, isAndroidApp } from "../platform/index.js";
 import type { PageScanner } from "../platform/pageScan.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
@@ -360,7 +361,13 @@ export function createLiveServices(
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
     reverseCards: async () => (await settings()).reverseCards === true,
     audioClip: (id) => config.services.audioClip(id),
-    saveBackup: (bytes, name) => saveFile(bytes, name, "application/octet-stream"),
+    // Not in the Android app: a download saves nothing there yet. The log keeps every card.
+    ...(isAndroidApp(desktopBridge())
+      ? {}
+      : {
+          saveBackup: (bytes: Uint8Array, name: string) =>
+            saveFile(bytes, name, "application/octet-stream"),
+        }),
   });
 
   /** Another device changed the data: drop everything derived from it. */

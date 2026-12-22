@@ -1,16 +1,22 @@
+import { ToastProvider } from "@app/ui";
 import { QueryClient } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { AppServices } from "../services/types.js";
 import { useFinishWords } from "./useFinishWords.js";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function setup(enabled: boolean, ...answers: { done: number; merged: number; waiting: boolean }[]) {
+type Answer = Awaited<ReturnType<AppServices["finishWords"]>>;
+
+function setup(enabled: boolean, ...answers: Answer[]) {
   const finishWords = vi.fn(async () => answers.shift() ?? { done: 0, merged: 0, waiting: true });
   const qc = new QueryClient();
   const invalidate = vi.spyOn(qc, "invalidateQueries");
-  const hook = renderHook(() => useFinishWords({ finishWords }, qc, enabled));
+  const hook = renderHook(() => useFinishWords({ finishWords }, qc, enabled), {
+    wrapper: ToastProvider,
+  });
   return { finishWords, invalidate, hook };
 }
 
@@ -38,4 +44,32 @@ it("does nothing for someone whose words are in Anki, or after the app closed", 
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(off.finishWords).not.toHaveBeenCalled();
   expect(closed.finishWords).toHaveBeenCalledTimes(1);
+});
+
+const FILE = "Vuurtoren-before-joining-2026-12-22.apkg";
+
+it.each([
+  [3, "3 words"],
+  [1, "1 word"],
+])("says once that %i were joined, and where the cards from before are", async (words, said) => {
+  const s = setup(true, {
+    done: 0,
+    merged: words,
+    waiting: false,
+    backup: { file: FILE, words },
+  });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(
+    screen.getAllByText(
+      `Vuurtoren joined ${said} that you had twice. Your cards from before are saved in Downloads as ${FILE}.`,
+      { selector: ".k-toast-title" },
+    ),
+  ).toHaveLength(1);
+  expect(s.invalidate).toHaveBeenCalled();
+});
+
+it("says nothing when no file was saved", async () => {
+  setup(true, { done: 0, merged: 2, waiting: false });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(document.querySelector(".k-toast")).toBeNull();
 });

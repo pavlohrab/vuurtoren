@@ -681,6 +681,63 @@ describe("the backup before the first merge", () => {
     expect(s.backups).toHaveLength(1);
   });
 
+  /** Two cards for one word, as they arrive from two devices. */
+  const doubles = () => ({
+    mode: "native" as const,
+    events: [own(900, { key: "kat" }), own(910, { key: "kat" })],
+  });
+  const stopped = async (s: Awaited<ReturnType<typeof setup>>) => {
+    s.failAfter(0);
+    await expect(s.live.finishWords()).rejects.toThrow();
+    s.failAfter(Infinity);
+  };
+
+  it("a stop between the file and the merge gives one file, named once it is merged", async () => {
+    const s = await setup(doubles());
+    await stopped(s);
+    expect(s.backups).toHaveLength(1);
+    const r = await s.live.finishWords();
+    expect(s.backups).toHaveLength(1);
+    expect(s.backups[0]).toMatch(/^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/);
+    expect(r).toMatchObject({ merged: 1, backup: { file: s.backups[0], words: 1 } });
+    expect(await s.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: false });
+  });
+
+  it("three failed starts and one good one give one file", async () => {
+    const s = await setup(doubles());
+    for (let i = 0; i < 3; i++) await stopped(s);
+    expect(await s.live.finishWords()).toMatchObject({ merged: 1 });
+    expect(s.backups).toHaveLength(1);
+  });
+
+  it("a move that stopped keeps the file through the start that goes on", async () => {
+    const s = await setup({ ...both(), mode: "native" });
+    // Stored and converted; the merge is the event that fails.
+    s.failAfter(2);
+    await expect(s.live.moveFromAnki()).rejects.toThrow();
+    expect(s.backups).toHaveLength(1);
+    s.failAfter(Infinity);
+    expect(await s.live.finishWords()).toMatchObject({
+      merged: 1,
+      backup: { file: s.backups[0], words: 1 },
+    });
+    expect(s.backups).toHaveLength(1);
+  });
+
+  it("is not named again after the move said what it joined", async () => {
+    const s = await setup(both());
+    await s.live.moveFromAnki();
+    expect(s.backups).toHaveLength(1);
+    expect(await s.live.finishWords()).not.toHaveProperty("backup");
+  });
+
+  it("merges on a device that saves no file, and names none", async () => {
+    const s = await setup({ ...doubles(), noBackup: true });
+    expect(await s.live.finishWords()).toEqual({ done: 0, merged: 1, waiting: false });
+    expect(s.backups).toEqual([]);
+    expect((await wordsOf(s.repo)).map((w) => w.cards.length)).toEqual([1]);
+  });
+
   it("does not stop the move when it can't be saved", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const s = await setup({ ...both(), backupFails: true });

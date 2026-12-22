@@ -237,6 +237,8 @@ interface MoveKit {
   reverse?: boolean;
   /** The backup file can't be saved. */
   backupFails?: boolean;
+  /** A device that saves no file (the Android app). */
+  noBackup?: boolean;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -300,10 +302,14 @@ export async function setup(o: MoveKit) {
     changed: () => undefined,
     optimizer: () => Promise.reject(new Error("no optimizer")),
     sqlite: nodeSqlite,
-    saveBackup: (_bytes, name) => {
-      if (o.backupFails) throw new Error("No place for the file");
-      backups.push(name);
-    },
+    ...(o.noBackup
+      ? {}
+      : {
+          saveBackup: (_bytes: Uint8Array, name: string) => {
+            if (o.backupFails) throw new Error("No place for the file");
+            backups.push(name);
+          },
+        }),
     reverseCards: async () => state.reverse,
   });
   for (const [key, n] of Object.entries(o.answered ?? {})) {
