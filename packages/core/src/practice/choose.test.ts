@@ -236,6 +236,20 @@ describe("rungs, card grades and rotation", () => {
     expect(creditRung([], "kat", D0, { marked: false, anki: true })).toBe(1);
   });
 
+  it("a known word counts Understand as passed, so Write opens after 2 days at Build", () => {
+    const one = [right("kat", "scramble", D1)];
+    const two = [...one, right("kat", "listen-build", D2)];
+    expect(openRung([], "kat", D0, 1)).toBe(2);
+    expect(openRung(one, "kat", D0, 1)).toBe(2);
+    expect(passedRung(two, "kat", 1)).toBe(2);
+    expect(openRung(two, "kat", D0, 1)).toBe(3);
+    expect(creditRung(two, "kat", D0, { marked: true, anki: false })).toBe(2);
+    expect(creditRung(two, "kat", D0, { marked: false, anki: true })).toBe(2);
+    expect(passedRung(two, "kat")).toBe(0);
+    expect(openRung(two, "kat", D0)).toBe(1);
+    expect(creditRung(two, "kat", D0, NO_FLOOR)).toBe(0);
+  });
+
   it("a pre-plan Build answer gives credit 2 and keeps Build open", () => {
     expect(creditRung([right("kat", "scramble", D0 - DAY)], "kat", D0, NO_FLOOR)).toBe(2);
     expect(openRung([right("kat", "scramble", D0 - DAY)], "kat", D0)).toBe(2);

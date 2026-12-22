@@ -89,14 +89,15 @@ const asRung = (step: number) => Math.min(3, stageOf(step)) as Rung;
 
 /**
  * The highest rung that is passed, with every rung below it: right answers at that rung on 2 study
- * days. Half credit and grammar topic answers do not count.
+ * days. Half credit and grammar topic answers do not count. With floor 1 (a word marked known or
+ * known in Anki), Understand counts as passed already.
  */
-export function passedRung(answers: readonly EloAnswer[], key: string): Rung {
+export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
   const days = [new Set<number>(), new Set<number>(), new Set<number>()];
   for (const a of answers)
     if (a.key === key && !a.fromTopic && a.result === 1)
       days[stageOf(STEP_OF[a.kind]) - 1]?.add(studyDayStart(a.at));
-  let rung = 0;
+  let rung: number = floor;
   while (rung < 3 && days[rung]!.size >= OPEN_DAYS) rung++;
   return rung as Rung;
 }
@@ -119,16 +120,17 @@ export function openRung(
   answers: readonly EloAnswer[],
   key: string,
   firstPlanDay: number | null,
+  floor: 0 | 1 = 0,
 ): 1 | 2 | 3 {
   return Math.max(
-    Math.min(3, passedRung(answers, key) + 1),
+    Math.min(3, passedRung(answers, key, floor) + 1),
     rungBeforePlan(answers, key, firstPlanDay),
   ) as 1 | 2 | 3;
 }
 
 /**
- * The rung a word counts at, everywhere it is counted: the passed one, Understand for a word marked
- * known or known in Anki, or the one reached before the plan.
+ * The rung a word counts at, everywhere it is counted: the passed one (from Understand up for a word
+ * marked known or known in Anki), or the one reached before the plan.
  */
 export function creditRung(
   answers: readonly EloAnswer[],
@@ -137,8 +139,7 @@ export function creditRung(
   floor: { marked: boolean; anki: boolean },
 ): Rung {
   return Math.max(
-    passedRung(answers, key),
-    floor.marked || floor.anki ? 1 : 0,
+    passedRung(answers, key, floor.marked || floor.anki ? 1 : 0),
     rungBeforePlan(answers, key, firstPlanDay),
   ) as Rung;
 }

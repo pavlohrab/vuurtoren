@@ -556,4 +556,20 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     expect(builds(TODAY_START)).toBe(true);
     expect(builds(TODAY_START - 10 * 24 * HOUR)).toBe(false);
   });
+
+  it("a known word opens Write after 2 days at Build", () => {
+    const answers = [
+      right("kat", "listen-build", TODAY_START - 5 * 24 * HOUR),
+      right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR),
+    ];
+    const input = {
+      ...lessonBase,
+      words: [{ ...kat, state: "known" as const }, ...pool],
+      signals: [sig("kat", { state: "known", hasCard: false, pKnown: 0.99 })],
+      answers,
+      only: new Set(["kat"]),
+      firstPlanDay: TODAY_START - 10 * 24 * HOUR,
+    };
+    expect([...kinds(input)].some((k) => STEP_OF[k] >= 4)).toBe(true);
+  });
 });

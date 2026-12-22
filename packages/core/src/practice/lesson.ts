@@ -288,7 +288,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     let chosen: Exercise | null;
     if (input.firstPlanDay === undefined) chosen = chooseExercise(ask);
     else {
-      ask.open = openRung(input.answers, key, input.firstPlanDay);
+      const floor = word.state === "known" ? 1 : 0;
+      ask.open = openRung(input.answers, key, input.firstPlanDay, floor);
       const avoid = kindsYesterday(input.answers, key, studyDayStart(input.now));
       chosen = chooseExercise({ ...ask, avoid });
       // Yesterday's kind again, rather than none or "pick the meaning" for a card word.
