@@ -113,12 +113,11 @@ export async function dayPlanInput(
   },
 ): Promise<DayPlanInput> {
   const { repo, lang, day, dayEnd, stop } = o;
-  const [started, fresh, infos, moved, items, dayCards, latest, before, today, reviewed, lastPlan] =
+  const [started, fresh, infos, items, dayCards, latest, before, today, reviewed, lastPlan] =
     await Promise.all([
       repo.nativeCardFacts(lang),
       repo.nativeFresh(lang),
       repo.words(lang, { statesOnly: true }),
-      repo.nativeWordsNow(lang),
       repo.practiceItems(lang),
       repo.nativeDayPlan(lang, day, day),
       repo.lastActiveAt(lang),
@@ -127,8 +126,7 @@ export async function dayPlanInput(
       repo.reviewedCardIds(lang, day, dayEnd),
       repo.lastPlansBefore(lang, day, 1),
     ]);
-  // A word that was merged into another one is on the list as that one.
-  const info = new Map(infos.filter((w) => !moved.has(w.key)).map((w) => [w.key, w]));
+  const info = new Map(infos.map((w) => [w.key, w]));
   const ignored = (key: string | null) => key !== null && info.get(key)?.state === "ignored";
   const cardById = new Map(started.map((c) => [c.id, c]));
   /** Words whose card was answered: their practice items are retired (S9). */

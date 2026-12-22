@@ -19,6 +19,7 @@ import {
   cards,
   closeAll,
   joinWords,
+  starterList,
   sync,
   todaySetup,
   usedApp,
@@ -133,14 +134,10 @@ describe.each(NAMES)("Practice after fiets went into %s from Anki", (anki) => {
 
 describe("a word that was only met, merged into a card", () => {
   it("is no new word of the day beside its card", async () => {
-    const seen = { type: "WordLookedUp", lang: "nl", key: "fietsen", textId: "t", at: DAY0 - DAY };
+    const seen = { type: "WordLookedUp", lang: "nl", key: "fiets", textId: "t", at: DAY0 - DAY };
     const kit = await todaySetup({
-      starter: [],
-      events: [
-        ...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY),
-        seen as AppEvent,
-        cards([{ key: "tas", id: 9, deck: "Vuurtoren::Dutch 1–500" }]),
-      ],
+      starter: starterList(1, 1, { 1: "tas" }),
+      events: [...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY), seen as AppEvent],
     });
     await joinWords(kit.repo, "fiets", "fietsen");
     const items = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
@@ -260,20 +257,19 @@ describe("exercises of words whose cards have not started", () => {
     cards([{ key: "fietsen", id: 2 }], { origin: "apkg" }),
     ...met("fiets"),
     ...met("fietsen"),
-    answered("fietsen", DAY0 - 100 * DAY, { due: DAY0 - HOUR }),
+    // "fiets" is the one that goes: a word from Anki stays before ours.
+    answered("fiets", DAY0 - 100 * DAY, { due: DAY0 - HOUR }),
   ];
 
   it("an open one goes on from the schedule it had", async () => {
     const stateAfter = async (merge: boolean) => {
       const { phone, laptop } = await pair(events());
-      const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fietsen")!;
+      const ex = (await phone.services.startToday())!.exercises.find((e) => e.key === "fiets")!;
       await joinWords(laptop.repo, "fiets", "fietsen");
       if (merge) await sync(phone, laptop);
       return (await answer(phone, ex)).next!;
     };
-    const { key: _a, ...with_ } = await stateAfter(true);
-    const { key: _b, ...without } = await stateAfter(false);
-    expect(with_).toEqual(without);
+    expect(await stateAfter(true)).toEqual({ ...(await stateAfter(false)), key: "fietsen" });
   });
 
   it("one that was due today is still due after a merge at noon", async () => {
