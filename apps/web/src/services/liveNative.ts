@@ -1193,16 +1193,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   const evidence = {
-    /** A Practice exercise was answered: for the plan's `card`, else for the word's due card. */
-    exercise: (key: string, grade: Grade, ms: number, card?: PlannedCard) => {
-      const rating = RATING_OF[grade];
-      return feedWord(
-        (lang) => (card ? plannedCard(lang, key, card) : dueCard(lang, key, rating)),
-        rating,
-        ms,
-        "practice",
-      );
-    },
+    /** An exercise of the day's plan was answered for its `card`. */
+    exercise: (key: string, grade: Grade, ms: number, card: PlannedCard) =>
+      feedWord((lang) => plannedCard(lang, key, card), RATING_OF[grade], ms, "practice"),
     /** The first answer to a new word of the day's plan starts its card. */
     introduce: (key: string, grade: "good" | "hard"): Promise<boolean> =>
       feedWord((lang) => newCard(lang, key), RATING_OF[grade], 0, "practice"),

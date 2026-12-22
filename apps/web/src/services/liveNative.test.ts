@@ -520,17 +520,18 @@ describe("native services", () => {
     await live.moveFromAnki();
     const before = (await repo!.nativeCard("nl", 10))!.card.schedule!;
     // Not due yet: a right answer changes nothing.
-    expect(await evidence.exercise("huis", "good", 3000)).toBe(false);
+    expect(await evidence.cloze("huis", true, false)).toBe(false);
     tick(before.due - at() + 60_000);
-    expect(await evidence.exercise("huis", "good", 3000)).toBe(true);
+    const card = { id: 10, since: studyDayStart(at()) };
+    expect(await evidence.exercise("huis", "good", 3000, card)).toBe(true);
     const after = (await repo!.nativeCard("nl", 10))!.card.schedule!;
     expect(after.lastReview).toBe(at());
     expect(after.due).toBeGreaterThan(before.due);
     // One answer per word a day; the blank of the same word is not counted again.
     expect(await evidence.cloze("huis", true, false)).toBe(false);
     expect((await repo!.nativeReviews("nl")).at(-1)).toMatchObject({ cardId: 10, rating: 3 });
-    // A new card is never introduced by practice.
-    expect(await evidence.exercise("fiets", "again", 1000)).toBe(false);
+    // A new card is never introduced by a blank.
+    expect(await evidence.cloze("fiets", false, false)).toBe(false);
   });
 
   it("counts a wrong answer on a card that is not due", async () => {
@@ -548,7 +549,8 @@ describe("native services", () => {
 
   it("leaves connected learners' cards alone", async () => {
     const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
-    expect(await evidence.exercise("huis", "again", 1000)).toBe(false);
+    const card = { id: 10, since: studyDayStart(NOW) };
+    expect(await evidence.exercise("huis", "again", 1000, card)).toBe(false);
   });
 
   it("exports moved cards with their history to an .apkg that reads back", async () => {
@@ -1102,14 +1104,15 @@ describe("a card answered today waits for the next day", () => {
       (await repo!.exportEvents()).flatMap(({ event: e }) =>
         e.type === "CardReviewed" ? [e] : [],
       );
-    expect(await evidence.exercise("huis", "good", 3000)).toBe(false);
+    const planned = () => ({ id: 10, since: studyDayStart(at()) });
+    expect(await evidence.exercise("huis", "good", 3000, planned())).toBe(false);
     expect(await answers()).toEqual([]);
     await live.moveFromAnki();
     // The reviews that came with the deck are no answers of the app.
     expect(await answers()).toEqual([]);
     tick((await card(10)).schedule!.due - at() + MIN);
     await live.answerReview(20, 1, 3000);
-    expect(await evidence.exercise("huis", "good", 3000)).toBe(true);
+    expect(await evidence.exercise("huis", "good", 3000, planned())).toBe(true);
     const day = nextStudyDayStart(at());
     expect(await answers()).toMatchObject([
       { cardId: 20, notBefore: day },
