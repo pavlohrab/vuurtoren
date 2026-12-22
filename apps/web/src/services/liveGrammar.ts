@@ -208,9 +208,12 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     if (stored && stored.version === GRAMMAR_VERSION) return stored.hits;
     const text = await analysed(textId);
     if (!text?.tokens) return stored?.hits ?? [];
-    const hits = (await deps.storyGrammar?.(text)) ?? (await fromServer(text, text.tokens));
+    return save(text, (await deps.storyGrammar?.(text)) ?? (await fromServer(text, text.tokens)));
+  }
+
+  async function save(text: StoredText, hits: GrammarHit[]): Promise<GrammarHit[]> {
     await repo.saveTextGrammar({
-      textId,
+      textId: text.id,
       contentHash: contentHash(text.content),
       version: GRAMMAR_VERSION,
       hits,
@@ -218,9 +221,17 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return hits;
   }
 
+  /** The grammar a bundled story comes with, stored; null for any other text. Asks no server. */
+  async function bundled(textId: string): Promise<GrammarHit[] | null> {
+    const text = await repo.getText(textId);
+    const hits = text?.tokens ? await deps.storyGrammar?.(text) : null;
+    return text && hits ? save(text, hits) : null;
+  }
+
   /**
    * Each analysed text with its hits: older hits as they are (the background round renews them),
-   * computed when there are none; `missing` = texts that failed.
+   * computed when there are none; `missing` = texts that failed. After one failure only the
+   * bundled stories, which need no server.
    */
   async function eachText(
     fn: (textId: string, hits: GrammarHit[]) => Promise<void> | void,
@@ -232,9 +243,9 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     for (const s of summaries) {
       const stored = await repo.textGrammar(s.id);
       let hits: GrammarHit[] | null = stored ? stored.hits : null;
-      if (!hits && !serverDown) {
+      if (!hits) {
         try {
-          hits = await once(s.id);
+          hits = serverDown ? await bundled(s.id) : await once(s.id);
         } catch (e) {
           // One failure (server down) is enough: do not wait for every text to time out. The
           // text counts as `missing` in the overview; an outage shows in the degraded indicator.
@@ -467,7 +478,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
   /**
    * Grammar for every analyzed text that has none yet or older hits, so what the bundle sync sends
    * a phone is whole. One text at a time, after any opened text, with a rest after each; one round
-   * at a time. Stops at the first failure (the language server isn't up yet).
+   * at a time. After the first failure (the language server isn't up yet) only bundled stories.
    * Returns how many texts got their grammar.
    */
   function fillGrammar(): Promise<number> {
@@ -478,15 +489,17 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
 
   async function fill(): Promise<number> {
     let made = 0;
+    let serverDown = false;
     for (const s of (await repo.listTexts()).filter((t) => t.analyzed)) {
       while (opened.size) await Promise.allSettled([...opened]);
       const stored = await repo.textGrammar(s.id);
       if (stored && stored.version === GRAMMAR_VERSION) continue;
       const began = Date.now();
       try {
-        await once(s.id);
+        await (serverDown ? bundled(s.id) : once(s.id));
       } catch {
-        break;
+        serverDown = true;
+        continue;
       }
       // A text whose analysis is not ready yet is left for a later round.
       if ((await repo.textGrammar(s.id))?.version !== GRAMMAR_VERSION) continue;

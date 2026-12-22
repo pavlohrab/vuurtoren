@@ -472,9 +472,17 @@ export function writeStartLevel(level: StoryLevel): void {
   writeLocal(START_LEVEL_KEY, level);
 }
 
-/** The first story of a level, in the order of the bundle (null when the level has none). */
+/** The story a new A1 learner reads first. */
+const FIRST_STORY = "de-kat-van-iedereen";
+
+/**
+ * The first story of a level: at A1 `FIRST_STORY` when the shelf has it, else the first in the
+ * order of the bundle (null when the level has none).
+ */
 export function firstStoryFor(level: StoryLevel, covers: readonly StoryCover[]): string | null {
-  return covers.find((c) => c.level === level)?.slug ?? null;
+  const own = covers.filter((c) => c.level === level);
+  const first = level === "A1" ? own.find((c) => c.slug === FIRST_STORY) : undefined;
+  return (first ?? own[0])?.slug ?? null;
 }
 
 /** The level the shelf starts at: the learner's, or the level the check found when it is higher. */
@@ -519,8 +527,8 @@ export function storyRows(
 
 /**
  * The story to start with: the first story of the learner's level (or the level the check found)
- * not opened yet, a comfortable one before a stretch. Null when every story of that level is in
- * Your texts.
+ * not opened yet, a comfortable one before a stretch. At A1 `FIRST_STORY` comes before both.
+ * Null when every story of that level is in Your texts.
  */
 export function storyToStart(
   covers: readonly StoryCover[],
@@ -528,6 +536,8 @@ export function storyToStart(
 ): StoryCover | null {
   const level = shelfLevel(covers, start);
   const open = covers.filter((c) => c.level === level && c.textId === null);
+  const first = level === "A1" ? open.find((c) => c.slug === FIRST_STORY) : undefined;
+  if (first) return first;
   if (level === start && level !== learnerStoryLevel(covers)) return open[0] ?? null;
   return open.find((c) => !c.stretch) ?? open[0] ?? null;
 }
