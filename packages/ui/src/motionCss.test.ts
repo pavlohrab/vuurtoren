@@ -515,6 +515,11 @@ describe("the page head (R8)", () => {
       .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
       .map((r) => r.body)
       .join(" ");
+  it("the back link lies over the title, whose letters reach up out of its short line", () => {
+    const back = rule(".k-pagehead-back");
+    expect(back).toMatch(/position:\s*relative/);
+    expect(back).toMatch(/z-index:\s*1/);
+  });
   it("the head's sizes, rule and wrapping", () => {
     expect(css).toMatch(/@import "\.\/pageHead\.css";/);
     const head = rule(".k-pagehead");
