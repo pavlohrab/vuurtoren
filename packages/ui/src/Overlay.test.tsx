@@ -421,3 +421,21 @@ describe("Dialog that confirms a loss", () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 });
+
+describe("Dialog's look", () => {
+  const draw = (look?: "0.5") =>
+    render(
+      <Dialog open onOpenChange={() => {}} title="Rename" {...(look ? { look } : {})}>
+        <form />
+      </Dialog>,
+    );
+  it("with the prop the dialog itself has the attribute", () => {
+    draw("0.5");
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-look", "0.5");
+  });
+  it("without it nothing has the attribute", () => {
+    draw();
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("data-look");
+    expect(document.querySelector("[data-look]")).toBeNull();
+  });
+});

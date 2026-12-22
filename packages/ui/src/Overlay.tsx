@@ -14,6 +14,8 @@ export interface DialogProps {
    * `data-dialog-cancel`, so Enter does not confirm.
    */
   alert?: boolean;
+  /** The 0.5.0 look, for a screen that has moved to it: the dialog itself gets `data-look`. */
+  look?: "0.5";
   children?: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function Dialog({
   title,
   description,
   alert = false,
+  look,
   children,
 }: DialogProps) {
   const giveBack = useFocusBack(open);
@@ -37,6 +40,7 @@ export function Dialog({
         <RDialog.Content
           className="k-dialog"
           data-rm-fade=""
+          data-look={look}
           {...(alert
             ? {
                 role: "alertdialog",

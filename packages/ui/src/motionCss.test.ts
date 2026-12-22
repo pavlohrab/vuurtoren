@@ -592,7 +592,7 @@ describe("the 0.5.0 look (Task 19)", () => {
       // Split a selector list at its own commas, not at those inside :is().
       for (const s of r.selector.split(/,(?![^(]*\))/).map((x) => x.trim()))
         expect(s).toMatch(
-          /^:root (\.k-dialog )?\[data-look="0\.5"\] |^:root:has\(\[data-look="0\.5"\]\) \.k-(toast|select|menu)|^:root \.k-dialog:has\(\[data-look="0\.5"\]\)/,
+          /^:root \[data-look="0\.5"\] |^:root:has\(\[data-look="0\.5"\]\) \.k-(toast|select|menu)|^:root \.k-dialog\[data-look="0\.5"\]/,
         );
     }
   });
@@ -656,10 +656,8 @@ describe("the 0.5.0 look (Task 19)", () => {
     ).toContain("background: var(--sheet)");
   });
   it("the dialog has the mock's look", () => {
-    const DLG = ':root .k-dialog:has([data-look="0.5"])';
-    // The wrapper takes no box of its own: the actions stick to the dialog's bottom, and in a box
-    // just their size they could not.
-    expect(body(`${DLG} > [data-look="0.5"]`)).toContain("display: contents");
+    const DLG = ':root .k-dialog[data-look="0.5"]';
+    expect(body(`${DLG} .k-btn--ghost`)).toContain("padding-inline: 12px");
     expect(body(DLG)).toContain("padding: 20px");
     expect(body(DLG)).toContain("border: 2px solid var(--tower)");
     expect(body(DLG)).toContain("background: var(--sheet)");
@@ -676,12 +674,17 @@ describe("the 0.5.0 look (Task 19)", () => {
       "box-shadow: inset 0 2px 0 var(--danger)",
       "background: none",
       "gap: 14px",
+      "font-size: 16px",
     ])
       expect(error).toContain(d);
     const empty = body(`${IN} .k-empty`);
     for (const d of ["align-items: flex-start", "text-align: left", "max-width: 40ch", "gap: 10px"])
       expect(empty).toContain(d);
-    expect(body(`${IN} .k-empty-title`)).toContain("font-family: var(--font-ui)");
+    // The description often says what to do: it is in the ink, and the title is no heavier.
+    expect(empty).toContain("color: var(--ink)");
+    const title = body(`${IN} .k-empty-title`);
+    expect(title).toContain("font-family: var(--font-ui)");
+    expect(title).toContain("font-weight: 400");
     const notice = body(`${IN} .k-notice`);
     for (const d of [
       "padding: 10px 0",
@@ -777,6 +780,19 @@ describe("what wins inside the 0.5.0 look (Task 19)", () => {
     const item = document.querySelector(".k-menu-item")!;
     expect(wins(item, sheets, (b) => declared(b, "background"))).toBe("var(--sheet)");
     expect(wins(item, sheets, (b) => declared(b, "font-size"))).toBe("15px");
+  });
+  it("a dialog's own form keeps its column, also with the attribute on it", () => {
+    // The app's rule for a form that is the dialog's direct child (library.css).
+    const sheets = `${css}
+      .lib-form { display: flex; flex-direction: column; gap: 16px; }
+      ${read("src/look050.css")}`;
+    document.body.innerHTML = `<div class="k-dialog" data-look="0.5">
+      <form class="lib-form"></form><form class="lib-form" data-look="0.5"></form></div>`;
+    for (const form of document.querySelectorAll("form"))
+      expect([
+        wins(form, sheets, (b) => declared(b, "display")),
+        wins(form, sheets, (b) => declared(b, "gap")),
+      ]).toEqual(["flex", "16px"]);
   });
   it("a field keeps the room for its icon and its button", () => {
     // The app's own rules (grammar.css, reader.css), which the look has to leave room for.

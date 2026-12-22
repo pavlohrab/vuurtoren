@@ -712,18 +712,17 @@ function DeleteDialog() {
         open={open}
         onOpenChange={setOpen}
         alert
+        look="0.5"
         title="Delete this text"
         description={`"Nederlands voor beginners" will be removed from Your texts.`}
       >
-        <div data-look="0.5">
-          <div className="k-dialog-actions">
-            <Button variant="ghost" data-dialog-cancel="" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => setOpen(false)}>
-              Delete
-            </Button>
-          </div>
+        <div className="k-dialog-actions">
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={() => setOpen(false)}>
+            Delete
+          </Button>
         </div>
       </Dialog>
     </Part>

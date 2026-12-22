@@ -69,7 +69,7 @@ it("has the delete dialog, in the 0.5.0 look", () => {
   draw();
   fireEvent.click(screen.getByRole("button", { name: "Open the delete dialog" }));
   const dialog = screen.getByRole("alertdialog", { name: "Delete this text" });
-  expect(dialog.querySelector('[data-look="0.5"] .k-dialog-actions')).not.toBeNull();
+  expect(dialog).toHaveAttribute("data-look", "0.5");
   expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
 });
 it("has the three notices", () => {

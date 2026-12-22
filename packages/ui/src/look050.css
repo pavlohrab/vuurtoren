@@ -23,7 +23,7 @@
   min-width: 44px;
   padding-inline: 0;
 }
-:root .k-dialog [data-look="0.5"] .k-btn--ghost {
+:root .k-dialog[data-look="0.5"] .k-btn--ghost {
   padding-inline: 12px;
 }
 :root [data-look="0.5"] .k-btn.k-btn--lg {
@@ -376,20 +376,16 @@
 }
 
 /* ---------- Dialog ---------- */
-/* The screen puts the attribute on a box inside the dialog, so the dialog looks for it. */
-:root .k-dialog:has([data-look="0.5"]) {
+/* The dialog's `look` prop puts the attribute on the dialog itself. */
+:root .k-dialog[data-look="0.5"] {
   padding: 20px;
   border: 2px solid var(--tower);
   background: var(--sheet);
 }
-/* The wrapper takes no box, or the actions could not stick to the dialog's bottom. */
-:root .k-dialog:has([data-look="0.5"]) > [data-look="0.5"] {
-  display: contents;
-}
-:root .k-dialog:has([data-look="0.5"]) .k-dialog-title {
+:root .k-dialog[data-look="0.5"] .k-dialog-title {
   font-size: 17px;
 }
-:root .k-dialog:has([data-look="0.5"]) .k-dialog-actions {
+:root .k-dialog[data-look="0.5"] .k-dialog-actions {
   gap: 12px;
   bottom: -20px;
   margin-bottom: -20px;
@@ -407,6 +403,7 @@
   border-radius: 0;
   background: none;
   box-shadow: inset 0 2px 0 var(--danger);
+  font-size: 16px;
 }
 /* Nothing in a section: left-aligned where the section would be. */
 :root [data-look="0.5"] .k-empty {
@@ -414,13 +411,14 @@
   gap: 10px;
   max-width: 40ch;
   padding: 8px 0;
+  color: var(--ink);
   text-align: left;
 }
 :root [data-look="0.5"] .k-empty-title {
   margin: 0;
   font-family: var(--font-ui);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.45;
 }
 :root [data-look="0.5"] .k-empty-actions {
