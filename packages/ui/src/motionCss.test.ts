@@ -318,6 +318,19 @@ describe("the sheet (R6)", () => {
     expect(rule('.k-sheet[data-live="tabs"]')).toMatch(/z-index:\s*29/);
     expect(rule('.k-sheet-scrim[data-live="tabs"]')).toMatch(/z-index:\s*28/);
   });
+  it("a leaving menu sheet lets a tap through; a leaving drag sheet takes it, to be caught", () => {
+    const off = rules().filter((r) => /pointer-events:\s*none/.test(r.body));
+    expect(off.map((r) => r.selector)).toEqual([
+      '.k-sheet-scrim[data-state="closed"], .k-sheet--menu[data-state="closed"]',
+    ]);
+    expect(rule('.k-sheet[data-state="closed"]')).toMatch(/touch-action:\s*none/);
+  });
+  it("the gap's height is not inherited, so a pull restyles only the paper under the sheet", () => {
+    const reg = read("src/sheet.css").match(/@property --sheet-over \{[^}]*\}/)![0];
+    expect(reg).toMatch(/inherits:\s*false/);
+    expect(reg).toMatch(/initial-value:\s*0px/);
+    expect(rule(".k-sheet[data-above]::after")).toMatch(/--sheet-over:\s*inherit/);
+  });
   it("the handle is a 36 x 4 grip in a 28 px strip with a 44 px target (F19)", () => {
     expect(rule(".k-sheet-strip")).toMatch(/height:\s*28px/);
     expect(rule(".k-sheet-strip")).toMatch(/touch-action:\s*none/);

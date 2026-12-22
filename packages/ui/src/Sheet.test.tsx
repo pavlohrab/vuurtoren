@@ -2,6 +2,7 @@ import { act, createEvent, fireEvent, render, screen } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dialog } from "./Overlay.js";
 import { Sheet, type SheetProps } from "./Sheet.js";
 import { mockMatchMedia } from "./test-fixtures.js";
 
@@ -258,6 +259,9 @@ describe("focus and what stays live", () => {
     button("Delete").focus();
     await user.tab();
     expect(button("Open")).toHaveFocus();
+    // A press on the handle while the sheet still moves only catches it.
+    const arrive = () => act(async () => springs.at(-1)!.opts.onComplete());
+    await arrive();
     await user.click(button("Show more"));
     expect(sheet()).toHaveAttribute("aria-modal", "true");
     expect(inert(button("Open"))).toBe(true);
@@ -266,6 +270,7 @@ describe("focus and what stays live", () => {
     expect(button("Show less")).toHaveFocus();
     await user.tab({ shift: true });
     expect(button("Delete")).toHaveFocus();
+    await arrive();
     await user.click(button("Show less"));
     expect(document.querySelector("[inert]")).toBeNull();
   });
@@ -346,6 +351,8 @@ describe("the drag sheet", () => {
     const ev = createEvent[kind](el, {
       pointerId: 1,
       pointerType: type,
+      isPrimary: true,
+      buttons: kind === "pointerDown" || kind === "pointerMove" ? 1 : 0,
       clientX: 100 + x,
       clientY: 300 + y,
     });
@@ -642,6 +649,416 @@ describe("the drag sheet", () => {
       expect(onOpenChange).not.toHaveBeenCalled();
     },
   );
+  it.each(["touch", "mouse"])(
+    "a %s let go outside the sheet before a drag ends the press, and the next drag works",
+    async (type) => {
+      await opened(WITH_PEEK);
+      fire(handle(), "pointerDown", 0, 0, type);
+      fire(document.body, "pointerUp", -9, 0, type);
+      fire(sheet(), "pointerMove", -80, 0, type);
+      expect(yOf()).toBe(0);
+      expect(sheet()).not.toHaveAttribute("data-drag");
+      fire(handle(), "pointerDown", 0, 0, type);
+      fire(handle(), "pointerMove", -40, 0, type);
+      expect(yOf()).toBe(FULL - PEEK - 40);
+    },
+  );
+  it("a sheet caught and let go outside goes on to its rest", async () => {
+    await opened(WITH_PEEK);
+    pull(handle(), -100, 0.1);
+    act(() => springs.at(-1)!.opts.onUpdate(360));
+    fire(handle(), "pointerDown", 0);
+    fire(document.body, "pointerUp", 0);
+    expect(springs.at(-1)).toMatchObject({ from: 360, to: FULL - PEEK });
+  });
+  it("a mouse that moves with no button down does not drag, and a new press replaces a lost one", async () => {
+    await opened(WITH_PEEK);
+    fire(handle(), "pointerDown", 0, 0, "mouse");
+    const over = createEvent.pointerMove(handle(), {
+      pointerId: 1,
+      pointerType: "mouse",
+      buttons: 0,
+      clientY: 200,
+    });
+    act(() => void fireEvent(handle(), over));
+    expect(yOf()).toBe(0);
+    // The browser never told of this press's end: another finger comes with another id.
+    fire(handle(), "pointerDown", 0);
+    fire(handle(), "pointerMove", 30);
+    for (const [kind, y] of [
+      ["pointerDown", 300],
+      ["pointerMove", 340],
+    ] as const)
+      act(
+        () =>
+          void fireEvent[kind](handle(), {
+            pointerId: 2,
+            pointerType: "touch",
+            isPrimary: true,
+            clientY: y,
+          }),
+      );
+    // From where the lost one left it.
+    expect(yOf()).toBe(FULL - PEEK + 30 + 40);
+  });
+  it("a press that may drag is captured where it started, so its click stays there", async () => {
+    const captured = vi.fn();
+    HTMLElement.prototype.setPointerCapture = function (id) {
+      captured(this, id);
+    };
+    await opened(WITH_PEEK);
+    fire(handle(), "pointerDown", 0);
+    expect(captured.mock.calls).toEqual([[handle(), 1]]);
+    fire(handle(), "pointerMove", -20);
+    expect(captured).toHaveBeenLastCalledWith(sheet(), 1);
+    delete (HTMLElement.prototype as { setPointerCapture?: unknown }).setPointerCapture;
+  });
+
+  describe("content that changes size while it moves", () => {
+    let tall = FULL;
+    let short = PEEK;
+    let seen: (() => void)[] = [];
+    beforeEach(() => {
+      tall = FULL;
+      short = PEEK;
+      seen = [];
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.dataset["size"] === "peek" && !this.hasAttribute("data-moving")
+            ? short
+            : tall;
+        },
+      });
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private f: () => void) {}
+          observe() {
+            seen.push(this.f);
+          }
+          disconnect() {
+            seen = seen.filter((f) => f !== this.f);
+          }
+        },
+      );
+    });
+    const resized = (h: { tall: number; short: number }) => {
+      ({ tall, short } = h);
+      act(() => seen.forEach((f) => f()));
+    };
+    /** Where the sheet's top edge is, from the screen's bottom. */
+    const top = () => tall - yOf();
+
+    it("a word that arrives during the rise leaves the top edge where it is, on its way to the peek", async () => {
+      tall = short = 380;
+      render(<Page start kind="drag" live="page" {...WITH_PEEK} />);
+      const s = springs.at(-1)!;
+      expect(s.to).toBe(0);
+      act(() => s.opts.onUpdate(116));
+      wait(16);
+      act(() => s.opts.onUpdate(100));
+      resized({ tall: FULL, short: PEEK });
+      expect(s.stop).toHaveBeenCalled();
+      expect(top()).toBe(280);
+      const next = springs.at(-1)!;
+      expect(next).toMatchObject({ from: FULL - 280, to: FULL - PEEK });
+      // At the speed it had: 16 px up in 16 ms.
+      expect(next.opts.velocity).toBeCloseTo(-1000, 0);
+      act(() => next.opts.onUpdate(FULL - PEEK - 200));
+      expect(top()).toBeLessThan(PEEK + 48);
+      await settle();
+      expect(sheet().dataset["size"]).toBe("peek");
+      expect(sheet().style.transform).toBe("");
+      expect(scrim().style.visibility).toBe("hidden");
+    });
+    it("already past the new peek, it turns back without its old speed", async () => {
+      tall = short = 380;
+      render(<Page start kind="drag" live="page" {...WITH_PEEK} />);
+      act(() => springs.at(-1)!.opts.onUpdate(60));
+      wait(16);
+      act(() => springs.at(-1)!.opts.onUpdate(20));
+      resized({ tall: 700, short: 300 });
+      expect(springs.at(-1)).toMatchObject({ from: 340, to: 400, opts: { velocity: 0 } });
+    });
+    it("under the finger the top edge stays there too", async () => {
+      await opened(WITH_PEEK);
+      pull(handle(), -100, 1, { up: false });
+      expect(top()).toBe(500);
+      resized({ tall: 600, short: PEEK });
+      expect(top()).toBe(500);
+      fire(handle(), "pointerMove", -110);
+      expect(top()).toBe(510);
+    });
+    it("a keyboard that opens during the move is a new rest and no jump", async () => {
+      await opened(WITH_PEEK);
+      pull(handle(), -100, 0.1);
+      const from = springs.at(-1)!.from;
+      vi.stubGlobal("innerHeight", window.innerHeight - 300);
+      resized({ tall: 500, short: 250 });
+      // 300 px less screen: the top edge is as far from the screen's top as it was.
+      expect(springs.at(-1)).toMatchObject({ from: from - 300 + 300, to: 250 });
+    });
+    it("the 200 ms exit goes on from where it is, in the time left", async () => {
+      await opened();
+      fireEvent.click(button("Close"));
+      wait(120);
+      resized({ tall: 900, short: 900 });
+      const run = played.filter((p) => p.el === sheet()).at(-1)!;
+      expect(run.ms).toBe(80);
+      expect(run.keyframes.at(-1)).toEqual({ transform: "translateY(932px)" });
+      wait(80);
+      expect(gone()).toBe(true);
+    });
+    it("an observer that tells nothing new changes nothing", async () => {
+      await opened(WITH_PEEK);
+      pull(handle(), -100, 0.1);
+      const { length } = springs;
+      resized({ tall: FULL, short: PEEK });
+      expect(springs).toHaveLength(length);
+      await settle();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      const { length: runs } = played;
+      resized({ tall: FULL, short: PEEK });
+      expect(played).toHaveLength(runs);
+    });
+    it("at rest it is left to CSS", async () => {
+      await opened(WITH_PEEK);
+      springs.length = 0;
+      resized({ tall: 600, short: 300 });
+      expect(springs).toHaveLength(0);
+      expect(sheet().style.transform).toBe("");
+    });
+  });
+
+  describe("caught on its way out", () => {
+    const page = () => document.querySelector("main")!;
+    it("it stops under the finger, asks to be open again, and is modal and focused as before", async () => {
+      const { onOpenChange } = await opened();
+      button("Open").focus();
+      pull(handle(), 500, 1);
+      const s = springs.at(-1)!;
+      act(() => s.opts.onUpdate(600));
+      expect(inert(page())).toBe(false);
+      // Inert parts are skipped by a press: the sheet itself takes it, not the page under it.
+      expect(sheet()).not.toHaveAttribute("inert");
+      expect(inert(body())).toBe(true);
+      fire(sheet(), "pointerDown", 0);
+      expect(s.stop).toHaveBeenCalled();
+      expect(onOpenChange.mock.calls).toEqual([[false], [true]]);
+      expect(sheet()).toHaveAttribute("data-state", "open");
+      expect(inert(page())).toBe(true);
+      expect(inert(body())).toBe(false);
+      expect(sheet()).toHaveFocus();
+      fire(sheet(), "pointerMove", -40);
+      expect(yOf()).toBe(560);
+      for (let y = -60; y >= -400; y -= 20) {
+        wait(10);
+        fire(sheet(), "pointerMove", y);
+      }
+      wait(200);
+      fire(sheet(), "pointerUp", -400);
+      expect(springs.at(-1)).toMatchObject({ from: 200, to: 0 });
+      await settle();
+      expect(sheet()).toHaveAttribute("data-state", "open");
+    });
+    it("let go to close after all, it gives the page and the focus back", async () => {
+      const { onOpenChange } = await opened();
+      button("Open").focus();
+      pull(handle(), 500, 1);
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      fire(sheet(), "pointerDown", 0);
+      wait(200);
+      fire(sheet(), "pointerUp", 0);
+      expect(onOpenChange.mock.calls).toEqual([[false], [true], [false]]);
+      expect(inert(page())).toBe(false);
+      expect(button("Open")).toHaveFocus();
+      expect(springs.at(-1)).toMatchObject({ from: 600, to: GONE });
+      await settle();
+      expect(gone()).toBe(true);
+    });
+    it("a 200 ms exit is caught too, and keeps its own size", async () => {
+      function Own() {
+        const [open, setOpen] = useState(true);
+        return (
+          <Sheet {...WITH_PEEK} kind="drag" label="A" open={open} onOpenChange={setOpen}>
+            a
+          </Sheet>
+        );
+      }
+      render(<Own />);
+      await settle();
+      fireEvent.click(button("Show more"));
+      await settle();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(sheet()).toHaveAttribute("data-state", "closed");
+      wait(50);
+      fire(sheet(), "pointerDown", 0);
+      wait(500);
+      expect(sheet()).toHaveAttribute("data-state", "open");
+      expect(button("Show less")).toBeInTheDocument();
+      fire(sheet(), "pointerMove", 30);
+      expect(yOf()).toBe(30);
+    });
+    it("with an owner that keeps it closed, it finishes closing from where it is", async () => {
+      const asked = vi.fn();
+      function Closed() {
+        const [open, setOpen] = useState(true);
+        return (
+          <>
+            <main />
+            <Sheet
+              kind="drag"
+              label="A"
+              open={open}
+              onOpenChange={(o) => {
+                asked(o);
+                if (!o) setOpen(false);
+              }}
+            >
+              a
+            </Sheet>
+          </>
+        );
+      }
+      render(<Closed />);
+      await settle();
+      pull(handle(), 500, 1);
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      fire(sheet(), "pointerDown", 0);
+      wait(10);
+      fire(sheet(), "pointerMove", -300);
+      wait(200);
+      fire(sheet(), "pointerUp", -300);
+      expect(asked.mock.calls).toEqual([[false], [true]]);
+      expect(inert(page())).toBe(false);
+      expect(springs.at(-1)).toMatchObject({ from: 300, to: GONE });
+      await settle();
+      expect(gone()).toBe(true);
+    });
+  });
+
+  it.each([
+    [-300, "peek"],
+    [300, "full"],
+  ] as const)(
+    "a new size from the caller during a drag (%i px, to %s) ends the drag",
+    async (dy, to) => {
+      const card = (size: "peek" | "full") => (
+        <>
+          <main />
+          <Sheet
+            {...WITH_PEEK}
+            kind="drag"
+            live="page"
+            label="A"
+            open
+            onOpenChange={() => {}}
+            size={size}
+          >
+            a
+          </Sheet>
+        </>
+      );
+      const { rerender } = render(card(to === "peek" ? "full" : "peek"));
+      await settle();
+      pull(handle(), to === "peek" ? 100 : dy / 3, 1, { up: false });
+      rerender(card(to));
+      expect(sheet()).not.toHaveAttribute("data-drag");
+      expect(document.querySelector("main")!.closest("[inert]") !== null).toBe(to === "full");
+      fire(handle(), "pointerUp", dy);
+      await settle();
+      expect(sheet().hasAttribute("aria-modal")).toBe(to === "full");
+    },
+  );
+  it("a caller that ignores the new size gets the sheet back at its rest at once", async () => {
+    const onSizeChange = vi.fn();
+    render(
+      <Sheet
+        {...WITH_PEEK}
+        kind="drag"
+        label="A"
+        open
+        onOpenChange={() => {}}
+        size="peek"
+        onSizeChange={onSizeChange}
+      >
+        a
+      </Sheet>,
+    );
+    await settle();
+    pull(handle(), -250, 0.5);
+    expect(onSizeChange.mock.calls).toEqual([["full"]]);
+    expect(springs.map((s) => s.to)).toEqual([FULL - PEEK]);
+  });
+  it("caught by its handle, it does not also press it", async () => {
+    const { onOpenChange } = await opened();
+    pull(handle(), 100, 0.1);
+    act(() => springs.at(-1)!.opts.onUpdate(60));
+    fire(handle(), "pointerDown", 0);
+    fire(handle(), "pointerUp", 0);
+    // On a phone the click comes a moment after the finger.
+    wait(50);
+    fireEvent.click(handle());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await settle();
+    fire(handle(), "pointerDown", 0);
+    fire(handle(), "pointerUp", 0);
+    fireEvent.click(handle());
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+  it("a text field, a slider and other controls keep the finger", async () => {
+    await opened({
+      ...WITH_PEEK,
+      children: (
+        <>
+          <textarea />
+          <input type="range" />
+          <select />
+          <div role="slider" tabIndex={0} />
+        </>
+      ),
+    });
+    for (const el of body().children) {
+      pull(el, -60, 0.5);
+      touch(el, "touchStart", 0);
+      expect(touch(el, "touchMove", 20).defaultPrevented).toBe(false);
+    }
+    expect(springs).toHaveLength(0);
+    expect(yOf()).toBe(0);
+  });
+  it.each(["menu", "drag"] as const)(
+    "a leaving %s sheet passes Escape on to the layer under it",
+    async (kind) => {
+      const style = document.createElement("style");
+      style.textContent = `.k-sheet[data-state="closed"] { animation-name: k-sheet-out; }`;
+      document.head.append(style);
+      const onDialog = vi.fn();
+      const onPage = vi.fn();
+      document.body.addEventListener("keydown", onPage);
+      const two = (open: boolean) => (
+        <>
+          <Dialog title="Under" open onOpenChange={onDialog} />
+          <Sheet kind={kind} label="A" open={open} onOpenChange={() => {}}>
+            a
+          </Sheet>
+        </>
+      );
+      const { rerender } = render(two(false));
+      rerender(two(true));
+      await settle();
+      rerender(two(false));
+      expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      wait(1);
+      expect(onDialog.mock.calls).toEqual([[false]]);
+      expect(onPage).toHaveBeenCalledTimes(1);
+      expect(document.querySelector(".k-sheet")).toBeNull();
+      document.body.removeEventListener("keydown", onPage);
+      style.remove();
+    },
+  );
+
   it("a capture that moves from a row to the sheet is not a lost pointer", async () => {
     await opened(WITH_PEEK);
     pull(button("Move"), -60, 0.5, { up: false });

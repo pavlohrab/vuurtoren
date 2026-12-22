@@ -1,4 +1,5 @@
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   createTracker,
   GESTURE,
@@ -16,6 +17,10 @@ type Rest = SheetSize | "closed";
 
 /** Below the screen it goes this much further, so its shadow leaves too. */
 const SHADOW = 32;
+/** On a phone the click comes this long after the finger at most. */
+const LATE_CLICK = 400;
+/** What needs the finger for itself: a drag never starts there. */
+const CONTROL = "input, textarea, select, [contenteditable='true'], [role='slider'], .k-slider";
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const round = (n: number) => Math.round(n * 100) / 100 + 0;
 
@@ -29,12 +34,21 @@ function newLive() {
     peek: 0,
     closed: 0,
     gone: 0,
+    /** Its bottom edge at rest, from the top of the window. */
+    floor: 0,
     /** Where it last came to rest, and where it is going. */
     rest: "closed" as Rest,
     goal: "closed" as Rest,
     spring: null as SpringRun | null,
+    /** The spring's last frame and its speed there (px/ms). */
+    frame: { y: 0, t: 0, v: 0 },
     /** The 200 ms exit, or a fade. */
-    played: null as { anims: Animation[]; timer: ReturnType<typeof setTimeout> } | null,
+    played: null as {
+      anims: Animation[];
+      timer: ReturnType<typeof setTimeout>;
+      /** When the exit ends; null for a fade. */
+      until: number | null;
+    } | null,
     press: null as {
       id: number;
       type: string;
@@ -43,6 +57,8 @@ function newLive() {
       /** Where the finger's travel is counted from. */
       from: number;
       base: number;
+      /** Where the finger is now. */
+      now: number;
       /** It may move the sheet: not a press on content that scrolls, until that is at its top. */
       free: boolean;
       following: boolean;
@@ -50,11 +66,15 @@ function newLive() {
       dragged: boolean;
       /** It caught a sheet that was moving. */
       caught: boolean;
+      /** What it caught was on its way out. */
+      leaving: boolean;
       target: EventTarget | null;
     } | null,
     tracker: createTracker(),
     /** A drag has just ended: the browser's click that follows is not a tap. */
     noClick: false,
+    /** The handle was only used to catch it: its click is not a tap until then. */
+    noHandleUntil: 0,
   };
 }
 
@@ -74,6 +94,8 @@ export interface DragSheetOptions {
   moves: boolean;
   onSize(s: SheetSize): void;
   onClose(): void;
+  /** Caught on its way out: it asks to be open again. */
+  onReopen(): void;
   /** It has left; the caller unmounts it. */
   onGone(): void;
 }
@@ -86,11 +108,18 @@ export interface DragSheet {
     onPointerUp: Handler;
     onPointerCancel: Handler;
     onLostPointerCapture: Handler;
-    onClickCapture(e: { preventDefault(): void; stopPropagation(): void }): void;
+    onClickCapture(e: {
+      target: EventTarget;
+      preventDefault(): void;
+      stopPropagation(): void;
+    }): void;
   };
   /** While a finger drags it, whether it is past halfway to full; null otherwise. */
   pastHalf: boolean | null;
 }
+
+const within = (target: EventTarget | null, selector: string) =>
+  target instanceof Element && target.closest(selector) !== null;
 
 /** Every scroll box from `target` up to `body` is at its top. */
 function atTop(target: EventTarget | null, body: HTMLElement): boolean {
@@ -140,24 +169,33 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     scrim.style.visibility = shade > 0 ? "" : "hidden";
   };
 
-  /** Laid out in full, where it rests now. Both layouts are measured, and the scroll is kept. */
-  const lift = () => {
+  /** Measures both layouts, with the scroll kept, and leaves it laid out in full. */
+  const measure = () => {
     const s = live.current;
     const { el, body, peek } = opts.current;
-    if (!el || s.moving) return;
+    if (!el) return;
     const scroll = body?.scrollTop ?? 0;
     const size = el.dataset["size"];
-    el.style.transform = "";
+    el.removeAttribute("data-moving");
     if (peek) el.dataset["size"] = "peek";
     const short = el.offsetHeight;
     el.setAttribute("data-moving", "");
     const tall = el.offsetHeight;
     if (size) el.dataset["size"] = size;
     if (body && body.scrollTop !== scroll) body.scrollTop = scroll;
-    s.moving = true;
+    const bottom = parseFloat(getComputedStyle(el).bottom) || 0;
     s.peek = peek ? tall - short : 0;
     s.closed = tall;
-    s.gone = tall + (parseFloat(getComputedStyle(el).bottom) || 0) + SHADOW;
+    s.gone = tall + bottom + SHADOW;
+    s.floor = window.innerHeight - bottom;
+  };
+
+  /** Laid out in full, where it rests now. */
+  const lift = () => {
+    const s = live.current;
+    if (!opts.current.el || s.moving) return;
+    measure();
+    s.moving = true;
     place(yAt(s.rest));
   };
 
@@ -192,7 +230,13 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   };
 
   /** Plays it to an end and calls `then`, by a timer: an animation's own event may not come. */
-  const play = (el: HTMLElement, frames: Keyframe[], ms: number, then: () => void) => {
+  const play = (
+    el: HTMLElement,
+    frames: Keyframe[],
+    ms: number,
+    then: () => void,
+    until: number | null = null,
+  ) => {
     const { scrim } = opts.current;
     const timing = { duration: ms, easing: MOTION.easeOut, fill: "both" } as const;
     const out = live.current.goal === "closed";
@@ -203,6 +247,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     ].filter((a) => a !== undefined);
     const run = {
       anims,
+      until,
       timer: setTimeout(() => {
         if (live.current.played !== run) return;
         live.current.played = null;
@@ -225,6 +270,15 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   const fadeOut = (el: HTMLElement) =>
     play(el, [{ opacity: 1 }, { opacity: 0 }], MOTION.fast, left);
 
+  /** Out from where it is, in what is left of the 200 ms. */
+  const leave = (until: number) => {
+    const s = live.current;
+    const { el } = opts.current;
+    const at = (y: number) => ({ transform: `translateY(${round(y)}px)` });
+    const ms = Math.max(0, until - performance.now());
+    if (el) play(el, [at(s.y), at(s.gone)], ms, left, until);
+  };
+
   /** On the sheet spring to a rest, or out, at the finger's speed `v` (px/ms, down positive). */
   const spring = (to: Rest, v: number) => {
     const s = live.current;
@@ -234,6 +288,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     // Pulled past the top, a flick up has nowhere to go.
     const speed = s.y < 0 && v < 0 ? 0 : Math.max(-SHEET_MAX_SPEED, Math.min(SHEET_MAX_SPEED, v));
     const toward = Math.sign(goal - s.y) || Math.sign(speed);
+    s.frame = { y: s.y, t: performance.now(), v: speed };
     const run = springTo(
       el,
       { y: goal },
@@ -242,6 +297,10 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
       {
         from: { y: s.y },
         draw: (c) => {
+          const t = performance.now();
+          const { frame } = s;
+          if (t <= frame.t) s.frame = { ...frame, y: c.y };
+          else s.frame = { y: c.y, t, v: (c.y - frame.y) / (t - frame.t) };
           const past = (c.y - goal) * toward;
           place(past > 0 ? goal + toward * rubber(past) : c.y);
         },
@@ -271,10 +330,55 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
 
   /** A finger let go, or was lost: it settles there, and the caller hears of a new rest. */
   const settle = (to: Rest, v: number) => {
-    setPastHalf(null);
-    go(to, v);
-    if (to === "closed") opts.current.onClose();
-    else if (to !== opts.current.at) opts.current.onSize(to);
+    const s = live.current;
+    const { at, open } = opts.current;
+    // Caught on its way out by a finger, but its owner kept it closed: it goes on out.
+    if (!open) to = "closed";
+    if (to === "closed" || to === at) {
+      setPastHalf(null);
+      go(to, v);
+      if (to === "closed" && open) opts.current.onClose();
+      return;
+    }
+    // The caller may keep the old size, so it answers before anything moves.
+    s.goal = to;
+    flushSync(() => {
+      setPastHalf(null);
+      opts.current.onSize(to);
+    });
+    const now = opts.current;
+    if (now.open) go(now.at, now.at === to ? v : 0);
+  };
+
+  /**
+   * Its content or the window changed size while it moves: its top edge stays where it is on the
+   * screen, and it goes on to where its rest is now.
+   */
+  const remeasure = () => {
+    const s = live.current;
+    const was = { tall: s.closed, floor: s.floor, peek: s.peek };
+    if (!s.moving) return;
+    measure();
+    if (s.closed === was.tall && s.floor === was.floor && s.peek === was.peek) return;
+    const run = s.spring;
+    const until = s.played?.until ?? null;
+    // The browser draws an exit, so it is stopped to know where it is.
+    if (until !== null) halt();
+    const grown = s.closed - was.tall - (s.floor - was.floor);
+    const y = s.y + grown;
+    const p = s.press;
+    if (p?.following) {
+      p.from = p.now;
+      p.base = y < 0 ? y / GESTURE.pullShare : y;
+    }
+    run?.stop();
+    s.spring = null;
+    place(y);
+    if (until !== null) leave(until);
+    else if (run) {
+      const on = s.frame.v * (yAt(s.goal) - y) > 0;
+      spring(s.goal, on ? s.frame.v : 0);
+    }
   };
 
   // It opens, or turns round if it was leaving; it closes unless a flick already took it.
@@ -288,23 +392,22 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
       if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
       return;
     }
-    s.press = null;
-    el.removeAttribute("data-drag");
+    drop();
     setPastHalf(null);
     if (s.goal === "closed") return;
     halt();
     s.goal = "closed";
     if (!opts.current.moves) return fadeOut(el);
     lift();
-    const to = `translateY(${round(s.gone)}px)`;
-    play(el, [{ transform: `translateY(${round(s.y)}px)` }, { transform: to }], MOTION.base, left);
+    leave(performance.now() + MOTION.base);
   }, [el, open]);
 
   // The caller, or the handle, gave it another size.
   useLayoutEffect(() => {
     const s = live.current;
     if (!el || !open || s.goal === at || s.goal === "closed") return;
-    s.press = null;
+    drop();
+    setPastHalf(null);
     go(at);
     if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
   }, [at]);
@@ -339,10 +442,27 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     if (p && (p.following || p.caught)) settle(opts.current.at, 0);
   };
   useEffect(() => {
-    if (!el || !open) return;
+    if (!el) return;
+    // A press let go outside the sheet before it was a drag: the sheet itself never hears of it.
+    const away = (e: globalThis.PointerEvent) => {
+      if (live.current.press?.id === e.pointerId) lost();
+    };
     window.addEventListener("blur", lost);
-    return () => window.removeEventListener("blur", lost);
-  }, [el, open]);
+    window.addEventListener("pointerup", away);
+    window.addEventListener("pointercancel", away);
+    return () => {
+      window.removeEventListener("blur", lost);
+      window.removeEventListener("pointerup", away);
+      window.removeEventListener("pointercancel", away);
+    };
+  }, [el]);
+
+  useEffect(() => {
+    if (!el || typeof ResizeObserver !== "function") return;
+    const seen = new ResizeObserver(remeasure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [el]);
 
   // A pull down at the top of the content moves the sheet. Only a listener that is not passive
   // can keep the browser from scrolling, and React adds passive ones.
@@ -359,12 +479,13 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
       if (!t || e.touches.length > 1 || !e.cancelable) return;
       const p = live.current.press;
       if (p?.free) return e.preventDefault();
+      if (within(e.target, CONTROL)) return;
       const down = t.clientY - y;
       if (down <= Math.abs(t.clientX - x) || !atTop(e.target, body)) return;
       e.preventDefault();
       if (!p) return;
       p.free = true;
-      p.from = t.clientY;
+      p.from = p.now = t.clientY;
       follow(p);
     };
     body.addEventListener("touchstart", start, { passive: true });
@@ -392,33 +513,48 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     handlers: {
       onPointerDown(e) {
         const s = live.current;
-        const { el, open, at, peek } = opts.current;
+        const { el, at, peek } = opts.current;
         s.noClick = false;
-        if (!el || !open || s.press || s.goal === "closed") return;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        const caught = s.spring !== null;
-        const strip = e.target instanceof Element && !!e.target.closest(".k-sheet-strip");
-        s.press = {
+        s.noHandleUntil = 0;
+        if (!el || (e.pointerType === "mouse" && e.button !== 0)) return;
+        // A second finger waits; a first one means the end of the last press was never heard.
+        if (s.press && !e.isPrimary) return;
+        drop();
+        const leaving = s.goal === "closed";
+        const caught = leaving ? s.spring !== null || s.played !== null : s.moving;
+        if (leaving ? !caught : !caught && within(e.target, CONTROL)) return;
+        const p: Press = {
           id: e.pointerId,
           type: e.pointerType,
           x: e.clientX,
           y: e.clientY,
           from: e.clientY,
+          now: e.clientY,
           base: 0,
-          free: caught || strip || (peek && at === "peek"),
+          free: caught || within(e.target, ".k-sheet-strip") || (peek && at === "peek"),
           following: false,
           dragged: false,
           caught,
+          leaving,
           target: e.target,
         };
+        s.press = p;
         s.tracker.reset();
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
-        if (caught) follow(s.press);
+        // On the pressed element, so that its click stays its own.
+        if (p.free && e.target instanceof Element) e.target.setPointerCapture?.(e.pointerId);
+        if (caught) follow(p);
+        if (!leaving) return;
+        s.goal = at;
+        opts.current.onReopen();
       },
       onPointerMove(e) {
         const s = live.current;
         const p = s.press;
         if (!p || p.id !== e.pointerId || !p.free) return;
+        // A mouse with no button down: it was let go where nobody heard it.
+        if (p.type === "mouse" && e.buttons === 0) return lost();
+        p.now = e.clientY;
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         if (!p.dragged && isDrag(e.clientX - p.x, e.clientY - p.y, p.type)) {
           p.dragged = true;
@@ -437,8 +573,10 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         const p = drop()!;
         if (!p.following) return;
         const { at, peek } = opts.current;
-        // Caught and let go where it was: it goes on.
-        if (!p.dragged) return settle(at, 0);
+        if (!p.dragged && within(p.target, ".k-sheet-strip"))
+          s.noHandleUntil = performance.now() + LATE_CLICK;
+        // Caught and let go where it was, it goes on. One on its way out goes where it is nearer.
+        if (!p.dragged && !p.leaving) return settle(at, 0);
         const { vy } = s.tracker.velocity(e.timeStamp);
         const rests = { full: 0, closed: s.closed, ...(peek ? { peek: s.peek } : {}) };
         const to = sheetRelease({ y: s.y, v: vy, rests });
@@ -466,7 +604,9 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         if (e.target === e.currentTarget && live.current.press?.id === e.pointerId) lost();
       },
       onClickCapture(e) {
-        if (!live.current.noClick) return;
+        const s = live.current;
+        const late = performance.now() < s.noHandleUntil && within(e.target, ".k-sheet-strip");
+        if (!s.noClick && !late) return;
         e.preventDefault();
         e.stopPropagation();
       },

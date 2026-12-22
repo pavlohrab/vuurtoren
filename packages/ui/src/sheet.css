@@ -1,6 +1,14 @@
 /* The sheet (Sheet.tsx, element 7): a menu that rises from the bottom edge, or a card that
    follows the finger. */
 
+/* The gap under a sheet lifted past its place. It changes on each frame of a pull, so it is not
+   inherited: only the paper that fills it is drawn again. */
+@property --sheet-over {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .k-sheet {
   /* How far its bottom edge is above the screen's. */
   --sheet-bottom: 0px;
@@ -33,6 +41,7 @@
 }
 /* Above the tab bar only the gap itself is filled (Sheet.tsx sets how much), not the bar. */
 .k-sheet[data-above]::after {
+  --sheet-over: inherit;
   height: var(--sheet-over, 0px);
 }
 /* At the peek it is as tall as the peek, so what is pinned at its bottom shows. */
@@ -56,10 +65,14 @@
   background: var(--scrim);
   touch-action: none;
 }
+/* On its way out a menu sheet is already gone: a tap goes to what is under it. */
 .k-sheet-scrim[data-state="closed"],
-.k-sheet[data-state="closed"] {
-  /* On its way out it is already gone: a tap goes to what is under it. */
+.k-sheet--menu[data-state="closed"] {
   pointer-events: none;
+}
+/* A drag sheet can still be caught, and the browser takes none of that press. */
+.k-sheet[data-state="closed"] {
+  touch-action: none;
 }
 /* With the tabs live both stay behind the tab bar (z-index 30), and the scrim ends at its top. */
 .k-sheet[data-live="tabs"] {

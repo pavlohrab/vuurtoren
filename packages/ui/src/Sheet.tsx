@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { motionAttr, useMotion } from "./motion.js";
 import { makeInert, tabFrom, tabStops } from "./sheetFocus.js";
 import { type SheetSize, useDragSheet } from "./useDragSheet.js";
@@ -15,6 +16,10 @@ export interface SheetProps {
   /** `"menu"`: a short list of choices. `"drag"`: a card with a handle that follows the finger. */
   kind: "menu" | "drag";
   open: boolean;
+  /**
+   * Also called with `true`: a drag sheet caught on its way out asks to be open again. A caller
+   * that keeps it closed gets it closed once the finger lets go.
+   */
   onOpenChange(open: boolean): void;
   /** Its accessible name; without one the title names it. */
   label?: string;
@@ -48,6 +53,25 @@ function readTurn(sheet: HTMLElement | null, scrim: HTMLElement | null): Turn {
   const y = new DOMMatrix(getComputedStyle(sheet).transform).m42;
   return { sheet: `${y}px`, scrim: getComputedStyle(scrim).opacity };
 }
+/**
+ * Escape reached a sheet on its way out, which Radix still counts as the top layer. The sheet is
+ * off the page by now, so the key goes to what is under it, once Radix knows that too.
+ */
+function passEscape(target: EventTarget | null) {
+  setTimeout(() => {
+    const at =
+      target instanceof Node && target.isConnected ? target : (document.activeElement ?? document);
+    at.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, 0);
+}
+
 const from = (v: string | undefined) =>
   (v === undefined ? {} : { "--sheet-from": v }) as CSSProperties;
 
@@ -55,6 +79,10 @@ const from = (v: string | undefined) =>
  * A sheet from the bottom edge (elements 7 and 8). Radix gives the dialog's role, name, layer and
  * Esc. The sheet itself does the rest of what a modal dialog does, because the tab bar stays live
  * under More and the text under the word card's peek: the scrim, `inert` and the focus.
+ *
+ * Two limits. Over an open modal Radix Dialog a sheet must be rendered inside that dialog, or a
+ * tap in the sheet closes the dialog. And with a second sheet open over it, a modal sheet still
+ * takes a Tab pressed while nothing has the focus, and that Tab does nothing.
  */
 export function Sheet(p: SheetProps) {
   const { kind, open, live = "none", title, label, labelledBy, aboveTabBar } = p;
@@ -83,12 +111,16 @@ export function Sheet(p: SheetProps) {
     if (!drag) setTurn(readTurn(el, scrim));
     if (open) {
       setMounted(true);
-      setOwnSize("peek");
       setOpener(document.activeElement);
     }
   }
 
   const close = () => p.onOpenChange(false);
+  /** Off the page. The next opening starts from the peek; one that is caught keeps its size. */
+  const gone = () => {
+    setMounted(false);
+    setOwnSize("peek");
+  };
   const sheet = useDragSheet({
     el: drag ? el : null,
     scrim,
@@ -100,7 +132,8 @@ export function Sheet(p: SheetProps) {
     moves,
     onSize: setSize,
     onClose: close,
-    onGone: () => setMounted(false),
+    onReopen: () => p.onOpenChange(true),
+    onGone: gone,
   });
 
   const modal = open && (live !== "page" || (sheet.pastHalf ?? at === "full"));
@@ -131,9 +164,16 @@ export function Sheet(p: SheetProps) {
     if (now && now !== document.body && !el?.contains(now)) return;
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
-  // After the page is live again (above): an inert element takes no focus.
+  const takeFocus = () => {
+    const first = drag || !body ? undefined : tabStops(body)[0];
+    (first ?? el)?.focus({ preventScroll: true });
+  };
+  // After the page is live again (above): an inert element takes no focus. One that turns round
+  // on its way out takes it again, since Radix gives it only to one that is new on the page.
   useLayoutEffect(() => {
-    if (!open && el) giveBack();
+    if (!el) return;
+    if (!open) giveBack();
+    else if (!el.contains(document.activeElement)) takeFocus();
   }, [open]);
 
   const state = open ? "open" : "closed";
@@ -150,7 +190,11 @@ export function Sheet(p: SheetProps) {
       ? { "aria-label": label, "aria-labelledby": undefined }
       : {};
 
-  if (drag && !mounted) return null;
+  // On its way out a menu sheet lets every tap through. A drag sheet can still be caught, so only
+  // what is in it is inert, and a press lands on the sheet itself.
+  const still = drag ? { inert: !open } : {};
+
+  if (!mounted) return null;
   return (
     <RDialog.Root modal={false} open={open} onOpenChange={(o) => (o ? undefined : close())}>
       <RDialog.Portal {...(drag ? { forceMount: true } : {})}>
@@ -170,7 +214,8 @@ export function Sheet(p: SheetProps) {
           className={drag ? "k-sheet" : "k-sheet k-sheet--menu"}
           aria-describedby={undefined}
           aria-modal={modal && live !== "tabs" ? true : undefined}
-          inert={!open}
+          inert={!drag && !open}
+          aria-hidden={open ? undefined : true}
           data-size={at}
           data-above={aboveTabBar ? "" : undefined}
           style={{
@@ -179,10 +224,16 @@ export function Sheet(p: SheetProps) {
           }}
           // A press or the focus outside never closes it: the scrim does, and a live page is live.
           onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            if (open) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            flushSync(gone);
+            passEscape(e.target);
+          }}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            const first = drag || !body ? undefined : tabStops(body)[0];
-            (first ?? el)?.focus({ preventScroll: true });
+            takeFocus();
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -190,7 +241,7 @@ export function Sheet(p: SheetProps) {
           }}
         >
           {drag ? (
-            <div className="k-sheet-strip">
+            <div {...still} className="k-sheet-strip">
               <button
                 type="button"
                 className="k-sheet-handle"
@@ -199,12 +250,22 @@ export function Sheet(p: SheetProps) {
               />
             </div>
           ) : null}
-          {title ? <RDialog.Title className="k-sheet-title">{title}</RDialog.Title> : null}
-          <div ref={setBody} className="k-sheet-body">
+          {title ? (
+            <RDialog.Title {...still} className="k-sheet-title">
+              {title}
+            </RDialog.Title>
+          ) : null}
+          <div {...still} ref={setBody} className="k-sheet-body">
             {p.children}
           </div>
           {(drag && !hasPeek) || live === "page" ? null : (
-            <button type="button" className="k-sheet-close" tabIndex={-1} onClick={close}>
+            <button
+              {...still}
+              type="button"
+              className="k-sheet-close"
+              tabIndex={-1}
+              onClick={close}
+            >
               Close
             </button>
           )}
