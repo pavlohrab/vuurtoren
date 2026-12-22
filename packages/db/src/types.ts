@@ -310,7 +310,10 @@ export type AppEvent =
       state?: ItemState;
       /** The grammar page the exercise was about. */
       topic?: string;
-      /** Answered in a grammar topic session: counts for the topic only (event version 2). */
+      /**
+       * Answered in a grammar topic session: counts for the topic only (event version 2). The
+       * second go of a missed one has no `topic`, so it counts for no score.
+       */
       fromTopic?: true;
       /** The refs of the day's plan this answer stands for (a grammar extra's `g:` refs). */
       planRefs?: ItemRef[];

@@ -3,7 +3,7 @@
  * the one the learner gets right about 85% of the time by the Elo model, inside a guard rail:
  * never more than one step above the hardest kind this word was answered right in. A word with a
  * card skips the step-1 kinds (its meaning is the card's job); a word marked known starts at
- * building. A lesson with a plan also has the rung gate: a word is asked one rung above the one it
+ * building. On a day with a plan every lesson also has the rung gate: a word is asked one rung above the one it
  * passed with right answers on 2 study days.
  * Also here: the rung a word counts at, the grade it gives a card, and the misses per grammar point.
  * Pure.

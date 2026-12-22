@@ -16,6 +16,7 @@ export {
   MIN_TOPIC_ITEMS,
   orderTopicSentences,
   SENTENCE_KINDS,
+  topicComeBack,
   type TopicSentence,
   type TopicSessionInput,
 } from "./topic.js";

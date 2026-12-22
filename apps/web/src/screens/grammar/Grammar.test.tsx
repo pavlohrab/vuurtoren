@@ -387,6 +387,13 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("button", { name: /Another example/ })).toBeNull();
   });
 
+  /** A missed exercise comes back at the end of the session. */
+  async function secondGo(word: string, key: string) {
+    await screen.findByText(word);
+    await userEvent.keyboard(key);
+    await userEvent.keyboard("{Enter}");
+  }
+
   it("ends without the missed line for the topic it practised", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
@@ -398,6 +405,8 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/missed\./)).toBeNull();
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
@@ -415,6 +424,7 @@ describe("Topic exercises", () => {
     // schuur takes de (missed), boek takes het (right).
     await userEvent.keyboard("h");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
     expect(head.parentElement!.querySelector(".done-book")).toHaveTextContent(
       grammarTopic("de-het")!.title,
@@ -438,7 +448,8 @@ describe("Topic exercises", () => {
         startTopicPractice: async () => [...list],
       }));
       await screen.findByText("schuur");
-      await userEvent.keyboard("h");
+      // Right, so no second go is added.
+      await userEvent.keyboard("d");
       await userEvent.keyboard("{Enter}");
       await screen.findByText("boek");
       await userEvent.keyboard("{Escape}");
@@ -460,6 +471,8 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/to practice again/)).toBeNull();
     expect(screen.queryByText(/lessons? today/)).toBeNull();

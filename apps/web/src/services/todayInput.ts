@@ -90,9 +90,14 @@ async function paceDays(repo: VuurtorenRepository, lang: string, day: number) {
   return days.map((d) => ({ ms: byDay.get(d)!.ms, items: byDay.get(d)!.done.size }));
 }
 
-/** A word in one skill is one item however often it was answered; a grammar exercise is one each. */
-const itemsOfAnswer = (a: GivenAnswer, i: number): string[] =>
-  a.fromTopic ? (a.planRefs ?? [`answer ${i}`]) : [`${a.key}\u0000${a.skill}`];
+/**
+ * A word in one skill is one item however often it was answered. A grammar exercise is one each,
+ * and its second go, which names no topic, is none.
+ */
+function itemsOfAnswer(a: GivenAnswer, i: number): string[] {
+  if (!a.fromTopic) return [`${a.key}\u0000${a.skill}`];
+  return a.topic ? (a.planRefs ?? [`answer ${i}`]) : [];
+}
 
 export async function dayPlanInput(
   o: PlanSources & {

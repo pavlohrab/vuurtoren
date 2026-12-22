@@ -8,6 +8,7 @@
  *   (chosen by the caller); their example sentences are narrowed to hit sentences, so a
  *   separable-verb exercise is always built on a sentence where the verb really splits.
  */
+import { STEP_OF } from "./choose.js";
 import { generate } from "./generate.js";
 import { unknownOthers } from "./known.js";
 import { shuffle, type Rng } from "./rng.js";
@@ -195,4 +196,39 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
     }
   }
   return out;
+}
+
+/** What makes a topic exercise another one: its sentence, or for a word kind its word. */
+const identity = (ex: Exercise) =>
+  SENTENCE_KINDS.has(ex.kind)
+    ? norm((ex.kind === "topic-cloze" ? ex.prompt.sentence : ex.answer) ?? "")
+    : `${ex.kind}\u0000${ex.key}`;
+
+/**
+ * The exercise for a missed one at the end of its topic session: another of the same topic, on an
+ * easier step where the topic has one, never harder. `shown` are the session's exercises, not to
+ * be repeated. null when the topic has no other.
+ */
+export function topicComeBack(
+  missed: Exercise,
+  shown: readonly Exercise[],
+  input: Omit<TopicSessionInput, "size">,
+  rng: Rng,
+): Exercise | null {
+  const had = new Set([missed, ...shown].map(identity));
+  // Without the shown ones, which would take the places a word has in a session.
+  const sentences = input.sentences.filter((s) => !had.has(norm(s.text)));
+  const steps = [...new Set(input.kinds.map((k) => STEP_OF[k]))]
+    .filter((step) => step < STEP_OF[missed.kind])
+    .sort((a, b) => b - a);
+  for (const step of [...steps, STEP_OF[missed.kind]]) {
+    const kinds = input.kinds.filter((k) => STEP_OF[k] === step);
+    // As many as there can be: a word kind can still give a word that was shown.
+    const size = sentences.length + input.words.length * kinds.length;
+    const other = buildTopicSession({ ...input, sentences, kinds, size }, rng).find(
+      (ex) => !had.has(identity(ex)),
+    );
+    if (other) return other;
+  }
+  return null;
 }

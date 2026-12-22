@@ -180,8 +180,8 @@ export function createMockPractice(wait: () => Promise<void>) {
     /** A missed word comes back (and "Another example"): another demo exercise with it. */
     async comeBack(missed: Exercise): Promise<Exercise | null> {
       await wait();
-      // As in the app: a topic exercise is not a lesson word.
-      if (missed.fromTopic) return null;
+      // As in the app: a topic exercise is not a lesson word. The demo has no other of the topic.
+      if (missed.fromTopic) return { ...missed, id: `${missed.id}-again`, repeat: true };
       const other =
         MOCK_EXERCISES.find((e) => e.key === missed.key && e.kind !== missed.kind) ?? missed;
       return { ...other, id: `${other.id}-again` };

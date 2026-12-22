@@ -8,6 +8,7 @@ import {
   UNGRADED,
   nextStudyDayStart,
   ref,
+  stageOf,
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { grammarTopic } from "@app/content";
@@ -313,7 +314,10 @@ describe("the rules of a plan lesson", () => {
     const events = [
       ...OTHERS,
       word("kat", "learning"),
-      ...[9, 7, 5].map((d) => answered("kat", DAY0 - d * DAY, { due: DAY0, kind: "write" })),
+      // Right often, so that using the word is the exercise at its level.
+      ...Array.from({ length: 40 }, (_, i) =>
+        answered("kat", DAY0 - (42 - i) * DAY, { due: DAY0, kind: i % 2 ? "write" : "use" }),
+      ),
     ];
     const kit = await withPlan(steps({ items: [ref.item("kat", "recall")] }), {
       events,
@@ -330,6 +334,7 @@ describe("the rules of a plan lesson", () => {
       return out;
     };
     expect(await kinds(async () => (await start(kit)).exercises)).not.toContain("use");
+    expect(await kinds(() => kit.services.startPractice({ keys: ["kat"] }))).toContain("use");
   });
 
   it("leaves out the kinds of the word's last day", async () => {
@@ -636,6 +641,65 @@ describe("the day's grammar lesson", () => {
   });
 });
 
+describe("a missed exercise of a grammar lesson", () => {
+  const plan = steps({ topic: "negation", items: gRefs("negation", 8) });
+  const score = async (kit: TodayKit) =>
+    (await kit.repo.topicAnswers("nl")).map((a) => [a.topic, a.correct]);
+
+  it("comes back once with another sentence, which counts for nothing", async () => {
+    const kit = await withPlan(plan, { topicSentences: { negation: 40 } });
+    const { exercises } = await start(kit);
+    await answer(kit, exercises[0]!, false);
+    await answer(kit, exercises[1]!, false);
+    const goes = [
+      (await kit.services.comeBack(exercises[0]!))!,
+      (await kit.services.comeBack(exercises[1]!))!,
+    ];
+    for (const e of goes) {
+      expect(e).toMatchObject({ topic: "negation", fromTopic: true, repeat: true });
+      expect(e.id.endsWith("-again")).toBe(true);
+      expect(e.planRefs).toBeUndefined();
+    }
+    const texts = [...exercises, ...goes].map((e) => e.answer);
+    expect(new Set(texts).size).toBe(texts.length);
+    const before = (await look(kit)).progress.done;
+    for (const e of goes) await answer(kit, e);
+    expect((await look(kit)).progress.done).toBe(before);
+    expect(await score(kit)).toEqual([
+      ["negation", false],
+      ["negation", false],
+    ]);
+    expect(await kit.repo.practiceItems("nl")).toEqual([]);
+    // The answers are kept.
+    expect(await kit.repo.answersBetween("nl", DAY0, DAY0 + DAY)).toHaveLength(4);
+  });
+
+  it("comes back with its own sentence when the topic has no other", async () => {
+    const kit = await withPlan(plan, { topicSentences: { negation: 5 } });
+    const { exercises } = await start(kit);
+    const back = (await kit.services.comeBack(exercises[4]!))!;
+    expect(back.answer).toBe(exercises[4]!.answer);
+    expect(back.id).toBe(`${exercises[4]!.id}-again`);
+    await answer(kit, exercises[4]!, false);
+    expect((await look(kit)).progress.done).toBe(4);
+    await answer(kit, back);
+    expect((await look(kit)).progress.done).toBe(4);
+  });
+
+  it("does not change the pace of the next days", async () => {
+    const pace = async (again: boolean) => {
+      const kit = await withPlan(plan, { topicSentences: { negation: 40 } });
+      for (const e of (await start(kit)).exercises) {
+        await answer(kit, e, false, 40_000);
+        if (again) await answer(kit, (await kit.services.comeBack(e))!, true, 0);
+      }
+      kit.clock.set(AT_9 + DAY);
+      return (await look(kit)).plan.pace;
+    };
+    expect(await pace(true)).toBe(await pace(false));
+  });
+});
+
 describe("after Undo", () => {
   it("a new word answered on Review is asked again in the lesson", async () => {
     const kit = await setup({ starter: starterList(1, 30) });
@@ -662,6 +726,47 @@ describe("practice by choice on a day with a plan", () => {
     const chosen = await kit.services.startPractice({ dueOnly: false });
     expect(chosen.length).toBeGreaterThan(0);
     expect(chosen.map((e) => e.key)).not.toContain("morgen");
+  });
+
+  /** Ten words of the learner, each answered right once. */
+  const TEN = Array.from({ length: 10 }, (_, i) => `ten${i}`);
+  const once = (at: number, o: Parameters<typeof answered>[2]) => [
+    startDay(DAY0 - 30 * DAY),
+    ...KNOWN_WORDS,
+    ...TEN.flatMap((k) => [word(k, "learning"), answered(k, at, o)]),
+  ];
+
+  it("asks no word above its open rung", async () => {
+    const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+    const rungs = async (plan: boolean) => {
+      const kit = await setup({ starter: [], events });
+      if (plan) await look(kit);
+      const lesson = graded(await kit.services.startPractice());
+      expect(lesson).toHaveLength(10);
+      return new Set(lesson.map((e) => stageOf(STEP_OF[e.kind])));
+    };
+    expect([...(await rungs(true))]).toEqual([1]);
+    // A day without a plan is as it was.
+    expect(await rungs(false)).toContain(3);
+  });
+
+  it("does not ask a word in the same way twice on a day", async () => {
+    const today = once(AT_9 - 10 * MIN, { skill: "recognition", kind: "scramble" });
+    const kit = await setup({ starter: [], events: today });
+    await look(kit);
+    const lesson = graded(await kit.services.startPractice({ keys: TEN }));
+    expect(lesson).toHaveLength(10);
+    expect(lesson.map((e) => e.kind)).not.toContain("scramble");
+  });
+
+  it("a second try at speaking moves no date", async () => {
+    const kit = await setup({ starter: [], events: once(DAY0 - 2 * DAY, { due: DAY0 }) });
+    const [ex] = graded(await kit.services.startPractice({ keys: TEN }));
+    await answer(kit, ex!, false);
+    const missed = await item(kit, ex!.key);
+    kit.clock.set(AT_9 + MIN);
+    await answer(kit, { ...ex!, repeat: true });
+    expect(await item(kit, ex!.key)).toEqual(missed);
   });
 
   it("a lesson of due words is never empty while something is due", async () => {

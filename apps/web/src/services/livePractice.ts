@@ -68,6 +68,8 @@ import {
   type LessonInput,
   aiCanFillTopic,
   buildTopicSession,
+  topicComeBack,
+  type TopicSessionInput,
   MIN_TOPIC_ITEMS,
   SENTENCE_KINDS,
   score as lessonScore,
@@ -390,6 +392,8 @@ const BEGINNER_KNOWN = 800;
 export function createLivePractice(deps: LivePracticeDeps) {
   /** The running lesson's input, for a missed word's second go. */
   let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
+  /** The running topic session: what it was made of, and its exercises. */
+  let lastTopic: { input: Omit<TopicSessionInput, "size">; shown: Exercise[] } | null = null;
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
   const tuning = createPracticeTuning({
@@ -801,7 +805,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     let knownCount = 0;
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
-    const rules = plan ? { startDay: plan.startDay, cannot: await kindsNotToAsk() } : {};
+    // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
+    const planDay = plan !== undefined || (await repo.planAt(lang, now)) !== null;
+    const rules = {
+      ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
+      ...(plan ? { cannot: await kindsNotToAsk() } : {}),
+    };
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
       {
@@ -830,7 +839,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     // On a day with a plan, due words that have no exercise in their own skill get another one, so
     // the lesson is not empty while the screen counts them.
-    if (exercises.length === 0 && opts.dueOnly && !plan && (await repo.planAt(lang, now))) {
+    if (exercises.length === 0 && opts.dueOnly && !plan && planDay) {
       const first = planned.slice(0, size);
       const none = new Set<string>();
       return startLesson({ keys: first.map((i) => i.key), size }, lang, now, {
@@ -1086,10 +1095,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { page, mistakes, weak, tomorrow };
   }
 
-  /** A missed word's second go, from the lesson that is running. */
+  /** A missed exercise's second go, from the lesson or the topic session that is running. */
   async function comeBack(missed: Exercise): Promise<Exercise | null> {
     // A topic exercise is not a lesson word, even when the lesson has the same key.
-    if (!lastLesson || missed.fromTopic) return null;
+    if (missed.fromTopic) return topicSecondGo(missed);
+    if (!lastLesson) return null;
     const miss = { key: missed.key, kind: missed.kind, result: 0, at: clock() };
     const ex = engineComeBack(
       missed,
@@ -1097,6 +1107,35 @@ export function createLivePractice(deps: LivePracticeDeps) {
       createRng(clock()),
     );
     return ex ? { ...ex, ...sameItem(missed), id: `${ex.id}-again` } : null;
+  }
+
+  /**
+   * Another exercise of the topic, or the same one when there is no other or the session is not
+   * known any more. It stands for no item of the plan.
+   */
+  function topicSecondGo(missed: Exercise): Exercise {
+    const running = lastTopic?.input.topicId === missed.topic ? lastTopic : null;
+    const other =
+      running && topicComeBack(missed, running.shown, running.input, createRng(clock()));
+    if (other) {
+      running.shown.push(other);
+      rememberShown(running.input, [other]);
+    }
+    const again: Exercise = { ...(other ?? missed), repeat: true };
+    delete again.planRefs;
+    return { ...again, id: `${again.id}-again` };
+  }
+
+  /** The sentences of these exercises are left out of the topic's next sessions. */
+  function rememberShown(
+    { topicId, sentences }: Pick<TopicSessionInput, "topicId" | "sentences">,
+    exercises: readonly Exercise[],
+  ): void {
+    const texts = new Set(sentences.map((s) => s.text.trim().replace(/\s+/g, " ")));
+    const had = exercises
+      .flatMap((x) => [x.prompt.sentence, x.answer, x.prompt.speak])
+      .filter((s): s is string => !!s && texts.has(s.trim().replace(/\s+/g, " ")));
+    rememberUsed(deps.storage, topicId, had, clock());
   }
 
   async function anotherExample(shown: Exercise): Promise<Exercise | null> {
@@ -1417,18 +1456,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
       return word;
     });
     const model = await deps.model();
+    const input: Omit<TopicSessionInput, "size"> = {
+      topicId: opts.topicId,
+      kinds: opts.kinds,
+      sentences: material.sentences,
+      words,
+      known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
+    };
     const build = (sentences: readonly TopicSentence[]) =>
-      buildTopicSession(
-        {
-          topicId: opts.topicId,
-          kinds: opts.kinds,
-          sentences,
-          words,
-          size: opts.size ?? 10,
-          known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
-        },
-        createRng(clock()),
-      );
+      buildTopicSession({ ...input, sentences, size: opts.size ?? 10 }, createRng(clock()));
     let session = build(
       used ? material.sentences.filter((s) => !used(s.text)) : material.sentences,
     );
@@ -1436,11 +1472,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (used && session.length < least) session = build(material.sentences);
     if (session.length < least) session = [];
     else if (!check) {
-      const shown = new Set(material.sentences.map((s) => s.text.trim().replace(/\s+/g, " ")));
-      const had = session
-        .flatMap((x) => [x.prompt.sentence, x.answer, x.prompt.speak])
-        .filter((s): s is string => !!s && shown.has(s.trim().replace(/\s+/g, " ")));
-      rememberUsed(deps.storage, opts.topicId, had, clock());
+      // A second go takes no sentence of an earlier session.
+      const fresh = used ? material.sentences.filter((s) => !used(s.text)) : material.sentences;
+      rememberShown(input, session);
+      lastTopic = { input: { ...input, sentences: fresh }, shown: [...session] };
     }
     return {
       session,
@@ -1556,8 +1591,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
         correct: checked.correct,
         ms: Math.max(0, Math.round(attempt.ms)),
         at: now,
-        ...(exercise.topic ? { topic: exercise.topic } : {}),
-        ...(exercise.planRefs ? { planRefs: exercise.planRefs } : {}),
+        // A second go counts for no score and no item, so it names neither.
+        ...(exercise.topic && !exercise.repeat ? { topic: exercise.topic } : {}),
+        ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
         fromTopic: true,
       });
       ladderCache = null;
@@ -1619,7 +1655,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ladderCache = null;
     // The app's own cards: building and typing also answer the word's due card; the choice
     // exercises don't, because picking the meaning is the card's own job (algorithms.md 5.7.5).
-    if (STEP_OF[exercise.kind] >= 3)
+    // A second go does not grade the card again (S24).
+    if (STEP_OF[exercise.kind] >= 3 && !exercise.repeat)
       await deps
         .evidence?.()
         .exercise(exercise.key, grade, attempt.ms)

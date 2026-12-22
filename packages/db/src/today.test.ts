@@ -453,6 +453,14 @@ describe("the answers of a grammar topic", () => {
       { topic: "de-het", correct: false, at: 7 },
     ]);
   });
+  it("a second go in a topic session, which names no topic, is no topic answer", async () => {
+    const repo = await memRepo();
+    const e = { key: "zijn", correct: true, fromTopic: true } as const;
+    await repo.append(answered({ ...e, kind: "scramble", at: 5 }));
+    await repo.append(answered({ ...e, kind: "separable", at: 6 }));
+    expect(await repo.topicAnswers("nl")).toEqual([]);
+    expect(await repo.practiceAnswers("nl")).toHaveLength(2);
+  });
   it("a right answer with a hint is right", async () => {
     const repo = await memRepo();
     await repo.append(answered({ key: "x", kind: "gender", correct: true, grade: "hard", at: 5 }));

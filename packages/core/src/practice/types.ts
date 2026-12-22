@@ -214,8 +214,8 @@ export interface Exercise {
    */
   planRefs?: ItemRef[];
   /**
-   * A second go or another example of a planned item: its answer is kept, and the item's schedule
-   * stays as the first answer set it.
+   * A second go, or another example of a planned item: its answer is kept, and the schedule stays
+   * as the first answer set it. A grammar topic's second go does not count for its score either.
    */
   repeat?: true;
   /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
