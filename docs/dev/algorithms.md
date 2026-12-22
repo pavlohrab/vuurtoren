@@ -894,6 +894,8 @@ The goal is one lesson a day, with no streaks. A lesson has about 10 words (Shor
 
 ### 5.8 Building a session (when you limit the skills)
 
+This is for a choice of skills under Options. When only Listening is missing because the device has no Dutch voice, the lesson is made as in 5.7.
+
 When you pick fewer skills under Options, a session first picks the words, then the (word, skill) pairs that are due or new, and then an exercise kind for each (`packages/core/src/practice/session.ts`, `apps/web/src/services/livePractice.ts`):
 
 | Step          | Rule                                                                                                                                                                                                        |

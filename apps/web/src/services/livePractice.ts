@@ -695,6 +695,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * A lesson (algorithms.md 5.7): the words with the highest need × use, each at the exercise the
    * Elo model and the guard rail choose. Used unless the learner limited the skills in Options.
+   * `skills` without Listening here means that the device has no Dutch voice.
    */
   async function startLesson(
     opts: PracticeOptions,
@@ -719,8 +720,26 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((item) => eligible.has(item.key));
     const planned = await plannedItems(lang, live, now);
-    const states = opts.dueOnly ? planned : focus ? items : live;
+    const heard = !opts.skills || opts.skills.includes("listening");
+    const states = (opts.dueOnly ? planned : focus ? items : live).filter(
+      (i) => (heard || i.skill !== "listening") && !(opts.dueOnly && focus && !focus.has(i.key)),
+    );
     if (opts.dueOnly && states.length === 0) return [];
+    const held = plan ? null : await repo.planAt(lang, now);
+    // On a day with a plan due words go by its rules, so every one the screen counts is asked. In
+    // its own skill alone a word can have no exercise at its open rung.
+    if (opts.dueOnly && held) {
+      forgetOtherDays(held.plan.day);
+      const first = states.sort((a, b) => a.due - b.due).slice(0, size);
+      const keys = first.map((i) => i.key);
+      const [startDay, below] = await Promise.all([
+        repo.startDay(lang),
+        wordsBelow(lang, keys, held.plan),
+      ]);
+      const none = new Set<string>();
+      const words = { items: first, checks: none, fresh: none, below, startDay };
+      return startLesson({ ...opts, dueOnly: false, keys, size }, lang, now, words);
+    }
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
     // A planned lesson can be one word long: others come along as wrong choices, for a new learner
@@ -806,10 +825,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
     // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
-    const planDay = plan !== undefined || (await repo.planAt(lang, now)) !== null;
+    const planDay = plan !== undefined || held !== null;
     const rules = {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
-      ...(plan ? { cannot: await kindsNotToAsk() } : {}),
+      ...(plan ? { cannot: await kindsNotToAsk() } : heard ? {} : { cannot: () => HEARD }),
     };
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
@@ -837,19 +856,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    // On a day with a plan, due words that have no exercise in their own skill get another one, so
-    // the lesson is not empty while the screen counts them.
-    if (exercises.length === 0 && opts.dueOnly && !plan && planDay) {
-      const first = planned.slice(0, size);
-      const none = new Set<string>();
-      return startLesson({ keys: first.map((i) => i.key), size }, lang, now, {
-        items: first,
-        checks: none,
-        fresh: none,
-        below: none,
-        startDay: await repo.startDay(lang),
-      });
-    }
     return padWordChoices(exercises, words, lang);
   }
 
@@ -878,6 +884,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     kinds: new Map(),
   };
 
+  function forgetOtherDays(day: number): void {
+    if (handedOut.day !== day) handedOut = { day, kinds: new Map() };
+  }
+
   /** Per word, the kinds a plan lesson leaves out on this device now. */
   async function kindsNotToAsk(): Promise<(key: string) => ReadonlySet<ExerciseKind>> {
     const hears = (await deps.canHear?.().catch(() => false)) ?? true;
@@ -905,7 +915,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     plan: DayPlan,
     opts: { aiSentences?: boolean } = {},
   ): Promise<Exercise[]> {
-    if (handedOut.day !== plan.day) handedOut = { day: plan.day, kinds: new Map() };
+    forgetOtherDays(plan.day);
     const lang = await deps.lang();
     const isGrammar = (r: ItemRef) => parseRef(r).type === "g";
     return [
@@ -1144,16 +1154,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return ex ? { ...ex, ...sameItem(shown), id: `${ex.id}-more` } : null;
   }
 
-  /** What follows a planned item is about that item, so it does no other one. */
+  /** On a day with a plan, what follows an item is about that item: it does and makes no other one. */
   const sameItem = (of: Exercise): Partial<Exercise> =>
-    of.askedRung || of.knownCheck || of.repeat ? { skill: of.skill, repeat: true } : {};
+    lastLesson?.startDay !== undefined || of.repeat ? { skill: of.skill, repeat: true } : {};
 
   async function startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
     const lang = await deps.lang();
     const now = clock();
     const skills = opts.skills;
-    if (!skills || ALL_SKILLS.every((sk) => skills.includes(sk)))
-      return startLesson(opts, lang, now);
+    const left = skills ? ALL_SKILLS.filter((sk) => !skills.includes(sk)) : [];
+    // The screen leaves Listening out by itself when the device has no Dutch voice.
+    const noVoice = async () =>
+      left.every((sk) => sk === "listening") &&
+      (await deps.canHear?.().catch(() => false)) === false;
+    if (!skills || left.length === 0 || (await noVoice())) return startLesson(opts, lang, now);
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
     const [infos, items, model] = await Promise.all([

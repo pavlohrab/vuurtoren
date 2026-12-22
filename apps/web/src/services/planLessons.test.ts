@@ -4,6 +4,7 @@ import {
   type Exercise,
   type ExerciseKind,
   type ItemRef,
+  type Skill,
   STEP_OF,
   UNGRADED,
   nextStudyDayStart,
@@ -255,7 +256,7 @@ describe("new words", () => {
     const asked = async (kit: TodayKit, key: string) =>
       graded((await start(kit)).exercises).find((e) => e.key === key)!;
 
-    it("are asked at Build from the first exercise, and the next day too", async () => {
+    it("are asked at Build from the first exercise, and the next day too, also by choice", async () => {
       const kit = await setup(a2());
       expect((await look(kit)).plan.stop).toBe("A2");
       const ex = await asked(kit, "w1");
@@ -264,6 +265,8 @@ describe("new words", () => {
       kit.clock.set(AT_9 + DAY);
       expect(itemsOf((await look(kit)).plan)).toContain(ref.item("w1", "recognition"));
       expect((await asked(kit, "w1")).askedRung).toBe(2);
+      const chosen = graded(await kit.services.startPractice({ dueOnly: true }));
+      expect(chosen.map((e) => [e.key, e.askedRung])).toEqual([["w1", 2]]);
     });
 
     it("fall to Understand when no Build kind fits", async () => {
@@ -767,6 +770,90 @@ describe("practice by choice on a day with a plan", () => {
     kit.clock.set(AT_9 + MIN);
     await answer(kit, { ...ex!, repeat: true });
     expect(await item(kit, ex!.key)).toEqual(missed);
+  });
+
+  it("asks every due word the screen counts in one lesson", async () => {
+    // Never right above Understand, two words in each skill.
+    const kinds: [Skill, ExerciseKind][] = [
+      ["recognition", "meaning-choice"],
+      ["gender", "gender"],
+      ["form", "verb-form"],
+      ["recall", "cloze-typed"],
+      ["listening", "dictation"],
+    ];
+    const events = TEN.flatMap((k, i) => {
+      const [skill, kind] = kinds[i % 5]!;
+      return [
+        word(k, "learning"),
+        answered(k, DAY0 - 2 * DAY, { skill, kind, correct: false, due: DAY0 }),
+      ];
+    });
+    const kit = await setup({ starter: [], events: [startDay(DAY0 - 30 * DAY), ...events] });
+    await look(kit);
+    expect((await kit.services.practiceOverview()).due).toBe(10);
+    const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 10 }));
+    expect(lesson.map((e) => e.key).sort()).toEqual([...TEN].sort());
+    expect(new Set(lesson.map((e) => stageOf(STEP_OF[e.kind])))).toEqual(new Set([1]));
+    for (const e of lesson) await answer(kit, e);
+    expect((await kit.services.practiceOverview()).due).toBe(0);
+  });
+
+  it("a short lesson of due words takes the ones that wait longest", async () => {
+    const events = [...OTHERS, ...dueItems(4, DAY0 - DAY, ["z", "y", "x", "v"])];
+    const kit = await setup({ starter: [], events });
+    await look(kit);
+    const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 2 }));
+    expect(lesson.map((e) => e.key).sort()).toEqual(["y", "z"]);
+  });
+
+  it("a second go makes no item for tomorrow", async () => {
+    const events = once(DAY0 - 2 * DAY, { due: DAY0 });
+    const kit = await setup({ starter: [], events });
+    await look(kit);
+    for (const e of graded(await kit.services.startPractice({ keys: TEN }))) {
+      await answer(kit, e, false);
+      const missed = await item(kit, e.key);
+      const back = await kit.services.comeBack(e);
+      if (back) await answer(kit, back);
+      expect(await item(kit, e.key)).toEqual(missed);
+    }
+  });
+
+  describe("without a Dutch voice, where the screen leaves Listening out", () => {
+    const skills: Skill[] = ["recognition", "gender", "form", "recall"];
+    const noVoice = { canHear: async () => false };
+
+    it("asks no word above its open rung, and nothing to be heard", async () => {
+      const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+      const kit = await setup({ starter: [], events, practice: noVoice });
+      await look(kit);
+      const lesson = graded(await kit.services.startPractice({ skills, size: 10 }));
+      expect(lesson).toHaveLength(10);
+      expect(lesson.map((e) => stageOf(STEP_OF[e.kind]))).toEqual(Array(10).fill(1));
+      expect(lesson.filter((e) => HEARD.has(e.kind))).toEqual([]);
+    });
+
+    it("a lesson of due words has only the ones the screen counts", async () => {
+      const due = (k: string, skill: Skill, kind: string) =>
+        answered(k, DAY0 - 2 * DAY, { skill, kind, due: DAY0 });
+      const events = [
+        ...OTHERS,
+        ...["hoor1", "hoor2"].map((k) => due(k, "listening", "dictation")),
+        ...["lees1", "lees2"].map((k) => due(k, "recognition", "meaning-choice")),
+      ];
+      const kit = await setup({ starter: [], events, practice: noVoice });
+      await look(kit);
+      const lesson = graded(await kit.services.startPractice({ dueOnly: true, size: 2, skills }));
+      expect(lesson.map((e) => e.key).sort()).toEqual(["lees1", "lees2"]);
+    });
+
+    it("with a voice, Listening left out under Options is the learner's choice", async () => {
+      const events = once(DAY0 - 2 * DAY, { kind: "meaning-choice", due: DAY0 });
+      const kit = await setup({ starter: [], events, practice: { canHear: async () => true } });
+      await look(kit);
+      const lesson = graded(await kit.services.startPractice({ skills, size: 10 }));
+      expect(lesson.some((e) => stageOf(STEP_OF[e.kind]) > 1)).toBe(true);
+    });
   });
 
   it("a lesson of due words is never empty while something is due", async () => {
