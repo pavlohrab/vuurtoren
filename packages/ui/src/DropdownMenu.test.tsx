@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DropdownMenu } from "./DropdownMenu.js";
@@ -72,5 +72,54 @@ describe("DropdownMenu", () => {
     expect(item("Delete")).toHaveClass("k-menu-item");
     expect(item("Delete")).toHaveAttribute("data-danger");
     expect(item("Rename")).not.toHaveAttribute("data-danger");
+  });
+
+  it.each(["touch", "pen"])("a %s that starts a scroll leaves it closed", (pointerType) => {
+    const button = show();
+    fireEvent.pointerDown(button, { pointerType, button: 0 });
+    fireEvent.pointerCancel(button, { pointerType });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a tap opens it, and a second tap closes it for good", async () => {
+    const user = userEvent.setup();
+    const button = show();
+    const tap = () => user.pointer({ keys: "[TouchA]", target: button });
+    await tap();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    // Radix listens for a press outside only after a tick.
+    await new Promise((r) => setTimeout(r, 10));
+    await tap();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await tap();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("a pen's tap opens it, as a finger's does", () => {
+    const button = show();
+    fireEvent.pointerDown(button, { pointerType: "pen", button: 0 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.pointerUp(button, { pointerType: "pen", button: 0 });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("a mouse opens it as it presses down", () => {
+    const button = show();
+    fireEvent.pointerDown(button, { pointerType: "mouse", button: 0 });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    // The click that follows changes nothing.
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("Space opens it from the keyboard", async () => {
+    const user = userEvent.setup();
+    show().focus();
+    await user.keyboard(" ");
+    await waitFor(() => expect(item("Rename")).toHaveFocus());
   });
 });

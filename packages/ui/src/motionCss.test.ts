@@ -472,6 +472,19 @@ describe("switches and checkboxes (R7)", () => {
         expect(r.body, r.selector).not.toMatch(/(^|;)\s*height:/);
     }
   });
+  it("in forced colors the switch and its state stay visible", () => {
+    const forced = (selector: string) =>
+      rules()
+        .filter((r) => r.selector === selector && r.at.includes("@media (forced-colors: active)"))
+        .map((r) => r.body)
+        .join(" ");
+    expect(forced(".k-switch")).toMatch(/border:\s*1px solid ButtonText/);
+    expect(forced(".k-switch-knob")).toMatch(/background:\s*ButtonText/);
+    const on = forced(".k-switch:checked");
+    expect(on).toMatch(/background:\s*Highlight/);
+    expect(on).toMatch(/forced-color-adjust:\s*none/);
+    expect(forced(".k-switch:checked + .k-switch-knob")).toMatch(/background:\s*HighlightText/);
+  });
   it("disabled dims the control and its row's label, never the line with the reason", () => {
     const dimmed = rules().filter((r) => /opacity:\s*0\.45/.test(r.body));
     expect(dimmed.map((r) => r.selector)).toEqual([
@@ -499,7 +512,11 @@ describe("the page head (R8)", () => {
     const title = rule(".k-pagehead .k-pagehead-title");
     expect(title).toMatch(/font:\s*800 34px\/0\.95 var\(--font-title\)/);
     expect(title).toMatch(/text-wrap:\s*balance/);
-    expect(title).toMatch(/overflow-wrap:\s*anywhere/);
+    // It asks only for its longest word, so the action stays beside it and drops under it just
+    // when that word does not fit.
+    expect(title).toMatch(/(^|;)\s*width:\s*min-content/);
+    expect(title).toMatch(/flex:\s*1 1 auto/);
+    expect(title).toMatch(/overflow-wrap:\s*break-word/);
     expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*44px/);
     const row = rule(".k-pagehead-row");
     expect(row).toMatch(/flex-wrap:\s*wrap/);

@@ -21,8 +21,9 @@
   font-size: 13px;
   text-decoration: none;
 }
-/* 44 px with or without an action, so the title keeps its place from page to page. An action too
-   wide for the row goes under the title. */
+/* 44 px with or without an action, so the title keeps its place from page to page. The title
+   wraps beside its action; the action goes under it only when the longest word does not fit
+   beside it. */
 .k-pagehead-row {
   display: flex;
   flex-wrap: wrap;
@@ -33,12 +34,13 @@
 }
 .k-pagehead .k-pagehead-title {
   flex: 1 1 auto;
+  width: min-content;
   min-width: 0;
   margin: 0;
   font: 800 34px/0.95 var(--font-title);
   letter-spacing: -0.02em;
   text-wrap: balance;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   hyphens: auto;
 }
 .k-pagehead-action {

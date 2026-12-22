@@ -36,6 +36,25 @@
 .k-switch:checked + .k-switch-knob {
   transform: translateX(18px);
 }
+/* Forced colors paint over the track and the knob alike: an edge and system colors keep the
+   switch and its state in sight. */
+@media (forced-colors: active) {
+  .k-switch {
+    border: 1px solid ButtonText;
+  }
+  .k-switch-knob {
+    background: ButtonText;
+  }
+  .k-switch:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .k-switch:checked + .k-switch-knob {
+    forced-color-adjust: none;
+    background: HighlightText;
+  }
+}
 .k-spinner.k-switch-spinner {
   flex: none;
   box-sizing: border-box;
