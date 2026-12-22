@@ -306,6 +306,69 @@ describe("native services", () => {
     vi.unstubAllGlobals();
   });
 
+  it("I know it, Undo, Learn it again, tuning and Remove work on a merged word", async () => {
+    const optimizer = vi.fn<RunOptimizer>(async (seqs) => ({
+      params: DEFAULT_FSRS_PARAMS.map((w, i) => (i < 4 ? w * 2 : w)),
+      reviews: seqs.length,
+      logLoss: 0.3,
+      rmse: 0.02,
+      previousLogLoss: 0.35,
+      previousRmse: 0.04,
+      improved: true,
+    }));
+    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"), optimizer);
+    await live.moveFromAnki();
+    const { notetypes, notes } = await repo!.nativeCollection("nl", []);
+    await repo!.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes,
+      decks: [],
+      notes: [{ ...notes.find((n) => n.id === 1)!, id: 900 }],
+      cards: [{ id: 9000, noteId: 900, ord: 0, deck: "Dutch", position: 0 }],
+    });
+    const schedule = (await repo!.nativeCard("nl", 10))!.card.schedule!;
+    await repo!.append({
+      type: "NativeCardsMerged",
+      lang: "nl",
+      merges: [
+        {
+          keep: 1,
+          from: [900],
+          fill: {},
+          more: {},
+          cards: [{ card: 10, from: [9000], schedule, suspended: false }],
+          moves: [],
+        },
+      ],
+    });
+    const now = async () => (await repo!.nativeCard("nl", 10))!.card.schedule;
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+
+    const { undo } = await app.markKnown(await app.inspectWord("huis"));
+    expect(await now()).not.toEqual(schedule);
+    await app.undoKnown!(undo!);
+    expect(await now()).toEqual(schedule);
+
+    await addHistory();
+    await live.autoTune();
+    const tuned = (await now())!;
+    expect(tuned.stability).not.toBe(schedule.stability);
+    expect(tuned.due).toBe(schedule.due);
+
+    await app.relearnWord!(await app.inspectWord("huis"));
+    expect(await now()).toBeUndefined();
+
+    await app.removeWord!(1);
+    expect(await repo!.nativeCard("nl", 10)).toBeNull();
+    // An app that skips the merge still shows the other note, so the removal names it too.
+    const last = (await repo!.exportEvents()).at(-1)!.event;
+    expect(last).toMatchObject({ type: "NativeNotesRemoved", noteIds: [1, 900], merged: [900] });
+    vi.unstubAllGlobals();
+  });
+
   it("moves from Anki: notes, cards and history come in, Anki is not written", async () => {
     const connected = defaultProfile("nl", [{ deck: "Dutch" }], "connected");
     const { live, anki, profile } = await setup(connected);

@@ -135,6 +135,18 @@ describe("writeAnkiPackage", () => {
     expect(await col.media[0]!.bytes()).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  it("takes along the pictures and sounds a note keeps from merged words", async () => {
+    const inp = input();
+    inp.notes[1]!.more = {
+      pictures: ['<img src="unused.png">'],
+      audio: ["[sound:huis.mp3]", "word-huis"],
+    };
+    inp.media.push({ name: "huis.mp3", bytes: async () => new Uint8Array([7]) });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const media = JSON.parse(new TextDecoder().decode(unzipSync(bytes)["media"]));
+    expect(Object.values(media).sort()).toEqual(["fiets.png", "huis.mp3", "unused.png"]);
+  });
+
   it("keeps the FSRS memory in the card's data and the parameters in the deck preset", async () => {
     const inp = input();
     const params = Array.from({ length: 21 }, (_, i) => i / 10);

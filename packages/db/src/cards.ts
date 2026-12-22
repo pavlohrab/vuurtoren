@@ -21,6 +21,27 @@ import {
   paramsDecay,
   scheduleMemory,
 } from "@app/core";
+import {
+  BEFORE_MERGE,
+  undoOnMerged,
+  addToMerged,
+  applyMerges,
+  convertedMerged,
+  filledMerged,
+  forgetMoves,
+  hasAnswer,
+  mergedChanges,
+  mergedInto,
+  removable,
+} from "./cards-merge.js";
+import {
+  deckOptions,
+  json,
+  paramsOf,
+  readNotes,
+  setSchedule,
+  writeNoteData,
+} from "./cards-store.js";
 import { insertMany } from "./driver-core.js";
 import { compareHlc } from "./ids.js";
 import type {
@@ -53,6 +74,7 @@ type NativeEvent = Extract<
       | "NativeNotesRevised"
       | "NativeNoteMeaningSet"
       | "NativeNotesConverted"
+      | "NativeCardsMerged"
       | "NativeDeckOptionsSet"
       | "CardReviewed"
       | "CardReviewUndone"
@@ -93,55 +115,12 @@ const FILLABLE = [
   "audio",
   "sentenceAudio",
 ] as const;
-const json = <T>(v: SqlValue | undefined): T => JSON.parse(String(v)) as T;
 const DAY_MS = 86_400_000;
 
 /** Learning cards due this soon are shown when nothing else is left (Anki's learn-ahead). */
 const LEARN_AHEAD_MS = 20 * 60_000;
 
-async function setSchedule(
-  driver: SqlDriver,
-  cardId: number,
-  schedule: CardSchedule | null,
-): Promise<void> {
-  await driver.exec("UPDATE native_cards SET schedule = ?, due = ? WHERE id = ?", [
-    schedule ? JSON.stringify(schedule) : null,
-    schedule ? schedule.due : null,
-    cardId,
-  ]);
-}
-
 const REVIEW_KIND = { 1: "learn", 2: "review", 3: "relearn" } as const;
-
-/*
- * Events that touch many notes or cards read them in one statement and write them in one, each
- * row's values passed as a JSON array read with json_each (UPDATE ... FROM needs SQLite 3.33; the
- * desktop and phone bundle 3.50, the browser 3.54). On the desktop each statement is one IPC call.
- */
-
-/** The stored notes of `ids` (those that exist), read in one statement. */
-async function readNotes(
-  driver: SqlDriver,
-  ids: readonly number[],
-): Promise<Map<number, NativeNote>> {
-  const rows = await driver.exec(
-    "SELECT id, data FROM native_notes WHERE id IN (SELECT value FROM json_each(?))",
-    [JSON.stringify([...new Set(ids)])],
-  );
-  return new Map(rows.map((r) => [Number(r["id"]), json<NativeNote>(r["data"])]));
-}
-
-/** Store each note's data (id to JSON text) in one statement. */
-async function writeNoteData(driver: SqlDriver, data: ReadonlyMap<number, string>): Promise<void> {
-  if (!data.size) return;
-  await driver.exec(
-    `UPDATE native_notes SET data = n.data
-      FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS data
-              FROM json_each(?)) AS n
-      WHERE native_notes.id = n.id`,
-    [JSON.stringify([...data])],
-  );
-}
 
 /** A card as a NativeCardsChanged event leaves it, and which of its columns it changed. */
 interface CardState {
@@ -276,6 +255,12 @@ function intended(
   return next;
 }
 
+/** A card, or the one it was merged into, and whether others were merged into it. */
+const MERGED_CARD = `SELECT c.id, c.deck, c.schedule,
+    EXISTS (SELECT 1 FROM native_card_moves m WHERE m.lang = ? AND m.to_card = c.id) AS merged
+  FROM native_cards c
+  WHERE c.id = coalesce((SELECT to_card FROM native_card_moves WHERE lang = ? AND card = ?), ?)`;
+
 /** Apply one native-mode event (inside the caller's transaction). */
 export async function applyNativeEvent(
   driver: SqlDriver,
@@ -285,7 +270,9 @@ export async function applyNativeEvent(
   switch (e.type) {
     case "NativeNotesRemoved": {
       // The notes, their cards and the cards' reviews; nothing else (decks and note types stay).
-      const ids = JSON.stringify(e.noteIds);
+      const gone = await removable(driver, e);
+      await forgetMoves(driver, gone);
+      const ids = JSON.stringify(gone);
       const cards = "SELECT id FROM native_cards WHERE note_id IN (SELECT value FROM json_each(?))";
       await driver.exec(`DELETE FROM native_reviews WHERE card_id IN (${cards})`, [ids]);
       await driver.exec(
@@ -297,6 +284,9 @@ export async function applyNativeEvent(
       ]);
       return;
     }
+    case "NativeCardsMerged":
+      await applyMerges(driver, e);
+      return;
     case "NativeNotesConverted": {
       await upsertNotetypes(driver, e.notetypes);
       await insertMany(
@@ -306,7 +296,7 @@ export async function applyNativeEvent(
         e.decks.map((d) => [e.lang, d.name, JSON.stringify(d.options), null]),
       );
       // A note or card listed twice takes its last entry.
-      const notes = new Map(e.notes.map((n) => [n.id, n]));
+      const notes = await convertedMerged(driver, e.lang, new Map(e.notes.map((n) => [n.id, n])));
       if (notes.size)
         await driver.exec(
           `UPDATE native_notes SET notetype_id = n.notetype_id, data = n.data, key = n.key
@@ -394,12 +384,13 @@ export async function applyNativeEvent(
       return;
     }
     case "NativeNotesFilled": {
+      const fills = await filledMerged(driver, e);
       const notes = await readNotes(
         driver,
-        e.notes.map((n) => n.id),
+        fills.map((n) => n.id),
       );
       const data = new Map<number, string>();
-      for (const { id, fill } of e.notes) {
+      for (const { id, fill } of fills) {
         const note = notes.get(id);
         if (!note) continue;
         const next: NativeNote = { ...note };
@@ -426,11 +417,12 @@ export async function applyNativeEvent(
         4,
         (e.decks ?? []).map((d) => [e.lang, d.name, JSON.stringify(d.options), null]),
       );
+      const add = await addToMerged(driver, ctx.id, e);
       await insertMany(
         driver,
         "INSERT OR IGNORE INTO native_notes (id, lang, notetype_id, data, key, origin, created_at)",
         7,
-        e.notes.map((n) => [
+        add.notes.map((n) => [
           n.id,
           e.lang,
           n.notetypeId,
@@ -441,7 +433,7 @@ export async function applyNativeEvent(
         ]),
       );
       // Cards whose id is already held keep their state (and their history: see below).
-      const ids = e.cards.map((c) => c.id);
+      const ids = add.cards.map((c) => c.id);
       const held = new Set<number>();
       for (let i = 0; i < ids.length; i += 500) {
         const rows = await driver.exec(
@@ -450,7 +442,7 @@ export async function applyNativeEvent(
         );
         for (const r of rows) held.add(Number(r["id"]));
       }
-      const fresh = e.cards.filter((c) => !held.has(c.id));
+      const fresh = add.cards.filter((c) => !held.has(c.id));
       await insertMany(
         driver,
         "INSERT INTO native_cards (id, lang, note_id, ord, deck, schedule, due, suspended, position)",
@@ -468,7 +460,7 @@ export async function applyNativeEvent(
         ]),
       );
       const freshIds = new Set(fresh.map((c) => c.id));
-      const reviews = (e.reviews ?? []).filter((r) => freshIds.has(r.cardId));
+      const reviews = (add.reviews ?? []).filter((r) => freshIds.has(r.cardId));
       await insertMany(
         driver,
         "INSERT OR IGNORE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous)",
@@ -507,14 +499,17 @@ export async function applyNativeEvent(
       return;
     }
     case "CardReviewed": {
-      const rows = await driver.exec("SELECT deck, schedule FROM native_cards WHERE id = ?", [
-        e.cardId,
-      ]);
+      const rows = await driver.exec(MERGED_CARD, [e.lang, e.lang, e.cardId, e.cardId]);
       const row = rows[0];
       if (!row) return;
       const current = row["schedule"] === null ? undefined : json<CardSchedule>(row["schedule"]);
-      let schedule = e.schedule;
-      if (!sameSchedule(current, e.previous)) {
+      const cardId = Number(row["id"]);
+      const merged = row["merged"] === 1;
+      if (merged && (await hasAnswer(driver, cardId, e))) return;
+      // Given before the merged card's last answer: it counts, and the date stays.
+      const older = merged && current !== undefined && e.at < current.lastReview;
+      let schedule = older ? current : e.schedule;
+      if (!older && !sameSchedule(current, e.previous)) {
         // Answered on another device in the meantime (sync): this answer applies to the card
         // as it is now, so both answers count. The result comes from this app's scheduler
         // whenever the log is replayed; devices on app versions whose FSRS differs could
@@ -527,32 +522,39 @@ export async function applyNativeEvent(
           fuzz: false,
         });
       }
-      await setSchedule(driver, e.cardId, schedule);
+      await setSchedule(driver, cardId, schedule);
       await driver.exec(
         "INSERT OR REPLACE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous) VALUES (?,?,?,?,?,?,?,?,?)",
         [
           ctx.id,
           e.lang,
-          e.cardId,
+          cardId,
           e.at,
           e.rating,
           current ? REVIEW_KIND[current.state as 1 | 2 | 3] : "learn",
           Math.max(0, Math.round(e.durationMs)),
           e.via ?? "vuurtoren",
-          current ? JSON.stringify(current) : null,
+          older ? BEFORE_MERGE.studied : current ? JSON.stringify(current) : null,
         ],
       );
       return;
     }
     case "CardReviewUndone": {
+      const card = (await driver.exec(MERGED_CARD, [e.lang, e.lang, e.cardId, e.cardId]))[0];
+      const cardId = card ? Number(card["id"]) : e.cardId;
       const rows = await driver.exec(
         `SELECT rowid AS seq, previous FROM native_reviews
           WHERE id = ? AND card_id = ? AND source = 'vuurtoren'`,
-        [e.reviewId, e.cardId],
+        [e.reviewId, cardId],
       );
       const row = rows[0];
       if (!row) return;
-      let schedule = row["previous"] === null ? undefined : json<CardSchedule>(row["previous"]);
+      const before = row["previous"];
+      if (before === BEFORE_MERGE.studied || before === BEFORE_MERGE.fresh) {
+        await undoOnMerged(driver, e.lang, cardId, e.reviewId);
+        return;
+      }
+      let schedule = before === null ? undefined : json<CardSchedule>(before);
       await driver.exec("DELETE FROM native_reviews WHERE id = ?", [e.reviewId]);
       // Answers applied after this one (from another device, merged) still count: the card is
       // replayed from the schedule before the undone answer through each of them, in order.
@@ -560,12 +562,10 @@ export async function applyNativeEvent(
       const later = await driver.exec(
         `SELECT id, at, rating FROM native_reviews
           WHERE card_id = ? AND rowid > ? AND rating > 0 ORDER BY rowid`,
-        [e.cardId, Number(row["seq"])],
+        [cardId, Number(row["seq"])],
       );
       if (later.length > 0) {
-        const deck = (
-          await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [e.cardId])
-        )[0];
+        const deck = (await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [cardId]))[0];
         const ctx = {
           options:
             (await deckOptions(driver, e.lang)).get(String(deck?.["deck"])) ?? DEFAULT_DECK_OPTIONS,
@@ -581,7 +581,7 @@ export async function applyNativeEvent(
           schedule = answerCard(schedule, Number(r["rating"]) as CardRating, Number(r["at"]), ctx);
         }
       }
-      await setSchedule(driver, e.cardId, schedule ?? null);
+      await setSchedule(driver, cardId, schedule ?? null);
       return;
     }
     case "NativeCardsChanged": {
@@ -589,7 +589,7 @@ export async function applyNativeEvent(
         ? ((await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS)
         : null;
       const paramsInUse = !!e.params && JSON.stringify(e.params) === JSON.stringify(params);
-      await changeCards(driver, e.changes, paramsInUse);
+      await changeCards(driver, await mergedChanges(driver, e), paramsInUse);
       return;
     }
     case "FsrsParamsSet": {
@@ -625,21 +625,6 @@ function toCard(r: Row): NativeCard {
   }
   if (r["suspended"] === 1) card.suspended = true;
   return card;
-}
-
-async function deckOptions(driver: SqlDriver, lang: string): Promise<Map<string, DeckOptions>> {
-  const rows = await driver.exec("SELECT name, options FROM native_decks WHERE lang = ?", [lang]);
-  return new Map(
-    rows.map((r) => [
-      String(r["name"]),
-      { ...DEFAULT_DECK_OPTIONS, ...json<Partial<DeckOptions>>(r["options"]) },
-    ]),
-  );
-}
-
-async function paramsOf(driver: SqlDriver, lang: string): Promise<FsrsParamsRecord | null> {
-  const r = (await driver.exec("SELECT data FROM fsrs_params WHERE lang = ?", [lang]))[0];
-  return r ? json<FsrsParamsRecord>(r["data"]) : null;
 }
 
 /** Cards with notes and note types, in the given card order. */
@@ -758,9 +743,10 @@ async function queuePlan(
   for (const r of await driver.exec(
     `SELECT c.deck AS deck, count(DISTINCT r.card_id) AS n
        FROM native_reviews r JOIN native_cards c ON c.id = r.card_id
-      WHERE r.lang = ? AND r.source = 'vuurtoren' AND r.previous IS NULL AND r.at >= ?
+      WHERE r.lang = ? AND r.source = 'vuurtoren' AND r.at >= ?
+        AND (r.previous IS NULL OR r.previous = ?)
       GROUP BY c.deck`,
-    [lang, dayStart],
+    [lang, dayStart, BEFORE_MERGE.fresh],
   )) {
     introduced.set(String(r["deck"]), Number(r["n"]));
   }
@@ -1261,6 +1247,8 @@ export function nativeQueries(driver: SqlDriver) {
         reviews: await one("SELECT count(*) AS n FROM native_reviews WHERE lang = ?"),
       };
     },
+
+    nativeMerged: (lang: string) => mergedInto(driver, lang),
 
     async nativeNotesMark(lang: string) {
       const r = (

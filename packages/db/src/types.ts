@@ -443,8 +443,18 @@ export type AppEvent =
   /**
    * Native mode: notes taken back out, with their cards and reviews: Undo right after Add to my
    * words. An older app skips it (canApply).
+   *
+   * A note that took in others stays, unless `merged` names all of them: an older app does not
+   * know of the merge and may remove what it sees as a copy. Those notes are in `noteIds` too, so
+   * the word also goes from an app that still shows them.
    */
-  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[] }
+  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[]; merged?: number[] }
+  /**
+   * Native mode: notes of the same word made one, with the answers and the content of all of them.
+   * It holds the result worked out on one device. An older app skips it (canApply) and keeps the
+   * cards apart.
+   */
+  | { type: "NativeCardsMerged"; lang: string; merges: WordMerge[] }
   /**
    * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
    * (merging words held twice). Only empty parts are filled, as the note is when it applies;
@@ -593,6 +603,12 @@ export interface NativeCardChange {
    * `lastReview` and those parameters are in use.
    */
   memory?: { stability: number; difficulty: number; lastReview: number };
+  /**
+   * The cards merged into this one that `memory` or an undo's `schedule` counts in. On a card that
+   * took in others too (or without this, from an older app), such a change is from before the
+   * merge and does not replace what the merge made.
+   */
+  merged?: number[];
 }
 
 /** An open word suggestion (see `suggestedWords`). */
@@ -669,6 +685,7 @@ export const EVENT_VERSIONS = {
   NativeNotesFilled: 1,
   NativeNotesRevised: 1,
   NativeNotesConverted: 1,
+  NativeCardsMerged: 1,
   NativeDeckOptionsSet: 1,
   CardReviewed: 1,
   CardReviewUndone: 1,
@@ -818,6 +835,42 @@ export interface NativeNoteFill {
   audio?: string;
   sentenceAudio?: string;
   aliases?: string[];
+}
+
+/** Cards of one direction that become one (NativeCardsMerged). */
+export interface CardMerge {
+  card: number;
+  /** The cards whose answers go to `card`. */
+  from: number[];
+  /** The schedule of `card` after it; null when it is new. */
+  schedule: CardSchedule | null;
+  /** On hold after it: only when all of the studied cards were, or all when none was studied. */
+  suspended: boolean;
+}
+
+/** A card that goes to the note that stays, which has no card of that direction. */
+export interface CardMove {
+  card: number;
+  note: number;
+}
+
+/** One word held by two or more notes: the note that stays, and what it gets. */
+export interface WordMerge {
+  keep: number;
+  from: number[];
+  fill: NativeNoteFill;
+  /** What the others say differently and `keep` does not have yet, to add to its own `more`. */
+  more: NonNullable<NativeNote["more"]>;
+  /** Tags of the others that `keep` does not have. */
+  tags?: string[];
+  cards: CardMerge[];
+  moves: CardMove[];
+}
+
+/** The notes and cards that took in others: which ones went into each. */
+export interface NativeMerged {
+  notes: Map<number, number[]>;
+  cards: Map<number, number[]>;
 }
 
 /** English → Dutch cards: the words that could get one, and the ones there are. */
@@ -1279,6 +1332,8 @@ export interface Repository {
   nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** Native mode: which notes and cards were merged into the ones there are. */
+  nativeMerged(lang: string): Promise<NativeMerged>;
   /** How many notes the language has and the highest note id: changes when notes come or go. */
   nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */

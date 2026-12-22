@@ -1,0 +1,781 @@
+/**
+ * Notes of one word made one (NativeCardsMerged), and what later events about the notes and cards
+ * that went do. The log is the same on every device and is applied in clock order, so everything
+ * here is worked out from the tables and the event alone.
+ *
+ * `native_note_moves` and `native_card_moves` lead from what went to what stayed, always in one
+ * step. A device that does not know of a merge (it has not synced yet, or runs 0.4.9, which skips
+ * the event) goes on writing about the notes it shows. Its events are read as follows: answers go to
+ * the card that stayed, and nothing worked out from only one of the cards replaces what the merge
+ * made.
+ */
+import {
+  type CardReview,
+  type CardSchedule,
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
+  type DeckOptions,
+  type NativeCard,
+  type NativeNote,
+  answersThatCount,
+  joinReviews,
+  joinedSchedule,
+  replayReviews,
+  sameAnswerId,
+  takeIn,
+} from "@app/core";
+import {
+  deckOptions,
+  json,
+  paramsOf,
+  readNotes,
+  setSchedule,
+  writeNoteData,
+} from "./cards-store.js";
+import { insertMany } from "./driver-core.js";
+import type { AppEvent, CardMerge, NativeCardChange, SqlDriver, WordMerge } from "./types.js";
+
+type EventOf<T extends AppEvent["type"]> = Extract<AppEvent, { type: T }>;
+
+/** Where merged notes or cards went. */
+interface Moves {
+  /** The one that stayed for `id`: itself when it was not merged away. */
+  to(id: number): number;
+  /** The ones that went into `id`. */
+  into(id: number): readonly number[];
+  moved(id: number): boolean;
+}
+
+const TABLE = {
+  note: { name: "native_note_moves", id: "note", to: "to_note" },
+  card: { name: "native_card_moves", id: "card", to: "to_card" },
+} as const;
+
+async function movesOf(
+  driver: SqlDriver,
+  lang: string,
+  kind: keyof typeof TABLE,
+  ids: readonly number[],
+): Promise<Moves> {
+  const t = TABLE[kind];
+  const list = JSON.stringify([...new Set(ids)]);
+  const rows = await driver.exec(
+    `SELECT ${t.id} AS id, ${t.to} AS "to" FROM ${t.name}
+      WHERE lang = ? AND (${t.to} IN (SELECT value FROM json_each(?))
+        OR ${t.to} IN (SELECT ${t.to} FROM ${t.name}
+                        WHERE lang = ? AND ${t.id} IN (SELECT value FROM json_each(?))))
+      ORDER BY ${t.id}`,
+    [lang, list, lang, list],
+  );
+  const to = new Map(rows.map((r) => [Number(r["id"]), Number(r["to"])]));
+  return {
+    to: (id) => to.get(id) ?? id,
+    into: (id) => [...to].filter(([, t2]) => t2 === id).map(([from]) => from),
+    moved: (id) => to.has(id),
+  };
+}
+
+/** Record what went where; what had gone to one of them before follows it. */
+async function writeMoves(
+  driver: SqlDriver,
+  lang: string,
+  kind: keyof typeof TABLE,
+  moves: ReadonlyMap<number, number>,
+): Promise<void> {
+  if (!moves.size) return;
+  const t = TABLE[kind];
+  await driver.exec(
+    `UPDATE ${t.name} SET ${t.to} = m."to"
+      FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS "to"
+              FROM json_each(?)) AS m
+      WHERE ${t.name}.lang = ? AND ${t.name}.${t.to} = m.id`,
+    [JSON.stringify([...moves]), lang],
+  );
+  await insertMany(
+    driver,
+    `INSERT OR REPLACE INTO ${t.name} (lang, ${t.id}, ${t.to})`,
+    3,
+    [...moves].map(([id, to]) => [lang, id, to]),
+  );
+}
+
+/** Every note and card that took in others, for the events that have to say so. */
+export async function mergedInto(
+  driver: SqlDriver,
+  lang: string,
+): Promise<{ notes: Map<number, number[]>; cards: Map<number, number[]> }> {
+  const read = async (kind: keyof typeof TABLE) => {
+    const t = TABLE[kind];
+    const out = new Map<number, number[]>();
+    for (const r of await driver.exec(
+      `SELECT ${t.id} AS id, ${t.to} AS "to" FROM ${t.name} WHERE lang = ? ORDER BY ${t.id}`,
+      [lang],
+    )) {
+      const to = Number(r["to"]);
+      out.set(to, [...(out.get(to) ?? []), Number(r["id"])]);
+    }
+    return out;
+  };
+  return { notes: await read("note"), cards: await read("card") };
+}
+
+/** An answer as stored. */
+interface StoredReview extends CardReview {
+  id: string;
+  source: string;
+}
+
+/**
+ * In place of `previous` on the answers a merged card had when it was made: the schedule before
+ * them was one card's own, so an Undo works the schedule out again. `fresh`: the card was new then,
+ * so the answer still counts as a new card of its day.
+ */
+export const BEFORE_MERGE = {
+  studied: JSON.stringify("merged"),
+  fresh: JSON.stringify("merged, was new"),
+};
+
+async function answersOf(
+  driver: SqlDriver,
+  cards: readonly number[],
+): Promise<Map<number, StoredReview[]>> {
+  const out = new Map<number, StoredReview[]>(cards.map((c) => [c, []]));
+  if (!cards.length) return out;
+  for (const r of await driver.exec(
+    `SELECT id, card_id, at, rating, kind, duration_ms, source
+       FROM native_reviews WHERE card_id IN (SELECT value FROM json_each(?)) ORDER BY at, id`,
+    [JSON.stringify(cards)],
+  ))
+    out.get(Number(r["card_id"]))!.push({
+      id: String(r["id"]),
+      cardId: Number(r["card_id"]),
+      at: Number(r["at"]),
+      rating: Number(r["rating"]) as CardReview["rating"],
+      kind: String(r["kind"]) as CardReview["kind"],
+      durationMs: Number(r["duration_ms"]),
+      source: String(r["source"]),
+    });
+  return out;
+}
+
+const IMPORTED = new Set(["apkg", "anki"]);
+
+/**
+ * The reviews of several cards as the list of one. The same answer stays once, the one given in
+ * Vuurtoren before an imported copy of it. A "learn" answer after a manual change reads as a reset
+ * of the card, so where another card's answers count before it, it becomes a "review".
+ */
+function oneHistory(lists: readonly (readonly StoredReview[])[]): {
+  stay: StoredReview[];
+  drop: string[];
+} {
+  const counted = new Set(lists.flatMap((l) => answersThatCount(l).map((r) => r.id)));
+  const best = new Map<string, StoredReview>();
+  const own = (r: StoredReview) => Number(!IMPORTED.has(r.source));
+  const all = lists.flat();
+  for (const r of all) {
+    const k = sameAnswerId(r);
+    const held = best.get(k);
+    if (!held || own(r) > own(held)) best.set(k, r);
+    // The copy that stays counts when either did.
+    if (held && (counted.has(held.id) || counted.has(r.id))) counted.add(best.get(k)!.id);
+  }
+  const stay = [...best.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const kept = new Set(stay.map((r) => r.id));
+  let started = false;
+  let manual = false;
+  const fitted = stay.map((r) => {
+    if (r.rating === 0) {
+      manual = started;
+      return r;
+    }
+    const fit = manual && r.kind === "learn" ? { ...r, kind: "review" as const } : r;
+    manual = false;
+    if (counted.has(r.id)) started = true;
+    return fit;
+  });
+  return { stay: fitted, drop: all.filter((r) => !kept.has(r.id)).map((r) => r.id) };
+}
+
+/** Give the answers their card and kind, and mark them as from before the merge. */
+async function writeAnswers(
+  driver: SqlDriver,
+  changed: readonly { id: string; cardId: number; kind: string }[],
+  drop: readonly string[],
+): Promise<void> {
+  if (changed.length)
+    await driver.exec(
+      `UPDATE native_reviews SET card_id = r.card, kind = r.kind,
+          previous = CASE WHEN previous IS NULL OR previous = ? THEN ? ELSE ? END
+        FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS card,
+                     json_extract(value, '$[2]') AS kind
+                FROM json_each(?)) AS r
+        WHERE native_reviews.id = r.id`,
+      [
+        BEFORE_MERGE.fresh,
+        BEFORE_MERGE.fresh,
+        BEFORE_MERGE.studied,
+        JSON.stringify(changed.map((r) => [r.id, r.cardId, r.kind])),
+      ],
+    );
+  if (drop.length)
+    await driver.exec("DELETE FROM native_reviews WHERE id IN (SELECT value FROM json_each(?))", [
+      JSON.stringify(drop),
+    ]);
+}
+
+interface Scheduler {
+  options(deck: string): DeckOptions;
+  params: readonly number[];
+}
+
+async function schedulerOf(driver: SqlDriver, lang: string): Promise<Scheduler> {
+  const options = await deckOptions(driver, lang);
+  return {
+    options: (deck) => options.get(deck) ?? DEFAULT_DECK_OPTIONS,
+    params: (await paramsOf(driver, lang))?.params ?? DEFAULT_FSRS_PARAMS,
+  };
+}
+
+const withSchedule = <A>(cards: readonly { schedule?: CardSchedule | undefined; answers: A }[]) =>
+  cards.flatMap(({ schedule, answers }) => (schedule ? [{ schedule, answers }] : []));
+
+/** Apply NativeCardsMerged. */
+export async function applyMerges(
+  driver: SqlDriver,
+  e: EventOf<"NativeCardsMerged">,
+): Promise<void> {
+  const noteIds = e.merges.flatMap((m) => [m.keep, ...m.from]);
+  const noteMoves = await movesOf(driver, e.lang, "note", noteIds);
+  const notes = await readNotes(
+    driver,
+    noteIds.map((id) => noteMoves.to(id)),
+  );
+  const cards: NativeCard[] = (
+    await driver.exec(
+      `SELECT id, note_id, ord, deck, schedule, suspended, position FROM native_cards
+        WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      [e.lang, JSON.stringify([...notes.keys()])],
+    )
+  ).map((r) => ({
+    id: Number(r["id"]),
+    noteId: Number(r["note_id"]),
+    ord: Number(r["ord"]),
+    deck: String(r["deck"]),
+    position: Number(r["position"]),
+    suspended: r["suspended"] === 1,
+    ...(r["schedule"] === null ? {} : { schedule: json<CardSchedule>(r["schedule"]) }),
+  }));
+  const named = e.merges.flatMap((m) => m.cards.flatMap((c) => [c.card, ...c.from]));
+  const cardMoves = await movesOf(driver, e.lang, "card", [...named, ...cards.map((c) => c.id)]);
+  const scheduler = await schedulerOf(driver, e.lang);
+  const answers = await answersOf(
+    driver,
+    cards.map((c) => c.id),
+  );
+
+  // Worked out here first, word by word (one event can name a note twice), and written at the end.
+  const noteTo = new Map<number, number>();
+  const cardTo = new Map<number, number>();
+  const follow = (moves: Moves, now: ReadonlyMap<number, number>, id: number) => {
+    let at = moves.to(id);
+    while (now.has(at)) at = now.get(at)!;
+    return at;
+  };
+  const noteNow = (id: number) => follow(noteMoves, noteTo, id);
+  const cardNow = (id: number) => follow(cardMoves, cardTo, id);
+  const goneNotes = new Set<number>();
+  const goneCards = new Set<number>();
+  const changedNotes = new Set<number>();
+  const changedCards = new Set<NativeCard>();
+  const changedAnswers = new Map<string, { id: string; cardId: number; kind: string }>();
+  const dropped: string[] = [];
+  /** What went into a card in this event, beside what the table has. */
+  const joinedNow = new Map<number, number[]>();
+  const intoCard = (id: number) => [...cardMoves.into(id), ...(joinedNow.get(id) ?? [])];
+
+  const joinCards = (m: WordMerge, target: number, same: NativeCard[]) => {
+    const ids = new Set(same.map((c) => c.id));
+    const entry: CardMerge | undefined = m.cards.find((c) =>
+      [c.card, ...c.from].some((id) => ids.has(cardNow(id))),
+    );
+    const moved = m.moves.find((x) => ids.has(cardNow(x.card)));
+    const wanted = entry?.card ?? moved?.card;
+    const stay =
+      same.find((c) => wanted !== undefined && c.id === cardNow(wanted)) ??
+      same.find((c) => c.noteId === target) ??
+      same[0]!;
+    const rest = same.filter((c) => c !== stay);
+    if (stay.noteId !== target) {
+      stay.noteId = target;
+      changedCards.add(stay);
+    }
+    const entryIds = entry ? [entry.card, ...entry.from] : [];
+    // Taken out before the merge applies, on a device the merge did not know of.
+    const missing = entryIds.filter((id) => !ids.has(cardNow(id)));
+    if (!rest.length && !missing.length) return;
+
+    // The result in the event holds unless one of the cards has since had an answer or a mark, or
+    // has taken in a card the event does not know of.
+    const known = new Set(entryIds);
+    const newest = Math.max(...same.map((c) => c.schedule?.lastReview ?? -1));
+    const seen =
+      entry !== undefined &&
+      same.every((c) => known.has(c.id) && intoCard(c.id).every((id) => known.has(id))) &&
+      newest <= (entry.schedule?.lastReview ?? -1);
+    const lists = same.map((c) => answers.get(c.id) ?? []);
+    if (seen) {
+      setCard(stay, entry.schedule, entry.suspended);
+    } else if (rest.length) {
+      const studied = same.filter((c) => c.schedule);
+      const schedule = joinedSchedule(
+        withSchedule(same.map((c, i) => ({ schedule: c.schedule, answers: lists[i]! }))),
+        { options: scheduler.options(stay.deck), params: scheduler.params },
+      );
+      setCard(
+        stay,
+        schedule,
+        (studied.length ? studied : same).every((c) => c.suspended === true),
+      );
+    }
+    changedCards.add(stay);
+    if (rest.length) {
+      const { stay: list, drop } = oneHistory(lists);
+      const joined = list.map((r) => ({ ...r, cardId: stay.id }));
+      answers.set(stay.id, joined);
+      for (const r of joined) changedAnswers.set(r.id, r);
+      for (const id of drop) changedAnswers.delete(id);
+      dropped.push(...drop);
+    }
+    const went = [...rest.map((c) => c.id), ...missing];
+    joinedNow.set(stay.id, [
+      ...(joinedNow.get(stay.id) ?? []),
+      ...went.flatMap((id) => [id, ...intoCard(id)]),
+    ]);
+    for (const c of rest) goneCards.add(c.id);
+    for (const id of went) cardTo.set(id, stay.id);
+  };
+
+  for (const m of e.merges) {
+    const live = [...new Set([m.keep, ...m.from].map(noteNow))].filter(
+      (id) => notes.has(id) && !goneNotes.has(id),
+    );
+    const target = live[0];
+    if (target === undefined) continue;
+    const mine = live.slice(1);
+    let note: NativeNote = notes.get(target)!;
+    note = takeIn(
+      note,
+      { ...m.fill, more: m.more, ...(m.tags ? { tags: m.tags } : {}) },
+      target === m.keep,
+    );
+    // Also from the notes as they are now: they may have changed since the merge was worked out.
+    for (const id of mine) {
+      const other = notes.get(id)!;
+      note = takeIn(note, {
+        ...other,
+        aliases: [...(other.key ? [other.key] : []), ...(other.aliases ?? [])],
+      });
+    }
+    notes.set(target, note);
+    changedNotes.add(target);
+    const all = [target, ...mine].flatMap((id) =>
+      cards.filter((c) => c.noteId === id && !goneCards.has(c.id)),
+    );
+    for (const ord of [...new Set(all.map((c) => c.ord))].sort((a, b) => a - b))
+      joinCards(
+        m,
+        target,
+        all.filter((c) => c.ord === ord),
+      );
+    for (const id of mine) goneNotes.add(id);
+    for (const id of [m.keep, ...m.from])
+      if (noteNow(id) !== target) noteTo.set(noteNow(id), target);
+  }
+
+  const lastStop = (now: ReadonlyMap<number, number>) =>
+    new Map(
+      [...now].map(([id, to]) => {
+        let at = to;
+        while (now.has(at)) at = now.get(at)!;
+        return [id, at];
+      }),
+    );
+  await writeAnswers(driver, [...changedAnswers.values()], dropped);
+  const written = [...changedCards].filter((c) => !goneCards.has(c.id));
+  if (written.length)
+    await driver.exec(
+      `UPDATE native_cards SET note_id = c.note, schedule = c.schedule, due = c.due,
+          suspended = c.suspended
+        FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS note,
+                     json_extract(value, '$[2]') AS schedule, json_extract(value, '$[3]') AS due,
+                     json_extract(value, '$[4]') AS suspended
+                FROM json_each(?)) AS c
+        WHERE native_cards.id = c.id`,
+      [
+        JSON.stringify(
+          written.map((c) => [
+            c.id,
+            c.noteId,
+            c.schedule ? JSON.stringify(c.schedule) : null,
+            c.schedule?.due ?? null,
+            c.suspended ? 1 : 0,
+          ]),
+        ),
+      ],
+    );
+  await writeNoteData(
+    driver,
+    new Map(
+      [...changedNotes]
+        .filter((id) => !goneNotes.has(id))
+        .map((id) => [id, JSON.stringify(notes.get(id))]),
+    ),
+  );
+  await writeMoves(driver, e.lang, "note", lastStop(noteTo));
+  await writeMoves(driver, e.lang, "card", lastStop(cardTo));
+  await deleteRows(driver, "native_cards", [...goneCards]);
+  await deleteRows(driver, "native_notes", [...goneNotes]);
+}
+
+function setCard(card: NativeCard, schedule: CardSchedule | null, suspended: boolean): void {
+  if (schedule) card.schedule = schedule;
+  else delete card.schedule;
+  card.suspended = suspended;
+}
+
+const deleteRows = async (
+  driver: SqlDriver,
+  table: "native_cards" | "native_notes",
+  ids: readonly number[],
+) => {
+  if (ids.length)
+    await driver.exec(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, [
+      JSON.stringify(ids),
+    ]);
+};
+
+/**
+ * The notes a removal takes out: not one that took in others, unless the event names them all. A
+ * device without the merge removes what it sees as a copy, and here that note holds the whole word.
+ */
+export async function removable(
+  driver: SqlDriver,
+  e: EventOf<"NativeNotesRemoved">,
+): Promise<number[]> {
+  const moves = await movesOf(driver, e.lang, "note", e.noteIds);
+  // An older app also removes several copies at once, without `merged`: that names nothing.
+  const named = new Set(e.merged && [...e.merged, ...e.noteIds]);
+  return e.noteIds.filter((id) => moves.into(id).every((from) => named.has(from)));
+}
+
+/** Notes are being taken out: what was merged into them is free to come back. */
+export async function forgetMoves(driver: SqlDriver, noteIds: readonly number[]): Promise<void> {
+  const ids = JSON.stringify(noteIds);
+  await driver.exec(
+    `DELETE FROM native_card_moves WHERE to_card IN
+       (SELECT id FROM native_cards WHERE note_id IN (SELECT value FROM json_each(?)))`,
+    [ids],
+  );
+  await driver.exec(
+    "DELETE FROM native_note_moves WHERE to_note IN (SELECT value FROM json_each(?))",
+    [ids],
+  );
+}
+
+/** The schedule of a merged card from its answers alone, or null when it has none. */
+async function fromAnswers(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+): Promise<{ schedule: CardSchedule | null; whole: boolean }> {
+  const answers = answersThatCount((await answersOf(driver, [cardId])).get(cardId)!);
+  const [card] = await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [cardId]);
+  const s = await schedulerOf(driver, lang);
+  const schedule = replayReviews(answers, {
+    options: s.options(String(card?.["deck"])),
+    params: s.params,
+  });
+  return { schedule: schedule ?? null, whole: answers[0]?.kind === "learn" };
+}
+
+/** Take back an answer from before the merge: the schedule is worked out from the others. */
+export async function undoOnMerged(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  reviewId: string,
+): Promise<void> {
+  await driver.exec("DELETE FROM native_reviews WHERE id = ?", [reviewId]);
+  // What answers after the merge started from had this one in it.
+  await driver.exec(
+    `UPDATE native_reviews SET previous = ?
+      WHERE card_id = ? AND previous IS NOT NULL AND previous <> ?`,
+    [BEFORE_MERGE.studied, cardId, BEFORE_MERGE.fresh],
+  );
+  await setSchedule(driver, cardId, (await fromAnswers(driver, lang, cardId)).schedule);
+}
+
+/**
+ * The changes of a NativeCardsChanged event as they apply to merged cards. A change made without
+ * knowing of the merge goes to the card that stayed. Its undo and its memory were worked out for one
+ * card's own answers and do not replace the joined ones.
+ */
+export async function mergedChanges(
+  driver: SqlDriver,
+  e: EventOf<"NativeCardsChanged">,
+): Promise<NativeCardChange[]> {
+  const moves = await movesOf(
+    driver,
+    e.lang,
+    "card",
+    e.changes.map((c) => c.cardId),
+  );
+  const out: NativeCardChange[] = [];
+  for (const c of e.changes) {
+    const cardId = moves.to(c.cardId);
+    const into = moves.into(cardId);
+    const named = new Set(c.merged);
+    if (!into.length || (!moves.moved(c.cardId) && into.every((id) => named.has(id)))) {
+      out.push(c);
+      continue;
+    }
+    // Everything but `memory`, which is left out.
+    const { schedule, suspended } = c;
+    const next: NativeCardChange = {
+      cardId,
+      ...(c.due !== undefined ? { due: c.due } : {}),
+      ...(c.position !== undefined ? { position: c.position } : {}),
+    };
+    if (e.reason === "undo") {
+      const joined = await fromAnswers(driver, e.lang, cardId);
+      // The answers do not say everything when the start of the history is missing.
+      const own =
+        schedule &&
+        !joined.whole &&
+        schedule.lastReview >= (joined.schedule?.lastReview ?? 0) &&
+        schedule.stability > (joined.schedule?.stability ?? 0);
+      next.schedule = own ? schedule : joined.schedule;
+    } else {
+      if (suspended !== undefined) next.suspended = suspended;
+      if (schedule && e.reason === "known")
+        next.schedule = await strongerOf(driver, e.lang, cardId, schedule);
+    }
+    out.push(next);
+  }
+  return out;
+}
+
+/** A mark "I know it" beside the memory of a merged card: the stronger one holds. */
+async function strongerOf(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  mark: CardSchedule,
+): Promise<CardSchedule> {
+  const [row] = await driver.exec("SELECT deck, schedule FROM native_cards WHERE id = ?", [cardId]);
+  if (!row || row["schedule"] === null) return mark;
+  const s = await schedulerOf(driver, lang);
+  const answers = (await answersOf(driver, [cardId])).get(cardId)!;
+  return joinedSchedule(
+    [
+      { schedule: json<CardSchedule>(row["schedule"]), answers },
+      { schedule: mark, answers: [] },
+    ],
+    { options: s.options(String(row["deck"])), params: s.params },
+  )!;
+}
+
+/** Whether the merged card has this answer already (it came in with both cards). */
+export async function hasAnswer(
+  driver: SqlDriver,
+  cardId: number,
+  r: Pick<CardReview, "at" | "rating">,
+): Promise<boolean> {
+  const second = Math.floor(r.at / 1000) * 1000;
+  return (
+    (
+      await driver.exec(
+        "SELECT 1 AS x FROM native_reviews WHERE card_id = ? AND rating = ? AND at >= ? AND at < ? LIMIT 1",
+        [cardId, r.rating, second, second + 1000],
+      )
+    ).length > 0
+  );
+}
+
+/**
+ * An import or add that names notes or cards merged away: they do not come back. New answers on
+ * them go to the card that stayed, and a direction that card's note does not have goes to it.
+ * Returns the event without what was dealt with here.
+ */
+export async function addToMerged(
+  driver: SqlDriver,
+  eventId: string,
+  e: EventOf<"NativeNotesAdded">,
+): Promise<EventOf<"NativeNotesAdded">> {
+  const noteMoves = await movesOf(
+    driver,
+    e.lang,
+    "note",
+    e.notes.map((n) => n.id).concat(e.cards.map((c) => c.noteId)),
+  );
+  const cardMoves = await movesOf(
+    driver,
+    e.lang,
+    "card",
+    e.cards.map((c) => c.id),
+  );
+  const touched = e.cards.filter(
+    (c) =>
+      cardMoves.moved(c.id) || noteMoves.moved(c.noteId) || noteMoves.into(c.noteId).length > 0,
+  );
+  if (!touched.length && !e.notes.some((n) => noteMoves.moved(n.id))) return e;
+
+  const rows = await driver.exec(
+    `SELECT id, note_id, ord, deck, schedule FROM native_cards
+      WHERE id IN (SELECT value FROM json_each(?)) OR note_id IN (SELECT value FROM json_each(?))
+      ORDER BY id`,
+    [
+      JSON.stringify(touched.map((c) => cardMoves.to(c.id))),
+      JSON.stringify(touched.map((c) => noteMoves.to(c.noteId))),
+    ],
+  );
+  const stored = new Map(
+    rows.map((r) => [
+      Number(r["id"]),
+      {
+        id: Number(r["id"]),
+        noteId: Number(r["note_id"]),
+        ord: Number(r["ord"]),
+        deck: String(r["deck"]),
+        schedule: r["schedule"] === null ? undefined : json<CardSchedule>(r["schedule"]),
+      },
+    ]),
+  );
+  const dealt = new Set<number>();
+  const cards: NativeCard[] = [];
+  const late = new Map<number, number>();
+  /** Card that stayed → the event's cards for it. */
+  const joins = new Map<number, NativeCard[]>();
+  let reviews = e.reviews;
+  for (const c of e.cards) {
+    if (!touched.includes(c) || stored.has(c.id)) {
+      cards.push(c);
+      continue;
+    }
+    const noteId = noteMoves.to(c.noteId);
+    const stay = cardMoves.moved(c.id)
+      ? stored.get(cardMoves.to(c.id))
+      : [...stored.values()].find((s) => s.noteId === noteId && s.ord === c.ord);
+    if (!stay) {
+      const twin = cards.find((x) => x.noteId === noteId && x.ord === c.ord);
+      if (twin) {
+        // Two new cards of one direction in this event, for two of the notes: the first stays.
+        late.set(c.id, twin.id);
+        reviews = reviews?.map((r) => (r.cardId === c.id ? { ...r, cardId: twin.id } : r));
+        if (!twin.schedule && c.schedule) twin.schedule = c.schedule;
+      } else cards.push({ ...c, noteId });
+      continue;
+    }
+    if (!cardMoves.moved(c.id)) late.set(c.id, stay.id);
+    dealt.add(c.id);
+    joins.set(stay.id, [...(joins.get(stay.id) ?? []), c]);
+  }
+  await writeMoves(driver, e.lang, "card", late);
+
+  const answers = await answersOf(driver, [...joins.keys()]);
+  let n = 0;
+  for (const [cardId, from] of joins) {
+    const stay = stored.get(cardId)!;
+    const own = answers.get(cardId)!;
+    const has = new Set(own.map(sameAnswerId));
+    const lists = from.map((c) => (reviews ?? []).filter((r) => r.cardId === c.id));
+    const isNew = joinReviews(lists).filter((r) => !has.has(sameAnswerId(r)));
+    if (!isNew.length) continue;
+    const scheduler = await schedulerOf(driver, e.lang);
+    const schedule = joinedSchedule(
+      withSchedule([
+        { schedule: stay.schedule, answers: own },
+        ...from.map((c, i) => ({ schedule: c.schedule, answers: lists[i]! })),
+      ]),
+      { options: scheduler.options(stay.deck), params: scheduler.params },
+    );
+    const brought = isNew.map((r): StoredReview => ({
+      ...r,
+      id: `${eventId}:m${n++}`,
+      source: e.origin,
+    }));
+    await insertMany(
+      driver,
+      "INSERT OR IGNORE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous)",
+      9,
+      brought.map((r) => [
+        r.id,
+        e.lang,
+        cardId,
+        r.at,
+        r.rating,
+        r.kind,
+        r.durationMs,
+        r.source,
+        null,
+      ]),
+    );
+    const { stay: list } = oneHistory([own, brought]);
+    await writeAnswers(
+      driver,
+      list.map((r) => ({ ...r, cardId })),
+      [],
+    );
+    if (schedule) await setSchedule(driver, cardId, schedule);
+  }
+  return {
+    ...e,
+    notes: e.notes.filter((x) => !noteMoves.moved(x.id)),
+    cards,
+    ...(reviews ? { reviews: reviews.filter((r) => !dealt.has(r.cardId)) } : {}),
+  };
+}
+
+/** NativeNotesFilled on a note that was merged away fills the one that stayed. */
+export async function filledMerged(
+  driver: SqlDriver,
+  e: EventOf<"NativeNotesFilled">,
+): Promise<EventOf<"NativeNotesFilled">["notes"]> {
+  const moves = await movesOf(
+    driver,
+    e.lang,
+    "note",
+    e.notes.map((n) => n.id),
+  );
+  const moved = e.notes.filter((n) => moves.moved(n.id));
+  if (!moved.length) return e.notes;
+  const notes = await readNotes(
+    driver,
+    moved.map((n) => moves.to(n.id)),
+  );
+  for (const { id, fill } of moved) {
+    const note = notes.get(moves.to(id));
+    if (note) notes.set(note.id, takeIn(note, fill));
+  }
+  await writeNoteData(driver, new Map([...notes].map(([id, n]) => [id, JSON.stringify(n)])));
+  return e.notes.filter((n) => !moves.moved(n.id));
+}
+
+/**
+ * Notes made Vuurtoren word notes: the new text of one that took in others keeps what it had, since
+ * a device without the merge writes the note without it.
+ */
+export async function convertedMerged(
+  driver: SqlDriver,
+  lang: string,
+  notes: ReadonlyMap<number, NativeNote>,
+): Promise<Map<number, NativeNote>> {
+  const ids = [...notes.keys()];
+  const moves = await movesOf(driver, lang, "note", ids);
+  const out = new Map(notes);
+  const joined = ids.filter((id) => moves.into(id).length > 0);
+  if (joined.length)
+    for (const [id, was] of await readNotes(driver, joined)) out.set(id, takeIn(out.get(id)!, was));
+  return out;
+}

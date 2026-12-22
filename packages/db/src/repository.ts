@@ -215,9 +215,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: native_note_moves, native_card_moves.
  */
-export const PROJECTION_VERSION = 18;
+export const PROJECTION_VERSION = 19;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -1549,33 +1549,26 @@ export async function createRepository(
     close: () => serial(() => driver.close()),
   };
 
-  // A sync that stopped before its replay: do it now (it clears the note).
-  if ((await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'replay_pending'")).length > 0) {
-    await repo.rebuild();
-  }
-
-  // Events kept from a newer app version: once this version understands them all, apply them.
-  const unapplied = (
-    await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")
-  )[0];
-  if (unapplied) {
-    const types = await driver.exec("SELECT type, max(v) AS v FROM events GROUP BY type");
-    if (types.every((r) => canApply(String(r["type"]), Number(r["v"])))) {
-      await repo.rebuild();
-      await driver.exec("DELETE FROM meta WHERE key = 'unapplied_events'");
-    }
-  }
-
-  // Projections are derived data: when their semantics change (PROJECTION_VERSION), rebuild them
-  // once from the event log so existing databases pick up the new meaning.
-  const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
-  if (!pv || json<number>(pv["value"]) !== PROJECTION_VERSION) {
-    const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
-    if (hasEvents) await repo.rebuild();
+  // Projections are derived data. One replay of the log covers every reason there is for it: a sync
+  // that stopped before its replay, events kept from a newer app that this version understands
+  // now, and projections whose meaning changed (PROJECTION_VERSION).
+  const noted = async (key: string) =>
+    (await driver.exec("SELECT value FROM meta WHERE key = ?", [key]))[0]?.["value"];
+  const owed = (await noted("replay_pending")) !== undefined;
+  const caughtUp =
+    (await noted("unapplied_events")) !== undefined &&
+    (await driver.exec("SELECT type, max(v) AS v FROM events GROUP BY type")).every((r) =>
+      canApply(String(r["type"]), Number(r["v"])),
+    );
+  const version = await noted("projection_version");
+  const changed = version === undefined || json<number>(version) !== PROJECTION_VERSION;
+  const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
+  if (owed || caughtUp || (changed && hasEvents)) await repo.rebuild();
+  if (caughtUp) await driver.exec("DELETE FROM meta WHERE key = 'unapplied_events'");
+  if (changed)
     await driver.exec(
       "INSERT INTO meta (key, value) VALUES ('projection_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       [JSON.stringify(PROJECTION_VERSION)],
     );
-  }
   return repo;
 }

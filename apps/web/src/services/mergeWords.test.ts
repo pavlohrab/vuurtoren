@@ -5,18 +5,19 @@ import {
   DEFAULT_FSRS_PARAMS,
   type NativeCard,
   answerCard,
+  joinReviews,
   knownSchedule,
   replayReviews,
 } from "@app/core";
 import { afterEach, describe, expect, it } from "vitest";
-import type { NativeWordNote } from "@app/db";
+import type { NativeWordNote, WordMerge } from "@app/db";
 import {
-  type WordMerge,
   exactMerges,
   fillFrom,
-  joinReviews,
   mergeEvents,
+  mergeGroup,
   mergeWords,
+  mergedEvents,
   nearPairs,
 } from "./mergeWords.js";
 
@@ -219,6 +220,35 @@ describe("two cards of a word become one", () => {
     expect(joinReviews([a, [rev(T + 400, 3), rev(T + 2 * DAY, 1)]])).toHaveLength(3);
     // Another rating in the same second is another answer.
     expect(joinReviews([[rev(T, 3)], [rev(T, 1)]])).toHaveLength(2);
+  });
+
+  it("a near pair the learner picks becomes one, whatever its keys are", () => {
+    const pair = [
+      note(5, "fietsen", "vuurtoren", 9, { gloss: "to cycle" }),
+      note(20, "fiets", "apkg", 2, { gloss: "bike" }),
+    ];
+    expect(merge(pair)).toEqual([]);
+    const m = mergeGroup(
+      pair.map((h) => h.word),
+      {
+        cards: pair.flatMap((h) => h.cards),
+        reviews: new Map(pair.flatMap((h) => [...h.reviews])),
+        options: () => DEFAULT_DECK_OPTIONS,
+        params: [...DEFAULT_FSRS_PARAMS],
+      },
+    );
+    expect([m.keep, ...m.from].sort((a, b) => a - b)).toEqual([5, 20]);
+    expect(m.more.glosses).toHaveLength(1);
+    expect(m.cards[0]!.schedule!.reps).toBe(11);
+  });
+
+  it("goes out in events of at most 200 words", () => {
+    const one = merge([note(5, "kat", "vuurtoren", 1), note(20, "kat", "apkg", 1)])[0]!;
+    const events = mergedEvents("nl", Array<WordMerge>(401).fill(one));
+    expect(events.map((e) => (e.type === "NativeCardsMerged" ? e.merges.length : 0))).toEqual([
+      200, 200, 1,
+    ]);
+    expect(mergedEvents("nl", [])).toEqual([]);
   });
 
   it("the same collection moved in twice changes no memory", () => {
@@ -605,7 +635,7 @@ describe("random groups of 2 to 4 notes", () => {
 
   it("lose nothing, hold everything once, and give one result everywhere", () => {
     const zones = new Set<number>();
-    const met = { strongerThanMark: 0, answeredAfterMark: 0, holdKept: 0 };
+    const met = { strongerThanMark: 0, answeredAfterMark: 0, holdKept: 0, forgottenSince: 0 };
     for (let seed = 1; seed <= 400; seed++) {
       const r = random(seed);
       const group = randomGroup(r);
@@ -657,10 +687,13 @@ describe("random groups of 2 to 4 notes", () => {
         const last = studied.filter((c) => c.schedule!.lastReview === newest);
         const lists = studied.map((c) => reviews.get(c.id)!);
         if (lists.flat().every((x) => x.at < newest)) {
-          // Marked known last: no weaker and no sooner than any of the cards.
-          const strongest = Math.max(...studied.map((c) => c.schedule!.stability));
+          // Marked known last: no weaker and no sooner than any of the cards not forgotten since.
+          const again = Math.max(0, ...joinReviews(lists).map((x) => (x.rating === 1 ? x.at : 0)));
+          const hold = studied.filter((c) => c.schedule!.lastReview >= again);
+          if (hold.length < studied.length) met.forgottenSince++;
+          const strongest = Math.max(...hold.map((c) => c.schedule!.stability));
           expect(got.stability, `mark, seed ${seed}`).toBeGreaterThanOrEqual(strongest);
-          expect(got.due).toBe(Math.max(...studied.map((c) => c.schedule!.due)));
+          expect(got.due).toBe(Math.max(...hold.map((c) => c.schedule!.due)));
           if (strongest > last[0]!.schedule!.stability) met.strongerThanMark++;
         } else {
           expect(last.map((c) => c.schedule!.due)).toContain(got.due);

@@ -232,6 +232,9 @@ export interface LiveWordsDeps {
   ) => Promise<Map<number, string>>;
 }
 
+/** What a card change says about the cards merged into it (NativeCardChange.merged). */
+const mergedField = (merged: number[] | undefined) => (merged?.length ? { merged } : {});
+
 export function createLiveWords(deps: LiveWordsDeps) {
   const { repo, lang, anki, learner, dictionary, texts } = deps;
   const record = (e: Parameters<typeof repo.append>[0]) => repo.append(e);
@@ -598,7 +601,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   async function removeWord(noteId: number) {
-    await removeNativeWord(record, { lang: await lang(), noteId });
+    const l = await lang();
+    const merged = (await repo.nativeMerged(l)).notes.get(noteId) ?? [];
+    await removeNativeWord(record, { lang: l, noteId, merged });
     learner.changed();
   }
 
@@ -950,6 +955,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const before = isNative
         ? await Promise.all(entry.anki.cardIds.map((id) => repo.nativeCard(l, id)))
         : [];
+      const mergedCards = isNative ? (await repo.nativeMerged(l)).cards : null;
       const { addedToDeck, addedNoteId } = await markKnown(isNative, anki, record, {
         lang: l,
         key: entry.key,
@@ -965,6 +971,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
                 cardId: v.card.id,
                 schedule: v.card.schedule ?? null,
                 suspended: !!v.card.suspended,
+                ...mergedField(mergedCards?.get(v.card.id)),
               },
             ]
           : [],
@@ -991,6 +998,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
             cardId: c.cardId,
             schedule: c.schedule,
             suspended: c.suspended,
+            ...mergedField(c.merged),
           })),
         });
       learner.changed();
@@ -1004,6 +1012,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async relearnWord(entry: InspectorEntry): Promise<void> {
       if (!(await native())) throw new Error("In Anki mode, change the card in Anki.");
       const l = await lang();
+      const merged = (await repo.nativeMerged(l)).cards;
       if (entry.anki.cardIds.length)
         await record({
           type: "NativeCardsChanged",
@@ -1014,6 +1023,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
             cardId,
             schedule: null,
             suspended: false,
+            ...mergedField(merged.get(cardId)),
           })),
         });
       await resetToAnkiState(record, l, entry.key);

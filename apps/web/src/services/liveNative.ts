@@ -271,7 +271,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
   /** Media names a card refers to. */
   const mediaNames = (v: NativeCardView): string[] => {
     const out: string[] = [];
-    for (const f of [...v.note.fields, ...v.notetype.templates.flatMap((t) => [t.front, t.back])]) {
+    const more = [...(v.note.more?.pictures ?? []), ...(v.note.more?.audio ?? [])];
+    for (const f of [
+      ...v.note.fields,
+      ...more,
+      ...v.notetype.templates.flatMap((t) => [t.front, t.back]),
+    ]) {
       for (const m of f.matchAll(/<img[^>]+src=["']?([^"'>]+)["']?/gi)) out.push(m[1]!);
       for (const m of f.matchAll(/\[sound:([^\]]+)\]/g)) out.push(m[1]!.trim());
     }
@@ -438,6 +443,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
   ): Promise<AppEvent[]> {
     const byCard = new Map<number, typeof reviews>();
     for (const r of reviews) byCard.set(r.cardId, [...(byCard.get(r.cardId) ?? []), r]);
+    const merged = (await repo.nativeMerged(lang)).cards;
     const changes: NativeCardChange[] = [];
     for (const [cardId, list] of byCard) {
       const first = list.find((r) => r.rating !== 0);
@@ -454,6 +460,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
           difficulty: replayed.difficulty,
           lastReview: s.lastReview,
         },
+        ...(merged.has(cardId) ? { merged: merged.get(cardId)! } : {}),
       });
     }
     const events: AppEvent[] = [];

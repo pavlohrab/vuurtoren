@@ -155,14 +155,24 @@ export interface NativeWordRemovedEvent {
   type: "NativeNotesRemoved";
   lang: string;
   noteIds: number[];
+  merged?: number[];
 }
 
-/** Undo right after Add to my words: the note goes, with its card. */
+/**
+ * The note goes, with its card. `merged`: the notes merged into it, which an older app still shows;
+ * without them a merged word stays.
+ */
 export async function removeNativeWord(
   record: RecordEvent<NativeWordRemovedEvent>,
-  req: { lang: string; noteId: number },
+  req: { lang: string; noteId: number; merged?: readonly number[] },
 ): Promise<void> {
-  await record({ type: "NativeNotesRemoved", lang: req.lang, noteIds: [req.noteId] });
+  const merged = req.merged ?? [];
+  await record({
+    type: "NativeNotesRemoved",
+    lang: req.lang,
+    noteIds: [req.noteId, ...merged],
+    ...(merged.length ? { merged: [...merged] } : {}),
+  });
 }
 
 /** Add to Anki (connected) or Add to my words (native), by the profile's mode. */

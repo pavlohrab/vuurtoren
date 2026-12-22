@@ -378,6 +378,24 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE practice_answers ADD COLUMN topic TEXT`,
     `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    // Notes and cards that were merged into others (NativeCardsMerged), each with the one that
+    // stayed, so that later events about them reach it.
+    `CREATE TABLE native_note_moves (
+       lang TEXT NOT NULL,
+       note INTEGER NOT NULL,
+       to_note INTEGER NOT NULL,
+       PRIMARY KEY (lang, note)
+     )`,
+    `CREATE INDEX native_note_moves_to ON native_note_moves (lang, to_note)`,
+    `CREATE TABLE native_card_moves (
+       lang TEXT NOT NULL,
+       card INTEGER NOT NULL,
+       to_card INTEGER NOT NULL,
+       PRIMARY KEY (lang, card)
+     )`,
+    `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -420,6 +438,8 @@ export const PROJECTION_TABLES = [
   "native_cards",
   "native_reviews",
   "native_media",
+  "native_note_moves",
+  "native_card_moves",
   "fsrs_params",
 ] as const;
 
