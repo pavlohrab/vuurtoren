@@ -557,19 +557,30 @@ describe("the rung gate and rotation in a lesson (S22, S23)", () => {
     expect(builds(TODAY_START - 10 * 24 * HOUR)).toBe(false);
   });
 
-  it("a known word opens Write after 2 days at Build", () => {
-    const answers = [
-      right("kat", "listen-build", TODAY_START - 5 * 24 * HOUR),
-      right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR),
-    ];
+  it("a known word is at Build in a lesson with no rung passed", () => {
     const input = {
       ...lessonBase,
       words: [{ ...kat, state: "known" as const }, ...pool],
       signals: [sig("kat", { state: "known", hasCard: false, pKnown: 0.99 })],
-      answers,
+      answers: [right("kat", "listen-build", TODAY_START - 3 * 24 * HOUR)],
       only: new Set(["kat"]),
       firstPlanDay: TODAY_START - 10 * 24 * HOUR,
     };
-    expect([...kinds(input)].some((k) => STEP_OF[k] >= 4)).toBe(true);
+    const got = [...kinds(input)];
+    expect(got.some((k) => STEP_OF[k] === 4)).toBe(true);
+    expect(got.every((k) => STEP_OF[k] <= 4)).toBe(true);
+  });
+
+  it("a card word with only step 1 kinds still does not get yesterday's", () => {
+    const input = {
+      ...lessonBase,
+      words: [word("kat", { state: "learning", pKnown: 0.5, glosses: ["cat"] }), ...pool],
+      signals: [sig("kat")],
+      only: new Set(["kat"]),
+    };
+    for (const kind of ["word-choice", "meaning-choice"] as const) {
+      const got = kinds({ ...input, answers: [right("kat", kind, TODAY_START - HOUR)] });
+      expect([...got]).toEqual([kind === "word-choice" ? "meaning-choice" : "word-choice"]);
+    }
   });
 });

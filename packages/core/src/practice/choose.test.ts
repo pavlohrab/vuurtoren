@@ -219,8 +219,33 @@ describe("rungs, card grades and rotation", () => {
     expect(passedRung([a1, right("hond", "cloze-choice", D2)], "kat")).toBe(0);
   });
 
-  it("a rung passes only when every rung below it passed", () => {
-    expect(passedRung([right("kat", "scramble", D1), right("kat", "scramble", D2)], "kat")).toBe(0);
+  it("a rung passes on its own 2 days, whatever the rungs below", () => {
+    expect(passedRung([right("kat", "scramble", D1), right("kat", "scramble", D2)], "kat")).toBe(2);
+    expect(
+      passedRung([right("kat", "cloze-typed", D1), right("kat", "cloze-typed", D2)], "kat"),
+    ).toBe(3);
+  });
+
+  it("Build before the plan and 2 days at Build open Write", () => {
+    const a = [
+      right("kat", "scramble", D0 - DAY),
+      right("kat", "scramble", D1),
+      right("kat", "scramble", D2),
+    ];
+    expect(openRung(a, "kat", D0)).toBe(3);
+  });
+
+  it("a miss at Write after 2 days right there grades again", () => {
+    const passed = passedRung(
+      [right("kat", "cloze-typed", D1), right("kat", "cloze-typed", D2)],
+      "kat",
+    );
+    expect(passed).toBe(3);
+    expect(cardGrade({ correct: false, asked: 3, passed })).toBe("again");
+  });
+
+  it("one day at Build with nothing before leaves open rung 1", () => {
+    expect(openRung([right("kat", "scramble", D1)], "kat", D0)).toBe(1);
   });
 
   it("Build opens after 2 days at Understand, Write after 2 days at Build", () => {
@@ -245,9 +270,8 @@ describe("rungs, card grades and rotation", () => {
     expect(openRung(two, "kat", D0, 1)).toBe(3);
     expect(creditRung(two, "kat", D0, { marked: true, anki: false })).toBe(2);
     expect(creditRung(two, "kat", D0, { marked: false, anki: true })).toBe(2);
-    expect(passedRung(two, "kat")).toBe(0);
-    expect(openRung(two, "kat", D0)).toBe(1);
-    expect(creditRung(two, "kat", D0, NO_FLOOR)).toBe(0);
+    expect(passedRung([], "kat", 1)).toBe(1);
+    expect(openRung(one, "kat", D0)).toBe(1);
   });
 
   it("a pre-plan Build answer gives credit 2 and keeps Build open", () => {

@@ -3,8 +3,9 @@
  * the one the learner gets right about 85% of the time by the Elo model, inside a guard rail:
  * never more than one step above the hardest kind this word was answered right in. A word with a
  * card skips the step-1 kinds (its meaning is the card's job); a word marked known starts at
- * building. A lesson with a plan adds the rung gate: a rung opens after right answers on 2 study
- * days at the rung below. Also: the rung a word counts at, the grade of a card, misses per grammar point, for the next lessons and the end of a lesson.
+ * building. A lesson with a plan also has the rung gate: a word is asked one rung above the one it
+ * passed with right answers on 2 study days.
+ * Also here: the rung a word counts at, the grade it gives a card, and the misses per grammar point.
  * Pure.
  */
 import { chance, difficultyOf, gripOf, guessOf, type EloAnswer, type EloState } from "./elo.js";
@@ -88,18 +89,16 @@ export type Rung = 0 | 1 | 2 | 3;
 const asRung = (step: number) => Math.min(3, stageOf(step)) as Rung;
 
 /**
- * The highest rung that is passed, with every rung below it: right answers at that rung on 2 study
- * days. Half credit and grammar topic answers do not count. With floor 1 (a word marked known or
- * known in Anki), Understand counts as passed already.
+ * The highest rung with right answers on 2 study days, whatever the rungs below. Half credit and
+ * grammar topic answers do not count. With floor 1 (a word marked known or known in Anki), the
+ * rung is at least Understand.
  */
 export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
   const days = [new Set<number>(), new Set<number>(), new Set<number>()];
   for (const a of answers)
     if (a.key === key && !a.fromTopic && a.result === 1)
       days[stageOf(STEP_OF[a.kind]) - 1]?.add(studyDayStart(a.at));
-  let rung: number = floor;
-  while (rung < 3 && days[rung]!.size >= OPEN_DAYS) rung++;
-  return rung as Rung;
+  return Math.max(floor, days.findLastIndex((d) => d.size >= OPEN_DAYS) + 1) as Rung;
 }
 
 /**
@@ -129,8 +128,8 @@ export function openRung(
 }
 
 /**
- * The rung a word counts at, everywhere it is counted: the passed one (from Understand up for a word
- * marked known or known in Anki), or the one reached before the plan.
+ * The rung a word counts at, everywhere it is counted: the passed one (at least Understand for
+ * a word marked known or known in Anki), or the one reached before the plan.
  */
 export function creditRung(
   answers: readonly EloAnswer[],

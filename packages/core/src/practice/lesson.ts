@@ -293,7 +293,11 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       const avoid = kindsYesterday(input.answers, key, studyDayStart(input.now));
       chosen = chooseExercise({ ...ask, avoid });
       // Yesterday's kind again, rather than none or "pick the meaning" for a card word.
-      if (!chosen || (hasCard && STEP_OF[chosen.kind] === 1)) chosen = chooseExercise(ask);
+      if (!chosen) chosen = chooseExercise(ask);
+      else if (hasCard && STEP_OF[chosen.kind] === 1) {
+        const again = chooseExercise(ask);
+        if (again && STEP_OF[again.kind] > 1) chosen = again;
+      }
     }
     const ex =
       chosen ?? (scheduled ? (choices.find((ex) => ex.kind !== "use") ?? choices[0]) : null);
