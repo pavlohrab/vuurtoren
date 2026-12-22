@@ -19,8 +19,12 @@ describe("MOTION", () => {
     expect(MOTION.easeOut).toBe(token("ease-out"));
     expect(MOTION.easeFill).toBe(token("ease-fill"));
     expect(MOTION.easeInOut).toBe(token("ease-in-out"));
+    // The curves where the browser draws linear(); outside that block they are --ease-out.
+    const linear = cssRules(css).find((r) =>
+      r.at.includes("@supports (transition-timing-function: linear(0, 1))"),
+    )!.body;
     for (const [k, s] of Object.entries(SPRING)) {
-      expect(token(`spring-${k}`)).toBe(s.css);
+      expect(new RegExp(`--spring-${k}:\\s*([^;]+);`).exec(linear)?.[1]?.trim()).toBe(s.css);
       expect(token(`spring-${k}-d`)).toBe(`${s.ms}ms`);
       expect(MOTION.spring[k as keyof typeof SPRING]).toEqual({
         type: "spring",

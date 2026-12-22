@@ -297,14 +297,36 @@ describe("a quick flick", () => {
     expect(wild.least).toBeGreaterThanOrEqual(-48);
     expect(wild).toEqual(await framesToLand(-5));
   });
+
+  it.each([20, 5])(
+    "let go %i px short at 5 px/ms, the card goes past its top by no more than 48 px",
+    async (short) => {
+      const { least, y } = await framesToLand(-5, short);
+      expect(least).toBeGreaterThanOrEqual(-48);
+      expect(least).toBeLessThan(0);
+      expect(y).toBe(0);
+    },
+  );
+
+  it("the first frame after a flick moves by about the finger's speed", async () => {
+    // 2 px/ms is 2000 px/s: in 1/60 s about 33 px, the spring's own pull included.
+    const { first } = await framesToLand(-2);
+    const move = 300 - first;
+    expect(move).toBeGreaterThan(0.9 * ((2 * 1000) / 60));
+    expect(move).toBeLessThan(1.3 * ((2 * 1000) / 60));
+  });
 });
 
 /**
- * Let the test card go 300 px below its full place at `speed` (px/ms, down positive) and count
- * the frames until its finish resolves, each frame exactly 1/60 s after the last. `least` is the
- * highest the card went (px below its full place, negative past its top).
+ * Let the test card go `from` px below its full place at `speed` (px/ms, down positive) and
+ * count the frames until its finish resolves, each frame exactly 1/60 s after the last. `least`
+ * is the highest the card went (px below its full place, negative past its top), `first` where
+ * the first frame put it.
  */
-async function framesToLand(speed: number): Promise<{ frames: number; y: number; least: number }> {
+async function framesToLand(
+  speed: number,
+  from = 300,
+): Promise<{ frames: number; y: number; least: number; first: number }> {
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -325,12 +347,13 @@ async function framesToLand(speed: number): Promise<{ frames: number; y: number;
   };
   try {
     const m = startMorph(s.panel, "full")!;
-    m.set(300);
+    m.set(from);
     let done = false;
     const times = [performance.now()];
     void m.finish(true, speed).then(() => (done = true));
     let frames = 0;
     let least = m.y;
+    let first = m.y;
     while (!done && frames < 120) {
       vi.advanceTimersByTime(1000 / 60);
       times.push(performance.now());
@@ -338,13 +361,14 @@ async function framesToLand(speed: number): Promise<{ frames: number; y: number;
       queue = [];
       for (const cb of now) cb(performance.now());
       least = Math.min(least, m.y);
+      if (frames === 0) first = m.y;
       frames++;
       await Promise.resolve();
     }
     // The clock the card reads moves 1/60 s a frame, not 16 ms.
     for (let k = 1; k < times.length; k++)
       expect(times[k]! - times[k - 1]!).toBeCloseTo(1000 / 60, 4);
-    return { frames, y: m.y, least };
+    return { frames, y: m.y, least, first };
   } finally {
     window.requestAnimationFrame = raf;
     s.restore();

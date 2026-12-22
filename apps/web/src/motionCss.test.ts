@@ -29,18 +29,25 @@ describe("app motion CSS", () => {
 });
 
 describe("springs in the app", () => {
-  it.each(CSS_FILES)("%s: every spring has an --ease-out fallback right before it", (f) => {
+  it.each(CSS_FILES)("%s: no linear() curve (the springs are tokens in @app/ui)", (f) => {
+    expect(read(f)).not.toMatch(/linear\(/);
+  });
+  it.each(CSS_FILES)("%s: each spring is used once, with its own time", (f) => {
     for (const r of cssRules(read(f))) {
       const decls = r.body
         .split(";")
         .map((d) => d.trim())
         .filter(Boolean);
-      decls.forEach((d, i) => {
-        if (!/var\(--spring-(sheet|card|pop)\)/.test(d)) return;
-        const prev = decls[i - 1] ?? "";
-        expect(prev.split(":")[0], `${f} ${r.selector}`).toBe(d.split(":")[0]);
-        expect(prev, `${f} ${r.selector}`).toMatch(/var\(--ease-out\)/);
-      });
+      for (const d of decls) {
+        const m = /var\(--spring-(sheet|card|pop)\)/.exec(d);
+        if (!m) continue;
+        expect(d, `${f} ${r.selector}`).toContain(`var(--spring-${m[1]}-d) var(--spring-${m[1]})`);
+        const prop = d.split(":")[0];
+        expect(
+          decls.filter((e) => e.split(":")[0] === prop),
+          `${f} ${r.selector}`,
+        ).toHaveLength(1);
+      }
     }
   });
   it("no retired curve is left", () => {
@@ -213,7 +220,7 @@ describe("pairs and a miss (G7, G8)", () => {
     expect(miss.selector).toContain(".practice-move .ex-choice--wrong");
     expect(miss.body).toMatch(/animation:\s*practice-shake var\(--dur-slow\) var\(--ease-in-out\)/);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--done")!.body).toMatch(
-      /animation:\s*practice-pop var\(--dur\) var\(--ease-out\);\s*animation:\s*practice-pop var\(--spring-pop-d\) var\(--spring-pop\)/,
+      /^animation:\s*practice-pop var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
   });
   it("lesson motion uses tokens only", () => {

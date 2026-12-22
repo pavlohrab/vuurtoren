@@ -68,18 +68,27 @@
   --ease-fill: cubic-bezier(0.2, 0.7, 0.2, 1); /* every --dur-fill animation */
   --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   --ease: var(--ease-out);
-  /* Springs (spring.ts): a linear() curve and the time it needs to settle. Each pair is the
-     output of spring(duration, bounce); motion.test.ts keeps them equal. Sheet 0.38 s, bounce
-     0.1; card 0.42 s, bounce 0.26; pop 0.3 s, bounce 0.38. */
-  /* prettier-ignore */
-  --spring-sheet: linear(0, 0.0114, 0.0413, 0.0847, 0.1371, 0.1953, 0.2566, 0.3188, 0.3803, 0.4401, 0.4972, 0.5511, 0.6013, 0.6478, 0.6904, 0.7292, 0.7642, 0.7957, 0.8238, 0.8488, 0.8709, 0.8903, 0.9073, 0.9221, 0.9349, 0.946, 0.9554, 0.9636, 0.9704, 0.9763, 0.9812, 0.9853, 0.9887, 0.9915, 0.9938, 0.9956, 1);
+  /* Springs (spring.ts): a curve and the time it needs to settle. Where the browser has no
+     linear() (WKWebView before Safari 17.2, older WebKitGTK) each curve is --ease-out; the
+     @supports block below sets the spring's linear() curve. Each pair is the output of
+     spring(duration, bounce); motion.test.ts keeps them equal. Sheet 0.38 s, bounce 0.1; card
+     0.42 s, bounce 0.26; pop 0.3 s, bounce 0.38. */
+  --spring-sheet: var(--ease-out);
   --spring-sheet-d: 340ms;
-  /* prettier-ignore */
-  --spring-card: linear(0, 0.0195, 0.0701, 0.1417, 0.2262, 0.317, 0.409, 0.4986, 0.583, 0.6605, 0.73, 0.7912, 0.8439, 0.8884, 0.9253, 0.9552, 0.9788, 0.9969, 1.0104, 1.0199, 1.0262, 1.0298, 1.0314, 1.0314, 1.0302, 1.0282, 1.0257, 1.0229, 1.02, 1.0172, 1.0144, 1.0119, 1.0095, 1.0075, 1.0057, 1.0042, 1);
+  --spring-card: var(--ease-out);
   --spring-card-d: 500ms;
-  /* prettier-ignore */
-  --spring-pop: linear(0, 0.0314, 0.1118, 0.2226, 0.3487, 0.4783, 0.6027, 0.7158, 0.8143, 0.8961, 0.9613, 1.0104, 1.0452, 1.0675, 1.0796, 1.0835, 1.0813, 1.0749, 1.0659, 1.0554, 1.0446, 1.0341, 1.0246, 1.0162, 1.0093, 1.0037, 0.9995, 0.9964, 0.9945, 0.9934, 0.993, 0.9932, 0.9937, 0.9944, 0.9953, 0.9962, 1);
+  --spring-pop: var(--ease-out);
   --spring-pop-d: 460ms;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* prettier-ignore */
+    --spring-sheet: linear(0, 0.0114, 0.0413, 0.0847, 0.1371, 0.1953, 0.2566, 0.3188, 0.3803, 0.4401, 0.4972, 0.5511, 0.6013, 0.6478, 0.6904, 0.7292, 0.7642, 0.7957, 0.8238, 0.8488, 0.8709, 0.8903, 0.9073, 0.9221, 0.9349, 0.946, 0.9554, 0.9636, 0.9704, 0.9763, 0.9812, 0.9853, 0.9887, 0.9915, 0.9938, 0.9956, 1);
+    /* prettier-ignore */
+    --spring-card: linear(0, 0.0195, 0.0701, 0.1417, 0.2262, 0.317, 0.409, 0.4986, 0.583, 0.6605, 0.73, 0.7912, 0.8439, 0.8884, 0.9253, 0.9552, 0.9788, 0.9969, 1.0104, 1.0199, 1.0262, 1.0298, 1.0314, 1.0314, 1.0302, 1.0282, 1.0257, 1.0229, 1.02, 1.0172, 1.0144, 1.0119, 1.0095, 1.0075, 1.0057, 1.0042, 1);
+    /* prettier-ignore */
+    --spring-pop: linear(0, 0.0314, 0.1118, 0.2226, 0.3487, 0.4783, 0.6027, 0.7158, 0.8143, 0.8961, 0.9613, 1.0104, 1.0452, 1.0675, 1.0796, 1.0835, 1.0813, 1.0749, 1.0659, 1.0554, 1.0446, 1.0341, 1.0246, 1.0162, 1.0093, 1.0037, 0.9995, 0.9964, 0.9945, 0.9934, 0.993, 0.9932, 0.9937, 0.9944, 0.9953, 0.9962, 1);
+  }
 }
 
 /* ---------- Tokens: light (cool paper, deep violet) ---------- */
@@ -1233,19 +1242,15 @@ button.k-word-chip {
 /* State-change pop: each state has its own animation name, so switching state restarts it.
    Only in the inspector, where the learner changes a word; lists stay still. */
 .k-inspector .k-state--known[data-changed] {
-  animation: k-pop-known var(--dur) var(--ease-out);
   animation: k-pop-known var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--learning[data-changed] {
-  animation: k-pop-learning var(--dur) var(--ease-out);
   animation: k-pop-learning var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--toLearn[data-changed] {
-  animation: k-pop-tolearn var(--dur) var(--ease-out);
   animation: k-pop-tolearn var(--spring-pop-d) var(--spring-pop);
 }
 .k-inspector .k-state--ignored[data-changed] {
-  animation: k-pop-ignored var(--dur) var(--ease-out);
   animation: k-pop-ignored var(--spring-pop-d) var(--spring-pop);
 }
 @keyframes k-pop-known {
@@ -3435,7 +3440,6 @@ svg.lucide {
     animation: ex-draw-line var(--dur) var(--ease-out) both;
   }
   .practice-move .ex-pair--match {
-    animation: ex-bounce var(--dur) var(--ease-out);
     animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
   }
 }

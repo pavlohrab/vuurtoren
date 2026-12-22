@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SPRING } from "./spring.js";
 import { cssRules } from "./test-fixtures.js";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -54,18 +55,42 @@ describe("motion tokens", () => {
       expect(d).toMatch(/--shadow-sheet:\s*0 -8px 24px rgb\(0 0 0 \/ 0\.5\);/);
     }
   });
-  it.each(CSS_FILES)("%s: every spring has an --ease-out fallback right before it", (f) => {
+  it("each spring token is --ease-out unless the browser draws linear()", () => {
+    const LINEAR = "@supports (transition-timing-function: linear(0, 1))";
+    const base = cssRules(css).find(
+      (r) => r.selector === ":root" && r.body.includes("--dur-fast"),
+    )!;
+    expect(base.at).toEqual([]);
+    const sure = cssRules(css).filter((r) => r.at.includes(LINEAR));
+    expect(sure.map((r) => r.selector)).toEqual([":root"]);
+    for (const [k, s] of Object.entries(SPRING)) {
+      expect(base.body).toContain(`--spring-${k}: var(--ease-out);`);
+      expect(base.body).toContain(`--spring-${k}-d: ${s.ms}ms;`);
+      expect(sure[0]!.body).toContain(`--spring-${k}: ${s.css};`);
+      expect(sure[0]!.body).not.toMatch(/-d:/);
+    }
+  });
+  it.each(CSS_FILES)("%s: a linear() curve is set only where the browser draws it", (f) => {
+    const LINEAR = "@supports (transition-timing-function: linear(0, 1))";
+    for (const r of cssRules(read(f)))
+      if (!r.at.includes(LINEAR)) expect(r.body, `${f} ${r.selector}`).not.toMatch(/linear\(/);
+  });
+  it.each(CSS_FILES)("%s: each spring is used once, with its own time", (f) => {
     for (const r of cssRules(read(f))) {
       const decls = r.body
         .split(";")
         .map((d) => d.trim())
         .filter(Boolean);
-      decls.forEach((d, i) => {
-        if (!/var\(--spring-(sheet|card|pop)\)/.test(d)) return;
-        const prev = decls[i - 1] ?? "";
-        expect(prev.split(":")[0], `${f} ${r.selector}`).toBe(d.split(":")[0]);
-        expect(prev, `${f} ${r.selector}`).toMatch(/var\(--ease-out\)/);
-      });
+      for (const d of decls) {
+        const m = /var\(--spring-(sheet|card|pop)\)/.exec(d);
+        if (!m) continue;
+        expect(d, `${f} ${r.selector}`).toContain(`var(--spring-${m[1]}-d) var(--spring-${m[1]})`);
+        const prop = d.split(":")[0];
+        expect(
+          decls.filter((e) => e.split(":")[0] === prop),
+          `${f} ${r.selector}`,
+        ).toHaveLength(1);
+      }
     }
   });
   it("no retired curve is left", () => {
@@ -225,7 +250,7 @@ describe("pairs (G8)", () => {
       /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both/,
     );
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
-      /animation:\s*ex-bounce var\(--dur\) var\(--ease-out\);\s*animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\)/,
+      /^animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
   });
 });

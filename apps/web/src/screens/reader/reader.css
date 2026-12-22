@@ -3010,9 +3010,6 @@ button.hl-item:focus-visible {
   .contents-panel[data-open] {
     transform: none;
     transition:
-      transform var(--dur-slow) var(--ease-out),
-      visibility 0s;
-    transition:
       transform var(--spring-sheet-d) var(--spring-sheet),
       visibility 0s;
   }

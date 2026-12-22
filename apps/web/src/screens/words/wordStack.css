@@ -109,7 +109,6 @@
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
-  transition: transform var(--dur-slow) var(--ease-out);
   transition: transform var(--spring-card-d) var(--spring-card);
 }
 /* The card after an answer rises into place; the first card of a set is just there. */

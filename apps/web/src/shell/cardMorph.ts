@@ -31,10 +31,7 @@ export type Part =
 const SLIDE = 12;
 /** The most (px) the card gives way past its top. */
 const RUBBER = 48;
-/**
- * The fastest (px/ms) the card leaves at when let go. It then goes past its place by no more
- * than RUBBER over a travel of 100 px or more.
- */
+/** The fastest (px/ms) the card leaves at when let go: events in one millisecond read as more. */
 const MAX_SPEED = 5;
 
 /**
@@ -388,8 +385,8 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           });
         return Promise.resolve(true);
       }
-      // The finger's speed carries on only when it moves toward the end (px/s, down positive),
-      // and at most MAX_SPEED: events that land in one millisecond read as a wild speed.
+      // The finger's speed (px/ms, down positive) carries on only when it moves toward the end,
+      // and at most MAX_SPEED. The spring runs in px/s.
       const toward = Math.sign(goal - y);
       const carried = speed * toward > 0 ? Math.min(Math.abs(speed), MAX_SPEED) * toward : 0;
       let state = { x: y, v: carried * 1000 };
@@ -410,7 +407,9 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           );
           last = now;
           const settled = springSettled(state, goal);
-          y = settled ? goal : state.x;
+          // Past its place the card gives way as under the finger: never more than RUBBER.
+          const past = (state.x - goal) * toward;
+          y = settled ? goal : past > 0 ? goal + toward * rubber(past) : state.x;
           // The card may spring past its place; its parts stay within their two places.
           p = clamp01(at(y));
           paint();
