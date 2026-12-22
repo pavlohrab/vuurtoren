@@ -297,3 +297,19 @@ def test_a_changed_skip_list_builds_the_cache_again(
     before = grammar_examples.detector_version()
     (copy / name).write_bytes((copy / name).read_bytes() + b"\n999999999\n")
     assert grammar_examples.detector_version() != before
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Verdómme, dat is niet waar.",  # accents are for stress and do not change the word
+        "Verdo\u0301mme, dat is niet waar.",  # the same with a separate accent mark
+        "Er gebeuren hier idiote dingen.",  # another form of a listed word
+    ],
+)
+def test_a_listed_word_is_found_with_accents_and_in_its_forms(text: str) -> None:
+    assert grammar_examples._unfit(0, text)
+
+
+def test_a_word_with_accents_that_is_not_listed_stays() -> None:
+    assert not grammar_examples._unfit(0, "Eén coördinator kón niet komen.")

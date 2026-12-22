@@ -3,6 +3,8 @@
 # Sentences that are unfit without such a word are in example_skip_ids.txt.
 
 # Sex
+rondborstige
+orgie
 seks
 sex
 anaalseks
@@ -62,6 +64,12 @@ piemel
 snikkel
 
 # Swearing and insults
+idiote
+verkloot
+vuilbek
+pissen
+pist
+gekakt
 kut
 kutding
 klote

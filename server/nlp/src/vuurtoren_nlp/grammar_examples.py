@@ -33,6 +33,7 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 from vuurtoren_nlp import grammar, rules
@@ -82,9 +83,15 @@ def detector_version() -> str:
     return h.hexdigest()[:16]
 
 
+def _plain_words(text: str) -> list[str]:
+    """The words of ``text`` in lower case and without accents (Verdómme -> verdomme)."""
+    letters = unicodedata.normalize("NFD", text.casefold())
+    return re.findall(r"[^\W\d_]+", "".join(c for c in letters if not unicodedata.combining(c)))
+
+
 def _unfit(sid: int, text: str) -> bool:
     """True when the sentence is on a skip list. Words match whole: «kont» is not in «kon»."""
-    return sid in SKIP_IDS or not SKIP_WORDS.isdisjoint(re.findall(r"[^\W\d_]+", text.casefold()))
+    return sid in SKIP_IDS or not SKIP_WORDS.isdisjoint(_plain_words(text))
 
 
 class GrammarExamples:
