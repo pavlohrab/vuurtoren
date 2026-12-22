@@ -964,7 +964,7 @@ export function ExerciseCard({
             {onSpeak ? (
               <SpeakButton
                 onClick={() => say(resultSpeech)}
-                {...(e.kind === "word-choice" || e.kind === "meaning-choice"
+                {...(e.kind === "word-choice" || e.kind === "meaning-choice" || e.kind === "gender"
                   ? { word: resultSpeech }
                   : { label: "Play the sentence" })}
               />
@@ -1463,11 +1463,13 @@ function dutchChoice(e: Exercise): boolean {
 
 export interface ExerciseProgressProps {
   done: number;
+  /** The exercise the learner is on, from 1, as the count beside the bar says it. */
+  at: number;
   total: number;
 }
 
 /** Thin session progress bar with an accessible label. */
-export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
+export function ExerciseProgress({ done, at, total }: ExerciseProgressProps) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div
@@ -1477,7 +1479,7 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}
-      aria-valuetext={`${done} of ${total}`}
+      aria-valuetext={`${at} of ${total}`}
     >
       {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
       <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />

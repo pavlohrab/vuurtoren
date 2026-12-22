@@ -244,12 +244,14 @@ describe("ExerciseCard Enter after the speaker", () => {
 });
 
 describe("ExerciseProgress (G9, G10)", () => {
-  it("the lesson bar says where you are", () => {
-    render(<ExerciseProgress done={3} total={10} />);
+  it("the lesson bar says where you are, as the count beside it does", () => {
+    const { container } = render(<ExerciseProgress done={2} at={3} total={10} />);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "3 of 10");
+    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
+    expect(bar.style.getPropertyValue("--p")).toBe("0.2");
   });
   it("the progress bar scales to its share and has no shine", () => {
-    const { container } = render(<ExerciseProgress done={3} total={10} />);
+    const { container } = render(<ExerciseProgress done={3} at={4} total={10} />);
     const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
     expect(bar.style.getPropertyValue("--p")).toBe("0.3");
     expect(bar.style.width).toBe("");
@@ -348,6 +350,31 @@ describe("ExerciseCard for a screen reader", () => {
     const { rerender, container } = render(view(null));
     rerender(view({ correct: true }));
     expect(container.querySelector(".ex-strip")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("after de or het? the band's speaker is named by the article it says", () => {
+    const gender = {
+      ...cloze,
+      kind: "gender",
+      prompt: { text: "gracht" },
+      choices: ["de", "het"],
+      answer: "de",
+    } as Exercise;
+    const onSpeak = vi.fn();
+    const { container } = render(
+      <ExerciseCard
+        exercise={gender}
+        feedback={{ correct: true }}
+        submitted="de"
+        onSubmit={noop}
+        onContinue={noop}
+        onSpeak={onSpeak}
+      />,
+    );
+    const band = within(container.querySelector<HTMLElement>(".ex-strip")!);
+    fireEvent.click(band.getByRole("button", { name: "Play de" }));
+    expect(onSpeak).toHaveBeenCalledWith("de", undefined);
+    expect(band.queryByRole("button", { name: "Play the sentence" })).toBeNull();
   });
 
   it("a new word's speaker names the word", () => {

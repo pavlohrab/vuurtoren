@@ -941,6 +941,20 @@ describe("Practice session", () => {
       expect(await screen.findByText("2 of 2")).toBeInTheDocument();
     });
 
+    it("the bar says the same number as the count beside it, before and after the answer", async () => {
+      const { user } = setup(choices);
+      await begin(user);
+      await screen.findByText("1 of 2");
+      const bar = screen.getByRole("progressbar", { name: "Session progress" });
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("1");
+      expect(await fed(RIGHT)).toBeInTheDocument();
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("{Enter}");
+      await screen.findByText("2 of 2");
+      expect(bar).toHaveAttribute("aria-valuetext", "2 of 2");
+    });
+
     // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
     // Enter routing lives, with spies instead of counting the voice's calls.
 
