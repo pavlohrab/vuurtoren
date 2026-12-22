@@ -207,6 +207,49 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    id: "course-unit",
+    open: async (page, phone) => {
+      await nav(page, phone, "Courses");
+      await page.getByRole("link", { name: "Nederlands voor beginners" }).click();
+      await page
+        .getByRole("link", { name: /^Thema 1 Kennismaken/ })
+        .first()
+        .click();
+      await h1(page, /Kennismaken/);
+    },
+  },
+  {
+    id: "course-edit",
+    open: async (page, phone) => {
+      await nav(page, phone, "Courses");
+      await page.getByRole("link", { name: "Nederlands voor beginners" }).click();
+      await page.getByRole("link", { name: "Edit outline" }).click();
+      await expect(page).toHaveURL(/\/edit$/);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    },
+  },
+  {
+    id: "course-import",
+    open: async (page) => {
+      await page.goto("/courses/import");
+      await h1(page, "Add a course");
+    },
+  },
+  {
+    id: "grammar-practice",
+    open: async (page) => {
+      await page.goto("/grammar/de-het/practice");
+      await h1(page, "Practice");
+    },
+  },
+  {
+    id: "text-words",
+    open: async (page) => {
+      await page.goto("/read/t-utrecht/words");
+      await h1(page, "Words from this text");
+    },
+  },
+  {
     id: "talk",
     open: async (page, phone) => {
       await nav(page, phone, "Talk");
