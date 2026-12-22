@@ -447,15 +447,18 @@ const EXACT = { maxDiffPixels: 0, threshold: 0, animations: "disabled" } as cons
 const SHADOW_REACH = 64;
 
 /**
- * The text's menu alone: everything else hidden over the body's plain background, and Radix's box
- * moved to SHADOW_REACH from the top left corner.
+ * The text's menu alone: everything else hidden over the body's plain background, and the menu
+ * itself at SHADOW_REACH from the top left corner. Its place comes from Radix's box and its own
+ * margin, so both are set aside; the other shots leave the place free too.
  */
 const MENU_ALONE = `
   body > :not([data-radix-popper-content-wrapper]) { visibility: hidden !important; }
-  [data-radix-popper-content-wrapper]:has(.k-popover) {
-    transform: translate(${SHADOW_REACH}px, ${SHADOW_REACH}px) !important;
-    top: 0 !important;
-    left: 0 !important;
+  [data-radix-popper-content-wrapper]:has(.k-popover) { transform: none !important; }
+  .k-popover:has([role=menu]), .k-popover[role=menu] {
+    position: fixed !important;
+    top: ${SHADOW_REACH}px !important;
+    left: ${SHADOW_REACH}px !important;
+    margin: 0 !important;
   }`;
 
 /** The text's menu, hidden for the page shot: its place (Radix's) and its shadow are free. */
