@@ -123,6 +123,12 @@
   border-radius: 999px;
   background: var(--ink-muted);
 }
+/* Forced colors paint the handle's fill over: a system color keeps it. */
+@media (forced-colors: active) {
+  .k-sheet-handle::before {
+    background: ButtonText;
+  }
+}
 .k-sheet-title {
   flex: none;
   padding: 10px calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));

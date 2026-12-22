@@ -8,9 +8,11 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Search,
   Share2,
   Trash2,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -25,8 +27,10 @@ import {
   Checkbox,
   Chip,
   Count,
+  Dialog,
   type Direction,
   DropdownMenu,
+  EmptyState,
   Input,
   PageHead,
   Select,
@@ -39,6 +43,8 @@ import {
   useSwipeCard,
   useToast,
 } from "@app/ui";
+import "../audio/audio.css";
+import { ErrorNotice } from "../shell/ErrorNotice.js";
 
 const LONG = "verzekeringsmaatschappij";
 const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
@@ -406,6 +412,7 @@ function Counts() {
 }
 
 function Buttons() {
+  const toast = useToast();
   const variants = ["primary", "secondary", "ghost", "danger"] as const;
   return (
     <Part name="Buttons">
@@ -448,6 +455,29 @@ function Buttons() {
             <span className="k-hint">{name}</span>
           </span>
         ))}
+        <span style={line}>
+          <Button variant="ghost" icon className="play-btn" aria-label="Playing" data-playing>
+            <Volume2 size={18} />
+          </Button>
+          <span className="k-hint">Playing</span>
+        </span>
+        <span style={line}>
+          <Button
+            variant="ghost"
+            icon
+            className="play-btn play-btn--none"
+            aria-label="No recording"
+            onClick={() =>
+              toast(
+                "No recording",
+                "It has no recording, and this device has no Dutch voice to read it aloud.",
+              )
+            }
+          >
+            <VolumeX size={18} />
+          </Button>
+          <span className="k-hint">Without a voice</span>
+        </span>
       </div>
     </Part>
   );
@@ -460,6 +490,14 @@ function Fields() {
       <Input label="Empty" placeholder="Your answer" hint="A line of help." />
       <Input label="Filled" lang="nl" value={text} onChange={(e) => setText(e.target.value)} />
       <Input label="Disabled" disabled value="Not now" readOnly />
+      <label style={{ position: "relative", display: "block" }}>
+        <Search
+          size={16}
+          aria-hidden
+          style={{ position: "absolute", left: 12, top: 14, color: "var(--ink-muted)" }}
+        />
+        <input className="k-input" aria-label="Search topics" placeholder="Search topics" />
+      </label>
       <Input label="With an error" error="Write an address." defaultValue="htp:/" />
       <Textarea label="A tall field" lang="nl" placeholder="Schrijf wat je hoort" />
     </Part>
@@ -479,6 +517,13 @@ function Selects() {
           { value: "a", label: "Anthropic" },
           { value: "o", label: "Ollama on this computer" },
         ]}
+      />
+      <Select
+        label="Disabled"
+        disabled
+        value="a"
+        onValueChange={setProvider}
+        options={[{ value: "a", label: "Anthropic" }]}
       />
       <div style={settingRow}>
         <span id="page-turn">Page turn</span>
@@ -656,6 +701,58 @@ function Minutes() {
   );
 }
 
+function DeleteDialog() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Part name="Dialog">
+      <div style={line}>
+        <Button onClick={() => setOpen(true)}>Open the delete dialog</Button>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        alert
+        title="Delete this text"
+        description={`"Nederlands voor beginners" will be removed from Your texts.`}
+      >
+        <div data-look="0.5">
+          <div className="k-dialog-actions">
+            <Button variant="ghost" data-dialog-cancel="" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => setOpen(false)}>
+              Delete
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </Part>
+  );
+}
+
+function Notices() {
+  return (
+    <Part name="Notices">
+      <p className="k-notice" role="status">
+        Anki is not reachable, so card status and adding cards don't work.
+      </p>
+      <ErrorNotice
+        title="Your texts could not be loaded."
+        error={null}
+        role="status"
+        settingsLink={false}
+        onRetry={() => {}}
+      />
+      <EmptyState
+        icon={<Search size={20} />}
+        title="No texts of your own yet"
+        description="Start with a story above."
+        action={<Button>Add text</Button>}
+      />
+    </Part>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
@@ -681,6 +778,8 @@ export function Elements() {
         <Toasts />
         <Links />
         <Minutes />
+        <DeleteDialog />
+        <Notices />
         <Input label="A field at the end of the page" />
       </div>
     </div>

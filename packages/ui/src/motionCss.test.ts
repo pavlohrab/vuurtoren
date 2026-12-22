@@ -374,6 +374,12 @@ describe("the sheet (R6)", () => {
     expect(grip).toMatch(/width:\s*36px/);
     expect(grip).toMatch(/height:\s*4px/);
     expect(grip).toMatch(/background:\s*var\(--ink-muted\)/);
+    // Forced colors paint the handle's fill over, so it takes a system color.
+    const forced = rules().find(
+      (r) =>
+        r.selector === ".k-sheet-handle::before" && r.at.includes("@media (forced-colors: active)"),
+    );
+    expect(forced?.body).toMatch(/background:\s*ButtonText/);
   });
   it("the menu sheet rises on the sheet spring and leaves in --dur", () => {
     expect(rule(".k-sheet--menu")).toMatch(
@@ -586,7 +592,7 @@ describe("the 0.5.0 look (Task 19)", () => {
       // Split a selector list at its own commas, not at those inside :is().
       for (const s of r.selector.split(/,(?![^(]*\))/).map((x) => x.trim()))
         expect(s).toMatch(
-          /^:root (\.k-dialog )?\[data-look="0\.5"\] |^:root:has\(\[data-look="0\.5"\]\) \.k-(toast|select)/,
+          /^:root (\.k-dialog )?\[data-look="0\.5"\] |^:root:has\(\[data-look="0\.5"\]\) \.k-(toast|select|menu)|^:root \.k-dialog:has\(\[data-look="0\.5"\]\)/,
         );
     }
   });
@@ -634,6 +640,56 @@ describe("the 0.5.0 look (Task 19)", () => {
     expect(body(`${IN} .k-link.k-link--sm`)).toMatch(/min-height: 32px; font-size: 13px/);
     expect(body(`${IN} .k-link.k-link--danger`)).toContain("color: var(--danger)");
     expect(body(`${IN} .k-link[aria-disabled="true"]`)).toContain("color: var(--ink-muted)");
+  });
+  it("a play button keeps the mock's edge", () => {
+    expect(body(`${IN} .play-btn.k-btn--icon`)).toContain("border: 1px solid var(--line-strong)");
+  });
+  it("the menu looks like the select's list", () => {
+    expect(body(`${HAS} .k-menu`)).toContain("border-color: var(--line-strong)");
+    const item = body(`${HAS} .k-menu-item`);
+    for (const d of ["padding: 0 10px", "font-size: 15px", "line-height: 1.3"])
+      expect(item).toContain(d);
+    expect(body(`${HAS} .k-menu-item`, "@media (pointer: fine)")).toContain("min-height: 36px");
+    expect(body(`${HAS} .k-menu-item:focus-visible`)).toContain("background: var(--sheet)");
+    expect(
+      body(`${HAS} .k-menu-item:hover`, "@media (hover: hover) and (pointer: fine)"),
+    ).toContain("background: var(--sheet)");
+  });
+  it("the dialog has the mock's look", () => {
+    const DLG = ':root .k-dialog:has([data-look="0.5"])';
+    // The wrapper takes no box of its own: the actions stick to the dialog's bottom, and in a box
+    // just their size they could not.
+    expect(body(`${DLG} > [data-look="0.5"]`)).toContain("display: contents");
+    expect(body(DLG)).toContain("padding: 20px");
+    expect(body(DLG)).toContain("border: 2px solid var(--tower)");
+    expect(body(DLG)).toContain("background: var(--sheet)");
+    expect(body(`${DLG} .k-dialog-title`)).toContain("font-size: 17px");
+    expect(body(`${DLG} .k-dialog-actions`)).toMatch(
+      /gap: 12px; bottom: -20px; margin-bottom: -20px; padding-bottom: 20px; background: var\(--sheet\)/,
+    );
+  });
+  it("the error box, the empty state and the notice line have the mock's look", () => {
+    const error = body(`${IN} .error-notice`);
+    for (const d of [
+      "padding: 14px 16px",
+      "border: 1px solid var(--line-strong)",
+      "box-shadow: inset 0 2px 0 var(--danger)",
+      "background: none",
+      "gap: 14px",
+    ])
+      expect(error).toContain(d);
+    const empty = body(`${IN} .k-empty`);
+    for (const d of ["align-items: flex-start", "text-align: left", "max-width: 40ch", "gap: 10px"])
+      expect(empty).toContain(d);
+    expect(body(`${IN} .k-empty-title`)).toContain("font-family: var(--font-ui)");
+    const notice = body(`${IN} .k-notice`);
+    for (const d of [
+      "padding: 10px 0",
+      "border-bottom: 1px solid var(--line-strong)",
+      "font-size: 13px",
+      "color: var(--ink)",
+    ])
+      expect(notice).toContain(d);
   });
   it("what is drawn smaller than 44 px has a 44 px hit area", () => {
     const hit = body(
@@ -707,6 +763,20 @@ describe("what wins inside the 0.5.0 look (Task 19)", () => {
       "none",
       "none",
     ]);
+  });
+  it("in the look, the play button's edge and the menu's tint beat the older rules", () => {
+    const sheets = css + read("src/menu.css") + read("src/look050.css");
+    const play = inLook(
+      `<button class="k-btn k-btn--ghost k-btn--sm k-btn--icon play-btn"></button>`,
+    );
+    expect(wins(play.children[0]!, sheets, (b) => declared(b, "border"))).toBe(
+      "1px solid var(--line-strong)",
+    );
+    document.body.innerHTML = `<div class="k-popover k-menu"><button class="k-menu-item"></button></div>
+      <div data-look="0.5"></div>`;
+    const item = document.querySelector(".k-menu-item")!;
+    expect(wins(item, sheets, (b) => declared(b, "background"))).toBe("var(--sheet)");
+    expect(wins(item, sheets, (b) => declared(b, "font-size"))).toBe("15px");
   });
   it("a field keeps the room for its icon and its button", () => {
     // The app's own rules (grammar.css, reader.css), which the look has to leave room for.

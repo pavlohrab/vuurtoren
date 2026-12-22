@@ -46,7 +46,15 @@
   background: var(--steps-fill);
   box-shadow: 0 0 0 1.5px var(--steps-edge);
 }
+/* The ring goes on the knob: round the whole input it strikes through the numbers. */
 .k-steps-input:focus-visible {
+  outline: none;
+}
+.k-steps-input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--steps-fill);
+  outline-offset: 2px;
+}
+.k-steps-input:focus-visible::-moz-range-thumb {
   outline: 2px solid var(--steps-fill);
   outline-offset: 2px;
 }

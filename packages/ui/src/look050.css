@@ -1,5 +1,5 @@
-/* The 0.5.0 look of Button, links, Field, Select, Chip, Tabs, the rows and the toast (elements 4, 5, 6,
-   16 and 17). It applies inside data-look="0.5", which a screen puts on its outermost element
+/* The 0.5.0 look of Button, links, Field, Select, Chip, Tabs, the rows, the toast, the menu, the
+   dialog and the notices (elements 4, 5, 6, 13, 16, 17 and 18). It applies inside data-look="0.5", which a screen puts on its outermost element
    when it moves to 0.5.0. `:root` makes these rules win over siteLook.css. */
 
 /* ---------- Buttons ---------- */
@@ -42,6 +42,10 @@
 :root [data-look="0.5"] .k-btn--icon:is(.k-btn--secondary, .k-btn--ghost):not(.play-btn) {
   border-color: transparent;
   color: var(--ink-muted);
+}
+/* A play button keeps its edge. A small one inside a sentence will need its own class. */
+:root [data-look="0.5"] .play-btn.k-btn--icon {
+  border: 1px solid var(--line-strong);
 }
 /* A disabled button does not answer the press or the mouse. */
 :root [data-look="0.5"] .k-btn:is(:disabled, [aria-disabled="true"]) {
@@ -344,6 +348,91 @@
 :root:has([data-look="0.5"]) .k-toast-action {
   min-height: 44px;
   padding: 0 12px;
+}
+
+/* ---------- Menu ---------- */
+/* The menu is in a portal, as the select's list is, and it looks like that list. */
+:root:has([data-look="0.5"]) .k-menu {
+  border-color: var(--line-strong);
+}
+:root:has([data-look="0.5"]) .k-menu-item {
+  padding: 0 10px;
+  border-radius: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+:root:has([data-look="0.5"]) .k-menu-item:focus-visible {
+  background: var(--sheet);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:has([data-look="0.5"]) .k-menu-item:hover {
+    background: var(--sheet);
+  }
+}
+@media (pointer: fine) {
+  :root:has([data-look="0.5"]) .k-menu-item {
+    min-height: 36px;
+  }
+}
+
+/* ---------- Dialog ---------- */
+/* The screen puts the attribute on a box inside the dialog, so the dialog looks for it. */
+:root .k-dialog:has([data-look="0.5"]) {
+  padding: 20px;
+  border: 2px solid var(--tower);
+  background: var(--sheet);
+}
+/* The wrapper takes no box, or the actions could not stick to the dialog's bottom. */
+:root .k-dialog:has([data-look="0.5"]) > [data-look="0.5"] {
+  display: contents;
+}
+:root .k-dialog:has([data-look="0.5"]) .k-dialog-title {
+  font-size: 17px;
+}
+:root .k-dialog:has([data-look="0.5"]) .k-dialog-actions {
+  gap: 12px;
+  bottom: -20px;
+  margin-bottom: -20px;
+  padding-bottom: 20px;
+  background: var(--sheet);
+}
+
+/* ---------- Notices ---------- */
+/* An error in a section: a box on the page with a red line along its top. */
+:root [data-look="0.5"] .error-notice {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 2px 0 var(--danger);
+}
+/* Nothing in a section: left-aligned where the section would be. */
+:root [data-look="0.5"] .k-empty {
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 40ch;
+  padding: 8px 0;
+  text-align: left;
+}
+:root [data-look="0.5"] .k-empty-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+:root [data-look="0.5"] .k-empty-actions {
+  margin-top: 0;
+}
+/* One line that says what still works, offline for example. */
+:root [data-look="0.5"] .k-notice {
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 13px;
 }
 
 /* ---------- Computer ---------- */

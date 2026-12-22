@@ -23,6 +23,8 @@ const HEADINGS = [
   "Toast",
   "Links",
   "Slider",
+  "Dialog",
+  "Notices",
 ];
 const draw = () =>
   render(
@@ -62,4 +64,23 @@ it("has a disabled row with its reason, and a play button in each of its two col
   expect(screen.getByRole("button", { name: "Play on the word card" }).style.color).toBe(
     "var(--ink)",
   );
+});
+it("has the delete dialog, in the 0.5.0 look", () => {
+  draw();
+  fireEvent.click(screen.getByRole("button", { name: "Open the delete dialog" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Delete this text" });
+  expect(dialog.querySelector('[data-look="0.5"] .k-dialog-actions')).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+});
+it("has the three notices", () => {
+  draw();
+  for (const part of [".error-notice", ".k-empty", ".k-notice"])
+    expect(document.querySelector(part)).not.toBeNull();
+});
+it("has a field with an icon, a disabled select, and a play button playing and without a voice", () => {
+  draw();
+  expect(document.querySelector("svg + input.k-input")).not.toBeNull();
+  expect(screen.getByRole("combobox", { name: "Disabled" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Playing" })).toHaveAttribute("data-playing");
+  expect(screen.getByRole("button", { name: "No recording" })).toHaveClass("play-btn--none");
 });

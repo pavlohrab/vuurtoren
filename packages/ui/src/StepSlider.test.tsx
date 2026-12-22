@@ -56,7 +56,12 @@ it("has the mock's sizes, and system colors in forced colors", () => {
   expect(body(".k-steps-input")).toContain("height: 44px");
   for (const thumb of ["::-webkit-slider-thumb", "::-moz-range-thumb"])
     expect(body(`.k-steps-input${thumb}`)).toMatch(/width: 28px; height: 28px;/);
-  expect(body(".k-steps-input:focus-visible")).toContain("outline: 2px solid");
+  // The ring is on the knob: round the whole input it strikes through the numbers.
+  expect(body(".k-steps-input:focus-visible")).toContain("outline: none");
+  for (const thumb of ["::-webkit-slider-thumb", "::-moz-range-thumb"])
+    expect(body(`.k-steps-input:focus-visible${thumb}`)).toMatch(
+      /outline: 2px solid var\(--steps-fill\); outline-offset: 2px;/,
+    );
   expect(body(".k-steps-input", true)).toMatch(
     /--steps-fill: Highlight;.*forced-color-adjust: none/,
   );
