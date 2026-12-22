@@ -1,10 +1,15 @@
 /**
  * The day's plan played over hundreds of days (spec S62). A made-up learner answers what
  * `buildDayPlan` gives, and the real rules decide the grades, the rungs, the schedule, the pace and
- * the grammar topics. Only the learner and the reading of the day's words are made here.
+ * the grammar topics. The learner is made here. So is what core has no function for: the reading of
+ * the day's words and their early limits (14 and 5 days, as in `todayInput.ts`), the words and
+ * grammar goals (80% of a level's words, S33 and S34) and the due counts of each day (as in
+ * `nativeDueCounts`).
  */
 import { describe, expect, it } from "vitest";
 import { nextStudyDayStart } from "../native/text.js";
+import { DEFAULT_DECK_OPTIONS } from "../native/types.js";
+import { balanceInterval, mondayFirst } from "../native/workload.js";
 import { cardGrade, creditRung, openRung, passedRung, type Rung } from "../practice/choose.js";
 import type { EloAnswer } from "../practice/elo.js";
 import { type TopicAnswer, type TopicScore, topicScore } from "../practice/grammarScore.js";
@@ -125,6 +130,12 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
   /** Words of a level that count at a rung or above. */
   const counted = LEVELS.map(() => [0, 0, 0, 0]);
   const firstDay = dayAt(0);
+  /** Words due on each day of the run. The 2 hours keep 4:00 in its day in summer time. */
+  const dueOn = new Map<number, number>();
+  const addDue = (due: number, n: number) => {
+    const d = Math.floor((due - firstDay + 2 * HOUR) / DAY);
+    dueOn.set(d, (dueOn.get(d) ?? 0) + n);
+  };
 
   /** Counts the word again after an answer. */
   const count = (w: Word) => {
@@ -191,6 +202,19 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       stop++;
       from = sources();
     }
+
+    /** The due date within its random spread, as `balanced` in the app's `liveNative.ts` gives it. */
+    const balanced = (next: ItemState, prev: ItemState | undefined, at: number): ItemState => {
+      if (next.scheduledDays < 3) return next;
+      const days = balanceInterval(
+        next.scheduledDays,
+        prev ? Math.max(0, Math.round((at - prev.lastReview!) / DAY)) : 0,
+        DEFAULT_DECK_OPTIONS.maxInterval,
+        (ahead) => dueOn.get(d + ahead) ?? 0,
+        (ahead) => mondayFirst(new Date(day + ahead * DAY + 12 * HOUR).getDay()),
+      );
+      return { ...next, scheduledDays: days, due: at + days * DAY };
+    };
 
     const away = awayDays(lastActive, day);
     const entry = (w: Word): DueEntry => ({
@@ -265,7 +289,10 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
         };
         const grade = right ? "good" : missed();
         if (!w.state) active.push(w);
-        w.state = notBefore(review(w.state, w.key, "recognition", grade, now), dayEnd);
+        const next = balanced(review(w.state, w.key, "recognition", grade, now), w.state, now);
+        if (w.state) addDue(w.state.due, -1);
+        w.state = notBefore(next, dayEnd);
+        addDue(w.state.due, 1);
         w.answers.push({ key: w.key, kind, result: right ? 1 : 0, at: now });
         const topic = topicOfKind(kind);
         if (topic) topicAnswers.get(topic)!.push({ correct: right, at: now });
@@ -338,7 +365,7 @@ function mixed(i: number): Pick<Learner, "seed" | "right" | "seconds" | "effort"
 const steady = { right: 0.9, seconds: 27, week: 7 };
 
 describe("the day's plan over many days", () => {
-  // Another learner at each step. Five learners at every step passed too, in 25 seconds.
+  // Another learner at each step.
   it.each(MINUTES.map((minutes, i) => ({ minutes, seed: i + 1 })))(
     "no list is longer than its size at $minutes minutes",
     { timeout: 60_000 },
@@ -353,16 +380,21 @@ describe("the day's plan over many days", () => {
     "the pile is gone within 180 days of a break, with new words every day, at %i minutes",
     { timeout: 60_000 },
     (minutes) => {
-      for (const away of [7, 30, 90]) {
-        const back = 120 + away;
-        const run = play({ ...steady, seed: 1, minutes, days: back + 181, breaks: [[120, back]] });
-        const after = run.days.filter((p) => p.d >= back);
-        expect(after).toHaveLength(181);
-        expect(after[0]!.spread).toBeGreaterThan(0);
-        // The learner does whole lists, so a day that leaves nothing for later has asked every word
-        // that waited since the break.
-        expect(after.some((p) => p.spread === 0)).toBe(true);
-        expect(after.filter((p) => p.fresh === 0)).toEqual([]);
+      for (const seed of [1, 2]) {
+        for (const away of [7, 30, 90]) {
+          const back = 120 + away;
+          const run = play({ ...steady, seed, minutes, days: back + 181, breaks: [[120, back]] });
+          const after = run.days.filter((p) => p.d >= back);
+          expect(after).toHaveLength(181);
+          expect(after[0]!.spread).toBeGreaterThan(0);
+          // The learner does whole lists, so a day that leaves nothing for later has asked every
+          // word that waited since the break.
+          const clear = after.findIndex((p) => p.spread === 0);
+          expect(clear).toBeGreaterThanOrEqual(0);
+          // From then on no pile comes back: what waits for later never fills a day.
+          expect(after.slice(clear).filter((p) => p.spread > p.size)).toEqual([]);
+          expect(after.filter((p) => p.fresh === 0)).toEqual([]);
+        }
       }
     },
   );
@@ -380,8 +412,8 @@ describe("the day's plan over many days", () => {
 
   it("the first weeks give no more new words than the minutes, and no pile that stays a week", () => {
     for (const [minutes, due] of [
-      [20, 25],
-      [45, 58],
+      [20, 29],
+      [45, 71],
     ] as const) {
       const later: number[] = [];
       for (let i = 0; i < 24; i++) {
@@ -408,7 +440,8 @@ describe("the day's plan over many days", () => {
     );
     const months = (share: number) => Math.round(quantile(reached, share) / 30.4);
     expect([months(0.25), months(0.75)]).toEqual([4, 9]);
-    // Measured on 22 December 2026: half of the learners are there on day 177.
+    // Measured on 22 December 2026: half of the learners are there on day 170. The pin is day 177,
+    // from the run without the app's spread of due dates.
     expect(Math.abs(quantile(reached, 0.5) - 177)).toBeLessThanOrEqual(17.7);
   });
 });
