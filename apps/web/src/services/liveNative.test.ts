@@ -1526,8 +1526,13 @@ describe("a card answered by an exercise of the day's plan (S9)", () => {
 
     it("is not started by an exercise outside the plan", async () => {
       const kit = await newWord();
-      for (const e of await kit.services.startPractice({ keys: ["huis"] }))
-        if (!UNGRADED.has(e.kind)) await answer(kit, e);
+      // Practice needs the other words for its wrong choices.
+      const keys = ["huis", "aap", "beer", "draak", "ezel"];
+      const ex = (await kit.services.startPractice({ keys })).find(
+        (e) => e.key === "huis" && !UNGRADED.has(e.kind),
+      );
+      expect(ex).toBeDefined();
+      await answer(kit, ex!);
       expect(await reviews(kit)).toEqual([]);
     });
 
@@ -1541,9 +1546,9 @@ describe("a card answered by an exercise of the day's plan (S9)", () => {
     });
 
     it("without a card has none started", async () => {
-      const kit = await kitOf([], [ref.newWord("lamp")], {}, []);
+      const kit = await kitOf([word("lamp", "learning")], [ref.newWord("lamp")], {}, []);
       const [ex] = await lesson(kit, ref.newWord("lamp"));
-      if (ex) await answer(kit, ex);
+      await answer(kit, ex!);
       expect(await reviews(kit)).toEqual([]);
     });
   });
