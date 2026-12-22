@@ -481,3 +481,44 @@ describe("switches and checkboxes (R7)", () => {
     expect(rules().filter((r) => /opacity/.test(r.body))).toEqual(dimmed);
   });
 });
+
+describe("the page head (R8)", () => {
+  const rules = () => cssRules(read("src/pageHead.css"));
+  const rule = (selector: string, wide = false) =>
+    rules()
+      .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
+      .map((r) => r.body)
+      .join(" ");
+  it("the head's sizes, rule and wrapping", () => {
+    expect(css).toMatch(/@import "\.\/pageHead\.css";/);
+    const head = rule(".k-pagehead");
+    expect(head).toMatch(/padding-bottom:\s*14px/);
+    expect(head).toMatch(/margin-bottom:\s*20px/);
+    expect(head).toMatch(/border-bottom:\s*2px solid var\(--tower\)/);
+    expect(rule(".k-pagehead", true)).toMatch(/margin-bottom:\s*28px/);
+    const title = rule(".k-pagehead .k-pagehead-title");
+    expect(title).toMatch(/font:\s*800 34px\/0\.95 var\(--font-title\)/);
+    expect(title).toMatch(/text-wrap:\s*balance/);
+    expect(title).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*44px/);
+    const row = rule(".k-pagehead-row");
+    expect(row).toMatch(/flex-wrap:\s*wrap/);
+    // As tall with no action as with one, so the title keeps its place.
+    expect(row).toMatch(/min-height:\s*44px/);
+    expect(row).toMatch(/align-items:\s*flex-end/);
+    const back = rule(".k-pagehead-back");
+    expect(back).toMatch(/min-height:\s*44px/);
+    expect(back).toMatch(/margin:\s*-14px 0 2px/);
+    expect(rule(".k-pagehead-back > a")).toMatch(/min-height:\s*44px/);
+    const line = rule(".k-pagehead .k-pagehead-line");
+    expect(line).toMatch(/font-size:\s*13px/);
+    expect(line).toMatch(/max-width:\s*62ch/);
+    expect(rule(".k-pagehead-title[data-focus-from-open]:focus")).toMatch(/outline:\s*none/);
+  });
+  it("no other stylesheet targets the head", () => {
+    const web = files("../../apps/web/src", [".css"]);
+    expect(web.length).toBeGreaterThan(5);
+    for (const f of [...CSS_FILES, ...web].filter((f) => !f.endsWith("pageHead.css")))
+      expect(read(f), f).not.toMatch(/\.k-pagehead/);
+  });
+});

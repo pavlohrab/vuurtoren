@@ -21,6 +21,7 @@
 @import "./sheet.css";
 @import "./menu.css";
 @import "./controls.css";
+@import "./pageHead.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
