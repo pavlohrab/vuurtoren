@@ -473,6 +473,15 @@ describe("a card whose meaning is named while its lesson is open", () => {
     expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
   });
 
+  it("starts no other card of the old name when it has its answer already", async () => {
+    const { kit, ex } = await openLesson();
+    await nameIt(kit);
+    await kit.services.answerReview(1, 3, 1000);
+    await kit.repo.append(cards([{ key: "bank", id: 2 }]));
+    await answer(kit, ex);
+    expect((await reviewsToday(kit)).map((r) => r.cardId)).toEqual([1]);
+  });
+
   it.each(STARTS)(
     "and that then goes into another word keeps it too (a %s card)",
     async (_, due) => {

@@ -1199,7 +1199,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const cardsOf = (word: string, since: number) =>
       repo.nativeKeyCards(lang, [normalizeKey(word)], since);
     const planned = was && (await plannedCard(lang, key, was));
-    if (!planned) return firstNewCard(await cardsOf(key, studyDayStart(now())));
+    if (!planned) {
+      // The lesson's card, or the one it went into, has the answer of its day already.
+      const v = was && (await repo.nativeCard(lang, await repo.nativeCardNow(lang, was.id)));
+      if (v && (v.card.schedule?.lastReview ?? -Infinity) >= was.since) return undefined;
+      return firstNewCard(await cardsOf(key, studyDayStart(now())));
+    }
     if (planned.card.id !== was.id) return planned;
     const answered =
       planned.card.schedule ||
