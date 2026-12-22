@@ -72,11 +72,23 @@ const h1 = (page: Page, name: string | RegExp) =>
 /** A text's "…" menu in Your texts (its name is "More for …" on the base, "Menu of …" after). */
 async function openTextMenu(page: Page): Promise<Locator> {
   await h1(page, "Read");
-  // Once the page has stopped growing (shelves and covers load late), or the scroll below moves.
+  // Once the page has stopped growing (shelves, covers and fonts load late), or the scroll below
+  // moves.
+  await fontsLoaded(page);
   await hiddenBelow(page);
   const button = page.locator(".lib-item-menu").first();
-  // In the middle of the window, so the page has scrolled the same way on every run.
-  await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  // In the middle of the window, so the page has scrolled the same way on every run. Scrolling
+  // brings shelves into view that load then and push the button down: center it again until it
+  // stays where it is.
+  let top = NaN;
+  for (let round = 0; round < 10; round++) {
+    await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await fontsLoaded(page);
+    await hiddenBelow(page);
+    const now = (await button.boundingBox())!.y;
+    if (now === top) break;
+    top = now;
+  }
   await button.click();
   // The menu's visible box: the popover around the menu, or the menu that is the popover.
   const content = page.locator(".k-popover:has([role=menu]), .k-popover[role=menu]");
@@ -402,8 +414,25 @@ async function start(page: Page, prefs: Record<string, unknown> | undefined): Pr
 }
 
 /** Fonts loaded, no view transition running, the pointer out of the way. */
+/**
+ * Every font the page uses, loaded. A font is asked for only when text that needs it is laid out
+ * (a shelf that comes into view as the window grows), so `document.fonts.ready` alone can resolve
+ * before the request starts: lay out, wait a frame, and repeat until three frames in a row have
+ * no font loading.
+ */
+const fontsLoaded = (page: Page) =>
+  page.evaluate(async () => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    for (let calm = 0; calm < 3;) {
+      void document.body.offsetHeight;
+      await frame();
+      await document.fonts.ready;
+      calm = [...document.fonts].some((f) => f.status === "loading") ? 0 : calm + 1;
+    }
+  });
+
 async function settle(page: Page, setup: Setup): Promise<void> {
-  await page.evaluate(() => document.fonts.ready);
+  await fontsLoaded(page);
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
   await page.mouse.move(0, setup.height - 1);
 }
@@ -417,10 +446,11 @@ const HIDE_MENU =
 
 /**
  * The scroller that hides the most below its bottom edge (the page's `#content`, a list, a rail, a
- * panel), once that amount has held for half a second (data still loading makes a page grow).
+ * panel), once the page has stopped changing (data still loading makes a page grow).
  */
-const hiddenBelow = (page: Page) =>
-  page.evaluate(
+const hiddenBelow = async (page: Page) => {
+  await page.waitForLoadState("networkidle");
+  return page.evaluate(
     () =>
       new Promise<{ px: number; where: string }>((done) => {
         const measure = () => {
@@ -435,22 +465,37 @@ const hiddenBelow = (page: Page) =>
               where = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${[...el.classList].join(".")}`;
             }
           }
-          return { px, where };
+          // What the page shows changes too when a part comes in that fits the window.
+          const shape = `${px}|${document.body.innerText.length}|${document.querySelectorAll("*").length}`;
+          return { px, where, shape };
         };
-        let last = -1;
+        // Quiet means no change for two seconds with the main thread idle in between (on a
+        // busy machine the shelves' word counts come in later than half a second).
+        let last = "";
         let since = performance.now();
+        let idle = 0;
+        let quiet = false;
+        const onIdle = () => {
+          idle++;
+          if (!quiet) requestIdleCallback(onIdle);
+        };
+        requestIdleCallback(onIdle);
         const check = () => {
           const m = measure();
-          if (m.px !== last) {
-            last = m.px;
+          if (m.shape !== last) {
+            last = m.shape;
             since = performance.now();
+            idle = 0;
           }
-          if (performance.now() - since >= 500) done(m);
-          else requestAnimationFrame(check);
+          if (performance.now() - since >= 2000 && idle >= 5) {
+            quiet = true;
+            done({ px: m.px, where: m.where });
+          } else requestAnimationFrame(check);
         };
         check();
       }),
   );
+};
 
 /**
  * The page and its columns scroll inside their own boxes, so a full-page still would show only
@@ -467,20 +512,19 @@ async function growToContent(page: Page, setup: Setup): Promise<void> {
     if (height >= MAX_HEIGHT) break;
     height = Math.min(height + hidden.px, MAX_HEIGHT);
     await page.setViewportSize({ width: setup.width, height });
-    await page.evaluate(() => document.fonts.ready);
+    await fontsLoaded(page);
   }
   const hidden = await hiddenBelow(page);
   if (hidden.px > 1)
     throw new Error(`${hidden.where} still hides ${hidden.px} px at a ${height} px window`);
 }
 
-// Raster that comes out the same on every run. Partial raster repaints only the changed part of a
+// Raster that comes out the same on every run: partial raster repaints only the changed part of a
 // tile over the old pixels, and the corners of rounded boxes then came out 1 off in a channel
-// (Words at 1440). Subpixel (LCD) text is chosen per layer as it is painted, and the cover labels
-// under the Delete dialog came out either way.
+// (Words at 1440) in some runs.
 test.use({
   launchOptions: {
-    args: ["--disable-partial-raster", "--disable-lcd-text"],
+    args: ["--disable-partial-raster"],
   },
 });
 
@@ -510,6 +554,7 @@ test.describe("look", () => {
           if (screen.grow !== false) {
             // A phone also at its own height: what sits over the page (bars, sheets) shows there.
             if (setup.phone) {
+              await hiddenBelow(page);
               if (screen.over) await screen.over(page);
               await settle(page, setup);
               await expect
