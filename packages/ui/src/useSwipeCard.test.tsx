@@ -512,8 +512,8 @@ it("pointercancel springs the card back and decides nothing", () => {
   expect(springs.map((s) => [s.from, s.to, s.opts.velocity])).toEqual([[100, 0, 0]]);
 });
 
-it("a lost pointer capture springs the card back too", () => {
-  const { card, onDecide } = setup({ axes: "x" });
+it("a lost pointer capture on the zone springs the card back too", () => {
+  const { card, zone, onDecide } = setup({ axes: "x" });
   drag(
     card,
     [
@@ -523,9 +523,31 @@ it("a lost pointer capture springs the card back too", () => {
     "touch",
     { end: null },
   );
-  act(() => void fireEvent.lostPointerCapture(card, { pointerId: 1 }));
+  act(() => void fireEvent.lostPointerCapture(zone, { pointerId: 1 }));
   expect(onDecide).not.toHaveBeenCalled();
   expect(springs.map((s) => s.to)).toEqual([0]);
+});
+
+it("the card losing a finger's own capture to the zone does not end the drag", () => {
+  const { card, onDecide } = setup({ axes: "xy" });
+  drag(
+    card,
+    [
+      [0, 0],
+      [0, 30],
+    ],
+    "touch",
+    { end: null },
+  );
+  // A browser captures a touch to the element it starts on; the zone taking the capture fires
+  // lostpointercapture on the card, and it bubbles to the zone's handler.
+  act(() => void fireEvent.lostPointerCapture(card, { pointerId: 1 }));
+  expect(springs).toHaveLength(0);
+  wait(16);
+  fire(card, "pointerMove", [0, 150]);
+  wait(16);
+  fire(card, "pointerUp", [0, 150]);
+  expect(onDecide).toHaveBeenCalledExactlyOnceWith("down", "swipe");
 });
 
 it("a second finger is ignored while the first is down", () => {
@@ -715,4 +737,31 @@ it("Review's lean goes by the larger axis", () => {
     { end: null },
   );
   expect(hook.leaning).toBe("up");
+});
+
+it("Review's card renders only when the answer it would give changes, not with the lean", () => {
+  let renders = 0;
+  function Counting() {
+    renders++;
+    const card = useRef<HTMLDivElement>(null);
+    hook = useSwipeCard({ card, axes: "xy", enabled: true, onDecide: () => {} });
+    return (
+      <div {...hook.handlers}>
+        <div ref={card} data-testid="card" />
+      </div>
+    );
+  }
+  const r = render(<Counting />);
+  const card = r.getByTestId("card");
+  fire(card, "pointerDown", [0, 0], "mouse");
+  const before = renders;
+  for (let i = 1; i <= 10; i++) {
+    wait(16);
+    fire(card, "pointerMove", [i * 10, 0], "mouse");
+  }
+  expect(hook.leaning).toBe("right");
+  expect(hook.lean).toBe(0);
+  expect(card.style.getPropertyValue("--lean")).toBe("1");
+  // One render, when "right" is named at 45 px.
+  expect(renders - before).toBe(1);
 });

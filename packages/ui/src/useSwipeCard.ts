@@ -140,7 +140,10 @@ export interface SwipeCard {
   };
   /** The answer a let-go would give, named from 45 px (Review's colored edge). */
   leaning: Direction | null;
-  /** 0 at 20 px sideways to 1 at 90 px, in tenths (the sort card's label); `--lean` on the card is exact. */
+  /**
+   * 0 at 20 px sideways to 1 at 90 px, in tenths (the sort card's label); `--lean` on the card is
+   * exact. Always 0 on `"xy"`, which has no label.
+   */
   lean: number;
   /** Answers by a button (the card is thrown in 200 ms) or a key (nothing flies). */
   decide(dir: Direction, via: "button" | "key"): void;
@@ -183,7 +186,9 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
     else el.style.removeProperty("--lean");
     const d = directionOf(x, y, GESTURE.leanAt, axes);
     if (d !== s.leaning) setLeaning((s.leaning = d));
-    const tenth = Math.round(side * 10) / 10;
+    // Only the sort card shows a label that grows with the lean; Review's card renders only
+    // when the answer it would give changes.
+    const tenth = axes === "x" ? Math.round(side * 10) / 10 : 0;
     if (tenth !== s.lean) setLean((s.lean = tenth));
   };
 
@@ -415,7 +420,11 @@ export function useSwipeCard(o: SwipeCardOptions): SwipeCard {
           opts.current.onTap?.(p.target);
       },
       onPointerCancel: cancel,
-      onLostPointerCapture: cancel,
+      // Only the zone's own capture: a touch starts captured to the element under it (the card),
+      // and the zone taking the capture fires lostpointercapture there, which bubbles here.
+      onLostPointerCapture(e) {
+        if (e.target === e.currentTarget) cancel(e);
+      },
     },
     leaning,
     lean,
