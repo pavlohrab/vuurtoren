@@ -4,3 +4,4 @@ export * from "./progress.js";
 export * from "./extra.js";
 export * from "./away.js";
 export * from "./plan.js";
+export * from "./minutes.js";
