@@ -89,6 +89,11 @@ const BUNDLES_IN_PER_SYNC = 20;
 /** A text with an analysis but no extras looks for another device's at most this often. */
 const EXTRAS_RETRY_MS = 15 * 60_000;
 /**
+ * A text whose grammar is older than the app's, after a bundle brought no newer grammar: asked
+ * again this often (the other device may update its language server later).
+ */
+const GRAMMAR_RETRY_MS = 24 * 3_600_000;
+/**
  * A bundle without its grammar or extras waits this long after the analysis before it's sent:
  * they are made right after, and then it goes once, full. After that it goes as it is (a phone
  * can't read the text at all without it) and the rest follows.
@@ -168,6 +173,8 @@ interface SyncState {
   extrasAsked?: Record<string, number>;
   /** Texts with extras whose newer bundle may still come, with when it was last asked. */
   newerAsked?: Record<string, number>;
+  /** Texts with older grammar whose last bundle brought no newer grammar, with when. */
+  grammarKept?: Record<string, number>;
 }
 
 export interface SyncSummary {
@@ -213,6 +220,11 @@ export interface SyncOptions {
   replaces?: string[];
   now?: () => number;
   onProgress?: (message: string) => void;
+  /**
+   * The app's grammar version: a text whose stored hits are older is asked for again, so a device
+   * without a language server gets the newer hits another device made.
+   */
+  grammarVersion?: number;
   /** Tests only: smaller files. */
   testLimits?: Partial<SyncLimits>;
   /**
@@ -729,7 +741,15 @@ export async function syncOnce(
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   await repo.setSyncState(state);
   // Texts that became readable count as received, so the screens refresh.
-  received += await fetchBundles(repo, store, key, state, now(), opts.newerBundle);
+  received += await fetchBundles(
+    repo,
+    store,
+    key,
+    state,
+    now(),
+    opts.grammarVersion,
+    opts.newerBundle,
+  );
 
   await foldOwn(repo, store, key, state, progress, limits);
   let devices: SyncDevice[] | null = null;
@@ -944,26 +964,38 @@ async function fetchBundles(
   key: SyncKey,
   state: SyncState,
   at: number,
+  grammarVersion = 0,
   newer?: (textId: string) => Promise<boolean>,
 ): Promise<number> {
-  // Texts with no analysis, then texts whose analysis came without extras or grammar (asked
-  // again now and then: the other device may have made them since).
+  // Texts with no analysis, then texts whose analysis came without extras or grammar, or with
+  // grammar older than the app's (asked again now and then: the other device may have made them
+  // since).
   const asked = (state.extrasAsked ??= {});
   const states = await repo.analysisStates();
-  const noExtras = states.filter((s) => s.extrasAt === null || s.grammar === null);
+  const noExtras = states.filter(
+    (s) => s.extrasAt === null || s.grammar === null || s.grammar < grammarVersion,
+  );
   for (const id of Object.keys(asked)) {
     if (!noExtras.some((s) => s.textId === id)) delete asked[id];
   }
+  // Texts that have a whole analysis and only older grammar: they keep the English they show.
+  const oldGrammar = new Map(
+    noExtras.filter((s) => s.extrasAt !== null && s.grammar !== null).map((s) => [s.textId, s]),
+  );
+  const kept = (state.grammarKept ??= {});
+  for (const id of Object.keys(kept)) if (!oldGrammar.has(id)) delete kept[id];
   const wanted = [
     ...(await repo.unanalysedTexts()),
-    ...noExtras.filter((s) => at - (asked[s.textId] ?? 0) >= EXTRAS_RETRY_MS),
+    ...noExtras.filter(
+      (s) =>
+        at - (asked[s.textId] ?? 0) >= EXTRAS_RETRY_MS &&
+        at - (kept[s.textId] ?? -Infinity) >= GRAMMAR_RETRY_MS,
+    ),
   ];
   for (const s of noExtras) if (wanted.includes(s)) asked[s.textId] = at;
   // Texts with extras: another device may have given them its English from AI since.
   const newerAsked = (state.newerAsked ??= {});
-  const withExtras = new Map(
-    states.filter((s) => s.extrasAt !== null && s.grammar !== null).map((s) => [s.textId, s]),
-  );
+  const withExtras = new Map(states.filter((s) => !noExtras.includes(s)).map((s) => [s.textId, s]));
   for (const id of Object.keys(newerAsked)) if (!withExtras.has(id)) delete newerAsked[id];
   const again: TextAnalysisState[] = [];
   if (newer) {
@@ -1020,8 +1052,36 @@ async function fetchBundles(
         // Opened while the bundle came: the English shown stays.
         if (!(await newer!(w.textId))) continue;
       }
+      const old = isNewer ? undefined : oldGrammar.get(w.textId);
+      if (old) {
+        // Newer grammar is taken; the English only as the newer-bundle rule allows.
+        if (
+          bundle.extras &&
+          !(bundle.extras.madeAt > old.extrasAt! && newer && (await newer(w.textId)))
+        ) {
+          bundle.extras = null;
+        }
+        // Without its English the bundle is taken only for newer grammar on the same analysis,
+        // which the English kept indexes.
+        if (
+          !bundle.extras &&
+          (bundle.analyzerVersion !== old.analyzerVersion ||
+            (bundle.grammar?.version ?? 0) <= old.grammar!)
+        ) {
+          kept[w.textId] = at;
+          continue;
+        }
+      }
       if (await repo.saveTextBundle(bundle)) {
-        done[w.textId] = stampOf(bundle);
+        // A text that kept its English is not sent back either.
+        done[w.textId] =
+          old && !bundle.extras
+            ? bundleStamp({
+                ...old,
+                analyzedAt: bundle.analyzedAt,
+                grammar: bundle.grammar?.version ?? old.grammar,
+              })
+            : stampOf(bundle);
         // Just taken: its newer bundle is not asked for before the next round.
         newerAsked[w.textId] = at;
         took++;

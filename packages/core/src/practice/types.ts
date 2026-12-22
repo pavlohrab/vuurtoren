@@ -53,7 +53,9 @@ export type ExerciseKind =
   /** English meaning → type the Dutch word, a noun with de or het (recall, the ladder's step 5). */
   | "write"
   /** Make your own sentence with the word; the AI checks it (recall, step 6, only with an AI). */
-  | "use";
+  | "use"
+  /** Grammar topic sentence with a blank and its English → choose the word (recognition). */
+  | "topic-cloze";
 
 export const SKILL_OF: Readonly<Record<ExerciseKind, Skill>> = {
   "meaning-choice": "recognition",
@@ -73,6 +75,7 @@ export const SKILL_OF: Readonly<Record<ExerciseKind, Skill>> = {
   use: "recall",
   meet: "recognition",
   pairs: "recognition",
+  "topic-cloze": "recognition",
 };
 
 /** An example sentence containing the word. `target` = [start, end) of the word in `text` (UTF-16). */
@@ -193,8 +196,13 @@ export interface Exercise {
   explanation?: string;
   /** Match pairs: the Dutch words and their meanings. */
   pairs?: { nl: string; en: string }[];
-  /** The grammar page that explains this exercise (an id in @app/content), set by lessons. */
+  /**
+   * The grammar page that explains this exercise (an id in @app/content), set by lessons and by
+   * topic sessions (with `fromTopic`).
+   */
   topic?: string;
+  /** Built by a grammar topic session: its answer counts for the topic only, never a word. */
+  fromTopic?: true;
   /** The sentence where the learner met the word, when the exercise used a simpler one (5.7.4). */
   metIn?: { text: string; translation?: string };
 }

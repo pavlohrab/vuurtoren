@@ -163,6 +163,50 @@ describe("ExerciseCard feedback", () => {
   });
 });
 
+describe("ExerciseCard topic cloze", () => {
+  const topicCloze = {
+    id: "tc1",
+    kind: "topic-cloze",
+    skill: "recognition",
+    key: "op",
+    instruction: "Choose the missing word",
+    prompt: {
+      text: "De sleutels liggen ____ tafel.",
+      sentence: "De sleutels liggen op tafel.",
+      blank: [19, 21],
+      translation: "The keys are on the table.",
+    },
+    choices: ["naast", "op", "onder"],
+    answer: "op",
+    topic: "prepositions",
+    fromTopic: true,
+  } as Exercise;
+
+  it("ExerciseCard shows a topic cloze as a choice with the English line", () => {
+    const onSubmit = vi.fn();
+    const props = { exercise: topicCloze, onSubmit, onContinue: vi.fn() };
+    const { rerender } = render(<ExerciseCard {...props} feedback={null} />);
+    expect(screen.getByText("Choose the missing word")).toBeInTheDocument();
+    expect(screen.getByText("The keys are on the table.")).toBeInTheDocument();
+    // A label is allowed only on an element with a role (axe aria-prohibited-attr).
+    expect(screen.getByRole("img", { name: "blank" })).toHaveClass("ex-blank");
+    const answers = screen.getByRole("group", { name: "Answers" });
+    expect(
+      within(answers)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["1naast", "2op", "3onder"]);
+    fireEvent.click(within(answers).getByRole("button", { name: /naast/ }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ answer: "naast" }));
+
+    rerender(<ExerciseCard {...props} feedback={{ correct: false }} submitted="naast" />);
+    expect(within(answers).getByRole("button", { name: /naast/ })).toHaveClass("ex-choice--wrong");
+    expect(within(answers).getByRole("button", { name: /op/ })).toHaveClass("ex-choice--right");
+    // The whole Dutch sentence is shown after answering.
+    expect(screen.getAllByText(/liggen/).length).toBeGreaterThan(0);
+  });
+});
+
 describe("ExerciseCard Enter after the speaker", () => {
   it("goes on after the speaker in the band was clicked, instead of playing again", async () => {
     const exercise = {
@@ -245,6 +289,11 @@ describe("ExerciseCard tiles (G3, G4)", () => {
   ];
   const words = () => screen.getByRole("group", { name: "Words" });
   const sentence = () => screen.getByLabelText("Your sentence");
+
+  it("the answer row is a labelled group, like the pool (aria-label on a plain div is not allowed)", () => {
+    render(<ExerciseCard {...props} />);
+    expect(screen.getByRole("group", { name: "Your sentence" })).toBeInTheDocument();
+  });
 
   it("a placed tile flies from its place in the pool", async () => {
     render(<ExerciseCard {...props} />);

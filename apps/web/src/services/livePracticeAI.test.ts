@@ -115,16 +115,18 @@ describe("practice with AI sentences", () => {
   it("asks for grammar-topic sentences when the topic has few hits, and stores them for reuse", async () => {
     const { repo } = await setup([["fiets", "learning"]]);
     const fill = vi.fn(async (lang: string, needs: SentenceNeed[]): Promise<SentenceFill> => {
+      // Five sentences, so the session has its five items.
       const s = [
-        {
-          text: "Morgen ga ik naar school.",
-          marks: [
-            [0, 6],
-            [7, 9],
-          ] as [number, number][],
-          note: "verb second",
-        },
-      ];
+        "Morgen ga ik naar school.",
+        "Gisteren kocht hij een lamp.",
+        "Vandaag werkt zij thuis.",
+        "Straks eten wij soep.",
+        "Daarna leest hij een krant.",
+      ].map((text) => ({
+        text,
+        marks: [[0, text.indexOf(" ")]] as [number, number][],
+        note: "verb second",
+      }));
       await repo.append({
         type: "SentencesGenerated",
         lang,
@@ -134,7 +136,7 @@ describe("practice with AI sentences", () => {
         provider: "custom",
         model: "fake",
       });
-      return { sentences: [s], accepted: 1, rejected: 0, requested: 1 };
+      return { sentences: [s], accepted: 5, rejected: 0, requested: 5 };
     });
     const practice = createLivePractice({
       repo,
@@ -155,9 +157,75 @@ describe("practice with AI sentences", () => {
     const ex = await practice.startTopicPractice(opts);
     expect(fill).toHaveBeenCalledTimes(1);
     expect(fill.mock.calls[0]![1]).toEqual([{ key: "", topicId: "inversion", existing: [] }]);
-    expect(ex).toHaveLength(1);
-    expect(ex[0]!.kind).toBe("scramble");
+    expect(ex).toHaveLength(5);
+    expect(ex.every((e) => e.kind === "scramble")).toBe(true);
     await practice.startTopicPractice(opts);
     expect(fill).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the AI for no sentences on a topic that practices only with the topic cloze", async () => {
+    const { repo } = await setup([["fiets", "learning"]]);
+    const fill = vi.fn(async (): Promise<SentenceFill> => ({
+      sentences: [[]],
+      accepted: 0,
+      rejected: 0,
+      requested: 1,
+    }));
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async () => ({ sentences: [], words: [] }),
+      aiSentences: { ready: () => true, fill },
+    });
+    const base = { detects: ["prepositions"], topicId: "prepositions", aiSentences: true };
+    await practice.startTopicPractice({ ...base, kinds: ["topic-cloze"] });
+    expect(fill).not.toHaveBeenCalled();
+    await practice.startTopicPractice({ ...base, kinds: ["topic-cloze", "scramble"] });
+    expect(fill).toHaveBeenCalledTimes(1);
+  });
+
+  it("an AI sentence's English is machine-made: no topic cloze, still a scramble", async () => {
+    const { repo } = await setup([["fiets", "learning"]]);
+    await repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "",
+      topic: "prepositions",
+      // Five sentences, so a scramble session has its five items.
+      sentences: [
+        ["De sleutels liggen op tafel.", "op", "The keys are on the table."],
+        ["Wij wonen naast de bakker.", "naast", "We live next to the baker."],
+        ["Hij loopt door het park.", "door", "He walks through the park."],
+        ["De kat zit onder de tafel.", "onder", "The cat sits under the table."],
+        ["Zij komt uit Spanje.", "uit", "She comes from Spain."],
+      ].map(([text, mark, translation]) => {
+        const at = text!.indexOf(` ${mark} `) + 1;
+        return {
+          text: text!,
+          translation: translation!,
+          marks: [[at, at + mark!.length]] as [number, number][],
+          note: `«${mark}» links it.`,
+        };
+      }),
+      provider: "custom",
+      model: "fake",
+    });
+    const practice = createLivePractice({
+      repo,
+      lang: async () => "nl",
+      model: async () => repo.learnerModel("nl"),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data,
+      topicMaterial: async () => ({ sentences: [], words: [] }),
+    });
+    const base = { detects: ["prepositions"], topicId: "prepositions" };
+    expect(await practice.startTopicPractice({ ...base, kinds: ["topic-cloze"] })).toEqual([]);
+    const scramble = await practice.startTopicPractice({ ...base, kinds: ["scramble"] });
+    expect(scramble.map((e) => e.kind)).toEqual(Array(5).fill("scramble"));
   });
 });

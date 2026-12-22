@@ -546,8 +546,9 @@ class SimilarRequest(BaseModel):
 
 # ----------------------------------------------------------------------------- grammar
 
-GRAMMAR_EXAMPLE_LIMIT = 10
-"""Maximum examples per ``GET /grammar/examples`` request."""
+GRAMMAR_EXAMPLE_LIMIT = 40
+"""Maximum examples per ``GET /grammar/examples`` request: all a topic keeps in the cache
+(:data:`vuurtoren_nlp.grammar_examples.MAX_PER_TOPIC` is this number)."""
 
 
 class GrammarRequest(BaseModel):

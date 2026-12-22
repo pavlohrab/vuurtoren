@@ -70,3 +70,35 @@ export const GRAMMAR_LEVELS: Readonly<Record<string, CefrLevel>> = {
   subjunctive: "C1",
   "er-combined": "C1",
 };
+
+/**
+ * Topics too frequent to point out or to say anything about a text's level: their detector finds
+ * them in at least 10% of the 97,108 Tatoeba sentences of 5 to 14 words (Task 1.1 of 0.4.8).
+ * Shares: personal-pronouns 47%, prepositions 32%, present-tense 32%, adverbs 13%; the next is
+ * indefinite-pronouns at 5%. They never get a margin mark (FOCUS_ONLY in grammarMarks.ts).
+ */
+export const FREQUENT: ReadonlySet<string> = new Set([
+  "personal-pronouns",
+  "present-tense",
+  "prepositions",
+  "adverbs",
+]);
+
+/**
+ * The topics whose detectors came in 0.4.8. The level rule (the first level holding 80% of the
+ * hits) moves whenever a detector is added, so a text's grammar level uses only the topics it
+ * used before 0.4.8, until the level rule is redesigned.
+ */
+export const NEW_IN_0_4_8: ReadonlySet<string> = new Set([
+  "personal-pronouns",
+  "numbers",
+  "dates-and-time",
+  "present-tense",
+  "prepositions",
+  "indefinite-pronouns",
+  "adverbs",
+  "infinitive-as-noun",
+]);
+
+/** Topics left out of `grammarLevel` (textLevel.ts). grammarLevels.test.ts pins both lists. */
+export const OUT_OF_TEXT_LEVEL: ReadonlySet<string> = new Set([...FREQUENT, ...NEW_IN_0_4_8]);

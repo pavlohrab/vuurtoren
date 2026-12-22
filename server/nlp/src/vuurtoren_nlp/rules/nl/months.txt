@@ -1,0 +1,13 @@
+# MONTHS in vuurtoren_nlp/grammar.py: the months (the dates-and-time page).
+januari
+februari
+maart
+april
+mei
+juni
+juli
+augustus
+september
+oktober
+november
+december

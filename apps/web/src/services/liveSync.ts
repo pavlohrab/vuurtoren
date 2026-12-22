@@ -61,6 +61,7 @@ import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
 import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
+import { GRAMMAR_VERSION } from "./liveGrammar.js";
 
 const STORAGE_KEY = "vuurtoren.sync";
 /**
@@ -504,6 +505,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       }
       const r = await syncOnce(counting, store, key, {
         deviceName: saved.deviceName,
+        grammarVersion: GRAMMAR_VERSION,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
         ...(deps.newerBundle ? { newerBundle: deps.newerBundle } : {}),
         now,

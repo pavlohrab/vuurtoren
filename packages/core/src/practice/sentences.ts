@@ -50,3 +50,10 @@ export function rankSentences(
 export function targetSurface(s: ExampleSentence): string {
   return s.text.slice(s.target[0], s.target[1]);
 }
+
+/** Case-insensitive whole-word occurrences of `surface` in `text`. */
+export function occurrences(text: string, surface: string): number {
+  const esc = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "giu"))]
+    .length;
+}

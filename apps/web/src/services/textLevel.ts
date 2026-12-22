@@ -8,7 +8,7 @@
 import { starterKey } from "@app/anki";
 import type { AnalyzedToken } from "@app/core";
 import { wordKey } from "@app/core";
-import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import { GRAMMAR_LEVELS, OUT_OF_TEXT_LEVEL } from "./grammarLevels.js";
 import { loadStarterWords } from "./starterWords.js";
 
 export type RoughLevel = "A1" | "A2" | "B1" | "B2" | "C1";
@@ -63,10 +63,12 @@ const LEVELS: RoughLevel[] = ["A1", "A2", "B1", "B2", "C1"];
  * A text's grammar level: the first level that holds 80% of its grammar hits, by their topics'
  * levels. On the 35 stories 33 come out within one level of the one they
  * were written to; A1 stories come out A2 (they use the perfect tense and split verbs, A2
- * topics), which is true of them. Null with fewer than three hits.
+ * topics), which is true of them. Topics in OUT_OF_TEXT_LEVEL don't count. Null with fewer than
+ * three hits.
  */
 export function grammarLevel(hits: readonly { topic: string }[]): RoughLevel | null {
   const levels = hits
+    .filter((h) => !OUT_OF_TEXT_LEVEL.has(h.topic))
     .map((h) => GRAMMAR_LEVELS[h.topic] as RoughLevel | undefined)
     .filter((l): l is RoughLevel => !!l && LEVELS.includes(l));
   if (levels.length < MIN_HITS) return null;

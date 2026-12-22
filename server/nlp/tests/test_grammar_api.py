@@ -73,9 +73,9 @@ def test_examples_endpoint(sentence_db: Path) -> None:
 
 
 def test_examples_unknown_topic_and_bad_input(sentence_db: Path) -> None:
-    assert client.get("/grammar/examples", params={"topic": "personal-pronouns"}).json() == []
+    assert client.get("/grammar/examples", params={"topic": "register"}).json() == []
     assert client.get("/grammar/examples", params={"topic": "Bad Topic"}).status_code == 422
-    assert client.get("/grammar/examples", params={"topic": "er", "limit": 11}).status_code == 422
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422
 
 
 def test_examples_missing_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -116,6 +116,24 @@ def test_examples_cache_resets_when_detectors_change(
     con.close()
 
 
+def test_detector_version_covers_rule_lists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The detectors read the word lists in rules/nl/, so a changed list changes the version."""
+    import shutil
+
+    from vuurtoren_nlp import grammar_examples, rules
+
+    copy = tmp_path / "nl"
+    shutil.copytree(rules._DIR, copy)
+    before = grammar_examples.detector_version()
+    monkeypatch.setattr(rules, "_DIR", copy)
+    assert grammar_examples.detector_version() == before  # same bytes, same version
+    days = copy / "days.txt"
+    days.write_bytes(days.read_bytes() + b"\n# changed\n")
+    assert grammar_examples.detector_version() != before
+
+
 def test_examples_read_only_cache(
     sentence_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -148,3 +166,8 @@ def test_app_module_exposes_routes() -> None:
     from vuurtoren_nlp.routes import text
 
     assert {"/grammar", "/grammar/examples"} <= {r.path for r in text.router.routes}
+
+
+def test_examples_limit_is_40(sentence_db: Path) -> None:
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 40}).status_code == 200
+    assert client.get("/grammar/examples", params={"topic": "er", "limit": 41}).status_code == 422

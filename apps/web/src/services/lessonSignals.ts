@@ -31,15 +31,25 @@ export const lessonCandidate = (w: WordInfo): boolean =>
 
 /** The answers as the engine's Elo replay takes them (unknown kinds are dropped). */
 export function toEloAnswers(
-  rows: readonly { key: string; kind: string; result: number; at: number; point?: string }[],
+  rows: readonly {
+    key: string;
+    kind: string;
+    result: number;
+    at: number;
+    point?: string;
+    fromTopic?: true;
+  }[],
   kinds: ReadonlySet<string>,
 ): EloAnswer[] {
   return rows
     .filter((r) => kinds.has(r.kind))
-    .map(({ point, ...r }) => ({
-      ...r,
-      kind: r.kind as ExerciseKind,
+    .map(({ key, result, at, point, fromTopic, kind }) => ({
+      key,
+      kind: kind as ExerciseKind,
+      result,
+      at,
       ...(point && point in POINT_NAMES ? { point: point as GrammarPoint } : {}),
+      ...(fromTopic ? { fromTopic } : {}),
     }));
 }
 
@@ -69,6 +79,8 @@ export function lessonSignals(
 ): WordSignals[] {
   const byKey = new Map<string, EloAnswer[]>();
   for (const a of answers) {
+    // A grammar topic answer counts for the topic only, not for the word.
+    if (a.fromTopic) continue;
     const xs = byKey.get(a.key);
     if (xs) xs.push(a);
     else byKey.set(a.key, [a]);

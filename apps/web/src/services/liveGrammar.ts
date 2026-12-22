@@ -22,6 +22,7 @@ import {
 import { type VuurtorenRepository, type StoredText, contentHash } from "@app/db";
 import { NlpError, type NlpClient } from "@app/nlp-client";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import { nlpOutage } from "./liveSettings.js";
 import type {
   GrammarOverview,
   LibraryGrammarExample,
@@ -30,16 +31,27 @@ import type {
   TopicExamples,
 } from "./types.js";
 
-/** Bump when the stored hit format or the rebasing changes: older hits are recomputed. */
-export const GRAMMAR_VERSION = 1;
+/**
+ * Bump when the detectors, the stored hit format or the rebasing change. Older hits stay shown
+ * until newer ones are made: for the opened text at once, for the rest in the background
+ * (`fillGrammar`), or by another device and taken in by sync.
+ */
+export const GRAMMAR_VERSION = 2;
 /** Max characters per /grammar request text (same chunks as /analyze/text). */
 const CHUNK_CHARS = 40_000;
+/**
+ * The background round rests after each text as long as the text took, at least this long, so
+ * the language server is busy at most half the time.
+ */
+const MIN_REST_MS = 1000;
 
 /** Material for a topic exercise session (see `buildTopicSession` in @app/core). */
 export interface TopicMaterial {
   sentences: TopicSentence[];
   /** Words of the hits with the hit sentence they occur in. */
   words: { key: string; lemma: string; pos: string; zipf: number; sentence: ExampleSentence }[];
+  /** The server's examples were asked for and the server could not be reached. */
+  unreachable?: true;
 }
 
 export interface LiveGrammarDeps {
@@ -52,8 +64,17 @@ export interface LiveGrammarDeps {
   chunkText: (text: string, max?: number) => { start: number; text: string }[];
   /** Offline sentence translation; missing entries when unavailable. */
   translate: (sentences: string[]) => Promise<Map<string, string>>;
+  /** A bundled story's or news item's own English per analysed sentence, else empty. */
+  storyLines?: (text: StoredText, tokens: readonly AnalyzedToken[]) => Promise<Map<number, string>>;
   /** A bundled story's precomputed hits for its analysed text, else null (see stories.ts). */
   storyGrammar?: (text: StoredText) => Promise<GrammarHit[] | null>;
+  /**
+   * True where no language server is expected (the browser app alone, a phone without one): a
+   * request that gets no answer there is no outage.
+   */
+  noServer?: () => Promise<boolean>;
+  /** Tests only: the background round's rest between texts. */
+  pause?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -110,6 +131,10 @@ function marksOf(hit: GrammarHit, tokens: AnalyzedToken[]): [number, number][] {
 
 /** Parts of speech the word exercises (gender, separable, perfect, adjective-e…) work on. */
 const WORD_POS = new Set(["NOUN", "VERB", "ADJ"]);
+/** Tatoeba sentences a topic session asks for per topic: all the server keeps. */
+const TOPIC_EXAMPLES = 40;
+/** What an older server allows per request. */
+const OLD_SERVER_EXAMPLES = 10;
 
 /**
  * A grammar request failed for another reason than an outage (which the NLP client watcher
@@ -123,15 +148,40 @@ function reportGrammarFailure(e: unknown): void {
 
 export function createLiveGrammar(deps: LiveGrammarDeps) {
   const { repo } = deps;
+  const pause = deps.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const inFlight = new Map<string, Promise<GrammarHit[]>>();
+  /** Texts opened now: the background round waits for them. */
+  const opened = new Set<Promise<GrammarHit[]>>();
+  let round: Promise<number> | null = null;
 
-  /** Stored hits of a text, or compute and store them (one computation per text at a time). */
-  function textGrammar(textId: string): Promise<GrammarHit[]> {
+  /** One computation per text at a time. */
+  function once(textId: string): Promise<GrammarHit[]> {
     const running = inFlight.get(textId);
     if (running) return running;
     const p = compute(textId).finally(() => inFlight.delete(textId));
     inFlight.set(textId, p);
     return p;
+  }
+
+  /**
+   * Hits of the opened text: the stored ones, or made and stored now, ahead of the background
+   * round. When older hits cannot be made again (no language server), the older ones.
+   */
+  function textGrammar(textId: string): Promise<GrammarHit[]> {
+    const p = once(textId).catch(async (e: unknown) => {
+      const stored = await repo.textGrammar(textId);
+      if (!stored) throw e;
+      reportGrammarFailure(e);
+      return stored.hits;
+    });
+    opened.add(p);
+    void p.catch(() => undefined).finally(() => opened.delete(p));
+    return p;
+  }
+
+  /** The stored hits of a text, of any grammar version, or null: never asks the server. */
+  async function storedGrammar(textId: string): Promise<GrammarHit[] | null> {
+    return (await repo.textGrammar(textId))?.hits ?? null;
   }
 
   async function analysed(textId: string): Promise<StoredText | null> {
@@ -157,7 +207,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     const stored = await repo.textGrammar(textId);
     if (stored && stored.version === GRAMMAR_VERSION) return stored.hits;
     const text = await analysed(textId);
-    if (!text?.tokens) return [];
+    if (!text?.tokens) return stored?.hits ?? [];
     const hits = (await deps.storyGrammar?.(text)) ?? (await fromServer(text, text.tokens));
     await repo.saveTextGrammar({
       textId,
@@ -168,7 +218,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return hits;
   }
 
-  /** Each analysed text with its hits (computed when missing); `missing` = texts that failed. */
+  /**
+   * Each analysed text with its hits: older hits as they are (the background round renews them),
+   * computed when there are none; `missing` = texts that failed.
+   */
   async function eachText(
     fn: (textId: string, hits: GrammarHit[]) => Promise<void> | void,
   ): Promise<{ texts: number; missing: number }> {
@@ -178,11 +231,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     let serverDown = false;
     for (const s of summaries) {
       const stored = await repo.textGrammar(s.id);
-      let hits: GrammarHit[] | null =
-        stored && stored.version === GRAMMAR_VERSION ? stored.hits : null;
+      let hits: GrammarHit[] | null = stored ? stored.hits : null;
       if (!hits && !serverDown) {
         try {
-          hits = await textGrammar(s.id);
+          hits = await once(s.id);
         } catch (e) {
           // One failure (server down) is enough: do not wait for every text to time out. The
           // text counts as `missing` in the overview; an outage shows in the degraded indicator.
@@ -249,17 +301,43 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     return out;
   }
 
+  /** Server addresses that allowed only 10 examples (until the app restarts). */
+  const oldServers = new Set<string>();
+  /** Example requests on their way, by topic and limit: topics sharing a detector ask once. */
+  const asking = new Map<string, ReturnType<NlpClient["grammarExamples"]>>();
+  function examplesOf(client: NlpClient, topic: string, limit: number) {
+    const key = `${topic}\u0000${limit}`;
+    let p = asking.get(key);
+    if (!p) {
+      p = client.grammarExamples(topic, limit).finally(() => asking.delete(key));
+      asking.set(key, p);
+    }
+    return p;
+  }
+
   async function tatoeba(
     detects: string[],
     limit: number,
-  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean }> {
+  ): Promise<{ examples: TatoebaGrammarExample[]; unavailable: boolean; unreachable?: true }> {
     const examples: TatoebaGrammarExample[] = [];
     let unavailable = false;
+    let unreachable = false;
     const client = await deps.nlp();
     const seen = new Set<string>();
+    let n = oldServers.has(client.url) ? Math.min(limit, OLD_SERVER_EXAMPLES) : limit;
     for (const topic of detects) {
       try {
-        for (const e of await client.grammarExamples(topic, limit)) {
+        let got;
+        try {
+          got = await examplesOf(client, topic, n);
+        } catch (e) {
+          // An older server allows only 10: ask it once more, and for 10 from then on.
+          if (!(e instanceof NlpError && e.status === 422 && n > OLD_SERVER_EXAMPLES)) throw e;
+          oldServers.add(client.url);
+          n = OLD_SERVER_EXAMPLES;
+          got = await examplesOf(client, topic, n);
+        }
+        for (const e of got) {
           if (seen.has(e.text)) continue;
           seen.add(e.text);
           examples.push({
@@ -273,11 +351,12 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
       } catch (e) {
         // The screen shows "examples unavailable"; an outage shows in the degraded indicator.
         unavailable = true;
+        unreachable = nlpOutage(e) && !(await deps.noServer?.());
         reportGrammarFailure(e);
         break;
       }
     }
-    return { examples, unavailable };
+    return { examples, unavailable, ...(unreachable ? { unreachable: true as const } : {}) };
   }
 
   async function grammarExamples(
@@ -297,17 +376,37 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
     };
   }
 
-  /** Hit sentences and hit words for a topic session. */
-  async function topicMaterial(detects: string[]): Promise<TopicMaterial> {
+  /** Hit sentences and hit words for a topic session, with up to `examples` from the server. */
+  async function topicMaterial(
+    detects: string[],
+    examples: number = TOPIC_EXAMPLES,
+  ): Promise<TopicMaterial> {
     const wanted = new Set(detects);
     const [lib, tat, model] = await Promise.all([
       librarySentences(wanted, 40),
       // Optional extra sentences; `unavailable` tells the screen, outages show in the indicator.
-      tatoeba(detects, 10).catch(() => ({ examples: [], unavailable: true })),
+      tatoeba(detects, examples).catch((): Awaited<ReturnType<typeof tatoeba>> => ({
+        examples: [],
+        unavailable: true,
+      })),
       deps.model(),
     ]);
     const keyOf = (t: AnalyzedToken) => matchToken(t, model) ?? normalizeKey(t.lemma);
-    const translations = await deps.translate(lib.map((l) => l.example.sentence));
+    // A story's own English first; the offline translator only for the rest (marked as such).
+    const given = new Map<string, string>();
+    const lines = new Map<string, Promise<Map<number, string>>>();
+    for (const { example, hit, text } of lib) {
+      if (!deps.storyLines) break;
+      const tokens = text.tokens ?? [];
+      let byText = lines.get(text.id);
+      if (!byText) lines.set(text.id, (byText = deps.storyLines(text, tokens)));
+      const sent = tokens[hit.tokens[0] ?? -1]?.sent;
+      const en = sent == null ? undefined : (await byText).get(sent);
+      if (en) given.set(example.sentence, en);
+    }
+    const translations = await deps.translate(
+      lib.map((l) => l.example.sentence).filter((s) => !given.has(s)),
+    );
     const sentences: TopicSentence[] = [];
     const words: TopicMaterial["words"] = [];
     for (const { example, hit, text } of lib) {
@@ -329,8 +428,10 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         source: "text",
         key: first ? keyOf(first) : normalizeKey(example.sentence.split(/\s+/)[0] ?? ""),
       };
-      const tr = translations.get(example.sentence);
+      const fromStory = given.get(example.sentence);
+      const tr = fromStory ?? translations.get(example.sentence);
       if (tr) ts.translation = tr;
+      if (tr && !fromStory) ts.machineEnglish = true;
       sentences.push(ts);
       for (const t of candidates.values()) {
         if (!t.is_word || t.is_propn || !WORD_POS.has(t.pos)) continue;
@@ -360,25 +461,37 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
         key: normalizeKey(e.text.slice(s, end)),
       });
     }
-    return { sentences, words };
+    return { sentences, words, ...(tat.unreachable ? { unreachable: true as const } : {}) };
   }
 
   /**
-   * Grammar for every analyzed text that has none yet, so what the bundle sync sends a phone is
-   * whole. One at a time; stops at the first failure (the language server isn't up yet).
+   * Grammar for every analyzed text that has none yet or older hits, so what the bundle sync sends
+   * a phone is whole. One text at a time, after any opened text, with a rest after each; one round
+   * at a time. Stops at the first failure (the language server isn't up yet).
    * Returns how many texts got their grammar.
    */
-  async function fillGrammar(): Promise<number> {
+  function fillGrammar(): Promise<number> {
+    if (round) return round.then(() => 0);
+    round = fill().finally(() => (round = null));
+    return round;
+  }
+
+  async function fill(): Promise<number> {
     let made = 0;
     for (const s of (await repo.listTexts()).filter((t) => t.analyzed)) {
+      while (opened.size) await Promise.allSettled([...opened]);
       const stored = await repo.textGrammar(s.id);
       if (stored && stored.version === GRAMMAR_VERSION) continue;
+      const began = Date.now();
       try {
-        await textGrammar(s.id);
-        made++;
+        await once(s.id);
       } catch {
         break;
       }
+      // A text whose analysis is not ready yet is left for a later round.
+      if ((await repo.textGrammar(s.id))?.version !== GRAMMAR_VERSION) continue;
+      made++;
+      await pause(Math.max(MIN_REST_MS, Date.now() - began));
     }
     return made;
   }
@@ -400,6 +513,7 @@ export function createLiveGrammar(deps: LiveGrammarDeps) {
 
   return {
     textGrammar,
+    storedGrammar,
     grammarOverview,
     grammarExamples,
     topicMaterial,

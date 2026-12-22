@@ -5,7 +5,6 @@ level: B2
 group: infinitives
 order: 56
 summary: The past participle (gestolen) and the present participle (lachend) can describe a noun like an adjective, or describe how something is done.
-practice: [adjective-e]
 related: [adjective-inflection, passive, extended-attributes, infinitive-as-noun, progressive]
 sources:
   [

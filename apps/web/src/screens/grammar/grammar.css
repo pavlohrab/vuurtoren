@@ -428,3 +428,27 @@
 }
 
 /* ---------- Reader: grammar notes in the inspector ---------- */
+
+/* The topic's Practice slot: the button, its invisible copy while the check runs, or the line on
+   why there is none. While checking and when ready the header is the plain page header. On a
+   computer the line takes a column beside the title and the lede, 18rem so the lede (62ch) keeps
+   its width. A title wider than what is left wraps when the line comes. */
+.grammar-practice-slot {
+  display: contents;
+}
+@media (min-width: 700px) {
+  :root .page .page-head:has(.grammar-practice-slot > .topic-practice-note) {
+    grid-template-areas:
+      "back back"
+      "title actions"
+      "lede actions";
+  }
+  :root .page .page-head:has(.grammar-practice-slot > .topic-practice-note) .page-actions {
+    align-self: start;
+    width: 18rem;
+  }
+  .grammar-practice-slot .topic-practice-note {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}

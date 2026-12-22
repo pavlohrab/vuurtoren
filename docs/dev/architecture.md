@@ -134,6 +134,11 @@ flowchart LR
 - **Writes** are events appended to the log (`TextImported`, `NoteAddedToAnki`, `ExerciseAnswered`,
   ...). Projections in `@app/db` turn them into tables. Nothing writes a table directly, except
   the analysis cache below.
+- **Event versions.** Each event is written with its payload version (`eventVersion` in
+  `packages/db/src/types.ts`). An app keeps an event newer than it understands in the log
+  without applying it, syncs it on, and applies it once updated (`canApply`, `unapplied_events`).
+  `ExerciseAnswered` is v2 for an answer from a grammar topic session (`fromTopic`): it has no
+  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.
   `saveTextAnalysis` and `saveTextGrammar` write them to `text_tokens` and `text_grammar` on
   this device. Sync sends this data separately from the event log, in [text
@@ -192,8 +197,11 @@ guess counts against the limiter that fits it, and a valid sync token is never c
 word pairs, in-context meanings) are derived data, never events. The device that made them puts
 them, sealed, in its own sync folder (`devices/<id>/analyses/`). A device with no analysis of a
 text takes them from there (`packages/db/src/sync/engine.ts`, `apps/web/src/services/liveExtras.ts`).
-A device that has them takes a newer bundle only for an unopened text that gets English from AI, in its first day
-(`newerBundle`, section 4.12 of algorithms.md).
+A device that has them takes a newer bundle only for an unopened text that gets English from AI, in
+its first day (`newerBundle`, section 4.12 of algorithms.md). A device whose hits are of an older
+grammar version (`GRAMMAR_VERSION`) also takes the newer hits, but its English changes only by that
+rule, and it keeps its own analysis when the bundle's is of another analyzer version. When it takes
+nothing from a bundle, it asks again a day later.
 
 ## A phone and its computer
 
@@ -375,7 +383,8 @@ from there.
 - **Grammar examples** are derived from the sentence pack and the grammar detectors, so they are
   not in `packs.json`. `build_packs.py` writes
   `grammar-examples-nl-<sentences version>-<detector hash>.tar.gz` next to the archives
-  (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The offline installer
+  (`--grammar-from DIR` builds it from the sentence pack archive in `DIR`). The detector hash
+  covers `grammar.py` and the word lists in `rules/nl/`, so a changed list also needs a new archive. The offline installer
   and the `-full` image bundle it, and the server unpacks it when it fits the installed sentences
   and the current detectors. The standard installer and the standard image build it on the device
   after the sentence pack arrives (about a minute), as they do when the detectors change.
@@ -396,12 +405,18 @@ from there.
   By default the server downloads them from the data host.
 - **Analyzer version**: `GET /health` and every `/analyze/text` result carry
   `analyzerVersion`. It is a hash of the spaCy, model and library versions, the token-shaping
-  modules, the grammar detectors, the installed dictionary pack and whether SyntaxDot is installed. The analysis cache stores it
+  modules, the installed dictionary pack and whether SyntaxDot is installed. The grammar
+  detectors are not in it, so a detector change does not analyze stored texts again. The analysis cache stores it
   (`text_tokens.analyzer_version`), and the repository records when each version first appeared
   on the device (`analyzerSeen`). When a text is opened and its analysis is older than the
   device's analyzer, the reader analyzes it again once, in the background. Another device's
   analysis from an old log is kept, and so is the analysis when an older analyzer comes back. A new analyzer version drops the
   text's grammar hits.
+- **Grammar version**: `GRAMMAR_VERSION` (`apps/web/src/services/liveGrammar.ts`) goes up when
+  the detectors change. Hits of an older version stay shown until newer ones are made. The opened
+  text gets them at once. On a computer, `fillGrammar` renews the rest in the background, one
+  text at a time, after any opened text, and rests after each text as long as the text took.
+  A phone without a language server takes the newer hits from the computer's bundles.
 
 ## Checks
 

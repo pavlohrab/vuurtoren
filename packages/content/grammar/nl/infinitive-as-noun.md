@@ -5,8 +5,9 @@ level: B1
 group: infinitives
 order: 51
 summary: Any infinitive can be used as a het-word noun (het lezen, roken is ongezond), often where English uses an -ing form. Objects follow with van or come before it.
-practice: [gender]
+practice: [scramble]
 related: [participles, om-te-infinitive, de-het, word-formation]
+detects: [infinitive-as-noun]
 sources:
   [
     e-ANS 2.4.2 | https://e-ans.ivdnt.org/topics/pid/ans020402lingtopic,

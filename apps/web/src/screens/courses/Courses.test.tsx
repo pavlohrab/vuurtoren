@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -140,6 +140,23 @@ describe("Courses", () => {
       "href",
       "/grammar/inversion",
     );
+  });
+
+  it("offers a unit topic's Practice only when its session would have five exercises", async () => {
+    const ready = vi.fn(async (o: { topicId: string }) => o.topicId === "inversion");
+    const { user } = setup("/courses/demo-course/1", { topicPracticeReady: ready });
+    await screen.findByRole("heading", { level: 1, name: "Thema 1 Kennismaken" });
+    await user.click(screen.getByRole("tab", { name: "Grammar" }));
+    const practice = (id: string) =>
+      screen
+        .queryAllByRole("link", { name: "Practice" })
+        .find((a) => a.getAttribute("href") === `/grammar/${id}/practice`) ?? null;
+    await waitFor(() => expect(practice("inversion")).not.toBeNull());
+    await waitFor(() =>
+      expect(ready).toHaveBeenCalledWith(expect.objectContaining({ topicId: "word-order-v2" })),
+    );
+    await act(async () => undefined);
+    expect(practice("word-order-v2")).toBeNull();
   });
 
   it("sets a unit boundary by clicking a page in the outline editor", async () => {

@@ -254,9 +254,9 @@ describe("annotations", () => {
 
   it("a 0.4.5 database opens: the table is added and kept annotation events apply", async () => {
     const driver = await createNodeDriver();
-    // The schema of 0.4.5: every migration but this release's.
-    for (const step of MIGRATIONS.slice(0, -1)) for (const sql of step) await driver.exec(sql);
-    await driver.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    // The schema of 0.4.5: every migration before the annotations table (the 20th).
+    for (const step of MIGRATIONS.slice(0, 19)) for (const sql of step) await driver.exec(sql);
+    await driver.exec(`PRAGMA user_version = 19`);
     const row = (id: string, ms: number, event: AppEvent) =>
       driver.exec(
         "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",

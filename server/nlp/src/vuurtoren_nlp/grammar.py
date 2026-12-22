@@ -23,6 +23,7 @@ Usage::
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -1313,6 +1314,449 @@ def detect_object_pronoun(s: Sentence) -> Iterable[Hit]:
         yield Hit("object-pronouns", (t.i,), note)
 
 
+# ------------------------------------------------------------- topic detectors (0.4.8)
+# Closed classes from the topic pages, read with the parse. Each one was measured on fresh
+# Tatoeba sentences before it was registered.
+
+SUBJECT_PRONOUNS = frozenset(words("subject_pronouns.txt"))
+
+
+def detect_personal_pronoun(s: Sentence) -> Iterable[Hit]:
+    """A personal pronoun as the subject of a clause with a finite verb: ``Wij wonen``."""
+    for t in s.toks:
+        low = t.text.lower()
+        if low not in SUBJECT_PRONOUNS or t.pos != "PRON" or t.dep not in {"nsubj", "nsubj:pass"}:
+            continue
+        head = s.head_of(t)
+        if head is None or (fin := s.finite_of(head)) is None:
+            continue
+        if low == "het" and s.children(head, "csubj", "ccomp"):
+            continue  # "Het is leuk om te zwemmen": het stands in for the clause
+        yield Hit(
+            "personal-pronouns", (t.i,), f"«{t.text}» is the subject of the verb «{fin.text}»."
+        )
+
+
+_UNIT = "(?:een|twee|drie|vier|vijf|zes|zeven|acht|negen)"
+_TEEN = "(?:tien|elf|twaalf|dertien|veertien|vijftien|zestien|zeventien|achttien|negentien)"
+_TENS = "(?:twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig)"
+_BELOW_100 = f"(?:{_UNIT}en{_TENS}|{_TENS}|{_TEEN}|{_UNIT})"
+_BELOW_1000 = f"(?:{_UNIT}?honderd{_BELOW_100}?|{_BELOW_100})"
+_CARDINAL = re.compile(
+    f"nul|(?:{_BELOW_1000}?(?:duizend|miljoen|miljard){_BELOW_1000}?)|{_BELOW_1000}"
+)
+ORDINAL_IRREGULAR = frozenset({"eerste", "derde"})
+
+
+def _is_number_word(low: str) -> bool:
+    """A cardinal spelled out (``twee``, ``drieëntwintig``, ``tweeduizend``, ``één``).
+    ``een`` never: as a word it is the article far more often than the number."""
+    if low == "één":
+        return True
+    if low == "een":
+        return False
+    return _CARDINAL.fullmatch(low.replace("ë", "e")) is not None
+
+
+_UNITS = {
+    w: n
+    for n, w in enumerate(
+        ["een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen"], 1
+    )
+}
+_TEENS = {
+    w: n
+    for n, w in enumerate(
+        [
+            "tien",
+            "elf",
+            "twaalf",
+            "dertien",
+            "veertien",
+            "vijftien",
+            "zestien",
+            "zeventien",
+            "achttien",
+            "negentien",
+        ],
+        10,
+    )
+}
+_TENS_VALUE = {
+    w: n * 10
+    for n, w in enumerate(
+        ["twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"], 2
+    )
+}
+_BIG = (("miljard", 10**9), ("miljoen", 10**6), ("duizend", 1000), ("honderd", 100))
+
+
+def _number_value(low: str) -> int | None:
+    """The value of a cardinal spelled out: ``drieëntwintig`` 23, ``tweeduizend`` 2000."""
+    low = low.replace("ë", "e").replace("é", "e")
+    if low == "nul":
+        return 0
+    for word, mult in _BIG:
+        if word in low:
+            left, right = low.split(word, 1)
+            a = _number_value(left) if left else 1
+            b = _number_value(right) if right else 0
+            return None if a is None or b is None else a * mult + b
+    if low in _UNITS:
+        return _UNITS[low]
+    if low in _TEENS:
+        return _TEENS[low]
+    if low in _TENS_VALUE:
+        return _TENS_VALUE[low]
+    m = re.fullmatch(f"({_UNIT})en({_TENS})", low)
+    return _UNITS[m[1]] + _TENS_VALUE[m[2]] if m else None
+
+
+def _is_ordinal_word(low: str) -> bool:
+    """An ordinal spelled out: ``eerste``, ``derde``, ``tweede``, ``achtste``, ``twintigste``."""
+    if low in ORDINAL_IRREGULAR:
+        return True
+    for suffix in ("ste", "de"):
+        stem = low[: -len(suffix)]
+        if low.endswith(suffix) and stem != "een" and _is_number_word(stem):
+            return True
+    return False
+
+
+def detect_numbers(s: Sentence) -> Iterable[Hit]:
+    """A number written as a word: a cardinal (``drie``) or an ordinal (``tweede``)."""
+    for t in s.toks:
+        low = t.text.lower()
+        if any(ch.isdigit() for ch in low):
+            continue
+        if t.pos == "NUM" and _is_number_word(low):
+            value = _number_value(low)
+            note = f"«{t.text}» is the number {value}." if value is not None else ""
+            yield Hit("numbers", (t.i,), note or f"«{t.text}» is a number.")
+        elif t.pos == "ADJ" and _is_ordinal_word(low):
+            yield Hit(
+                "numbers", (t.i,), f"«{t.text}» is an ordinal number, like “first” or “second”."
+            )
+
+
+DAYS = frozenset(words("days.txt"))
+MONTHS = frozenset(words("months.txt"))
+DAY_PARTS = frozenset({"ochtends", "morgens", "middags", "avonds", "nachts"}) | {
+    d + "s" for d in DAYS
+}
+CLOCK_AFTER = frozenset({"om", "tot", "vanaf", "rond", "is", "was"})
+
+
+DAY_PART_MEANING = {
+    "ochtends": "in the morning",
+    "morgens": "in the morning",
+    "middags": "in the afternoon",
+    "avonds": "in the evening",
+    "nachts": "at night",
+}
+DAY_ENGLISH = {
+    "maandag": "Mondays",
+    "dinsdag": "Tuesdays",
+    "woensdag": "Wednesdays",
+    "donderdag": "Thursdays",
+    "vrijdag": "Fridays",
+    "zaterdag": "Saturdays",
+    "zondag": "Sundays",
+}
+
+
+def _clock(words_: list[str]) -> str | None:
+    """The clock time of ``half vier`` (3:30), ``kwart over twee`` (2:15), ``drie uur`` (3:00)."""
+
+    def hour(w: str) -> int | None:
+        n = int(w) if w.isdigit() else 1 if w == "een" else _number_value(w)
+        return n if n is not None and 1 <= n <= 24 else None
+
+    def before(h: int) -> int:
+        """The hour before, on a 12-hour clock: half een is 12:30."""
+        return 12 if h == 1 else h - 1
+
+    low = [w.lower() for w in words_]
+    if len(low) == 2 and low[0] == "half" and (h := hour(low[1])):
+        return f"{before(h)}:30"
+    if len(low) == 3 and low[0] == "kwart" and (h := hour(low[2])):
+        return f"{h}:15" if low[1] == "over" else f"{before(h)}:45" if low[1] == "voor" else None
+    if len(low) == 2 and low[1] == "uur" and (h := hour(low[0])):
+        return f"{h}:00"
+    return None
+
+
+def _time_note(span: list[Token]) -> str:
+    """What a time expression says: the clock time, a day or month (small letter), a date or a
+    part of the day."""
+    words_ = " ".join(x.text for x in span)
+    body = [x for x in span if not (x.pos == "ADP" and x.text.lower() in {"om", "op", "in"})]
+    lows = [x.text.lower() for x in body]
+    if (clock := _clock(lows)) is not None:
+        return f"«{words_}» is {clock}."
+    if len(body) == 2 and body[0].text in {"'s", "’s"}:
+        part = lows[1]
+        meaning = DAY_PART_MEANING.get(part) or f"on {DAY_ENGLISH[part[:-1]]}"
+        return f"«{words_}» means “{meaning}”."
+    if len(body) == 2 and lows[1] in MONTHS:
+        return f"«{words_}» is a date, with the day first."
+    if len(body) == 1 and lows[0] in DAYS:
+        return f"«{body[0].text}» is a day, written with a small letter."
+    if len(body) == 1 and lows[0] in MONTHS:
+        return f"«{body[0].text}» is a month, written with a small letter."
+    return f"«{words_}» says when."
+
+
+def _time_span(toks: list[Token], k: int) -> list[Token]:
+    """The time expression that starts at ``toks[k]``, or []."""
+    t = toks[k]
+    low = t.text.lower()
+    nxt = toks[k + 1] if k + 1 < len(toks) else None
+    after = toks[k + 2] if k + 2 < len(toks) else None
+
+    def number(x: Token) -> bool:
+        return _is_number_word(x.text.lower()) or x.text.isdigit()
+
+    if low == "half" and nxt is not None and number(nxt):
+        return [t, nxt]
+    if low == "kwart" and nxt is not None and after is not None:
+        return [t, nxt, after] if nxt.text.lower() in {"over", "voor"} and number(after) else []
+    if number(t) and nxt is not None and nxt.text.lower() == "uur":
+        prev = toks[k - 1].text.lower() if k > 0 else ""
+        return [t, nxt] if prev in CLOCK_AFTER else []  # "twee uur wachten" is a duration
+    if low in DAYS or low in MONTHS:
+        if t.text[0].isupper() and k > 0:
+            return []  # a capital inside the sentence is a name ("Augustus")
+        if low in MONTHS and k > 0 and number(toks[k - 1]):
+            return [toks[k - 1], t]  # a date: the day comes first, "vijf mei"
+        return [t]
+    if low in DAY_PARTS and k > 0 and toks[k - 1].text in {"'s", "’s"}:
+        return [toks[k - 1], t]
+    return []
+
+
+def detect_dates_time(s: Sentence) -> Iterable[Hit]:
+    """Clock times (``om half vier``, ``kwart over twee``), days, months and ``'s avonds``."""
+    toks = s.toks
+    used: set[int] = set()
+    for k in range(len(toks)):
+        span = _time_span(toks, k)
+        if not span or any(x.i in used for x in span):
+            continue
+        first = toks.index(span[0])
+        prep = toks[first - 1] if first > 0 else None
+        if prep is not None and prep.pos == "ADP" and prep.text.lower() in {"om", "op", "in"}:
+            span = [prep, *span]
+        used.update(x.i for x in span)
+        if any(ch.isdigit() for x in span for ch in x.text):
+            continue
+        yield Hit("dates-and-time", tuple(x.i for x in span), _time_note(span))
+
+
+# Subject pronoun -> the verb numbers it takes ("zij" and "ze" can be one person or several).
+PRONOUN_NUMBER = {
+    "ik": {"Sing"},
+    "jij": {"Sing"},
+    "je": {"Sing"},
+    "u": {"Sing"},
+    "hij": {"Sing"},
+    "het": {"Sing"},
+    "men": {"Sing"},
+    "zij": {"Sing", "Plur"},
+    "ze": {"Sing", "Plur"},
+    "wij": {"Plur"},
+    "we": {"Plur"},
+    "jullie": {"Plur"},
+    "dit": {"Sing"},
+    "dat": {"Sing"},
+    "deze": {"Sing", "Plur"},
+    "die": {"Sing", "Plur"},
+}
+
+
+def _subject_numbers(s: Sentence, sub: Token) -> set[str]:
+    """The verb numbers a subject takes: from the pronoun table, or plural for a plural or
+    coordinated noun. Empty when the subject gives no clear number."""
+    if sub.pos == "PRON":
+        return PRONOUN_NUMBER.get(sub.text.lower(), set())
+    if sub.pos in {"NOUN", "PROPN"}:
+        plural = "Number=Plur" in _morph(sub) or bool(s.children(sub, "conj"))
+        return {"Plur"} if plural else {"Sing"}
+    return set()
+
+
+def _as_written(toks: list[Token]) -> str:
+    """Words as the text has them: a space only where the offsets leave a gap (``Jan, Piet``)."""
+    out = ""
+    for k, t in enumerate(toks):
+        out += (" " if k and t.start > toks[k - 1].end else "") + t.text
+    return out
+
+
+def detect_present_tense(s: Sentence) -> Iterable[Hit]:
+    """A finite verb in the present tense that agrees with its subject: ``Mijn broer woont``."""
+    words_ = s.words
+    for v in s.toks:
+        if not _is_fin(v) or "Tense=Pres" not in _morph(v) or v.dep in {"aux", "aux:pass"}:
+            continue
+        if any(m in _morph(c) for c in s.children(v) for m in ("VerbForm=Part", "VerbForm=Inf")):
+            continue  # part of a perfect or a verb cluster
+        if words_ and words_[0].i == v.i and not s.is_question:
+            continue  # the verb first without a question: a command
+        subs = s.subjects(s.clause_head(v))
+        number = next((m[len("Number=") :] for m in _morph(v) if m.startswith("Number=")), None)
+        if not subs or number is None or number not in _subject_numbers(s, subs[0]):
+            continue
+        # "Jan en Piet wonen": the subject runs to its last conjunct that is a noun too.
+        conj = [c for c in s.children(subs[0], "conj") if c.pos in {"NOUN", "PROPN", "PRON"}]
+        last = max([subs[0], *conj], key=lambda x: x.i)
+        subject = _as_written([x for x in s.toks if subs[0].i <= x.i <= last.i])
+        yield Hit(
+            "present-tense",
+            (v.i,),
+            f"«{v.text}» is the present tense of «{v.lemma}», "
+            f"in the form that goes with the subject «{subject}».",
+        )
+
+
+def detect_preposition(s: Sentence) -> Iterable[Hit]:
+    """A preposition before its noun or pronoun: ``op de tafel``, ``met haar``."""
+    for p in s.toks:
+        if p.pos != "ADP" or p.dep != "case":
+            continue
+        obj = s.head_of(p)
+        if obj is None or obj.pos not in {"NOUN", "PROPN", "PRON"} or obj.i < p.i:
+            continue
+        if obj.text.lower() in PRONOMINAL_HEADS:
+            continue  # "daar … aan": a pronominal adverb, its own topic
+        yield Hit(
+            "prepositions", (p.i,), f"«{p.text}» links «{obj.text}» to the rest of the sentence."
+        )
+
+
+INDEFINITES = frozenset(words("indefinites.txt"))
+
+
+def detect_indefinite(s: Sentence) -> Iterable[Hit]:
+    """iemand, niemand, iedereen, iets, niets, alles, elk(e), ieder(e), alle, sommige, allemaal."""
+    for t in s.toks:
+        low = t.text.lower()
+        if low not in INDEFINITES or t.pos not in {"PRON", "DET", "ADJ", "ADV", "NUM"}:
+            continue
+        if low == "alle" and t.pos not in {"DET", "PRON"}:
+            continue
+        noun = s.head_of(t)
+        if t.dep == "det" and noun is not None and noun.pos == "NOUN":
+            # "alle mannen": the noun names them, the word says how many.
+            yield Hit(
+                "indefinite-pronouns",
+                (t.i,),
+                f"«{t.text}» goes with «{noun.text}» and says how many are meant.",
+            )
+            continue
+        yield Hit(
+            "indefinite-pronouns",
+            (t.i,),
+            f"«{t.text}» refers to people or things without saying exactly which.",
+        )
+
+
+TOPIC_ADVERBS = frozenset(words("topic_adverbs.txt"))
+# Verbs whose adjective says what the subject or object is, not how the action goes.
+COPULA_LIKE = frozenset(
+    {"zijn", "worden", "blijven", "lijken", "blijken", "uitzien", "vinden", "maken", "houden"}
+)
+
+
+def detect_adverb(s: Sentence) -> Iterable[Hit]:
+    """One of the adverbs the page lists, or an adjective that says how something is done
+    (``Hij rijdt snel``)."""
+    for t in s.toks:
+        if t.dep != "advmod" or not t.text.isalpha():
+            continue  # an emoji, a digit or a mark the parser took for a word
+        low = t.text.lower()
+        if t.pos == "ADV" and low in TOPIC_ADVERBS:
+            yield Hit("adverbs", (t.i,), f"«{t.text}» is an adverb, so it never takes an ending.")
+            continue
+        head = s.head_of(t)
+        if t.pos != "ADJ" or low != t.lemma.lower() or head is None or head.pos != "VERB":
+            continue
+        if head.lemma.lower() in COPULA_LIKE or s.children(head, "cop"):
+            continue
+        if any(m.text.lower() == "te" for m in s.children(head, "mark")):
+            continue  # "moeilijk te zeggen"
+        yield Hit(
+            "adverbs",
+            (t.i,),
+            f"«{t.text}» is an adjective used as an adverb, so it takes no -e.",
+        )
+
+
+# Verbs that take a bare infinitive: the infinitive under them is a verb, not a noun.
+BARE_INFINITIVE_VERBS = MODALS | {
+    "zullen",
+    "gaan",
+    "komen",
+    "blijven",
+    "leren",
+    "helpen",
+    "zien",
+    "horen",
+    "laten",
+    "voelen",
+    "durven",
+    "hoeven",
+}
+
+
+def _plural_noun(s: Sentence, v: Token, subject: bool) -> bool:
+    """The -en form is a plural noun, not an infinitive: as the subject of a plural verb
+    (``Flikken zijn …``), or where the sentence parse (SyntaxDot) reads it as a plural noun
+    (``voor flikken``: flik)."""
+    if v.syn is not None and v.syn.pos == "NOUN" and "Number=Plur" in v.syn.morph.split("|"):
+        return True
+    if subject:
+        head = s.head_of(v)
+        fin = s.finite_of(head) if head is not None else None
+        return fin is not None and "Number=Plur" in _morph(fin)
+    return False
+
+
+def detect_infinitive_noun(s: Sentence) -> Iterable[Hit]:
+    """An infinitive used as a noun: the subject (``Zwemmen is gezond``), after ``het`` or after a
+    preposition (``van het lezen``). Without ``het`` a plural noun is left alone (``voor
+    flikken``); with it, never a plural, which takes ``de``."""
+    toks = s.toks
+    for v in toks:
+        low = v.text.lower()
+        if v.pos != "VERB" or "VerbForm=Inf" not in _morph(v):
+            continue
+        if low != v.lemma.lower() or not low.endswith("n"):
+            continue
+        kids = s.children(v)
+        if any(c.dep == "mark" and c.text.lower() in {"te", "om"} for c in kids):
+            continue
+        if any(c.dep in {"aux", "aux:pass", "cop"} for c in kids):
+            continue  # a verb cluster: "zal kunnen lezen"
+        k = toks.index(v)
+        if [x.text.lower() for x in toks[max(0, k - 2) : k]] == ["aan", "het"]:
+            continue  # "aan het lezen": the progressive
+        head = s.head_of(v)
+        if head is not None and head.lemma.lower() in BARE_INFINITIVE_VERBS:
+            continue
+        het = [c for c in kids if c.dep == "det" and c.text.lower() == "het"]
+        subject = v.dep in {"nsubj", "nsubj:pass", "csubj"} and not s.children(v, "obj")
+        after_prep = bool(s.children(v, "case")) and v.dep in {"obl", "nmod"}
+        if not het and (subject or after_prep) and _plural_noun(s, v, subject):
+            continue
+        if subject or het or after_prep:
+            yield Hit(
+                "infinitive-as-noun",
+                tuple(sorted([*(d.i for d in het), v.i])),
+                f"«{v.text}» is a verb used as a noun. It is a het-word.",
+            )
+
+
 DETECTORS: tuple[Detector, ...] = (
     detect_inversion,
     detect_question,
@@ -1351,6 +1795,14 @@ DETECTORS: tuple[Detector, ...] = (
     detect_inseparable,
     detect_modal_particle,
     detect_object_pronoun,
+    detect_personal_pronoun,
+    detect_numbers,
+    detect_dates_time,
+    detect_present_tense,
+    detect_preposition,
+    detect_indefinite,
+    detect_adverb,
+    detect_infinitive_noun,
 )
 
 TOPICS: frozenset[str] = frozenset(
@@ -1394,6 +1846,14 @@ TOPICS: frozenset[str] = frozenset(
         "inseparable-prefixes",
         "modal-particles",
         "object-pronouns",
+        "personal-pronouns",
+        "numbers",
+        "dates-and-time",
+        "present-tense",
+        "prepositions",
+        "indefinite-pronouns",
+        "adverbs",
+        "infinitive-as-noun",
     }
 )
 """Topic ids the detectors can produce (a subset of the topic pages)."""

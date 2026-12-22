@@ -372,6 +372,12 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        PRIMARY KEY (text_id, segment)
      )`,
   ],
+  [
+    // Grammar topic answers (ExerciseAnswered v2): the page an answer was about, and whether it
+    // came from a topic session. Older answers came from word practice.
+    `ALTER TABLE practice_answers ADD COLUMN topic TEXT`,
+    `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 /** Latest schema version. */

@@ -96,7 +96,7 @@ import {
   marginMarks,
   noteRecentTopic,
   readRecentTopics,
-  topicPriority,
+  suggestTopics,
   topicsInText,
 } from "./reader/grammarMarks.js";
 import { FocusChip, MarkCard } from "./reader/ReaderGrammar.js";
@@ -136,6 +136,7 @@ import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
 import { UpLink, useGoUp } from "../shell/UpLink.js";
+import { topicsReadyChanged } from "./grammar/topicReady.js";
 
 /** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
 const throughLine = (pct: number, minutes: number) =>
@@ -944,13 +945,26 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // margin marks, or all hits of one focus topic.
   // They are also loaded when a word is selected, as context for "Explain this sentence".
   const marksOn = settingsQ.data?.grammarMarks ?? true;
+  // Hits of an older grammar version stay shown while the newer ones are made.
+  const storedGrammarQ = useQuery({
+    queryKey: ["grammar", "stored", textId],
+    queryFn: () => services.storedGrammar?.(textId) ?? null,
+    enabled: data != null && !data.analysisPending && services.storedGrammar != null,
+    staleTime: Infinity,
+  });
   const grammarQ = useQuery({
     queryKey: ["grammar", "text", textId],
     queryFn: () => services.textGrammar(textId),
     enabled: data != null && !data.analysisPending,
     staleTime: Infinity,
     retry: 1,
+    placeholderData: () => storedGrammarQ.data ?? undefined,
   });
+  // Fresh hits can make a grammar topic ready for practice.
+  const hitsAt = grammarQ.isSuccess && !grammarQ.isPlaceholderData ? grammarQ.dataUpdatedAt : 0;
+  useEffect(() => {
+    if (hitsAt) topicsReadyChanged(qc);
+  }, [hitsAt, qc]);
   // For a report sent from here: what this device shows, to compare with another's.
   useEffect(() => {
     if (!data || !plan) return;
@@ -1233,12 +1247,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   );
   const pickerTopics = useMemo(() => topicsInText(hits), [hits]);
   const suggestedTopics = useMemo(
-    () =>
-      pickerTopics
-        .map((t) => ({ ...t, score: topicPriority(t.topic, markContext) }))
-        .filter((t) => t.score >= 1.5)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 4),
+    () => suggestTopics(pickerTopics, markContext),
     [pickerTopics, markContext],
   );
   const chooseFocus = (topic: GrammarTopic | null) => {

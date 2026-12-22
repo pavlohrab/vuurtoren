@@ -2142,6 +2142,39 @@ describe("live bundled analysis", () => {
     await desktop.close();
   });
 
+  it("a topic cloze on a story sentence shows the story's English, not the translator's", async () => {
+    const backend = fakeBackend({});
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const s = (await loadStories()).find((x) =>
+      x.grammar?.some((h) => h.topic === "prepositions"),
+    )!;
+    const id = `story:nl:${s.slug}`;
+    await repo.append({
+      type: "TextImported",
+      textId: id,
+      title: s.title,
+      lang: "nl",
+      source: { kind: "paste", ref: `story:${s.slug}` },
+      content: s.content,
+    });
+    // The bundle's analysis, stored as opening the story stores it (no background re-analysis).
+    await repo.saveTextAnalysis({
+      textId: id,
+      contentHash: contentHash(s.content),
+      tokens: s.tokens,
+      analyzerVersion: s.analyzerVersion,
+    });
+    const exs = await services.startTopicPractice({
+      detects: ["prepositions"],
+      kinds: ["topic-cloze"],
+      topicId: "prepositions",
+    });
+    expect(exs.length).toBeGreaterThan(0);
+    const english = new Set(s.sentences.map(([, , en]) => en));
+    for (const e of exs) expect(english).toContain(e.prompt.translation);
+  });
+
   it("bundled stories are re-analysed one at a time, as the reader opens them, never all at once", async () => {
     const backend = fakeBackend({ analyzer: "a9-server" });
     const { repo, services } = await setup(backend);

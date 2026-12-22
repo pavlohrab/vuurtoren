@@ -132,6 +132,24 @@ describe("choosing a word's exercise (5.7.3)", () => {
     expect(m.get("word-order")).toBe(1);
   });
 
+  it("a grammar answer moves no rung", () => {
+    expect(hardestRight([{ ...a("scramble", 1), fromTopic: true }], "huis")).toBe(0);
+    expect(hardestRight([{ ...a("scramble", 1), fromTopic: true }, a("gender", 1)], "huis")).toBe(
+      2,
+    );
+  });
+
+  it("missesByPoint ignores topic answers", () => {
+    const m = missesByPoint(
+      [
+        { ...a("gender", 0, 5), fromTopic: true },
+        { ...a("scramble", 0, 6), fromTopic: true },
+      ],
+      2,
+    );
+    expect(m.size).toBe(0);
+  });
+
   it("a point the AI named in your own sentence counts, even when the word was right", () => {
     const m = missesByPoint([{ ...a("use", 1, 5), point: "word-order" }], 2);
     expect(m.get("word-order")).toBe(1);

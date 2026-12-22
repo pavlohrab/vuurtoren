@@ -142,6 +142,36 @@ describe("text bundles", () => {
     expect((await b.textExtras("t1"))?.sentences).toEqual(SENTENCES);
   });
 
+  it("asks again for a text whose grammar is older than the app's, and takes the newer hits", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 1, hits: HITS });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: SENTENCES,
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 1 });
+    expect((await b.textGrammar("t1"))?.version).toBe(1);
+
+    // The computer updates and detects the text again; the phone (no language server) has v1.
+    const newer = [{ ...HITS[0]!, topic: "personal-pronouns" }];
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 2, hits: newer });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 2 });
+    const got = await b.textGrammar("t1");
+    expect(got?.version).toBe(2);
+    expect(got?.hits).toEqual(newer);
+  });
+
   it("a device that took the offline extras takes the AI English made after, while the text is unopened there", async () => {
     const { store, a, b, keyA, keyB } = await twoDevices();
     await a.saveTextAnalysis({
@@ -244,6 +274,195 @@ describe("text bundles", () => {
     const s = await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => T0 + 3_600_000 });
     expect(s.problems ?? []).toEqual([]);
     expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+  });
+
+  describe("a text whose grammar is older than the app's, and English from AI made after", () => {
+    // The phone took the laptop's v1 bundle with offline English; the laptop then detects the
+    // text again (v2) and adds English from AI. The phone syncs as the live app does, with both
+    // the grammar version and the newer-bundle check.
+    async function mixed(unopened: boolean, analyzer = "v1", ai = true) {
+      const { store, a, b, keyA, keyB } = await twoDevices();
+      await a.saveTextAnalysis({
+        textId: "t1",
+        contentHash: HASH,
+        tokens: TOKENS,
+        analyzerVersion: "v1",
+      });
+      await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 1, hits: HITS });
+      await a.saveTextExtras({
+        textId: "t1",
+        contentHash: HASH,
+        analyzerVersion: "v1",
+        madeAt: T0 + 5,
+        sentences: SENTENCES,
+        englishBy: "offline",
+      });
+      await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+      await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 1 });
+      expect((await b.textExtras("t1"))?.englishBy).toBe("offline");
+
+      // An updated language server may also analyse the text again (a new analyzer version).
+      if (analyzer !== "v1") {
+        await a.saveTextAnalysis({
+          textId: "t1",
+          contentHash: HASH,
+          tokens: TOKENS,
+          analyzerVersion: analyzer,
+        });
+      }
+      const newer = [{ ...HITS[0]!, topic: "personal-pronouns" }];
+      await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 2, hits: newer });
+      const aiSentences = [
+        {
+          ...SENTENCES[0]!,
+          english: "The cat sleeps.",
+          source: { kind: "ai" as const, model: "m" },
+        },
+      ];
+      await a.saveTextExtras({
+        textId: "t1",
+        contentHash: HASH,
+        analyzerVersion: analyzer,
+        madeAt: T0 + 30_000,
+        sentences: ai ? aiSentences : SENTENCES,
+        englishBy: ai ? "offline+ai" : "offline",
+      });
+      await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+
+      let gets = 0;
+      const counting: SyncStore = {
+        ...store,
+        get: (path) => {
+          if (path.includes("/analyses/")) gets++;
+          return store.get(path);
+        },
+      };
+      const asked: string[] = [];
+      const newerBundle = async (id: string) => {
+        asked.push(id);
+        return unopened;
+      };
+      await syncOnce(b, counting, keyB, {
+        deviceName: "Phone",
+        grammarVersion: 2,
+        newerBundle,
+        now: () => T0 + 3_600_000,
+      });
+      const getsNow = () => gets;
+      return { store, counting, b, keyB, newer, aiSentences, gets, getsNow, asked };
+    }
+
+    it("an opened text takes the newer grammar and keeps the English it showed", async () => {
+      const { store, b, keyB, newer, gets, asked } = await mixed(false);
+      const grammar = await b.textGrammar("t1");
+      expect(grammar?.version).toBe(2);
+      expect(grammar?.hits).toEqual(newer);
+      const extras = await b.textExtras("t1");
+      expect(extras?.englishBy).toBe("offline");
+      expect(extras?.sentences).toEqual(SENTENCES);
+      // One download for the text, through one path, and the open-text rule was asked.
+      expect(gets).toBe(1);
+      expect(asked).toEqual(["t1"]);
+      // The phone does not send the laptop's grammar back with its own English.
+      await syncOnce(b, store, keyB, { deviceName: "Phone", now: () => T0 + 3_700_000 });
+      expect([...store.files.keys()].filter((p) => p.includes("/analyses/"))).toHaveLength(1);
+    });
+
+    it("an unopened text takes the newer grammar and the English from AI", async () => {
+      const { b, newer, aiSentences, gets } = await mixed(true);
+      expect((await b.textGrammar("t1"))?.hits).toEqual(newer);
+      const extras = await b.textExtras("t1");
+      expect(extras?.englishBy).toBe("offline+ai");
+      expect(extras?.sentences).toEqual(aiSentences);
+      expect(gets).toBe(1);
+    });
+
+    describe("and the laptop analysed the text again (another analyzer version)", () => {
+      // Its tokens would leave the phone's English on the old analysis, which then stops showing.
+      async function keepsItsOwn(unopened: boolean, ai: boolean) {
+        const { b, keyB, counting, getsNow } = await mixed(unopened, "v2", ai);
+        const state = (await b.analysisStates()).find((s) => s.textId === "t1");
+        expect(state?.analyzerVersion).toBe("v1");
+        expect(state?.grammar).toBe(1);
+        const extras = await b.textExtras("t1");
+        expect(extras?.analyzerVersion).toBe("v1");
+        expect(extras?.englishBy).toBe("offline");
+        expect(extras?.sentences).toEqual(SENTENCES);
+        // Not downloaded again within the day.
+        await syncOnce(b, counting, keyB, {
+          deviceName: "Phone",
+          grammarVersion: 2,
+          newerBundle: async () => unopened,
+          now: () => T0 + 3 * 3_600_000,
+        });
+        expect(getsNow()).toBe(1);
+      }
+
+      it("an opened text keeps its analysis, grammar and English", async () => {
+        await keepsItsOwn(false, true);
+      });
+
+      it("a text past the newer-bundle day keeps its analysis, grammar and English", async () => {
+        // takesNewerBundle says no for a text added more than a day ago, opened or not.
+        await keepsItsOwn(false, false);
+      });
+
+      it("an unopened text in its first day takes the whole newer bundle", async () => {
+        const { b, newer, aiSentences } = await mixed(true, "v2");
+        const state = (await b.analysisStates()).find((s) => s.textId === "t1");
+        expect(state?.analyzerVersion).toBe("v2");
+        expect((await b.textGrammar("t1"))?.hits).toEqual(newer);
+        const extras = await b.textExtras("t1");
+        expect(extras?.analyzerVersion).toBe("v2");
+        expect(extras?.sentences).toEqual(aiSentences);
+      });
+    });
+  });
+
+  it("a bundle that brings no newer grammar is not downloaded again every round", async () => {
+    const { store, a, b, keyA, keyB } = await twoDevices();
+    await a.saveTextAnalysis({
+      textId: "t1",
+      contentHash: HASH,
+      tokens: TOKENS,
+      analyzerVersion: "v1",
+    });
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 1, hits: HITS });
+    await a.saveTextExtras({
+      textId: "t1",
+      contentHash: HASH,
+      analyzerVersion: "v1",
+      madeAt: T0 + 5,
+      sentences: SENTENCES,
+    });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await syncOnce(b, store, keyB, { deviceName: "Phone", grammarVersion: 1 });
+
+    // The phone updates (grammar 2); the laptop and its server stay on grammar 1.
+    let gets = 0;
+    const counting: SyncStore = {
+      ...store,
+      get: (path) => {
+        if (path.includes("/analyses/")) gets++;
+        return store.get(path);
+      },
+    };
+    const at = T0 + 3_600_000;
+    const round = (t: number) =>
+      syncOnce(b, counting, keyB, { deviceName: "Phone", grammarVersion: 2, now: () => t });
+    await round(at);
+    expect(gets).toBe(1);
+    // The same v1 bundle again: not every 15 minutes.
+    await round(at + 16 * 60_000);
+    await round(at + 32 * 60_000);
+    expect(gets).toBe(1);
+
+    // The laptop updates later: the phone still gets the newer hits, within a day.
+    const newer = [{ ...HITS[0]!, topic: "personal-pronouns" }];
+    await a.saveTextGrammar({ textId: "t1", contentHash: HASH, version: 2, hits: newer });
+    await syncOnce(a, store, keyA, { deviceName: "Laptop" });
+    await round(at + 25 * 3_600_000);
+    expect((await b.textGrammar("t1"))?.version).toBe(2);
   });
 
   it("waits a little for grammar and extras before sending a bundle without them", async () => {
