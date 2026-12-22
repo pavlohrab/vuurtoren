@@ -942,6 +942,7 @@ test("H12: the words-left count rolls when a word goes (412)", async ({ page }, 
   await expect(line).toHaveCount(1, { timeout: 20000 });
   const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
   await finishAll(page);
+  await page.waitForTimeout(PAST_ARMING);
   await holdRoll(page, ".word-stack-count", 150, () =>
     page.getByRole("button", { name: "I know it" }).click(),
   );
@@ -1508,9 +1509,17 @@ async function demoStack(page: Page): Promise<Locator> {
 test("H5 H6 H7: the stack card follows by transform, takes a flick and throws a copy (412)", async ({
   page,
 }, info) => {
+  // The demo dates its texts by the millisecond, so texts added in one millisecond change places
+  // and with them the first word. With a clock that never repeats it is always the same.
+  await page.addInitScript(() => {
+    const now = Date.now;
+    let last = 0;
+    Date.now = () => (last = Math.max(last + 1, now()));
+  });
   await page.setViewportSize({ width: 412, height: 915 });
   const card = await demoStack(page);
   const word = await card.locator("h2").textContent();
+  expect(word).toBe("strand");
   const box = (await card.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
