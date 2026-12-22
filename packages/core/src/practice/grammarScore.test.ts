@@ -143,6 +143,38 @@ describe("topicScore", () => {
     );
     expect([s.inProgressSince, s.refreshOn, s.refreshDue]).toEqual([at, null, false]);
   });
+  it("a passed refresh is over after its day", () => {
+    const at = DAY0 + 31 * DAY;
+    expect(
+      topicScore(
+        [...times(20, true, DAY0), ...times(8, true, at), ...times(3, false, at + DAY)],
+        at + 2 * DAY,
+      ),
+    ).toMatchObject({ state: "mastered", window: 20, right: 17 });
+  });
+  it("a failed refresh is over after its day", () => {
+    const at = DAY0 + 31 * DAY;
+    expect(
+      topicScore(
+        [
+          ...times(20, true, DAY0),
+          ...times(5, true, at),
+          ...times(3, false, at + 10 * MIN),
+          ...times(7, true, at + DAY),
+        ],
+        at + 2 * DAY,
+      ),
+    ).toMatchObject({ state: "mastered", answers: 15, window: 15, right: 12 });
+  });
+  it("judges a refresh on the answers so far during its day", () => {
+    const at = DAY0 + 31 * DAY;
+    const first = [...times(20, true, DAY0), ...times(1, false, at)];
+    expect(topicScore(first, at + MIN)).toMatchObject({ state: "in-progress", answers: 1 });
+    expect(topicScore([...first, ...times(3, true, at + MIN)], at + 5 * MIN)).toMatchObject({
+      state: "mastered",
+      answers: 24,
+    });
+  });
   it("walks the answers in time order, whatever order they come in", () => {
     const list = seq([4, false], [16, true], [5, false]);
     expect(topicScore([...list].reverse(), NOW)).toEqual(topicScore(list, NOW));

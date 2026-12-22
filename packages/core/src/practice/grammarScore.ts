@@ -68,8 +68,9 @@ export function topicScore(answers: readonly TopicAnswer[], now: number): TopicS
     return { n, window, right };
   };
 
-  // Closes the refresh once its study day is over: pass keeps Mastered (then the 70% hold
-  // applies as usual), a fail sets In progress and restarts the window at the refresh.
+  // Judges the refresh over its study day, once that day is over or at the last answer so far:
+  // a pass keeps Mastered (then the 70% hold applies as usual), a fail sets In progress and
+  // restarts the window at the refresh. The result can still change later in the refresh day.
   const closeRefresh = (end: number) => {
     if (!refresh) return;
     let right = 0;
@@ -90,7 +91,7 @@ export function topicScore(answers: readonly TopicAnswer[], now: number): TopicS
     if (!refresh && mastered && i > 0 && at >= refreshOnFor(sorted[i - 1]!.at)) {
       refresh = { from: i, day: studyDayStart(at) };
     }
-    if (refresh) continue; // the refresh decides the state at the end of its day
+    if (refresh) continue; // the refresh decides the state, over the whole of its day
     const c = counts(i + 1);
     if (mastered ? leaves(c.right, c.window, c.n) : enters(c.right, c.window, c.n))
       mastered = !mastered;
