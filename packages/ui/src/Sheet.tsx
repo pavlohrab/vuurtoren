@@ -73,6 +73,8 @@ const from = (v: string | undefined) =>
  * It is at most 78% of the screen tall. The word card asks for the mock's height instead, up to
  * 44 px under the screen's top: `full="calc(100dvh - 44px)"`, with content that fills it.
  *
+ * It is as wide as the window, also on a computer, and it is drawn for a phone only.
+ *
  * Two limits. Over an open modal Radix Dialog a sheet must be rendered inside that dialog, or a
  * tap in the sheet closes the dialog. And with a second sheet open over it, a modal sheet still
  * takes a Tab pressed while nothing has the focus, and that Tab does nothing.

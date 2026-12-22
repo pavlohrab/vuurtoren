@@ -1206,6 +1206,28 @@ describe("the drag sheet", () => {
       const fades = () => played.filter((p) => p.el === scrim());
       afterEach(() => void vi.restoreAllMocks());
 
+      it("comes back at once under reduced motion, with the sheet, and nothing plays on", async () => {
+        mockMatchMedia({ "(prefers-reduced-motion: reduce)": true });
+        const onOpenChange = vi.fn();
+        render(<Page start kind="drag" onOpenChange={onOpenChange} />);
+        wait(150);
+        fireEvent.click(scrim());
+        const out = played.slice(-2);
+        expect(out.map((p) => p.ms)).toEqual([150, 150]);
+        wait(60);
+        const { length } = played;
+        fire(sheet(), "pointerDown", 0);
+        expect(onOpenChange.mock.calls).toEqual([[false], [true]]);
+        for (const p of out) expect(p.cancel).toHaveBeenCalled();
+        expect(scrim().style).toMatchObject({ opacity: "1", visibility: "" });
+        fire(sheet(), "pointerUp", 0);
+        wait(300);
+        expect(played).toHaveLength(length);
+        expect(springs).toHaveLength(0);
+        expect(sheet()).toHaveAttribute("data-state", "open");
+        expect(scrim().style.opacity).toBe("1");
+      });
+
       it("goes to what belongs to its place in 200 ms, also while the finger holds still", async () => {
         await caughtEarly("0.34");
         // Past the peek there is no scrim. The style says so at once and the fade covers the step.
@@ -1422,6 +1444,57 @@ describe("the drag sheet", () => {
       fireEvent.click(button("Close"), { detail: 1 });
       expect(got).not.toHaveBeenCalled();
     });
+    it.each([
+      ["Move", false],
+      ["Close", false],
+      ["Row", true],
+    ])(
+      "a press on a row reaches only that row, wherever its click lands: %s",
+      async (name, counts) => {
+        const got = vi.fn();
+        render(
+          <Page start kind="drag" live="page" {...WITH_PEEK}>
+            {["Close", "Row", "Move"].map((n) => (
+              <button key={n} type="button" onClick={() => got(n)}>
+                <span>{n}</span> <i data-testid={n} />
+              </button>
+            ))}
+          </Page>,
+        );
+        act(() => springs.at(-1)!.opts.onUpdate(600));
+        const pressed = screen.getByText("Row");
+        fire(pressed, "pointerDown", 0);
+        fire(pressed, "pointerUp", 0);
+        // Another part of the same button is still the same button.
+        const el = screen.getByTestId(name);
+        expect(fireEvent.mouseDown(el, { detail: 1 })).toBe(counts);
+        fireEvent.click(el, { detail: 1 });
+        expect(got.mock.calls).toEqual(counts ? [["Row"]] : []);
+        // One click for one press: the next one is nobody's late click.
+        fireEvent.click(screen.getByTestId("Move"), { detail: 1 });
+        expect(got).toHaveBeenLastCalledWith("Move");
+      },
+    );
+    it("a press on a word reaches only that word", async () => {
+      const got = vi.fn();
+      render(
+        <Page start kind="drag" live="page" {...WITH_PEEK}>
+          <p onClick={(e) => got((e.target as Element).textContent)}>
+            <span>Zij</span> <span>woont</span>
+          </p>
+        </Page>,
+      );
+      act(() => springs.at(-1)!.opts.onUpdate(600));
+      for (const [click, calls] of [
+        ["woont", []],
+        ["Zij", [["Zij"]]],
+      ] as const) {
+        fire(screen.getByText("Zij"), "pointerDown", 0);
+        fire(screen.getByText("Zij"), "pointerUp", 0);
+        fireEvent.click(screen.getByText(click), { detail: 1 });
+        expect(got.mock.calls).toEqual(calls);
+      }
+    });
     it("a tap on a row of a rising sheet is still a tap on that row", async () => {
       const got = vi.fn();
       render(
@@ -1436,6 +1509,70 @@ describe("the drag sheet", () => {
       fire(button("Move"), "pointerUp", 0);
       fireEvent.click(button("Move"), { detail: 1 });
       expect(got).toHaveBeenCalledTimes(1);
+    });
+  });
+  describe("caught by its handle on the way down, the finger is then over the page", () => {
+    /** Pulled up from the peek, let go, caught on its way back and let go again. */
+    async function caught(p: Props = {}) {
+      const onPage = vi.fn();
+      const r = await opened({ ...WITH_PEEK, live: "page", onPage, ...p } as Props);
+      pull(handle(), -100, 0.1);
+      act(() => springs.at(-1)!.opts.onUpdate(350));
+      fire(handle(), "pointerDown", 0);
+      wait(60);
+      fire(handle(), "pointerUp", 0);
+      return { ...r, onPage };
+    }
+    it("its late click does not close the sheet by the scrim, and the next tap there does", async () => {
+      const { onOpenChange } = await caught({ live: "none" });
+      expect(fireEvent.mouseDown(scrim(), { detail: 1 })).toBe(false);
+      fireEvent.click(scrim(), { detail: 1 });
+      expect(onOpenChange).not.toHaveBeenCalled();
+      fire(scrim(), "pointerDown", 0);
+      fireEvent.click(scrim(), { detail: 1 });
+      expect(onOpenChange.mock.calls).toEqual([[false]]);
+    });
+    it("nor does it press a word of a live page; a press anywhere ends that", async () => {
+      const { onPage } = await caught();
+      expect(fireEvent.mouseDown(button("A word"), { detail: 1 })).toBe(false);
+      fireEvent.click(button("A word"), { detail: 1 });
+      expect(onPage).not.toHaveBeenCalled();
+      await settle();
+      fire(button("A word"), "pointerDown", 0);
+      expect(fireEvent.mouseDown(button("A word"), { detail: 1 })).toBe(true);
+      fireEvent.click(button("A word"), { detail: 1 });
+      expect(onPage).toHaveBeenCalledTimes(1);
+    });
+    it("a tap on the page counts when the first click never came, also where the page keeps the press to itself", async () => {
+      const { onPage } = await caught();
+      button("A word").addEventListener("pointerdown", (e) => e.stopPropagation());
+      fire(button("A word"), "pointerDown", 0);
+      fireEvent.click(button("A word"), { detail: 1 });
+      expect(onPage).toHaveBeenCalledTimes(1);
+    });
+    it("a key's and a screen reader's click on the page count at once", async () => {
+      const { onPage } = await caught();
+      fireEvent.click(button("A word"), { detail: 0 });
+      expect(onPage).toHaveBeenCalledTimes(1);
+    });
+    it("nothing listens any more once the sheet is off the page", async () => {
+      const add = vi.spyOn(window, "addEventListener");
+      const off = vi.spyOn(window, "removeEventListener");
+      const { unmount } = await caught();
+      unmount();
+      const word = document.createElement("button");
+      const got = vi.fn();
+      word.onclick = got;
+      document.body.append(word);
+      fireEvent.click(word, { detail: 1 });
+      expect(got).toHaveBeenCalledTimes(1);
+      const ours = (calls: unknown[][]) =>
+        calls.filter(([t]) => t === "click" || t === "mousedown" || t === "pointerdown").length;
+      expect(ours(add.mock.calls)).toBeGreaterThan(0);
+      expect(ours(off.mock.calls)).toBeGreaterThanOrEqual(ours(add.mock.calls));
+      word.remove();
+      add.mockRestore();
+      off.mockRestore();
     });
   });
   it("a text field, a slider and other controls keep the finger", async () => {

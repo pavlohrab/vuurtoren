@@ -5,8 +5,8 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AnchoredPopover, Dialog, Popover } from "./Overlay.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnchoredPopover, Dialog, Popover, Tooltip, TooltipProvider } from "./Overlay.js";
 
 const AT = new DOMRect(300, 400, 40, 20);
 
@@ -260,6 +260,89 @@ describe("the focus when a Dialog closes", () => {
       await closed();
     }
     await waitFor(() => expect(button("Add text")).toHaveFocus());
+  });
+  it("passes a button with a hint by, since the hint would open by itself", async () => {
+    function Unit() {
+      const [adding, setAdding] = useState(false);
+      const [added, setAdded] = useState(false);
+      return (
+        <TooltipProvider>
+          <main tabIndex={-1}>
+            <div>
+              <Tooltip content="Puts the new cards first">
+                <button type="button">Learn next</button>
+              </Tooltip>
+              {added ? null : (
+                <button type="button" onClick={() => setAdding(true)}>
+                  Add 5 words
+                </button>
+              )}
+            </div>
+            <Dialog title="Add words" open={adding} onOpenChange={setAdding}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdded(true);
+                  setAdding(false);
+                }}
+              >
+                Add
+              </button>
+            </Dialog>
+          </main>
+        </TooltipProvider>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Unit />);
+    await user.click(button("Add 5 words"));
+    await user.click(button("Add"));
+    await closed();
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+  it.each([
+    ["on the page in view", 20, "Zij"],
+    ["on a page before it", -380, "main"],
+    ["on a page after it", 420, "main"],
+  ])("a word of a book %s", async (_, left, to) => {
+    const at = (x: number, width: number) => () => new DOMRect(x, 0, width, 20);
+    const turned = vi.fn();
+    const book = (open: boolean) => (
+      <main tabIndex={-1}>
+        <div data-testid="page">
+          <p onFocus={turned}>
+            <span role="button" tabIndex={0}>
+              Zij
+            </span>
+          </p>
+        </div>
+        <Dialog title="Keyboard shortcuts" open={open} onOpenChange={() => rerender(book(false))} />
+      </main>
+    );
+    const { rerender } = render(book(false));
+    // As .book-vp: 360 px wide, and it clips the pages beside it.
+    const page = screen.getByTestId("page");
+    page.getBoundingClientRect = at(20, 360);
+    const plain = window.getComputedStyle;
+    window.getComputedStyle = ((el: Element, p?: string | null) => {
+      const s = plain.call(window, el, p);
+      return el !== page
+        ? s
+        : new Proxy(s, {
+            get: (o, k) =>
+              k === "clipPath" ? "inset(-8px -36px)" : (Reflect.get(o, k) as unknown),
+          });
+    }) as typeof window.getComputedStyle;
+    const word = button("Zij");
+    word.getBoundingClientRect = at(left, 30);
+    word.focus();
+    turned.mockClear();
+    rerender(book(true));
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await waitFor(() => expect(to === "main" ? screen.getByRole("main") : word).toHaveFocus());
+    expect(turned).toHaveBeenCalledTimes(to === "main" ? 0 : 1);
   });
   it("stays where the screen or the learner put it", async () => {
     function Next() {

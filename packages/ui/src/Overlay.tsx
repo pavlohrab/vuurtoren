@@ -227,7 +227,10 @@ export interface TooltipProps {
 export function Tooltip({ content, children, side = "top" }: TooltipProps) {
   return (
     <RTooltip.Root>
-      <RTooltip.Trigger asChild>{children}</RTooltip.Trigger>
+      {/* The focus that a dialog gives back to a neighbor would open it (focusBack.ts). */}
+      <RTooltip.Trigger asChild data-tip="">
+        {children}
+      </RTooltip.Trigger>
       <RTooltip.Portal>
         <RTooltip.Content className="k-tooltip" data-rm-fade="" side={side} sideOffset={6}>
           {content}
