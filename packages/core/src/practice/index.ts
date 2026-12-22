@@ -61,3 +61,15 @@ export {
   type LessonInput,
 } from "./lesson.js";
 export { FUNCTION_WORDS, formsOf, unknownOthers } from "./known.js";
+export {
+  MASTERY_KEEP,
+  MASTERY_MIN,
+  MASTERY_SHARE,
+  MASTERY_WINDOW,
+  REFRESH_DAYS,
+  REFRESH_PASS,
+  topicScore,
+  type TopicAnswer,
+  type TopicScore,
+  type TopicState,
+} from "./grammarScore.js";
