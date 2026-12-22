@@ -541,10 +541,24 @@ test.describe("look", () => {
         await growToContent(page, setup);
         const menuContent = await openTextMenu(page);
         await settle(page, setup);
+        // The menu's own pixels: its box at a fractional place leaves a row or column at each edge
+        // part page, which changes when Radix places it elsewhere, so only whole pixels are shot.
+        const box = (await menuContent.boundingBox())!;
+        const x = Math.ceil(box.x);
+        const y = Math.ceil(box.y);
+        const clip = {
+          x,
+          y,
+          width: Math.floor(box.x + box.width) - x,
+          height: Math.floor(box.y + box.height) - y,
+        };
         // Soft: the page is compared too when the menu differs.
         await expect
-          .soft(menuContent)
-          .toHaveScreenshot(`menu-text-content-${setup.width}-${setup.theme}.png`, EXACT);
+          .soft(page)
+          .toHaveScreenshot(`menu-text-content-${setup.width}-${setup.theme}.png`, {
+            ...EXACT,
+            clip,
+          });
         await page.addStyleTag({ content: HIDE_MENU });
         await expect
           .soft(page)
