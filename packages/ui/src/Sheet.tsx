@@ -53,24 +53,8 @@ function readTurn(sheet: HTMLElement | null, scrim: HTMLElement | null): Turn {
   const y = new DOMMatrix(getComputedStyle(sheet).transform).m42;
   return { sheet: `${y}px`, scrim: getComputedStyle(scrim).opacity };
 }
-/**
- * Escape reached a sheet on its way out, which Radix still counts as the top layer. The sheet is
- * off the page by now, so the key goes to what is under it, once Radix knows that too.
- */
-function passEscape(target: EventTarget | null) {
-  setTimeout(() => {
-    const at =
-      target instanceof Node && target.isConnected ? target : (document.activeElement ?? document);
-    at.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Escape",
-        code: "Escape",
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  }, 0);
-}
+/** The event Radix sends its layers when one of them comes or goes. */
+const LAYERS_CHANGED = "dismissableLayer.update";
 
 const from = (v: string | undefined) =>
   (v === undefined ? {} : { "--sheet-from": v }) as CSSProperties;
@@ -158,6 +142,21 @@ export function Sheet(p: SheetProps) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open, el, modal, live]);
 
+  // Radix counts a sheet on its way out as the top layer, so Escape would stop at it. The window
+  // hears the key before Radix does: the sheet goes off the page there and the layer under it
+  // starts to listen, and then the same key reaches that layer.
+  useLayoutEffect(() => {
+    if (open || !el) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      flushSync(gone);
+      // Radix tells its layers by itself too, but React may draw that only after this key.
+      flushSync(() => void document.dispatchEvent(new CustomEvent(LAYERS_CHANGED)));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, el]);
+
   /** The focus goes back to what opened it, unless the learner has moved on. */
   const giveBack = () => {
     const now = document.activeElement;
@@ -224,13 +223,6 @@ export function Sheet(p: SheetProps) {
           }}
           // A press or the focus outside never closes it: the scrim does, and a live page is live.
           onInteractOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => {
-            if (open) return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            flushSync(gone);
-            passEscape(e.target);
-          }}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             takeFocus();

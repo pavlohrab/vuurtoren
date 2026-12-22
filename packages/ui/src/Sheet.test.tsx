@@ -1181,6 +1181,37 @@ describe("the drag sheet", () => {
     expect(document.querySelector<HTMLElement>(".k-sheet")!.style.transform).toBe("");
   });
   it.each(["menu", "drag"] as const)(
+    "Escape during a %s sheet's exit reaches the layer under it before React's next task",
+    async (kind) => {
+      const style = document.createElement("style");
+      style.textContent = `.k-sheet[data-state="closed"] { animation-name: k-sheet-out; }`;
+      document.head.append(style);
+      const onDialog = vi.fn();
+      const two = (open: boolean) => (
+        <>
+          <Dialog title="Under" open onOpenChange={onDialog} />
+          <Sheet kind={kind} label="A" open={open} onOpenChange={() => {}}>
+            a
+          </Sheet>
+        </>
+      );
+      const { rerender } = render(two(true));
+      await settle();
+      rerender(two(false));
+      expect(document.querySelector(".k-sheet")).not.toBeNull();
+      // Outside act, React does its later work later, as in the app.
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(key);
+      const { calls } = onDialog.mock;
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      expect(calls).toEqual([[false]]);
+      expect(document.querySelector(".k-sheet")).toBeNull();
+      style.remove();
+    },
+  );
+  it.each(["menu", "drag"] as const)(
     "a leaving %s sheet passes Escape on to the layer under it",
     async (kind) => {
       const style = document.createElement("style");
