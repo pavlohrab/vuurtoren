@@ -25,7 +25,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -108,9 +107,19 @@ function specFiles() {
 
 /** The Playwright version and the Chromium build it drives (its folder names the revision). */
 function browserVersion(root = repo) {
-  const need = createRequire(join(root, "apps/web/package.json"));
-  const { version } = need("@playwright/test/package.json");
-  const chromium = need("@playwright/test").chromium.executablePath();
+  // In a node of its own: Playwright refuses to be loaded twice in one process (head and base).
+  const [version, chromium] = execFileSync(
+    process.execPath,
+    [
+      "-e",
+      'const need = require("node:module").createRequire(process.cwd() + "/package.json");' +
+        'console.log(need("@playwright/test/package.json").version);' +
+        'console.log(need("@playwright/test").chromium.executablePath());',
+    ],
+    { cwd: join(root, "apps/web"), encoding: "utf8" },
+  )
+    .trim()
+    .split("\n");
   return `playwright ${version}, ${relative(dirname(dirname(dirname(chromium))), chromium)}`;
 }
 
