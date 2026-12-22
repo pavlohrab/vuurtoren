@@ -27,6 +27,7 @@ import {
   DEFAULT_FSRS_PARAMS,
   hasDetachedParticle,
   senseInSentence,
+  separableInSentence,
   type InspectorReview,
   meaningInSentence,
   meaningKey,
@@ -206,7 +207,7 @@ export interface LiveWordsDeps {
   /**
    * A word's English from its sentence's word pairs, offline: a bundled story's for any word,
    * the text's extras' joined pair for a separable verb ("geeft … op" → "give up"). Undefined
-   * otherwise.
+   * otherwise; null when the pair is no meaning.
    */
   pairAlign?: (
     text: {
@@ -217,7 +218,7 @@ export interface LiveWordsDeps {
     },
     tokens: AnalyzedToken[],
     i: number,
-  ) => Promise<AlignedMeaning | undefined>;
+  ) => Promise<AlignedMeaning | null | undefined>;
   /**
    * Native mode: the words of today's cards, the ones Due today counts (new ones too), with the
    * time each came due, earliest first (Words → Due).
@@ -570,7 +571,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
   async function addSentenceMeaning(
     entry: InspectorEntry,
     guess: "derivation" | "compound" | undefined,
-    known?: AlignedMeaning,
+    known?: AlignedMeaning | null,
   ): Promise<void> {
     if ((entry.glosses.length > 0 && !guess) || !entry.sentence) return;
     const [start, end] = entry.sentenceHighlight;
@@ -676,8 +677,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
       } else if (entry.glosses.length && entry.sentence) {
         const [start, end] = entry.sentenceHighlight;
         const w = { sentence: entry.sentence, start, end };
+        // A pair that is no meaning leaves the word's own: the server reads another translation
+        // than the one shown here.
         const aligned =
-          storyAligned ?? (await dictionary.alignWords([w])).get(dictionary.alignKey(w));
+          storyAligned === undefined
+            ? (await dictionary.alignWords([w])).get(dictionary.alignKey(w))
+            : storyAligned;
         const translation =
           storyEnglish ??
           (await dictionary.translateSentences([entry.sentence])).get(entry.sentence);
@@ -696,6 +701,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           if (chosen.inSentence) entry.glossNote = IN_SENTENCE;
           else delete entry.glossNote;
         }
+        const whole = separable
+          ? separableInSentence({ meanings: entry.glosses, aligned: storyAligned, translation })
+          : null;
+        if (whole) entry.sentenceGloss = whole;
       }
       await addSentenceMeaning(
         entry,

@@ -18,6 +18,7 @@
  */
 import { meaningSenses } from "../reading/gloss.js";
 import type { AnalyzedToken } from "../reading/types.js";
+import { withoutSmallWords } from "./pairText.js";
 
 /** Possessive determiners, by their form: the meaning is fixed by the grammar. */
 const POSSESSIVE: Record<string, string> = {
@@ -252,6 +253,24 @@ export function meaningInSentence(opts: {
   if (aligned.confidence >= REPLACE_MIN || strayed || !usual)
     return { text: lowerFirst(aligned.text), inSentence: true };
   return null;
+}
+
+/**
+ * What a separable verb says in its sentence when that is none of its meanings: "Ik ga de straat
+ * op" is "go out into", and "opgaan" has "to go up, ascend". `aligned` is the English of the verb
+ * and its particle together. Null when the pairing is not sure, when the sentence's translation
+ * has one of the meanings, and for one word: "kijken … aan" pairs with "at" alone.
+ */
+export function separableInSentence(opts: {
+  meanings: readonly string[];
+  aligned: { text: string; confidence: number } | null | undefined;
+  translation: string | undefined;
+}): string | null {
+  const { meanings, aligned, translation } = opts;
+  if (!aligned || !translation || aligned.confidence < REPLACE_MIN) return null;
+  const text = lowerFirst(withoutSmallWords(aligned.text));
+  if (!text.includes(" ") || senseInSentence(text, meanings)) return null;
+  return meanings.some((m) => inTranslation(m, translation)) ? null : text;
 }
 
 /**

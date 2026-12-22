@@ -615,6 +615,8 @@ The app (`storyPairs`/`storyGrammar` in `apps/web/src/services/stories.ts`) uses
 
 The bundle records the analyzer version, the model pack (`mt-nl-en 2026.11.1`) and a hash of the pairing code (`extras`). The app ignores pairs and hits made for another analysis. The build is deterministic (beam 1, one batch per story).
 
+**A pair as a word's meaning.** The word sheet shows the English a word is paired with as its meaning "in this sentence" (`pairText` in `packages/core/src/nl/pairText.ts`). A contraction is shown as it is written (_doesn't_), and half of one is left out. When the English words stand apart, the small ones go, so _does … know_ is _know_. What is left is the meaning if it is one phrase, or a verb with its particle (_pushed … back_) or its object (_make such a fuss_). Any other pair is not a meaning, and the word keeps the meaning of its card or the dictionary. For a separable verb the dictionary's meaning stays first, and the pair's English is shown above it when it has two words or more and the sentence's English has none of the dictionary's meanings (`separableInSentence`): _Ik ga de straat op_ is _go out into_, and _opgaan_ is "to go up, ascend".
+
 **Structure view.** Every pair gets its own color on both sides. The sentence also gets one note on its word order, when the grammar detectors (section 2.8) found something in it (`wordOrderNote` in `packages/core/src/reading/grammar.ts`). The note is picked in this order of preference: verb at the end after a subordinator, verb at the end of a relative clause, a split separable verb, a participle at the end (perfect tense), and verb second (inversion).
 
 **Limits.** Attention is a soft signal. Small function words (_the_, _to_, _will_) often attend to a neighbor and join its pair, and an English particle may land on the wrong word (_ring **up** my mother_: _up_ goes with _mijn_). A Dutch word that no English word attends to stays unpaired (_er_, the _ge-_ participle when the model translated _heb gelezen_ as one verb). Idioms pair word by word, which can look odd. With AI English, the pairs come from the offline model reading a translation it did not write. On hand-checked sentences the pairs above 0.4 are mostly right, but there is no measured accuracy yet.
@@ -1254,6 +1256,7 @@ Every rule about Dutch is in one of two places, so a correction is made once.
 **On the device** (`packages/core/src/nl/`, exported from `@app/core`), each with its tests next to it:
 
 - `contextGloss.ts`: what a word means here, before the dictionary (possessives, names, diminutives, a detached particle that belongs to its verb). Section 2.4.
+- `pairText.ts`: what the English words paired with a word say together. Section 4.7.
 - `formLine.ts`: the line about a word's form on its card (plural, past tense, de or het).
 - `sentenceFrame.ts`: how a sentence is built, part by part (the Sentence tab, 4.8), with its test cases (`frames.cases.ts`) and their tokens (`frames.fixture.json`, made by `apps/web/scripts/frames-fixture.mjs` from a running language server).
 

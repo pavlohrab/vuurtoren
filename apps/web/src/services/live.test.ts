@@ -2789,6 +2789,92 @@ describe("a separable verb's meaning from its joined pair", () => {
   });
 });
 
+describe("a separable verb whose pair is none of its meanings", () => {
+  const STREET = "Ik ga de straat op.";
+  const senses = ["to go up, ascend", "to be a candidate, to make an attempt"];
+
+  async function inspectStreet(surface: string, pair: { en: number[]; confidence: number }) {
+    const backend = fakeBackend({ dict: { opgaan: [{ pos: "verb", glosses: senses }] } });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: { ...defaultProfile("nl"), mode: "native" },
+    });
+    const tokens = tokenize(STREET).map((t) =>
+      t.text === "ga"
+        ? { ...t, lemma: "opgaan", pos: "VERB" }
+        : t.text === "op"
+          ? { ...t, pos: "ADP", particle_of: 1 }
+          : t,
+    );
+    await repo.append({
+      type: "TextImported",
+      textId: "s",
+      title: "Straat",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: STREET,
+    });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "s",
+      contentHash: contentHash(STREET),
+      tokens,
+    });
+    await repo.saveTextExtras({
+      textId: "s",
+      contentHash: contentHash(STREET),
+      analyzerVersion: null,
+      madeAt: 1,
+      mtModel: "opus-mt-nl-en",
+      sentences: [
+        {
+          sent: 0,
+          english: "I go out into the street.",
+          pairs: [{ nl: [1, 4], ...pair }],
+          align: [[1, "go", 0.9]],
+        },
+      ],
+    });
+    return services.inspect("s", tokens.find((t) => t.text === surface)!.i);
+  }
+
+  it("shows the pair's English for this sentence, on the verb and on its particle", async () => {
+    for (const w of ["ga", "op"]) {
+      const entry = await inspectStreet(w, { en: [1, 2, 3], confidence: 0.72 });
+      expect(entry.sentenceGloss).toBe("go out into");
+      // The card is still the verb's own meaning.
+      expect(entry.glosses).toEqual(senses);
+      expect(entry.studyGloss).toBe("to go up, ascend");
+    }
+  });
+
+  it("shows only the dictionary's when the pairing is not sure, or saw one word", async () => {
+    for (const pair of [
+      { en: [1, 2, 3], confidence: 0.45 },
+      { en: [1], confidence: 0.9 },
+    ])
+      expect((await inspectStreet("ga", pair)).sentenceGloss).toBeUndefined();
+  });
+});
+
+describe("a story's pair that is no meaning", () => {
+  it("leaves the dictionary's, and not a word of the server's other translation", async () => {
+    // "Op nummer drie woont Peter": the pair is "Peter" and "number", from two ends of the line.
+    const backend = fakeBackend({
+      dict: { nummer: [{ pos: "noun", glosses: ["number"] }] },
+      aligned: { nummer: "at" },
+    });
+    const { repo, services } = await setup(backend);
+    repoToClose = repo;
+    const textId = await services.openStory("de-kat-van-iedereen");
+    const { tokens } = (await services.getReading(textId))!;
+    const nummer = tokens.find((t) => t.text === "nummer")!;
+    expect((await services.inspect(textId, nummer.i)).glosses).toEqual(["number"]);
+  });
+});
+
 describe("live words to decide: other meanings met while reading", () => {
   const BANK_SENSES = ["bank, financial institution", "bench, sofa"];
   const BENCH = meaningKey("kruk", "bench, sofa");

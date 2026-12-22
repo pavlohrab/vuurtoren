@@ -7,7 +7,7 @@
  * from AI on). The server pairs the rest; without it the story's English is shown alone and a
  * sentence with no English has none. Reading never calls an AI provider.
  */
-import type { AnalyzedToken, SentencePairs, WordPair } from "@app/core";
+import { type AnalyzedToken, pairText, type SentencePairs, type WordPair } from "@app/core";
 import type { NlpClient, PairItem, PairedText } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import { ALIGN_MIN_CONFIDENCE, type AlignedMeaning } from "./liveDictionary.js";
@@ -45,7 +45,8 @@ export function englishTokens(english: string): SentencePairs["englishTokens"] {
 
 /**
  * A word's English from its sentence's pairs (a bundled story's, or a text's extras): the
- * English words it pairs with, and how sure the pairing is. Undefined when it has no pair.
+ * English words it pairs with (`pairText`), and how sure the pairing is. Undefined when it has no
+ * pair, null when it has one that is no meaning (half of "doesn't").
  * `joined`: only a pair that holds the word's detached particle too ("geeft … op" → "give up").
  */
 export function pairedEnglish(
@@ -53,7 +54,7 @@ export function pairedEnglish(
   tokens: readonly AnalyzedToken[],
   i: number,
   joined = false,
-): AlignedMeaning | undefined {
+): AlignedMeaning | null | undefined {
   const t = tokens[i];
   if (!t || !sent?.english) return undefined;
   const words = tokens.filter((x) => x.sent === t.sent && x.is_word);
@@ -61,11 +62,10 @@ export function pairedEnglish(
   const pair = sent.pairs.find((p) => p.nl.includes(k));
   if (k < 0 || !pair?.en.length) return undefined;
   if (joined && !words.some((x, j) => x.particle_of === i && pair.nl.includes(j))) return undefined;
-  const en = englishTokens(sent.english);
-  const text = pair.en.map((n) => en[n]?.text).filter(Boolean);
-  if (!text.length) return undefined;
+  const text = pairText(sent.english, englishTokens(sent.english), pair.en, t);
+  if (!text) return null;
   return {
-    text: text.join(" "),
+    text,
     confident: pair.confidence >= ALIGN_MIN_CONFIDENCE,
     confidence: pair.confidence,
   };
