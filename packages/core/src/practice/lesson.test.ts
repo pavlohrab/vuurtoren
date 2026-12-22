@@ -699,6 +699,25 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(ex!.askedRung).toBe(1);
   });
 
+  it("an exercise names the card or the new word it stands for, and what follows it does not", () => {
+    const [card] = graded({
+      ...lessonBase,
+      scheduled: [{ key: "kat", skill: "recognition", cardId: 7 }],
+    });
+    expect(card).toMatchObject({ key: "kat", cardId: 7 });
+    expect(card!.startsCard).toBeUndefined();
+    const [fresh] = graded({
+      ...lessonBase,
+      scheduled: [{ key: "kat", skill: "recognition", startsCard: true }],
+    });
+    expect(fresh).toMatchObject({ key: "kat", startsCard: true });
+    expect(fresh!.cardId).toBeUndefined();
+    for (const ex of [card!, fresh!]) {
+      const back = comeBack(ex, lessonBase, createRng(1))!;
+      expect([back.cardId, back.startsCard]).toEqual([undefined, undefined]);
+    }
+  });
+
   it("a due item that is not scheduled is not built beside the scheduled one", () => {
     const got = graded({
       ...lessonBase,

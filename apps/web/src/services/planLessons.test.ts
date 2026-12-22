@@ -27,7 +27,7 @@ import {
   answer,
   answered,
   closeAll,
-  dueCards,
+  cards,
   dueItems,
   itemsOf,
   memoryStorage,
@@ -92,6 +92,9 @@ const withPlan = async (plan: DayPlan, o: Kit = {}) => {
   await kit.repo.append(planned(plan));
   return kit;
 };
+/** The card item of a word with one card. */
+const cardRef = async (kit: TodayKit, key: string) =>
+  ref.card((await kit.repo.nativeKeyCards("nl", [key], DAY0))[0]!.card.id);
 const item = async (kit: TodayKit, key: string) =>
   (await kit.repo.practiceItems("nl")).filter((i) => i.key === key);
 
@@ -233,7 +236,11 @@ describe("new words", () => {
     kit.clock.set(AT_9 + DAY);
     const next = itemsOf((await look(kit)).plan);
     const missed = graded(exercises).filter((_, i) => i % 3 === 0);
-    expect(next).toEqual(expect.arrayContaining(missed.map((e) => ref.item(e.key, "recognition"))));
+    // The first answer started the word's card, which is its one schedule.
+    expect(next).toEqual(
+      expect.arrayContaining(await Promise.all(missed.map((e) => cardRef(kit, e.key)))),
+    );
+    expect(next.filter((r) => r.startsWith("x:"))).toEqual([]);
   });
 
   describe("from below the stop", () => {
@@ -264,7 +271,7 @@ describe("new words", () => {
       expect([ex.askedRung, STEP_OF[ex.kind] >= 3]).toEqual([2, true]);
       await answer(kit, ex, false);
       kit.clock.set(AT_9 + DAY);
-      expect(itemsOf((await look(kit)).plan)).toContain(ref.item("w1", "recognition"));
+      expect(itemsOf((await look(kit)).plan)).toContain(await cardRef(kit, "w1"));
       expect((await asked(kit, "w1")).askedRung).toBe(2);
       const chosen = graded(await kit.services.startPractice({ dueOnly: true }));
       expect(chosen.map((e) => [e.key, e.askedRung])).toEqual([["w1", 2]]);
@@ -516,8 +523,9 @@ describe("an item that cannot be asked", () => {
     expect((await look(kit)).progress.finished).toBe(true);
   });
 
-  it("cards wait for Review: they are not taken for items that cannot be asked", async () => {
-    const kit = await setup({ starter: [], events: [dueCards(3)] });
+  it("cards without a word wait for Review: they are no items that cannot be asked", async () => {
+    const wordless = [100, 101, 102].map((id) => ({ key: null, id, due: DAY0 - DAY }));
+    const kit = await setup({ starter: [], events: [cards(wordless)] });
     expect(await kit.services.startToday()).toBeNull();
     expect((await look(kit)).progress).toMatchObject({ done: 0, finished: false });
   });

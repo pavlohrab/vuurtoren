@@ -75,6 +75,7 @@ import {
   type NativeCardChange,
   type NativeCardView,
   type NativeDayPlan,
+  type NativeKeyCard,
   mixIn,
 } from "@app/db";
 import type { KeyValueStorage } from "@app/ai";
@@ -1086,30 +1087,86 @@ export function createLiveNative(deps: LiveNativeDeps) {
     deps.storage?.setItem(key, await stamp(levels));
   }
 
+  /** A due card of the day's plan, and the start of its day: an answer since then has done it. */
+  interface PlannedCard {
+    id: number;
+    since: number;
+  }
+  type CardToAnswer = Pick<NativeKeyCard, "card" | "options">;
+
+  /** The planned card, unless it was answered since, taken out of the reviews, or has another word. */
+  async function plannedCard(
+    lang: string,
+    key: string,
+    { id, since }: PlannedCard,
+  ): Promise<CardToAnswer | undefined> {
+    const v = await repo.nativeCard(lang, id);
+    if (!v || v.card.suspended || v.note.key !== key) return undefined;
+    return (v.card.schedule?.lastReview ?? -Infinity) < since ? v : undefined;
+  }
+
+  /**
+   * The word's review card when it is due today, or, for a wrong answer, any review card of the
+   * word. One answer per word a day.
+   */
+  async function dueCard(
+    lang: string,
+    key: string,
+    rating: CardRating,
+  ): Promise<CardToAnswer | undefined> {
+    const start = studyDayStart(now());
+    const cards = (await repo.nativeKeyCards(lang, [normalizeKey(key)], start)).filter(
+      (c) => c.card.schedule?.state === 2 && !c.card.suspended,
+    );
+    if (cards.some((c) => c.answeredToday)) return undefined;
+    return (
+      cards.find((c) => c.card.schedule!.due < start + DAY_MS) ??
+      (rating === 1 ? cards[0] : undefined)
+    );
+  }
+
+  /** The first new card of a word that has no answered card yet. */
+  async function newCard(lang: string, key: string): Promise<CardToAnswer | undefined> {
+    const cards = await repo.nativeKeyCards(lang, [normalizeKey(key)], studyDayStart(now()));
+    if (cards.some((c) => c.card.schedule)) return undefined;
+    return cards
+      .filter((c) => !c.card.suspended)
+      .sort((a, b) => a.card.position - b.card.position || a.card.id - b.card.id)[0];
+  }
+
+  let feeding: Promise<unknown> = Promise.resolve();
   /**
    * Native mode: an answer to a word outside the review screen (a Practice exercise, a reader
-   * blank) answers its review card when that card is due today, or, for a wrong answer, any
-   * review card of the word. One answer per word a day. Returns whether a card was answered.
+   * blank) answers the card `find` gives. One at a time, so two answers at the same moment do not
+   * both find the card open. Returns whether a card was answered.
    */
-  async function feedWord(
-    key: string,
+  function feedWord(
+    find: (lang: string) => Promise<CardToAnswer | undefined>,
     rating: CardRating,
     durationMs: number,
     via: "practice" | "cloze",
   ): Promise<boolean> {
-    if (profileMode(await deps.profile()) !== "native") return false;
-    const lang = await deps.lang();
+    const mine = feeding.then(async () => {
+      if (profileMode(await deps.profile()) !== "native") return false;
+      const lang = await deps.lang();
+      const target = await find(lang);
+      if (!target) return false;
+      await answerFor(lang, target, rating, durationMs, via);
+      return true;
+    });
+    feeding = mine.catch(() => undefined);
+    return mine;
+  }
+
+  async function answerFor(
+    lang: string,
+    target: CardToAnswer,
+    rating: CardRating,
+    durationMs: number,
+    via: "practice" | "cloze",
+  ): Promise<void> {
     const at = now();
-    const start = studyDayStart(at);
-    const cards = (await repo.nativeKeyCards(lang, [normalizeKey(key)], start)).filter(
-      (c) => c.card.schedule?.state === 2 && !c.card.suspended,
-    );
-    if (cards.length === 0 || cards.some((c) => c.answeredToday)) return false;
-    const target =
-      cards.find((c) => c.card.schedule!.due < start + DAY_MS) ??
-      (rating === 1 ? cards[0] : undefined);
-    if (!target) return false;
-    const prev = target.card.schedule!;
+    const prev = target.card.schedule;
     let schedule = answerCard(prev, rating, at, {
       options: target.options,
       params: await params(lang),
@@ -1129,20 +1186,31 @@ export function createLiveNative(deps: LiveNativeDeps) {
       durationMs: Math.max(0, Math.round(durationMs)),
       schedule,
       notBefore,
-      previous: prev,
+      ...(prev ? { previous: prev } : {}),
       via,
     });
     deps.changed();
-    return true;
   }
 
   const evidence = {
-    /** A Practice exercise was answered. */
-    exercise: (key: string, grade: Grade, ms: number) =>
-      feedWord(key, RATING_OF[grade], ms, "practice"),
+    /** A Practice exercise was answered: for the plan's `card`, else for the word's due card. */
+    exercise: (key: string, grade: Grade, ms: number, card?: PlannedCard) => {
+      const rating = RATING_OF[grade];
+      return feedWord(
+        (lang) => (card ? plannedCard(lang, key, card) : dueCard(lang, key, rating)),
+        rating,
+        ms,
+        "practice",
+      );
+    },
+    /** The first answer to a new word of the day's plan starts its card. */
+    introduce: (key: string, grade: "good" | "hard"): Promise<boolean> =>
+      feedWord((lang) => newCard(lang, key), RATING_OF[grade], 0, "practice"),
     /** A reader blank was answered (first answer per blank). */
-    cloze: (key: string, correct: boolean, hinted: boolean) =>
-      feedWord(key, !correct ? 1 : hinted ? 2 : 3, 0, "cloze"),
+    cloze: (key: string, correct: boolean, hinted: boolean) => {
+      const rating = !correct ? 1 : hinted ? 2 : 3;
+      return feedWord((lang) => dueCard(lang, key, rating), rating, 0, "cloze");
+    },
     // Reading past a word or looking it up is not recall: it moves no review date.
   };
 

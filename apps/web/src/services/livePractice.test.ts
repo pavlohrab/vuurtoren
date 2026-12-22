@@ -674,7 +674,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         ],
         words: [],
       }),
-      evidence: () => ({ exercise }),
+      evidence: () => ({ exercise, introduce: exercise }),
     });
     const exs = await practice.startTopicPractice({
       detects: ["inversion"],

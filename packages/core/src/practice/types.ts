@@ -209,6 +209,13 @@ export interface Exercise {
    */
   askedRung?: 1 | 2 | 3;
   /**
+   * A due card of the day's plan: the card that the first answer grades. An exercise without it
+   * grades no card.
+   */
+  cardId?: number;
+  /** A new word of the day's plan: the first answer starts its card, when it has one. */
+  startsCard?: true;
+  /**
    * A grammar lesson of the day's plan: the `g:` refs its answer stands for. A word exercise needs
    * none, since its key and skill name its item.
    */

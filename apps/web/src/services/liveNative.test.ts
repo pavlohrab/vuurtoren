@@ -11,11 +11,16 @@ import {
 } from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
+  type DayPlan,
+  type Exercise,
+  type ItemRef,
   type LanguageProfile,
+  UNGRADED,
   defaultProfile,
   isDone,
   meaningKey,
   nextStudyDayStart,
+  openRung,
   ref,
   reviewRefs,
   studyDayStart,
@@ -31,7 +36,23 @@ import { createLiveNative } from "./liveNative.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { createLiveToday } from "./liveToday.js";
 import { createLiveServices } from "./live.js";
+import { KNOWN_KINDS } from "./livePractice.js";
+import { toEloAnswers } from "./lessonSignals.js";
 import { loadStarterWords } from "./starterWords.js";
+import {
+  AT_9,
+  DAY0,
+  type Kit,
+  type TodayKit,
+  answer,
+  answered,
+  cards,
+  closeAll,
+  saved,
+  starterList,
+  todaySetup,
+  usedApp,
+} from "./todayTestKit.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 5, 1, 12);
@@ -178,6 +199,7 @@ let repo: VuurtorenRepository | undefined;
 afterEach(async () => {
   await repo?.close();
   repo = undefined;
+  await closeAll();
 });
 
 /** Today's plan as Review reads it, with the settings as they come. */
@@ -1208,5 +1230,338 @@ describe("the start level of someone who brings words (S39)", () => {
     await know(1000);
     await importDeck(live);
     expect(profile().starterFrom).toBe(1);
+  });
+});
+
+describe("a card answered by an exercise of the day's plan (S9)", () => {
+  const START = DAY0 - 30 * DAY;
+  const word = (key: string, state: "known" | "learning"): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state,
+  });
+  const right = (key: string, kind: string, ...daysAgo: number[]) =>
+    daysAgo.map((d) => answered(key, DAY0 - d * DAY, { kind }));
+  /** Right at Understand on two study days, so Build is open. */
+  const BUILD_OPEN = right("fiets", "cloze-choice", 9, 7);
+  const planOf = (...items: ItemRef[]): DayPlan => ({
+    day: DAY0,
+    dayEnd: DAY0 + DAY,
+    stop: "A1",
+    minutes: 20,
+    pace: 30,
+    lessonSize: 10,
+    steps: [{ kind: "words", items }],
+    spread: 0,
+    grammarSaved: 0,
+  });
+  const FIETS = cards([{ key: "fiets", id: 7, due: DAY0 }]);
+  /** A kit with a due card for "fiets" (7), and `items` as the plan of the day. */
+  async function kitOf(
+    history: AppEvent[] = BUILD_OPEN,
+    items: ItemRef[] = [ref.card(7)],
+    o: Kit = {},
+    held: readonly AppEvent[] = [FIETS],
+  ) {
+    const kit = await todaySetup({
+      starter: [],
+      ...o,
+      events: [
+        { type: "SettingChanged", key: "start:nl", value: START },
+        // The other words of the kit's sentences, and other words for the wrong choices.
+        ...["wij", "zien", "niet"].map((k) => word(k, "known")),
+        ...["aap", "beer", "draak", "ezel"].map((k) => word(k, "learning")),
+        ...held,
+        ...history,
+        ...(o.events ?? []),
+      ],
+    });
+    const plan = planOf(...items);
+    await kit.repo.append({
+      type: "TodayPlanned",
+      lang: "nl",
+      day: plan.day,
+      dayEnd: plan.dayEnd,
+      plan,
+    });
+    return { ...kit, plan };
+  }
+  const lesson = async (kit: TodayKit & { plan: DayPlan }, ...refs: ItemRef[]) =>
+    (await kit.practice.lessonFromRefs(refs, kit.plan)).filter((e) => !UNGRADED.has(e.kind));
+  const cardExercise = async (kit: TodayKit & { plan: DayPlan }, id = 7) =>
+    (await lesson(kit, ref.card(id)))[0]!;
+  /** The answers given to cards, oldest first. */
+  const reviews = async (kit: TodayKit) =>
+    (await kit.repo.events()).flatMap(({ event: e }) => (e.type === "CardReviewed" ? [e] : []));
+  const ratings = async (kit: TodayKit) => (await reviews(kit)).map((r) => [r.cardId, r.rating]);
+  const open = async (kit: TodayKit) =>
+    openRung(
+      toEloAnswers(await kit.repo.practiceAnswers("nl"), KNOWN_KINDS),
+      "fiets",
+      await kit.repo.startDay("nl"),
+    );
+
+  it("a due card is answered by an exercise for its word at its open rung", async () => {
+    const kit = await kitOf();
+    const ex = await lesson(kit, ref.card(7));
+    expect(ex).toHaveLength(1);
+    expect(ex[0]).toMatchObject({ key: "fiets", cardId: 7, askedRung: 2 });
+  });
+
+  it("at Understand a card word gets a kind of step 2", async () => {
+    expect(await cardExercise(await kitOf([]))).toMatchObject({
+      cardId: 7,
+      askedRung: 1,
+      kind: "cloze-choice",
+    });
+  });
+
+  it("a right answer grades Good, with a hint too, and does the card's item", async () => {
+    const kit = await kitOf();
+    const ex = await cardExercise(kit);
+    await kit.services.answerExercise(ex, {
+      exerciseId: ex.id,
+      answer: ex.answer,
+      hintsUsed: 1,
+      ms: 3000,
+    });
+    expect(await reviews(kit)).toMatchObject([{ cardId: 7, rating: 3, via: "practice" }]);
+    expect((await kit.services.today())!.progress).toMatchObject({ done: 1, finished: true });
+    const { due } = (await kit.repo.nativeCard("nl", 7))!.card.schedule!;
+    expect(due).toBeGreaterThanOrEqual(nextStudyDayStart(AT_9));
+  });
+
+  it("a miss at a newly opened Build grades Hard and keeps Build open", async () => {
+    const kit = await kitOf();
+    await answer(kit, await cardExercise(kit), false);
+    expect(await reviews(kit)).toMatchObject([{ cardId: 7, rating: 2, via: "practice" }]);
+    expect(await open(kit)).toBe(2);
+  });
+
+  it("a miss at Understand when Build is open grades Again", async () => {
+    const kit = await kitOf();
+    const ex = await cardExercise(kit);
+    await answer(kit, { ...ex, askedRung: 1, kind: "cloze-choice" }, false);
+    expect(await ratings(kit)).toEqual([[7, 1]]);
+  });
+
+  describe("a word at Write from one right answer before the start day", () => {
+    const wroteOnce = [answered("fiets", START - DAY, { kind: "cloze-typed" })];
+
+    it("missed at Write grades Hard", async () => {
+      const kit = await kitOf(wroteOnce);
+      const ex = await cardExercise(kit);
+      expect(ex.askedRung).toBe(3);
+      await answer(kit, ex, false);
+      expect(await ratings(kit)).toEqual([[7, 2]]);
+    });
+
+    it("missed at Build, where it fell back to, grades Again", async () => {
+      const kit = await kitOf(wroteOnce);
+      const ex = await cardExercise(kit);
+      await answer(kit, { ...ex, askedRung: 2, kind: "scramble" }, false);
+      expect(await ratings(kit)).toEqual([[7, 1]]);
+    });
+
+    it("missed at Write after 2 right days there grades Again", async () => {
+      const kit = await kitOf(right("fiets", "cloze-typed", 9, 7));
+      await answer(kit, await cardExercise(kit), false);
+      expect(await ratings(kit)).toEqual([[7, 1]]);
+    });
+  });
+
+  it("a word that is known has passed Understand: a miss there grades Again", async () => {
+    const kit = await kitOf([word("fiets", "known")]);
+    const ex = await cardExercise(kit);
+    expect(ex.askedRung).toBe(2);
+    await answer(kit, { ...ex, askedRung: 1, kind: "cloze-choice" }, false);
+    expect(await ratings(kit)).toEqual([[7, 1]]);
+  });
+
+  it("a word from below the stop, begun at Build, has passed Understand too", async () => {
+    for (const [askedRung, rating] of [
+      [2, 2],
+      [1, 1],
+    ] as const) {
+      const kit = await kitOf([answered("w1", DAY0 - DAY, { kind: "scramble" })], [], {
+        starter: starterList(1, 5),
+      });
+      const { card } = (await kit.repo.nativeKeyCards("nl", ["w1"], DAY0))[0]!;
+      const plan: DayPlan = { ...planOf(ref.card(card.id)), stop: "A2" };
+      await kit.repo.append({
+        type: "TodayPlanned",
+        lang: "nl",
+        day: plan.day,
+        dayEnd: plan.dayEnd,
+        plan,
+      });
+      const ex = await cardExercise({ ...kit, plan }, card.id);
+      expect(ex.askedRung).toBe(2);
+      await answer(kit, { ...ex, askedRung }, false);
+      expect(await ratings(kit)).toEqual([[card.id, rating]]);
+    }
+  });
+
+  it("grades a card in its learning steps, and one that was never answered", async () => {
+    const kit = await kitOf(BUILD_OPEN, [ref.card(7), ref.card(8)], {}, [
+      FIETS,
+      cards([{ key: "lamp", id: 8 }]),
+    ]);
+    // Missed on Review the day before: the card is in its steps.
+    kit.clock.set(DAY0 - DAY);
+    await kit.services.answerReview(7, 1, 1000);
+    expect((await kit.repo.nativeCard("nl", 7))!.card.schedule!.state).toBe(3);
+    kit.clock.set(AT_9);
+    for (const id of [7, 8]) await answer(kit, await cardExercise(kit, id));
+    expect((await ratings(kit)).slice(1)).toEqual([
+      [7, 3],
+      [8, 3],
+    ]);
+  });
+
+  it("grades the card of its item, also when the word's other card was answered today", async () => {
+    const other = cards([{ key: "fiets", id: 9, noteId: 7000, due: DAY0 }]);
+    const kit = await kitOf(BUILD_OPEN, [ref.card(7)], {}, [FIETS, other]);
+    const ex = await cardExercise(kit);
+    await kit.services.answerReview(9, 3, 1000);
+    await answer(kit, ex, false);
+    expect(await ratings(kit)).toEqual([
+      [9, 3],
+      [7, 2],
+    ]);
+  });
+
+  it("a card without a word, a suspended one and one that is gone have no exercise", async () => {
+    const kit = await kitOf([], [], {}, [
+      cards([
+        { key: null, id: 7, due: DAY0 },
+        { key: "lamp", id: 8, due: DAY0, suspended: true },
+      ]),
+    ]);
+    expect(await lesson(kit, ref.card(7), ref.card(8), ref.card(99))).toEqual([]);
+  });
+
+  describe("grades the card once", () => {
+    it("the come-back, another example and a second try do not grade it again", async () => {
+      const kit = await kitOf();
+      const ex = await cardExercise(kit);
+      await answer(kit, { ...ex, repeat: true });
+      expect(await reviews(kit)).toEqual([]);
+      await answer(kit, ex, false);
+      const back = (await kit.services.comeBack(ex))!;
+      const more = await kit.services.anotherExample({
+        ...ex,
+        kind: "cloze-choice",
+        prompt: { ...ex.prompt, sentence: "Een andere zin." },
+      });
+      expect(more).not.toBeNull();
+      for (const e of [back, more!]) expect(e.cardId).toBeUndefined();
+      // The next day too, when the card has no answer of the day yet.
+      kit.clock.set(AT_9 + DAY);
+      for (const e of [back, more!, { ...ex, repeat: true as const }]) await answer(kit, e);
+      expect(await ratings(kit)).toEqual([[7, 2]]);
+    });
+
+    it("not when it was answered on Review after the lesson began", async () => {
+      const kit = await kitOf();
+      const ex = await cardExercise(kit);
+      await kit.services.answerReview(7, 3, 1000);
+      await answer(kit, ex, false);
+      expect(await ratings(kit)).toEqual([[7, 3]]);
+    });
+
+    it("not when the lesson stayed open overnight and the card was answered on its day", async () => {
+      const kit = await kitOf();
+      const ex = await cardExercise(kit);
+      await kit.services.answerReview(7, 3, 1000);
+      kit.clock.set(AT_9 + DAY);
+      await answer(kit, ex, false);
+      expect(await ratings(kit)).toEqual([[7, 3]]);
+    });
+
+    it("not when two answers are saved at the same time", async () => {
+      const kit = await kitOf();
+      const ex = await cardExercise(kit);
+      await Promise.all([answer(kit, ex, false), answer(kit, ex)]);
+      expect(await reviews(kit)).toHaveLength(1);
+    });
+  });
+
+  it("an exercise by choice on a card word grades no card, building included", async () => {
+    const kit = await kitOf();
+    const ex = (await kit.services.startPractice({ keys: ["fiets"] })).find(
+      (e) => !UNGRADED.has(e.kind),
+    )!;
+    expect(ex).toMatchObject({ key: "fiets" });
+    expect(ex.cardId).toBeUndefined();
+    const built: Exercise = { ...ex, kind: "scramble" };
+    await answer(kit, built);
+    await answer(kit, built, false);
+    expect(await reviews(kit)).toEqual([]);
+  });
+
+  describe("a new word", () => {
+    const HUIS = saved(["huis"], 30);
+    const newWord = (o: Kit = {}) => kitOf([], [ref.newWord("huis")], o, [HUIS]);
+
+    it("missed the first time starts its card Hard, right starts it Good, once", async () => {
+      for (const [correct, rating] of [
+        [false, 2],
+        [true, 3],
+      ] as const) {
+        const kit = await newWord();
+        const [ex, ...more] = await lesson(kit, ref.newWord("huis"));
+        expect(more).toEqual([]);
+        await answer(kit, ex!, correct);
+        await answer(kit, (await kit.services.comeBack(ex!)) ?? ex!);
+        const given = await reviews(kit);
+        expect(given).toMatchObject([{ cardId: 30, rating, via: "practice" }]);
+        expect(given[0]!.previous).toBeUndefined();
+        expect((await kit.services.today())!.progress).toMatchObject({ done: 1, total: 1 });
+        // It is no new card any more.
+        expect(await kit.repo.nativeFresh("nl")).toEqual([]);
+      }
+    });
+
+    it("is not started by an exercise outside the plan", async () => {
+      const kit = await newWord();
+      for (const e of await kit.services.startPractice({ keys: ["huis"] }))
+        if (!UNGRADED.has(e.kind)) await answer(kit, e);
+      expect(await reviews(kit)).toEqual([]);
+    });
+
+    it("is not started twice when it was answered on Review after the lesson began", async () => {
+      const kit = await newWord();
+      const [ex] = await lesson(kit, ref.newWord("huis"));
+      await kit.services.answerReview(30, 3, 1000);
+      kit.clock.set(AT_9 + DAY);
+      await answer(kit, ex!, false);
+      expect(await ratings(kit)).toEqual([[30, 3]]);
+    });
+
+    it("without a card has none started", async () => {
+      const kit = await kitOf([], [ref.newWord("lamp")], {}, []);
+      const [ex] = await lesson(kit, ref.newWord("lamp"));
+      if (ex) await answer(kit, ex);
+      expect(await reviews(kit)).toEqual([]);
+    });
+  });
+
+  it("the next day has the card of a new word, not a practice item", async () => {
+    const kit = await todaySetup({ starter: starterList(1, 30), events: usedApp() });
+    const { exercises } = (await kit.services.startToday())!;
+    const ex = exercises.find((e) => !UNGRADED.has(e.kind))!;
+    await answer(kit, ex, false);
+    const { cardId } = (await reviews(kit))[0]!;
+    kit.clock.set(AT_9 + DAY);
+    const refs = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
+    expect(refs).toContain(ref.card(cardId));
+    expect(refs.filter((r) => r.startsWith(`x:${ex.key}\u0000`))).toEqual([]);
+  });
+
+  it("in Anki mode no card is started", async () => {
+    const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    expect(await evidence.introduce("huis", "good")).toBe(false);
   });
 });

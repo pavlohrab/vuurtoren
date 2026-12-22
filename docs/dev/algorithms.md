@@ -427,7 +427,7 @@ So three unaided correct answers today give `pKnown = 0.6`. The word then counts
 
 **Limits.** The `pApp` formula has the shape of performance factors analysis<sup>5</sup>, but its constants are chosen, not fitted. Its half-life stays 30 days however many answers a word has, while in half-life regression it grows with practice<sup>6</sup>. Reading a word without looking it up is not evidence.
 
-Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and Practice answers also reach the word's card (section 7.5.1).
+Practice FSRS states are kept separately for scheduling exercises (section 5.1), and only right/wrong feeds the learner model. In native mode, blanks and the answers of the day's lesson also reach the word's card (section 7.5.1).
 
 ### 3.8 What Vuurtoren writes to Anki
 
@@ -864,7 +864,7 @@ The aim is about 98% known words<sup>19</sup>.
 
 - **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss lowers θ but never touches the card.
 - **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>46</sup>.
-- **With the app's own cards**, a practice answer from step 3 up (building, saying, typing, your own sentence) also answers the word's card when it is due (7.5.1). The choice exercises don't.
+- **With the app's own cards**, a due card with a word is asked as an exercise in the day's lesson, and the first answer grades the card (7.5.1). Exercises you choose yourself don't.
 
 #### 5.7.6 Saying a sentence
 
@@ -1080,12 +1080,14 @@ The word buttons are the same as in connected mode (section 3.8), but they act o
 
 In native mode, an answer you give outside the review screen can answer the word's card (`evidence` in `apps/web/src/services/liveNative.ts`), so one word has one memory state.
 
-| What you do                                                                     | What happens to the word's review card                                                                                       |
-| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Answer a **Practice** exercise from step 3 up (building, saying, typing; 5.7.3) | when the card is due today, it is answered with the exercise's grade; a wrong answer also answers a card that is not due yet |
-| Answer a **reader blank** (first answer)                                        | the same: wrong is Again, right after a letter hint is Hard, right is Good                                                   |
+| What you do                                                     | What happens to the word's review card                                                                                                               |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Answer the exercise of a **due card** in the day's lesson       | right is Good; wrong is Hard at a stage the word has not passed yet, and Again at one it has (`cardGrade`)                                           |
+| Answer the first exercise of a **new word** in the day's lesson | the answer starts the card: right is Good, wrong is Hard                                                                                             |
+| Answer a **reader blank** (first answer)                        | when the card is due today: wrong is Again, right after a letter hint is Hard, right is Good; a wrong answer also answers a card that is not due yet |
 
-- A word gets at most one answer a day, from wherever it comes first (the review screen included). Only review cards are answered this way: new and learning cards and suspended cards are left alone.
+- A card gets at most one answer a day this way, also when you answered it on the review screen first. A lesson can also answer new and learning cards, a blank only review cards. Suspended cards are left alone.
+- A second go, another example and practice you choose yourself grade no card.
 - These answers are reviews (source `practice` or `cloze`), so the optimizer trains on them.
 - Reading a word without a lookup is not recall, and neither is a lookup, so neither moves a review date. A lookup still makes a new word `seen` (3.6) and counts for Practice (5.7.2).
 

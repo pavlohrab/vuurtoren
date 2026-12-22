@@ -80,6 +80,9 @@ export interface LessonInput {
 interface Item {
   key: string;
   skill: Skill;
+  /** The card or new word a planned item stands for; its exercise gets the same. */
+  cardId?: number;
+  startsCard?: true;
 }
 
 const startOf = (s: WordSignals | undefined): GripStart => ({
@@ -409,7 +412,13 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     if (check) return { ...ex, knownCheck: true };
     if (!planned) return ex;
     given.set(key, new Set([...(had ?? []), ex.kind]));
-    return { ...ex, skill: item.skill, askedRung: stageOf(STEP_OF[ex.kind]) as 1 | 2 | 3 };
+    return {
+      ...ex,
+      skill: item.skill,
+      askedRung: stageOf(STEP_OF[ex.kind]) as 1 | 2 | 3,
+      ...(item.cardId !== undefined ? { cardId: item.cardId } : {}),
+      ...(item.startsCard ? { startsCard: item.startsCard } : {}),
+    };
   };
   const reviews: Exercise[] = [];
   for (const item of items) {

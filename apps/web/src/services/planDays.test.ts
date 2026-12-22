@@ -105,7 +105,8 @@ async function playDay(kit: TodayKit, day: number): Promise<Played> {
   for (let next = await kit.services.startToday(); next; next = await kit.services.startToday()) {
     expect(++lessons).toBeLessThan(20);
     for (const e of next.exercises.filter((x: Exercise) => !UNGRADED.has(x.kind))) {
-      asked.push(...answerRefs(e).filter((r) => refs.includes(r)));
+      const does = [...answerRefs(e), ...(e.cardId === undefined ? [] : [ref.card(e.cardId)])];
+      asked.push(...does.filter((r) => refs.includes(r)));
       kinds.push(e.kind);
       step();
       const right = n++ % 6 !== 0;

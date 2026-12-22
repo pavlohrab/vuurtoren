@@ -61,6 +61,10 @@ import {
   STEP_OF,
   stageOf,
   buildLesson,
+  cardGrade,
+  openRung,
+  passedRung,
+  type Rung,
   missesByPoint,
   comeBack as engineComeBack,
   anotherExample as engineAnotherExample,
@@ -149,8 +153,16 @@ export interface LivePracticeDeps {
   storyTokens?: () => Promise<readonly (readonly AnalyzedToken[])[]>;
   /** The FSRS optimizer, for tuning each skill's schedule; absent: the default schedule. */
   optimizer?: RunOptimizer;
-  /** Native mode: an answer also answers the word's due card (liveNative `evidence`). */
-  evidence?: () => { exercise: (key: string, grade: Grade, ms: number) => Promise<unknown> };
+  /** Native mode: the first answer to a word of the day's plan grades its card (liveNative). */
+  evidence?: () => {
+    exercise: (
+      key: string,
+      grade: Grade,
+      ms: number,
+      card: { id: number; since: number },
+    ) => Promise<unknown>;
+    introduce: (key: string, grade: "good" | "hard") => Promise<unknown>;
+  };
 }
 /** Most words per session that get AI sentences. */
 export const AI_WORDS_PER_SESSION = 8;
@@ -192,9 +204,11 @@ const HEARD: ReadonlySet<ExerciseKind> = new Set(["dictation", "listen-build"]);
 const SPOKEN: ReadonlySet<ExerciseKind> = new Set(["say"]);
 const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
 
+type PlanItem = NonNullable<LessonInput["scheduled"]>[number];
+
 /** The words of one lesson of the day's plan. */
 interface PlanWords {
-  items: readonly { key: string; skill: Skill }[];
+  items: readonly PlanItem[];
   /** Words marked known that are checked. */
   checks: ReadonlySet<string>;
   /** Planned as new words: met with their card before the first answer. */
@@ -818,10 +832,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
       items,
       (skill) => tuned.get(skill),
     );
-    // A saved word counts as one with a card from the start; before its first answer it is new.
-    const signals = allSignals.map((s) =>
-      plan?.fresh.has(s.key) && !practisedKeys.has(s.key) ? { ...s, hasCard: false } : s,
+    // A saved word counts as one with a card from the start; before its first answer it is new. A
+    // word asked for its card has one, whatever its state.
+    const withCard = new Set(
+      plan?.items.flatMap((i) => (i.cardId === undefined ? [] : [i.key])) ?? [],
     );
+    const signals = allSignals.map((s) => {
+      if (withCard.has(s.key)) return { ...s, hasCard: true };
+      return plan?.fresh.has(s.key) && !practisedKeys.has(s.key) ? { ...s, hasCard: false } : s;
+    });
     const speaking = (await deps.canListen?.().catch(() => false)) ?? false;
     // The plan asks at most Write.
     const writing = !plan && (deps.aiUse?.ready() ?? false);
@@ -916,8 +935,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The exercises of one lesson of the day's plan: words by the plan's rules, or a grammar topic. An
-   * item without an exercise here cannot be asked on this device now. A `c:` ref gets none yet:
-   * cards are answered on Review.
+   * item without an exercise here cannot be asked on this device now. A `c:` ref is asked as its
+   * card's word; a card without a word has no exercise and is answered on Review.
    */
   async function lessonFromRefs(
     refs: readonly ItemRef[],
@@ -945,10 +964,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: { aiSentences?: boolean },
   ): Promise<Exercise[]> {
     const parsed = refs.map(parseRef);
-    const items = parsed.flatMap((p): { key: string; skill: Skill }[] => {
+    const cardIds = parsed.flatMap((p) => (p.type === "c" ? [p.cardId] : []));
+    const cards = new Map(
+      cardIds.length > 0 ? (await repo.nativeCardFacts(lang, cardIds)).map((c) => [c.id, c]) : [],
+    );
+    const items = parsed.flatMap((p): PlanItem[] => {
       if (p.type === "x") return [{ key: p.key, skill: p.skill }];
-      // A new word has one schedule, whatever kind its first exercise is.
-      return p.type === "n" ? [{ key: p.key, skill: "recognition" }] : [];
+      // A new word has one schedule, whatever kind its first exercise is, and so has a card word.
+      if (p.type === "n") return [{ key: p.key, skill: "recognition", startsCard: true }];
+      if (p.type !== "c") return [];
+      const card = cards.get(p.cardId);
+      if (!card?.key || card.suspended) return [];
+      return [{ key: card.key, skill: "recognition", cardId: card.id }];
     });
     const checks = parsed.flatMap((p) => (p.type === "k" ? [p.key] : []));
     if (items.length + checks.length === 0) return [];
@@ -1583,6 +1610,48 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { asks, wouldAsk };
   }
 
+  /**
+   * The rung a word has passed, for the grade of its card: every rung below the open one counts
+   * (S9). With the floor the lesson had for a known word and for one asked at Build from the start.
+   */
+  async function passedForCard(lang: string, key: string): Promise<Rung> {
+    const [rows, infos, startDay, held] = await Promise.all([
+      repo.practiceAnswers(lang),
+      repo.wordsByKeys(lang, [key]),
+      repo.startDay(lang),
+      repo.planAt(lang, clock()),
+    ]);
+    const answers = toEloAnswers(rows, KNOWN_KINDS);
+    const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
+    const floor = infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
+    return Math.max(
+      passedRung(answers, key, floor),
+      openRung(answers, key, startDay, floor) - 1,
+    ) as Rung;
+  }
+
+  /**
+   * What the first answer to an item of the plan does to its card, to be run after the answer is
+   * saved. Null for every other exercise: by choice, a second go, another example (S9).
+   */
+  async function cardAnswer(
+    lang: string,
+    { key, cardId, startsCard, askedRung, repeat }: Exercise,
+    correct: boolean,
+    ms: number,
+  ): Promise<(() => Promise<unknown>) | null> {
+    const evidence = deps.evidence?.();
+    if (!evidence || repeat) return null;
+    if (startsCard) return () => evidence.introduce(key, correct ? "good" : "hard");
+    if (cardId === undefined || askedRung === undefined) return null;
+    // A right answer needs no look at the word's history.
+    const passed = correct ? 0 : await passedForCard(lang, key);
+    const grade = cardGrade({ correct, asked: askedRung, passed });
+    // The lesson can be of the day before: an answer on that day has done the card already.
+    const since = Math.min(handedOut.day || Infinity, studyDayStart(clock()));
+    return () => evidence.exercise(key, grade, ms, { id: cardId, since });
+  }
+
   async function answerExercise(exercise: Exercise, attempt: AttemptInput): Promise<AnswerResult> {
     const lang = await deps.lang();
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
@@ -1659,6 +1728,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       checked.correct,
       grade,
     );
+    const gradeCard = await cardAnswer(lang, exercise, checked.correct, attempt.ms);
     await repo.append({
       type: "ExerciseAnswered",
       lang,
@@ -1674,14 +1744,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
     itemCache.get(lang)!.set(itemId(exercise.key, exercise.skill), next);
     ladderCache = null;
-    // The app's own cards: building and typing also answer the word's due card; the choice
-    // exercises don't, because picking the meaning is the card's own job (algorithms.md 5.7.5).
-    // A second go does not grade the card again (S24).
-    if (STEP_OF[exercise.kind] >= 3 && !exercise.repeat)
-      await deps
-        .evidence?.()
-        .exercise(exercise.key, grade, attempt.ms)
-        .catch((e: unknown) => console.warn("Could not update the card:", e));
+    // When this fails the card stays due, so the day asks it again.
+    await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));
     return {
       grade,
       correct: checked.correct,
