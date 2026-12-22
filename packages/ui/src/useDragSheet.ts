@@ -116,6 +116,7 @@ export interface DragSheet {
     onClickCapture(e: {
       target: EventTarget;
       currentTarget: Element;
+      detail: number;
       preventDefault(): void;
       stopPropagation(): void;
     }): void;
@@ -633,7 +634,9 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
         live.current.noHandleUntil = 0;
       },
       onClickCapture(e) {
-        if (!own(e)) return;
+        // A finger's or a mouse's click counts from 1. One from a screen reader or a voice has 0: it
+        // is never the late one, so it passes and the mark stays.
+        if (!own(e) || e.detail === 0) return;
         const s = live.current;
         const late = performance.now() < s.noHandleUntil && within(e.target, ".k-sheet-strip");
         if (!s.noClick && !late) return;

@@ -524,16 +524,16 @@ describe("the drag sheet", () => {
       ),
     });
     pull(button("Row"), -60, 0.1);
-    fireEvent.click(button("Row"));
+    fireEvent.click(button("Row"), { detail: 1 });
     expect(onRow).not.toHaveBeenCalled();
     await settle();
     pull(button("Row"), 20, 0.1);
     expect(onRow).toHaveBeenCalledTimes(1);
     // The browser's own click after it is the same tap.
-    fireEvent.click(button("Row"));
+    fireEvent.click(button("Row"), { detail: 1 });
     expect(onRow).toHaveBeenCalledTimes(1);
     wait(1);
-    fireEvent.click(button("Row"));
+    fireEvent.click(button("Row"), { detail: 1 });
     expect(onRow).toHaveBeenCalledTimes(2);
   });
 
@@ -996,7 +996,7 @@ describe("the drag sheet", () => {
         wait(200);
         fire(sheet(), "pointerUp", 0);
         wait(3000);
-        fireEvent.click(button(name));
+        fireEvent.click(button(name), { detail: 1 });
         expect(got).not.toHaveBeenCalled();
         await settle();
         expect(sheet()).toHaveAttribute("data-state", "open");
@@ -1006,6 +1006,27 @@ describe("the drag sheet", () => {
         expect(got).toHaveBeenCalledTimes(1);
       },
     );
+    it("a click with no finger or mouse behind it reaches its row after a dragged catch", async () => {
+      const got = vi.fn();
+      await opened({
+        children: (
+          <button type="button" onClick={got}>
+            Move
+          </button>
+        ),
+      });
+      pull(handle(), 500, 1);
+      act(() => springs.at(-1)!.opts.onUpdate(100));
+      // A dragged touch gives no click, so nothing has lifted the mark.
+      pull(sheet(), -60, 0.5);
+      await settle();
+      expect(sheet()).toHaveAttribute("data-state", "open");
+      fireEvent.click(button("Move"), { detail: 0 });
+      expect(got).toHaveBeenCalledTimes(1);
+      // The mark is still there for a late click of the browser.
+      fireEvent.click(button("Move"), { detail: 1 });
+      expect(got).toHaveBeenCalledTimes(1);
+    });
     it("a key after a catch still presses the handle", async () => {
       const { onOpenChange } = await opened();
       pull(handle(), 500, 1);
@@ -1118,12 +1139,12 @@ describe("the drag sheet", () => {
     fire(handle(), "pointerUp", 0);
     // On a phone the click comes a moment after the finger.
     wait(50);
-    fireEvent.click(handle());
+    fireEvent.click(handle(), { detail: 1 });
     expect(onOpenChange).not.toHaveBeenCalled();
     await settle();
     fire(handle(), "pointerDown", 0);
     fire(handle(), "pointerUp", 0);
-    fireEvent.click(handle());
+    fireEvent.click(handle(), { detail: 1 });
     expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
   it("a text field, a slider and other controls keep the finger", async () => {
