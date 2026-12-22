@@ -58,10 +58,9 @@ A word you have already reviewed keeps its one card.
 
 ## Words you have twice
 
-When you bring in an Anki deck, a word can end up twice. **Settings → Your words → Merge your
-words** makes it one card. The card with your reviews stays, and it gets the article, the sentence
-and the recording from the other one. Words that only look alike, like _fiets_ and _fietsen_, you
-decide one by one.
+When you bring in an Anki deck, a word you already had becomes one card with the reviews of both.
+Words that only look alike, like _fiets_ and _fietsen_, you decide one by one in **Settings → Your
+words → Merge your words**.
 
 ## English → Dutch
 
