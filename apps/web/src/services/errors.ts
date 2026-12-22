@@ -61,11 +61,6 @@ function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
     ...AI_TEXTS[text],
     ...(button ? { go: SETTINGS_PLACES.ai } : {}),
   });
-  const namesModel =
-    /model/i.test(raw) &&
-    /not found|does not exist|not a valid model|(invalid|unknown|no such) model/i.test(raw);
-  if (e.status === 404 || (e.status === 400 && e.kind === "bad-request" && namesModel))
-    return say("model", true);
   switch (e.kind) {
     case "auth":
       return say("auth", true);
@@ -78,6 +73,8 @@ function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
       return e.address?.check ? say("local", true) : say("offline");
     case "timeout":
       return say("timeout");
+    case "model":
+      return say("model", true);
     case "bad-request":
       return say("badRequest", true);
     case "unusable":

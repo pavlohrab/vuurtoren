@@ -84,6 +84,8 @@ export type AIErrorKind =
   | "network"
   | "cors"
   | "timeout"
+  /** The provider does not have the chosen model. */
+  | "model"
   | "bad-request"
   | "server"
   /** An answer the app can't use: not JSON, empty, or cut off before any text. */

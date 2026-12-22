@@ -47,4 +47,13 @@ describe("Settings → AI: the API key field", () => {
     await user.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(services.saveAIKey).toHaveBeenCalledWith("sk-own", undefined));
   });
+
+  it("can lock the first key saved for Other with a passphrase", async () => {
+    const { services, user } = await setup("custom");
+    await user.click(screen.getByText("Advanced"));
+    await user.type(screen.getByLabelText("Key passphrase (optional)"), "lange zin");
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(services.saveAIKey).toHaveBeenCalledWith("sk-own", "lange zin"));
+  });
 });

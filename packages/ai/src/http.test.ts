@@ -34,7 +34,16 @@ describe("postJson", () => {
     [500, "oops", "server"],
     [529, { error: { type: "overloaded_error" } }, "server"],
     [400, { error: { message: "bad" } }, "bad-request"],
-    [404, { error: { message: "model: x" } }, "bad-request"],
+    [408, "", "timeout"],
+    // A model the provider does not have, whatever status it comes with.
+    [404, { error: { message: "model: x" } }, "model"],
+    [404, "Not Found", "model"],
+    [400, { error: { message: "The model `gpt-x` does not exist" } }, "model"],
+    [400, { error: { message: "model not found" } }, "model"],
+    [400, { error: { message: "Model Not Exist" } }, "model"],
+    [400, { error: { code: "model_decommissioned", message: "x" } }, "model"],
+    [403, { error: { code: "model_not_found", message: "No access to it" } }, "model"],
+    [400, { error: { message: "max_tokens is too large for this model" } }, "bad-request"],
   ])("maps status %i with %j to %s", async (status, body, kind) => {
     const e = await failure(answering(status, body));
     expect(e.name).toBe("AIError");
@@ -105,6 +114,12 @@ describe("postJson", () => {
     }
   });
 
+  it("asks to check an address that is not a URL", async () => {
+    const e = await failure(down, "192.168.1.5:8000/v1/x");
+    expect(e.kind).toBe("cors");
+    expect(e.address).toEqual({ host: "192.168.1.5:8000", check: true });
+  });
+
   it("leaves an abort while the answer is read an abort", async () => {
     const stop = (async () => ({
       ok: true,
@@ -151,6 +166,17 @@ describe("postJson", () => {
     );
     const echoed = await send(`{"input":"Sentence: ${SENTENCE}"}`);
     expect(echoed).not.toContain("fiets");
+  });
+
+  it("knows the case also when what it is judged by is taken out", async () => {
+    // The key is a word of the provider's own sentence.
+    const e = await postJson(
+      answering(400, { error: { message: "The model x does not exist" } }),
+      "https://api.example.com/v1/x",
+      { authorization: "Bearer model" },
+      {},
+    ).catch((x: unknown) => x as AIError);
+    expect(e).toMatchObject({ kind: "model", message: "400: The <removed> x does not exist" });
   });
 
   it("keeps the provider's own words", async () => {
