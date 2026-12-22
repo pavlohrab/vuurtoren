@@ -906,7 +906,8 @@ export interface NativeMerged {
 export interface NativeReverse {
   /** A learned word of Vuurtoren's own type without its English → Dutch card, and its first card. */
   missing: { note: NativeNote; cardId: number; deck: string; position: number }[];
-  cards: { id: number; suspended: boolean }[];
+  /** `held`: the setting put it on hold, not the learner in Anki. */
+  cards: { id: number; suspended: boolean; held?: true }[];
 }
 
 /** A word's note with how it came in and its answers (nativeWordNotes, for merging). */
@@ -1426,6 +1427,8 @@ export interface Repository {
   ): Promise<NativeCollection>;
   /** Native mode: the word notes of an Anki note type that can still become Vuurtoren words. */
   nativeUnconverted(lang: string): Promise<{ id: number; key: string }[]>;
+  /** Native mode: the notes whose key another note has too. `ordinary`: of Vuurtoren's own type. */
+  nativeSameKey(lang: string): Promise<{ id: number; key: string; ordinary: boolean }[]>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
   /** Native mode: which notes and cards were merged into the ones there are. */

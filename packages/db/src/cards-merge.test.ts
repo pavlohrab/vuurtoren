@@ -246,6 +246,14 @@ const known = (cardId: number, at: number): AppEvent => ({
   changes: [{ cardId, schedule: knownSchedule(undefined, at, () => 0.5), suspended: false }],
 });
 
+/** The English to Dutch setting puts cards on hold, or takes them off. */
+const setting = (cardIds: number[], suspended: boolean): AppEvent => ({
+  type: "NativeCardsChanged",
+  lang: "nl",
+  reason: "reverse",
+  changes: cardIds.map((cardId) => ({ cardId, suspended })),
+});
+
 /** Every table a merge can change, without the ids of the answers (event ids, new in each run). */
 async function tables({ driver }: Device) {
   const all = async (sql: string) =>
@@ -477,6 +485,7 @@ describe("notes of one word become one", () => {
         await driver.exec(`DROP TABLE ${t}`);
       await driver.exec("ALTER TABLE practice_answers DROP COLUMN plan_refs");
       await driver.exec("ALTER TABLE native_reviews DROP COLUMN not_before");
+      await driver.exec("ALTER TABLE native_cards DROP COLUMN held");
       await driver.exec("PRAGMA user_version = 23");
     };
     const apply = async (driver: SqlDriver, step: readonly string[]) => {
@@ -939,6 +948,29 @@ describe("done before the merge and synced after it", () => {
     expect((await repo.nativeCard("nl", 50))!.card.suspended).toBe(true);
   });
 
+  it.each([
+    ["the setting held both", [50, 200], [], 1],
+    ["one was on hold in Anki", [50], [200], 0],
+  ] as const)("a joined card on hold knows who held it: %s", async (_, set, inAnki, held) => {
+    const shared = async (repo: VuurtorenRepository) => {
+      const { cards } = await repo.nativeCollection("nl", []);
+      // As an import brings a card that is on hold in Anki.
+      await repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: cards
+          .filter((c) => (inAnki as readonly number[]).includes(c.id))
+          .map((c) => ({ cardId: c.id, schedule: c.schedule ?? null, suspended: true })),
+      });
+      await repo.append(setting([...set, ...inAnki], true));
+    };
+    const { got } = await mixed(async () => undefined, [ANKI, { ...ANKI, id: 5 }], undefined, {
+      shared,
+    });
+    expect(got.cards).toMatchObject([{ suspended: 1, held }]);
+  });
+
   it("an Again from before another merge counts also under a later 'I know it'", async () => {
     const mark = knownSchedule(undefined, T0 + 2 * DAY, () => 0.5);
     const { repo } = await mixed(
@@ -1399,6 +1431,7 @@ describe("random devices", () => {
           "again",
           "take back",
           "reverse",
+          "setting",
           "plan",
           "exercise",
           "mark",
@@ -1456,6 +1489,8 @@ describe("random devices", () => {
             notes: [],
             cards: without.map((c) => ({ ...reverseOf(c.id), noteId: c.noteId })),
           });
+        } else if (what === "setting") {
+          await d.repo.append(setting([card.id], pick([true, false])));
         } else if (what === "again") {
           await d.repo.append(added(pick(seeds)));
         } else if (what === "plan") {
@@ -1601,6 +1636,18 @@ describe("reads for the move from Anki", () => {
     delete noWords.vocab;
     await repo.append(anki(5, "boom", noWords));
     expect(await repo.nativeUnconverted("nl")).toEqual([{ id: 1, key: "zeis" }]);
+  });
+
+  it("lists the notes that share a word", async () => {
+    const { repo } = await device("a");
+    await repo.append(anki(1, "kat", BASIC));
+    await repo.append(anki(2, "kat", WORD));
+    await repo.append(anki(3, "hond", WORD));
+    expect(await repo.nativeSameKey("nl")).toEqual([
+      { id: 1, key: "kat", ordinary: false },
+      { id: 2, key: "kat", ordinary: true },
+    ]);
+    expect(await repo.nativeSameKey("de")).toEqual([]);
   });
 
   it("reads a collection without its answers", async () => {

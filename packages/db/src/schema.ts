@@ -437,6 +437,9 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        PRIMARY KEY (lang, card)
      )`,
     `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
+    // The English to Dutch setting put the card on hold, so the setting may take it off again. A
+    // card suspended in Anki has 0.
+    `ALTER TABLE native_cards ADD COLUMN held INTEGER NOT NULL DEFAULT 0`,
   ],
 ];
 

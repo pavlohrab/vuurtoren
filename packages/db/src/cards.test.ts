@@ -749,6 +749,52 @@ describe("native card store", () => {
     expect((await repo.nativeCard("nl", 61))?.notetype.templates).toHaveLength(2);
   });
 
+  it("English → Dutch: says which cards the setting put on hold", async () => {
+    const { repo } = await newRepo();
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "anki",
+      notetypes: [WORD],
+      notes: [5, 6].map((id) => ({
+        id,
+        notetypeId: WORD.id,
+        fields: ["kat"],
+        tags: [],
+        key: "kat",
+      })),
+      cards: [
+        { id: 51, noteId: 5, ord: 1, deck: "D", position: 0 },
+        { id: 61, noteId: 6, ord: 1, deck: "D", position: 0, suspended: true },
+      ],
+    });
+    const change = (reason: "reverse" | "known" | "undo", suspended: boolean, cardIds = [51, 61]) =>
+      repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason,
+        changes: cardIds.map((cardId) => ({ cardId, suspended })),
+      });
+    const cards = async () => (await repo.nativeReverse("nl")).cards;
+    const both = [
+      { id: 51, suspended: true, held: true },
+      { id: 61, suspended: true },
+    ];
+    // Another device can write the change for a card that is on hold already.
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    // "I know it" and its Undo leave it as it was.
+    await change("known", false);
+    await change("undo", true);
+    expect(await cards()).toEqual(both);
+    await repo.rebuild();
+    expect(await cards()).toEqual(both);
+    await change("reverse", false, [51]);
+    expect(await cards()).toEqual([{ id: 51, suspended: false }, both[1]]);
+  });
+
   it("rebuilds to the same tables", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });

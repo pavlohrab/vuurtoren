@@ -291,13 +291,14 @@ export async function applyMerges(
     driver,
     noteIds.map((id) => noteMoves.to(id)),
   );
-  const cards: NativeCard[] = (
-    await driver.exec(
-      `SELECT id, note_id, ord, deck, schedule, suspended, position FROM native_cards
-        WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
-      [e.lang, JSON.stringify([...notes.keys()])],
-    )
-  ).map((r) => ({
+  const rows = await driver.exec(
+    `SELECT id, note_id, ord, deck, schedule, suspended, position, held FROM native_cards
+      WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+    [e.lang, JSON.stringify([...notes.keys()])],
+  );
+  /** Cards that the English to Dutch setting put on hold. */
+  const held = new Set(rows.flatMap((r) => (r["held"] === 1 ? [Number(r["id"])] : [])));
+  const cards: NativeCard[] = rows.map((r) => ({
     id: Number(r["id"]),
     noteId: Number(r["note_id"]),
     ord: Number(r["ord"]),
@@ -357,7 +358,11 @@ export async function applyMerges(
 
     const lists = same.map((c) => answers.get(c.id) ?? []);
     const studied = same.filter((c) => c.schedule);
-    const suspended = (studied.length ? studied : same).every((c) => c.suspended === true);
+    const deciding = studied.length ? studied : same;
+    const suspended = deciding.every((c) => c.suspended === true);
+    // One card the learner put on hold in Anki keeps the joined card on hold.
+    if (deciding.every((c) => held.has(c.id))) held.add(stay.id);
+    else held.delete(stay.id);
     // The schedule in the event holds when the cards are as they were for it, and saves a replay
     // of their answers. A card that took in another one can have an Again that the event did not
     // know of and a later mark hides, so its answers are always replayed.
@@ -463,11 +468,12 @@ export async function applyMerges(
   if (written.length)
     await driver.exec(
       `UPDATE native_cards SET note_id = c.note, schedule = c.schedule, due = c.due,
-          suspended = c.suspended, position = c.position
+          suspended = c.suspended, position = c.position, held = c.held
         FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS note,
                      json_extract(value, '$[2]') AS schedule, json_extract(value, '$[3]') AS due,
                      json_extract(value, '$[4]') AS suspended,
-                     json_extract(value, '$[5]') AS position
+                     json_extract(value, '$[5]') AS position,
+                     json_extract(value, '$[6]') AS held
                 FROM json_each(?)) AS c
         WHERE native_cards.id = c.id`,
       [
@@ -479,6 +485,7 @@ export async function applyMerges(
             c.schedule?.due ?? null,
             c.suspended ? 1 : 0,
             c.position,
+            held.has(c.id) ? 1 : 0,
           ]),
         ),
       ],

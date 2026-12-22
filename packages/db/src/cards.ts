@@ -133,7 +133,9 @@ interface CardState {
   due: number | null;
   suspended: number;
   position: number;
-  set: { schedule?: true; suspended?: true; position?: true };
+  /** The English to Dutch setting put it on hold. */
+  held: number;
+  set: { schedule?: true; suspended?: true; position?: true; held?: true };
 }
 
 /** Apply a NativeCardsChanged event's changes in order: one read, one write. */
@@ -141,9 +143,10 @@ async function changeCards(
   driver: SqlDriver,
   changes: readonly NativeCardChange[],
   paramsInUse: boolean,
+  reverse: boolean,
 ): Promise<void> {
   const rows = await driver.exec(
-    "SELECT id, schedule, suspended FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
+    "SELECT id, schedule, suspended, held FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
     [JSON.stringify([...new Set(changes.map((c) => c.cardId))])],
   );
   const cards = new Map<number, CardState>(
@@ -154,6 +157,7 @@ async function changeCards(
         due: null,
         suspended: Number(r["suspended"]),
         position: 0,
+        held: Number(r["held"]),
         set: {},
       },
     ]),
@@ -178,6 +182,12 @@ async function changeCards(
       if (next) schedule(card, next);
     }
     if (c.suspended !== undefined) {
+      // On a card that is on hold already the setting changes nothing. An "I know it" takes a card
+      // off hold and its Undo puts it back, so the reason stays with the card.
+      if (reverse && !(c.suspended && card.suspended === 1)) {
+        card.held = c.suspended ? 1 : 0;
+        card.set.held = true;
+      }
       card.suspended = c.suspended ? 1 : 0;
       card.set.suspended = true;
     }
@@ -194,7 +204,8 @@ async function changeCards(
         schedule = CASE WHEN c.set_schedule THEN c.new_schedule ELSE native_cards.schedule END,
         due = CASE WHEN c.set_schedule THEN c.new_due ELSE native_cards.due END,
         suspended = CASE WHEN c.set_suspended THEN c.new_suspended ELSE native_cards.suspended END,
-        position = CASE WHEN c.set_position THEN c.new_position ELSE native_cards.position END
+        position = CASE WHEN c.set_position THEN c.new_position ELSE native_cards.position END,
+        held = CASE WHEN c.set_held THEN c.new_held ELSE native_cards.held END
       FROM (SELECT json_extract(value, '$[0]') AS id,
                    json_extract(value, '$[1]') AS set_schedule,
                    json_extract(value, '$[2]') AS new_schedule,
@@ -202,7 +213,9 @@ async function changeCards(
                    json_extract(value, '$[4]') AS set_suspended,
                    json_extract(value, '$[5]') AS new_suspended,
                    json_extract(value, '$[6]') AS set_position,
-                   json_extract(value, '$[7]') AS new_position
+                   json_extract(value, '$[7]') AS new_position,
+                   json_extract(value, '$[8]') AS set_held,
+                   json_extract(value, '$[9]') AS new_held
               FROM json_each(?)) AS c
       WHERE native_cards.id = c.id`,
     [
@@ -216,6 +229,8 @@ async function changeCards(
           c.suspended,
           c.set.position ? 1 : 0,
           c.position,
+          c.set.held ? 1 : 0,
+          c.held,
         ]),
       ),
     ],
@@ -603,7 +618,12 @@ export async function applyNativeEvent(
         ? ((await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS)
         : null;
       const paramsInUse = !!e.params && JSON.stringify(e.params) === JSON.stringify(params);
-      await changeCards(driver, await mergedChanges(driver, e), paramsInUse);
+      await changeCards(
+        driver,
+        await mergedChanges(driver, e),
+        paramsInUse,
+        e.reason === "reverse",
+      );
       return;
     }
     case "FsrsParamsSet": {
@@ -1244,7 +1264,7 @@ export function nativeQueries(driver: SqlDriver) {
         [lang],
       );
       const cards = await driver.exec(
-        `SELECT c.id, c.suspended FROM native_cards c JOIN native_notes n ON n.id = c.note_id
+        `SELECT c.id, c.suspended, c.held FROM native_cards c JOIN native_notes n ON n.id = c.note_id
           WHERE c.lang = ? AND c.ord = 1 AND n.notetype_id = 'vuurtoren-word'`,
         [lang],
       );
@@ -1255,7 +1275,11 @@ export function nativeQueries(driver: SqlDriver) {
           deck: String(r["deck"]),
           position: Number(r["position"]),
         })),
-        cards: cards.map((r) => ({ id: Number(r["id"]), suspended: r["suspended"] === 1 })),
+        cards: cards.map((r) => ({
+          id: Number(r["id"]),
+          suspended: r["suspended"] === 1,
+          ...(r["suspended"] === 1 && r["held"] === 1 ? { held: true as const } : {}),
+        })),
       };
     },
 
@@ -1290,6 +1314,22 @@ export function nativeQueries(driver: SqlDriver) {
           [lang],
         )
       ).map((r) => ({ id: Number(r["id"]), key: String(r["key"]) }));
+    },
+
+    async nativeSameKey(lang: string) {
+      return (
+        await driver.exec(
+          `SELECT id, key, notetype_id FROM native_notes WHERE lang = ? AND key IN
+             (SELECT key FROM native_notes WHERE lang = ? AND key IS NOT NULL
+               GROUP BY key HAVING count(*) > 1)
+            ORDER BY id`,
+          [lang, lang],
+        )
+      ).map((r) => ({
+        id: Number(r["id"]),
+        key: String(r["key"]),
+        ordinary: r["notetype_id"] === "vuurtoren-word",
+      }));
     },
 
     async nativeCollection(
