@@ -163,32 +163,31 @@ export function reviewRefs(r: { cardId: number; key: string | null; first: boole
 }
 
 /**
- * Which of the plans made for one day holds: the newest one older than the day's first answer to
- * a planned item. With no such answer it is the newest plan, and the oldest when every plan is
- * younger than the answer. An answer counts when any of the plans holds one of its refs. The
- * result depends only on the plans and answers, so devices agree. `hlc` sorts as text.
+ * Which of the plans made for one day holds. The day's earliest answer that does a ref of a plan
+ * older than itself decides, and the newest of the older plans with that ref holds. With no such
+ * answer it is the newest plan. The result depends only on the plans and answers, so devices
+ * agree. `hlc` sorts as text.
  */
 export function choosePlan<P extends { hlc: string; plan: DayPlan }>(
   plans: readonly P[],
   answers: readonly { hlc: string; at: number; refs: readonly ItemRef[] }[],
 ): P | null {
-  if (plans.length === 0) return null;
-  const held = plans.map(({ plan }) => ({
-    from: plan.day,
-    to: plan.dayEnd,
-    refs: new Set(plan.steps.flatMap((s) => s.items)),
-  }));
-  let first: string | null = null;
+  const newestFirst = plans
+    .map((p) => ({ p, refs: new Set(p.plan.steps.flatMap((s) => s.items)) }))
+    .sort((a, b) => (a.p.hlc < b.p.hlc ? 1 : a.p.hlc > b.p.hlc ? -1 : 0));
+  let first: { hlc: string; plan: P } | null = null;
   for (const a of answers) {
-    if (first !== null && a.hlc >= first) continue;
-    if (held.some((p) => a.at >= p.from && a.at < p.to && a.refs.some((r) => p.refs.has(r))))
-      first = a.hlc;
+    if (first !== null && a.hlc >= first.hlc) continue;
+    const done = newestFirst.find(
+      ({ p, refs }) =>
+        p.hlc < a.hlc &&
+        a.at >= p.plan.day &&
+        a.at < p.plan.dayEnd &&
+        a.refs.some((r) => refs.has(r)),
+    );
+    if (done) first = { hlc: a.hlc, plan: done.p };
   }
-  const newest = (list: readonly P[]) => list.reduce((a, b) => (b.hlc > a.hlc ? b : a));
-  if (first === null) return newest(plans);
-  const cut = first;
-  const older = plans.filter((p) => p.hlc < cut);
-  return older.length > 0 ? newest(older) : plans.reduce((a, b) => (b.hlc < a.hlc ? b : a));
+  return first?.plan ?? newestFirst[0]?.p ?? null;
 }
 
 /** A stored plan without the refs this app cannot read, and without a step they leave empty. */

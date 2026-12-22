@@ -1,0 +1,78 @@
+/** Which of the plans stored for a study day holds (TodayPlanned, spec 5.1). */
+import {
+  type DayPlan,
+  type ItemRef,
+  type Skill,
+  answerRefs,
+  choosePlan,
+  readablePlan,
+  reviewRefs,
+} from "@app/core";
+import type { SqlDriver, SqlValue } from "./types.js";
+
+/** The answers and card reviews given from `from` up to `to`, with the plan refs each one does. */
+async function answersBetween(driver: SqlDriver, lang: string, from: number, to: number) {
+  const answers = await driver.exec(
+    `SELECT e.hlc, a.at, a.key, a.from_topic, a.plan_refs,
+            json_extract(e.payload, '$.skill') AS skill
+       FROM practice_answers a JOIN events e ON e.id = a.id
+      WHERE a.lang = ? AND a.at >= ? AND a.at < ?`,
+    [lang, from, to],
+  );
+  // A review from an import has no event of its own, so the join leaves it out.
+  const reviews = await driver.exec(
+    `SELECT e.hlc, r.at, r.card_id, n.key, r.previous IS NULL AS first
+       FROM native_reviews r JOIN events e ON e.id = r.id
+       LEFT JOIN native_cards c ON c.id = r.card_id
+       LEFT JOIN native_notes n ON n.id = c.note_id
+      WHERE r.lang = ? AND r.at >= ? AND r.at < ?`,
+    [lang, from, to],
+  );
+  return [
+    ...answers.map((r) => ({
+      hlc: String(r["hlc"]),
+      at: Number(r["at"]),
+      refs: answerRefs({
+        key: String(r["key"]),
+        skill: String(r["skill"]) as Skill,
+        fromTopic: Number(r["from_topic"]) === 1,
+        planRefs: r["plan_refs"] == null ? [] : (JSON.parse(String(r["plan_refs"])) as ItemRef[]),
+      }),
+    })),
+    ...reviews.map((r) => ({
+      hlc: String(r["hlc"]),
+      at: Number(r["at"]),
+      refs: reviewRefs({
+        cardId: Number(r["card_id"]),
+        key: r["key"] == null ? null : String(r["key"]),
+        first: Number(r["first"]) === 1,
+      }),
+    })),
+  ];
+}
+
+/**
+ * The plan that holds for each day of `rows` (day, hlc and plan of today_plans, in day order).
+ * Worked out on every read, since an answer or an undone review can change it. Only a day with
+ * several plans reads its answers.
+ */
+export async function plansOfDays(
+  driver: SqlDriver,
+  lang: string,
+  rows: readonly Record<string, SqlValue>[],
+): Promise<DayPlan[]> {
+  const days = new Map<number, { hlc: string; plan: DayPlan }[]>();
+  for (const r of rows) {
+    const day = Number(r["day"]);
+    const plan = JSON.parse(String(r["plan"])) as DayPlan;
+    days.set(day, [...(days.get(day) ?? []), { hlc: String(r["hlc"]), plan }]);
+  }
+  const out: DayPlan[] = [];
+  for (const [day, plans] of days) {
+    const end = plans.reduce((e, p) => Math.max(e, p.plan.dayEnd), 0);
+    const answers = plans.length > 1 ? await answersBetween(driver, lang, day, end) : [];
+    const held = choosePlan(plans, answers);
+    if (held) out.push(readablePlan(held.plan));
+  }
+  return out;
+}

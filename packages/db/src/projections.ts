@@ -6,17 +6,12 @@
 import {
   type AppEvidence,
   type DayPlan,
-  type ItemRef,
-  type Skill,
   type StaircaseState,
   type WordState,
   answerEvidence,
-  answerRefs,
-  choosePlan,
   FINISH_SHARE,
   addRange,
   finishedAt,
-  reviewRefs,
   topicOfKind,
   withAppEvidence,
 } from "@app/core";
@@ -354,86 +349,6 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
   }
 }
 
-/** The answers and card reviews given from `from` up to `to`, with the plan refs each one does. */
-async function answersBetween(driver: SqlDriver, lang: string, from: number, to: number) {
-  const answers = await driver.exec(
-    `SELECT e.hlc, a.at, a.key, a.from_topic, a.plan_refs,
-            json_extract(e.payload, '$.skill') AS skill
-       FROM practice_answers a JOIN events e ON e.id = a.id
-      WHERE a.lang = ? AND a.at >= ? AND a.at < ?`,
-    [lang, from, to],
-  );
-  // A review from an import has no event of its own, so the join leaves it out.
-  const reviews = await driver.exec(
-    `SELECT e.hlc, r.at, r.card_id, n.key, r.previous IS NULL AS first
-       FROM native_reviews r JOIN events e ON e.id = r.id
-       LEFT JOIN native_cards c ON c.id = r.card_id
-       LEFT JOIN native_notes n ON n.id = c.note_id
-      WHERE r.lang = ? AND r.at >= ? AND r.at < ?`,
-    [lang, from, to],
-  );
-  return [
-    ...answers.map((r) => ({
-      hlc: String(r["hlc"]),
-      at: Number(r["at"]),
-      refs: answerRefs({
-        key: String(r["key"]),
-        skill: String(r["skill"]) as Skill,
-        fromTopic: Number(r["from_topic"]) === 1,
-        planRefs: r["plan_refs"] == null ? [] : (JSON.parse(String(r["plan_refs"])) as ItemRef[]),
-      }),
-    })),
-    ...reviews.map((r) => ({
-      hlc: String(r["hlc"]),
-      at: Number(r["at"]),
-      refs: reviewRefs({
-        cardId: Number(r["card_id"]),
-        key: r["key"] == null ? null : String(r["key"]),
-        first: Number(r["first"]) === 1,
-      }),
-    })),
-  ];
-}
-
-/**
- * Store a plan and say which plan of its day holds (`choosePlan`). Events apply in clock order
- * (an older one arriving replays the log), and an answer newer than every plan leaves the newest
- * plan before it in place, so only a new plan can change which one holds.
- */
-async function applyPlan(
-  driver: SqlDriver,
-  hlc: string,
-  e: Extract<AppEvent, { type: "TodayPlanned" }>,
-): Promise<void> {
-  const plan: DayPlan = { ...e.plan, day: e.day, dayEnd: e.dayEnd };
-  const others = (
-    await driver.exec("SELECT hlc, plan FROM today_plans WHERE lang = ? AND day = ?", [
-      e.lang,
-      e.day,
-    ])
-  ).map((r) => ({ hlc: String(r["hlc"]), plan: JSON.parse(String(r["plan"])) as DayPlan }));
-  const plans = [...others, { hlc, plan }];
-  const answers =
-    others.length > 0
-      ? await answersBetween(
-          driver,
-          e.lang,
-          e.day,
-          plans.reduce((end, p) => Math.max(end, p.plan.dayEnd), 0),
-        )
-      : [];
-  const winner = choosePlan(plans, answers)!;
-  await driver.exec(
-    "INSERT OR REPLACE INTO today_plans (lang, day, day_end, plan, hlc) VALUES (?,?,?,?,?)",
-    [e.lang, e.day, e.dayEnd, JSON.stringify(plan), hlc],
-  );
-  await driver.exec("UPDATE today_plans SET won = (hlc = ?) WHERE lang = ? AND day = ?", [
-    winner.hlc,
-    e.lang,
-    e.day,
-  ]);
-}
-
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
   const e = ctx.event;
@@ -572,7 +487,19 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
       return;
     }
     case "TodayPlanned":
-      await applyPlan(driver, ctx.hlc, e);
+      // A damaged plan would fail every read of its day.
+      if (!Array.isArray(e.plan?.steps) || !e.plan.steps.every((x) => Array.isArray(x.items)))
+        return;
+      // Every plan of a day is kept; which one holds is worked out when read (today.ts).
+      await driver.exec(
+        "INSERT OR REPLACE INTO today_plans (lang, day, plan, hlc) VALUES (?,?,?,?)",
+        [
+          e.lang,
+          e.day,
+          JSON.stringify({ ...e.plan, day: e.day, dayEnd: e.dayEnd } satisfies DayPlan),
+          ctx.hlc,
+        ],
+      );
       return;
     case "WordStateSet":
       await setOverride(driver, ctx.hlc, e.lang, e.key, e.state, false);

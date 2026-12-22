@@ -150,14 +150,90 @@ describe("the day's plan (TodayPlanned)", () => {
       PLAN_B,
     );
   });
-  it("the newest plan older than the first answer wins, whatever the order", async () => {
-    const first = [at(1, planned(DAY, PLAN_A)), at(3, planned(DAY, PLAN_B), "Y")];
-    only(await everyOrder([...first, at(2, kat, "X")], plan), PLAN_A);
-    only(await everyOrder([...first, at(4, kat, "X")], plan), PLAN_B);
+  const answers = (key: string) =>
+    answered({ key, kind: "meaning-choice", correct: true, at: DAY + HOUR });
+  const words = (...keys: string[]) => planOf(keys.map(ref.newWord));
+
+  it("a late plan holding a word answered before the day's plan changes nothing", async () => {
+    const events = [
+      at(0, planned(DAY, words("kaas")), "X"),
+      at(1, answers("boom")),
+      at(2, planned(DAY, PLAN_B)),
+      at(3, answers("hond")),
+      at(4, planned(DAY, words("boom", "vis")), "Y"),
+    ];
+    only(await everyOrder(events, plan), PLAN_B);
+  }, 60_000);
+  it("an offline plan without the answer's word does not replace the answered one", async () => {
+    const events = [
+      at(1, planned(DAY, PLAN_A)),
+      at(2, planned(DAY, words("vis")), "Y"),
+      at(3, kat),
+    ];
+    only(await everyOrder(events, plan), PLAN_A);
   });
-  it("with every plan younger than the answer, the oldest wins, whatever the order", async () => {
+  it("of two plans on one device that hold the answer's word, the newer wins", async () => {
+    const plans = [at(1, planned(DAY, PLAN_A)), at(2, planned(DAY, PLAN_B))];
+    only(await everyOrder([...plans, at(3, kat)], plan), PLAN_B);
+    // A plan made after the answer does not.
+    only(await everyOrder([plans[0]!, at(3, planned(DAY, PLAN_B)), at(2, kat)], plan), PLAN_A);
+  });
+  it("an answer older than every plan leaves the newest plan", async () => {
     const plans = [at(2, planned(DAY, PLAN_A)), at(3, planned(DAY, PLAN_B), "Y")];
-    only(await everyOrder([...plans, at(1, kat, "X")], plan), PLAN_A);
+    only(await everyOrder([...plans, at(1, kat, "X")], plan), PLAN_B);
+  });
+  it("of two answers on two devices to two plans, the earlier one's plan wins", async () => {
+    const vis = words("vis");
+    const events = [
+      at(1, planned(DAY, PLAN_A), "X"),
+      at(2, planned(DAY, vis), "Y"),
+      at(3, kat, "X"),
+      at(4, answers("vis"), "Y"),
+    ];
+    only(await everyOrder(events, plan), PLAN_A);
+    // The two devices themselves, each with its own events first.
+    for (const own of ["X", "Y"]) {
+      const repo = await memRepo();
+      await repo.importEvents(events.filter((e) => e.deviceId === own));
+      expect(await plan(repo)).toEqual(own === "X" ? PLAN_A : vis);
+      await repo.importEvents(events.filter((e) => e.deviceId !== own));
+      expect(await plan(repo)).toEqual(PLAN_A);
+    }
+  });
+  it("after each arrival the plan is the one a fresh replay gives, card reviews too", async () => {
+    const events = [
+      at(0, added([{ note: 10, key: "kat" }])),
+      at(1, planned(DAY, planOf([ref.card(11)]))),
+      at(2, planned(DAY, words("vis")), "Y"),
+      at(3, reviewed(11, DAY + HOUR), "X"),
+      at(4, answers("vis"), "Y"),
+    ];
+    for (const order of permutations(events)) {
+      const repo = await memRepo();
+      for (const [i, e] of order.entries()) {
+        await repo.importEvents([e]);
+        const live = [await plan(repo), await repo.todayPlans("nl", DAY)];
+        await repo.rebuild();
+        expect([i, await plan(repo), await repo.todayPlans("nl", DAY)]).toEqual([i, ...live]);
+      }
+      expect(await plan(repo)).toEqual(planOf([ref.card(11)]));
+      await repo.close();
+    }
+  }, 60_000);
+  it("on one device, a review decides as soon as it is written, and its undo takes that back", async () => {
+    const repo = await memRepo();
+    const [mine, other] = [planOf([ref.card(11)]), words("vis")];
+    await repo.append(added([{ note: 10, key: "kat" }]));
+    await repo.append(planned(DAY, mine));
+    await repo.append(planned(DAY, other));
+    expect(await plan(repo)).toEqual(other);
+    const review = await repo.append(reviewed(11, DAY + HOUR));
+    expect(await plan(repo)).toEqual(mine);
+    expect(await repo.lastPlansBefore("nl", DAY + 1, 1)).toEqual([mine]);
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 11, reviewId: review.id });
+    expect(await plan(repo)).toEqual(other);
+    await repo.rebuild();
+    expect(await plan(repo)).toEqual(other);
   });
   it("an answer to no planned item leaves the newest plan", async () => {
     const plans = [at(1, planned(DAY, PLAN_A)), at(3, planned(DAY, PLAN_B), "Y")];
@@ -270,6 +346,13 @@ describe("the day's plan (TodayPlanned)", () => {
     expect((await repo.todayPlan("nl", DAY))?.steps).toEqual([
       { kind: "words", items: [ref.newWord("kat")] },
     ]);
+  });
+  it("a plan without readable steps is left aside", async () => {
+    const repo = await memRepo();
+    await repo.append(planned(DAY, PLAN_A));
+    for (const steps of [undefined, [{ kind: "words" }]])
+      await repo.append(planned(DAY, { ...PLAN_B, steps: steps as never }));
+    expect(await repo.todayPlan("nl", DAY)).toEqual(PLAN_A);
   });
   it("an older app keeps TodayPlanned without applying it", () => {
     expect(eventVersion(planned(DAY, PLAN_A))).toBe(1);

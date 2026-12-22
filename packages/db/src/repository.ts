@@ -3,7 +3,6 @@
  */
 import {
   type AnalyzedToken,
-  type DayPlan,
   type OutlineEntry,
   type GrammarHit,
   type ItemState,
@@ -14,7 +13,6 @@ import {
   type WordState,
   isItemRef,
   profileMode,
-  readablePlan,
 } from "@app/core";
 import {
   compareHlc,
@@ -42,6 +40,7 @@ import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
+import { plansOfDays } from "./today.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -233,8 +232,6 @@ function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>
 }
 
 const json = <T>(v: SqlValue | undefined): T => JSON.parse(String(v)) as T;
-
-const storedPlan = (r: Row): DayPlan => readablePlan(json<DayPlan>(r["plan"]));
 
 function textSummary(r: Row): TextSummary {
   const opt = (col: string, field: string): Record<string, string> =>
@@ -838,32 +835,37 @@ export async function createRepository(
     todayPlan: (lang, day) =>
       serial(async () => {
         const rows = await driver.exec(
-          "SELECT plan FROM today_plans WHERE lang = ? AND day = ? AND won = 1",
+          "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day = ?",
           [lang, day],
         );
-        return rows[0] ? storedPlan(rows[0]) : null;
+        return (await plansOfDays(driver, lang, rows))[0] ?? null;
       }),
 
     todayPlans: (lang, sinceDay) =>
       serial(async () =>
-        (
+        plansOfDays(
+          driver,
+          lang,
           await driver.exec(
-            "SELECT plan FROM today_plans WHERE lang = ? AND day >= ? AND won = 1 ORDER BY day",
+            "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ? ORDER BY day",
             [lang, sinceDay],
-          )
-        ).map(storedPlan),
+          ),
+        ),
       ),
 
     lastPlansBefore: (lang, day, n) =>
       serial(async () =>
-        (
+        plansOfDays(
+          driver,
+          lang,
           await driver.exec(
-            "SELECT plan FROM today_plans WHERE lang = ? AND day < ? AND won = 1 ORDER BY day DESC LIMIT ?",
-            [lang, day, Math.max(0, Math.floor(n))],
-          )
-        )
-          .map(storedPlan)
-          .reverse(),
+            `SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day IN
+               (SELECT DISTINCT day FROM today_plans WHERE lang = ? AND day < ?
+                 ORDER BY day DESC LIMIT ?)
+              ORDER BY day`,
+            [lang, lang, day, Math.max(0, Math.floor(n))],
+          ),
+        ),
       ),
 
     firstPlanDay: (lang) =>

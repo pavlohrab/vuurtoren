@@ -362,28 +362,47 @@ describe("choosePlan", () => {
   const A = plan("1", [k1]);
   const B = plan("3", [k1, k2]);
 
-  it("the newest plan wins while nothing is answered, whatever the arrival order", () => {
-    expect(choosePlan([A, B], [])).toBe(B);
-    expect(choosePlan([B, A], [])).toBe(B);
+  const orders = <T>(list: readonly T[]): T[][] =>
+    list.length < 2
+      ? [[...list]]
+      : list.flatMap((x, i) =>
+          orders([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]),
+        );
+  type Plan = ReturnType<typeof plan>;
+  /** The hlc of the plan chosen, the same for every order of the plans and answers. */
+  const chosen = (plans: Plan[], answers: ReturnType<typeof answer>[] = []) => {
+    const all = orders(plans).flatMap((p) => orders(answers).map((a) => choosePlan(p, a)?.hlc));
+    expect(new Set(all).size).toBe(1);
+    return all[0];
+  };
+
+  it("the newest plan wins while nothing is answered", () => {
+    expect(chosen([A, B])).toBe("3");
   });
-  it("the newest plan older than the first answer wins", () => {
-    const C = plan("5", [k1]);
-    for (const plans of [
-      [A, B, C],
-      [C, B, A],
-      [B, C, A],
-    ]) {
-      expect(choosePlan(plans, [answer("4", [k2])])).toBe(B);
-      expect(choosePlan(plans, [answer("4", [k2]), answer("2", [k1])])).toBe(A);
-    }
+  it("a late plan that holds a word answered before the day's plan was made changes nothing", () => {
+    const late = plan("5", [k3]);
+    expect(chosen([B, late], [answer("2", [k3]), answer("4", [k2])])).toBe("3");
+    expect(chosen([A, B, late], [answer("2", [k3]), answer("4", [k2])])).toBe("3");
   });
-  it("the oldest plan wins when every plan is younger than the first answer", () => {
-    expect(choosePlan([B, A], [answer("0", [k2])])).toBe(A);
+  it("a plan without the answer's ref does not replace the plan the answer belongs to", () => {
+    expect(chosen([A, plan("2", [k3])], [answer("4", [k1])])).toBe("1");
+  });
+  it("of two plans that hold the answer's ref, the newer one older than the answer wins", () => {
+    expect(chosen([A, B], [answer("4", [k1])])).toBe("3");
+    expect(chosen([A, B, plan("5", [k1])], [answer("4", [k1])])).toBe("3");
+  });
+  it("an answer older than every plan leaves the newest plan", () => {
+    expect(chosen([A, B], [answer("0", [k1, k2])])).toBe("3");
+  });
+  it("of two answers to two plans, the earlier one decides", () => {
+    const other = plan("2", [k3]);
+    expect(chosen([A, other], [answer("4", [k1]), answer("5", [k3])])).toBe("1");
+    expect(chosen([A, other], [answer("5", [k1]), answer("4", [k3])])).toBe("2");
   });
   it("an answer to nothing planned, or outside the plan's day, changes nothing", () => {
-    expect(choosePlan([A, B], [answer("2", [k3])])).toBe(B);
-    expect(choosePlan([A, B], [answer("2", [k1], DAY0 - 1)])).toBe(B);
-    expect(choosePlan([A, B], [answer("2", [k1], DAY0 + DAY)])).toBe(B);
+    expect(chosen([A, B], [answer("2", [k3])])).toBe("3");
+    expect(chosen([A, B], [answer("2", [k1], DAY0 - 1)])).toBe("3");
+    expect(chosen([A, B], [answer("2", [k1], DAY0 + DAY)])).toBe("3");
   });
   it("no plan stored gives none", () => expect(choosePlan([], [])).toBeNull());
 });

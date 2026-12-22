@@ -379,15 +379,13 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
   ],
   [
-    // Today (TodayPlanned): every plan made for a day, `won` on the one that holds, and the refs
-    // of the plan an answer stands for (a JSON array).
+    // Today (TodayPlanned): every plan made for a day, and the refs of the plan an answer stands
+    // for (a JSON array).
     `CREATE TABLE today_plans (
        lang TEXT NOT NULL,
        day INTEGER NOT NULL,
-       day_end INTEGER NOT NULL,
        plan TEXT NOT NULL,
        hlc TEXT NOT NULL,
-       won INTEGER NOT NULL DEFAULT 0,
        PRIMARY KEY (lang, day, hlc)
      )`,
     `ALTER TABLE practice_answers ADD COLUMN plan_refs TEXT`,
