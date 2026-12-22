@@ -27,8 +27,22 @@ it("the IME inset is consumed before the WebView's own handling", () => {
 it("the bar under the keyboard is not handed to the WebView as room to keep", () => {
   // The bottom margin already ends the page above it: env(safe-area-inset-bottom) would add it again.
   expect(mainActivity).toMatch(
-    /navigationBars\(\),\s*WindowInsetsCompat\.Type\.displayCutout\(\)[\s\S]*ShellMetrics\.bottomBar\(bar\.bottom, ime\.bottom\)[\s\S]*ViewCompat\.onApplyWindowInsets\(view, rest\.build\(\)\)/,
+    /navigationBars\(\),\s*WindowInsetsCompat\.Type\.displayCutout\(\)[\s\S]*ShellMetrics\.bottomBar\(bar\.bottom, margin\)[\s\S]*ViewCompat\.onApplyWindowInsets\(view, rest\.build\(\)\)/,
   );
+});
+
+it("a window that keeps its size still hands the keyboard to the WebView", () => {
+  expect(mainActivity).toMatch(
+    /if \(margin > 0\) \{?\s*rest\.setInsets\(\s*WindowInsetsCompat\.Type\.ime\(\)/,
+  );
+  expect(mainActivity).toMatch(/ShellMetrics\.pageInsets\([\s\S]{0,150}?margin,/);
+});
+
+it("the margin goes by the window's size, and is worked out again when that changes", () => {
+  expect(mainActivity).toMatch(
+    /keyboardMargin\(\s*ime\.bottom,\s*window\.decorView\.width,\s*window\.decorView\.height,/,
+  );
+  expect(mainActivity).toMatch(/decorView\.addOnLayoutChangeListener[\s\S]*?requestApplyInsets/);
 });
 
 it("the text follows the font size at start and when it changes", () => {

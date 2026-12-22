@@ -77,7 +77,8 @@ class MainActivity : TauriActivity() {
    * at start (`window.VuurtorenInsets.get()`) and pushed when they change (rotation, a
    * navigation-mode switch) through `window.__vuurtorenInsets`. The page uses the larger of
    * the two (`--safe-*` in packages/ui/src/styles.css). While the keyboard shows, the WebView
-   * ends above it and the bottom inset is 0.
+   * ends above it and the bottom inset is 0, but for a tablet on its side
+   * (ShellMetrics.keyboardMargin).
    */
   override fun onWebViewCreate(webView: WebView) {
     // A card says its word as it shows, without a tap: the WebView would block that sound.
@@ -100,8 +101,15 @@ class MainActivity : TauriActivity() {
         )
       val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
       // Edge to edge, Android does not resize the window for the keyboard: the page ends above it
-      // by this margin.
-      val margin = ShellMetrics.keyboardMargin(ime.bottom)
+      // by this margin. Where the window keeps its size (margin 0), the keyboard is handled as
+      // if the margin did not exist: the WebView gets its inset and the bar's.
+      val margin =
+        ShellMetrics.keyboardMargin(
+          ime.bottom,
+          window.decorView.width,
+          window.decorView.height,
+          view.resources.displayMetrics.density,
+        )
       val params = view.layoutParams as? ViewGroup.MarginLayoutParams
       if (params != null && params.bottomMargin != margin) {
         params.bottomMargin = margin
@@ -110,7 +118,7 @@ class MainActivity : TauriActivity() {
       val next =
         ShellMetrics.pageInsets(
           ShellMetrics.Bars(bars.top, bars.right, bars.bottom, bars.left),
-          ime.bottom,
+          margin,
           view.resources.displayMetrics.density,
         )
       if (next != insets) {
@@ -126,21 +134,26 @@ class MainActivity : TauriActivity() {
       // margin has already taken: the keyboard, which a newer WebView (139 and later) would take
       // off the page again, and the bottom bar behind it, which would come back as
       // env(safe-area-inset-bottom). Set to zero, not consumed, so the WebView hears of each change.
-      val rest =
-        WindowInsetsCompat.Builder(windowInsets)
-          .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+      val rest = WindowInsetsCompat.Builder(windowInsets)
+      if (margin > 0) rest.setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
       for (type in
         intArrayOf(
           WindowInsetsCompat.Type.navigationBars(),
           WindowInsetsCompat.Type.displayCutout(),
         )) {
         val bar = windowInsets.getInsets(type)
-        val bottom = ShellMetrics.bottomBar(bar.bottom, ime.bottom)
+        val bottom = ShellMetrics.bottomBar(bar.bottom, margin)
         if (bottom != bar.bottom) {
           rest.setInsets(type, Insets.of(bar.left, bar.top, bar.right, bottom))
         }
       }
       ViewCompat.onApplyWindowInsets(view, rest.build())
+    }
+    // The insets can come before the window has its new size (the start, a turned tablet).
+    window.decorView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+      if (r - l != oldR - oldL || b - t != oldB - oldT) {
+        webView.post { ViewCompat.requestApplyInsets(webView) }
+      }
     }
     ViewCompat.requestApplyInsets(webView)
   }

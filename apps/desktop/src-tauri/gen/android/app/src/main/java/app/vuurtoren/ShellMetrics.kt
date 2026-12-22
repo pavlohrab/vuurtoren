@@ -18,6 +18,19 @@ object ShellMetrics {
       "\"bottom\":${css(bottomBar(bars.bottom, imeBottom))},\"left\":${css(bars.left)}}"
   }
 
-  /** The WebView's bottom margin, in device pixels: the page ends where the keyboard starts. */
-  fun keyboardMargin(imeBottom: Int): Int = maxOf(0, imeBottom)
+  // The reader's own limits (reader.css): from 700 dp wide it has the wide layout, and under
+  // 560 dp high (`max-height: 559px`) that of a phone on its side.
+  private const val WIDE_DP = 700
+  private const val TALL_DP = 560
+
+  /**
+   * The WebView's bottom margin, in device pixels: the page ends where the keyboard starts. A
+   * window that is wide and tall keeps its size when the keyboard would leave it less than tall
+   * (a tablet on its side): the reader would switch to its phone layout and close an open note.
+   */
+  fun keyboardMargin(imeBottom: Int, width: Int, height: Int, density: Float): Int {
+    val tall = TALL_DP * density
+    val keeps = width >= WIDE_DP * density && height >= tall && height - imeBottom < tall
+    return if (keeps) 0 else maxOf(0, imeBottom)
+  }
 }
