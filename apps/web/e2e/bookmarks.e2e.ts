@@ -81,8 +81,18 @@ for (const size of SIZES) {
               await expectInBand(page, barMore, opened[0], "⋯ as opened");
               await expectInBand(page, barRibbon, opened[1], "ribbon as opened");
             }
-            await expectInBand(page, barMore, await boxOf(page, ".book-margin-more"), "⋯");
-            await expectInBand(page, barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
+            const more = await boxOf(page, ".book-margin-more");
+            const ribbon = await boxOf(page, ".book-margin-ribbon");
+            await expectInBand(page, barMore, more, "⋯");
+            await expectInBand(page, barRibbon, ribbon, "ribbon");
+            // No camera band: the band is its 40 px floor, so the buttons sit at y 6 to 38.
+            for (const [what, float] of [
+              ["⋯", more],
+              ["ribbon", ribbon],
+            ] as const)
+              expect(Math.abs(float.y - 6), `${what} top: 6, float ${float.y}`).toBeLessThanOrEqual(
+                1,
+              );
           } else {
             expectSameBox(barMore, await boxOf(page, ".book-margin-more"), "⋯");
             expectSameBox(barRibbon, await boxOf(page, ".book-margin-ribbon"), "ribbon");
@@ -170,6 +180,7 @@ for (const viewport of [
             return [c.top, c.bottom];
           });
           expect(finger).toEqual(["-6px", "-6px"]);
+          expect((await boxOf(page, ".book-margin-back")).height).toBeCloseTo(32, 0);
           await shot(page, SHOTS, `${name}-${theme}-down`);
         }
 
