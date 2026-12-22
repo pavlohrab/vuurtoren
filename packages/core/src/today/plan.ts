@@ -59,16 +59,20 @@ export interface DayPlanInput {
 }
 
 export function buildDayPlan(input: DayPlanInput, rng: Rng): DayPlan {
-  const pile = [...input.cards, ...input.items.filter((i) => !input.cardKeys.has(i.key))].sort(
+  const items = input.items.filter((i) => !(input.native && input.cardKeys.has(i.key)));
+  const pile = [...input.cards, ...items].sort(
     (a, b) => a.due - b.due || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0),
   );
   const due = pile.length;
   const back = input.away && input.away.days >= AWAY_DAYS ? input.away : null;
 
-  // Room for new words under the day's size, which a day back replaces with its own number.
-  const room = back ? DAY_BACK_NEW_WORDS : Math.max(0, NORMAL_CAP - due);
+  // Room for new words under the day's size. On a day back they take at most half of the usual
+  // size while due words wait, so that the day still brings old words back.
+  const room = back
+    ? Math.min(DAY_BACK_NEW_WORDS, Math.max(Math.floor(back.usual / 2), back.usual - due))
+    : Math.max(0, NORMAL_CAP - due);
   const newKeys = input.newWords.slice(0, Math.min(input.newWordsPerDay, room));
-  const kept = pile.slice(0, back ? Math.max(0, back.usual - newKeys.length) : MAX_CAP);
+  const kept = pile.slice(0, back ? back.usual - newKeys.length : MAX_CAP);
   const checks = input.knownChecks.slice(0, KNOWN_CHECKS_PER_DAY);
 
   // Native mode has one step, "Your words", which holds the pile between checks and new words.

@@ -93,6 +93,18 @@ describe("buildDayPlan", () => {
     expect(p.steps.flatMap((s) => s.items)).toEqual([]);
     expect(p.spread).toBe(0);
   });
+  it("anki keeps the items of card words", () => {
+    const p = buildDayPlan(
+      {
+        ...empty,
+        native: false,
+        cardKeys: new Set(["fiets"]),
+        items: [{ ref: ref.item("fiets", "recall"), key: "fiets", due: DAY0 - 9 * DAY }],
+      },
+      createRng(1),
+    );
+    expect(p.steps).toEqual([{ kind: "exercises", items: [ref.item("fiets", "recall")] }]);
+  });
   it("a native item of a word without a card joins Your words", () => {
     const p = buildDayPlan({ ...empty, cards: due(2, "c"), items: due(1, "x") }, createRng(1));
     expect(p.steps.map((s) => s.kind)).toEqual(["words"]);
@@ -186,13 +198,27 @@ describe("buildDayPlan", () => {
     expect(p.steps[0]!.items.filter((r) => r.startsWith("n:"))).toHaveLength(5);
     expect(p.away!.waiting).toBe(64);
   });
-  it("a day back with a usual size under the new words holds only the new words", () => {
+  it("a day back with a small usual size splits it between due and new words", () => {
     const p = buildDayPlan(
-      { ...empty, cards: due(20, "c"), newWords: starter(500), away: { days: 4, usual: 6 } },
+      { ...empty, cards: due(10, "c"), newWords: starter(500), away: { days: 7, usual: 10 } },
       createRng(1),
     );
-    expect(p.steps[0]!.items).toEqual(starter(10).map(ref.newWord));
-    expect(p.away!.waiting).toBe(20);
+    expect(p.steps[0]!.items).toEqual([
+      ...due(5, "c").map((e) => e.ref),
+      ...starter(5).map(ref.newWord),
+    ]);
+    expect(p.away!.waiting).toBe(5);
+  });
+  it("a day back with a small usual size gives new words the room due words leave", () => {
+    const p = buildDayPlan(
+      { ...empty, cards: due(2, "c"), newWords: starter(500), away: { days: 7, usual: 10 } },
+      createRng(1),
+    );
+    expect(p.steps[0]!.items).toEqual([
+      ...due(2, "c").map((e) => e.ref),
+      ...starter(8).map(ref.newWord),
+    ]);
+    expect(p.away!.waiting).toBe(0);
   });
   it("a day back with no earlier plan holds 50", () => {
     const p = buildDayPlan(
