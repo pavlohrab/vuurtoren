@@ -529,6 +529,8 @@ describe("native services", () => {
     expect(after.due).toBeGreaterThan(before.due);
     // One answer per word a day; the blank of the same word is not counted again.
     expect(await evidence.cloze("huis", true, false)).toBe(false);
+    // Also a wrong one, which would count on a card that is not due.
+    expect(await evidence.cloze("huis", false, false)).toBe(false);
     expect((await repo!.nativeReviews("nl")).at(-1)).toMatchObject({ cardId: 10, rating: 3 });
     // A new card is never introduced by a blank.
     expect(await evidence.cloze("fiets", false, false)).toBe(false);
@@ -549,8 +551,12 @@ describe("native services", () => {
 
   it("leaves connected learners' cards alone", async () => {
     const { evidence } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    // A connected learner who holds a due card of the app, so the mode is what stops it.
+    await repo!.append(cards([{ key: "huis", id: 10, due: NOW }]));
     const card = { id: 10, since: studyDayStart(NOW) };
     expect(await evidence.exercise("huis", "again", 1000, card)).toBe(false);
+    expect(await evidence.cloze("huis", false, false)).toBe(false);
+    expect(await repo!.nativeReviews("nl")).toEqual([]);
   });
 
   it("exports moved cards with their history to an .apkg that reads back", async () => {
@@ -1551,8 +1557,12 @@ describe("a card answered by an exercise of the day's plan (S9)", () => {
     it("without a card has none started", async () => {
       const kit = await kitOf([word("lamp", "learning")], [ref.newWord("lamp")], {}, []);
       const [ex] = await lesson(kit, ref.newWord("lamp"));
+      const warn = vi.spyOn(console, "warn");
       await answer(kit, ex!);
       expect(await reviews(kit)).toEqual([]);
+      // No card is no failure: the card step did not throw.
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 

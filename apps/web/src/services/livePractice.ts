@@ -1744,7 +1744,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
     itemCache.get(lang)!.set(itemId(exercise.key, exercise.skill), next);
     ladderCache = null;
-    // When this fails the card stays due, so the day asks it again.
+    // When this fails a due card stays due, so the day asks it again. A new word's card is then not
+    // started.
     await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));
     return {
       grade,
