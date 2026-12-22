@@ -128,6 +128,8 @@ export async function dayPlanInput(
     dayEnd: number;
     now: number;
     stop: StopLevel;
+    /** The starter level new words start from (S39). */
+    starterFrom: number;
     settings: Settings;
   },
 ): Promise<DayPlanInput> {
@@ -186,7 +188,8 @@ export async function dayPlanInput(
   const size = daySize(minutes, pace);
 
   const practiced = new Set(items.map((i) => i.key));
-  const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop });
+  const { starterFrom } = o;
+  const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop, starterFrom });
   let level = [...words.stop, ...words.lower];
   let early: DueEntry[] = [];
   if (first) {
@@ -268,12 +271,15 @@ function newWordLists(o: {
   cardKeys: ReadonlySet<string>;
   doneToday: ReadonlySet<string>;
   stop: StopLevel;
+  starterFrom: number;
 }) {
   const listed = new Set<string>();
   const at = STOPS.indexOf(o.stop);
   const saved: string[] = [];
   const bands = new Map<StopLevel, string[]>(STOPS.map((s) => [s, []]));
   const fromAnki: string[] = [];
+  /** The stop's words of levels under the chosen one. */
+  const under: string[] = [];
   // By position: saved words first, the newest one lowest, then the starter words by rank.
   for (const c of o.fresh) {
     const { key } = c;
@@ -285,8 +291,10 @@ function newWordLists(o: {
     // A word the learner saved counts as "learning" from the start, before its first answer.
     if (c.position < 0) saved.push(key);
     else if (state === "learning" && starter !== null) continue;
-    else if (starter !== null) bands.get(starterBand(starter))!.push(key);
-    else fromAnki.push(key);
+    else if (starter !== null) {
+      const band = starterBand(starter);
+      (band === o.stop && starter < o.starterFrom ? under : bands.get(band)!).push(key);
+    } else fromAnki.push(key);
     listed.add(key);
   }
   const tapped = [...o.info.values()]
@@ -303,7 +311,7 @@ function newWordLists(o: {
     .map((w) => w.key);
   return {
     saved,
-    stop: bands.get(o.stop)!,
+    stop: [...bands.get(o.stop)!, ...under],
     lower: STOPS.slice(0, at).flatMap((s) => bands.get(s)!),
     stopAndAbove: STOPS.slice(at).flatMap((s) => bands.get(s)!),
     fromAnki,

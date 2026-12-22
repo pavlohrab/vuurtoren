@@ -838,8 +838,11 @@ describe("starter words", () => {
     expect((await live.starterLevels()).from).toBe(3);
     const perDay = async () => (await live.nativeDecks()).map((d) => d.options.newPerDay);
     expect(await perDay()).toEqual(ALL.map(() => 0));
+    // The new words come from that level.
+    const queue = await live.reviewQueue();
+    expect([...new Set(queue.cards.map((c) => c.deck))]).toEqual(["Vuurtoren · Woorden 1001–1500"]);
     // No card is known or scheduled: the reader's evidence marks words known.
-    expect((await live.reviewQueue()).due).toBe(0);
+    expect(queue.due).toBe(0);
     await live.setStarterFrom(1);
     expect((await live.starterLevels()).from).toBe(1);
     expect(await perDay()).toEqual(ALL.map(() => 0));

@@ -175,12 +175,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
     const settings = await deps.settings();
+    const profile = await deps.profile();
     const input = await dayPlanInput({
       repo,
       lang,
       ...window,
       now: clock(),
-      stop: startStop(await deps.profile()),
+      stop: startStop(profile),
+      starterFrom: profile.starterFrom ?? 1,
       settings,
       freshCount: deps.practice.freshCount,
       starterWords: deps.starterWords,
