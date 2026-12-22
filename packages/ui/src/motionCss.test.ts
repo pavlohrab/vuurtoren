@@ -619,3 +619,89 @@ describe("the 0.5.0 look (Task 19)", () => {
     expect(hit).toMatch(/min-width: 44px; height: 44px; transform: translate\(-50%, -50%\)/);
   });
 });
+
+describe("what wins inside the 0.5.0 look (Task 19)", () => {
+  /** Ids, classes and types of a selector as one number; :is, :not and :has count their first best. */
+  function weight(selector: string): number {
+    let inside = 0;
+    const rest = selector.replace(/:(is|not|has)\(([^()]*)\)/g, (_, __, list: string) => {
+      inside += Math.max(...list.split(",").map((s) => weight(s.trim())));
+      return "";
+    });
+    const count = (re: RegExp) => rest.match(re)?.length ?? 0;
+    return (
+      inside +
+      count(/#[\w-]+/g) * 10000 +
+      count(/\.[\w-]+|\[[^\]]*\]|:[\w-]+/g) * 100 +
+      count(/(?<![\w\-.#:["=])[a-z]+(?![\w\-"=\]])/g)
+    );
+  }
+  /** The value `el` gets: the heaviest matching rule, the later one on a tie. */
+  function wins(el: Element, sheets: string, read: (body: string) => string | undefined) {
+    let best = -1;
+    let value: string | undefined;
+    for (const r of cssRules(sheets)) {
+      if (r.at.some((a) => a !== "@media (hover: hover) and (pointer: fine)")) continue;
+      const v = read(r.body);
+      if (v === undefined) continue;
+      for (const s of r.selector.split(/,(?![^(]*\))/).map((x) => x.trim())) {
+        if (s.includes("::")) continue;
+        // The pointer is on the element and pressed.
+        const w = weight(s);
+        if (w >= best && el.matches(s.replace(/:(hover|active)/g, ""))) [best, value] = [w, v];
+      }
+    }
+    return value;
+  }
+  const declared = (body: string, prop: string) =>
+    new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(body)?.[1]?.trim();
+  const side = (which: "left" | "right") => (body: string) => {
+    let value: string | undefined;
+    for (const d of body.split(";")) {
+      const [prop, v = ""] = d.split(":").map((x) => x.trim());
+      const p = v.split(/\s+/);
+      if (prop === `padding-${which}` || prop === "padding-inline") value = v;
+      else if (prop === "padding")
+        value = which === "left" ? (p[3] ?? p[1] ?? p[0]) : (p[1] ?? p[0]);
+    }
+    return value;
+  };
+  const inLook = (html: string) => {
+    document.body.innerHTML = `<div data-look="0.5">${html}</div>`;
+    return document.body.firstElementChild!;
+  };
+
+  it("a disabled row does not tint under the pointer or a press", () => {
+    const sheets = css + read("src/look050.css");
+    const background = (b: string) => declared(b, "background");
+    const rows = inLook(
+      `<button class="k-row"></button><button class="k-row" disabled></button>
+       <button class="k-row" aria-disabled="true"></button><a class="k-row" aria-disabled="true"></a>`,
+    ).children;
+    expect([...rows].map((r) => wins(r, sheets, background))).toEqual([
+      "var(--sheet)",
+      "none",
+      "none",
+      "none",
+    ]);
+  });
+  it("a field keeps the room for its icon and its button", () => {
+    // The app's own rules (grammar.css, reader.css), which the look has to leave room for.
+    const sheets = `${css}
+      .grammar-search .k-input { padding-left: 32px; }
+      .contents-search .k-input { padding: 0 34px; }
+      ${read("src/look050.css")}`;
+    const fields = inLook(
+      `<input class="k-input">
+       <label class="grammar-search"><svg></svg><input class="k-input"></label>
+       <label class="contents-search"><svg></svg><input class="k-input"><button></button></label>`,
+    ).querySelectorAll("input");
+    expect(
+      [...fields].map((f) => [wins(f, sheets, side("left")), wins(f, sheets, side("right"))]),
+    ).toEqual([
+      ["12px", "12px"],
+      ["38px", "12px"],
+      ["38px", "44px"],
+    ]);
+  });
+});

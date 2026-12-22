@@ -112,6 +112,13 @@
   background: var(--sheet);
   font-size: 16px;
 }
+/* A field with an icon before it or a button after it keeps the room for them. */
+:root [data-look="0.5"] svg + .k-input {
+  padding-left: 38px;
+}
+:root [data-look="0.5"] .k-input:has(+ button) {
+  padding-right: 44px;
+}
 :root [data-look="0.5"] .k-textarea.k-textarea {
   min-height: 132px;
   padding-block: 12px;
@@ -309,7 +316,7 @@
   }
 }
 /* Disabled: the line with the reason keeps its full strength. */
-:root [data-look="0.5"] .k-row:is(:disabled, [aria-disabled="true"]) {
+:root [data-look="0.5"] .k-row:is(a, button):is(:disabled, [aria-disabled="true"]) {
   background: none;
   cursor: not-allowed;
 }
