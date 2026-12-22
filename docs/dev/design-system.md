@@ -27,7 +27,7 @@ All faces are self-hosted (no Google CDN, for privacy). Inter, Literata, Instrum
 
 ## Color tokens
 
-CSS custom properties in `packages/ui/src/styles.css`, exposed to Tailwind v4 via `@theme`. `apps/web/src/siteLook.css` loads last and gives the app the look of the site: square corners, `--sheet` (a card's paper) and `--tower` (the brown of its rules). **No literal colors in components**: everything goes through these tokens (the only literals left are the token definitions themselves).
+CSS custom properties in `packages/ui/src/styles.css`, exposed to Tailwind v4 via `@theme`. They include `--sheet` (a card's paper), `--tower` (the brown of its rules), `--chart-rule` and `--font-title`. `apps/web/src/siteLook.css` loads last and gives the app the look of the site with them. **No literal colors in components**: everything goes through these tokens (the only literals left are the token definitions themselves).
 
 | Token           | Light                  | Dark               | Use                                       |
 | --------------- | ---------------------- | ------------------ | ----------------------------------------- |
@@ -75,7 +75,7 @@ The five colors are `--hl-yellow`, `--hl-green`, `--hl-blue`, `--hl-pink` and `-
 ## Shape, depth, motion
 
 - Spacing: the 8px scale in **Layout & composition** below.
-- Corners are square. `styles.css` defines `--radius-control` 8px, `--radius-card` 14px and `--radius-chip` 999px, and `siteLook.css`, which loads last, sets all three to 0. Buttons, inputs, chips, covers, menus, the shell, Read, the shelves and the reader are square. The word sheet's top (16px), toggle chips, the phone tab bar's pill and badges, and dots stay round. Practice and the end of a text still set their own radii in `apps/web/src/index.css` (the lesson card and the practice box 14px, the next-text card 16px), and list rows (`.k-row`) keep a 6px hover.
+- Corners are square. `styles.css` sets `--radius-control`, `--radius-card` and `--radius-chip` to 0. Buttons, inputs, chips, covers, menus, the shell, Read, the shelves and the reader are square. The word sheet's top (16px), toggle chips, the phone tab bar's pill and badges, and dots stay round. Practice and the end of a text still set their own radii in `apps/web/src/index.css` (the lesson card and the practice box 14px, the next-text card 16px), and list rows (`.k-row`) keep a 6px hover.
 - Hairlines (`--hairline`, ink at 9%) do the separation; `--line` is for control borders. Shadows only on popovers, dialogs (`--shadow-pop`) and hovered covers (`--shadow-lift`). Cards do not lift.
 - Icons: **Lucide**, 1.5px stroke, 16/18/20px.
 

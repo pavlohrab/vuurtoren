@@ -55,6 +55,26 @@ describe("motion tokens", () => {
       expect(d).toMatch(/--shadow-sheet:\s*0 -8px 24px rgb\(0 0 0 \/ 0\.5\);/);
     }
   });
+  it("the paper, the ruled edge, the title font and the corners are shared tokens", () => {
+    const plain = cssRules(css).filter((r) => r.selector === ":root" && r.at.length === 0);
+    const light = plain.map((r) => r.body).join(" ");
+    expect(light).toMatch(/--sheet:\s*#f7f2ea;/);
+    expect(light).toMatch(/--tower:\s*#5b4636;/);
+    expect(light).toMatch(
+      /--font-title:\s*"Bricolage Grotesque", "Inter Variable", system-ui, sans-serif;/,
+    );
+    expect(light).toMatch(
+      /--chart-rule:\s*inset 0 0 0 5px var\(--sheet\), inset 0 0 0 6px var\(--tower\);/,
+    );
+    for (const c of ["control", "card", "chip"])
+      expect(light).toMatch(new RegExp(`--radius-${c}:\\s*0px;`));
+    const darks = cssRules(css).filter((r) => r.body.includes("--bg: #151210"));
+    expect(darks).toHaveLength(2);
+    for (const d of darks) {
+      expect(d.body).toMatch(/--sheet:\s*#211c18;/);
+      expect(d.body).toMatch(/--tower:\s*#cbb9a2;/);
+    }
+  });
   it("each spring token is --ease-out unless the browser draws linear()", () => {
     const LINEAR = "@supports (transition-timing-function: linear(0, 1))";
     const base = cssRules(css).find(

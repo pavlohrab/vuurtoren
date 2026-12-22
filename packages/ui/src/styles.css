@@ -1,7 +1,7 @@
 /*
  * Vuurtoren design tokens and component styles (docs/dev/design-system.md).
  * Direction "Night lamp": dark-first and focused, like reading under a lamp. The light theme
- * is designed on its own (cool, violet-tinted paper), not an inversion.
+ * is designed on its own (warm paper, brown ink, amber accent), not an inversion.
  *
  * Import from a Tailwind v4 entry stylesheet:
  *   @import "tailwindcss";
@@ -21,9 +21,10 @@
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
-  --radius-control: 8px;
-  --radius-card: 14px;
-  --radius-chip: 999px;
+  /* Corners are square; what stays round sets its own radius. */
+  --radius-control: 0px;
+  --radius-card: 0px;
+  --radius-chip: 0px;
   /* Reading measure: ~66 characters of Literata at 19.5px. Shared by the reading column and
      everything aligned to it (tools, footer, AI panel), whatever their font size. */
   --measure: 44rem;
@@ -53,6 +54,8 @@
   --font-reading: "Literata Variable", Georgia, "Times New Roman", serif;
   --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Instrument Sans Variable", "Inter Variable", system-ui, sans-serif;
+  /* Page titles. The app loads the font files (apps/web/src/siteLook.css). */
+  --font-title: "Bricolage Grotesque", "Inter Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   /* Motion budget (docs/dev/design-system.md): CSS only, transform/opacity, 150–300 ms,
@@ -93,12 +96,16 @@
   }
 }
 
-/* ---------- Tokens: light (cool paper, deep violet) ---------- */
+/* ---------- Tokens: light (warm paper, amber) ---------- */
 :root {
   color-scheme: light;
   --bg: #ece5d9;
   --surface: #f3ede3;
   --surface-2: #e5ddcf;
+  --sheet: #f7f2ea; /* a card's paper */
+  --tower: #5b4636; /* the brown of its rules */
+  /* The double rule of a mounted sheet: 2px outside, a hairline 5px in. */
+  --chart-rule: inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower);
   --ink: #2e2721;
   --ink-muted: #6e6457;
   --line: #ddd3c3;
@@ -161,6 +168,8 @@
     --bg: #151210;
     --surface: #1b1714;
     --surface-2: #221d19;
+    --sheet: #211c18;
+    --tower: #cbb9a2;
     --ink: #d6cdbf;
     --ink-muted: #958b7e;
     --line: #2b2520;
@@ -203,6 +212,8 @@
   --bg: #151210;
   --surface: #1b1714;
   --surface-2: #221d19;
+  --sheet: #211c18;
+  --tower: #cbb9a2;
   --ink: #d6cdbf;
   --ink-muted: #958b7e;
   --line: #2b2520;
@@ -258,8 +269,8 @@
   --font-sans: var(--font-ui);
   --font-mono: var(--font-mono);
   --font-display: var(--font-display);
-  --radius-control: 8px;
-  --radius-card: 14px;
+  --radius-control: 0px;
+  --radius-card: 0px;
 }
 
 /* ---------- Base ---------- */
@@ -946,8 +957,8 @@ html:active-view-transition-type(back)::view-transition-new(root) {
 }
 
 /* ---------- Chip ---------- */
-/* One shape (docs/dev/design-system.md, Chips): 22px high, Inter 12.5px. siteLook.css makes
-   it square with a 1.5px edge. */
+/* One shape (docs/dev/design-system.md, Chips): 22px high, Inter 12.5px. siteLook.css gives
+   it a 1.5px edge. */
 .k-chip {
   display: inline-flex;
   align-items: center;
