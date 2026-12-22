@@ -186,7 +186,7 @@ test.describe("phone 412px", () => {
       };
     });
     await openDemoStory(page);
-    const where = page.locator(".book-left");
+    const where = page.locator(".book-left > span").first();
     await expect(where).toHaveText(/^(Page )?1 of \d+/);
     const first = await where.textContent();
     const vp = (await page.locator(".book-vp").boundingBox())!;
