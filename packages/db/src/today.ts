@@ -10,6 +10,12 @@ import {
 } from "@app/core";
 import type { SqlDriver, SqlValue } from "./types.js";
 
+/**
+ * The reviews given in Vuurtoren (`r`, with their event `e`): each has the id of its CardReviewed
+ * event, which is also what `last_active` counts. A review from an import has no event of its own.
+ */
+export const OWN_REVIEWS = "native_reviews r JOIN events e ON e.id = r.id";
+
 /** The answers and card reviews given from `from` up to `to`, with the plan refs each one does. */
 async function answersBetween(driver: SqlDriver, lang: string, from: number, to: number) {
   const answers = await driver.exec(
@@ -19,10 +25,9 @@ async function answersBetween(driver: SqlDriver, lang: string, from: number, to:
       WHERE a.lang = ? AND a.at >= ? AND a.at < ?`,
     [lang, from, to],
   );
-  // A review from an import has no event of its own, so the join leaves it out.
   const reviews = await driver.exec(
     `SELECT e.hlc, r.at, r.card_id, n.key, r.previous IS NULL AS first
-       FROM native_reviews r JOIN events e ON e.id = r.id
+       FROM ${OWN_REVIEWS}
        LEFT JOIN native_cards c ON c.id = r.card_id
        LEFT JOIN native_notes n ON n.id = c.note_id
       WHERE r.lang = ? AND r.at >= ? AND r.at < ?`,

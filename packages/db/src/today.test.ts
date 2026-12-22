@@ -1,10 +1,21 @@
 /** Today's plan, the refs answers carry, the known marks and the last activity (spec S13b, 5.1, 5.2). */
-import { type DayPlan, type ItemRef, type NativeCard, ref } from "@app/core";
-import { describe, expect, it } from "vitest";
-import { createNodeDriver } from "./node.js";
+import {
+  type DayPlan,
+  type ItemRef,
+  type NativeCard,
+  nextStudyDayStart,
+  ref,
+  studyDayStart,
+} from "@app/core";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { driverFromSync } from "./driver-core.js";
+import { createNodeDriver, createNodeSyncDb } from "./node.js";
 import { PROJECTION_VERSION, type VuurtorenRepository, createRepository } from "./repository.js";
-import { MIGRATIONS, SCHEMA_VERSION } from "./schema.js";
-import { type AppEvent, type SyncEvent, canApply, eventVersion } from "./types.js";
+import { MIGRATIONS, PROJECTION_TABLES, SCHEMA_VERSION } from "./schema.js";
+import { type AppEvent, type SqlDriver, type SyncEvent, canApply, eventVersion } from "./types.js";
 
 const HOUR = 3_600_000;
 const DAYMS = 86_400_000;
@@ -708,47 +719,227 @@ describe("cards reviewed in a window", () => {
     expect(await repo.reviewedCardIds("nl", DAY, DAY + DAYMS)).toEqual([11, 21]);
     expect(await repo.reviewedCardIds("de", DAY, DAY + DAYMS)).toEqual([]);
   });
+  it("a review imported from Anki does not do a card that is due again, one given here does", async () => {
+    const learning = { ...card(21, 20, true).schedule!, state: 1 as const, due: DAY + 2 * HOUR };
+    const give = async (...reviews: AppEvent[]) => {
+      const repo = await memRepo();
+      await repo.append(
+        added([{ note: 20, key: "boom" }], {
+          origin: "anki",
+          cards: [{ ...card(21, 20), schedule: learning }],
+          reviews: [{ cardId: 21, at: DAY + HOUR, rating: 1, kind: "learn", durationMs: 1 }],
+        }),
+      );
+      for (const r of reviews) await repo.append(r);
+      return repo.reviewedCardIds("nl", DAY, DAY + DAYMS);
+    };
+    const here = reviewed(21, DAY + 3 * HOUR, false);
+    expect(await give()).toEqual([]);
+    expect(await give(here)).toEqual([21]);
+    expect(await give({ ...here, via: "practice" } as AppEvent)).toEqual([21]);
+  });
+});
+
+describe("a study day at a clock change in Amsterdam", () => {
+  const zone = process.env["TZ"];
+  beforeAll(() => {
+    process.env["TZ"] = "Europe/Amsterdam";
+  });
+  afterAll(() => {
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+
+  it.each([
+    { hours: 23, from: Date.UTC(2026, 2, 28, 3), to: Date.UTC(2026, 2, 29, 2) },
+    { hours: 25, from: Date.UTC(2026, 9, 24, 2), to: Date.UTC(2026, 9, 25, 3) },
+  ])("of $hours hours: an answer around 4:00 finds the plan of its day", async (c) => {
+    expect(c.to - c.from).toBe(c.hours * HOUR);
+    expect(studyDayStart(c.from + 5 * HOUR)).toBe(c.from);
+    expect(nextStudyDayStart(c.from)).toBe(c.to);
+    const before = studyDayStart(c.from - 1);
+    const days = [before, c.from, c.to];
+    const [mine, other] = [ref.newWord("kat"), ref.newWord("vis")];
+    const plans = days.flatMap((day) =>
+      [mine, other].map((item): AppEvent => {
+        const dayEnd = nextStudyDayStart(day);
+        return {
+          type: "TodayPlanned",
+          lang: "nl",
+          day,
+          dayEnd,
+          plan: { ...planOf([item], day), dayEnd },
+        };
+      }),
+    );
+    for (const [when, day] of [
+      [c.from - 1, before],
+      [c.from, c.from],
+      [c.to - 1, c.from],
+      [c.to, c.to],
+    ] as const) {
+      expect(studyDayStart(when)).toBe(day);
+      const repo = await memRepo();
+      await repo.appendAll(plans);
+      const refs = [ref.grammar("er", 0)];
+      await repo.append(
+        answered({ key: "kat", kind: "scramble", correct: true, at: when, planRefs: refs }),
+      );
+      const held = await repo.todayPlans("nl", before);
+      expect(held.find((p) => p.day <= when && when < p.dayEnd)?.day).toBe(day);
+      // The answer decides on its own day only; the other days keep their newest plan.
+      expect(held.map((p) => [p.day, p.steps[0]!.items[0]])).toEqual(
+        days.map((d) => [d, d === day ? mine : other]),
+      );
+      for (const d of days)
+        expect((await repo.planRefsAnswered("nl", d, nextStudyDayStart(d))).size).toBe(
+          d === day ? 1 : 0,
+        );
+      await repo.close();
+    }
+  });
 });
 
 describe("the upgrade from 0.4.8", () => {
-  it("rebuilds once and keeps rungs, old grammar answers and marks", async () => {
-    const driver = await createNodeDriver();
-    // 0.4.8: 23 migrations, projection 18.
+  const dir = mkdtempSync(join(tmpdir(), "vuurtoren-upgrade-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const T = DAY - 9 * DAYMS;
+  const text = "De trein is laat.";
+  const own: AppEvent[] = [
+    answered({ key: "kat", kind: "meaning-choice", correct: true, at: T }),
+    answered({ key: "kat", kind: "cloze-typed", correct: true, at: T + DAYMS }),
+    answered({ key: "opbellen", kind: "separable", correct: true, at: T + 2 * DAYMS }),
+    { type: "WordStateSet", lang: "nl", key: "gesprek", state: "known" },
+    added([{ note: 10, key: "hond" }]),
+    added([{ note: 20, key: "boom", known: true }], {
+      origin: "apkg",
+      reviews: [{ cardId: 21, at: T, rating: 3, kind: "review", durationMs: 1 }],
+    }),
+    reviewed(11, T + 3 * DAYMS),
+    {
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "known",
+      changes: [{ cardId: 21, schedule: card(21, 20, true).schedule! }],
+    },
+    {
+      type: "TextImported",
+      textId: "t1",
+      title: "Trein",
+      lang: "nl",
+      source: { kind: "paste" },
+      content: text,
+    },
+    { type: "WordLookedUp", lang: "nl", key: "trein", textId: "t1" },
+    { type: "TextRangeSeen", textId: "t1", start: 0, end: text.length, at: T + 4 * DAYMS },
+    {
+      type: "ReadingProgress",
+      textId: "t1",
+      segment: 0,
+      clozeAccuracy: null,
+      lookupsPer100: 0,
+      rangesRecorded: true,
+    },
+    {
+      type: "ConversationStarted",
+      conversationId: "g1",
+      lang: "nl",
+      topic: "eten",
+      targetWords: [],
+    },
+    { type: "MessageAdded", conversationId: "g1", messageId: "m1", role: "user", text: "Hallo" },
+    {
+      type: "ExamAttempt",
+      lang: "nl",
+      exam: "nl-a2",
+      part: "lezen",
+      mode: "practice",
+      setId: "set:1",
+      correct: 1,
+      total: 2,
+      passMark: 1,
+      durationMs: 1,
+      at: T + 5 * DAYMS,
+    },
+    {
+      type: "CourseImported",
+      course: { id: "c1", title: "Cursus", lang: "nl" },
+    } as unknown as AppEvent,
+    {
+      type: "BookExerciseAnswered",
+      courseId: "c1",
+      unitN: 1,
+      number: 1,
+      item: 0,
+      answer: "a",
+      correct: true,
+      at: T + 6 * DAYMS,
+    },
+  ];
+  const ownLog = own.map((e, i) => at(i + 1, e));
+  /** From a synced 0.5.0 device, kept unapplied by 0.4.8. */
+  const synced = at(90, planned(DAY, PLAN_A), "Y");
+
+  /** Every row of every table, in a fixed order. */
+  const dump = async (driver: SqlDriver) => {
+    const out: Record<string, string[]> = {};
+    for (const { name } of await driver.exec("SELECT name FROM sqlite_master WHERE type = 'table'"))
+      out[String(name)] = (await driver.exec(`SELECT * FROM "${String(name)}"`))
+        .map((r) => JSON.stringify(r))
+        .sort();
+    return out;
+  };
+
+  /** A 0.4.8 file: 23 migrations, projection 18, the log, and rows in its projection tables. */
+  async function released(name: string, log: readonly SyncEvent[]): Promise<string> {
+    const path = join(dir, name);
+    const driver = await createNodeDriver(path);
     for (const step of MIGRATIONS.slice(0, 23)) for (const sql of step) await driver.exec(sql);
     await driver.exec("PRAGMA user_version = 23");
-    const words = [
-      answered({ key: "kat", kind: "meaning-choice", correct: true, at: DAY - 9 * DAYMS }),
-      answered({ key: "kat", kind: "cloze-typed", correct: true, at: DAY - 8 * DAYMS }),
-      answered({ key: "opbellen", kind: "separable", correct: true, at: DAY - 7 * DAYMS }),
-    ];
-    const log = [
-      ...words.map((e, i) => at(i + 1, e)),
-      at(4, { type: "WordStateSet", lang: "nl", key: "gesprek", state: "known" }),
-      // From a synced 0.5.0 device, kept unapplied by 0.4.8.
-      at(5, planned(DAY, PLAN_A), "Y"),
-    ];
-    for (const e of log)
-      await driver.exec(
-        "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
-        [e.id, e.deviceId, e.hlc, e.event.type, JSON.stringify(e.event), e.createdAt, e.v],
+    const source = await createNodeDriver();
+    const repo = await createRepository(source, { deviceId: "d", now: () => NOW });
+    expect(await repo.importEvents([...log])).toMatchObject({ added: log.length, failed: [] });
+    // The rows this version makes, in the columns 0.4.8 has. It gave no topic to these answers.
+    for (const table of ["events", ...PROJECTION_TABLES]) {
+      const cols = (await driver.exec(`PRAGMA table_info("${table}")`)).map(
+        (r) => `"${String(r["name"])}"`,
       );
-    // What 0.4.8 had projected from its own events.
-    for (const [i, e] of words.entries())
-      await driver.exec(
-        "INSERT INTO practice_answers (id, lang, key, kind, result, at) VALUES (?,?,?,?,1,?)",
-        [log[i]!.id, "nl", e.key, e.kind, e.at],
-      );
+      if (cols.length === 0) continue;
+      for (const row of await source.exec(`SELECT ${cols.join()} FROM "${table}"`))
+        await driver.exec(
+          `INSERT INTO "${table}" (${cols.join()}) VALUES (${cols.map(() => "?").join()})`,
+          Object.values(row),
+        );
+    }
+    await driver.exec("UPDATE practice_answers SET topic = NULL");
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('device_id', '\"d\"')");
     await driver.exec("INSERT INTO meta (key, value) VALUES ('projection_version', '18')");
-    await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+    if (log.includes(synced))
+      await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+    await repo.close();
+    await driver.close();
+    return path;
+  }
 
-    const rebuilds: number[] = [];
-    const open = () =>
-      createRepository(driver, {
-        deviceId: "d",
-        now: () => NOW,
-        probe: { replayed: (ms) => rebuilds.push(ms) },
-      });
-    const repo = await open();
+  /** Counts the rebuilds of a start. */
+  const start = async (driver: SqlDriver) => {
+    let rebuilds = 0;
+    const repo = await createRepository(driver, {
+      now: () => NOW,
+      probe: { replayed: () => void rebuilds++ },
+    });
+    return { repo, rebuilds };
+  };
+
+  it.each([
+    { what: "its own log: one rebuild", log: ownLog, rebuilds: 1 },
+    // One for the event it kept unapplied and one for the projection version.
+    { what: "a synced TodayPlanned: two rebuilds", log: [...ownLog, synced], rebuilds: 2 },
+  ])("keeps rungs, old grammar answers and marks. $what, none at the next start", async (c) => {
+    const driver = await createNodeDriver(await released(`count-${c.rebuilds}.db`, c.log));
+    const { repo, rebuilds } = await start(driver);
+    expect(rebuilds).toBe(c.rebuilds);
     expect(PROJECTION_VERSION).toBe(19);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
@@ -761,16 +952,88 @@ describe("the upgrade from 0.4.8", () => {
     ]);
     expect((await repo.practiceItems("nl")).map((i) => i.key)).toEqual(["kat", "opbellen"]);
     expect(await repo.topicAnswers("nl")).toEqual([
-      { topic: "separable-verbs", correct: true, at: DAY - 7 * DAYMS },
+      { topic: "separable-verbs", correct: true, at: T + 2 * DAYMS },
     ]);
-    expect(await repo.knownMarks("nl")).toEqual([{ key: "gesprek", at: DAY + 4 }]);
+    expect(await repo.knownMarks("nl")).toEqual([
+      { key: "gesprek", at: DAY + 4 },
+      { key: "boom", at: DAY + 8 },
+    ]);
     expect((await repo.word("nl", "gesprek"))?.state).toBe("known");
-    expect(await repo.lastActiveAt("nl")).toBe(DAY - 7 * DAYMS);
-    expect(await repo.todayPlan("nl", DAY)).toEqual(PLAN_A);
-    expect(await repo.eventCount()).toBe(log.length);
-
-    const done = rebuilds.length;
-    await open();
-    expect(rebuilds).toHaveLength(done);
+    // The Talk message, the newest of all.
+    expect(await repo.lastActiveAt("nl")).toBe(DAY + 14);
+    expect(await repo.todayPlan("nl", DAY)).toEqual(c.log.includes(synced) ? PLAN_A : null);
+    expect(await repo.eventCount()).toBe(c.log.length);
+    expect((await start(driver)).rebuilds).toBe(0);
+    await repo.close();
   });
+
+  // The synced plan adds a rebuild before the one for the version, so both starts are stopped.
+  it.each([
+    { what: "its own log", log: ownLog, plans: 0 },
+    { what: "a synced TodayPlanned", log: [...ownLog, synced], plans: 1 },
+  ])(
+    "stopped anywhere and started again, ends as if not stopped: $what",
+    async (c) => {
+      const seed = await released(`seed-${c.plans}.db`, c.log);
+      const files = { n: 0 };
+      /** Upgrade a copy; the app dies at statement `stop`, after which nothing reaches the file. */
+      const upgrade = async (stop: number) => {
+        const path = join(dir, `stop-${c.plans}-${files.n++}.db`);
+        copyFileSync(seed, path);
+        const statements: string[] = [];
+        const db = createNodeSyncDb(path);
+        const dying = driverFromSync({
+          ...db,
+          exec: (sql, params) => {
+            if (statements.length >= stop) throw new Error("stopped");
+            statements.push(sql);
+            return db.exec(sql, params);
+          },
+        });
+        const run = start(dying);
+        if (stop === Infinity) await run;
+        else await expect(run).rejects.toThrow("stopped");
+        // Closing with a transaction open leaves the file as it was before the transaction.
+        db.close();
+        return { path, statements };
+      };
+      const read = async (path: string) => {
+        const driver = await createNodeDriver(path);
+        const tables = await dump(driver);
+        const version = Number((await driver.exec("PRAGMA user_version"))[0]!["user_version"]);
+        await driver.close();
+        return { tables, version };
+      };
+      const before = await read(seed);
+      const whole = await upgrade(Infinity);
+      const wanted = await read(whole.path);
+      expect(wanted.version).toBe(SCHEMA_VERSION);
+      expect(wanted.tables["events"]).toEqual(before.tables["events"]);
+      expect(wanted.tables["today_plans"]).toHaveLength(c.plans);
+
+      const list = whole.statements;
+      const migration = list.indexOf(MIGRATIONS[23]![0]!);
+      const migrated = list.indexOf("PRAGMA user_version = 24");
+      const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
+      expect([migration, migrated, firstDelete].every((n) => n > 0)).toBe(true);
+      // Every statement of the migration, then every 3rd up to the last one of the rebuilds.
+      const stops = Array.from({ length: list.length }, (_, n) => n).filter(
+        (n) => (n >= migration && n <= migrated + 1) || (n > migrated && n % 3 === 0),
+      );
+      stops.push(list.length - 1);
+      for (const stop of stops) {
+        const { path } = await upgrade(stop);
+        const halfway = await read(path);
+        expect(halfway.tables["events"], `log after a stop at ${stop}`).toEqual(
+          before.tables["events"],
+        );
+        expect(halfway.version).toBe(stop <= migrated + 1 ? 23 : 24);
+        const driver = await createNodeDriver(path);
+        await (await start(driver)).repo.close();
+        expect(await read(path), `after a stop at ${stop}: ${list[stop]}`).toEqual(wanted);
+        rmSync(path);
+      }
+    },
+    120_000,
+  );
 });

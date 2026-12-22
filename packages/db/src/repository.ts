@@ -40,7 +40,7 @@ import { projectGeneratedSentences } from "./generated.js";
 import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
-import { plansOfDays } from "./today.js";
+import { OWN_REVIEWS, plansOfDays } from "./today.js";
 import { PROJECTION_TABLES, migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -903,8 +903,8 @@ export async function createRepository(
       serial(async () =>
         (
           await driver.exec(
-            `SELECT DISTINCT card_id FROM native_reviews
-              WHERE lang = ? AND at >= ? AND at < ? AND rating > 0 ORDER BY card_id`,
+            `SELECT DISTINCT r.card_id FROM ${OWN_REVIEWS}
+              WHERE r.lang = ? AND r.at >= ? AND r.at < ? ORDER BY r.card_id`,
             [lang, since, until],
           )
         ).map((r) => Number(r["card_id"])),
