@@ -16,7 +16,8 @@
       "due": 1772367000011,
       "suspended": 0,
       "position": 0,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 102,
@@ -28,7 +29,8 @@
       "due": 1783598400000,
       "suspended": 0,
       "position": 0,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 103,
@@ -40,7 +42,8 @@
       "due": null,
       "suspended": 0,
       "position": 7.5,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 104,
@@ -52,7 +55,8 @@
       "due": 1772625600000,
       "suspended": 0,
       "position": 3,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 105,
@@ -64,7 +68,8 @@
       "due": null,
       "suspended": 1,
       "position": 4,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 106,
@@ -76,7 +81,8 @@
       "due": 1772194200000,
       "suspended": 0,
       "position": 9,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 107,
@@ -88,7 +94,8 @@
       "due": 1783598400000,
       "suspended": 0,
       "position": 11,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 109,
@@ -100,7 +107,8 @@
       "due": null,
       "suspended": 0,
       "position": 8,
-      "held": 0
+      "held": 0,
+      "joined": null
     },
     {
       "id": 113,
@@ -112,7 +120,8 @@
       "due": null,
       "suspended": 0,
       "position": 2.5,
-      "held": 0
+      "held": 0,
+      "joined": null
     }
   ],
   "native_decks": [
