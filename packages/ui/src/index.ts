@@ -31,3 +31,4 @@ export {
   useNativeModeKnown,
 } from "./mode.js";
 export * from "./Count.js";
+export * from "./numbers.js";
