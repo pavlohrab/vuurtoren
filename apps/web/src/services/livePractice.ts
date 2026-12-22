@@ -120,8 +120,8 @@ export interface LivePracticeDeps {
   /** Dictionary entries per lemma (empty when the dictionary is unavailable). */
   dictionary: (lemmas: string[]) => Promise<Record<string, DictEntries>>;
   /**
-   * The same for the search for wrong choices, which goes through many words: kept for the
-   * session, and from the pack on the device where there is one. Absent: `dictionary`.
+   * The same for words that only give wrong choices, which can be many: kept for the session, and
+   * from the pack on the device where there is one. Absent: `dictionary`.
    */
   searchDictionary?: (lemmas: string[]) => Promise<Record<string, DictEntries>>;
   /** Meanings (Anki gloss first) and article of a word. */
@@ -298,6 +298,39 @@ const LEAST_CHOICES = 2;
 const ENOUGH_CHOICES = 6;
 /** Words per dictionary call when looking for them (the device drops all after 2,000). */
 const LOOKUP_BATCH = 500;
+/** How long a lesson of named words waits for the other words' data: they only give wrong choices. */
+const CHOICES_MS = 5000;
+
+/**
+ * One limit for several waits, counted from now. When it is over, the wait that is on gives `late`
+ * and nothing more is asked. The answer to a request already sent is dropped here.
+ */
+function timeLimit(ms: number) {
+  const end = performance.now() + ms;
+  let over = false;
+  return {
+    over: () => over,
+    async wait<T>(ask: () => Promise<T>, late: T): Promise<T> {
+      const left = end - performance.now();
+      if (left <= 0) over = true;
+      if (over) return late;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = new Promise<T>((done) => {
+        timer = setTimeout(() => {
+          over = true;
+          done(late);
+        }, left);
+      });
+      try {
+        return await Promise.race([ask(), stop]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+type TimeLimit = ReturnType<typeof timeLimit>;
+
 /**
  * Words whose practice items count as today's and tomorrow's work: every word except an ignored
  * one. A word you practiced comes back on its schedule whatever its state, also a word you only
@@ -756,43 +789,33 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * Other words to add as wrong choices for the `named` ones. The pool of a lesson is cut without a
-   * look at the part of speech, so a pronoun can have fewer than two others there although the
-   * learner has many. Only then the rest of the learner's words are looked up. The caller never
-   * asks these words.
+   * The words that give the wrong choices in a lesson of `named` ones, never asked themselves:
+   * those that come `along`, and more when a named word has fewer than two usable ones there. The
+   * pool of a lesson is cut without a look at the part of speech, so a pronoun can have too few
+   * although the learner has many. Only then the rest of the learner's words are looked up.
+   *
+   * All of it stays within `limit`, so a server that does not answer cannot hold up the lesson. A
+   * word looked up too late keeps the meaning on its card and the part of speech of its text.
    */
   async function moreChoices(
     lang: string,
+    limit: TimeLimit,
     named: ReadonlySet<string>,
     words: readonly WordData[],
+    along: readonly WordInfo[],
     infos: readonly WordInfo[],
     model: LearnerModel,
     now: number,
     texts: readonly AnalysedText[],
   ): Promise<WordData[]> {
     const rng = createRng(now);
-    /** How many choices a word still needs. */
-    const needs = new Map<WordData, number>();
-    for (const w of words) {
-      if (!named.has(w.key) || !w.glosses[0]) continue;
-      const has = distractors(w, words, LEAST_CHOICES, rng).length;
-      if (has < LEAST_CHOICES) needs.set(w, ENOUGH_CHOICES - has);
-    }
-    if (needs.size === 0) return [];
-    const inPool = new Set(words.map((w) => w.key));
-    const rest = infos.filter((w) => keepsSchedule(w) && !inPool.has(w.key));
-    // Words you have begun come first.
-    const others = [...rest.filter(isPractisable), ...rest.filter((w) => !isPractisable(w))];
-    const occ = await occurrences(new Set(others.map((w) => w.key)), model, texts);
-    const picked = new Set<string>();
-    for (let from = 0; from < others.length && needs.size > 0; from += LOOKUP_BATCH) {
-      const batch = others.slice(from, from + LOOKUP_BATCH);
-      const described = await describeWords(
-        batch.map((info) => ({ key: info.key, info })),
-        occ,
-        deps.searchDictionary,
+    const look = deps.searchDictionary ?? deps.dictionary;
+    const describe = async (from: readonly WordInfo[], occ: ReadonlyMap<string, Occurrence>) => {
+      const entries = from.map((info) => ({ key: info.key, info }));
+      const described = await describeWords(entries, occ, (lemmas) =>
+        limit.wait(() => look(lemmas), {}),
       );
-      const candidates = described.map(({ key, info, lemma, pos, glosses, o }): WordData => ({
+      return described.map(({ key, info, lemma, pos, glosses, o }): WordData => ({
         key,
         lemma,
         pos,
@@ -802,17 +825,56 @@ export function createLivePractice(deps: LivePracticeDeps) {
         pKnown: info?.pKnown ?? 0,
         sentences: [],
       }));
-      for (const [w, n] of needs) {
-        const got = distractors(w, candidates, n, rng, (x) => x.key);
-        for (const key of got) picked.add(key);
-        if (got.length < n) needs.set(w, n - got.length);
-        else needs.delete(w);
+    };
+    const keysOf = (xs: readonly WordInfo[]) => new Set(xs.map((w) => w.key));
+    const added = along.length
+      ? await describe(along, await occurrences(keysOf(along), model, texts))
+      : [];
+
+    const asked = words.filter((w) => named.has(w.key));
+    const pool = [...words, ...added];
+    /** How many choices a word still needs. */
+    const needs = new Map<WordData, number>();
+    for (const w of asked) {
+      if (!w.glosses[0]) continue;
+      const has = distractors(w, pool, LEAST_CHOICES, rng).length;
+      if (has < LEAST_CHOICES) needs.set(w, ENOUGH_CHOICES - has);
+    }
+    if (needs.size > 0 && !limit.over()) {
+      const inPool = new Set(pool.map((w) => w.key));
+      const rest = infos.filter((w) => keepsSchedule(w) && !inPool.has(w.key));
+      // Words you have begun come first.
+      const others = [...rest.filter(isPractisable), ...rest.filter((w) => !isPractisable(w))];
+      const occ = await occurrences(keysOf(others), model, texts);
+      const picked = new Map<string, WordData>();
+      for (let from = 0; from < others.length; from += LOOKUP_BATCH) {
+        if (needs.size === 0 || limit.over()) break;
+        const candidates = await describe(others.slice(from, from + LOOKUP_BATCH), occ);
+        const byKey = new Map(candidates.map((c) => [c.key, c]));
+        for (const [w, n] of needs) {
+          const got = distractors(w, candidates, n, rng, (x) => x.key);
+          for (const key of got) picked.set(key, byKey.get(key)!);
+          if (got.length < n) needs.set(w, n - got.length);
+          else needs.delete(w);
+        }
+      }
+      added.push(...picked.values());
+    }
+
+    // A blank needs its wrong choices in the same form, so only words of an asked sort have use
+    // for theirs. No example sentences: these words are not asked.
+    const sorts = new Set(asked.map((w) => w.pos).filter((pos) => FORM_POS.has(pos)));
+    const inflected = added.filter((w) => sorts.has(w.pos));
+    if (inflected.length > 0) {
+      const items = inflected.map((w) => ({ lemma: w.lemma, pos: w.pos }));
+      const serverForms = await limit.wait(() => deps.data.forms(lang, items), {});
+      const seen = await seenForms(texts);
+      for (const w of inflected) {
+        const forms = withObserved(serverForms[w.lemma], seen.get(w.lemma.toLowerCase()));
+        if (forms) w.forms = forms;
       }
     }
-    if (picked.size === 0) return [];
-    const added = others.filter((w) => picked.has(w.key));
-    const entries = added.map((info) => ({ key: info.key, info }));
-    return (await buildWordData(lang, entries, model, texts)).words;
+    return added;
   }
 
   /**
@@ -915,9 +977,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (pool.every((key) => others.has(key))) return [];
     const byKey = new Map(infos.map((w) => [w.key, w]));
     const texts = await analysedTexts();
+    // After named words the others come later, within a time limit (moreChoices).
+    const isAlong = (key: string) => focus !== null && others.has(key);
     const { words, aiByKey } = await buildWordData(
       lang,
-      pool.map((key) => ({ key, info: byKey.get(key)! })),
+      pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
       texts,
     );
@@ -982,8 +1046,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
       ...(plan ? { cannot: await kindsNotToAsk(heard) } : heard ? {} : { cannot: () => HEARD }),
     };
-    // They have no signals, so the lesson does not ask them.
-    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now, texts)));
+    const limit = focus ? timeLimit(CHOICES_MS) : null;
+    if (focus && limit) {
+      const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
+      // They have no signals, so the lesson does not ask them.
+      words.push(
+        ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
+      );
+    }
     lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     const exercises = buildLesson(
       {
@@ -1010,7 +1080,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    return padWordChoices(exercises, words, lang);
+    const padded = () => padWordChoices(exercises, words, lang);
+    return limit ? limit.wait(padded, exercises) : padded();
   }
 
   /**
@@ -1372,9 +1443,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : sessionStates;
 
     const texts = await analysedTexts();
+    // As in a lesson: after named words the others come later, within a time limit.
+    const isAlong = (w: WordInfo) => focus !== null && others.has(w.key);
     const { words, aiByKey } = await buildWordData(
       lang,
-      chosen.map((info) => ({ key: info.key, info })),
+      chosen.filter((w) => !isAlong(w)).map((info) => ({ key: info.key, info })),
       model,
       texts,
     );
@@ -1386,7 +1459,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    if (focus) words.push(...(await moreChoices(lang, focus, words, infos, model, now, texts)));
+    const limit = focus ? timeLimit(CHOICES_MS) : null;
+    if (focus && limit) {
+      const along = chosen.filter(isAlong);
+      words.push(
+        ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
+      );
+    }
 
     // New items: normally at most 40% of a session, but when few reviews are due (e.g. the first
     // sessions) let new items fill the rest, so the session has the length the learner chose.
@@ -1406,7 +1485,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    return padWordChoices(exercises, words, lang);
+    const padded = () => padWordChoices(exercises, words, lang);
+    return limit ? limit.wait(padded, exercises) : padded();
   }
 
   /**

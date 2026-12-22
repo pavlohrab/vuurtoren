@@ -48,6 +48,25 @@ describe("the dictionary pack on the device", () => {
     expect(local).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps nothing for words the server did not answer for, so a later pack is read", async () => {
+    let pack: Record<string, typeof huis> | null = null;
+    const d = createLiveDictionary({
+      repo,
+      lang: async () => "nl",
+      nlp: async () => {
+        throw new Error("away");
+      },
+      localGloss: async () => pack && { ...pack },
+    });
+    // A text brought this meaning, so the answer without a server names one of the two words.
+    d.seedGlosses({ koffiekopje });
+    const search = () => d.dictionaryOnDevice(["huis", "koffiekopje"], { orServer: true });
+    expect(await search()).toEqual({ koffiekopje });
+    pack = { huis, koffiekopje: [] };
+    expect(await search()).toEqual({ huis, koffiekopje });
+    expect(await d.dictionaryOnDevice(["huis"])).toEqual({ huis });
+  });
+
   it("works without a server", async () => {
     const { dict } = setup({ huis }, async () => {
       throw new Error("offline");

@@ -1,6 +1,6 @@
 import { type Exercise, STEP_OF, type Skill, UNGRADED } from "@app/core";
 import { type AppEvent, contentHash } from "@app/db";
-import type { NlpClient, PracticeData } from "@app/nlp-client";
+import { type NlpClient, type PracticeData, createPracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveDictionary } from "./liveDictionary.js";
 import { AT_9, DAY, DAY0, answered, cards, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
@@ -112,6 +112,7 @@ function liveDictionary(
   return {
     pack,
     server,
+    seedGlosses: live.seedGlosses,
     // The same two as in live.ts.
     deps: {
       dictionary: live.dictionaryFor,
@@ -175,10 +176,13 @@ function learning(
     english?: (key: string) => string;
     events?: AppEvent[];
     dictionary?: (lookup: Lookup) => ReturnType<typeof liveDictionary>["deps"];
+    data?: PracticeData;
+    /** The meaning on a word's card, for when the dictionary has none; absent: no meaning. */
+    onCard?: (key: string) => string;
   } = {},
 ) {
   const posOfKey = (k: string) =>
-    k.startsWith("bw") ? "adv" : k.startsWith("vnw") ? "pron" : "noun";
+    k.startsWith("bw") || k.startsWith("zz-bw") ? "adv" : k.startsWith("vnw") ? "pron" : "noun";
   const lookup: Lookup = async (lemmas) =>
     Object.fromEntries(
       lemmas
@@ -204,15 +208,49 @@ function learning(
       ...(o.events ?? []),
     ],
     practice: {
-      data,
+      data: o.data ?? data,
       ...(o.dictionary ?? ((lookup) => liveDictionary(lookup).deps))(lookup),
-      composeGlosses: (_info, entries) => ({
-        glosses: entries?.flatMap((e) => e.glosses) ?? [],
+      composeGlosses: (info, entries) => ({
+        glosses:
+          entries?.flatMap((e) => e.glosses) ?? (info && o.onCard ? [o.onCard(info.key)] : []),
         article: undefined,
       }),
     },
   });
 }
+
+/** A read text of these words, all adverbs in it and five characters apart. */
+const text = (content: string, words: readonly string[]): AppEvent[] => [
+  {
+    type: "TextImported",
+    textId: "t",
+    title: "t",
+    lang: "nl",
+    content,
+    source: { kind: "paste" },
+  } as AppEvent,
+  {
+    type: "TextAnalyzed",
+    textId: "t",
+    contentHash: contentHash(content),
+    tokens: words.map((text, i) => ({
+      i,
+      text,
+      lemma: text.toLowerCase(),
+      alt_lemmas: [],
+      pos: "ADV",
+      morph: "",
+      dep: "",
+      head: i,
+      sent: 0,
+      start: i * 5,
+      end: i * 5 + text.length,
+      is_word: true,
+      particle_of: null,
+      zipf: 4,
+    })),
+  } as unknown as AppEvent,
+];
 
 const list = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
@@ -274,37 +312,7 @@ describe("a named word whose sort is rare among the learner's words", () => {
     // The dictionary has these two as nouns; in the text they are adverbs.
     const content = "Laat vroeg.";
     const kit = await learning(["bw", ...list("aa", 60), "laat", "vroeg"], {
-      events: [
-        {
-          type: "TextImported",
-          textId: "t",
-          title: "t",
-          lang: "nl",
-          content,
-          source: { kind: "paste" },
-        } as AppEvent,
-        {
-          type: "TextAnalyzed",
-          textId: "t",
-          contentHash: contentHash(content),
-          tokens: ["Laat", "vroeg"].map((text, i) => ({
-            i,
-            text,
-            lemma: text.toLowerCase(),
-            alt_lemmas: [],
-            pos: "ADV",
-            morph: "",
-            dep: "",
-            head: i,
-            sent: 0,
-            start: i * 5,
-            end: i * 5 + text.length,
-            is_word: true,
-            particle_of: null,
-            zipf: 4,
-          })),
-        } as unknown as AppEvent,
-      ],
+      events: text(content, ["Laat", "vroeg"]),
     });
     for (const lesson of await lessons(kit, "bw")) expectChoice(lesson, "bw");
   });
@@ -362,6 +370,157 @@ describe("the search for wrong choices and the dictionary", () => {
     const texts = vi.spyOn(kit.repo, "listTexts");
     await kit.services.startPractice({ keys: ["bw"] });
     expect(texts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a named word and a language server that does not answer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** When the client gives a request up (NlpClient). */
+  const GIVEN_UP = 120_000;
+  /** What the search for wrong choices may add to the wait. */
+  const LIMIT = 5000;
+  const CHOICES: Skill[] = ["recognition"];
+
+  /** Runs `work` on fake time and says how long it waited for its timers. */
+  async function waited<T>(work: () => Promise<T>): Promise<{ ms: number; result: T }> {
+    const from = performance.now();
+    let end: { ms: number } | null = null;
+    const running = work().finally(() => (end = { ms: performance.now() - from }));
+    running.catch(() => undefined);
+    while (!end) {
+      // The database is not on fake time: let it finish before the time moves on.
+      for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+      if (!end) await vi.advanceTimersToNextTimerAsync();
+    }
+    return { ms: (end as { ms: number }).ms, result: await running };
+  }
+  const after = <T>(ms: number, answer: () => T) =>
+    new Promise<T>((resolve, reject) =>
+      setTimeout(() => {
+        try {
+          resolve(answer());
+        } catch (e) {
+          reject(e as Error);
+        }
+      }, ms),
+    );
+  const noAnswer = (): never => {
+    throw new Error("no answer");
+  };
+
+  /** The app's dictionary and practice data over one server where each request takes `ms`. */
+  async function slow(
+    words: readonly string[],
+    o: Omit<NonNullable<Parameters<typeof liveDictionary>[1]>, "server"> = {},
+    ms = GIVEN_UP,
+    answers = false,
+  ) {
+    let dictionary!: ReturnType<typeof liveDictionary>;
+    const request = vi.fn(() => after(ms, answers ? () => ({}) : noAnswer));
+    const client = { url: "x", forms: request, sentences: request, similar: request };
+    const kit = await learning(words, {
+      // The text says that "bw" is an adverb, also when no dictionary answers.
+      events: words.includes("bw") ? text("bw.", ["bw"]) : [],
+      onCard: (key) => `${key}-en`,
+      data: createPracticeData(() => client as unknown as NlpClient),
+      dictionary: (lookup) => {
+        const server: Lookup = async (ws) => {
+          const found = await lookup(ws);
+          return after(ms, answers ? () => found : noAnswer);
+        };
+        return (dictionary = liveDictionary(lookup, Object.assign(o, { server }))).deps;
+      },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const start = (key: string, skills?: Skill[]) =>
+      waited(() => kit.services.startPractice({ keys: [key], ...(skills ? { skills } : {}) }));
+    return { kit, dictionary, request, start };
+  }
+  const graded = (lesson: readonly Exercise[]) => lesson.filter((e) => !UNGRADED.has(e.kind));
+
+  const lacks = (w: string) => w.startsWith("aa1");
+  // With the waits for the named word itself: its meaning, then its forms and sentences together.
+  const DEVICES = [
+    ["no pack yet", { pack: "none" }, 2],
+    ["no pack possible", { pack: "no such thing" }, 2],
+    ["a pack that lacks some words", { lacks }, 1],
+  ] as const;
+  const LISTS = [
+    // More than one batch of the search, for a word with two others of its sort at the end.
+    ["an adverb among 1,600 nouns", "bw", ["bw", ...list("aa", 1600), ...list("zz-bwx", 3)]],
+    ["a noun among 60 nouns", "zz", ["zz", ...list("aa", 60)]],
+    // Three wrong choices are one short, so the lesson asks the server for similar words.
+    ["an adverb with two others", "bw", ["bw", ...list("aa", 60), ...list("bwx", 2)]],
+  ] as const;
+
+  it.each(
+    DEVICES.flatMap(([device, o, own]) =>
+      LISTS.flatMap(([name, key, words]) =>
+        [undefined, CHOICES].map((skills) => ({ device, o, own, name, key, words, skills })),
+      ),
+    ),
+  )(
+    "waits at most 5 s longer than for the named word: $device, $name, skills $skills",
+    async ({ o, own, key, words, skills }) => {
+      const { start } = await slow(words, { ...o });
+      const { ms, result } = await start(key, skills);
+      expect(ms).toBeLessThanOrEqual(own * GIVEN_UP + LIMIT);
+      if (!skills) expect(graded(result).map((e) => e.key)).toEqual([key]);
+    },
+  );
+
+  it.each([undefined, CHOICES])(
+    "still finds the wrong choices in the pack, skills %s",
+    async (skills) => {
+      const { start } = await slow(["bw", ...list("aa", 1600), ...list("zz-bwx", 3)], { lacks });
+      const { result } = await start("bw", skills);
+      expect(graded(result).map((e) => STEP_OF[e.kind] < 3)).toEqual([true]);
+    },
+  );
+
+  it("asks no further batch after the limit, and leaves no timer behind", async () => {
+    const { start, dictionary } = await slow(["bw", ...list("aa", 1600)], { pack: "none" });
+    await start("bw");
+    const calls = dictionary.server.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60 * GIVEN_UP);
+    expect(dictionary.server).toHaveBeenCalledTimes(calls);
+    // The named word, the words that come along and one batch at most.
+    expect(calls).toBeLessThanOrEqual(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("leaves no timer behind when everything is answered in time", async () => {
+    const { start } = await slow(["bw", ...list("aa", 60), ...list("bwx", 3)], {}, 100, true);
+    await start("bw");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not change the lesson with a late answer, and uses it in the next one", async () => {
+    // Few enough that all come along, so one answer has them all.
+    const words = ["bw", ...list("aa", 20), ...list("bwx", 3)];
+    const { start } = await slow(words, { pack: "none" }, LIMIT + 3000, true);
+    const { result: lesson } = await start("bw");
+    const before = structuredClone(lesson);
+    expect(graded(lesson).map((e) => STEP_OF[e.kind] >= 3)).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(GIVEN_UP);
+    expect(lesson).toEqual(before);
+    const { result: next } = await start("bw");
+    expect(graded(next).map((e) => STEP_OF[e.kind] < 3)).toEqual([true]);
+  });
+
+  it("finds the wrong choices in a pack that arrives after a lesson without one", async () => {
+    const o: { pack?: "none" } = { pack: "none" };
+    const { start, dictionary } = await slow(["bw", ...list("aa", 60), ...list("bwx", 3)], o);
+    // A text brought the meaning of one word, so the dictionary has an answer without the server.
+    dictionary.seedGlosses({ aa50: [{ pos: "noun", glosses: ["seeded"], article: null }] });
+    await start("bw");
+    await vi.advanceTimersByTimeAsync(GIVEN_UP);
+    delete o.pack;
+    const { result } = await start("bw");
+    expect(graded(result).map((e) => STEP_OF[e.kind] < 3)).toEqual([true]);
   });
 });
 

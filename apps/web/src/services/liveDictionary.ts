@@ -507,7 +507,8 @@ export function createLiveDictionary({
    * Entries for the Words lists and the search for wrong choices: once per lemma for the session,
    * from the pack on the device only (a word it lacks, a compound, is never sent to the server).
    * With no pack, the server answers once per lemma, and a failure is not kept. A device that can
-   * hold a pack and has none yet asks the server only with `orServer`.
+   * hold a pack and has none yet asks the server only with `orServer`; what the server said is then
+   * there for the Words lists too, for those words only.
    */
   const listed = new Map<string, Dictionary[string]>();
   async function dictionaryOnDevice(
@@ -516,10 +517,12 @@ export function createLiveDictionary({
   ): Promise<Dictionary> {
     const todo = [...new Set(lemmas)].filter((w) => !listed.has(w));
     if (todo.length) {
-      let got = localGloss ? await localGloss(todo).catch(() => null) : null;
+      const got = localGloss ? await localGloss(todo).catch(() => null) : null;
       if (!got && (!localGloss || orServer)) {
         const d = await dictionaryFor(todo);
-        got = Object.keys(d).length ? d : null;
+        // Only the words it names (a server names all): when the server is away, the meanings a
+        // text brought still answer for a few, and the rest must stay open for a later pack.
+        for (const w of todo) if (Object.hasOwn(d, w)) listed.set(w, d[w]!);
       }
       if (got) for (const w of todo) listed.set(w, got[w] ?? []);
     }
