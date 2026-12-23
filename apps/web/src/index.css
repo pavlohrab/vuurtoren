@@ -1696,19 +1696,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .lesson-go {
   color: var(--accent);
 }
-.today-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.today-ring {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: conic-gradient(var(--accent) 0 var(--share), var(--line) var(--share) 100%);
-  -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px);
-  mask: radial-gradient(circle, transparent 6px, #000 7px);
-}
 /* A lesson stands in the frame (@app/ui LessonFrame): the task at the same height on every kind of
    exercise, and the band with Check and the result at the bottom. */
 .k-lesson-column:has(.practice-card) {

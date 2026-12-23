@@ -12,7 +12,6 @@ import { useServices } from "../../services/context.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
-import { readToday } from "../lessonToday.js";
 import { dueFor, hasDue, Place, practiceForecast } from "../practice/overview.js";
 import { usePracticeOverview } from "../practiceOverview.js";
 import { SKILLS } from "../practiceOptions.js";
@@ -53,26 +52,6 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
         </b>
       </div>
     </div>
-  );
-}
-
-/** The goal: one lesson a day. */
-const DAILY_GOAL = 1;
-
-function TodayCount() {
-  const n = readToday();
-  const share = Math.min(1, n / DAILY_GOAL);
-  return (
-    <span className="today-count">
-      <span
-        className="today-ring"
-        style={{ "--share": `${share * 100}%` } as React.CSSProperties}
-        aria-hidden
-      />
-      {n >= DAILY_GOAL
-        ? `${plural(n, "lesson")} today`
-        : `${n} of ${DAILY_GOAL} ${DAILY_GOAL === 1 ? "lesson" : "lessons"} today`}
-    </span>
   );
 }
 
@@ -270,11 +249,8 @@ export function Summary({
           <ul>{right.map(wordRow)}</ul>
         </section>
       ) : null}
-      {answered.length > 0 && !(topicOnly && ms === undefined) ? (
-        <p className="k-hint practice-note">
-          {topicOnly ? null : <TodayCount />}
-          {ms === undefined ? null : `${topicOnly ? "" : " · "}${minutes} min`}
-        </p>
+      {answered.length > 0 && ms !== undefined ? (
+        <p className="k-hint practice-note">{ms === undefined ? null : `${minutes} min`}</p>
       ) : null}
       {weak ? (
         <p className="practice-note">

@@ -42,12 +42,11 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { NEW_TEXTS } from "../texts050.js";
-import { countLessonToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
-export { countLessonToday, readStartOptions };
+export { readStartOptions };
 export { TopicPractice, TopicPracticeRoute } from "./lesson/TopicLesson.js";
 
 /** Practice: start view, one exercise per screen, then a quiet summary. */
@@ -237,7 +236,6 @@ function PracticeSession({
   const finish = (answered: Answered[], skipped: number) => {
     clearLesson();
     saved(answered);
-    if (answered.length > 0) countLessonToday();
     setPhase({
       name: "summary",
       answered,

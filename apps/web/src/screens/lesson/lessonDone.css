@@ -1,0 +1,60 @@
+/* The end of a day's lesson (vision-mock.html, "Lesson done"). */
+.ld {
+  padding: 56px 0 40px;
+  color: var(--ink);
+}
+.ld p {
+  margin: 0;
+}
+.ld .page-title:focus {
+  outline: none;
+}
+.ld .ld-count {
+  margin-top: 8px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.ld-nums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 22px 0;
+  border-block: 1px solid var(--line-strong);
+}
+.ld-nums div {
+  min-width: 0;
+  padding: 14px 0;
+}
+.ld-nums div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--line-strong);
+}
+.ld-nums b {
+  display: block;
+  font: 800 2.125rem/1 var(--font-title);
+  letter-spacing: -0.02em;
+}
+.ld-nums span {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+.ld .ld-small {
+  margin-top: 10px;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+.ld-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0 28px;
+}
+.ld-acts > .k-btn {
+  flex: 1 1 9rem;
+  height: auto;
+  min-height: 48px;
+}
+@media (pointer: coarse) {
+  .ld .ex-key {
+    display: none;
+  }
+}
