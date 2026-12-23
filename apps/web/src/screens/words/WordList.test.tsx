@@ -1,11 +1,13 @@
 /** The list of the words: of the old page before it goes, and of the new one at /words?next=1. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { writePracticeAgain } from "../../lastPractice.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { forgetVisits } from "../../shell/firstVisit.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}, native = true) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0, native }), ...patch };
@@ -39,5 +41,337 @@ describe("the old list, before it goes", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: /^Open / }).length).toBeGreaterThan(0),
     );
+  });
+});
+
+interface Word {
+  key: string;
+  state?: "unknown" | "seen" | "learning" | "known" | "ignored";
+  gloss?: string;
+  article?: string;
+  noteIds?: number[];
+  sentence?: string;
+}
+/** Services with these words only: `rungs` are the words right often enough to count as known. */
+function having(words: Word[], rungs: string[] = []): Partial<AppServices> {
+  const all = words.map((w) => ({
+    state: "learning" as const,
+    pKnown: 0,
+    source: "app" as const,
+    decks: [],
+    lookups: 0,
+    noteIds: [1],
+    ...w,
+  }));
+  return {
+    words: (async (o: { keys?: string[]; state?: string; limit?: number; query?: string } = {}) =>
+      all
+        .filter((w) => !o.keys || o.keys.includes(w.key))
+        .filter((w) => !o.state || w.state === o.state)
+        .filter((w) => !o.query || w.key.includes(o.query))
+        .slice(0, o.limit)) as AppServices["words"],
+    wordsToDecide: (async () =>
+      all.filter((w) => w.state === "unknown" && !w.noteIds.length)) as never,
+    dueWords: async () => [],
+    nextReviews: async () => ({}),
+    starterLevels: async () => ({ held: [], available: [] }) as never,
+    wordRungs: async () => rungs.map((key) => ({ key, rung: 3, credit: 3 })) as never,
+  };
+}
+const many = (n: number): Word[] =>
+  Array.from({ length: n }, (_, i) => ({ key: `woord${i}`, gloss: `word ${i}` }));
+
+const list = () => screen.findByRole("list", { name: "All words" }, { timeout: 8000 });
+const rowOf = (name: RegExp) => screen.findByRole("button", { name });
+const content = () => document.getElementById("content")!;
+/** The window of a phone; without it the tests have a computer's. */
+const phone = () =>
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width: 699px"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+const scrollTo = (top: number) =>
+  act(async () => {
+    content().scrollTop = top;
+    fireEvent.scroll(content());
+  });
+
+describe("the list of the new page", () => {
+  const PAGE = "/words?next=1";
+  /** jsdom lays nothing out: the page is 800 px high and a row 60. */
+  const laidOut = {
+    clientHeight: () => 800,
+    clientWidth: () => 400,
+    offsetHeight: () => 60,
+    offsetWidth: () => 400,
+  };
+  const real = new Map<string, [object, PropertyDescriptor]>();
+  beforeEach(() => {
+    forgetVisits();
+    for (const [name, get] of Object.entries(laidOut)) {
+      const on = name.startsWith("client") ? Element.prototype : HTMLElement.prototype;
+      real.set(name, [on, Object.getOwnPropertyDescriptor(on, name)!]);
+      Object.defineProperty(on, name, { configurable: true, get });
+    }
+  });
+  afterEach(() => {
+    for (const [name, [on, was]] of real) Object.defineProperty(on, name, was);
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("12,000 words draw under 60 rows, and each says its place", async () => {
+    setup(PAGE, having(many(12_000)));
+    const rows = within(await list()).getAllByRole("listitem");
+    expect(rows.length).toBeGreaterThan(10);
+    expect(rows.length).toBeLessThan(60);
+    expect(rows[0]).toHaveAttribute("aria-setsize", "12000");
+    expect(rows[0]).toHaveAttribute("aria-posinset", "1");
+    await scrollTo(300_000);
+    const later = within(await list()).getAllByRole("listitem");
+    expect(later.length).toBeLessThan(60);
+    expect(Number(later[0]!.getAttribute("aria-posinset"))).toBeGreaterThan(4_900);
+  });
+
+  it("the row with the focus stays when the page scrolls", async () => {
+    setup(PAGE, having(many(12_000)));
+    const third = await rowOf(/^woord2 /);
+    act(() => third.focus());
+    await scrollTo(300_000);
+    expect(third).toBeInTheDocument();
+    expect(third).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^woord1 / })).toBeNull();
+  });
+
+  it("a meaning stands under its word, and a word without one says so", async () => {
+    phone();
+    setup(
+      PAGE,
+      having([
+        { key: "gracht", article: "de", gloss: "the canal" },
+        { key: "ding", state: "unknown" },
+      ]),
+    );
+    const row = await rowOf(/^de gracht the canal Learning$/);
+    expect(within(row).getByText("de gracht")).toHaveAttribute("lang", "nl");
+    expect(await rowOf(/^ding No meaning yet New$/)).toBeVisible();
+    expect(document.querySelector(".wl")).not.toHaveTextContent("·");
+  });
+
+  it("W44: a word you are learning says when it comes back, in every view", async () => {
+    phone();
+    const soon = Date.now() + 3 * 86_400_000;
+    setup(PAGE, {
+      ...having([{ key: "gracht" }, { key: "huis", state: "known" }], ["huis"]),
+      nextReviews: async () => ({ gracht: soon, huis: soon }),
+    });
+    expect(await rowOf(/^gracht No meaning yet Next review in 3 days Learning$/)).toBeVisible();
+    expect(await rowOf(/^huis No meaning yet Known$/)).toBeVisible();
+  });
+
+  it("Due says how late a word is", async () => {
+    phone();
+    setup(`${PAGE}&state=due`, {
+      ...having([{ key: "gracht", gloss: "the canal" }]),
+      dueWords: (async () => [
+        {
+          key: "gracht",
+          state: "learning",
+          decks: [],
+          noteIds: [1],
+          due: Date.now() - 2.5 * 86_400_000,
+        },
+      ]) as never,
+    });
+    expect(await rowOf(/^gracht No meaning yet Due 2 days ago Learning$/)).toBeVisible();
+  });
+
+  it("Known goes by the rung a word counts at, as Check your level does", async () => {
+    const words = having(
+      [{ key: "huis" }, { key: "fiets" }, { key: "brug", state: "known" }],
+      ["huis", "brug"],
+    );
+    const { unmount } = setup(`${PAGE}&state=known`, words);
+    expect(await rowOf(/^huis .*Known$/)).toBeVisible();
+    expect(await rowOf(/^brug .*Known$/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^fiets / })).toBeNull();
+    unmount();
+    setup(`${PAGE}&state=learning`, words);
+    expect(await rowOf(/^fiets .*Learning$/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^huis / })).toBeNull();
+  });
+
+  it("add for a met meaning adds that meaning, with its sentence", async () => {
+    const sentence = "Ze zit op de bank in het park.";
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const boek = await base.inspectWord("boek");
+    const add = vi.fn(base.addToAnki);
+    const { user } = setup(`${PAGE}&state=decide`, {
+      ...having([
+        { key: "bank", state: "unknown", noteIds: [], gloss: "money bank" },
+        { key: "bank~bench", state: "unknown", noteIds: [], gloss: "bench, sofa", sentence },
+      ]),
+      inspectWord: async (key) => ({
+        ...boek,
+        key,
+        lemma: "bank",
+        state: "unknown",
+        anki: { ...boek.anki, status: "absent", noteIds: [], cardIds: [] },
+        glosses: ["money bank", "bench, sofa"],
+        sentence: "",
+        sentenceHighlight: [0, 0],
+      }),
+      addToAnki: add,
+    });
+    await user.click(await rowOf(/^bank bench, sofa /));
+    await user.click(await screen.findByRole("button", { name: /^(Add|Learn)\b/ }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });
+  });
+
+  it.each([
+    ["decide", "You have no words met while reading."],
+    ["new", "You have no new words."],
+    ["learning", "You are not learning any words now."],
+    ["known", "You have no known words."],
+    ["ignored", "You have no ignored words."],
+    ["due", "Nothing due"],
+  ])("the empty view %s has its line and its button", async (state, line) => {
+    const word: Word = { key: "gracht", state: state === "known" ? "learning" : "known" };
+    const { history, user } = setup(
+      `${PAGE}&state=${state}`,
+      having([word], word.state === "known" ? ["gracht"] : []),
+    );
+    expect(await screen.findByText(line)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show all words" }));
+    expect(await rowOf(/^gracht /)).toBeVisible();
+    expect(history.location.search).not.toMatch(/state=/);
+  });
+
+  it("a search without a match says so, with Clear the search", async () => {
+    const { history, user } = setup(`${PAGE}&q=fietsenmaker`, having(many(3)));
+    const line = await screen.findByText(/^No word matches/);
+    expect(line).toHaveTextContent("No word matches “fietsenmaker”.");
+    expect(within(line).getByText("fietsenmaker")).toHaveAttribute("lang", "nl");
+    await user.click(screen.getByRole("button", { name: "Clear the search" }));
+    expect(await rowOf(/^woord0 /)).toBeVisible();
+    expect(history.location.search).not.toMatch(/q=/);
+  });
+
+  it("the last practice session without a mistake keeps its sentence", async () => {
+    writePracticeAgain([]);
+    setup(`${PAGE}&source=practice-again`, having(many(3)));
+    expect(
+      await screen.findByText(
+        "Nothing to look at again: every answer in your last session was right.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("a list that did not load has Try again", async () => {
+    let down = true;
+    const ok = having(many(3));
+    const { user } = setup(PAGE, {
+      ...ok,
+      words: async (o) => {
+        if (down && !o?.keys && o?.limit !== 1) throw new Error("no");
+        return ok.words!(o);
+      },
+    });
+    const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 8000 });
+    down = false;
+    await user.click(again);
+    expect(await rowOf(/^woord0 /)).toBeVisible();
+  });
+
+  it("a filter does not fade the rows in again", async () => {
+    const { history } = setup(PAGE, having(many(20)));
+    await rowOf(/^woord0 /);
+    expect(document.querySelectorAll("[data-first]")).toHaveLength(1);
+    await act(async () => history.push("/words?next=1&state=learning"));
+    await rowOf(/^woord0 /);
+    expect(document.querySelector("[data-first]")).toBeNull();
+  });
+
+  it("grouped by level, the heads stand between the words and are not counted", async () => {
+    setup(`${PAGE}&group=level`, having([{ key: "gracht" }, { key: "hond" }]));
+    const head = await screen.findByRole("heading", { level: 3, name: /^A1 501 to 1,000/ });
+    expect(head).toHaveTextContent("0 of 500 known");
+    expect(screen.getByRole("heading", { level: 3, name: "Other words" })).toBeVisible();
+    const row = (await rowOf(/^gracht /)).closest("[role=listitem]");
+    expect(row).toHaveAttribute("aria-setsize", "2");
+    expect(row).toHaveAttribute("aria-posinset", "2");
+  });
+
+  it("a computer has the level and a box on each row", async () => {
+    const { user } = setup(PAGE, having([{ key: "hond", gloss: "the dog" }, { key: "gracht" }]));
+    expect(await rowOf(/^hond the dog A1 Learning$/)).toBeVisible();
+    const box = screen.getByRole("checkbox", { name: "Select hond" });
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+  });
+
+  it("a row that leaves after an action fades once, and the rest close up", async () => {
+    const faded: Element[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element, frames: unknown) {
+      if (JSON.stringify(frames).includes('"opacity":0')) faded.push(this);
+      return { finished: Promise.resolve(), cancel: () => {} };
+    }) as never;
+    try {
+      const base = createMockServices({ latencyMs: 0, native: true });
+      const boek = await base.inspectWord("boek");
+      const words: Word[] = [
+        { key: "gracht", state: "unknown", gloss: "the canal" },
+        { key: "huis", state: "unknown", gloss: "the house" },
+      ];
+      const { user } = setup(`${PAGE}&state=new`, {
+        ...having(words),
+        words: (async (o: never) => having(words).words!(o)) as AppServices["words"],
+        inspectWord: async (key) => ({
+          ...boek,
+          key,
+          lemma: key,
+          state: "unknown",
+          anki: { ...boek.anki, status: "absent", noteIds: [], cardIds: [] },
+        }),
+        markKnown: (async () => {
+          words[0] = { ...words[0]!, state: "ignored" };
+          return {};
+        }) as never,
+      });
+      await user.click(await rowOf(/^gracht /));
+      // The buttons are off until the word is read.
+      const know = () => screen.getByRole("button", { name: "I know it" });
+      await waitFor(() => expect(know()).toBeEnabled());
+      await user.click(know());
+      await waitFor(() => expect(screen.queryByRole("button", { name: /^gracht / })).toBeNull());
+      expect(await rowOf(/^huis /)).toBeVisible();
+      const rows = faded.filter((el) => el.matches("[role=listitem]"));
+      expect(rows.map((el) => el.getAttribute("data-key"))).toEqual(["gracht"]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
+  });
+
+  it("nothing moves under a finger that is pressing", async () => {
+    const words: Word[] = many(3);
+    const { services } = setup(PAGE, {
+      ...having(words),
+      words: (async (o: never) => having(words).words!(o)) as AppServices["words"],
+    });
+    const first = await rowOf(/^woord0 /);
+    fireEvent.pointerDown(first);
+    words.shift();
+    await act(async () => void (await services.syncAnki()));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(first).toBeInTheDocument();
+    fireEvent.pointerUp(window);
   });
 });

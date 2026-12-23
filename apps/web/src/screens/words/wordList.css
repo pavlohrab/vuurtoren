@@ -1,0 +1,185 @@
+/* The list of the words. A row is placed by useWordWindow, so its height is its own. */
+/* The page is kept in place by the list itself: the browser would do it a second time. */
+.content:has(.wl-rows) {
+  overflow-anchor: none;
+}
+.wl {
+  margin-top: 12px;
+}
+.wl-rows {
+  position: relative;
+  border-top: 1px solid var(--hairline);
+}
+.wl-row,
+.wl-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--hairline);
+}
+.wl-row[data-meaning] {
+  padding-left: 16px;
+}
+.wl-open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+  min-width: 0;
+  min-height: 60px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wl-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.wl-text b {
+  font: 500 17px/1.3 var(--font-reading);
+  overflow-wrap: break-word;
+}
+.wl-text span,
+.wl-fact {
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+.wl-state {
+  display: flex;
+  justify-content: flex-end;
+  align-self: start;
+  margin-top: 2px;
+}
+:root [data-look="0.5"] .wl .k-state--learning {
+  border-color: var(--learn);
+}
+.wl-pick {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.wl-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  margin-left: -8px;
+  cursor: pointer;
+}
+.wl-head h3 {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 18px 0 8px;
+  color: var(--ink-muted);
+  font: 400 13px/1.45 var(--font-ui);
+}
+.wl-head b {
+  color: var(--ink);
+  font-weight: 600;
+}
+:where(.shell[data-frame="computer"]) {
+  .wl-open {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    min-height: 48px;
+    padding: 4px 8px 4px 0;
+  }
+  .wl-text {
+    gap: 0;
+  }
+  .wl-text b {
+    font-size: 16px;
+  }
+  .wl-fact {
+    min-width: 28px;
+  }
+  .wl-num {
+    min-width: 36px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .wl-decks {
+    width: 110px;
+  }
+  /* As wide as the widest state, so the levels stand under each other. */
+  .wl-state {
+    align-self: center;
+    min-width: 128px;
+    margin-top: 0;
+  }
+  .wl-box {
+    min-width: 34px;
+    margin-left: 0;
+  }
+  .wl-row[data-on] {
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1.5px var(--tower);
+  }
+}
+@media (hover: hover) {
+  .wl-row:not([data-on]):hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+}
+.wl-open:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The first five rows, once in a run of the app. The others come with the fifth. */
+.wl-rows[data-first] > * {
+  animation: k-appear 150ms var(--ease-out) 90ms both;
+}
+.wl-rows[data-first] > [data-index="0"] {
+  animation-delay: 0ms;
+}
+.wl-rows[data-first] > [data-index="1"] {
+  animation-delay: 30ms;
+}
+.wl-rows[data-first] > [data-index="2"] {
+  animation-delay: 55ms;
+}
+.wl-rows[data-first] > [data-index="3"] {
+  animation-delay: 75ms;
+}
+
+/* A short wait shows nothing. */
+.wl-wait {
+  display: grid;
+  gap: 24px;
+  padding-top: 16px;
+  animation: wl-late 0s linear 150ms both;
+}
+@keyframes wl-late {
+  from {
+    visibility: hidden;
+  }
+}
+.wl-none {
+  padding: 22px 0 8px;
+}
+.wl-none .k-empty {
+  padding: 0;
+}
+.wl-none .k-empty-icon {
+  color: var(--ink-muted);
+}
+.wl-none [lang="nl"] {
+  font-family: var(--font-reading);
+}
+.wl-none-more {
+  margin: 0;
+}

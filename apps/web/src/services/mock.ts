@@ -459,6 +459,8 @@ export function createMockServices(
     native?: boolean;
     /** Which day Today shows; a build with the element gallery reads `?day=` when none is given. */
     day?: MockDay;
+    /** This many learning words more, for the length of a long list. */
+    moreWords?: number;
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
@@ -516,6 +518,24 @@ export function createMockServices(
     if (article) entry.article = article;
     lexicon.set(key, entry);
     bySurface.set(surface, key);
+  }
+  for (let i = 1; i <= (options.moreWords ?? 0); i++) {
+    const key = `woord${String(i).padStart(5, "0")}`;
+    // One in seven has a meaning of several lines on a phone.
+    const gloss = `word ${i}${i % 7 ? "" : ", with a meaning that is a good deal longer than one line of a phone"}`;
+    lexicon.set(key, {
+      key,
+      pos: "NOUN",
+      gloss,
+      state: "learning",
+      pKnown: 0.4,
+      decks: [DECK],
+      inAnki: true,
+      lookups: 0,
+      anki: { status: "review", prioritized: false, markedKnown: false },
+      ankiState: { state: "learning", pKnown: 0.4 },
+      overridden: false,
+    });
   }
 
   /** Find or lazily create the entry for a surface (function words are known). */

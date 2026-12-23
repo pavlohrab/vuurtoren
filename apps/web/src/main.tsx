@@ -240,12 +240,16 @@ async function boot(): Promise<Boot> {
     const { createMockServices } = await import("./services/mock.js");
     // A day of Today (`?day=`) is one with Vuurtoren's own cards. Only in the builds that also have
     // the element gallery (router.tsx): development, and the one of the browser tests.
-    const native =
-      (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1") &&
-      new URLSearchParams(location.search).has("day");
+    // `?many=12000` has that many words more, for the list of Words.
+    const asked =
+      import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+        ? new URLSearchParams(location.search)
+        : null;
+    const native = asked?.has("day") ?? false;
+    const moreWords = Number(asked?.get("many")) || 0;
     return {
       kind: "app",
-      services: createMockServices({ synced: true, demoLibrary: true, native }),
+      services: createMockServices({ synced: true, demoLibrary: true, native, moreWords }),
     };
   }
   try {

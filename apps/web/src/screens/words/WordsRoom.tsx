@@ -38,6 +38,8 @@ interface Levels {
   levels: LevelProgress[];
   /** Every word that counts as known, also outside the starter list. */
   known: ReadonlySet<string>;
+  /** The same by key: a word and each of its meanings for itself. */
+  credited: ReadonlySet<string>;
 }
 
 /**
@@ -55,6 +57,7 @@ export async function loadLevels(services: AppServices): Promise<Levels> {
   return {
     levels: levelProgress(idx, byCredit(words, rungs), new Set(sources?.fromAnki)),
     known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
+    credited: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : []))),
   };
 }
 
@@ -72,12 +75,16 @@ function useLevels<T>(select: (l: Levels) => T, enabled = true) {
 
 const levelsOf = (l: Levels) => l.levels;
 const knownOf = (l: Levels) => l.known;
+const creditedOf = (l: Levels) => l.credited;
 
 /** Known and learning words per starter level (shared by Words, the room strip and Read). */
 export const useLevelProgress = (enabled = true) => useLevels(levelsOf, enabled);
 
 /** The words that the levels count as known: undefined until they are read. */
 export const useKnownWords = () => useLevels(knownOf).data;
+
+/** The words and meanings that count as known, for the states of the list. */
+export const useCredited = () => useLevels(creditedOf);
 
 /**
  * Rarer words (beyond the starter list, converted from Anki): how many in each group of how

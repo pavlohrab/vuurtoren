@@ -1,22 +1,389 @@
-/** The list of the words (Task 15). */
-import type { FunctionComponent } from "react";
-import type { WordColumns, WordRow } from "./wordsList.js";
+/**
+ * The list of the words. It holds every word of the view and draws the ones in sight
+ * (useWordWindow.ts). A row opens the word's card.
+ */
+import { ListFilter, SearchX } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { metMeaningEntry } from "@app/core";
+import { EmptyState, Skeleton, useNativeMode } from "@app/ui";
+import { starterBand } from "@app/anki";
+import { ServicesProvider, useServices } from "../../services/context.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
+import { useFirstVisit } from "../../shell/firstVisit.js";
+import { useIsComputer } from "../../shell/isComputer.js";
+import { useWordInspector } from "../useWordInspector.js";
+import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
+import { useShownRows } from "./useShownRows.js";
+import { useWordRows } from "./useWordRows.js";
+import { useWordWindow } from "./useWordWindow.js";
+import { WordRowView } from "./WordRowView.js";
+import {
+  type WordColumns,
+  type WordRow,
+  type WordsView,
+  VIEWS,
+  dueAgo,
+  nextIn,
+} from "./wordsList.js";
 import type { WordsPageProps } from "./WordsPage.js";
+import "./wordList.css";
 
-export const WordList: FunctionComponent<
-  WordsPageProps & {
-    columns: WordColumns;
-    selected: ReadonlySet<string> | null;
-    onSelect: (key: string, on: boolean) => void;
-    onOpen: (key: string) => void;
-    onRows: (rows: WordRow[]) => void;
-  }
-> = () => {
+interface WordListProps extends WordsPageProps {
+  columns: WordColumns;
+  selected: ReadonlySet<string> | null;
+  onSelect: (key: string, on: boolean) => void;
+  onOpen: (key: string) => void;
+  onRows: (rows: WordRow[]) => void;
+}
+
+/** A word, or the head of the level that its words are of. */
+type Line = { key: string; row: WordRow; at: number } | { key: string; level: number | null };
+
+const num = new Intl.NumberFormat("en");
+/** How long the first rows take to come: the last starts at 90 ms and takes 150. */
+const CASCADE_MS = 300;
+/** The heights that rows have at the usual text size, until they are measured. */
+const HEIGHT = { phone: 65, computer: 53, line: 20, head: 48 };
+
+export function WordList(p: WordListProps) {
+  const { params, setSearch, onRows, selected } = p;
+  const native = useNativeMode();
+  const computer = useIsComputer(false);
+  const data = useWordRows(params);
+  const { view, index, next } = data;
+
+  const box = useRef<HTMLDivElement>(null);
+  const show = useShownRows(box, {
+    rows: data.rows,
+    asked: data.asked,
+    ready: !data.reading && !data.pending,
+  });
+  const { rows } = show;
+  useEffect(() => onRows(rows), [onRows, rows]);
+
+  const lines = useMemo(() => {
+    const out: Line[] = [];
+    let last: number | null | undefined;
+    rows.forEach((row, at) => {
+      const level = data.grouped && index ? levelOf(index, row.key) : undefined;
+      if (level !== undefined && level !== last) out.push({ key: `level ${level}`, level });
+      last = level;
+      out.push({ key: row.key, row, at });
+    });
+    return out;
+  }, [rows, data.grouped, index]);
+  const keys = useMemo(() => lines.map((l) => l.key), [lines]);
+
+  const whenOf = (row: WordRow): string | undefined => {
+    if (row.due !== undefined) return dueAgo(row.due).replace(/^d/, "D");
+    const at = row.state === "learning" ? next?.[row.key] : undefined;
+    return at === undefined ? undefined : `Next review ${nextIn(at)}`;
+  };
+
+  // The row with the focus, and the word on the card, stay drawn.
+  const [focused, setFocused] = useState<string | null>(null);
+  const kept = useMemo(
+    () => [focused, params.word].flatMap((k) => (k ? [keys.indexOf(k)] : [])).filter((i) => i >= 0),
+    [focused, params.word, keys],
+  );
+  const { list, margin } = useWordWindow({
+    box,
+    keys,
+    kept,
+    shape: computer ? "computer" : "phone",
+    estimate: (i) => {
+      const line = lines[i]!;
+      if (!("row" in line)) return HEIGHT.head;
+      return (computer ? HEIGHT.computer : HEIGHT.phone) + (whenOf(line.row) ? HEIGHT.line : 0);
+    },
+  });
+
+  // The first five rows come one by one, once in this run of the app, and never after a scroll.
+  const first = useFirstVisit("words-page", data.asked);
+  const [came, setCame] = useState(false);
+  const some = rows.length > 0;
+  useEffect(() => {
+    if (!some || came) return;
+    const t = setTimeout(() => setCame(true), CASCADE_MS);
+    return () => clearTimeout(t);
+  }, [some, came]);
+
+  const open = useOpenWord(p, rows, show.act);
+
+  const name = VIEWS.find((v) => v.id === view)?.label ?? "";
+  const all = () =>
+    setSearch({ state: undefined, source: undefined, level: undefined, q: undefined });
+  let body: ReactNode;
+  if (data.error)
+    body = (
+      <ErrorNotice
+        title="Your words could not be loaded."
+        error={data.error}
+        onRetry={data.retry}
+      />
+    );
+  else if (!show.began)
+    body = (
+      <div className="wl-wait" role="status" aria-label="Loading your words">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} />
+        ))}
+      </div>
+    );
+  else if (!rows.length)
+    body = (
+      <None
+        view={view}
+        query={params.q}
+        source={params.source}
+        narrowed={data.narrowed}
+        onAll={all}
+        onClear={() => setSearch({ q: undefined })}
+      />
+    );
+  else
+    body = (
+      <div
+        ref={box}
+        role="list"
+        aria-label={view === "all" ? "All words" : name}
+        className="wl-rows"
+        style={{ height: list.getTotalSize() }}
+        data-first={first && !came ? "" : undefined}
+        onPointerDown={show.press}
+        onFocus={(e) =>
+          setFocused(e.target.closest<HTMLElement>("[data-key]")?.dataset["key"] ?? null)
+        }
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+        }}
+      >
+        {list.getVirtualItems().map((item) => {
+          const line = lines[item.index];
+          if (!line) return null;
+          const isWord = "row" in line;
+          return (
+            <div
+              key={item.key}
+              ref={list.measureElement}
+              role="listitem"
+              className={isWord ? "wl-row" : "wl-head"}
+              data-index={item.index}
+              data-key={line.key}
+              style={{ top: item.start - margin }}
+              {...(isWord
+                ? {
+                    "aria-setsize": rows.length,
+                    "aria-posinset": line.at + 1,
+                    "data-on": line.key === params.word ? "" : undefined,
+                    // A meaning under its word.
+                    "data-meaning": line.row.meaning && isUnder(rows, line.at) ? "" : undefined,
+                  }
+                : {})}
+            >
+              {isWord ? (
+                <WordRowView
+                  row={line.row}
+                  when={native ? whenOf(line.row) : undefined}
+                  level={index ? levelOf(index, line.key) : null}
+                  computer={computer}
+                  columns={p.columns}
+                  chosen={selected || computer ? !!selected?.has(line.key) : undefined}
+                  choosing={selected !== null}
+                  onSelect={p.onSelect}
+                  onOpen={open.word}
+                />
+              ) : (
+                <LevelHead index={index!} level={line.level} progress={data.progress} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+
   return (
-    <section aria-labelledby="wp-list-h">
-      <h2 id="wp-list-h" className="wp-h">
-        All words
+    <section aria-labelledby="wp-list-h" className="wl">
+      <h2 id="wp-list-h" className="k-sr">
+        {view === "all" ? "All words" : name}
       </h2>
+      {body}
+      {open.card}
     </section>
   );
+}
+
+/** The word that a meaning is of stands above it, itself or with other meanings between. */
+function isUnder(rows: readonly WordRow[], at: number): boolean {
+  for (let i = at - 1; i >= 0 && rows[i]!.lemma === rows[at]!.lemma; i--)
+    if (!rows[i]!.meaning) return true;
+  return false;
+}
+
+/** The card of the word in the address. */
+function useOpenWord(
+  { params, setSearch, onOpen }: WordListProps,
+  rows: readonly WordRow[],
+  onActed: (key: string) => void,
+) {
+  const services = useServices();
+  const { word } = params;
+  const inspector = useWordInspector(
+    "reading",
+    useCallback((_act: unknown, key: string) => onActed(key), [onActed]),
+  );
+  const { openKey, current } = inspector;
+
+  const from = useRef<Element | null>(null);
+  const open = useCallback(
+    (key: string, el: Element) => {
+      from.current = el;
+      onOpen(key);
+    },
+    [onOpen],
+  );
+  useEffect(() => {
+    if (word) openKey(word, from.current);
+    from.current = null;
+  }, [word, openKey]);
+  // The card was closed: the address has no word then.
+  const was = useRef(false);
+  const latest = useRef(setSearch);
+  useLayoutEffect(() => {
+    latest.current = setSearch;
+  });
+  useEffect(() => {
+    if (was.current && current === null) latest.current({ word: undefined });
+    was.current = current !== null;
+  }, [current]);
+
+  // A meaning met while reading opens as itself, with the sentence it was met in. The row goes when
+  // the word gets a state, and the card still shows it.
+  const met = useRef(new Map<string, WordRow>());
+  useLayoutEffect(() => {
+    for (const r of rows) if (r.sentence && r.gloss) met.current.set(r.key, r);
+  }, [rows]);
+  const own = useMemo(
+    () => ({
+      ...services,
+      inspectWord: async (key: string) => {
+        const entry = await services.inspectWord(key);
+        const row = met.current.get(key);
+        return row
+          ? metMeaningEntry(entry, row.gloss!, row.sentence!, row.sentenceHighlight)
+          : entry;
+      },
+    }),
+    [services],
+  );
+  return {
+    word: open,
+    card: <ServicesProvider services={own}>{inspector.portal}</ServicesProvider>,
+  };
+}
+
+const EMPTY: Partial<Record<WordsView, string>> = {
+  decide: "You have no words met while reading.",
+  new: "You have no new words.",
+  learning: "You are not learning any words now.",
+  known: "You have no known words.",
+  ignored: "You have no ignored words.",
 };
+
+/** Nothing to show: the sentence takes the list's place, with the one way back. */
+function None(p: {
+  view: WordsView;
+  query: string | undefined;
+  source: string | undefined;
+  narrowed: boolean;
+  onAll: () => void;
+  onClear: () => void;
+}) {
+  const link = (label: string, onClick: () => void) => (
+    <button type="button" className="k-link k-link--sm" onClick={onClick}>
+      {label}
+    </button>
+  );
+  const all = link("Show all words", p.onAll);
+  let what: Omit<Parameters<typeof EmptyState>[0], "title"> & { title: ReactNode };
+  if (p.query)
+    what = {
+      icon: <SearchX size={20} aria-hidden />,
+      title: (
+        <>
+          No word matches “<span lang="nl">{p.query}</span>”.
+        </>
+      ),
+      action: link("Clear the search", p.onClear),
+    };
+  else {
+    const icon = <ListFilter size={20} aria-hidden />;
+    const line = EMPTY[p.view];
+    if (p.source === "practice-again")
+      what = {
+        icon,
+        title: "Nothing to look at again: every answer in your last session was right.",
+        action: all,
+      };
+    else if (p.view === "due" && !p.narrowed)
+      what = {
+        icon,
+        title: "Nothing due",
+        description: "Words come back here when they are due.",
+        action: all,
+      };
+    else if (line && !p.narrowed) what = { icon, title: line, action: all };
+    else
+      what = {
+        icon,
+        title: "No words match",
+        description: "Try another view, source or search.",
+        action: all,
+      };
+  }
+  return (
+    <div className="wl-none" role="status">
+      <div className="k-empty">
+        <div className="k-empty-icon">{what.icon}</div>
+        <p className="k-empty-title">{what.title}</p>
+        {what.description ? <p className="wl-none-more">{what.description}</p> : null}
+        <div className="k-empty-actions">{what.action}</div>
+      </div>
+    </div>
+  );
+}
+
+/** "A2 1,001 to 1,500" and "352 of 500 known", over the words of the level. */
+function LevelHead({
+  index,
+  level,
+  progress,
+}: {
+  index: StarterIndex;
+  level: number | null;
+  progress: LevelProgress[] | undefined;
+}) {
+  const at = index.levels.find((l) => l.level === level);
+  const known = progress?.find((l) => l.level === level);
+  if (!at || level === null) return <h3>Other words</h3>;
+  return (
+    <h3>
+      <span>
+        <b>{starterBand(level)}</b> {num.format(at.from)} to {num.format(at.to)}
+      </span>{" "}
+      {known ? (
+        <span className="wl-known">
+          {num.format(known.known)} of {num.format(known.size)} known
+        </span>
+      ) : null}
+    </h3>
+  );
+}

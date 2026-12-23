@@ -1,5 +1,5 @@
 /** The new page Words, at /words?next=1, on the demo's data. */
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const OWN_CARDS = "/words?next=1&demo&day=normal";
 
@@ -39,3 +39,139 @@ test("words in Anki: one line, and no goal, Review or Sort", async ({ page }) =>
   ).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("link", { name: /^(Words for|Sort new words)/ })).toHaveCount(0);
 });
+
+const MANY = `${OWN_CARDS}&many=12000&group=none`;
+const words = (page: Page) => page.getByRole("list", { name: "All words" });
+const rows = (page: Page) => words(page).getByRole("listitem");
+const scrollTo = (page: Page, top: number) =>
+  page.evaluate(async (to) => {
+    document.getElementById("content")!.scrollTop = to;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }, top);
+/** The rows in the window with their places, and what of the window under the list's top is bare. */
+const inWindow = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.getElementById("content")!.getBoundingClientRect();
+    const list = document.querySelector(".wl-rows")!.getBoundingClientRect();
+    const seen = [...document.querySelectorAll<HTMLElement>(".wl-row")]
+      .map((el) => ({ key: el.dataset["key"]!, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.bottom > view.top && box.top < view.bottom);
+    let at = Math.max(view.top, list.top);
+    let bare = 0;
+    let over = 0;
+    for (const { box } of seen) {
+      bare += Math.max(0, box.top - at);
+      over = Math.max(over, at - box.top);
+      at = box.bottom;
+    }
+    bare += Math.max(0, Math.min(view.bottom, list.bottom) - at);
+    return {
+      bare,
+      over: seen[0] && seen[0].box.top < view.top ? 0 : over,
+      drawn: document.querySelectorAll(".wl-row").length,
+      rows: seen.map(({ key, box }) => ({ key, top: box.top })),
+    };
+  });
+
+for (const [width, height] of [
+  [412, 915],
+  [1440, 900],
+  [844, 390],
+] as const)
+  test(`12,000 words at ${width} px: no gaps, no jumps, under 60 rows`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(MANY);
+    await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+    expect(Number(await rows(page).first().getAttribute("aria-setsize"))).toBeGreaterThan(12000);
+    // Far jumps, as with the scrollbar, down and up.
+    for (const to of [900, 60_000, 400_000, 250_000, 5_000]) {
+      await scrollTo(page, to);
+      const now = await inWindow(page);
+      expect(now.bare, `at ${to}`).toBeLessThanOrEqual(1);
+      expect(now.drawn).toBeLessThan(60);
+    }
+    // Small steps up, where the heights above were never measured: a row moves by the step only.
+    await scrollTo(page, 300_000);
+    for (let i = 0; i < 30; i++) {
+      const before = await inWindow(page);
+      await page.evaluate(async () => {
+        document.getElementById("content")!.scrollTop -= 150;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      });
+      const after = await inWindow(page);
+      const row = before.rows[1]!;
+      const same = after.rows.find((r) => r.key === row.key);
+      expect(same, `step ${i}`).toBeTruthy();
+      expect(Math.abs(same!.top - row.top - 150), `step ${i}`).toBeLessThanOrEqual(2);
+      expect(after.bare).toBeLessThanOrEqual(1);
+    }
+  });
+
+test("the row with the focus stays, and Tab goes on from it", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(MANY);
+  const third = rows(page).nth(2).getByRole("button");
+  await third.focus({ timeout: 30000 });
+  const name = await third.textContent();
+  await scrollTo(page, 200_000);
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(name);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".wl-row"))).toBe(true);
+});
+
+test("back to the same place: from the card, from another page, and when the phone turns", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(MANY);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+  await scrollTo(page, 50_000);
+  const start = (await inWindow(page)).rows;
+  const near = async (what: string) =>
+    expect
+      .poll(async () => {
+        const row = (await inWindow(page)).rows.find((r) => r.key === start[1]!.key);
+        return row ? Math.abs(row.top - start[1]!.top) : null;
+      }, what)
+      .toBeLessThanOrEqual(2);
+  // A row low on the page, which the card would cover.
+  await page.locator(`[data-key="${start.at(-3)!.key}"] button`).click();
+  const card = page.getByRole("dialog");
+  await expect(card).toBeVisible();
+  await expect(page).toHaveURL(/word=woord/);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(page).not.toHaveURL(/word=/);
+  await near("after the card");
+  // Another page and Back.
+  await page.getByRole("link", { name: "Library" }).first().click();
+  await expect(page).toHaveURL(/library/);
+  await page.goBack();
+  await expect(rows(page).first()).toBeAttached();
+  await near("after Back");
+  // On its side the same row is at the top.
+  const top = (await inWindow(page)).rows[0]!.key;
+  await page.setViewportSize({ width: 915, height: 412 });
+  await expect
+    .poll(async () => (await inWindow(page)).rows.slice(0, 2).map((r) => r.key))
+    .toContain(top);
+});
+
+for (const [width, height] of [
+  [360, 800],
+  [844, 390],
+] as const)
+  test(`the list at ${width} px with 200% text, and targets of 44 px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(MANY);
+    await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await scrollTo(page, 20_000);
+    expect((await inWindow(page)).bare).toBeLessThanOrEqual(1);
+    const past = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(past).toBeLessThanOrEqual(0);
+    for (const button of (await rows(page).getByRole("button").all()).slice(0, 8))
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });

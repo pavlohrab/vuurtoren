@@ -57,7 +57,10 @@ export function parseView(raw: string | undefined): WordsView {
 }
 
 /** Does a word belong in a view? "New" holds words met but not learned (new and seen). */
-function inView(view: WordsView, r: { state: WordState; hasCard?: boolean | undefined }): boolean {
+export function inView(
+  view: WordsView,
+  r: { state: WordState; hasCard?: boolean | undefined },
+): boolean {
   if (view === "all" || view === "due") return true;
   const fresh = r.state === "unknown" || r.state === "seen";
   if (view === "decide") return fresh && !r.hasCard;

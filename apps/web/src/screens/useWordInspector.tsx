@@ -30,8 +30,14 @@ export interface WordInspectorHandle {
 /** What answers a tap itself, so that the card stays. */
 const LIVE = "a, button, input, textarea, select, label, summary, [role], [tabindex='0']";
 
-/** `source` picks the deck that words added from this screen go to. */
-export function useWordInspector(source: AddSource): WordInspectorHandle {
+/**
+ * `source` picks the deck that words added from this screen go to. `onDone` hears what was done to a
+ * word on the card.
+ */
+export function useWordInspector(
+  source: AddSource,
+  onDone?: WordCardPaneProps["onDone"],
+): WordInspectorHandle {
   const { inspectorEl, setInspectorAvailable, inspectorOpen, setInspectorOpen } = useShell();
   const phone = !useIsComputer(false);
   const [target, setTarget] = useState<Target | null>(null);
@@ -115,7 +121,7 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     return () => document.removeEventListener("click", onClick);
   }, [isOpen, phone, close]);
 
-  const card = target ? { ...target, source, onClose: close } : null;
+  const card = target ? { ...target, source, onClose: close, ...(onDone ? { onDone } : {}) } : null;
   const portal = !card ? null : phone ? (
     <WordCardSheet open={isOpen} onOpenChange={setInspectorOpen}>
       {(size) => <WordCardPane as="sheet" atPeek={size === "peek"} {...card} />}
