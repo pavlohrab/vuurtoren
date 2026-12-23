@@ -28,6 +28,7 @@ const reopen = (services = demo({ day: "monday" })) => {
 
 beforeEach(() => localStorage.setItem("vuurtoren.note050", "seen"));
 afterEach(() => {
+  vi.useRealTimers();
   postcardClosed();
   localStorage.clear();
 });
@@ -147,6 +148,74 @@ describe("on Today", () => {
     });
     await start();
     expect(localStorage.getItem("vuurtoren.postcard")).toBeNull();
+  });
+
+  const after = <T,>(ms: number, value: () => Promise<T>) => async (): Promise<T> => {
+    await new Promise((r) => setTimeout(r, ms));
+    return value();
+  };
+
+  it.each([0, 50, 300, 2000])("comes with a day that takes %i ms to read", async (ms) => {
+    const services = demo({ day: "monday" });
+    renderApp("/", { ...services, today: after(ms, () => services.today()) });
+    expect(await screen.findByText(TITLE, {}, { timeout: 4000 })).toBeVisible();
+  });
+
+  it("is asked for as the page opens", async () => {
+    const services = demo({ day: "monday" });
+    const weekPostcard = vi.fn(services.weekPostcard);
+    renderApp("/", { ...services, weekPostcard, today: () => new Promise<never>(() => {}) });
+    await waitFor(() => expect(weekPostcard).toHaveBeenCalled());
+  });
+
+  it("a card of 700 ms comes once at the next visit, never under a finger", async () => {
+    const services = demo({ day: "monday" });
+    const card = await services.weekPostcard(at(11, 14));
+    const weekPostcard = after(700, async () => card);
+    const { history } = renderApp("/", { ...services, weekPostcard });
+    await start();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByText(TITLE)).toBeNull();
+    history.push("/library");
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    history.push("/");
+    expect(await screen.findAllByText(TITLE)).toHaveLength(1);
+  });
+
+  it("keeps an answer that has come, past a lesson's length", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const services = demo({ day: "monday" });
+    let asked = 0;
+    const { history } = renderApp("/", {
+      ...services,
+      weekPostcard: (week) =>
+        asked++ ? new Promise<never>(() => {}) : after(700, () => services.weekPostcard(week))(),
+    });
+    await start();
+    await vi.advanceTimersByTimeAsync(1000);
+    history.push("/library");
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    history.push("/");
+    expect(await screen.findByText(TITLE)).toBeVisible();
+    vi.useRealTimers();
+  });
+
+  it("comes on Monday to an app that stood open since Sunday, when it is back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 20, 10));
+    // Sunday's Today has had the card of the week before last.
+    localStorage.setItem("vuurtoren.postcard", "2026-12-07");
+    const { hideAndShow } = renderApp("/", demo({ day: "monday" }));
+    await start();
+    expect(screen.queryByText(TITLE)).toBeNull();
+    vi.setSystemTime(new Date(2026, 11, 21, 10));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(screen.queryByText(TITLE)).toBeNull();
+    await hideAndShow();
+    expect(await screen.findByText(TITLE)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Start lesson" })).toBeVisible();
+    vi.useRealTimers();
   });
 
   it("never for a week without practice", async () => {

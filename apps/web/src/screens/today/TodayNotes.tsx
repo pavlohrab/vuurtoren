@@ -124,11 +124,13 @@ export function TodayNotes({
 
   // One more line for each open: chosen once, so that a closed one is not followed by the next.
   const [one, setOne] = useState<{
+    week: string;
     name: NoteName | null;
     minutes: number | null;
     lastWeek?: LastWeek | null;
   }>();
-  if (!one && minutes.isFetched && postcard.known && profile.data !== undefined) {
+  const chosen = one?.week === postcard.week;
+  if (!chosen && minutes.isFetched && postcard.known && profile.data !== undefined) {
     const [name = null] = notesOf({
       stoppedAt: null,
       newer: false,
@@ -137,11 +139,12 @@ export function TodayNotes({
       postcard: postcard.lastWeek !== null,
       iphone: iosBrowser() && readLocal(IOS_HINT) !== "done",
     });
-    setOne({ name, minutes: minutes.data ?? null, lastWeek: postcard.lastWeek });
+    const { week } = postcard;
+    setOne({ week, name, minutes: minutes.data ?? null, lastWeek: postcard.lastWeek });
   }
   // The note that was closed had the focus: it goes to the page's title, not to nowhere.
   const gone = () => {
-    setOne({ name: null, minutes: null });
+    setOne({ week: postcard.week, name: null, minutes: null });
     document.querySelector<HTMLElement>(".td-page .k-pagehead-title")?.focus();
   };
 

@@ -65,7 +65,7 @@ export function Today() {
     }).data === null;
   const view = unset ? null : (today.view ?? null);
   const { weather, waiting, settled } = useWeatherToday(view !== null);
-  const postcard = useWeekPostcard(!today.loading && !unset, { weather, settled });
+  const postcard = useWeekPostcard(!today.loading && !unset, unset, { weather, settled });
   // Asked on every kind of day, so that the first done day knows it already.
   useFirstWeek(view !== null);
   const native = useNativeMode();
