@@ -638,6 +638,39 @@ describe("/delete", () => {
     expect(f.telegram.left()).toEqual([]);
   });
 
+  it("a second /delete takes the answers that came after a refused first one, and an old button does not", async () => {
+    for (const files of [true, false]) {
+      f = fakes();
+      vi.stubGlobal("fetch", f.fetch);
+      day(0);
+      await report(ANNA);
+      const topic = topicOf(ANNA);
+      await pavlo("/delete", { topic });
+      const first = dataOf("Delete everything");
+      const { message } = all<{ message: number }>("SELECT MAX(message) AS message FROM sent")[0]!;
+      f.telegram.down.set("deleteMessages", 500).set("deleteForumTopic", 500);
+      const { delete: remove } = f.env.FILES!;
+      // Without its files the report is still at Cloudflare when Pavlo asks again.
+      if (files) f.env.FILES!.delete = () => Promise.reject(new Error("R2 is down"));
+      await press("Delete everything");
+      await pavlo("One more thing", { topic });
+      await pressAt(first, message);
+      expect(toast()).toBe(NOT_YET);
+      expect(all("SELECT text FROM replies")).toEqual([{ text: "One more thing" }]);
+      await pavlo("/delete", { topic });
+      expect(lastText()).toContain("your answers");
+      await run(0.04);
+      expect(count("replies")).toBe(1);
+      await pressAt(dataOf("Delete everything"), all<{ message: number }>("SELECT MAX(message) AS message FROM sent")[0]!.message);
+      expect(count("replies")).toBe(0);
+      f.telegram.down.clear();
+      f.env.FILES!.delete = remove;
+      await run(0.08);
+      for (const t of TABLES) expect(count(t), t).toBe(0);
+      expect(f.telegram.left()).toEqual([]);
+    }
+  });
+
   it("pressed twice, or long after, it deletes no more than was asked", async () => {
     await report(ANNA);
     const topic = topicOf(ANNA);

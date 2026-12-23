@@ -485,14 +485,14 @@ async function aboutOf(env: Env, m: NonNullable<TgUpdate["message"]>): Promise<A
   return (m.reply_to_message && (await aboutMessage(env, m.reply_to_message.message_id))) || {};
 }
 
-/** What the bot wrote down about a message. */
-function aboutMessage(env: Env, message: number): Promise<About | null> {
+/** What the bot wrote down about a message, and whether Pavlo has confirmed that it goes. */
+function aboutMessage(env: Env, message: number): Promise<(About & { confirmed: number }) | null> {
   return env.DB.prepare(
-    `SELECT s.device, r.id AS report, s.contact FROM sent s LEFT JOIN reports r ON r.id = s.report_id
+    `SELECT s.device, r.id AS report, s.contact, s.created = 0 AS confirmed FROM sent s LEFT JOIN reports r ON r.id = s.report_id
      WHERE s.chat = ? AND s.message = ?`,
   )
     .bind(env.TG_CHAT_ID, message)
-    .first<About>();
+    .first<About & { confirmed: number }>();
 }
 
 const DELETE_USAGE =
@@ -542,7 +542,12 @@ async function questionFor(env: Env, device: string): Promise<Question> {
          OR NOT EXISTS (SELECT 1 FROM sent WHERE report_id = reports.id))) AS unknown
        FROM reports WHERE reply_to = ?3`,
     ).bind(since, env.TG_CHAT_ID, device),
-    env.DB.prepare("SELECT id FROM reports WHERE reply_to = ? ORDER BY created DESC LIMIT 1").bind(device),
+    // Not one that goes already: the question would count as confirmed before Pavlo pressed.
+    env.DB.prepare(
+      `SELECT id FROM reports WHERE reply_to = ? AND NOT EXISTS
+       (SELECT 1 FROM deleting d WHERE d.who = 'device:' || reply_to AND reports.created <= d.created)
+       ORDER BY created DESC LIMIT 1`,
+    ).bind(device),
     env.DB.prepare("SELECT issue FROM reports WHERE reply_to = ? AND issue IS NOT NULL ORDER BY created").bind(device),
   ]);
   const { n, newest, unknown: old } = facts!.results[0] as { n: number; newest: number | null; unknown: number | null };
@@ -657,8 +662,11 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
   const newest = Number(last);
   let q: Question | null = null;
   let who = `contact:${newest}`;
+  let confirmed = false;
   if (what === "device") {
-    const device = (await aboutMessage(env, at.message_id))?.device;
+    const asked = await aboutMessage(env, at.message_id);
+    const device = asked?.device;
+    confirmed = asked?.confirmed === 1;
     if (device) q = await questionFor(env, device);
     who = `device:${device}`;
   } else {
@@ -673,7 +681,8 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
     await answer("The sender wrote again. Read the new question.");
     return;
   }
-  if (!q || (running && running.created >= newest)) {
+  // A question from after the last confirmation is a new one: Pavlo's newer answers go too.
+  if (!q || (confirmed && running && running.created >= newest)) {
     await noButtons();
     await answer(running ? DELETE_GOES_ON : NOTHING_LEFT);
     return;
