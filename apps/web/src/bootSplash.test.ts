@@ -188,9 +188,19 @@ describe("start.ts", () => {
       return {};
     });
   });
-  afterEach(() => vi.doUnmock("./main.js"));
+  afterEach(() => {
+    vi.doUnmock("./main.js");
+    delete (window as { __vuurtorenBootDraws?: boolean }).__vuurtorenBootDraws;
+  });
+  /** public/boot.js as the page runs it, without its frames: the tests say when the first one is. */
+  const bootJs = () =>
+    new Function("requestAnimationFrame", "setTimeout", readFileSync("public/boot.js", "utf8"))(
+      () => 0,
+      () => 0,
+    );
 
   it("the app's code waits until the lines are drawn", async () => {
+    bootJs();
     await start();
     await advance(1549);
     expect(main).not.toHaveBeenCalled();
@@ -199,6 +209,7 @@ describe("start.ts", () => {
   });
   it("it counts from the first frame, also when that comes later", async () => {
     delete page.__vuurtorenBootAt;
+    bootJs();
     await start();
     await advance(300);
     page.__vuurtorenBootAt = performance.now();
@@ -210,17 +221,19 @@ describe("start.ts", () => {
   it("without boot.js it waits no longer", async () => {
     delete page.__vuurtorenBootAt;
     await start();
-    await advance(1550);
+    await advance(0);
     expect(main).toHaveBeenCalled();
   });
   it("a later start waits for nothing", async () => {
     seen();
+    bootJs();
     await start();
     await advance(0);
     expect(main).toHaveBeenCalled();
   });
   it("reduced motion waits for nothing", async () => {
     reducedMotion();
+    bootJs();
     await start();
     await advance(0);
     expect(main).toHaveBeenCalled();
@@ -229,6 +242,7 @@ describe("start.ts", () => {
     vi.spyOn(window, "matchMedia").mockImplementation(() => {
       throw new Error("no");
     });
+    bootJs();
     await start();
     await advance(0);
     expect(main).toHaveBeenCalled();

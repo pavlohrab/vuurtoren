@@ -37,11 +37,11 @@
   } catch {
     // No storage: the drawing plays.
   }
-  // No drawing to wait for (src/start.ts asks the same): the app's styles and script go into the
-  // page here. The page then counts as loaded only when the app's code has run, as it would
+  // Whether anything draws is asked here once, and src/start.ts reads the answer. With no drawing
+  // to wait for, the app's styles and script go into the page here. The page then counts as loaded only when the app's code has run, as it would
   // without a loading screen. The styles stand in the head, so those of the app's screens come
   // after them, and the script waits for them. The links are in the built page only.
-  var draws = true;
+  var draws = false;
   try {
     draws = !(
       navigator.webdriver ||
@@ -49,8 +49,9 @@
       matchMedia("(prefers-reduced-motion: reduce)").matches
     );
   } catch {
-    // The drawing plays, and src/start.ts loads the app.
+    // Nothing that can be asked: no wait, so the app is not held.
   }
+  window.__vuurtorenBootDraws = draws;
   var main = document.querySelector('link[data-app="main"]');
   if (!draws && main) {
     var styles = Array.from(document.querySelectorAll('link[data-app="styles"]'), function (link) {

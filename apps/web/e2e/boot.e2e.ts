@@ -416,6 +416,18 @@ test.describe("the loading screen never holds the app", () => {
     await expect(page.locator("#boot")).toHaveCount(0);
   });
 
+  // The drawing waits for boot.js to start it, so without boot.js there is nothing to wait for.
+  test("without boot.js the app does not wait for a drawing", async ({ page }) => {
+    await asPerson(page);
+    await page.route("**/boot.js", (route) => route.abort());
+    // The clock stands still: a start that waits for any time never ends.
+    await page.addInitScript(() => {
+      performance.now = () => 0;
+    });
+    await page.goto("/?demo");
+    await expect(page.locator("#root > *").first()).toBeAttached();
+  });
+
   test("without the beam's picture the app opens", async ({ page }) => {
     await asPerson(page);
     await page.route("**/boot-beam.webp", (route) => route.abort());

@@ -10,7 +10,9 @@
 export {};
 
 type BootWindow = Window & {
-  /** The first frame of the drawing, and what to do when a script does not load (boot.js). */
+  /** Whether this start draws, the first frame of the drawing, and what to do when a script does
+   * not load (boot.js). */
+  __vuurtorenBootDraws?: boolean;
   __vuurtorenBootAt?: number;
   __vuurtorenBootFailed?: () => void;
   /** The app's styles are in the page; rejects when they do not load (boot.js, where nothing draws). */
@@ -41,26 +43,14 @@ async function load(): Promise<void> {
   }
 }
 
-/** A tests' browser, a later start and reduced motion have no drawing to wait for. */
-function draws(): boolean {
-  try {
-    return !(
-      navigator.webdriver ||
-      document.documentElement.classList.contains("boot-seen") ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-  } catch {
-    return false;
-  }
-}
-
 const began = performance.now();
 function wait(): void {
-  // Without boot.js there is no first frame, and the time counts from here.
+  // Until the first frame is on screen, the time counts from here.
   const left = (page.__vuurtorenBootAt ?? began) + LINES_MS - performance.now();
   if (left > 0) setTimeout(wait, left);
   else void load();
 }
 
-if (draws()) wait();
+// Without boot.js nothing draws: the drawing waits for boot.js to start it.
+if (page.__vuurtorenBootDraws) wait();
 else void load();
