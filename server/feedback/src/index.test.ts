@@ -447,3 +447,40 @@ describe("Pavlo reads the issue before it is public", () => {
     expect(issue!.body).toContain(text);
   });
 });
+
+describe("an answer that Telegram brings twice", () => {
+  const answer = async (more: object) => {
+    await report();
+    const topic = (f.db.prepare("SELECT topic FROM testers").get() as { topic: number }).topic;
+    return {
+      message: {
+        message_id: 90,
+        chat: { id: Number(f.env.TG_CHAT_ID) },
+        message_thread_id: topic,
+        is_topic_message: true,
+        ...more,
+      },
+    };
+  };
+  const replies = () => f.db.prepare("SELECT text FROM replies").all();
+
+  it("reaches the sender once", async () => {
+    const update = await answer({ text: "Thank you." });
+    await hook(update);
+    await hook(update);
+    expect(replies()).toEqual([{ text: "Thank you." }]);
+  });
+
+  it.each([{ text: "Thank you." }, { photo: [{}] }])(
+    "a broken confirmation does not make Telegram bring %o again",
+    async (more) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const update = await answer(more);
+      f.telegram.down.set("sendMessage", 0);
+      await hook(update);
+      f.telegram.down.clear();
+      await hook(update);
+      expect(replies()).toEqual("text" in more ? [more] : []);
+    },
+  );
+});

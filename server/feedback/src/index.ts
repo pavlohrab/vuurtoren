@@ -497,14 +497,24 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
       return ok;
     }
     // A photo or a file too: it does not go to the app, but it has to be deleted one day.
-    if ((about.device || about.contact) && m.message_id) await writeDown(env, m.message_id, about, true);
-    if (text && about.device) {
-      await env.DB.prepare("INSERT INTO replies (report_id, reply_to, text, created) VALUES (?, ?, ?, ?)")
-        .bind(about.report ?? "", about.device, text, Date.now())
+    // Telegram can bring the same message again. The row in `sent` says that it was here already.
+    if (text && about.device)
+      await env.DB.prepare(
+        `INSERT INTO replies (report_id, reply_to, text, created) SELECT ?, ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM sent WHERE chat = ? AND message = ?)`,
+      )
+        .bind(about.report ?? "", about.device, text, Date.now(), env.TG_CHAT_ID, m.message_id)
         .run();
-      await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about);
+    if ((about.device || about.contact) && m.message_id) await writeDown(env, m.message_id, about, true);
+    // A confirmation that breaks must not make Telegram bring the message again.
+    if (text && about.device) {
+      await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about).catch(
+        (e) => console.error(e),
+      );
     } else if (about.device && FILE_KINDS.some((kind) => m[kind])) {
-      await send(env, "sendMessage", { ...under(env, m), text: "The sender does not get photos or files. Write your answer as text." }, about);
+      await send(env, "sendMessage", { ...under(env, m), text: "The sender does not get photos or files. Write your answer as text." }, about).catch(
+        (e) => console.error(e),
+      );
     }
   }
   return ok;
