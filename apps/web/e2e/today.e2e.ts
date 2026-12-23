@@ -104,35 +104,46 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
-    test("Today: the lesson card and the Continue card do not push the page down as they come", async ({
-      page,
-    }) => {
-      // Where the Continue card stands under the lesson, and where it ends (what comes under it
-      // starts there), from the first frame (both are placeholders) on.
-      await page.addInitScript(() => {
-        const places: string[] = [];
-        (window as { places?: string[] }).places = places;
-        const look = () => {
-          const card = document.querySelector(".td-plate + .td-reading > .today-continue");
-          if (!card) return;
-          const { top, bottom } = card.getBoundingClientRect();
-          const at = [top, bottom].map((y) => Math.round(y + window.scrollY)).join(" to ");
-          if (places.at(-1) !== at) places.push(at);
-        };
-        new MutationObserver(look).observe(document, {
-          subtree: true,
-          childList: true,
-          attributes: true,
+    for (const demo of ["/?demo", "/?demo&day=normal"]) {
+      test(`Today at ${demo}: the cards do not push the page down as they come`, async ({
+        page,
+      }) => {
+        // Where the Continue card starts and where it ends (what comes under it starts there),
+        // from the first frame (a placeholder) on.
+        await page.addInitScript(() => {
+          const places: string[] = [];
+          (window as { places?: string[] }).places = places;
+          const look = () => {
+            const card = document.querySelector(".td-reading > .today-continue");
+            if (!card) return;
+            const { top, bottom } = card.getBoundingClientRect();
+            const at = [top, bottom].map((y) => Math.round(y + window.scrollY)).join(" to ");
+            if (places.at(-1) !== at) places.push(at);
+          };
+          new MutationObserver(look).observe(document, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+          });
         });
+        const open = async () => {
+          await page.goto(demo);
+          const reading = page.getByRole("region", { name: "Continue reading" });
+          await expect(
+            reading.getByRole("link", { name: /^(Continue|Start reading)/ }),
+          ).toBeVisible();
+          if (demo.includes("day=normal"))
+            await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+          else await expect(page.locator(".td-plate")).toHaveCount(0);
+        };
+        // What the last answer was is known from the first visit on.
+        await open();
+        await open();
+        const places = await page.evaluate(() => (window as { places?: string[] }).places ?? []);
+        expect(places.length).toBeGreaterThan(0);
+        expect(new Set(places).size, `the card moved: ${places.join(", ")}`).toBe(1);
       });
-      await page.goto("/?demo&day=normal");
-      await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
-      const reading = page.getByRole("region", { name: "Continue reading" });
-      await expect(reading.getByRole("link", { name: /^(Continue|Start reading)/ })).toBeVisible();
-      const places = await page.evaluate(() => (window as { places?: string[] }).places ?? []);
-      expect(places.length).toBeGreaterThan(0);
-      expect(new Set(places).size, `the card moved: ${places.join(", ")}`).toBe(1);
-    });
+    }
   });
 }
 

@@ -293,8 +293,6 @@ describe("the day is read again", () => {
 
 describe("a day that stays unsure", () => {
   const unsureOf = async (): Promise<TodayView> => ({ ...(await viewOf("normal")), next: null });
-  const card = () => document.querySelector(".td-cols [data-waiting].td-plate, .td-plate[data-waiting]");
-
   it("after the last look: the line with Try again, which shows the card loading", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const view = await unsureOf();

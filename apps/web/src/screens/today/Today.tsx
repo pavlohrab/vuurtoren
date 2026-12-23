@@ -76,10 +76,7 @@ export function Today() {
   const card = (part: ReactNode): ReactNode => {
     if (today.failed)
       return (
-        <NoticeLine
-          tone="problem"
-          action={{ label: "Try again", onAct: today.retry }}
-        >
+        <NoticeLine tone="problem" action={{ label: "Try again", onAct: today.retry }}>
           {NEW_TEXTS.todayFailed}
         </NoticeLine>
       );

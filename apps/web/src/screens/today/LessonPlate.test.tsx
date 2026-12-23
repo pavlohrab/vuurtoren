@@ -2,6 +2,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TodayView } from "../../services/types.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { Beam } from "./Beam.js";
 import { demo, renderApp, viewOf } from "./testKit.js";
 
@@ -128,10 +129,11 @@ describe("while the numbers are counted", () => {
     const today = vi.fn(async () => view);
     const app = renderApp("/", { ...demo({ day: "half" }), today });
     const quiet = () => expect(screen.queryByText(/No exercises|Done for today/)).toBeNull();
-    // A first look: the card still loads. It is read again a few times, and then no more.
+    // A first look: the card loads. It is read again a few times, and then the page says so.
     await waitFor(() => expect(today).toHaveBeenCalled());
     await act(() => vi.advanceTimersByTimeAsync(120_000));
-    expect(document.querySelector('.td-plate[aria-busy="true"]')).toBeTruthy();
+    expect(screen.getByText(NEW_TEXTS.todayFailed)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     quiet();
     const looks = today.mock.calls.length;
     expect(looks).toBeGreaterThan(2);
