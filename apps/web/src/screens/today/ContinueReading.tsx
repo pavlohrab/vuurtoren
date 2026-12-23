@@ -74,7 +74,10 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
     body = <Open {...cont} main={main} />;
   } else if (stories.isError) {
     body = (
-      <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => void stories.refetch() }}>
+      <NoticeLine
+        tone="problem"
+        action={{ label: "Try again", onAct: () => void stories.refetch() }}
+      >
         {NEW_TEXTS.todayFailed}
       </NoticeLine>
     );

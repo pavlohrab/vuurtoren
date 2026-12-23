@@ -42,7 +42,11 @@ export function WeekMarks({ view }: { view: TodayView | null | undefined }): Rea
   const first = Math.min(today, ...marks.keys());
   const shown = new Set(weekMarks(marks, today, !!view?.plan.away).map((m) => m.day));
   const days = weekMarks(marks, today).map(({ day, mark }) => {
-    const here = data !== undefined && day >= first && shown.has(day) && (view !== undefined || mark !== "missed");
+    const here =
+      data !== undefined &&
+      day >= first &&
+      shown.has(day) &&
+      (view !== undefined || mark !== "missed");
     return { day, mark: here ? mark : null, name: here ? WEEKDAY.format(day) : "" };
   });
   const run = data?.history.display.kind === "run" ? data.history.display.days : null;
