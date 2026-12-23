@@ -547,14 +547,17 @@ describe("a deck file", () => {
       await importFile(whole, deck);
       const end = await wordsOf(whole.repo);
       const steps = (await types(whole)).slice(start);
-      expect(steps.length).toBeGreaterThan(1);
-      for (let n = 1; n < steps.length; n++) {
+      // The word and the file's FSRS parameters are one write, stored both or not at all.
+      expect(steps.slice(0, 2)).toEqual(["NativeNotesAdded", "FsrsParamsSet"]);
+      expect(steps.length).toBeGreaterThan(2);
+      for (let n = 0; n < steps.length; n++) {
         const s = await skipped();
+        const before = await wordsOf(s.repo);
         s.failAfter(n);
         await expect(importFile(s, deck)).rejects.toThrow();
         s.failAfter(Infinity);
         await s.live.finishWords();
-        expect(await wordsOf(s.repo)).toEqual(end);
+        expect(await wordsOf(s.repo)).toEqual(n < 2 ? before : end);
       }
     });
 

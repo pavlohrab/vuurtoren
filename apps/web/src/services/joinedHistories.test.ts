@@ -1,8 +1,9 @@
 /**
  * Random days on two devices that write apart and sync now and then: lessons and Review on the day's
  * plan, exercises by choice, marks, "Learn it again" and Undo, while words are made one and the deck
- * comes in from Anki once more, with answers given there or as an older file. Whatever the order, no answer
- * is lost or counted twice, both devices end the same, and the day can be finished. `SEEDS` runs
+ * comes in from Anki once more, with answers given there or as an older file, and cards go on hold and
+ * off it here and in Anki. Whatever the order, no answer is lost or counted twice, both devices end
+ * the same (each card's hold, date and memory too), and the day can be finished. `SEEDS` runs
  * more histories, `FROM` starts at another one.
  */
 import {
@@ -138,6 +139,12 @@ function ankiDeck(words: readonly Added[]) {
         durationMs: 1000,
       });
     },
+    /** Put a card on hold there, or take it off. */
+    hold(e: number) {
+      const event = deck[e % deck.length]!;
+      const { suspended, ...card } = event.cards[0]!;
+      event.cards = [{ ...card, ...(suspended ? {} : { suspended: true }) }];
+    },
     export: () => void files.push(structuredClone(deck)),
   };
 }
@@ -183,7 +190,8 @@ async function answerOne(d: Device, ex: Exercise, right: boolean) {
   expect(added).toBeLessThanOrEqual(1);
   if (ex.repeat || (ex.cardId === undefined && !ex.startsCard)) expect(added).toBe(0);
   if (!before || ex.repeat) return;
-  if (started) return expect(added).toBe(0);
+  // Put on hold since the lesson was made: the answer is the word's, and the card is left alone.
+  if (started || before.suspended) return expect(added).toBe(0);
   expect(added).toBe((before.schedule?.lastReview ?? 0) >= day ? 0 : 1);
   expect((await card())!.schedule!.lastReview).toBeGreaterThanOrEqual(day);
 }
@@ -266,6 +274,7 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
           "import",
           "import",
           "relearn",
+          "hold",
         ])
       ) {
         case "lesson":
@@ -331,6 +340,7 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
             // A second of its own: every other answer is on the minute.
             anki.answer(which, at - back - 40_000 + which * 1000 + step * 7, pick([1, 3, 3]));
           }
+          if (pick([true, false, false])) anki.hold(pick([0, 1, 2, 3, 4, 5]));
           anki.export();
           const file = pick([true, true, false]) ? anki.files.at(-1)! : pick(anki.files);
           const whole = pick([false, false, true]);
@@ -341,10 +351,23 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
           for (const key of new Set(named.filter((k, i) => named.indexOf(k) !== i)))
             await joinWords(repo, key);
           brought.push(...file.flatMap((e) => e.reviews ?? []));
-          // At once the same file has nothing new.
-          expect(await newInImport(repo, "nl", file)).toEqual([]);
+          // At once the same file has nothing new. In a whole file a hold alone is not taken.
+          if (!whole) expect(await newInImport(repo, "nl", file)).toEqual([]);
           break;
         }
+        case "hold":
+          // The English to Dutch setting, or "Learn next", which takes a card off hold.
+          await repo.append({
+            type: "NativeCardsChanged",
+            lang: "nl",
+            ...(pick([true, false])
+              ? { reason: "reverse", changes: [{ cardId: card!.id, suspended: true }] }
+              : {
+                  reason: "first",
+                  changes: [{ cardId: card!.id, position: -at, suspended: false }],
+                }),
+          });
+          break;
         case "relearn":
           await repo.append({
             type: "NativeCardsChanged",

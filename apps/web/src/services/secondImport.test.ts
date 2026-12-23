@@ -68,6 +68,24 @@ describe("the move from Anki once more", () => {
     expect([await state(s), await types(s)]).toEqual(before);
   });
 
+  it("a card on hold follows Anki, with new answers and without", async () => {
+    const s = await setup({ anki: collection({ kat: 3, hond: 2, huis: 0 }), starter: ["kat"] });
+    const [kat, hond, huis] = s.anki.col.notes;
+    kat!.suspended = true;
+    await s.live.moveFromAnki();
+    const onHold = async () =>
+      (await wordsOf(s.repo)).flatMap((w) => (w.cards.some((c) => c.suspended) ? [w.key] : []));
+    expect(await onHold()).toEqual(["kat"]);
+    await s.live.moveToAnki(false);
+    kat!.suspended = false;
+    s.anki.answered("kat", [NOW + 30 * DAY], { interval: 20 });
+    hond!.suspended = huis!.suspended = true;
+    s.tick(40 * DAY);
+    expect(await s.live.moveFromAnki()).toMatchObject({ changed: true });
+    expect(await onHold()).toEqual(["hond", "huis"]);
+    expect((await word(s, "kat")).cards[0]!.schedule!.due).toBe(NOW + 50 * DAY);
+  });
+
   it("a word that is twice in Anki gets the answers of both", async () => {
     const s = await setup({
       anki: collection({
@@ -132,15 +150,44 @@ describe("the move from Anki once more", () => {
     expect(steps.slice(0, 2)).toEqual(["NativeReviewsAdded", "NativeNotesAdded"]);
     for (let n = 0; n < steps.length; n++) {
       const s = await make();
+      const before = [await state(s), await types(s)];
       s.failAfter(n);
       await expect(s.live.moveFromAnki()).rejects.toThrow();
       s.failAfter(Infinity);
+      // The answers and the new words go in together, so a stop leaves both or neither.
+      if (n < 2) {
+        await s.live.finishWords();
+        expect([await state(s), await types(s)]).toEqual(before);
+      }
       // Everything was stored before the stop: the next start does the rest by itself.
       if (n >= 2) await s.live.finishWords();
       else await s.live.moveFromAnki();
       expect(await state(s)).toEqual(end);
     }
   });
+});
+
+describe("a first import beside words that are here", () => {
+  it("is stored whole or not at all, wherever it stops", async () => {
+    const make = () =>
+      setup({ anki: collection(manyWords(700)), starter: ["kat"], mode: "native" });
+    const whole = await make();
+    const start = (await types(whole)).length;
+    await whole.live.moveFromAnki();
+    const end = await state(whole);
+    const steps = (await types(whole)).slice(start);
+    const added = steps.filter((t) => t === "NativeNotesAdded").length;
+    expect(added).toBeGreaterThan(1);
+    for (let n = 0; n < steps.length; n++) {
+      const s = await make();
+      const before = await state(s);
+      s.failAfter(n);
+      await expect(s.live.moveFromAnki()).rejects.toThrow();
+      s.failAfter(Infinity);
+      await s.live.finishWords();
+      expect(await state(s)).toEqual(n < added ? before : end);
+    }
+  }, 60_000);
 });
 
 describe("a deck file once more", () => {
@@ -166,6 +213,19 @@ describe("a deck file once more", () => {
     for (const f of [later, first]) {
       expect(await importFile(s, f)).toMatchObject({ alreadyHad: 2, changed: false });
       expect([await state(s), await types(s)]).toEqual(end);
+    }
+  });
+
+  it("a card put on hold in Anki since is on hold, and an older file does not undo it", async () => {
+    const held = LATER();
+    held.notes[0]!.suspended = true;
+    const [first, later] = [await deckFile(FIRST()), await deckFile(held)];
+    const s = await native();
+    await importFile(s, first);
+    s.tick(10 * DAY);
+    for (const f of [later, first, later]) {
+      await importFile(s, f);
+      expect((await word(s, "kat")).cards[0]!.suspended).toBe(true);
     }
   });
 
