@@ -1,70 +1,70 @@
-first-visit-window-412-light The new icon (decision 210): only the mark above the first question differs.
-first-visit-412-light The new icon (decision 210): only the mark above the first question differs.
-first-visit-window-412-dark The new icon (decision 210): only the mark above the first question differs.
-first-visit-412-dark The new icon (decision 210): only the mark above the first question differs.
-today-1440-light The new icon (decision 210): only the mark at the top left differs.
-words-1440-light The new icon (decision 210): only the mark at the top left differs.
-words-all-1440-light The new icon (decision 210): only the mark at the top left differs.
-sort-1440-light The new icon (decision 210): only the mark at the top left differs.
-practice-1440-light The new icon (decision 210): only the mark at the top left differs.
-lesson-1440-light The new icon (decision 210): only the mark at the top left differs.
-progress-1440-light The new icon (decision 210): only the mark at the top left differs.
-grammar-1440-light The new icon (decision 210): only the mark at the top left differs.
-grammar-topic-1440-light The new icon (decision 210): only the mark at the top left differs.
-exam-1440-light The new icon (decision 210): only the mark at the top left differs.
-exam-part-1440-light The new icon (decision 210): only the mark at the top left differs.
-courses-1440-light The new icon (decision 210): only the mark at the top left differs.
-course-1440-light The new icon (decision 210): only the mark at the top left differs.
-course-unit-1440-light The new icon (decision 210): only the mark at the top left differs.
-course-edit-1440-light The new icon (decision 210): only the mark at the top left differs.
-course-import-1440-light The new icon (decision 210): only the mark at the top left differs.
-grammar-practice-1440-light The new icon (decision 210): only the mark at the top left differs.
-text-words-1440-light The new icon (decision 210): only the mark at the top left differs.
-talk-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-words-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-reading-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-devices-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-ai-1440-light The new icon (decision 210): only the mark at the top left differs.
-settings-data-1440-light The new icon (decision 210): only the mark at the top left differs.
-add-text-1440-light The new icon (decision 210): only the mark at the top left differs.
-first-visit-1440-light The new icon (decision 210): only the mark at the top left differs.
-not-found-1440-light The new icon (decision 210): only the mark at the top left differs.
-reader-book-1440-light The new icon (decision 210): only the mark at the top left differs.
-reader-scroll-1440-light The new icon (decision 210): only the mark at the top left differs.
-wordcard-1440-light The new icon (decision 210): only the mark at the top left differs.
-delete-dialog-1440-light The new icon (decision 210): only the mark at the top left differs.
-menu-text-page-1440-light The new icon (decision 210): only the mark at the top left differs.
-today-1440-dark The new icon (decision 210): only the mark at the top left differs.
-words-1440-dark The new icon (decision 210): only the mark at the top left differs.
-words-all-1440-dark The new icon (decision 210): only the mark at the top left differs.
-sort-1440-dark The new icon (decision 210): only the mark at the top left differs.
-practice-1440-dark The new icon (decision 210): only the mark at the top left differs.
-lesson-1440-dark The new icon (decision 210): only the mark at the top left differs.
-progress-1440-dark The new icon (decision 210): only the mark at the top left differs.
-grammar-1440-dark The new icon (decision 210): only the mark at the top left differs.
-grammar-topic-1440-dark The new icon (decision 210): only the mark at the top left differs.
-exam-1440-dark The new icon (decision 210): only the mark at the top left differs.
-exam-part-1440-dark The new icon (decision 210): only the mark at the top left differs.
-courses-1440-dark The new icon (decision 210): only the mark at the top left differs.
-course-1440-dark The new icon (decision 210): only the mark at the top left differs.
-course-unit-1440-dark The new icon (decision 210): only the mark at the top left differs.
-course-edit-1440-dark The new icon (decision 210): only the mark at the top left differs.
-course-import-1440-dark The new icon (decision 210): only the mark at the top left differs.
-grammar-practice-1440-dark The new icon (decision 210): only the mark at the top left differs.
-text-words-1440-dark The new icon (decision 210): only the mark at the top left differs.
-talk-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-words-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-reading-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-devices-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-ai-1440-dark The new icon (decision 210): only the mark at the top left differs.
-settings-data-1440-dark The new icon (decision 210): only the mark at the top left differs.
-add-text-1440-dark The new icon (decision 210): only the mark at the top left differs.
-first-visit-1440-dark The new icon (decision 210): only the mark at the top left differs.
-not-found-1440-dark The new icon (decision 210): only the mark at the top left differs.
-reader-book-1440-dark The new icon (decision 210): only the mark at the top left differs.
-reader-scroll-1440-dark The new icon (decision 210): only the mark at the top left differs.
-wordcard-1440-dark The new icon (decision 210): only the mark at the top left differs.
-delete-dialog-1440-dark The new icon (decision 210): only the mark at the top left differs.
-menu-text-page-1440-dark The new icon (decision 210): only the mark at the top left differs.
+first-visit-window-412-light The new icon (decision 210): only the mark and its word above the first question differ.
+first-visit-412-light The new icon (decision 210): only the mark and its word above the first question differ.
+first-visit-window-412-dark The new icon (decision 210): only the mark and its word above the first question differ.
+first-visit-412-dark The new icon (decision 210): only the mark and its word above the first question differ.
+today-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+words-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+words-all-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+sort-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+practice-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+lesson-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+progress-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-topic-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+exam-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+exam-part-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+courses-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+course-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+course-unit-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+course-edit-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+course-import-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-practice-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+text-words-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+talk-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-words-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-reading-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-devices-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-ai-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+settings-data-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+add-text-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+first-visit-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+not-found-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+reader-book-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+reader-scroll-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+wordcard-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+delete-dialog-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+menu-text-page-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+today-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+words-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+words-all-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+sort-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+practice-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+lesson-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+progress-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-topic-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+exam-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+exam-part-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+courses-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+course-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+course-unit-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+course-edit-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+course-import-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+grammar-practice-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+text-words-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+talk-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-words-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-reading-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-devices-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-ai-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+settings-data-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+add-text-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+first-visit-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+not-found-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+reader-book-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+reader-scroll-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+wordcard-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+delete-dialog-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+menu-text-page-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
