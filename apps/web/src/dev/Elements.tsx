@@ -58,6 +58,7 @@ import {
   Sheet,
   StepSlider,
   Switch,
+  TextCover,
   WordCardFooter,
   wordCardState,
   Tabs,
@@ -68,6 +69,7 @@ import {
 } from "@app/ui";
 import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
+import { CoverArtwork } from "../screens/library/LibraryTextCover.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 
 const LONG = "verzekeringsmaatschappij";
@@ -1349,6 +1351,43 @@ function CardFooters() {
   );
 }
 
+function Covers() {
+  const [unroll, setUnroll] = useState(0);
+  return (
+    <Part name="Covers">
+      <div style={line}>
+        <TextCover look="mounted" title="Een dag in Utrecht" kind="paste" progress={0.5} />
+        <TextCover look="mounted" title={LONG.repeat(3)} kind="pdf" />
+        <TextCover look="mounted" title="حكايات من هولندا" kind="url" progress={0.4} />
+        <TextCover look="mounted" title="Unit 4: Werk" kind="course" finished />
+        <TextCover
+          look="mounted"
+          title="Nieuwe brug in Rotterdam"
+          kind="story"
+          className="lib-illustrated-cover"
+          progress={0.7}
+        >
+          <CoverArtwork artwork={27} />
+        </TextCover>
+        <TextCover
+          key={unroll}
+          look="mounted"
+          title="De vuurtoren van Texel"
+          kind="story"
+          className="lib-illustrated-cover"
+          finished
+          band="unroll"
+        >
+          <CoverArtwork artwork={5} />
+        </TextCover>
+      </div>
+      <div style={line}>
+        <Button onClick={() => setUnroll((n) => n + 1)}>Unroll the band</Button>
+      </div>
+    </Part>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
@@ -1380,6 +1419,7 @@ export function Elements() {
         <DeleteDialog />
         <Notices />
         <CardFooters />
+        <Covers />
         <Input label="A field at the end of the page" />
       </div>
     </div>

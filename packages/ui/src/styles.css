@@ -28,6 +28,7 @@
 @import "./look050.css";
 @import "./logo.css";
 @import "./wordCard.css";
+@import "./textCover.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

@@ -1,0 +1,133 @@
+/* The mounted cover of 0.5.0 (TextCover look="mounted", element 20): 4:5, a card with a
+   tower-brown edge, or a picture over a dark band. */
+.k-cover.k-cover--mounted {
+  box-sizing: border-box;
+  flex: none;
+  gap: 0;
+  width: 112px;
+  padding: 10px;
+  border: 1.5px solid var(--tower);
+  border-radius: 0;
+  background: var(--sheet);
+  box-shadow: none;
+  color: var(--ink);
+}
+@media (min-width: 700px) {
+  .k-cover.k-cover--mounted {
+    width: 128px;
+  }
+}
+.k-cover-room {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+:root .k-cover.k-cover--mounted .k-cover-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-height: 100%;
+  max-height: round(down, 100cqh, 1lh);
+  color: var(--ink);
+  font-family: var(--font-reading);
+  font-size: var(--fs-15);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: start;
+  text-wrap: wrap;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.k-cover--mounted .k-cover-kind {
+  flex: none;
+  align-self: flex-start;
+  color: var(--ink-muted);
+}
+.k-cover--mounted .k-cover-kind svg {
+  color: inherit;
+}
+
+/* A picture, drawn or the learner's own: the top 80%, and the title on a dark band under it,
+   with a spine at the left. The same colors in both themes. */
+.k-cover.k-cover--mounted[data-picture] {
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: #24201d;
+}
+.k-cover--mounted .k-cover-img {
+  height: 80%;
+}
+.k-cover--mounted[data-picture]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: rgb(0 0 0 / 24%);
+  pointer-events: none;
+}
+:root .k-cover.k-cover--mounted[data-picture] .k-cover-title {
+  flex: none;
+  box-sizing: border-box;
+  min-height: 20%;
+  max-height: none;
+  margin: 0;
+  /* The room under the last line is a border: padding would show the start of a fourth line. */
+  padding: 0 8px 0 11px;
+  border-bottom: 9px solid #24201d;
+  background: #24201d;
+  color: #fbf6ee;
+  font-size: var(--fs-13);
+  line-height: 1.2;
+}
+
+/* How far you read. */
+.k-cover-line {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 3px;
+}
+.k-cover-line > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+/* A finished text: a band across the top-left corner, and the title starts under it. */
+.k-cover-band {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: -26px;
+  width: 84px;
+  height: 9px;
+  background: var(--accent);
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
+.k-cover--mounted[data-picture] .k-cover-band {
+  box-shadow: 0 0 0 1.5px #24201d;
+}
+.k-cover--mounted[data-finished] .k-cover-room {
+  margin-top: 16px;
+}
+.k-cover-band[data-band="unroll"] {
+  animation: k-band-unroll var(--dur-reward) var(--ease-fill) both;
+}
+@keyframes k-band-unroll {
+  from {
+    clip-path: inset(-2px 100% -2px -2px);
+  }
+  to {
+    clip-path: inset(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-cover-band[data-band="unroll"] {
+    animation: none;
+  }
+}

@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TextCover } from "./TextCover.js";
 
 const cover = (el: HTMLElement) => el.querySelector<HTMLElement>(".k-cover")!;
@@ -17,5 +19,99 @@ describe("TextCover, today's look", () => {
     );
     const bar = cover(container).querySelector<HTMLElement>(".k-cover-progress > span")!;
     expect(bar.style.transform).toBe("scaleX(0.5)");
+  });
+});
+
+describe("TextCover, mounted (element 20)", () => {
+  const line = (el: HTMLElement) => cover(el).querySelector<HTMLElement>(".k-cover-line > span");
+  const band = (el: HTMLElement) => cover(el).querySelector<HTMLElement>(".k-cover-band");
+
+  it("the title cover has no tint", () => {
+    const { container } = render(
+      <TextCover look="mounted" title="Het weer" kind="course" tone="deep" hue="#123456" />,
+    );
+    const el = cover(container);
+    expect(el).toHaveClass("k-cover--mounted");
+    expect(el).not.toHaveAttribute("data-tone");
+    expect(el).not.toHaveAttribute("data-image");
+    expect(el).not.toHaveAttribute("data-picture");
+    expect(el.getAttribute("style")).toBeNull();
+    // The kind is an icon at the bottom, said once to a screen reader.
+    expect(el.querySelector(".k-cover-kind")).toHaveTextContent("Course text");
+    expect(el.querySelector(".k-cover-kind svg")).toHaveAttribute("width", "16");
+  });
+
+  it("the line is how far you read", () => {
+    const { container } = render(
+      <TextCover look="mounted" title="Het weer" kind="paste" coverage={0.9} progress={0.5} />,
+    );
+    expect(line(container)!.style.transform).toBe("scaleX(0.5)");
+    expect(cover(container).querySelector(".k-cover-meter")).toBeNull();
+    expect(band(container)).toBeNull();
+  });
+
+  it("a text not begun has no line", () => {
+    const { container } = render(
+      <TextCover look="mounted" title="Het weer" kind="paste" coverage={0.9} progress={0} />,
+    );
+    expect(line(container)).toBeNull();
+  });
+
+  it("a finished cover has the band and no line", () => {
+    const { container } = render(
+      <TextCover look="mounted" title="Het weer" kind="paste" progress={1} finished />,
+    );
+    expect(cover(container)).toHaveAttribute("data-finished");
+    expect(band(container)).toHaveAttribute("data-band", "still");
+    expect(line(container)).toBeNull();
+  });
+
+  it("the band unrolls only where motion is allowed", () => {
+    const at = (less: boolean) => {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: less,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      const { container, unmount } = render(
+        <TextCover look="mounted" title="Het weer" kind="paste" finished band="unroll" />,
+      );
+      const got = band(container)!.dataset.band;
+      unmount();
+      vi.unstubAllGlobals();
+      return got;
+    };
+    expect(at(false)).toBe("unroll");
+    expect(at(true)).toBe("still");
+  });
+
+  it("a title of one long word breaks and keeps its full name", () => {
+    const long = "Arbeidsongeschiktheidsverzekering".repeat(3);
+    const { container } = render(<TextCover look="mounted" title={long} kind="pdf" />);
+    const title = cover(container).querySelector(".k-cover-title")!;
+    expect(title).toHaveTextContent(long);
+    expect(title).toHaveAttribute("lang", "nl");
+    expect(title).toHaveAttribute("dir", "auto");
+    const css = readFileSync(join(import.meta.dirname, "textCover.css"), "utf8");
+    const rule = css.match(/\.k-cover-title \{[^}]*\}/)![0];
+    expect(rule).toContain("hyphens: auto");
+    expect(rule).toContain("overflow-wrap: anywhere");
+    expect(rule).toContain("-webkit-line-clamp: 3");
+  });
+
+  it("a picture, drawn or your own, is a picture cover", () => {
+    const own = render(
+      <TextCover look="mounted" title="Het weer" kind="url" imageUrl="blob:own" />,
+    );
+    expect(cover(own.container)).toHaveAttribute("data-picture");
+    expect(cover(own.container).querySelector("img")).toHaveAttribute("src", "blob:own");
+    expect(cover(own.container).querySelector(".k-cover-kind")).toBeNull();
+    const drawn = render(
+      <TextCover look="mounted" title="Het weer" kind="story">
+        <span className="drawn" />
+      </TextCover>,
+    );
+    expect(cover(drawn.container)).toHaveAttribute("data-picture");
+    expect(cover(drawn.container).querySelector(".drawn")).not.toBeNull();
   });
 });
