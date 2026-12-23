@@ -88,4 +88,4 @@ export {
   type TopicScore,
   type TopicState,
 } from "./grammarScore.js";
-export { correctionLine, isNoun, withThe } from "./correction.js";
+export { answerWords, choiceWords, correctionLine, isNoun } from "./correction.js";

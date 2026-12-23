@@ -47,7 +47,13 @@ describe("the title", () => {
   });
 
   it("a noun in the title has its article, and a verb none", () => {
-    const noun = { ...gracht, pairOf: { canal: { nl: "de gracht", en: "canal" } } };
+    const noun = {
+      ...gracht,
+      pairOf: {
+        canal: { nl: "de gracht", en: "canal" },
+        garden: { nl: "de tuin", en: "garden" },
+      },
+    };
     expect(resultOf(noun, "garden", miss).title).toBe("Not quite. The answer is the canal.");
     const verb = {
       ...gracht,
@@ -62,6 +68,15 @@ describe("the title", () => {
       pairOf: { gracht: { nl: "de gracht", en: "canal" } },
     } as Exercise;
     expect(resultOf(dutch, "tuin", miss).title).toBe("Not quite. The answer is gracht.");
+  });
+
+  it("a person of a country is not named: the choices show which one it was", () => {
+    const person = {
+      ...gracht,
+      answer: "Dutch person",
+      pairOf: { "Dutch person": { nl: "de Nederlander", en: "Dutch person" } },
+    };
+    expect(resultOf(person, "garden", miss).title).toBe("Not quite");
   });
 
   it("a typed answer: Almost for a letter or two, else Not quite", () => {
