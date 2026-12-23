@@ -1,6 +1,7 @@
 /** The words read, for the reading goal (spec S35). */
 import { FINISH_SHARE } from "../reading/seen.js";
 import type { StopLevel } from "../today/types.js";
+import { STOPS } from "./types.js";
 
 /** A text with seen ranges, of every device together. */
 export interface TextRead {
@@ -13,8 +14,6 @@ export interface TextRead {
   /** When 90% of its characters had been seen. */
   finishedAt: number | null;
 }
-
-const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
 
 /** The words of a text that count: the share that was seen, and all of them from 90% on. */
 export function countedWords(t: Pick<TextRead, "words" | "share">): number {
