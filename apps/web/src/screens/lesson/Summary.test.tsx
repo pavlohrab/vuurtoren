@@ -80,6 +80,26 @@ describe("the end of a lesson by choice", () => {
     expect(screen.getByRole("link", { name: "See these words in Words" })).toBeVisible();
   });
 
+  it("Talk about these words only where Talk can work", async () => {
+    await finishChoice();
+    expect(await screen.findByRole("link", { name: "Talk about these words" })).toBeVisible();
+    cleanup();
+    clearLesson();
+    await finishChoice({
+      more: { aiStatus: async () => ({ configured: false }) as never },
+    });
+    expect(screen.queryByRole("link", { name: "Talk about these words" })).toBeNull();
+  });
+
+  it.each([
+    ["text:story:nl:de-kat", "Back to the text", "/read/story:nl:de-kat"],
+    ["words:story:nl:de-kat", "Back to the words", "/read/story:nl:de-kat/words"],
+  ])("from %s, with the whole id of the text", async (from, name, path) => {
+    await finishChoice({ from });
+    const href = screen.getByRole("link", { name }).getAttribute("href")!;
+    expect(decodeURIComponent(href)).toBe(path);
+  });
+
   it("with words in Anki there is no way to the day", async () => {
     await finishChoice({ native: false });
     expect(screen.queryByRole("link", { name: "Open Today" })).toBeNull();

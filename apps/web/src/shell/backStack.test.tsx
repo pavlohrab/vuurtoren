@@ -196,6 +196,15 @@ describe("the More sheet", () => {
     expect(levelUp("/words/all")).toBeNull();
   });
 
+  it("the id of a text keeps its own colons", () => {
+    expect(levelUp("/lesson", { from: "words:story:nl:de-kat" })).toEqual({
+      to: "/read/story:nl:de-kat/words",
+    });
+    expect(levelUp("/practice", { from: "text:story:nl:de-kat" })).toEqual({
+      to: "/read/story:nl:de-kat",
+    });
+  });
+
   it("Practice and Review started from Library or a text go back there, else to Words", () => {
     expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/library" });
     expect(levelUp("/review", { from: "read" })).toEqual({ to: "/library" });

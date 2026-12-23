@@ -142,7 +142,8 @@ export function levelUp(
     const from = typeof search.from === "string" ? search.from : "";
     const root = fromRoot(from);
     if (root) return { to: root };
-    const [kind, id] = from.split(":");
+    const [kind, ...rest] = from.split(":");
+    const id = rest.join(":");
     if (id && kind === "text") return { to: `/read/${id}` };
     if (id && kind === "words") return { to: `/read/${id}/words` };
     if (id && kind === "done") return { to: `/read/${id}`, search: { done: "1" } };

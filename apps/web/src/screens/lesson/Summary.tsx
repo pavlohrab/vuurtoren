@@ -67,7 +67,9 @@ export function backFor(origin: string | undefined): BackTo | null {
   if (origin === "today") return { to: "/", label: "Back to Today" };
   if (origin === "words") return { to: "/words", label: "Back to Words" };
   if (origin === "library") return { to: "/library", label: "Back to Library" };
-  const [kind, textId] = (origin ?? "").split(":");
+  // The id of a text can have colons of its own.
+  const [kind, ...id] = (origin ?? "").split(":");
+  const textId = id.join(":");
   if (!textId) return null;
   if (kind === "text")
     return { to: "/read/$textId", params: { textId }, label: "Back to the text" };
@@ -295,6 +297,8 @@ function Ways({
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = !fromText && texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
+  // As everywhere in the app: Talk is offered where an AI is set up.
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const navigate = useNavigate();
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
@@ -357,7 +361,7 @@ function Ways({
                 }
               />
             </li>
-            {talkWords.length ? (
+            {ai.data?.configured && talkWords.length ? (
               <li>
                 <RowLink
                   label="Talk about these words"
