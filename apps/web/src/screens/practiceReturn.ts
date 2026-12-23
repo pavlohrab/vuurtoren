@@ -32,9 +32,25 @@ export function liveLesson<E, A>(focusKey: string): LiveLesson<E, A> | null {
   return live && live.focusKey === focusKey ? (live as LiveLesson<E, A>) : null;
 }
 
+/** Whether the kept lesson is still this one; null asks whether none is kept. */
+export function isKept(lesson: object | null): boolean {
+  return live === lesson;
+}
+
 export function clearLesson(): void {
   live = null;
 }
+
+/** The history entry of the lesson that a grammar page was opened from. */
+let topicFrom: string | undefined;
+
+export function rememberTopicEntry(entry: string | undefined): void {
+  topicFrom = entry;
+}
+
+/** Whether the lesson at this entry was left for a grammar page: Back brings the same entry. */
+export const cameBackFromTopic = (entry: string | undefined): boolean =>
+  entry !== undefined && entry === topicFrom;
 
 /** Following a lesson's grammar link: Back on that topic comes back to Practice. */
 export function rememberPracticeReturn(

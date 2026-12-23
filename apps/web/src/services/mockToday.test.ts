@@ -1,4 +1,4 @@
-import type { Exercise } from "@app/core";
+import { type Exercise, UNGRADED } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "./mock.js";
 
@@ -134,6 +134,19 @@ describe("the data of Today in demo mode", () => {
     expect((await s.today())!.progress).toMatchObject({ total, done });
     expect((await s.startToday()) === null).toBe(total === done);
   });
+
+  it.each(["normal", "half", "first", "back"] as const)(
+    "the lesson of the day %s has as many exercises as its card says",
+    async (day) => {
+      const s = demo({ day });
+      const { next } = (await s.today())!;
+      const { exercises, before } = (await s.startToday({ noVoice: true }))!;
+      const asked = exercises.filter((e) => !UNGRADED.has(e.kind));
+      expect(next).toMatchObject({ left: asked.length, done: before.done });
+      expect(new Set(asked.map((e) => e.id)).size).toBe(asked.length);
+      expect(asked.map((e) => e.kind)).not.toContain("dictation");
+    },
+  );
 
   it("a day back has the days away and the weathered lighthouse", async () => {
     const s = demo({ day: "back" });

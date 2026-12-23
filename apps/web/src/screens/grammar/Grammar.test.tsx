@@ -452,27 +452,22 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("button", { name: "Practice again" })).toBeInTheDocument();
   });
 
-  it("a topic session left early says how many exercises were left", async () => {
-    const boek2 = { ...topicGender("boek"), id: "boek-again" };
-    for (const [list, line] of [
-      [[topicGender("schuur"), topicGender("boek")], "You stopped with 1 exercise left."],
-      [[topicGender("schuur"), topicGender("boek"), boek2], "You stopped with 2 exercises left."],
-    ] as const) {
-      setup("/grammar/de-het/practice", (s) => ({
-        ...s,
-        startTopicPractice: async () => [...list],
-      }));
-      await screen.findByText("schuur");
-      // Right, so no second go is added.
-      await userEvent.keyboard("d");
-      await userEvent.keyboard("{Enter}");
-      await screen.findByText("boek");
-      await userEvent.keyboard("{Escape}");
-      await userEvent.keyboard("{Enter}");
-      expect(await screen.findByText(line)).toBeInTheDocument();
-      expect(screen.queryByText(/left in this lesson/)).toBeNull();
-      cleanup();
-    }
+  it("a topic session left early goes back to its topic, without a summary", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    // Right, so no second go is added.
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    expect(
+      await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(/You stopped with|Practice done/)).toBeNull();
   });
 
   it("ends a topic session without the word-practice lines and the lesson count", async () => {

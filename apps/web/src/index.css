@@ -205,11 +205,13 @@
   display: inline-flex;
 }
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
-  .shell[data-sidebar="collapsed"] .k-logo-word {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .nav-link
+    .beta-tag,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .k-logo-word {
     display: none;
   }
-  .shell[data-sidebar="collapsed"] .nav-label {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -217,14 +219,20 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .shell[data-sidebar="collapsed"] .side-sync,
-  .shell[data-sidebar="collapsed"] .side-foot {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-sync,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-sync-text,
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-degraded-text,
-  .shell[data-sidebar="collapsed"] .side-foot .topbar-kbd {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-degraded-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-foot
+    .topbar-kbd {
     display: none;
   }
 }
@@ -537,7 +545,7 @@
     --inspector-w: 320px;
     grid-template-columns: 56px minmax(0, 1fr);
   }
-  .shell .k-logo-word {
+  .shell:where(:not([data-over])) .k-logo-word {
     display: none;
   }
   /* The sidebar is icon-only here, so the top bar's toggle has nothing to do. */
@@ -548,37 +556,37 @@
 /* The rail of icons (700 to 1199px). */
 @media (min-width: 700px) and (max-width: 1199px) {
   /* Out of sight, still the link's name. */
-  .shell .nav-label {
+  .shell:where([data-frame="computer"]:not([data-over])) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+    opacity: 0;
   }
-  .shell .beta-tag,
-  .shell .side-collapse,
-  .shell .side-foot .topbar-kbd {
+  .shell:where([data-frame="computer"]:not([data-over])) .beta-tag,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd {
     display: none;
   }
   /* The icon rail: one under another. */
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .nav-link {
     justify-content: center;
     padding: 0;
   }
-  .shell .side-sync,
-  .shell .side-foot {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell .side-sync .topbar-sync-text,
-  .shell .side-sync .topbar-degraded-text {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync-text,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-degraded-text {
     display: none;
   }
 }
 /* The number of items left is a dot where there is no room for it. */
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-badge {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -593,7 +601,7 @@
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) {
-  .shell .sidebar .nav-badge {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -605,6 +613,56 @@
     background: var(--accent);
     border: 0;
     border-radius: 999px;
+  }
+}
+
+/* "Expand the sidebar" lays it over the page with its labels. The page under it does not move. It is
+   wide until the fade out has ended, so the fade can turn back halfway (useSidebarOver.ts). */
+@media (min-width: 700px) and (max-width: 1199px) {
+  .shell[data-over] .sidebar {
+    position: relative;
+    z-index: 45;
+    width: 232px;
+    border-right-color: transparent;
+    background: none;
+  }
+  .shell[data-over] .sidebar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--bg);
+    box-shadow: var(--shadow-pop);
+  }
+  .shell[data-over] .panel-resize {
+    display: none;
+  }
+  .shell[data-over] .side-sync :is(.topbar-sync-text, .topbar-degraded-text) {
+    display: inline;
+  }
+  .side-scrim {
+    position: fixed;
+    z-index: 44;
+    inset: 0 0 0 56px;
+    background: var(--scrim);
+  }
+  .shell[data-over] .sidebar::before,
+  .shell[data-over] .sidebar :is(.nav-label, .beta-tag, .k-logo-word, .topbar-kbd),
+  .shell[data-over] .side-sync :is(.topbar-sync-text, .topbar-degraded-text),
+  .side-scrim {
+    transition: opacity var(--dur) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .shell[data-over="closing"] .sidebar::before,
+  .shell[data-over="closing"] .sidebar :is(.nav-label, .beta-tag, .k-logo-word, .topbar-kbd),
+  .shell[data-over="closing"] .side-sync :is(.topbar-sync-text, .topbar-degraded-text),
+  .shell[data-over="closing"] .side-scrim {
+    opacity: 0;
+  }
+  .shell[data-over="closing"] .side-scrim {
+    pointer-events: none;
   }
 }
 
@@ -799,8 +857,43 @@
     padding-bottom: 36dvh;
   }
 }
-/* Phone width: a bottom tab bar replaces the icon rail. */
-@media (max-width: 699px) {
+/* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
+   The reader on a phone on its side has its own rules, so there the frame says "computer". */
+@media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
+  :root:where(:not(:has(.shell[data-frame="computer"]))) {
+    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
+       real height, which grows with large text. */
+    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
+  }
+  :root:where(:not(:has(.shell[data-frame="computer"]))):has(.shell[data-menus="off"]) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
+  :root:where(:not(:has(.shell[data-frame="computer"])))[data-screen-keyboard]:not(
+      [data-held-page]
+    ) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))),
+  :where(:root:not(:has(.shell[data-frame="computer"]))) body {
+    overflow-x: clip;
+  }
+  /* Toasts sit above the tab bar. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))) .k-toast-viewport {
+    bottom: calc(var(--tabbar-h) + var(--s-2));
+  }
+}
+:root[data-screen-keyboard] :where(.shell[data-frame="phone"]) .sidebar {
+  display: none;
+}
+.shell:where([data-frame="phone"]),
+.shell[data-sidebar="collapsed"]:where([data-frame="phone"]) {
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  grid-template-rows: 100dvh;
+}
+:where(.shell[data-frame="phone"]) {
   /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
@@ -817,32 +910,9 @@
     z-index: 6;
     transition: opacity var(--dur) var(--ease);
   }
-  /* A lesson has no page heading, so the bar stays and the lesson starts below it. */
-  .practice-session {
-    margin-top: 52px;
-  }
-  .main[data-bare] .practice-session,
-  .shell[data-menus="off"] .practice-session {
-    margin-top: 0;
-  }
   .topbar[data-bare]:not([data-reader]) {
     opacity: 0;
     pointer-events: none;
-  }
-  :root {
-    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
-       real height, which grows with large text. */
-    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
-  }
-  :root:has(.shell[data-menus="off"]) {
-    --tabbar-h: var(--safe-bottom);
-  }
-  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
-  :root[data-screen-keyboard] .sidebar {
-    display: none;
-  }
-  :root[data-screen-keyboard]:not([data-held-page]) {
-    --tabbar-h: var(--safe-bottom);
   }
   .topbar-theme,
   .topbar-palette,
@@ -854,12 +924,6 @@
   .topbar-heading {
     flex: 1 1 auto;
     min-width: 5rem;
-  }
-  .shell,
-  .shell[data-sidebar="collapsed"] {
-    grid-template-columns: minmax(0, 1fr);
-    height: 100dvh;
-    grid-template-rows: 100dvh;
   }
   .main {
     padding-bottom: var(--tabbar-h);
@@ -978,15 +1042,6 @@
   }
   /* The word sheet covers the tab bar (it sits above it, z-index 40), so its peek ends at the
      gesture line: --safe-bottom is part of the measured peek. */
-  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
-  html,
-  body {
-    overflow-x: clip;
-  }
-  /* Toasts sit above the tab bar. */
-  .k-toast-viewport {
-    bottom: calc(var(--tabbar-h) + var(--s-2));
-  }
   /* The demo notice stays on one line. */
   .shell-notice.shell-notice--demo {
     flex-wrap: nowrap;
@@ -1010,6 +1065,19 @@
   .content .k-tabs-trigger {
     flex: none;
     white-space: nowrap;
+  }
+  /* On its side a phone is wide, and the text, the page's edges and the labels stay a phone's. */
+  @media (min-width: 700px) {
+    .main {
+      font-size: 16px;
+    }
+    .k-label,
+    .k-hint {
+      font-size: 14px;
+    }
+    .page {
+      padding: 24px 16px 48px;
+    }
   }
 }
 /* A tab tints while pressed and does not move (after the phone's rules, which clear its background).
@@ -1278,39 +1346,11 @@
 .practice-about {
   margin: 0;
 }
-.practice-session {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-4);
-  width: 100%;
-  /* Nothing scrolls sideways, but a tile that grows or shakes may reach into the page's side
-     margin instead of being cut at its edge (a frame cut the animations). */
-  overflow: clip;
-  /* Chromium only honours the margin when both directions clip; the session grows with its
-     content, so nothing is lost at the top or bottom. */
-  overflow-clip-margin: 16px;
-  max-width: var(--w-read);
-}
 .practice > * {
   max-width: 100%;
 }
 .practice .page-lede {
   margin-bottom: 0;
-}
-.practice .ex-progress,
-.practice-card,
-.practice-top {
-  width: 100%;
-}
-.practice-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.practice-top .ex-progress {
-  flex: 1;
-  height: 8px;
 }
 /* The end of a lesson: the ring and its count. */
 .done-ring {
@@ -1516,7 +1556,7 @@
   min-height: 48px;
   font-size: 16px;
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lesson-hero-start {
     justify-self: stretch;
   }
@@ -1563,61 +1603,52 @@
   -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px);
   mask: radial-gradient(circle, transparent 6px, #000 7px);
 }
-.practice-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--ink-muted);
-  cursor: pointer;
+/* A lesson stands in the frame (@app/ui LessonFrame): the task at the same height on every kind of
+   exercise, and the band with Check and the result at the bottom. */
+.k-lesson-column:has(.practice-card) {
+  padding-bottom: 0;
 }
-/* A lesson is one centred column on a computer. */
-.practice-top,
-.practice-card {
-  max-width: 640px;
-  margin-inline: auto;
+/* The next exercise slides in from outside the column. */
+.k-lesson-room:has(.practice-card) {
+  overflow-x: clip;
 }
-.practice-count {
-  font-size: 13px;
-  color: var(--ink-muted);
-  white-space: nowrap;
+/* Under the counts, in the room above the task. */
+.practice-novoice {
+  margin: 12px 0 0;
 }
-/* A lesson on any screen: no card around the exercise, its content
-   in the middle, and the band with Check and the result at the bottom, as on a computer. */
 .practice-card {
   flex: 1;
   display: flex;
+  width: 100%;
 }
 .practice-card .ex-card {
   flex: 1;
   min-width: 0;
   background: none;
   border: 0;
-  padding: 12px 0 0;
+  padding: 0;
 }
-/* The content sits in the middle of the room above the band (or of the whole room, before an
-   answer to a choice, when there is no band yet). */
-.practice-card .ex-card > :first-child {
-  margin-top: auto;
+/* Check, Got it and I know it are the large button: 48 px, as before the frame. */
+:root [data-look="0.5"] .practice-card .ex-foot :is(.ex-check, .ex-known) {
+  min-height: 48px;
 }
-.practice-card .ex-card > :last-child:not(.ex-foot):not(.ex-strip) {
-  margin-bottom: auto;
+/* It takes the focus when it comes, so that Tab and a screen reader start there. It is no control. */
+.practice-card .ex-ask:focus {
+  outline: none;
 }
-/* In a lesson the page fills the room, so the band sits right on the bottom (no gap). */
-.practice:has(.practice-card) {
-  padding-bottom: 0;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
+/* Settings, "Keys for answers" off: no key is shown. */
+.practice-card[data-keys="off"] :is(.ex-key, .ex-foot-keys) {
+  display: none;
 }
-.practice:has(.practice-card) .practice-session {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+/* Toasts stand above the band (Session.tsx measures it). */
+:root:has(.practice-card) .k-toast-viewport {
+  bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + var(--s-2));
+}
+/* On a computer the word panel is a column of the page, so the frame leaves it its room. */
+@media (min-width: 900px) {
+  .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
+    right: var(--inspector-w);
+  }
 }
 /* A sentence the AI could not check: the reason and the way on, under the field. The margins
    keep the field above it and the Check band below it in sight when it is scrolled to. */
@@ -1647,7 +1678,7 @@
   position: sticky;
   bottom: 0;
   margin: auto 0 0;
-  padding: 14px 0 16px;
+  padding: 14px 0 calc(16px + var(--safe-bottom));
   border-radius: 0;
   background: var(--surface);
   box-shadow: 0 0 0 100vmax var(--surface);
@@ -1663,6 +1694,41 @@
   height: 1px;
   background: var(--line);
   pointer-events: none;
+}
+/* Hint and Check stand on the frame itself, as Review's answers do. */
+.practice-card .ex-foot {
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+}
+.practice-card .ex-foot::before {
+  content: none;
+}
+/* On its side a phone has the width for two answers beside each other. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  .practice-card .ex-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* The keyboard on a phone on its side leaves about 216 px: the counts wait, and the line, the task,
+   the field and Check stand close together. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
+    .k-lesson-counts {
+      display: none;
+    }
+    .k-lesson-head {
+      padding-bottom: 4px;
+    }
+    .k-lesson-scroll {
+      scroll-padding-bottom: calc(var(--lesson-band, 0px) + var(--s-1));
+    }
+    .ex-card {
+      gap: var(--s-2);
+    }
+    .ex-foot {
+      padding: 6px 0 calc(8px + var(--safe-bottom));
+    }
+  }
 }
 .practice-card .ex-strip[data-writing-feedback] {
   position: relative;
@@ -1697,13 +1763,6 @@
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
-  /* The top bar follows Movement too (data-motion on .practice-top). */
-  .practice-top[data-motion="on"] .ex-progress-bar {
-    transition: transform var(--dur-slow) var(--ease-out);
-  }
-}
-.practice-top[data-motion="off"] .ex-progress-bar {
-  transition: none;
 }
 /* The old exercise slides out to the left before the next comes in. */
 .practice-leaving .ex-card {
@@ -1761,15 +1820,10 @@
     opacity: 0.6;
   }
 }
-/* On a computer: a 720 px column, bigger type, the count shown,
-   and one band along the bottom of the window where Check and the result always sit. */
+/* On a computer: bigger type, and one band along the bottom of the window where Check and the
+   result always sit. */
 @media (min-width: 1100px) {
-  .practice-top,
-  .practice-card {
-    max-width: 720px;
-  }
   .practice-card .ex-card {
-    padding-top: 36px;
     gap: 18px;
   }
   .practice-card .ex-ask {
@@ -1782,7 +1836,7 @@
   /* The band (above, for every screen) is a little taller here. */
   .practice-card .ex-foot,
   .practice-card .ex-strip {
-    padding: 18px 0 22px;
+    padding: 18px 0 calc(22px + var(--safe-bottom));
   }
   .practice-card .ex-foot .ex-check,
   .practice-card .ex-strip .ex-continue {
@@ -1804,27 +1858,10 @@
   .practice-card .ex-space-key {
     display: inline-block;
   }
-  /* The × lines up with the column's edge, its key beside it. */
-  .practice-close {
-    width: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 4px 0 0;
-    margin-left: -5px;
-    border-radius: 8px;
-  }
-  .practice-close .practice-close-key {
-    display: inline-block;
-  }
-  /* The lesson is centred in the room right of the sidebar, and so is its end. */
-  .page.practice:has(.practice-card, .practice-done) {
+  /* The end of a lesson is centred in the room right of the sidebar. */
+  .page.practice:has(.practice-done) {
     max-width: none;
     margin-inline: 0;
-  }
-  .practice:has(.practice-card) .practice-session {
-    max-width: none;
-    align-self: stretch;
   }
   .practice-done {
     width: 100%;
@@ -1835,9 +1872,6 @@
   .practice-done .practice-next {
     max-width: none;
   }
-}
-.practice-close-key {
-  display: none;
 }
 .practice-done {
   display: flex;
@@ -1865,13 +1899,6 @@
 }
 .practice-note {
   margin: 0;
-}
-.practice-confirm {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 8px;
-  font-size: 14px;
 }
 .practice-actions {
   display: flex;
@@ -2008,7 +2035,7 @@
   margin: 6px 0 0;
   max-width: 62ch;
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .page .page-head .page-title {
     font-size: 24px;
   }
@@ -2340,7 +2367,7 @@
   }
 }
 /* A sync that stopped, on a phone (shell/DegradedIndicator.tsx): wider screens have the top bar. */
-@media (min-width: 700px) {
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
   .sync-stopped-line {
     display: none;
   }
@@ -2817,12 +2844,6 @@
     font-size: 15px;
   }
 }
-@media (max-width: 699px) {
-  .today .today-step {
-    min-height: 48px;
-    font-size: 15px;
-  }
-}
 
 /* The QR scanner (phones): the camera shows through the page, so while it runs the app is
    hidden and only the frame is drawn: a square hole in a dark layer, accent corners, a hint
@@ -3185,12 +3206,6 @@
   margin: 0;
   color: var(--ink-muted);
 }
-/* A lesson ended early says what it left, quieter than the result. */
-.done-left {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 14px;
-}
 .done-back {
   align-self: stretch;
   margin-bottom: var(--s-5);
@@ -3384,17 +3399,17 @@
 
 /* The sidebar under a finger, on a tablet: 44px rows, also in the icon rail. */
 @media (min-width: 700px) and (pointer: coarse) {
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]) .sidebar .nav-link {
     min-height: 44px;
     min-width: 44px;
   }
-  .shell .sidebar .sidebar-brand {
+  .shell:where([data-frame="computer"]) .sidebar .sidebar-brand {
     min-height: 44px;
     min-width: 44px;
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) and (pointer: coarse) {
-  .shell .sidebar {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar {
     padding-inline: 6px;
   }
 }

@@ -124,6 +124,15 @@ const slip = (of: readonly Word[]) => ({
   words: of.slice(0, 3).map(([, shown]) => shown),
 });
 
+/** As many of the demo's exercises as the card says, some of them twice when it has fewer. */
+const fill = (of: readonly Exercise[], n: number): Exercise[] =>
+  list(n, (i) => {
+    const e = of[i % of.length]!;
+    return i < of.length ? e : { ...e, id: `${e.id}-${Math.floor(i / of.length) + 1}` };
+  });
+/** Exercises that need the Dutch voice. */
+const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
+
 const TOPICS = [
   ["adjective-inflection", 55],
   ["subordinate-clauses", 64],
@@ -137,6 +146,7 @@ export function createMockToday(
     lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
     answer: AppServices["answerExercise"];
     shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
+    daysInARow: () => boolean;
     day?: MockDay;
     now?: () => number;
   },
@@ -213,12 +223,16 @@ export function createMockToday(
     const month = new Date(today).getMonth();
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
     const current = day === "back" || day === "first" ? 0 : counted.length;
+    // Switched off, there is no run and no free day.
+    const on = deps.daysInARow();
+    if (!on)
+      for (const at of Object.keys(marks))
+        if (marks[Number(at)] === "free") marks[Number(at)] = "missed";
     return {
-      current,
-      best: day === "back" ? counted.length : current,
+      ...(on && { current, best: day === "back" ? counted.length : current }),
       marks,
       display:
-        current > 1
+        on && current > 1
           ? { kind: "run" as const, days: current }
           : { kind: "month" as const, days: thisMonth, month },
     };
@@ -260,7 +274,7 @@ export function createMockToday(
       };
     },
     todayCounted: () => wait(),
-    async startToday() {
+    async startToday(opts) {
       await wait();
       if (!here()) return null;
       const p = plan();
@@ -269,7 +283,10 @@ export function createMockToday(
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
-        exercises: await deps.lesson(lesson.step),
+        exercises: fill(
+          (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
+          lesson.refs.length,
+        ),
         before: {
           done: lessonsOf(p).next!.done,
           right: lessonsOf(p).next!.done,

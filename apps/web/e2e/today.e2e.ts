@@ -1,5 +1,5 @@
 /** Today's browser tests. */
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { WIDTHS, recordViewTransitions, still, holdTransition, types } from "./motionStills.js";
 import { SIZES } from "./phoneSupport.js";
 
@@ -104,31 +104,114 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
-    test("Read: the Continue reading card does not push the page down as it comes", async ({
-      page,
-    }) => {
-      // Where the row under the card stands, from its first frame (a placeholder) on.
-      await page.addInitScript(() => {
-        const tops: number[] = [];
-        (window as { rowTops?: number[] }).rowTops = tops;
-        const look = () => {
-          const row = document.querySelector(".today-line");
-          if (!row) return;
-          const top = Math.round(row.getBoundingClientRect().top + window.scrollY);
-          if (tops.at(-1) !== top) tops.push(top);
-        };
-        new MutationObserver(look).observe(document, {
-          subtree: true,
-          childList: true,
-          attributes: true,
+    for (const demo of ["/?demo", "/?demo&day=normal"]) {
+      test(`Today at ${demo}: the cards do not push the page down as they come`, async ({
+        page,
+      }) => {
+        // Where the Continue card starts and where it ends (what comes under it starts there),
+        // from the first frame (a placeholder) on.
+        await page.addInitScript(() => {
+          const places: string[] = [];
+          (window as { places?: string[] }).places = places;
+          const look = () => {
+            const card = document.querySelector(".td-reading > .cr");
+            if (!card) return;
+            const { top, bottom } = card.getBoundingClientRect();
+            const at = [top, bottom].map((y) => Math.round(y + window.scrollY)).join(" to ");
+            if (places.at(-1) !== at) places.push(at);
+          };
+          new MutationObserver(look).observe(document, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+          });
         });
+        const open = async () => {
+          await page.goto(demo);
+          const reading = page.getByRole("region", { name: /^(Continue reading|Next to read)$/ });
+          await expect(
+            reading.getByRole("link", { name: /^(Continue|Start reading)/ }),
+          ).toBeVisible();
+          if (demo.includes("day=normal"))
+            await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+          else await expect(page.locator(".td-plate")).toHaveCount(0);
+        };
+        // What the last answer was is known from the first visit on.
+        await open();
+        await open();
+        const places = await page.evaluate(() => (window as { places?: string[] }).places ?? []);
+        expect(places.length).toBeGreaterThan(0);
+        expect(new Set(places).size, `the card moved: ${places.join(", ")}`).toBe(1);
       });
-      await page.goto("/?demo");
-      await expect(page.getByText("Continue reading")).toBeVisible();
-      await expect(page.getByRole("group", { name: "Today" })).toBeVisible();
-      const tops = await page.evaluate(() => (window as { rowTops?: number[] }).rowTops ?? []);
-      expect(tops.length).toBeGreaterThan(0);
-      expect(new Set(tops).size, `the row moved: ${tops.join(" → ")}`).toBe(1);
-    });
+    }
   });
 }
+
+/** The page's text at this share of its own size, with the lines and the buttons growing with it. */
+const textAt = (page: Page, percent: number) =>
+  page.evaluate((p) => {
+    const all = [...document.querySelectorAll<HTMLElement>(".td-page, .td-page *")];
+    for (const el of all) el.style.removeProperty("font-size");
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) =>
+      el.style.setProperty("font-size", `${(sizes[i]! * p) / 100}px`, "important"),
+    );
+  }, percent);
+
+/** The page's sizes: phones, a tablet, a small, a short and a full computer window. */
+const PAGE_SIZES = [
+  [320, 640],
+  [360, 800],
+  [412, 915],
+  [768, 1024],
+  [1024, 768],
+  [1280, 800],
+  [1440, 540],
+] as const;
+
+for (const [width, height] of PAGE_SIZES) {
+  test(`Today at ${width} x ${height}, and with larger text`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?demo&day=normal");
+    const start = page.getByRole("link", { name: "Start lesson" });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "40 to practice today" })).toBeVisible();
+    // The week beside the title is a link that a finger can hit.
+    const week = page.getByRole("link", { name: "Days in a row: 12. Open Progress" });
+    const hit = (await week.boundingBox())!;
+    expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(44);
+    // The order of the page's parts is the same at every size.
+    expect(
+      await page
+        .locator("#content")
+        .evaluate((el) =>
+          [...el.querySelectorAll("h1, .td-plate, .td-reading")].map(
+            (e) => e.className.match(/td-\w+/)?.[0] ?? e.textContent,
+          ),
+        ),
+    ).toEqual(["Today", "td-plate", "td-reading"]);
+    for (const percent of [100, 130, 200]) {
+      await textAt(page, percent);
+      const out = await page.locator("#content").evaluate((el) => {
+        const right = el.getBoundingClientRect().left + el.clientWidth + 1;
+        return [...el.querySelectorAll(".td-page *")]
+          .filter((e) => e.getBoundingClientRect().right > right)
+          .map((e) => e.className);
+      });
+      expect(out, `past the edge at ${percent}%`).toEqual([]);
+    }
+  });
+}
+
+test("Today: two columns from 1080 px of content, one below that", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo&day=normal");
+  await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
+  const columns = () =>
+    page.locator(".td-cols").evaluate((el) => getComputedStyle(el).gridTemplateColumns);
+  expect(await columns()).toBe("704px 376px");
+  const box = (await page.locator(".td-page").boundingBox())!;
+  expect(box.width).toBe(1200);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(await columns()).toBe("none");
+});

@@ -93,7 +93,7 @@ export function NamedWords({
           </p>
         ) : null}
         {error ? (
-          <ErrorNotice error={error} title="The session could not be prepared." onRetry={go} />
+          <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
         ) : null}
         {noVoice ? (
           <p className="k-hint practice-note" role="note">

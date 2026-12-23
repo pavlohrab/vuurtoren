@@ -58,9 +58,12 @@ describe("command palette", () => {
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(trigger).not.toHaveFocus();
-    // Closed without a choice, it still goes back to the trigger.
+    // The lesson it started has no menus. After it, closed without a choice, it still goes back
+    // to the trigger.
+    await user.click(await screen.findByRole("button", { name: "Close the lesson" }));
+    const again = await screen.findByRole("button", { name: "Open command palette" });
     await openPalette(user);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(trigger).toHaveFocus());
+    await waitFor(() => expect(again).toHaveFocus());
   });
 });

@@ -8,6 +8,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { checkLevel, finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
+import { takesTaps } from "./motionStills.js";
 
 /** Collect console errors and uncaught page errors; the smoke flow must end with none. */
 function watchErrors(page: Page): string[] {
@@ -50,13 +51,15 @@ async function changeTextSize(page: Page): Promise<void> {
 async function answerOneExercise(page: Page): Promise<void> {
   await page.goto("/practice");
   await page.getByRole("button", { name: /^Start/ }).click();
-  await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+  const place = page.getByRole("progressbar", { name: "This lesson" });
+  await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
+  await takesTaps(page, place);
   // Keys work for every exercise kind: 1 picks the first choice (or types "1"), Enter checks.
   await page.keyboard.press("1");
   await page.keyboard.press("Enter");
   // A right answer to a quick choice (de or het) goes on by itself; others wait for Continue.
   const cont = page.getByRole("button", { name: /Continue/ });
-  const second = page.getByText(/^2 of \d+$/);
+  const second = place.and(page.locator('[aria-valuetext^="2 of "]'));
   await expect(cont.or(second)).toBeVisible();
   if (await cont.isVisible()) await cont.click();
   await expect(second).toBeVisible();
