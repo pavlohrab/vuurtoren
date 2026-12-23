@@ -114,8 +114,9 @@ The bot can't delete a public issue. It gives you the links, and you delete thos
 ### What the server does not know
 
 - Of the reports from before this version it knows at most the first message in Telegram. Delete
-  everything else from that time yourself, also your own answers. A topic goes only when its sender
-  has been quiet for 90 days, so old messages in a topic that is in use stay until you delete them.
+  everything else from that time yourself, also your own answers. Without `/delete`, a topic goes only
+  when its sender has been quiet for 90 days, so old messages in a topic that is in use stay until
+  you delete them.
 - Someone who cleared the app's data, or uses a second device, is a new sender with a new topic.
   Write `/delete` in each topic.
 - If the connection breaks at the moment a message is sent, the server may not get its number. In a
