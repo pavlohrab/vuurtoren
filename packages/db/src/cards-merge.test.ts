@@ -575,6 +575,7 @@ describe("notes of one word become one", () => {
       await driver.exec("ALTER TABLE native_cards DROP COLUMN held");
       await driver.exec("ALTER TABLE native_cards DROP COLUMN joined");
       await driver.exec("ALTER TABLE native_cards DROP COLUMN again_at");
+      await driver.exec("ALTER TABLE native_cards DROP COLUMN in_anki");
       await driver.exec("PRAGMA user_version = 23");
     };
     const apply = async (driver: SqlDriver, step: readonly string[]) => {
@@ -1508,6 +1509,7 @@ describe("random devices", () => {
     let merges = 0;
     let undone = 0;
     let imports = 0;
+    let onHold = 0;
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       clock = T0;
       const pick = random(seed);
@@ -1551,6 +1553,7 @@ describe("random devices", () => {
           "take back",
           "reverse",
           "setting",
+          "first",
           "plan",
           "exercise",
           "mark",
@@ -1610,25 +1613,39 @@ describe("random devices", () => {
           });
         } else if (what === "setting") {
           await d.repo.append(setting([card.id], pick([true, false])));
+        } else if (what === "first") {
+          // "Learn next" takes a card off hold.
+          await d.repo.append({
+            type: "NativeCardsChanged",
+            lang: "nl",
+            reason: "first",
+            changes: [{ cardId: card.id, position: -clock, suspended: false }],
+          });
         } else if (what === "again") {
           await d.repo.append(added(pick(seeds)));
         } else if (what === "Anki") {
-          // One more answer in Anki, and a second import: only what is new, or the whole file as
-          // 0.4.9 writes it. Another device can have an older one of the same card.
+          // One more answer in Anki or another hold there, and a second import: only what is new, or
+          // the whole file as 0.4.9 writes it. Another device can have an older one of the same card.
           const s = pick(seeds.slice(1));
           const list = inAnki.get(s.id)!;
-          const r: CardReview = {
-            cardId: s.id * 10,
-            at: clock,
-            rating: pick([1, 3] as const),
-            kind: list.length || s.bare ? "review" : "learn",
-            durationMs: 1000,
-          };
-          list.push(r);
-          given.push(r);
+          const holds = pick([true, false, false]);
+          if (holds) s.held = !s.held;
+          if (!holds || (s.bare && !list.length) || pick([true, false])) {
+            const r: CardReview = {
+              cardId: s.id * 10,
+              at: clock,
+              rating: pick([1, 3] as const),
+              kind: list.length || s.bare ? "review" : "learn",
+              durationMs: 1000,
+            };
+            list.push(r);
+            given.push(r);
+          }
           const file = added({ ...s, bare: false, reviews: list }) as Added;
           const whole = pick([true, false]);
           await d.repo.appendAll(whole ? [file] : await newInImport(d.repo, "nl", [file]));
+          // At once the same file has nothing new. In a whole file a hold alone is not taken.
+          if (!whole) expect(await newInImport(d.repo, "nl", [file]), `seed ${seed}`).toEqual([]);
           imports++;
         } else if (what === "relearn") {
           await d.repo.append({
@@ -1694,6 +1711,7 @@ describe("random devices", () => {
         `seed ${seed}`,
       ).toEqual(seeds.flatMap((s) => s.note!.sentence ?? []).sort());
       const col = await repo.nativeCollection("nl", []);
+      onHold += col.cards.filter((c) => c.suspended).length;
       const places = col.cards.map((c) => `${c.noteId}:${c.ord}`);
       expect(new Set(places).size, `one card a direction, seed ${seed}`).toBe(places.length);
       expect(new Set(col.cards.map((c) => c.noteId))).toEqual(new Set(notes.map((n) => n.id)));
@@ -1703,6 +1721,7 @@ describe("random devices", () => {
     expect(merges).toBeGreaterThan(SEEDS);
     expect(undone).toBeGreaterThan(SEEDS / 4);
     expect(imports).toBeGreaterThan(SEEDS);
+    expect(onHold).toBeGreaterThan(SEEDS / 10);
   }, 240_000);
 });
 

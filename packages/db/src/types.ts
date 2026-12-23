@@ -33,6 +33,7 @@ import type {
   UnitWord,
   WordState,
 } from "@app/core";
+import type { HoldState } from "./cards-hold.js";
 
 /** Minimal SQL driver so the same schema runs on sqlite-wasm (web), node:sqlite (tests), Tauri (later). */
 export interface SqlDriver {
@@ -486,6 +487,8 @@ export type AppEvent =
       origin: "apkg" | "anki";
       reviews: CardReview[];
       schedules: ImportedSchedule[];
+      /** Whether these cards are on hold in Anki. Without it, or for a card not in it, nothing changes. */
+      holds?: ImportedHold[];
     }
   /**
    * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
@@ -914,6 +917,19 @@ export interface ImportedSchedule {
    * schedule is worked out from the answers of both.
    */
   before?: { lastReview: number; due: number; stability: number; answers: number } | null;
+}
+
+/** The hold of a card in Anki (NativeReviewsAdded). */
+export interface ImportedHold {
+  card: number;
+  suspended: boolean;
+  /** Its newest answer in Anki; absent for a new card. What an older file says is not applied. */
+  last?: number;
+  /**
+   * How many of the answers given in Vuurtoren since the last import Anki has too. One that it does
+   * not have says that the card is in use here.
+   */
+  seen?: number;
 }
 
 /** A card that goes to the note that stays, which has no card of that direction. */
@@ -1480,6 +1496,8 @@ export interface Repository {
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
   /** Native mode: which notes and cards were merged into the ones there are. */
   nativeMerged(lang: string): Promise<NativeMerged>;
+  /** Native mode: which cards are on hold, and what the last import and the learner did to that. */
+  nativeHolds(lang: string): Promise<ReadonlyMap<number, HoldState>>;
   /** How many notes the language has and the highest note id: changes when notes come or go. */
   nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */

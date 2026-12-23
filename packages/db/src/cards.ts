@@ -42,6 +42,14 @@ import {
   wordsNow,
 } from "./cards-merge.js";
 import {
+  answeredOnHold,
+  byCard,
+  changedHere,
+  firstInAnki,
+  holdsOf,
+  importedHold,
+} from "./cards-hold.js";
+import {
   deckOptions,
   json,
   paramsOf,
@@ -141,6 +149,8 @@ interface CardState {
   held: number;
   /** When it was last made new again. */
   again: number | null;
+  /** Its hold in Anki, and what was done with it here (cards-hold.ts). */
+  inAnki: string | null;
   set: { schedule?: true; suspended?: true; position?: true; held?: true };
 }
 
@@ -155,7 +165,7 @@ async function changeCards(
   again: { at: number; asked: boolean },
 ): Promise<void> {
   const rows = await driver.exec(
-    "SELECT id, schedule, suspended, held, again_at FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
+    "SELECT id, schedule, suspended, held, again_at, in_anki FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
     [JSON.stringify([...new Set(changes.map((c) => c.cardId))])],
   );
   // The Undo of "I know it" makes a card new too. On a card without answers that is all it does.
@@ -181,6 +191,7 @@ async function changeCards(
         position: 0,
         held: Number(r["held"]),
         again: r["again_at"] === null ? null : Number(r["again_at"]),
+        inAnki: r["in_anki"] === null ? null : String(r["in_anki"]),
         set: {},
       },
     ]),
@@ -194,6 +205,8 @@ async function changeCards(
   for (const c of changes) {
     const card = cards.get(c.cardId);
     if (!card) continue;
+    if (c.schedule !== undefined || c.suspended !== undefined)
+      card.inAnki = changedHere(card.inAnki);
     if (c.schedule !== undefined) {
       const beside = notSooner && c.schedule && card.schedule !== null;
       schedule(
@@ -238,7 +251,7 @@ async function changeCards(
         suspended = CASE WHEN c.set_suspended THEN c.new_suspended ELSE native_cards.suspended END,
         position = CASE WHEN c.set_position THEN c.new_position ELSE native_cards.position END,
         held = CASE WHEN c.set_held THEN c.new_held ELSE native_cards.held END,
-        again_at = c.again_at
+        again_at = c.again_at, in_anki = c.in_anki
       FROM (SELECT json_extract(value, '$[0]') AS id,
                    json_extract(value, '$[1]') AS set_schedule,
                    json_extract(value, '$[2]') AS new_schedule,
@@ -249,7 +262,8 @@ async function changeCards(
                    json_extract(value, '$[7]') AS new_position,
                    json_extract(value, '$[8]') AS set_held,
                    json_extract(value, '$[9]') AS new_held,
-                   json_extract(value, '$[10]') AS again_at
+                   json_extract(value, '$[10]') AS again_at,
+                   json_extract(value, '$[11]') AS in_anki
               FROM json_each(?)) AS c
       WHERE native_cards.id = c.id`,
     [
@@ -266,6 +280,7 @@ async function changeCards(
           c.set.held ? 1 : 0,
           c.held,
           c.again,
+          c.inAnki,
         ]),
       ),
     ],
@@ -311,7 +326,7 @@ function intended(
 }
 
 /** A card, or the one it was merged into, and whether others were merged into it. */
-const MERGED_CARD = `SELECT c.id, c.deck, c.schedule,
+const MERGED_CARD = `SELECT c.id, c.deck, c.schedule, c.suspended, c.in_anki,
     EXISTS (SELECT 1 FROM native_card_moves m WHERE m.lang = ? AND m.to_card = c.id) AS merged
   FROM native_cards c
   WHERE c.id = coalesce((SELECT to_card FROM native_card_moves WHERE lang = ? AND card = ?), ?)`;
@@ -343,7 +358,7 @@ export async function applyNativeEvent(
       await applyMerges(driver, e);
       return;
     case "NativeReviewsAdded":
-      await applyReviews(driver, ctx.id, e);
+      await applyReviews(driver, ctx, e);
       return;
     case "NativeNotesConverted": {
       await upsertNotetypes(driver, e.notetypes);
@@ -475,7 +490,7 @@ export async function applyNativeEvent(
         4,
         (e.decks ?? []).map((d) => [e.lang, d.name, JSON.stringify(d.options), null]),
       );
-      const add = await addToMerged(driver, ctx.id, e);
+      const add = await addToMerged(driver, ctx, e);
       await insertMany(
         driver,
         "INSERT OR IGNORE INTO native_notes (id, lang, notetype_id, data, key, origin, created_at)",
@@ -500,12 +515,17 @@ export async function applyNativeEvent(
         );
         for (const r of rows) held.add(Number(r["id"]));
       }
-      await heldAnswers(driver, ctx.id, add, held);
+      await heldAnswers(driver, ctx, add, held);
       const fresh = add.cards.filter((c) => !held.has(c.id));
+      const freshIds = new Set(fresh.map((c) => c.id));
+      const reviews = (add.reviews ?? []).filter((r) => freshIds.has(r.cardId));
+      const answers = byCard(reviews);
+      const inAnki = (c: NativeCard) =>
+        firstInAnki(ctx.createdAt, importedHold(c, answers.get(c.id) ?? []));
       await insertMany(
         driver,
-        "INSERT INTO native_cards (id, lang, note_id, ord, deck, schedule, due, suspended, position)",
-        9,
+        "INSERT INTO native_cards (id, lang, note_id, ord, deck, schedule, due, suspended, position, in_anki)",
+        10,
         fresh.map((c) => [
           c.id,
           e.lang,
@@ -516,10 +536,9 @@ export async function applyNativeEvent(
           c.schedule ? c.schedule.due : null,
           c.suspended ? 1 : 0,
           c.position,
+          e.origin === "vuurtoren" ? null : inAnki(c),
         ]),
       );
-      const freshIds = new Set(fresh.map((c) => c.id));
-      const reviews = (add.reviews ?? []).filter((r) => freshIds.has(r.cardId));
       await insertMany(
         driver,
         "INSERT OR IGNORE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous)",
@@ -583,6 +602,15 @@ export async function applyNativeEvent(
         schedule = cardNotBefore(again, e.notBefore);
       }
       await setSchedule(driver, cardId, schedule);
+      const off =
+        row["suspended"] === 1
+          ? answeredOnHold(row["in_anki"] === null ? null : String(row["in_anki"]))
+          : undefined;
+      if (off !== undefined)
+        await driver.exec("UPDATE native_cards SET suspended = 0, in_anki = ? WHERE id = ?", [
+          off,
+          cardId,
+        ]);
       await driver.exec(
         "INSERT OR REPLACE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous, not_before) VALUES (?,?,?,?,?,?,?,?,?,?)",
         [
@@ -1285,6 +1313,8 @@ export function nativeQueries(driver: SqlDriver) {
     },
 
     nativeMerged: (lang: string) => mergedInto(driver, lang),
+
+    nativeHolds: (lang: string) => holdsOf(driver, lang),
 
     async nativeNotesMark(lang: string) {
       const r = (

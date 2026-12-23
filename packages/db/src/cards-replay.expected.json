@@ -18,7 +18,8 @@
       "position": 0,
       "held": 0,
       "joined": null,
-      "again_at": null
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 102,
@@ -32,7 +33,8 @@
       "position": 0,
       "held": 0,
       "joined": null,
-      "again_at": null
+      "again_at": null,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     },
     {
       "id": 103,
@@ -46,7 +48,8 @@
       "position": 7.5,
       "held": 0,
       "joined": null,
-      "again_at": 1772366400005
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     },
     {
       "id": 104,
@@ -60,7 +63,8 @@
       "position": 3,
       "held": 0,
       "joined": null,
-      "again_at": null
+      "again_at": null,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     },
     {
       "id": 105,
@@ -74,7 +78,8 @@
       "position": 4,
       "held": 0,
       "joined": null,
-      "again_at": 1772366400005
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     },
     {
       "id": 106,
@@ -88,7 +93,8 @@
       "position": 9,
       "held": 0,
       "joined": null,
-      "again_at": null
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 107,
@@ -102,7 +108,8 @@
       "position": 11,
       "held": 0,
       "joined": null,
-      "again_at": null
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 109,
@@ -116,7 +123,8 @@
       "position": 8,
       "held": 0,
       "joined": null,
-      "again_at": 1772366400011
+      "again_at": 1772366400011,
+      "in_anki": null
     },
     {
       "id": 113,
@@ -130,7 +138,8 @@
       "position": 2.5,
       "held": 0,
       "joined": null,
-      "again_at": 1772366400005
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     }
   ],
   "native_decks": [

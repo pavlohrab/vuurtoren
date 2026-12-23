@@ -446,6 +446,9 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // When the card was last made new again ("Learn it again"): answers from before that do not
     // count, also when an import brings them later.
     `ALTER TABLE native_cards ADD COLUMN again_at INTEGER`,
+    // Whether Anki had the card on hold at the last import, and what was done with it here since
+    // (JSON, InAnki in cards-hold.ts).
+    `ALTER TABLE native_cards ADD COLUMN in_anki TEXT`,
   ],
 ];
 

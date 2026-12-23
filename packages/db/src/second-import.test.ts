@@ -14,6 +14,7 @@ import {
   sameAnswerId,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
+import { compareHlc } from "./ids.js";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
 import { newInImport } from "./second-import.js";
@@ -48,6 +49,8 @@ interface InAnki {
   key?: string;
   /** Made new again in Anki after its answers. */
   forgotten?: boolean;
+  /** On hold in Anki. */
+  hold?: boolean;
 }
 
 function file(...cards: InAnki[]): Added {
@@ -100,6 +103,7 @@ function file(...cards: InAnki[]): Added {
         deck: "Dutch",
         position: 0,
         ...(schedule ? { schedule } : {}),
+        ...(c.hold ? { suspended: true } : {}),
       };
     }),
     reviews: [...reviews.values()].flat(),
@@ -214,6 +218,21 @@ describe("a second import of a card that is here", () => {
     });
     expect(await reviewsOf(d)).toHaveLength(8);
     expect(await scheduleOf(d)).toEqual(LATER.cards[0]!.schedule);
+  });
+
+  it("Anki's memory holds when Anki does not have the start of the history", async () => {
+    // Only "review" answers: their replay alone gives another memory (88 days, not 10).
+    const part = (days: number[], stability: number, due: number) => {
+      const f = file({ id: 20, answers: days.map((day): Given => [day, 3, "review"]), due });
+      f.cards[0]!.schedule = { ...f.cards[0]!.schedule!, stability };
+      return f;
+    };
+    const later = part([-40, -10, 6], 10, 16);
+    const d = await one(async (x) => {
+      await bring(x, part([-40, -10], 8, 5));
+      await bring(x, later);
+    });
+    expect(await scheduleOf(d)).toEqual(later.cards[0]!.schedule);
   });
 
   it("a card that was new here gets its answers", async () => {
@@ -361,6 +380,18 @@ describe("a card the learner changed in Vuurtoren", () => {
     expect(await scheduleOf(d)).toEqual(replayReviews(all.slice(-1), CTX));
   });
 
+  it("a miss in Anki after it counts, also when the newest answer was given here", async () => {
+    const d = await one(async (x) => {
+      await bring(x, FIRST);
+      await again(x, 2);
+      await answer(x, 12);
+      await bring(x, file({ id: 20, answers: [...PAST, [6, 1], [8, 1]], due: 9 }));
+    });
+    const since = (await reviewsOf(d)).slice(-3);
+    const { stability, reps } = replayReviews(since, CTX)!;
+    expect(await scheduleOf(d)).toMatchObject({ stability, reps });
+  });
+
   it("nor do they come back after a new answer here", async () => {
     let mine: CardSchedule;
     const d = await one(async (x) => {
@@ -491,6 +522,276 @@ describe("a card that went into another one", () => {
     ];
     expect(await scheduleOf(second)).toEqual(await scheduleOf(first));
     expect(await reviewsOf(second)).toEqual(await reviewsOf(first));
+  });
+});
+
+describe("a card on hold", () => {
+  const at = (answers: Given[], hold: boolean, due = 90) =>
+    file({ id: 20, answers: [...PAST, ...answers], due, hold });
+  const onHold = async ({ repo }: Device, card = 200) =>
+    (await repo.nativeCard("nl", card))!.card.suspended === true;
+  const change = (d: Device, day: number, reason: "reverse" | "first", suspended: boolean) => {
+    clock = Math.max(clock, T0 + day * DAY);
+    return d.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason,
+      changes: [{ cardId: 200, suspended, ...(reason === "first" ? { position: -1 } : {}) }],
+    });
+  };
+
+  it.each([
+    ["put on hold in Anki since, with answers", at([], false), at([6], true), true],
+    ["taken off hold there, with answers", at([], true), at([6, 30], false), false],
+    ["put on hold there, without an answer", at([], false), at([], true), true],
+    ["taken off hold there, without an answer", at([], true), at([], false), false],
+    [
+      "a new card put on hold",
+      file({ id: 20, answers: [] }),
+      file({ id: 20, answers: [], hold: true }),
+      true,
+    ],
+  ])("%s: it is here too", async (_, first, second, hold) => {
+    const d = await one(async (x) => {
+      await bring(x, first);
+      expect((await bring(x, second)).map((e) => e.type)).toEqual(["NativeReviewsAdded"]);
+      expect(await bring(x, second)).toEqual([]);
+    });
+    expect(await onHold(d)).toBe(hold);
+    expect(await scheduleOf(d)).toEqual(second.cards[0]!.schedule);
+  });
+
+  it("the whole file, as 0.4.9 writes it, does the same", async () => {
+    const d = await one(async (x) => {
+      await x.repo.append(at([], true));
+      await x.repo.append(at([6], false));
+    });
+    expect(await onHold(d)).toBe(false);
+  });
+
+  it("an older file changes nothing", async () => {
+    for (const now of [true, false]) {
+      const d = await one(async (x) => {
+        await bring(x, at([], !now));
+        await bring(x, at([6], now));
+        expect(await bring(x, at([], !now))).toEqual([]);
+        await x.repo.append(at([], !now));
+      });
+      expect(await onHold(d)).toBe(now);
+    }
+  });
+
+  it("a third import follows Anki again", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      await bring(x, at([6], true));
+      await bring(x, at([6, 30], false));
+      expect(await onHold(x)).toBe(false);
+      await bring(x, at([6, 30, 60], true));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  it("an event without the field leaves the hold as it is", async () => {
+    for (const hold of [true, false]) {
+      const d = await one(async (x) => {
+        await bring(x, at([], hold));
+        const events = await newInImport(x.repo, "nl", [at([6], !hold)]);
+        const bare = structuredClone(events) as Extract<AppEvent, { type: "NativeReviewsAdded" }>[];
+        delete bare[0]!.holds;
+        await x.repo.appendAll(bare);
+        expect(await reviewsOf(x)).toHaveLength(7);
+      });
+      expect(await onHold(d)).toBe(hold);
+    }
+  });
+
+  /** The second of the day at which `file` has the answers of the card. */
+  const IN_ANKI = 20_000 / DAY;
+  const DONE: [string, boolean, (d: Device, day: number) => Promise<unknown>][] = [
+    ["put on hold", true, (d, day) => change(d, day, "reverse", true)],
+    ["taken off hold", false, (d, day) => change(d, day, "first", false)],
+    ["answered", false, (d, day) => answer(d, day)],
+    ["marked 'I know it'", false, known],
+    ["'Learn it again'", false, again],
+  ];
+
+  /** Anki has it on hold or not at the first import. A card on hold can't be answered. */
+  const starts = (act: (typeof DONE)[number][2], hold: boolean) =>
+    [[6, 30], []].flatMap((answers): [number[], boolean][] =>
+      (act === DONE[2]![2] ? [false] : [hold, !hold]).map((before) => [answers, before]),
+    );
+
+  it("what the English to Dutch setting holds stays on hold", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      await change(x, 3, "reverse", true);
+      await bring(x, at([6], true));
+      await bring(x, at([6, 30], false));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  it.each(DONE)("%s here since the last import: that holds", async (_, hold, act) => {
+    for (const [answers, before] of starts(act, hold)) {
+      const d = await one(async (x) => {
+        await bring(x, at([], before));
+        await act(x, 3);
+        await bring(x, at(answers, !hold));
+        expect(await onHold(x)).toBe(hold);
+        // Nor does Anki's hold, which did not change since, come with later answers.
+        await bring(x, at([6, 30, 60], !hold));
+      });
+      expect(await onHold(d)).toBe(hold);
+    }
+  });
+
+  it.each(DONE)("%s on another device, before or after: that holds", async (_, hold, act) => {
+    for (const [answers, before] of starts(act, hold)) {
+      const day = answers.length ? 3 : 40;
+      clock = T0;
+      const [a, b] = [await device("a"), await device("b")];
+      await bring(a, at([], before));
+      await sync(a, b);
+      if (day === 3) await act(b, day);
+      clock = Math.max(clock, T0 + 31 * DAY);
+      await bring(a, at([6, 30], !hold));
+      if (day === 40) await act(b, day);
+      await sync(a, b);
+      const got = await tables(a);
+      expect(await tables(b)).toEqual(got);
+      for (const d of [a, b]) {
+        await d.repo.rebuild();
+        expect(await tables(d)).toEqual(got);
+        expect(await onHold(d)).toBe(hold);
+      }
+    }
+  });
+
+  it("an answer given here that Anki has too does not stand in the way", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      // Then moved to Anki, answered there once more and put on hold.
+      await answer(x, 6 + IN_ANKI);
+      await bring(x, at([6, 30], true));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  it("but one of another device that Anki does not have does", async () => {
+    clock = T0;
+    const [a, b] = [await device("a"), await device("b")];
+    await bring(a, at([], false));
+    await sync(a, b);
+    await answer(b, 4, 1);
+    await answer(a, 6 + IN_ANKI);
+    clock = T0 + 31 * DAY;
+    await bring(a, at([6, 30], true));
+    expect(await onHold(a)).toBe(true);
+    await sync(a, b);
+    for (const d of [a, b]) expect(await onHold(d)).toBe(false);
+    expect(await tables(b)).toEqual(await tables(a));
+  });
+
+  it("what was done here before the last import does not count", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      await known(x, 3);
+      await bring(x, at([6], false));
+      await bring(x, at([6, 30], true));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  describe("that went into another one", () => {
+    const two = (a: Partial<InAnki>, b: Partial<InAnki>) =>
+      file(
+        { id: 20, answers: PAST, due: 5, key: "kat", ...a },
+        { id: 30, answers: [-9, -5], due: 3, key: "kat", ...b },
+      );
+    const merge = ({ repo }: Device, suspended = false) =>
+      repo.append({
+        type: "NativeCardsMerged",
+        lang: "nl",
+        merges: [
+          {
+            keep: 20,
+            from: [30],
+            fill: {},
+            more: {},
+            // Not as the cards are, so the schedule is worked out here.
+            cards: [{ card: 200, from: [300], before: [null, null], schedule: null, suspended }],
+            moves: [],
+          },
+        ],
+      });
+
+    it("is on hold when both are in Anki, and comes off with one of them", async () => {
+      const d = await one(async (x) => {
+        await bring(x, two({}, {}));
+        await merge(x);
+        await bring(x, two({ hold: true }, { answers: [-9, -5, 8] }));
+        expect(await onHold(x)).toBe(false);
+        await bring(x, two({ hold: true }, { answers: [-9, -5, 8], hold: true }));
+        expect(await onHold(x)).toBe(true);
+        await bring(x, two({ hold: true }, { answers: [-9, -5, 8, 12] }));
+      });
+      expect(await onHold(d)).toBe(false);
+    });
+
+    it("the two can stand in two events of one file", async () => {
+      const [first, second, third] = [
+        [{}, {}],
+        [{ hold: true }, { hold: true }],
+        [{}, { hold: true }],
+      ].map(([a, b]) => [
+        file({ id: 20, answers: PAST, due: 5, key: "kat", ...a }),
+        file({ id: 30, answers: [-9, -5], due: 3, key: "kat", ...b }),
+      ]);
+      const d = await one(async (x) => {
+        const add = async (files: Added[]) =>
+          x.repo.appendAll(await newInImport(x.repo, "nl", files));
+        await add(first!);
+        await merge(x);
+        await add(second!);
+        expect(await onHold(x)).toBe(true);
+        await add(third!);
+        expect(await newInImport(x.repo, "nl", third!)).toEqual([]);
+      });
+      expect(await onHold(d)).toBe(false);
+    });
+
+    it("a new card beside a studied one has no say", async () => {
+      const d = await one(async (x) => {
+        await bring(x, two({ hold: true }, { answers: [] }));
+        await merge(x, true);
+        expect(await onHold(x)).toBe(true);
+        await bring(x, two({ answers: [...PAST, 6] }, { answers: [], hold: true }));
+      });
+      expect(await onHold(d)).toBe(false);
+    });
+
+    it("a file with only one of them does not speak for the other", async () => {
+      const d = await one(async (x) => {
+        await bring(x, two({}, {}));
+        await merge(x);
+        await bring(x, file({ id: 30, answers: [-9, -5, 8], key: "kat", hold: true }));
+      });
+      expect(await onHold(d)).toBe(false);
+    });
+
+    it("what was done here before the merge holds after it", async () => {
+      const d = await one(async (x) => {
+        await bring(x, two({}, {}));
+        await known(x, 3);
+        await merge(x);
+        await bring(
+          x,
+          two({ answers: [...PAST, 6], hold: true }, { answers: [-9, -5, 8], hold: true }),
+        );
+      });
+      expect(await onHold(d)).toBe(false);
+    });
   });
 });
 
@@ -628,4 +929,193 @@ describe("two devices", () => {
     expect(await reviewsOf(a)).toHaveLength(8);
     expect(await scheduleOf(a)).toEqual(LATER.cards[0]!.schedule);
   });
+});
+
+/**
+ * One card on three devices that sync now and then, with answers, marks and holds here, and answers
+ * and holds in Anki that come in with a new or an old file. What the card should be is worked out
+ * from the log and from Anki alone. `SEEDS` runs more histories, `FROM` starts at another one.
+ */
+describe("random histories of one card", () => {
+  /** The same numbers in every run (mulberry32). */
+  function random(seed: number) {
+    let a = seed;
+    const next = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return <X>(list: readonly X[]): X => list[Math.floor(next() * list.length)]!;
+  }
+  const SEEDS = Number(process.env["SEEDS"] ?? 60);
+  const FROM = Number(process.env["FROM"] ?? 1);
+  const cardOf = async ({ repo }: Device) => (await repo.nativeCard("nl", 200))!.card;
+
+  /** Whether the card is on hold, by the rule: a change in Anki counts until it is used here. */
+  async function holdByRule({ repo }: Device): Promise<boolean> {
+    let hold = false;
+    let anki: { hold: boolean; last: number } | undefined;
+    /** Changed here since the last import, on hold by it, and held by the setting. */
+    let [changed, byImport, setting] = [false, false, false];
+    let answersHere = new Map<string, string>();
+    const known = new Set<string>();
+    for (const { id, event: e } of (await repo.events()).sort((a, b) => compareHlc(a.hlc, b.hlc))) {
+      if (e.type === "CardReviewed") {
+        known.add(sameAnswerId(e));
+        answersHere.set(id, sameAnswerId(e));
+        if (hold && byImport) hold = false;
+      } else if (e.type === "CardReviewUndone") {
+        const a = answersHere.get(e.reviewId);
+        if (a) known.delete(a);
+        answersHere.delete(e.reviewId);
+      } else if (e.type === "NativeCardsChanged") {
+        const next = e.changes[0]!.suspended!;
+        if (e.reason === "reverse" && !(hold && next)) setting = next;
+        [hold, changed, byImport] = [next, true, false];
+      } else if (e.type === "NativeNotesAdded" || e.type === "NativeReviewsAdded") {
+        const ids = (e.reviews ?? []).map(sameAnswerId);
+        const fresh = ids.some((a) => !known.has(a));
+        for (const a of ids) known.add(a);
+        const whole = e.type === "NativeNotesAdded";
+        const here = [...answersHere.values()];
+        const now = whole
+          ? { hold: e.cards[0]!.suspended === true, last: Math.max(...e.reviews!.map((r) => r.at)) }
+          : { hold: e.holds![0]!.suspended, last: e.holds![0]!.last! };
+        if ((whole && !fresh) || (anki && now.last < anki.last)) continue;
+        const inUse = whole
+          ? here.some((a) => !ids.includes(a))
+          : here.length > (e.holds![0]!.seen ?? 0);
+        if (!anki) hold = now.hold;
+        else if (now.hold !== anki.hold && !changed && !inUse && !setting) {
+          // One that is on hold here already stays the learner's own.
+          byImport = now.hold && (!hold || byImport);
+          hold = now.hold;
+        }
+        anki = now;
+        changed = false;
+        answersHere = new Map();
+      }
+    }
+    return hold;
+  }
+
+  it("keep every answer, and have the hold, the date and the memory they should", async () => {
+    const seen = { onHold: 0, off: 0, ankiLast: 0, ownLast: 0 };
+    for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+      const pick = random(seed);
+      clock = T0;
+      const devices = [await device("a"), await device("b"), await device("c")];
+      const given: Given[] = [...PAST];
+      const files: Added[] = [];
+      let [due, hold, day, relearned] = [5, pick([true, false]), 1, -Infinity];
+      const put = () => files.push(file({ id: 20, answers: [...given], due, hold }));
+      put();
+      await bring(devices[0]!, files[0]!);
+      for (const d of devices.slice(1)) await sync(devices[0]!, d);
+      const brought = new Set([files[0]!]);
+      const own = new Map<string, { at: number; rating: 1 | 3 }>();
+      const last = new Map<Device, string>();
+      const mayRelearn = pick([true, false]);
+      for (let step = 0; step < 20; step++) {
+        day += pick([0.1, 0.1, 1, 5, 20]);
+        clock = Math.max(clock, T0 + day * DAY);
+        const d = pick(devices);
+        const what = pick([
+          ...["answer", "answer", "undo", "hold", "hold", "sync", "sync"],
+          ...["Anki", "Anki", "Anki", "hold in Anki", "hold in Anki"],
+          ...["import", "import", "import", "import", "whole file"],
+          ...(mayRelearn ? ["again"] : []),
+        ]);
+        if (what === "answer") {
+          if ((await cardOf(d)).suspended) continue;
+          const rating = pick([1, 3, 3] as const);
+          const { id } = await answer(d, day, rating);
+          own.set(id, { at: T0 + day * DAY, rating });
+          last.set(d, id);
+        } else if (what === "undo") {
+          const id = last.get(d);
+          if (!id || T0 + day * DAY - own.get(id)!.at > DAY) continue;
+          await undo(d, id);
+          own.delete(id);
+          last.delete(d);
+        } else if (what === "hold") {
+          const suspended = pick([true, false]);
+          await d.repo.append({
+            type: "NativeCardsChanged",
+            lang: "nl",
+            reason: pick(["reverse", "first"] as const),
+            changes: [{ cardId: 200, suspended }],
+          });
+        } else if (what === "sync") await sync(d, pick(devices.filter((x) => x !== d)));
+        else if (what === "Anki") {
+          given.push([day, pick([1, 3, 3] as const), "review"]);
+          due = day + pick([0.01, 3, 30, 90]);
+          put();
+        } else if (what === "hold in Anki") {
+          hold = !hold;
+          put();
+        } else if (what === "again") {
+          await again(d, day);
+          relearned = T0 + day * DAY;
+        } else {
+          const f = pick([files.at(-1)!, files.at(-1)!, pick(files)]);
+          if (what === "whole file") await d.repo.append(f);
+          else {
+            await bring(d, f);
+            expect(await newInImport(d.repo, "nl", [f]), `seed ${seed}`).toEqual([]);
+          }
+          brought.add(f);
+        }
+      }
+      const [a, b, c] = devices as [Device, Device, Device];
+      for (const [x, y] of [
+        [a, b],
+        [b, c],
+        [a, c],
+        [a, b],
+      ] as const)
+        await sync(x, y);
+      const got = await tables(a);
+      for (const d of devices) {
+        expect(await tables(d), `seed ${seed}`).toEqual(got);
+        await d.repo.rebuild();
+        expect(await tables(d), `rebuilt, seed ${seed}`).toEqual(got);
+      }
+
+      const card = await cardOf(a);
+      expect(card.suspended === true, `hold, seed ${seed}`).toBe(await holdByRule(a));
+      seen[card.suspended ? "onHold" : "off"]++;
+      const all = await reviewsOf(a);
+      const inFiles = [...brought].flatMap((f) => f.reviews!);
+      expect(new Set(all.map(sameAnswerId)), `seed ${seed}`).toEqual(
+        new Set([...own.values(), ...inFiles].map(sameAnswerId)),
+      );
+      const counted = all.filter((r) => r.at > relearned);
+      if (!counted.length) {
+        expect(card.schedule, `new, seed ${seed}`).toBeUndefined();
+        continue;
+      }
+      const memory = replayReviews(
+        counted.map((r) => ({ ...r, kind: "review" as const })),
+        CTX,
+      )!;
+      const { stability, reps, lastReview } = card.schedule!;
+      expect({ reps, lastReview }, `seed ${seed}`).toEqual({
+        reps: counted.length,
+        lastReview: counted.at(-1)!.at,
+      });
+      expect(stability / memory.stability, `memory, seed ${seed}`).toBeCloseTo(1, 1);
+      // Anki answered last: its date holds.
+      const mine = [...own.values()].some((r) => r.at === lastReview);
+      seen[mine ? "ownLast" : "ankiLast"]++;
+      if (mine || relearned > -Infinity) continue;
+      const dues = [...brought].filter((f) => f.reviews!.at(-1)!.at === lastReview);
+      expect(
+        dues.map((f) => f.cards[0]!.schedule!.due),
+        `date, seed ${seed}`,
+      ).toContain(card.schedule!.due);
+    }
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(SEEDS / 20);
+  }, 240_000);
 });

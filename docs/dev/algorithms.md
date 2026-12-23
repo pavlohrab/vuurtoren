@@ -993,11 +993,13 @@ Cards in a filtered deck are imported into their home deck. A review card's due 
 
 Notes and cards keep their Anki ids. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
 
-**A second import** (`newInImport` in `packages/db/src/second-import.ts`) adds new notes and cards as the first one does. For a card that is already held, or that went into another card, it writes only the answers Vuurtoren does not have yet (`NativeReviewsAdded`). An answer with the same second and rating counts once. A card without a new answer is left alone, so the same file or an older one changes nothing.
+**A second import** (`newInImport` in `packages/db/src/second-import.ts`) adds new notes and cards as the first one does. For a card that is already held, or that went into another card, it writes only the answers Vuurtoren does not have yet (`NativeReviewsAdded`). An answer with the same second and rating counts once. A card without a new answer or another hold is left alone, so the same file or an older one changes nothing. All of an import is stored in one write.
 
 - When Anki has every answer the card had in Vuurtoren, the card takes Anki's schedule and due date.
 - Otherwise the memory is replayed from the answers of both, and the due date comes from the side that was answered last.
-- "I know it" holds: an import does not bring such a word back sooner.
+- "I know it" holds until the word is answered in Anki after it. Then the due date is Anki's.
+- A card put on hold in Anki since the last import goes on hold here, and one taken off hold there comes back. It stays as it is when it was changed in Vuurtoren since that import (its hold, "I know it", "Learn it again"), or answered here with an answer that Anki does not have. A card made of several is on hold when all of its studied cards in Anki are (`packages/db/src/cards-hold.ts`). Two files of a card with the same answers can't be told apart by age, so the one imported last decides.
+- An answer you undid in Vuurtoren comes back when Anki has it too.
 - After "Learn it again", only answers given in Anki after it count for the schedule. Older ones are added to the history, and the card stays new.
 - A deleted card gets nothing from another device's import. It comes back only when you import its deck again.
 

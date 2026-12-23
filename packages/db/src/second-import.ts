@@ -1,19 +1,21 @@
 /**
  * What an import from Anki has that is not here yet (spec S66). New words go in as they are. A card
- * that is here, or that went into another one, gets the answers given in Anki since.
+ * that is here, or that went into another one, gets the answers given in Anki since, and is on hold
+ * or not as it is there.
  */
 import type { CardReview, CardSchedule } from "@app/core";
 import { sameAnswerId } from "@app/core";
+import { byCard, holdAfter, importedHold, seenInAnki } from "./cards-hold.js";
 import { ankiKnowsAll } from "./cards-merge.js";
 import type { VuurtorenRepository } from "./repository.js";
-import type { AppEvent, ImportedSchedule } from "./types.js";
+import type { AppEvent, ImportedHold, ImportedSchedule } from "./types.js";
 
 type Added = Extract<AppEvent, { type: "NativeNotesAdded" }>;
 type Brought = Extract<AppEvent, { type: "NativeReviewsAdded" }>;
 
 /** A NativeReviewsAdded event ends at the card that takes it past this many answers. */
 const REVIEWS_PER_EVENT = 5000;
-/** Cards with new answers per event. */
+/** Cards per event. */
 const CARDS_PER_EVENT = 500;
 
 /**
@@ -21,7 +23,10 @@ const CARDS_PER_EVENT = 500;
  * Nothing when the file has nothing new.
  */
 export async function newInImport(
-  repo: Pick<VuurtorenRepository, "nativeCollection" | "nativeMerged" | "nativeCardReviews">,
+  repo: Pick<
+    VuurtorenRepository,
+    "nativeCollection" | "nativeMerged" | "nativeCardReviews" | "nativeHolds"
+  >,
   lang: string,
   events: readonly Added[],
 ): Promise<(Added | Brought)[]> {
@@ -64,52 +69,74 @@ export async function newInImport(
 }
 
 async function newAnswers(
-  repo: Pick<VuurtorenRepository, "nativeCardReviews">,
+  repo: Pick<VuurtorenRepository, "nativeCardReviews" | "nativeHolds">,
   lang: string,
   events: readonly Added[],
   here: (id: number) => number | undefined,
   schedules: ReadonlyMap<number, CardSchedule | undefined>,
 ): Promise<Brought[]> {
   const out: Brought[] = [];
-  let open: Brought | undefined;
-  for (const e of events) {
-    if (e.origin === "vuurtoren") continue;
-    const inFile = byCard(e.reviews ?? []);
-    /** Card here → the cards of the file for it. */
-    const files = new Map<number, Added["cards"]>();
-    for (const c of e.cards) {
+  let open: (Brought & { holds: ImportedHold[] }) | undefined;
+  const holds = await repo.nativeHolds(lang);
+  const inFile = byCard(events.flatMap((e) => (e.origin === "vuurtoren" ? [] : (e.reviews ?? []))));
+  /** Card here → the cards of the file for it, which can stand in several events. */
+  const files = new Map<number, { origin: Brought["origin"]; cards: Added["cards"] }>();
+  for (const { origin, cards } of events) {
+    if (origin === "vuurtoren") continue;
+    for (const c of cards) {
       const stay = here(c.id);
-      if (stay !== undefined && inFile.has(c.id)) files.set(stay, [...(files.get(stay) ?? []), c]);
+      if (stay === undefined) continue;
+      const file = files.get(stay);
+      if (file) file.cards.push(c);
+      else files.set(stay, { origin, cards: [c] });
     }
-    if (!files.size) continue;
-    const held = byCard(await repo.nativeCardReviews(lang, [...files.keys()]));
-    for (const [stay, cards] of files) {
+  }
+  const list = [...files];
+  for (let i = 0; i < list.length; i += CARDS_PER_EVENT) {
+    const some = list.slice(i, i + CARDS_PER_EVENT);
+    const held = byCard(
+      await repo.nativeCardReviews(
+        lang,
+        some.map(([stay]) => stay),
+      ),
+    );
+    for (const [stay, { origin, cards }] of some) {
       const own = held.get(stay) ?? [];
       const has = new Set(own.map(sameAnswerId));
       const brought = cards.map((card) => {
-        const all = inFile.get(card.id)!;
+        const all = inFile.get(card.id) ?? [];
         const reviews = all.filter((r) => {
           const id = sameAnswerId(r);
           return !has.has(id) && !!has.add(id);
         });
         return { card, all, reviews };
       });
+      const hold = holds.get(stay)!;
+      const seen = seenInAnki(
+        hold,
+        brought.flatMap((b) => b.all),
+      );
+      const inAnki = brought.map(({ card, all }) => ({
+        ...importedHold(card, all),
+        ...(seen ? { seen } : {}),
+      }));
       // A change by hand in Anki is no answer.
-      if (!brought.some((b) => b.reviews.some((r) => r.rating !== 0))) continue;
-      if (
-        !open ||
-        open.reviews.length >= REVIEWS_PER_EVENT ||
-        open.schedules.length >= CARDS_PER_EVENT
-      )
+      const answered = brought.some((b) => b.reviews.some((r) => r.rating !== 0));
+      if (!answered && (holdAfter(hold, inAnki, 0)?.suspended ?? hold.suspended) === hold.suspended)
+        continue;
+      if (!open || open.reviews.length >= REVIEWS_PER_EVENT || open.holds.length >= CARDS_PER_EVENT)
         out.push(
           (open = {
             type: "NativeReviewsAdded",
             lang,
-            origin: e.origin,
+            origin,
             reviews: [],
             schedules: [],
+            holds: [],
           }),
         );
+      open.holds.push(...inAnki);
+      if (!answered) continue;
       const now = schedules.get(stay);
       const before: ImportedSchedule["before"] = now
         ? {
@@ -119,6 +146,7 @@ async function newAnswers(
             answers: own.length,
           }
         : null;
+      const alone = brought.filter((b) => b.all.length).length === 1;
       for (const { card, all, reviews } of brought) {
         if (!reviews.length) continue;
         open.reviews.push(...reviews);
@@ -126,20 +154,10 @@ async function newAnswers(
           open.schedules.push({
             card: card.id,
             schedule: card.schedule,
-            ...(cards.length === 1 && ankiKnowsAll(now, own, all) ? { before } : {}),
+            ...(alone && ankiKnowsAll(now, own, all) ? { before } : {}),
           });
       }
     }
-  }
-  return out;
-}
-
-function byCard(reviews: readonly CardReview[]): Map<number, CardReview[]> {
-  const out = new Map<number, CardReview[]>();
-  for (const r of reviews) {
-    const list = out.get(r.cardId);
-    if (list) list.push(r);
-    else out.set(r.cardId, [r]);
   }
   return out;
 }
