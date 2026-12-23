@@ -300,6 +300,8 @@ export interface Kit {
   practice?: Partial<LivePracticeDeps>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
   topicSentences?: Record<string, number>;
+  /** The language server is away: no topic has a sentence. */
+  offline?: boolean;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -345,6 +347,7 @@ export async function todaySetup(o: Kit = {}) {
   t = start;
   const counts = { ...o.topicCounts };
   const sentences = { ...o.topicSentences };
+  const server = { offline: o.offline ?? false };
   const storage = o.storage ?? memoryStorage();
   const pack: LivePracticeDeps["dictionary"] = async (lemmas) =>
     Object.fromEntries(
@@ -384,6 +387,7 @@ export async function todaySetup(o: Kit = {}) {
     evidence: () => native.evidence,
     nativeMode: async () => profileMode(profile) === "native",
     topicMaterial: async (detects) => {
+      if (server.offline) return { words: [], sentences: [], unreachable: true };
       const topic = Object.keys(sentences).find(
         (id) => grammarTopic(id)?.detects[0] === detects[0],
       );
@@ -419,6 +423,7 @@ export async function todaySetup(o: Kit = {}) {
         return practice.lessonFromRefs(refs, plan, opts);
       },
       freshCount: async (id) => counts[id] ?? 0,
+      grammarAhead: practice.grammarAhead,
     },
     starterWords: async () => starter,
     ...o.deps,
@@ -482,6 +487,7 @@ export async function todaySetup(o: Kit = {}) {
     },
     today: today.today,
     startToday: today.startToday,
+    todayCounted: today.todayCounted,
     newsShelf: async () => [],
     saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),
   };
@@ -495,6 +501,7 @@ export async function todaySetup(o: Kit = {}) {
     storage,
     counts,
     sentences,
+    server,
     saveProfile,
     profile: () => profile,
     lessonsBuilt: () => built,

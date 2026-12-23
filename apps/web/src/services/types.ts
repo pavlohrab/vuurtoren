@@ -111,6 +111,11 @@ export type LessonSize = (typeof LESSON_SIZES)[number];
 export interface TodayView {
   plan: DayPlan;
   progress: PlanProgress;
+  /**
+   * A grammar lesson of the list is still being made, so the numbers of the day (`progress` and the
+   * minutes) are not known yet and are not to be shown. After `todayCounted()` a new look has them.
+   */
+  counting: boolean;
   /** The lesson size the lessons are cut by. */
   size: number;
   /** About how long the whole list takes, and what is left of it. */
@@ -120,8 +125,18 @@ export interface TodayView {
   stepNames: string[];
   /** The minutes the day's answers took. */
   spentMinutes: number;
-  /** What each lesson of the list holds. */
-  holds: LessonHolds[];
+  /**
+   * What each lesson of the list holds: what was asked and what there is still to ask. Null for a
+   * lesson whose number is not known yet.
+   */
+  holds: (LessonHolds | null)[];
+  /**
+   * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
+   * many are done. When only cards are left that no lesson can ask, `review` is their number: they
+   * wait on Review, and the day is done after them. Null when there is nothing to do.
+   */
+  next:
+    { index: number; of: number; left: number | null; done: number } | { review: number } | null;
 }
 
 /**
@@ -147,6 +162,8 @@ export interface TodayServices {
    * when everything is done, and when only cards for Review are left.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
+  /** Waits until the grammar lessons of the day are made, when `today()` says `counting`. */
+  todayCounted(): Promise<void>;
 }
 
 /** The route with its goals (spec S33 to S38). */

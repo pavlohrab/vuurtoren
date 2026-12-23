@@ -583,6 +583,15 @@ const TUNE_AFTER_MS = 20_000;
 /** Below this many known words a learner is a beginner: no perfect or past tense yet. */
 const BEGINNER_KNOWN = 800;
 
+/** A grammar lesson of the day's plan that is not opened yet. */
+export interface GrammarAhead {
+  exercises: Exercise[];
+  /** The language server did not answer: with it the lesson may be another one. */
+  unreachable: boolean;
+  /** Called when the learner gets the lesson: only then are its sentences shown ones. */
+  opened: () => void;
+}
+
 /** Create the practice part of AppServices. */
 export function createLivePractice(deps: LivePracticeDeps) {
   /** The running lesson's input, for a missed word's second go. */
@@ -1708,10 +1717,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * The exercises of one lesson of the day's plan: words by the plan's rules, or a grammar topic. An
-   * item without an exercise here cannot be asked on this device now. A `c:` ref is asked as its
-   * card's word; a card without a word has no exercise and is answered on Review. The skills in `off`
-   * hold for the words. The grammar lesson does not read them, as the day chose its topic.
+   * The exercises of one lesson of words of the day's plan, by the plan's rules. An item without an
+   * exercise here cannot be asked on this device now. A `c:` ref is asked as its card's word; a
+   * card without a word has no exercise and is answered on Review. The skills in `off` hold.
    */
   async function lessonFromRefs(
     refs: readonly ItemRef[],
@@ -1719,17 +1727,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: TodayOptions = {},
   ): Promise<Exercise[]> {
     forgetOtherDays(plan.day);
-    const lang = await deps.lang();
-    const isGrammar = (r: ItemRef) => parseRef(r).type === "g";
-    return [
-      ...(await wordLesson(
-        lang,
-        refs.filter((r) => !isGrammar(r)),
-        plan,
-        opts,
-      )),
-      ...(await grammarLesson(lang, refs.filter(isGrammar), plan, opts)),
-    ];
+    return wordLesson(await deps.lang(), refs, plan, opts);
   }
 
   /** The new card that the first answer to a word starts, as it was when its lesson was made. */
@@ -1829,23 +1827,26 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * The grammar lesson of the plan: its topic, or when that builds nothing the next one that does
-   * (S14), never a topic another lesson of the day has. A lesson left halfway goes on with the topic
-   * it began. The last exercise also stands for the refs past the lesson's length.
+   * A grammar lesson of the plan, made before it is opened, so that its number can be said: its
+   * topic, or when that builds nothing the next one that does (S14), never a topic another lesson of
+   * the day has (`avoid` too). A lesson left halfway goes on with the topic it began. Each exercise
+   * stands for one ref. The AI is not asked for sentences.
    */
-  async function grammarLesson(
-    lang: string,
+  async function grammarAhead(
     refs: readonly ItemRef[],
     plan: DayPlan,
-    opts: { aiSentences?: boolean },
-  ): Promise<Exercise[]> {
-    if (refs.length === 0) return [];
+    avoid: ReadonlySet<string>,
+  ): Promise<GrammarAhead> {
+    const lang = await deps.lang();
     const topicOfRef = (r: ItemRef) => {
       const p = parseRef(r);
       return p.type === "g" ? p.topic : null;
     };
     const own = topicOfRef(refs[0]!)!;
-    const others = new Set(plan.steps.flatMap((s) => (s.topic && s.topic !== own ? s.topic : [])));
+    const others = new Set([
+      ...avoid,
+      ...plan.steps.flatMap((s) => (s.topic && s.topic !== own ? s.topic : [])),
+    ]);
     let begun: string | undefined;
     for (const a of await repo.answersBetween(lang, plan.day, plan.dayEnd)) {
       if (!a.topic || !a.planRefs?.length) continue;
@@ -1855,41 +1856,39 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // What is left of a lesson can be shorter than a lesson.
     const least = Math.min(MIN_TOPIC_ITEMS, refs.length);
     let hits: Map<string, Set<string>> | null = null;
-    const build = async (topicId: string): Promise<Exercise[]> => {
+    const build = async (topicId: string): Promise<GrammarAhead | null> => {
       const topic = grammarTopic(topicId);
       // The server does not answer: only what is on the device can still give a lesson, the
       // learner's own texts and for de-het the starter nouns.
       const offline =
         hits && !asksStarterNouns(topicId) && ownSentences(topicId, hits).size < least;
-      if (!topic || offline) return [];
-      const { session, unreachable } = await topicSession(
+      if (!topic || offline) return null;
+      const { session, unreachable, opened } = await topicSession(
         {
           topicId,
           detects: topic.detects,
           kinds: topic.practice as ExerciseKind[],
           size: refs.length,
-          ...(opts.aiSentences && topicId === own ? { aiSentences: true } : {}),
         },
         false,
         least,
       );
       if (unreachable) hits ??= (await countFacts()).hits;
-      return session.map((e, i) => ({
-        ...e,
-        planRefs: i === session.length - 1 ? refs.slice(i) : [refs[i]!],
-      }));
+      if (!opened) return null;
+      const exercises = session.map((e, i) => ({ ...e, planRefs: [refs[i]!] }));
+      return { exercises, unreachable: hits !== null, opened };
     };
     const first = [...new Set(begun ? [begun, own] : [own])];
     for (const topicId of first) {
-      const session = await build(topicId);
-      if (session.length > 0) return session;
+      const lesson = await build(topicId);
+      if (lesson) return lesson;
     }
     for (const topicId of (await topicOrder(repo, lang, plan.stop, plan.day)).order) {
       if (first.includes(topicId) || others.has(topicId)) continue;
-      const session = await build(topicId);
-      if (session.length > 0) return session;
+      const lesson = await build(topicId);
+      if (lesson) return lesson;
     }
-    return [];
+    return { exercises: [], unreachable: hits !== null, opened: () => undefined };
   }
 
   /**
@@ -2531,7 +2530,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
    */
   /** Empty because the server's examples could not be reached: a ServerUnreachableError. */
   async function startTopicPractice(opts: TopicPracticeOptions): Promise<Exercise[]> {
-    const { session, unreachable } = await topicSession(opts, false);
+    const { session, unreachable, opened } = await topicSession(opts, false);
+    opened?.();
     if (session.length === 0 && unreachable) throw new ServerUnreachableError();
     return session;
   }
@@ -2539,13 +2539,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * The topic session, and whether it asks the AI provider for sentences. With `check` the
    * provider is never asked: `aiFill` says the session would ask it. Fewer than `least` exercises
-   * make no session.
+   * make no session. `opened` is called when the session is given to the learner: from then on its
+   * sentences are shown ones, and a second go comes from its topic.
    */
   async function topicSession(
     opts: TopicPracticeOptions,
     check: boolean,
     least = MIN_TOPIC_ITEMS,
-  ): Promise<{ session: Exercise[]; aiFill: boolean; wouldAsk?: boolean; unreachable?: true }> {
+  ): Promise<{
+    session: Exercise[];
+    aiFill: boolean;
+    wouldAsk?: boolean;
+    unreachable?: true;
+    opened?: () => void;
+  }> {
     if (!deps.topicMaterial || opts.detects.length === 0) return { session: [], aiFill: false };
     const lang = await deps.lang();
     // The check needs 5 items: 10 server examples decide it (a session builds as much from 40).
@@ -2659,17 +2666,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
       input.words = [...words, ...more.words.filter((w) => !had.has(w.key))];
       meanings = more.meanings;
     }
+    let opened: (() => void) | undefined;
     if (session.length < least) session = [];
-    else if (!check) {
+    else if (!check && session.length > 0) {
       // A second go takes no sentence of an earlier session.
       const fresh = used ? material.sentences.filter((s) => !used(s.text)) : material.sentences;
-      rememberShown(input, session);
-      lastTopic = { input: { ...input, sentences: fresh }, shown: [...session], meanings };
+      const shown = session;
+      const topic = { input: { ...input, sentences: fresh }, shown: [...shown], meanings };
+      opened = () => {
+        rememberShown(input, shown);
+        lastTopic = topic;
+      };
     }
     return {
       session,
       aiFill,
       wouldAsk,
+      ...(opened ? { opened } : {}),
       ...(material.unreachable ? { unreachable: material.unreachable } : {}),
     };
   }
@@ -3075,6 +3088,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     countTopics,
     askableKeys,
     askableRefs,
+    grammarAhead,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),
     answerExercise,

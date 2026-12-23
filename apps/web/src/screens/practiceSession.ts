@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Exercise } from "@app/core";
+import type { Before } from "../services/todayTypes.js";
 import { type ExerciseFeedback, type ExerciseSubmit, useToast } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
 import { buzz, moving, play as playSound, type PracticeFeel } from "../practice/feel.js";
@@ -47,6 +48,8 @@ export interface Resume {
   index: number;
   answered: Answered[];
   skipped: number;
+  missed?: ReadonlySet<string> | undefined;
+  before?: Before | undefined;
 }
 
 export interface CheckFailed {
@@ -67,6 +70,10 @@ export interface SessionState {
   streak: number;
   answered: Answered[];
   skipped: number;
+  /** What of the lesson was answered before this Start. */
+  before: Before;
+  /** Exercises of the lesson whose first answer was wrong. */
+  missed: ReadonlySet<string>;
   /** Exercises tried again after a miss (Say this sentence). */
   retried: ReadonlySet<string>;
   /** Exercises the learner said were heard wrong: their second go is not added. */
@@ -123,7 +130,7 @@ export type SessionEvent =
       type: "try-again" | "skip-speaking" | "skip-unheard" | "end-asked" | "end-cancelled" | "end";
     };
 
-export function initSession(planned: Exercise[], resume?: Resume): SessionState {
+export function initSession(planned: Exercise[], resume?: Resume, before?: Before): SessionState {
   return {
     exercises: planned,
     index: resume?.index ?? 0,
@@ -134,6 +141,8 @@ export function initSession(planned: Exercise[], resume?: Resume): SessionState 
     streak: 0,
     answered: resume?.answered ?? [],
     skipped: resume?.skipped ?? 0,
+    before: before ?? resume?.before ?? { done: 0, right: 0 },
+    missed: resume?.missed ?? new Set(),
     retried: new Set(),
     saidRight: new Set(),
     askedAnother: new Set(),
@@ -148,7 +157,7 @@ export function initSession(planned: Exercise[], resume?: Resume): SessionState 
   };
 }
 
-const isAgain = (x: Exercise) => x.id.endsWith("-again");
+export const isAgain = (x: Exercise) => x.id.endsWith("-again");
 
 /** The lesson ends. Ended early, `left` counts what was still open. */
 function finish(from: SessionState, early: boolean): SessionState {
@@ -225,7 +234,7 @@ function takeOut(s: SessionState, key: string, at: number): SessionState {
 }
 
 /** The lesson without the marked word on the screen, as Continue leaves it. */
-function withoutMarked(s: SessionState): SessionState {
+export function withoutMarked(s: SessionState): SessionState {
   const card = s.exercises[s.index];
   return s.marked && card ? { ...takeOut(s, card.key, s.index), marked: null } : s;
 }
@@ -253,15 +262,17 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         ...s.answered.filter((a) => !(retried && a.exercise.id === e.exercise.id)),
         { exercise: e.exercise, result: e.result },
       ];
+      // A right second try does not mend the first answer.
+      const missed = e.result.correct || retried ? s.missed : new Set(s.missed).add(e.exercise.id);
       // Moved on meanwhile: saved, so it counts in the lesson, but nothing shows on the next
       // exercise and a second go is not added. A right retry still takes its second go back.
       if (e.step !== s.step || !current) {
         const exercises =
           e.result.correct && retried ? withoutSecondGo(s, e.exercise) : s.exercises;
-        return settled({ ...s, busy: false, answered, exercises });
+        return settled({ ...s, busy: false, answered, missed, exercises });
       }
       // Ended while saving: as before, the second go it brings is not counted as left.
-      if (s.endWhenSaved) return finish({ ...s, answered }, true);
+      if (s.endWhenSaved) return finish({ ...s, answered, missed }, true);
       let exercises = s.exercises;
       // Right now means no second go.
       if (e.result.correct && retried) exercises = withoutSecondGo(s, current);
@@ -282,6 +293,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         ...s,
         exercises,
         answered,
+        missed,
         comesBack,
         streak: e.result.correct ? s.streak + 1 : 0,
         submitted: e.answer,
@@ -313,17 +325,21 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         ...s.answered.filter((a) => a.exercise.id !== e.exercise.id),
         { exercise: e.exercise, result: e.result },
       ];
+      const missed = new Set(s.missed);
+      missed.delete(e.exercise.id);
       // Moved on meanwhile: it counts as right and takes its second go back, nothing else.
       if (e.step !== s.step || !current)
         return settled({
           ...s,
           busy: false,
           answered,
+          missed,
           exercises: withoutSecondGo(s, e.exercise),
         });
       return settled({
         ...s,
         answered,
+        missed,
         exercises: withoutSecondGo(s, current),
         feedback: { correct: true },
         busy: false,
@@ -517,7 +533,7 @@ export function usePracticeSession(
   /** Keeps the lesson for coming back: a marked word is out, as after Continue. */
   const keep = (state: SessionState) => {
     if (focusKey === undefined) return;
-    const { exercises, index, feedback, answered, skipped } = withoutMarked(state);
+    const { exercises, index, feedback, answered, skipped, missed, before } = withoutMarked(state);
     // Nothing left: coming back starts from the day as it is now.
     if (index >= exercises.length) return clearLesson();
     rememberLesson({
@@ -526,6 +542,8 @@ export function usePracticeSession(
       index: feedback !== null ? Math.min(index + 1, exercises.length - 1) : index,
       answered,
       skipped,
+      missed,
+      before,
       listening,
     });
   };

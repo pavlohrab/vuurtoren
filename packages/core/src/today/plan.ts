@@ -84,14 +84,16 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
   });
   const room = size - grammar.sets.reduce((n, s) => n + s.size, 0);
   // A grammar lesson can fill the smallest day, so the checks fit in the room too.
-  const checks = input.knownChecks
-    .slice(0, Math.min(KNOWN_CHECKS_PER_DAY, Math.floor(size / 4), room))
-    .map(ref.known);
+  const checked = input.knownChecks.slice(
+    0,
+    Math.min(KNOWN_CHECKS_PER_DAY, Math.floor(size / 4), room),
+  );
+  const checks = checked.map(ref.known);
   const free = room - checks.length;
 
-  const pile = [...input.cards, ...input.items.filter((i) => !input.cardKeys.has(i.key))].sort(
-    byDue,
-  );
+  const due = [...input.cards, ...input.items.filter((i) => !input.cardKeys.has(i.key))];
+  // The answer to a check is its word's answer of the day, so what is due of it waits.
+  const pile = due.filter((e) => !checked.includes(e.key)).sort(byDue);
   const { few, most } = newWordRange(minutes, size);
   const top = pile.length === 0 ? free : most;
   const fresh = newWords(input, Math.min(free, Math.max(few, Math.min(top, free - pile.length))));
@@ -114,7 +116,7 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
         items: Array.from({ length: s.size }, (_, i) => ref.grammar(s.topic, i)),
       })),
     ],
-    spread: pile.length - kept.length,
+    spread: due.length - kept.length,
     grammarSaved: grammar.saved,
     ...(back && { away: { days: back.days } }),
   };

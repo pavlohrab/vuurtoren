@@ -410,7 +410,9 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   const checkKeys = [...(input.knownChecks ?? [])].filter((k) => sig.has(k));
   const dueKeys = [...new Set(items.map((s) => s.key))];
   // All of them in their order: a word may have no exercise that fits, and the lesson stops when full.
-  const keys = input.dueOnly ? [] : pickWords(signals, dueKeys, Infinity, input.now);
+  // A plan says what it asks: another word in an empty place would not be in its number.
+  const keys =
+    input.dueOnly || input.scheduled ? [] : pickWords(signals, dueKeys, Infinity, input.now);
   const starts = new Map([...dueKeys, ...keys, ...checkKeys].map((k) => [k, startOf(sig.get(k))]));
   const elo = replay(input.answers, starts);
   const favour = weakPoints(input.answers, input.now);

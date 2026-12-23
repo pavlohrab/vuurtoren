@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
-import { awayDays, awayStage, dayBack, daysBack, weatherState } from "./away.js";
+import { awayDays, awayStage, daysBack, weatherState } from "./away.js";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -40,19 +40,6 @@ describe("the way back", () => {
       false,
     ]);
   });
-  it("the newest day after 3 empty days", () => {
-    expect(dayBack([DAY0, DAY0 + 4 * DAY, DAY0 + 5 * DAY], DAY0 + 6 * DAY)).toEqual({
-      day: DAY0 + 4 * DAY,
-      days: 3,
-      first: true,
-    });
-    expect(dayBack([DAY0, DAY0 + 3 * DAY], DAY0 + 4 * DAY)).toBeNull();
-    expect(dayBack([DAY0, DAY0 + 4 * DAY], DAY0 + 20 * DAY)).toEqual({
-      day: DAY0 + 20 * DAY,
-      days: 15,
-      first: false,
-    });
-  });
   it("every day after 3 empty days, the newest first", () => {
     expect(daysBack([DAY0, DAY0 + 17 * DAY], DAY0 + 21 * DAY)).toEqual([
       { day: DAY0 + 21 * DAY, days: 3 },
@@ -60,12 +47,12 @@ describe("the way back", () => {
     ]);
   });
   it("no day back without an earlier day, in any order, and a day after today is left out", () => {
-    expect(dayBack([], DAY0)).toBeNull();
-    expect(dayBack([DAY0], DAY0)).toBeNull();
-    expect(dayBack([DAY0 + 5 * DAY, DAY0, DAY0 + 4 * DAY], DAY0 + 5 * DAY)!.day).toBe(
-      DAY0 + 4 * DAY,
-    );
-    expect(dayBack([DAY0, DAY0 + 30 * DAY], DAY0 + DAY)).toBeNull();
+    expect(daysBack([], DAY0)).toEqual([]);
+    expect(daysBack([DAY0], DAY0)).toEqual([]);
+    expect(daysBack([DAY0 + 5 * DAY, DAY0, DAY0 + 4 * DAY], DAY0 + 5 * DAY)).toEqual([
+      { day: DAY0 + 4 * DAY, days: 3 },
+    ]);
+    expect(daysBack([DAY0, DAY0 + 30 * DAY], DAY0 + DAY)).toEqual([]);
   });
   it("counts dates over a clock change, when a day has 23 or 25 hours", () => {
     for (const [month, date] of [
@@ -73,8 +60,8 @@ describe("the way back", () => {
       [9, 25], // and ended on Sunday 25 October
     ] as const) {
       const at = (n: number) => studyDayStart(new Date(2026, month, date + n, 12).getTime());
-      expect(dayBack([at(-2)], at(1))).toBeNull();
-      expect(dayBack([at(-2)], at(2))).toEqual({ day: at(2), days: 3, first: true });
+      expect(daysBack([at(-2)], at(1))).toEqual([]);
+      expect(daysBack([at(-2)], at(2))).toEqual([{ day: at(2), days: 3 }]);
     }
   });
 });

@@ -37,15 +37,6 @@ export function daysBack(
     .reverse();
 }
 
-/** The newest of `daysBack`; `first` when there is no earlier one. */
-export function dayBack(
-  active: readonly number[],
-  today: number,
-): { day: number; days: number; first: boolean } | null {
-  const backs = daysBack(active, today);
-  return backs[0] ? { ...backs[0], first: backs.length === 1 } : null;
-}
-
 /** What a lighthouse that weathered for `days` days takes to be lit again: 2, 3 or 4 layers. */
 export const weatherLayers = (days: number): number => awayStage(days) + 1;
 

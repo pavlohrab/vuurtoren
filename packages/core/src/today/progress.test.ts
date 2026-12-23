@@ -7,6 +7,7 @@ import {
   nextLesson,
   openLessons,
   planProgress,
+  measuredMinutes,
 } from "./progress.js";
 import { parseRef, ref } from "./refs.js";
 import type { DayPlan, DoneFacts, ItemRef } from "./types.js";
@@ -182,5 +183,49 @@ describe("today's progress", () => {
       [4, "words", 12, 4],
     ]);
     expect(open[0]).toEqual(nextLesson(normalDay, f, 10));
+  });
+});
+
+it("measured minutes cap each answer at 60 s", () => {
+  expect(measuredMinutes([30_000, 30_000, 600_000])).toBe(2);
+  expect(measuredMinutes(Array<number>(40).fill(30_000))).toBe(20);
+  expect(measuredMinutes([])).toBe(0);
+});
+
+describe("items that no lesson asks", () => {
+  it("what no exercise stands for is in no number, and the other lessons keep their words", () => {
+    const p = planOf({ words: 20, grammar: [8] });
+    const refs = p.steps[1]!.items;
+    const five = { out: new Set(refs.slice(5)) };
+    expect(planProgress(p, none, 10, five)).toMatchObject({ total: 25, left: 25, lessons: 3 });
+    expect(lessonSlots(p, 10, five).map((s) => s.refs.length)).toEqual([10, 5, 10]);
+    // The last answer does the refs past the end too, and they still count for nothing.
+    expect(planProgress(p, factsWith(...refs), 10, five)).toMatchObject({ total: 25, done: 5 });
+    const no = { out: new Set(refs) };
+    expect(planProgress(p, none, 10, no)).toMatchObject({ total: 20, lessons: 2, lessonsLeft: 2 });
+    expect(openLessons(p, none, 10, no).map((l) => [l.index, l.of, l.refs[0]])).toEqual([
+      [1, 2, ref.card(0)],
+      [2, 2, ref.card(10)],
+    ]);
+  });
+
+  it("a card for Review is in the day's count and in no lesson", () => {
+    const p = planOf({ words: 14, grammar: [] });
+    const review = { review: new Set([ref.card(3), ref.card(4), ref.card(13)]) };
+    expect(planProgress(p, none, 5, review)).toMatchObject({ total: 14, lessons: 3 });
+    expect(openLessons(p, none, 5, review).map((l) => [l.planned, l.refs.length])).toEqual([
+      [3, 3],
+      [5, 5],
+      [3, 3],
+    ]);
+    const only = { review: new Set(p.steps[0]!.items) };
+    expect(planProgress(p, none, 5, only)).toMatchObject({
+      total: 14,
+      left: 14,
+      finished: false,
+      lessons: 0,
+      lessonsLeft: 0,
+    });
+    expect(openLessons(p, none, 5, only)).toEqual([]);
   });
 });

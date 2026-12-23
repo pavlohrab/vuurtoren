@@ -27,6 +27,7 @@ import {
   awayDays,
   creditOf,
   daySize,
+  isIgnored,
   newWordRange,
   nextStudyDayStart,
   paceOf,
@@ -41,6 +42,8 @@ import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
 const DAY_MS = 86_400_000;
+const ignoredIn = (info: ReadonlyMap<string, WordInfo>, key: string): boolean =>
+  isIgnored(key, (k) => info.get(k)?.state === "ignored");
 const STOPS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
 /** A scheduled word of a lower level comes early only this far from due and from its last answer. */
 const EARLY_FROM_DUE_MS = 14 * DAY_MS;
@@ -127,7 +130,7 @@ export async function dayPlanInput(
     repo.startDay(lang),
   ]);
   const info = new Map(infos.map((w) => [w.key, w]));
-  const ignored = (key: string | null) => key !== null && info.get(key)?.state === "ignored";
+  const ignored = (key: string | null) => key !== null && ignoredIn(info, key);
   const cardById = new Map(started.map((c) => [c.id, c]));
   /** Words whose card was answered: their practice items are retired (S9). */
   const cardKeys = new Set(started.flatMap((c) => (c.key ? [c.key] : [])));
@@ -141,7 +144,15 @@ export async function dayPlanInput(
   ]);
 
   const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
-  const knownChecks = waitingChecks({ marks, startDay, day, items, started, doneToday, listed });
+  const knownChecks = waitingChecks({
+    marks: marks.filter((m) => !ignored(m.key)),
+    startDay,
+    day,
+    items,
+    started,
+    doneToday,
+    listed,
+  });
   const checked = new Set(knownChecks);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.
@@ -157,16 +168,20 @@ export async function dayPlanInput(
     const recall = () => retrievability((day - lastReview) / DAY_MS, stability, decay);
     return [{ ref: ref.card(id), key: c.key ?? "", due, ...(away ? { recall: recall() } : {}) }];
   });
-  const dueItems: DueEntry[] = items
-    .filter(
-      (i) => i.due < dayEnd && (i.lastReview ?? 0) < day && !cardKeys.has(i.key) && !ignored(i.key),
-    )
-    .map((i) => ({
-      ref: ref.item(i.key, i.skill),
-      key: i.key,
-      due: i.due,
-      ...(away ? { recall: recallAt(i, day) } : {}),
-    }));
+  const dueItems: DueEntry[] = onceWithCard(
+    items
+      .filter(
+        (i) =>
+          i.due < dayEnd && (i.lastReview ?? 0) < day && !cardKeys.has(i.key) && !ignored(i.key),
+      )
+      .map((i) => ({
+        ref: ref.item(i.key, i.skill),
+        key: i.key,
+        due: i.due,
+        ...(away ? { recall: recallAt(i, day) } : {}),
+      })),
+    new Set(fresh.flatMap((c) => c.key ?? [])),
+  );
 
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
@@ -283,6 +298,19 @@ export function lastAnswers(
 }
 
 /**
+ * Of a word whose card waits, only the skill that came due first: its first answer starts the card,
+ * and a card's review does all exercises of the word (S9), so the list would ask one and count more.
+ */
+function onceWithCard(due: readonly DueEntry[], waiting: ReadonlySet<string>): DueEntry[] {
+  const first = new Map<string, DueEntry>();
+  for (const e of due) {
+    const had = first.get(e.key);
+    if (!had || e.due < had.due || (e.due === had.due && e.ref < had.ref)) first.set(e.key, e);
+  }
+  return due.filter((e) => !waiting.has(e.key) || first.get(e.key) === e);
+}
+
+/**
  * The words marked I know it that wait for their check (S20), oldest mark first: marked on or after
  * the start day and before this day, and not answered since, in an exercise or on a card. A check
  * that the last plan listed and that still waits goes behind the others: a word that cannot be
@@ -323,7 +351,7 @@ function neverPracticed({ fresh, info, practiced, cardKeys }: NewCards) {
   return fresh.flatMap(({ key, deck, position }) => {
     if (key === null || practiced.has(key) || cardKeys.has(key)) return [];
     const state = info.get(key)?.state;
-    if (state === "known" || state === "ignored") return [];
+    if (state === "known" || ignoredIn(info, key)) return [];
     return [{ key, deck, state, saved: position < 0 }];
   });
 }
@@ -410,6 +438,7 @@ function newWordLists(
         (w.state === "seen" || w.state === "unknown") &&
         w.noteIds.length === 0 &&
         !listed.has(w.key) &&
+        !ignoredIn(o.info, w.key) &&
         !o.practiced.has(w.key) &&
         !o.doneToday.has(w.key),
     )
@@ -475,7 +504,7 @@ async function earlyWords(o: {
       c.due - o.day > EARLY_FROM_DUE_MS &&
       o.day - c.lastReview > EARLY_SINCE_ANSWER_MS &&
       !o.taken.has(c.key) &&
-      o.info.get(c.key)?.state !== "ignored",
+      !ignoredIn(o.info, c.key),
   );
   if (candidates.length === 0) return [];
 

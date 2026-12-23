@@ -13,6 +13,9 @@ export interface LiveLesson<E, A> {
   index: number;
   answered: A[];
   skipped: number;
+  /** `SessionState.missed` and `before`, so that the counts go on too. */
+  missed: ReadonlySet<string>;
+  before: { done: number; right: number };
   listening: boolean;
 }
 

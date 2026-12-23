@@ -72,6 +72,7 @@ import type {
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  CardAnswer,
   GivenAnswer,
   HighlightColor,
   SuggestedWord,
@@ -587,7 +588,10 @@ export async function createRepository(
     /** The facts of `word`, under each of its names that was asked for. */
     const factsOf = (word: string): WordFacts[] =>
       namesOf(word).flatMap((key) => (keys === undefined || wanted.has(key) ? [get(key)] : []));
-    /** Of the states of one word under its names, the newest. */
+    /**
+     * Of the states of one word under its names, the newest. `ignoredMarks` works out the ignored
+     * ones again in SQL, so a change here is a change there.
+     */
     const states = new Map<string, Row>();
     /**
      * Ignore under a name that went stays with that name: a double is ignored to be rid of it,
@@ -1044,13 +1048,17 @@ export async function createRepository(
     ignoredMarks: (lang) =>
       read(async () => {
         const rows = await driver.exec(
-          // Of the states of one word under its names the newest counts, as in `loadWords`.
-          `SELECT key, updated_hlc FROM word_overrides o WHERE lang = ?1 AND state = 'ignored'
-              AND NOT EXISTS (SELECT 1 FROM (${WORDS_NOW}) w
-                JOIN word_overrides n ON n.lang = ?1 AND n.key = w.key
-               WHERE w."to" = o.key AND n.state <> 'ignored' AND n.updated_hlc > o.updated_hlc)
-            ORDER BY key`,
-          [lang, lang],
+          // Of the states of one word under its names the newest counts, as in `loadWords`, which
+          // works out the states. A change to one is a change to the other.
+          `WITH now AS MATERIALIZED (${WORDS_NOW})
+           SELECT o.key, o.updated_hlc FROM word_overrides o
+             LEFT JOIN now m ON m.key = o.key
+            WHERE o.lang = ?1 AND o.state = 'ignored'
+              AND NOT EXISTS (SELECT 1 FROM word_overrides n LEFT JOIN now w ON w.key = n.key
+                 WHERE n.lang = ?1 AND coalesce(w."to", n.key) = coalesce(m."to", o.key)
+                   AND n.state <> 'ignored' AND n.updated_hlc > o.updated_hlc)
+            ORDER BY o.key`,
+          [lang],
         );
         return rows.map((r) => ({
           key: String(r["key"]),
@@ -1082,6 +1090,25 @@ export async function createRepository(
         ).map((r) => Number(r["card_id"])),
       ),
 
+    cardAnswers: (lang, since, until) =>
+      read(async () =>
+        (
+          await driver.exec(
+            `SELECT r.card_id, r.at, r.rating, r.duration_ms,
+                    json_extract(e.payload, '$.via') AS via
+               FROM ${OWN_REVIEWS}
+              WHERE r.lang = ? AND r.at >= ? AND r.at < ? ORDER BY r.at, r.id`,
+            [lang, since, until],
+          )
+        ).map((r): CardAnswer => ({
+          cardId: Number(r["card_id"]),
+          at: Number(r["at"]),
+          rating: Number(r["rating"]),
+          ms: Number(r["duration_ms"]),
+          ...(r["via"] === "practice" || r["via"] === "cloze" ? { via: r["via"] } : {}),
+        })),
+      ),
+
     planRefsAnswered: (lang, since, until) =>
       read(async () => {
         const rows = await driver.exec(
@@ -1106,7 +1133,7 @@ export async function createRepository(
         const words = await wordsNow(driver, lang);
         return (
           await driver.exec(
-            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs,
+            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs, a.result,
                     json_extract(e.payload, '$.skill') AS skill, json_extract(e.payload, '$.ms') AS ms
                FROM practice_answers a JOIN events e ON e.id = a.id
               WHERE a.lang = ? AND a.at >= ? AND a.at < ? ORDER BY a.at, a.id`,
@@ -1120,6 +1147,7 @@ export async function createRepository(
             skill: String(r["skill"]) as Skill,
             at: Number(r["at"]),
             ms: Number(r["ms"] ?? 0),
+            ...(Number(r["result"]) > 0 ? {} : { wrong: true as const }),
             ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
             ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
             ...(refs.length ? { planRefs: refs } : {}),

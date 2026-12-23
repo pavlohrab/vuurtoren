@@ -220,6 +220,23 @@ describe("buildDayPlan", () => {
     expect(words(p).slice(22)).toEqual(due(10, 1000).map((e) => e.ref));
     expect(p.spread).toBe(0);
   });
+  it("a word that is checked today is on the list once, and waits with its card or exercise", () => {
+    const cards = [{ ref: ref.card(1), key: "w0", due: DAY0 - DAY }, ...due(3, 10)];
+    const items = ["recall" as const, "recognition" as const].map((skill) => ({
+      ref: ref.item("w1", skill),
+      key: "w1",
+      due: DAY0 - DAY,
+    }));
+    const p = buildDayPlan(day({ cards, items, knownChecks: keysOf(2) }));
+    expect(ofKind(p, "k")).toEqual([ref.known("w0"), ref.known("w1")]);
+    expect(ofKind(p, "c")).toEqual([10, 11, 12].map(ref.card));
+    expect(ofKind(p, "x")).toEqual([]);
+    expect(p.spread).toBe(3);
+    // A check that has to wait for another day keeps no due word off the list.
+    const full = buildDayPlan(day({ minutes: 5, cards, knownChecks: ["a", "b", "w0"] }));
+    expect(ofKind(full, "k")).toEqual([ref.known("a"), ref.known("b")]);
+    expect(ofKind(full, "c")).toContain(ref.card(1));
+  });
   it("300 checks: 10 today, 3 of them first", () => {
     const items = words(buildDayPlan(day({ cards: due(100), knownChecks: keysOf(300) })));
     expect(items.slice(0, 4)).toEqual([...keysOf(3).map(ref.known), ref.card(0)]);
