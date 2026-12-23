@@ -253,4 +253,10 @@ test("the cover in Continue reading has its title small, in the dark band", asyn
   expect(c.y + c.height - (t.y + t.height)).toBeLessThanOrEqual(1);
   // Three lines of 13/1.2 with 9 px under them at most.
   expect(t.height).toBeLessThanOrEqual(56);
+  // This one has two lines, as in the mock, so it stays off the drawing.
+  await expect(title).toHaveText("De verloren fiets");
+  expect(t.height).toBeLessThanOrEqual(41);
+  // Optional's covers have no sign in the corner either.
+  await expect(page.locator(".opt-cover .k-cover-title").first()).toBeVisible();
+  await expect(page.locator(".opt-cover .k-cover-kind:visible")).toHaveCount(0);
 });

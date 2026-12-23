@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { rememberTopicEntry } from "./practiceReturn.js";
+import { rememberLessonEntry } from "./practiceReturn.js";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -138,7 +138,7 @@ async function toGrammarAndBack(
   history: ReturnType<typeof createMemoryHistory>,
   there: () => unknown = () => {},
 ) {
-  rememberTopicEntry(history.location.state.__TSR_key);
+  rememberLessonEntry(history.location.state);
   act(() => history.push("/grammar"));
   await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
   await there();
@@ -541,6 +541,22 @@ describe("Practice session", () => {
     // One way back: the general next steps stay out.
     expect(screen.queryByRole("navigation", { name: "Next steps" })).not.toBeInTheDocument();
   });
+
+  it.each(["/practice?start=1", "/practice?start=1&from=today"])(
+    "Practice in the menu leads from the end of a lesson (%s) to the page Practice",
+    async (path) => {
+      const ex = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+      const { user } = setup([ex], path);
+      await beginRested(user);
+      await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
+      await onPanel(user, "Finish");
+      await screen.findByRole("heading", { name: "Lesson done" });
+      const menu = screen.getByRole("navigation", { name: "Main" });
+      await user.click(within(menu).getByRole("link", { name: "Practice" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
+    },
+  );
 
   it("offers another example after a sentence exercise, and marks a missed word's second go", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
@@ -1459,6 +1475,7 @@ describe("a sentence the AI can't check", () => {
     return { ...app, check };
   }
   const field = () => screen.getByRole("textbox", { name: "Your answer" });
+  let phoneBack = () => {};
   async function write(user: ReturnType<typeof userEvent.setup>) {
     await user.type(
       await screen.findByRole("textbox", { name: "Your answer" }),
@@ -1522,11 +1539,20 @@ describe("a sentence the AI can't check", () => {
     expect(localStorage.getItem("vuurtoren.practice.today")).toBeNull();
   });
 
-  it("offers the AI settings for a refused key, and coming back finds the page", async () => {
-    const { user, history } = await failing(
-      [sentence("fiets"), sentence("huis")],
+  it.each([
+    ["Back", (h: ReturnType<typeof createMemoryHistory>) => h.back()],
+    ["the phone's Back", () => phoneBack()],
+  ])("AI settings, then %s: the lesson goes on where it was", async (_way, goBack) => {
+    vi.stubGlobal("__VUURTOREN_DESKTOP__", {
+      back: { listen: (cb: () => void) => ((phoneBack = cb), () => {}), exit: async () => {} },
+    });
+    const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const { user, history, check, services } = await failing(
+      [choice, sentence("fiets"), sentence("huis")],
       new AIError("401: bad key", "auth", 401),
     );
+    await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
+    await onPanel(user, "Continue");
     await write(user);
     await user.click(screen.getByRole("link", { name: "AI settings →" }));
     await waitFor(() => expect(history.location.pathname).toBe("/settings"));
@@ -1534,10 +1560,13 @@ describe("a sentence the AI can't check", () => {
     // The lesson is off the screen before we go back.
     expect(await screen.findByRole("button", { name: "Test connection" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument();
-    // Only a grammar page keeps a lesson: this one is over.
-    history.back();
-    expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: "Your answer" })).toBeNull();
+    act(() => goBack(history));
+    await place("2 of 3");
+    expect(field()).toBeVisible();
+    expect(screen.getByText("fiets")).toBeInTheDocument();
+    expect(services.startPractice).toHaveBeenCalledTimes(1);
+    // The question before it is not asked again.
+    expect(check.mock.calls.map(([x]) => x.id)).toEqual([choice.id, "fiets"]);
   });
 
   it("says a locked key is locked, with Continue and the AI settings", async () => {

@@ -19,7 +19,13 @@ import { answersSaved } from "../answerSaves.js";
 import { isPlanned } from "../lessonCounts.js";
 import { countLessonToday } from "../lessonToday.js";
 import { readStartOptions } from "../practiceOptions.js";
-import { cameBackFromTopic, clearLesson, type LiveLesson, liveLesson } from "../practiceReturn.js";
+import {
+  cameBackToLesson,
+  clearLesson,
+  type LiveLesson,
+  liveLesson,
+  rememberLessonEntry,
+} from "../practiceReturn.js";
 import type { Answered } from "../practiceSession.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { useLeaveLesson } from "./leave.js";
@@ -76,7 +82,9 @@ function Lesson({ which }: { which: Which }) {
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
-  const cameBack = useRef(cameBackFromTopic(entry));
+  const cameBack = useRef(cameBackToLesson(entry));
+  // Once, as on Practice.
+  useEffect(() => rememberLessonEntry(undefined), []);
 
   useEffect(() => {
     let here = true;

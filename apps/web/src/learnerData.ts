@@ -39,7 +39,6 @@ type Writer = {
 /** The services that write them. A sync tells `learnerChanged` itself, once changes came in. */
 const WRITERS: ReadonlySet<PropertyKey> = new Set<Writer>([
   "answerExercise",
-  "creditRung",
   "markTopicPractised",
   "answerReview",
   "undoReview",
