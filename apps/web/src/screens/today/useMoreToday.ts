@@ -17,7 +17,8 @@ type MoreToday =
 /**
  * Asked with every reading of the day, so also after a lesson, a text, Review and a sync. What an
  * earlier reading said stays until the new answer is there. A question that fails counts as
- * nothing there, and the next one takes its place.
+ * nothing there, and the next one takes its place. Without an answer about due words nobody knows
+ * whether some are left, so no new words are offered.
  */
 export function useMoreToday() {
   const services = useServices();
@@ -41,7 +42,7 @@ export function useMoreToday() {
       ? { name: "due", words: due.data.refs.length }
       : slips.isPending
         ? { name: "wait" }
-        : more && !more.usedToday
+        : !due.isError && more && !more.usedToday
           ? { name: "new", words: more.keys.length }
           : { name: "tomorrow", tomorrow: tomorrow.isError ? null : tomorrow.data };
   return { now, tomorrow: tomorrow.isError ? null : tomorrow.data };

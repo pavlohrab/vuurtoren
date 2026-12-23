@@ -1,9 +1,13 @@
 /** More words after the day's list: those that are due, then new ones, then tomorrow's number. */
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import type { TodayView } from "../../services/types.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { TODAY_KEY, TODAY_KEYS } from "../../todayQuery.js";
 import { moreNewWords, tomorrowLine } from "../../todayText.js";
 import { Bar } from "./PlateRows.js";
+import { isOld } from "./startNext.js";
 import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
 
 /**
@@ -21,6 +25,15 @@ export function MoreWords({
 }) {
   const { now } = useMoreToday();
   const firstWeek = useFirstWeek();
+  const qc = useQueryClient();
+  // Over 4:00 the offer is of the old day: the new one is read, and nothing is started.
+  const onClick = (e: MouseEvent) => {
+    // A new tab or window reads the day itself.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!isOld(qc.getQueryState<TodayView | null>(TODAY_KEY))) return;
+    e.preventDefault();
+    for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey });
+  };
   return <div className="td-more">{part()}</div>;
 
   function part() {
@@ -48,6 +61,7 @@ export function MoreWords({
           to="/lesson"
           search={{ [due ? "due" : "more"]: "1", from: "today" }}
           className="k-btn k-btn--lg k-btn--secondary"
+          onClick={onClick}
         >
           {due ? NEW_TEXTS.moreDue(now.words) : moreNewWords(now.words, finished)}
         </Link>

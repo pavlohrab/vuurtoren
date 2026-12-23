@@ -1025,3 +1025,141 @@ test("a meter has the full width of a plain block", async ({ page }) => {
   const { width, height } = await box(meter);
   expect([width, height]).toEqual([300, 4]);
 });
+
+/** Text at twice its size from the start, as a phone's own setting makes it. */
+const bigText = (page: Page) =>
+  page.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const css = await response.text();
+    const twice = css.replace(
+      /(font(?:-size)?:[^;}]*?)(\d*\.?\d+)px/g,
+      (_, a, n) => `${a}${2 * n}px`,
+    );
+    await route.fulfill({ response, body: twice });
+  });
+
+test.describe("the word card over a lesson on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, serviceWorkers: "block" });
+
+  /** The card of the last word of the result. */
+  async function openCard(page: Page) {
+    await page.goto("/?demo");
+    await page.goto("/practice?words=gracht&start=1&demo");
+    const answer = page.locator(".practice-card .ex-choice").first();
+    await takesTaps(page, answer);
+    await answer.tap();
+    // At its own place: a tap by locator would scroll the lesson first.
+    const word = page.locator(".ex-strip-dutch [data-word]").last();
+    await expect.poll(() => inSight(word)).toBe(true);
+    const { x, y, width, height } = await box(word);
+    expect(await top(page)).toBe(0);
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(page.locator('.k-sheet[data-size="peek"]:not([data-moving])')).toBeVisible();
+  }
+  const x = (page: Page) => page.getByRole("button", { name: "Close the lesson" });
+  const top = (page: Page) => page.locator(".k-lesson-scroll").evaluate((el) => el.scrollTop);
+  /** Over the card, with the part whole and nothing on it. */
+  const inSight = (part: Locator) =>
+    part.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top + 2, r.bottom - 2].every((y) => {
+        const at = document.elementFromPoint(r.x + r.width / 2, y);
+        return !!at && (el.contains(at) || at.contains(el));
+      });
+    });
+
+  for (const big of [false, true])
+    test.describe(big ? "915 x 412, text at 200%" : "915 x 412", () => {
+      test.use({ viewport: { width: 915, height: 412 } });
+      test("after the card closes the lesson stands where it stood", async ({ page }) => {
+        if (big) await bigText(page);
+        await openCard(page);
+        await expect.poll(() => top(page)).toBeGreaterThan(0);
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".k-sheet")).toHaveCount(0);
+        await expect.poll(() => top(page)).toBe(0);
+        await expect(x(page)).toBeInViewport({ ratio: 1 });
+      });
+    });
+
+  test.describe("412 x 915", () => {
+    test.use({ viewport: { width: 412, height: 915 } });
+    test("turned with the card open, the question and the word stay in sight", async ({ page }) => {
+      await openCard(page);
+      const parts = [".ex-prompt", ".ex-strip-dutch [data-word]:last-child"];
+      for (const [width, height] of [
+        [915, 412],
+        [412, 915],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const part of parts)
+          await expect.poll(() => inSight(page.locator(part).first()), part).toBe(true);
+      }
+      await expect(x(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test("with text at 200% the peek shows the word, its meaning and Word details", async ({
+      page,
+    }) => {
+      await bigText(page);
+      await openCard(page);
+      const card = page.locator(".k-sheet .k-wc");
+      for (const part of [
+        card.locator("h2").first(),
+        card.locator(".card-meaning").first(),
+        card.getByRole("button", { name: "Word details" }),
+      ]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+        expect(await inSight(part)).toBe(true);
+      }
+    });
+  });
+});
+
+test.describe("a tapped word in the result", () => {
+  for (const [width, height, as] of [
+    [412, 915, "sheet"],
+    [915, 412, "sheet"],
+    [800, 1000, "panel"],
+  ] as const)
+    test.describe(`${width} x ${height}`, () => {
+      test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+      test(`the card is a ${as}, and the question and the word stay in sight`, async ({ page }) => {
+        await page.goto("/?demo");
+        await page.goto("/practice?words=gracht&start=1&demo");
+        const answer = page.locator(".practice-card .ex-choice").first();
+        await takesTaps(page, answer);
+        await answer.tap();
+        const word = page.locator(".ex-strip-dutch [data-word]").last();
+        const card = page.locator(as === "sheet" ? ".k-sheet .k-wc" : ".inspector-panel .k-wc");
+        const seen = (part: Locator) =>
+          part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + 2, r.bottom - 2].every((y) => {
+              const at = document.elementFromPoint(r.x + r.width / 2, y);
+              return !!at && (el.contains(at) || at.contains(el));
+            });
+          });
+        const lesson = page.locator(".k-lesson");
+        const end = () =>
+          page.locator(".ex-strip").evaluate((el) => el.getBoundingClientRect().bottom);
+        for (const close of ["Esc", "×"]) {
+          await word.tap();
+          await expect(card).toBeVisible();
+          for (const part of [page.locator(".ex-prompt").first(), word]) {
+            await expect.poll(() => seen(part)).toBe(true);
+            await expect(part).toBeInViewport({ ratio: 1 });
+          }
+          const x = card.getByRole("button", { name: "Close" });
+          await expect(x).toBeInViewport({ ratio: 1 });
+          if (close === "Esc") await page.keyboard.press("Escape");
+          else await x.tap();
+          await expect(card).toBeHidden();
+          await expect(lesson).toBeVisible();
+          await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
+          await expect.poll(end).toBeCloseTo(height, 0);
+        }
+      });
+    });
+});

@@ -1,0 +1,352 @@
+/*
+ * What stands in the word card's tabs (element 8). Meaning 17, body 15, meta 13; section titles
+ * 17/600. The dictionary parts keep their classes from reader.css, restyled here.
+ */
+.k-wc .wc-form,
+.k-wc .wc-meta {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+/* 18 px, so the English under a sentence of two lines shows at the peek. */
+.k-wc .wc-form {
+  line-height: 18px;
+}
+.k-wc .wc-form [lang="nl"],
+.k-wc .wc-meta [lang="nl"] {
+  color: var(--ink);
+  font-family: var(--font-reading);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1;
+}
+.k-wc .wc-mean .card-meaning {
+  margin: 14px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.k-wc .wc-mean dl.card-meaning {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+/* At the peek the meaning keeps to two lines. */
+.k-sheet[data-size="peek"]:not([data-moving]) .wc-mean p.card-meaning,
+.k-sheet[data-size="peek"]:not([data-moving]) .wc-mean dd,
+.k-sheet[data-moving] .k-wc:not([data-up]) .wc-mean p.card-meaning,
+.k-sheet[data-moving] .k-wc:not([data-up]) .wc-mean dd {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.k-wc .wc-word {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.k-wc .wc-word > .wc-meta {
+  margin: 0;
+}
+.k-wc .card-senses {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+.k-wc .card-senses ol {
+  gap: 18px;
+}
+/* Learn stands under its meaning, not beside it. */
+.k-wc .card-senses li,
+.k-wc .card-senses li:has(> .card-sense-act) {
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 8px;
+}
+/* The numbers are plain, without the old card's circle. */
+.k-wc .card-senses li::before {
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--ink-muted);
+  font: 400 13px/23px var(--font-ui);
+  text-align: left;
+}
+.k-wc .card-sense-example {
+  padding-inline-start: 0;
+  border: 0;
+}
+.k-wc .card-sense-gloss {
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.k-wc .card-senses li > .card-sense-act {
+  font-size: 13px;
+  grid-column: 2;
+  grid-row: auto;
+  justify-self: start;
+  margin-top: 6px;
+  text-align: left;
+}
+.k-wc .card-sense-act .k-link {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+/* Drawn as high as its line and pressed on 44 px. */
+:root .k-wc[data-look="0.5"] .card-sense-act .k-link {
+  position: relative;
+  min-height: 0;
+  font-size: 13px;
+}
+.k-wc .card-sense-act .k-link::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* One small size: the "Same meaning" line and the English under an example. */
+.k-wc .card-sense-same {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.k-wc .card-sense-en {
+  font-size: 13px;
+}
+.k-wc .card-sense-same .card-sense-label {
+  margin-inline-end: 0;
+}
+/* A word you can press is amber, as on the rest of the card. */
+.k-wc :is(.card-sense-same, .card-related) .card-word {
+  font-family: var(--font-reading);
+  font-size: 15px;
+  font-style: italic;
+}
+.k-wc :is(.card-sense-same, .card-related) button.card-word {
+  color: var(--accent);
+  text-decoration: underline 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+}
+/* A word in a line is 44 px to tap, its look unchanged. */
+.k-wc :is(.card-sense-same, .card-related) button.card-word {
+  position: relative;
+  max-width: 100%;
+}
+.k-wc :is(.card-sense-same, .card-related) button.card-word::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+.k-wc .wc-section {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline);
+}
+.k-wc .wc-section h3 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+}
+/* Stripes from the first row, no mark: the accent stands for the form on the page. */
+.k-wc .card-forms tr:nth-child(odd) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+/* The reader's card stripes these amber. */
+.k-wc .card-forms tr:nth-child(even) {
+  background: transparent;
+}
+.k-wc .card-forms table {
+  width: 100%;
+  font-size: 15px;
+}
+.k-wc .card-forms th {
+  width: 42%;
+  white-space: normal;
+  font-size: 13px;
+}
+.k-wc .card-forms-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+  margin-bottom: 12px;
+}
+.k-wc .card-forms-head h3 {
+  margin: 0;
+}
+:root .k-wc[data-look="0.5"] .card-forms-head .card-forms-all {
+  position: relative;
+  min-height: 0;
+  margin: 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.k-wc .card-forms-head .card-forms-all::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* The page's own form: amber, under it the line that marks the word in the sentence. */
+:root .k-wc[data-look="0.5"] .card-forms tr[data-here] td button {
+  color: var(--accent);
+  font-weight: 400;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
+:root .k-wc[data-look="0.5"] .card-related button.card-more.k-link {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.k-wc .card-forms td button {
+  width: 100%;
+  min-height: 44px;
+  font-size: 17px;
+}
+.k-wc .card-related {
+  grid-template-columns: 92px minmax(0, 1fr);
+  margin: 0;
+}
+.k-wc .card-related dd {
+  gap: 0 8px;
+  overflow-wrap: anywhere;
+}
+.k-wc .card-related .card-word {
+  min-height: 32px;
+}
+
+/* The Sentence tab. */
+.k-wc .wc-sentence {
+  margin-top: 14px;
+}
+.k-wc .wc-sentence > p {
+  margin: 0;
+}
+.k-wc .wc-sentence p[lang="nl"]:not(.wc-meta) {
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.k-wc .wc-sentence mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
+.k-wc .wc-sentence .wc-meta {
+  margin-top: 2px;
+}
+.k-wc .wc-sentence .wc-meta[lang="en"] {
+  font-size: 15px;
+}
+.k-wc .sentence-panel {
+  margin-top: 20px;
+}
+
+/* The Your card tab. */
+.k-wc .wc-yours {
+  margin-top: 14px;
+}
+.k-wc .wc-one {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.k-wc .wc-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-muted);
+}
+.k-wc .wc-ladder [data-on] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 6px;
+}
+.k-wc .wc-reviews {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-wc .wc-reviews li {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.k-wc .wc-reviews li:first-child {
+  border-top: 1px solid var(--hairline);
+}
+.k-wc .wc-reviews li :last-child {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.k-wc .wc-reviews [data-rating="1"] {
+  color: var(--danger);
+}
+.k-wc .wc-after {
+  margin: 12px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.k-wc .wc-meanings {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.k-wc .wc-meanings li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.k-wc .card-here {
+  color: var(--ink-muted);
+}
+/* The frame on the tapped word, where the page has no mark of its own. An outline moves no text. */
+:is(.k-tok, .ex-piece)[data-wc-word]:not([data-selected="true"]) {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 0;
+}
+.k-wc .card-here,
+.k-wc .card-sense-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+/* Explain this sentence is an amber text button. */
+:root .k-wc[data-look="0.5"] .sentence-panel > .k-btn {
+  justify-content: flex-start;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}

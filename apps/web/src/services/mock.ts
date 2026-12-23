@@ -93,6 +93,7 @@ interface SimAnki {
   deck?: string;
   prioritized: boolean;
   markedKnown: boolean;
+  knownByYou?: boolean;
 }
 
 const FREQ_DECK = "A Frequency Dictionary of Dutch";
@@ -778,6 +779,7 @@ export function createMockServices(
         markedKnown: e.anki.markedKnown,
         overridden: e.overridden,
         ...(options.native ? { native: true } : {}),
+        ...(e.anki.knownByYou ? { knownByYou: true } : {}),
         // Demo: a short history for words being studied.
         ...(options.native && (e.anki.status === "learning" || e.anki.status === "review")
           ? {
@@ -1248,12 +1250,13 @@ export function createMockServices(
       const before = { ...e, decks: [...e.decks] };
       e.state = "known";
       e.pKnown = 0.95;
-      e.overridden = true;
+      // Your own cards get a schedule and no state by hand, as in the live service.
+      e.overridden = !options.native;
       e.ankiState = { state: "known", pKnown: 0.95 };
       e.anki = {
         ...e.anki,
         status: "review",
-        markedKnown: true,
+        ...(options.native ? { knownByYou: true } : { markedKnown: true }),
         detail: "In review · due in 28 days",
       };
       if (added) {
@@ -1298,7 +1301,7 @@ export function createMockServices(
       e.state = e.ankiState.state;
       e.pKnown = e.ankiState.pKnown;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async relearnWord(entry) {
@@ -1308,7 +1311,7 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async setWordState(key, state) {

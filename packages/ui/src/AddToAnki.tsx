@@ -103,7 +103,10 @@ export function AddToAnki({
           title={deck}
         >
           {onAdd ? null : (
-            <span className="k-add-anki-name">{`${label ?? "Add to"} ${deckName(deck)}`}</span>
+            <span className="k-add-anki-name">
+              {`${label ?? "Add to"} `}
+              <span className="k-add-anki-deckname">{deckName(deck)}</span>
+            </span>
           )}
           <ChevronDown size={16} aria-hidden />
         </Button>

@@ -29,6 +29,7 @@
 @import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
+@import "./wordCard.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

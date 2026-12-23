@@ -128,6 +128,13 @@ function Lesson({ which }: { which: Which }) {
         if (!here) return;
         startedAt.current = Date.now();
         if (next) setPhase(next);
+        else if (byChoice && which === "day")
+          // The day is finished: what Today offers then, the words that are still due.
+          void navigate({
+            to: "/lesson",
+            search: { due: "1", ...(from ? { from } : {}), next: "1" },
+            replace: true,
+          });
         else if (byChoice)
           void navigate({ to: "/practice", search: { start: "1" }, replace: true });
         else void navigate({ to: "/", replace: true });
@@ -139,7 +146,7 @@ function Lesson({ which }: { which: Which }) {
     return () => {
       here = false;
     };
-  }, [services, client, navigate, run, which, focusKey, byChoice]);
+  }, [services, client, navigate, run, which, focusKey, byChoice, from]);
 
   /** Makes the lesson, again or the next one. */
   const make = () => {

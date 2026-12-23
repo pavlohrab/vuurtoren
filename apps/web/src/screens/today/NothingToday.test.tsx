@@ -1,9 +1,12 @@
 /** A day with nothing to do, words that are in Anki, and Enter on Today. */
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppServices } from "../../services/types.js";
-import { demo, renderApp } from "./testKit.js";
+import { TODAY_KEY } from "../../todayQuery.js";
+import { startNext } from "./startNext.js";
+import { demo, renderApp, viewOf } from "./testKit.js";
 
 afterEach(() => {
   cleanup();
@@ -62,6 +65,92 @@ describe("a day with nothing to do", () => {
     expect(atLeaving).toContain("today");
     expect(add).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["A1", undefined, 1],
+    ["A2", 3, 3],
+    ["B1", 5, 5],
+    ["B2", 8, 8],
+  ] as const)("the common words are named by their level, %s", async (level, starterFrom, from) => {
+    const services = common();
+    const add = vi.fn(services.addStarterLevels);
+    const languageProfile = async () => ({
+      ...(await services.languageProfile())!,
+      ...(starterFrom ? { starterFrom } : {}),
+    });
+    renderApp("/", { ...services, languageProfile, addStarterLevels: add });
+    await userEvent.click(
+      await screen.findByRole("button", { name: `Start with the most common ${level} words` }),
+    );
+    await waitFor(() => expect(add).toHaveBeenCalled());
+    expect(add.mock.calls[0]![0].from).toBe(from);
+  });
+
+  it("the words are added and Today can't be read after: no word of a failed change", async () => {
+    const services = common();
+    let added = false;
+    let failed = false;
+    const addStarterLevels: AppServices["addStarterLevels"] = async (...args) => {
+      const result = await services.addStarterLevels(...args);
+      added = true;
+      return result;
+    };
+    const today: AppServices["today"] = async (...args) => {
+      if (added && !failed) {
+        failed = true;
+        throw new Error("no");
+      }
+      return services.today(...args);
+    };
+    renderApp("/", { ...services, today, addStarterLevels });
+    await userEvent.click(await screen.findByRole("button", { name: /most common/ }));
+    await waitFor(() => expect(failed).toBe(true));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.queryByText(/Could not change the words/)).toBeNull();
+  });
+
+  it("the words are not added: it says so", async () => {
+    const addStarterLevels = () => Promise.reject(new Error("no"));
+    renderApp("/", { ...common(), addStarterLevels });
+    await userEvent.click(await screen.findByRole("button", { name: /most common/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not change the words.");
+  });
+});
+
+describe("a day that is old", () => {
+  const goes = async (mark: (qc: QueryClient) => unknown) => {
+    const qc = new QueryClient();
+    qc.setQueryData(TODAY_KEY, await viewOf("done"));
+    await mark(qc);
+    const navigate = vi.fn(async () => {});
+    await startNext(qc, navigate);
+    return navigate.mock.calls;
+  };
+  const anew = [[{ to: "/lesson", search: { from: "today", next: "1" } }]];
+
+  it("a day that had nothing to do: Enter opens Practice at once", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(TODAY_KEY, await viewOf("none"));
+    const navigate = vi.fn(async () => {});
+    await startNext(qc, navigate);
+    expect(navigate).toHaveBeenCalledWith({ to: "/practice", search: { start: "1" } });
+  });
+
+  it("marked old: Enter does not trust it", async () => {
+    expect(
+      await goes((qc) => qc.invalidateQueries({ queryKey: TODAY_KEY, refetchType: "none" })),
+    ).toEqual(anew);
+  });
+
+  it("past its end: Enter does not trust it", async () => {
+    expect(
+      await goes(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 2 * 86_400_000);
+      }),
+    ).toEqual(anew);
+    vi.useRealTimers();
+  });
 });
 
 describe("words in Anki", () => {
@@ -109,13 +198,39 @@ describe("Enter on Today", () => {
     expect(paths).toEqual(["/lesson"]);
   });
 
-  it("on a finished day: a lesson by choice in Practice", async () => {
+  const visited = (app: ReturnType<typeof renderApp>) => {
+    const urls: string[] = [];
+    app.history.subscribe(() => urls.push(app.history.location.href));
+    return urls;
+  };
+  const exercise = () => screen.findByRole("region", { name: "Exercise" });
+
+  it("on a finished day: the due words that Today offers", async () => {
     const app = await opened(demo({ day: "done" }));
-    const paths: string[] = [];
-    app.history.subscribe(() => paths.push(app.history.location.pathname));
+    const urls = visited(app);
     await enter();
-    await waitFor(() => expect(paths[0]).toBe("/practice"));
-    expect(paths).not.toContain("/lesson");
+    expect(await exercise()).toBeVisible();
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/^\/lesson\?.*due=/);
+  });
+
+  it("a day that was not read and is finished: on to the due words", async () => {
+    const app = renderApp("/lesson?from=today&next=1", demo({ day: "done" }));
+    expect(await exercise()).toBeVisible();
+    expect(app.history.location.href).toMatch(/^\/lesson\?.*due=/);
+  });
+
+  it("finished with no due words left: Practice, and no new words by itself", async () => {
+    const services = demo({ day: "clear" });
+    const startMoreWords = vi.fn(services.startMoreWords);
+    const app = await opened({ ...services, startMoreWords });
+    const urls = visited(app);
+    await enter();
+    await waitFor(() => expect(app.history.location.pathname).toBe("/practice"));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(app.history.location.pathname).toBe("/practice");
+    expect(urls.filter((u) => u.startsWith("/lesson?"))).toHaveLength(1);
+    expect(startMoreWords).not.toHaveBeenCalled();
   });
 
   it("not while a dialog is open", async () => {

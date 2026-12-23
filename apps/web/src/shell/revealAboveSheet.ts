@@ -4,7 +4,7 @@
  * A book page can't scroll: `liftAboveSheet` says how far to lift the text instead, and the
  * page stays on its screen.
  */
-import { scrollBehavior } from "@app/ui";
+import { flipFrom, MOTION, scrollBehavior } from "@app/ui";
 import { useSyncExternalStore } from "react";
 
 /** The phone check: below this the layout is the phone's (the CSS breakpoint). */
@@ -26,6 +26,8 @@ export function usePhoneWindow(): boolean {
 
 /** The share of the screen the sheet shows at its peek before it has been measured. */
 const SHEET_PEEK = 0.3;
+/** The new word card's peek, at most half the screen. */
+const CARD_PEEK = 401;
 const MARGIN = 24;
 
 /** The peek's height: measured into `--sheet-peek` (useBottomSheet.ts), else a guess. */
@@ -33,6 +35,10 @@ function peekHeight(sheet: HTMLElement): number {
   const measured = parseFloat(sheet.style.getPropertyValue("--sheet-peek"));
   return Number.isFinite(measured) ? measured : window.innerHeight * SHEET_PEEK;
 }
+
+/** The new word card is open as a sheet. */
+const cardSheet = () =>
+  document.querySelector('.k-sheet[data-live="page"][data-state="open"]') !== null;
 
 const isSheet = () =>
   typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
@@ -43,27 +49,89 @@ const isSheet = () =>
  * the text, and the text stays where it is.
  */
 function sheetTop(): number | null {
+  // The new word card is a sheet of its own, and its peek has one height (WordCardSheet.tsx).
+  if (cardSheet()) return window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2);
   const sheet = document.querySelector<HTMLElement>(".inspector-panel");
-  if (!sheet) return null;
+  // On a computer the new card is a column, also under 900 px.
+  if (!sheet || sheet.querySelector(".k-wc")) return null;
   // Its bottom edge is fixed (useBottomSheet.ts).
   const bottom = sheet.getBoundingClientRect().bottom;
   const slide = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
   return bottom - slide - Math.min(sheet.offsetHeight, peekHeight(sheet));
 }
 
-export function revealAboveSheet(target: Element | null): void {
-  if (!target || !isSheet()) return;
+/** Where the lesson or the page stood before the card moved it, and what was on it then. */
+let stood: { box: HTMLElement; kept: Element | null; top: number } | null = null;
+
+/** Once per card: a second word does not move the place to go back to. */
+function remember(box: HTMLElement, kept: Element | null): void {
+  if (stood?.box !== box || stood.kept?.isConnected === false)
+    stood = { box, kept, top: box.scrollTop };
+}
+
+/**
+ * The card closed: the lesson or the page goes back to where it stood, unless it went on to a new
+ * question or another page.
+ */
+export function standBack(): void {
+  const was = stood;
+  stood = null;
+  if (!was?.box.isConnected || was.kept?.isConnected === false) return;
+  const back = () => void (was.box.scrollTop = was.top);
+  back();
+  // A smooth scroll that still ran takes one more step after this one.
   requestAnimationFrame(() => {
+    if (stood === null) back();
+  });
+}
+
+export function revealAboveSheet(target: Element | null): void {
+  if (!target) return;
+  const lesson = target.closest<HTMLElement>(".k-lesson-scroll");
+  const band = lesson?.querySelector<HTMLElement>(".ex-strip") ?? null;
+  if (lesson) remember(lesson, band);
+  const was = band?.getBoundingClientRect();
+  requestAnimationFrame(() => {
+    if (lesson) {
+      if (!cardSheet()) return;
+      revealInLesson(lesson, band, target);
+      if (band && was && band.closest(".practice-move"))
+        flipFrom(band, was, { duration: MOTION.slow, property: "translate" });
+      return;
+    }
+    if (!cardSheet() && !isSheet()) return;
     const content = document.getElementById("content");
     const top = sheetTop();
     if (top === null || !content) return;
     const r = target.getBoundingClientRect();
     if (r.bottom > top - MARGIN) {
+      remember(content, target);
       content.scrollBy({ top: r.bottom - top + MARGIN * 2, behavior: scrollBehavior() });
     } else if (r.top < content.getBoundingClientRect().top + MARGIN) {
+      remember(content, target);
       content.scrollBy({ top: r.top - content.getBoundingClientRect().top - MARGIN * 2 });
     }
   });
+}
+
+/**
+ * A lesson's frame ends at the card's peek (index.css) and its result stands there. The question
+ * scrolls clear of the result, or the tapped word when it is not in the result.
+ */
+function revealInLesson(lesson: HTMLElement, band: HTMLElement | null, target: Element): void {
+  const inBand = !!band?.contains(target);
+  // A long result scrolls in itself on a phone on its side.
+  if (inBand) target.scrollIntoView({ block: "nearest" });
+  const el = inBand
+    ? (lesson.querySelector(".ex-prompt") ?? lesson.querySelector(".ex-ask"))
+    : target;
+  if (!el) return;
+  const room = lesson.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const under = r.bottom - (band?.getBoundingClientRect().top ?? room.bottom);
+  // Its first line stays in sight when it is higher than the room.
+  const by = Math.min(Math.max(under, 0), r.top - room.top);
+  if (by) lesson.scrollBy({ top: by, behavior: scrollBehavior() });
 }
 
 /** How far (px) `el` is lifted at this moment; it may be moving. */

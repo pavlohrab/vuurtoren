@@ -285,11 +285,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /** Native mode: a word's latest answers with the interval each gave (the inspector). */
-  async function nativeHistory(cardIds: number[]): Promise<InspectorReview[]> {
-    if (cardIds.length === 0) return [];
+  async function nativeHistory(
+    cardIds: number[],
+  ): Promise<{ reviews: InspectorReview[]; since?: number }> {
+    if (cardIds.length === 0) return { reviews: [] };
     const l = await lang();
     const all = await repo.nativeCardReviews(l, cardIds);
-    if (all.length === 0) return [];
+    if (all.length === 0) return { reviews: [] };
     const params = (await repo.fsrsParams(l))?.params ?? [...DEFAULT_FSRS_PARAMS];
     const cards: CardHistory[] = [];
     for (const id of cardIds) {
@@ -301,15 +303,35 @@ export function createLiveWords(deps: LiveWordsDeps) {
         options: v.options,
       });
     }
-    return reviewHistory(cards, params);
+    // A manual change (rating 0) is not an answer.
+    const answered = all.filter((r) => r.rating !== 0).map((r) => r.at);
+    return {
+      reviews: reviewHistory(cards, params, 10),
+      ...(answered.length ? { since: Math.min(...answered) } : {}),
+    };
+  }
+
+  /** Native mode: the last thing done with this known word was "I know it", not an answer. */
+  async function knownByYou(info: WordInfo): Promise<boolean> {
+    const l = await lang();
+    const [marks, now] = await Promise.all([repo.knownMarks(l), repo.nativeWordsNow(l)]);
+    const word = now.get(info.key) ?? info.key;
+    const at = marks.find((m) => m.key === word)?.at;
+    if (at === undefined || at <= (info.evidence?.lastAt ?? 0)) return false;
+    const notes = await repo.nativeNoteStatus(l, info.noteIds, Date.now());
+    const cardIds = notes.flatMap((n) => n.cards.map((c) => c.cardId));
+    const reviews = await repo.nativeCardReviews(l, cardIds);
+    // A manual change (rating 0) is not an answer.
+    return !reviews.some((r) => r.rating !== 0 && r.at >= at);
   }
 
   /** Live Anki state of a word; "unavailable" (with the reason) if Anki cannot answer in time. */
   async function liveAnki(info: WordInfo | null): Promise<InspectorEntry["anki"]> {
     if (await native()) {
       const state = (await nativeCards([info]))[0]!;
-      const reviews = await nativeHistory(state.cardIds);
-      return reviews.length ? { ...state, reviews } : state;
+      if (info?.state === "known" && (await knownByYou(info))) state.knownByYou = true;
+      const { reviews, since } = await nativeHistory(state.cardIds);
+      return reviews.length ? { ...state, reviews, ...(since ? { since } : {}) } : state;
     }
     if (!info || info.noteIds.length === 0) return absentAnki(info);
     try {
@@ -509,6 +531,22 @@ export function createLiveWords(deps: LiveWordsDeps) {
     memo.set(i, text);
     return text;
   }
+
+  /** The learner has this word: with a card, as a meaning's card, or with a state of its own. */
+  async function isOwn(l: string, key: string): Promise<boolean> {
+    if ((await repo.word(l, key))?.noteIds.length) return true;
+    const state = (await learner.model()).get(key)?.state ?? "unknown";
+    return state !== "unknown" && state !== "seen";
+  }
+
+  const serverThere = async (l: NlpLang, form: string): Promise<boolean> => {
+    try {
+      await (await deps.nlp()).analyzeText(l, [form]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
@@ -742,12 +780,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     inspectWord,
 
-    async inspectForm(form: string, sentence?: string): Promise<InspectorEntry> {
+    async inspectForm(form, sentence, word): Promise<InspectorEntry> {
       const wanted = normalizeKey(form);
       let key = wanted;
+      const l = await lang();
+      let away = false;
       if (sentence) {
         try {
-          const l = await lang();
           const [analysis] = await (await deps.nlp()).analyzeText(l as NlpLang, [sentence]);
           const tok = analysis?.tokens.find((t) => t.is_word && normalizeKey(t.text) === wanted);
           if (tok) {
@@ -755,8 +794,15 @@ export function createLiveWords(deps: LiveWordsDeps) {
             key = tokenKey(tok, await learner.model(), split);
           }
         } catch {
-          // No language server: look the form itself up (the reader shows the same).
+          away = true;
         }
+      }
+      // No language server: the exercise says which word the form is of, else the dictionary on the
+      // device, unless the form is a word of the learner's own.
+      if (away && word) key = word;
+      else if ((away || !sentence) && !(await isOwn(l, wanted))) {
+        const base = await dictionary.baseHere(wanted, sentence);
+        if (base && (away || !(await serverThere(l as NlpLang, form)))) key = base;
       }
       const entry = await inspectWord(key);
       if (!sentence) return { ...entry, surface: form };

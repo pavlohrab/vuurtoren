@@ -1704,6 +1704,8 @@ export interface Repository {
    * study day), for spreading new due dates. Learning cards count from the second day on.
    */
   nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
+  /** How many cards are due in the study day after the one of `now`, to show it. */
+  nativeDueTomorrow(lang: string, now: number): Promise<number>;
   /**
    * Native mode: words with a card due at `now` (reviewed cards, not suspended), each with its
    * earliest due time, earliest first.
