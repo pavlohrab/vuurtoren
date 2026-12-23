@@ -68,11 +68,24 @@ export interface WordCardPaneProps {
   onDone?(act: CardAct, key: string): void;
 }
 
-/** The entry with the exercise's English, when it has none and is of the exercise's word. */
-function withEnglish(entry: InspectorEntry, about: AboutWord | undefined, isAsked: boolean) {
+/**
+ * The entry with the exercise's English, when it has none and is of the exercise's word. With a
+ * form in the exercise the tap must be on it: "zijn" (his) is not the verb zijn.
+ */
+function withEnglish(
+  entry: InspectorEntry,
+  about: AboutWord | undefined,
+  isAsked: boolean,
+  sentence: string | undefined,
+) {
   if (!about?.meaning || entry.glosses.length || entry.sentenceGloss) return entry;
   const same = splitMeaningKey(entry.key).lemma === splitMeaningKey(about.key).lemma;
-  return same || isAsked ? { ...entry, glosses: [about.meaning] } : entry;
+  if (!(about.form ? isAsked : same)) return entry;
+  // The same form twice in the sentence: which one was tapped is not known.
+  const form = about.form && normalizeKey(about.form);
+  const places = normalizeKey(sentence ?? "").match(/[\p{L}'-]+/gu);
+  if (places && places.filter((w) => w === form).length > 1) return entry;
+  return { ...entry, glosses: [about.meaning] };
 }
 
 /** A word opened from the card, and the word it was opened from. */
@@ -109,7 +122,7 @@ export function WordCardPane(p: WordCardPaneProps) {
     queryKey: ["inspect-word", "card", key, byForm, byForm ? (sentence ?? null) : null, asks],
     queryFn: () =>
       byForm ? services.inspectForm(word, sentence, asks) : services.inspectWord(key),
-    select: (e) => withEnglish(e, byForm ? about : undefined, isAsked),
+    select: (e) => withEnglish(e, byForm ? about : undefined, isAsked, sentence),
   });
   // A failed read leaves no old copy to act on.
   const entry: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);

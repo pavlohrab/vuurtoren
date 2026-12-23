@@ -229,7 +229,7 @@ describe("the word card of a lesson's word that has no English", () => {
     await user.type(screen.getByRole("textbox"), "grachten{Enter}");
     await next();
     const word = document.querySelector<HTMLElement>(`.ex-strip-dutch [data-word="${name}"]`);
-    await user.click(word ?? screen.getByRole("button", { name }));
+    await user.click(word ?? screen.getAllByRole("button", { name })[0]!);
     return screen.findByRole("region", { name });
   };
 
@@ -245,6 +245,27 @@ describe("the word card of a lesson's word that has no English", () => {
     expect(card).toHaveTextContent("No meaning yet");
     expect(card).not.toHaveTextContent("canal");
     expect(inspectForm).toHaveBeenLastCalledWith("boot", SENTENCE, undefined);
+  });
+
+  it("another word spelled like the exercise's word does not get it", async () => {
+    const sentence = "Hij is bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Hij ____ bij zijn broer.", sentence, blank: [4, 6], hint: "to be" },
+      answer: "is",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("to be");
+  });
+
+  it("a form that the sentence has twice gets none: the place is not known", async () => {
+    const sentence = "Wij zijn bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Wij ____ bij zijn broer.", sentence, blank: [4, 8], hint: "to be" },
+      answer: "zijn",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
   });
 
   it("a grammar topic's word does not get it", async () => {
@@ -271,6 +292,27 @@ describe("the word card over the lesson on a phone", () => {
     expect(frame()).not.toBeNull();
     await leave(app.user);
     await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card when the lesson goes on", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["phone", 3],
+    ["computer", 3],
+    ["phone", 1],
+  ] as const)("closes on a %s, in a lesson of %i", async (kind, items) => {
+    layout(kind);
+    const app = await run(WORDS, { items });
+    await app.user.keyboard("1");
+    const on = await next();
+    await rested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    const card = () => document.querySelector(".k-sheet .k-wc, [data-inspector='open']");
+    await waitFor(() => expect(card()).not.toBeNull());
+    fireEvent.click(on);
+    await waitFor(() => expect(card()).toBeNull());
   });
 });
 

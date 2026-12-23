@@ -60,15 +60,24 @@ function sheetTop(): number | null {
   return bottom - slide - Math.min(sheet.offsetHeight, peekHeight(sheet));
 }
 
-/** Where the lesson stood before the card opened, and the result that was on it. */
-let stood: { lesson: HTMLElement; band: HTMLElement | null; top: number } | null = null;
+/** Where the lesson or the page stood before the card moved it, and what was on it then. */
+let stood: { box: HTMLElement; kept: Element | null; top: number } | null = null;
 
-/** The card closed: the lesson goes back to where it stood, unless it went on to a new question. */
+/** Once per card: a second word does not move the place to go back to. */
+function remember(box: HTMLElement, kept: Element | null): void {
+  if (stood?.box !== box || stood.kept?.isConnected === false)
+    stood = { box, kept, top: box.scrollTop };
+}
+
+/**
+ * The card closed: the lesson or the page goes back to where it stood, unless it went on to a new
+ * question or another page.
+ */
 export function standBack(): void {
   const was = stood;
   stood = null;
-  if (!was?.lesson.isConnected || was.band?.isConnected === false) return;
-  const back = () => void (was.lesson.scrollTop = was.top);
+  if (!was?.box.isConnected || was.kept?.isConnected === false) return;
+  const back = () => void (was.box.scrollTop = was.top);
   back();
   // A smooth scroll that still ran takes one more step after this one.
   requestAnimationFrame(() => {
@@ -80,7 +89,7 @@ export function revealAboveSheet(target: Element | null): void {
   if (!target) return;
   const lesson = target.closest<HTMLElement>(".k-lesson-scroll");
   const band = lesson?.querySelector<HTMLElement>(".ex-strip") ?? null;
-  if (lesson && stood?.lesson !== lesson) stood = { lesson, band, top: lesson.scrollTop };
+  if (lesson) remember(lesson, band);
   const was = band?.getBoundingClientRect();
   requestAnimationFrame(() => {
     if (lesson) {
@@ -96,8 +105,10 @@ export function revealAboveSheet(target: Element | null): void {
     if (top === null || !content) return;
     const r = target.getBoundingClientRect();
     if (r.bottom > top - MARGIN) {
+      remember(content, target);
       content.scrollBy({ top: r.bottom - top + MARGIN * 2, behavior: scrollBehavior() });
     } else if (r.top < content.getBoundingClientRect().top + MARGIN) {
+      remember(content, target);
       content.scrollBy({ top: r.top - content.getBoundingClientRect().top - MARGIN * 2 });
     }
   });

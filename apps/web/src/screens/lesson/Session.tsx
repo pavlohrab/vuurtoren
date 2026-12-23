@@ -169,6 +169,9 @@ export function Session({
   }, [shownId, answered]);
 
   const shell = useShell();
+  // The word card is about this question: it closes when the lesson goes on.
+  const { setInspectorOpen } = shell;
+  useEffect(() => () => setInspectorOpen(false), [shownId, setInspectorOpen]);
   const panelOpen = shell.inspectorOpen && inspector.current !== null;
   const left = useRef(false);
   const leave = () => {

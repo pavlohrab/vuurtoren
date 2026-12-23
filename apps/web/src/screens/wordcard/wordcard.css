@@ -156,9 +156,13 @@
   font-size: 17px;
   font-weight: 600;
 }
-/* Stripes, no mark: the accent stands for the form on the page. */
+/* Stripes from the first row, no mark: the accent stands for the form on the page. */
+.k-wc .card-forms tr:nth-child(odd) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+/* The reader's card stripes these amber. */
 .k-wc .card-forms tr:nth-child(even) {
-  background: var(--surface-2);
+  background: transparent;
 }
 .k-wc .card-forms table {
   width: 100%;
