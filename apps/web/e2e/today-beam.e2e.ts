@@ -2,7 +2,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 const start = (page: Page) => page.getByRole("link", { name: "Start lesson" });
-const back = (page: Page) => page.getByRole("link", { name: "Back to Today" });
+const back = (page: Page) => page.getByRole("link", { name: /^(Stop here|Back to Today)/ });
 
 /** Counts what plays on the beam, and where the button of the card stands meanwhile. */
 const watch = (page: Page) =>
@@ -44,6 +44,8 @@ async function lesson(page: Page) {
     if (await finish.isVisible()) await finish.click({ timeout: 500 });
     await expect(back(page)).toBeVisible({ timeout: 500 });
   }).toPass();
+  // The end of a lesson takes no tap in its first moment either.
+  await page.waitForTimeout(450);
 }
 
 for (const viewport of [
@@ -147,6 +149,19 @@ test.describe("the postcard", () => {
     await open(page, "mondayplain");
     await page.getByRole("button", { name: "Close the postcard" }).click();
     await start(page).click();
+    await expect(page).toHaveURL(/\/lesson/);
+  });
+
+  test("a tap halfway through the closing counts on what is under the finger", async ({ page }) => {
+    await open(page, "mondayplain");
+    const slow = await page.context().newCDPSession(page);
+    await slow.send("Animation.enable");
+    await slow.send("Animation.setPlaybackRate", { playbackRate: 0.02 });
+    await page.getByRole("button", { name: "Close the postcard" }).click();
+    await page.waitForTimeout(1500);
+    // Playwright's own click waits until the button stands still.
+    const box = (await start(page).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 60 });
     await expect(page).toHaveURL(/\/lesson/);
   });
 

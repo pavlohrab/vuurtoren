@@ -408,8 +408,10 @@ export function playBeam(
       fill: "both",
     });
     comeIn(el);
+    // The arrow stands right after the new count, where the old one can be longer.
+    if (el.matches(COUNT) && el.nextElementSibling) comeIn(el.nextElementSibling);
   }
-  function comeIn(el: HTMLElement) {
+  function comeIn(el: Element) {
     run(el, [{ opacity: 0 }, { opacity: 1 }], {
       duration: MOTION.base,
       delay: land + 60,

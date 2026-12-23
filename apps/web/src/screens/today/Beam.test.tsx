@@ -89,6 +89,9 @@ describe("after a lesson", () => {
     await waitFor(() => expect(fills()).toHaveLength(1));
     expect(fills()[0]!.frames).toEqual([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }]);
     expect(sparks()).toHaveLength(0);
+    // The old count is longer than the new one: its arrow comes with the new one, not under it.
+    const arrow = document.querySelector(".td-count > svg");
+    expect(played.find((p) => p.el === arrow)?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
     expect(await start()).toBeVisible();
     played = [];
     act(() => history.push("/library"));

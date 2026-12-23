@@ -248,8 +248,14 @@ function LastWeekCard({
       for (const a of all) a.finish();
       ghost.remove();
     };
-    for (const name of ["pointerdown", "keydown"])
-      addEventListener(name, end, { capture: true, signal: listening.signal });
+    const on = (name: string, then: () => void) =>
+      addEventListener(name, then, { capture: true, signal: listening.signal });
+    on("keydown", end);
+    // The page holds still under a press, or the button is gone before the finger is up. The
+    // click comes right after it; a press that became a scroll has none.
+    on("pointerdown", () => all.forEach((a) => a.pause()));
+    on("pointerup", () => setTimeout(end, 50));
+    for (const name of ["click", "pointercancel"]) on(name, end);
     void Promise.allSettled(all.map((a) => a.finished)).then(end);
   };
   return (

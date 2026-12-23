@@ -357,6 +357,7 @@ export function createMockToday(
     if (day === "back") {
       for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
       for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
+      if (walk && progressOf(plan()).done > 0) mark(0, "counted");
     } else if (day !== "first") {
       // The postcard's week has its free day on Saturday, as the mock draws it.
       const isFree = (ago: number) => {
