@@ -1105,4 +1105,24 @@ test.describe("phone 412px: the reader's bar", () => {
     // 4 s without a touch, and some room for a busy machine.
     await expect(page.locator("html")).toHaveAttribute("data-book-bare", "", { timeout: 8000 });
   });
+
+  test("a tap on the title while a menu is open only closes the menu", async ({ page }) => {
+    await openDemoStory(page);
+    for (const [button, menu] of [
+      [/^Reading settings/, "[role=dialog]"],
+      [/^Reading mode:/, ".mode-pop"],
+    ] as const) {
+      await withControls(page, async () => {
+        await page.getByRole("button", { name: button }).tap({ timeout: 2000 });
+        await expect(page.locator(menu)).toBeVisible({ timeout: 2000 });
+      });
+      // Left of where the menus reach.
+      const title = (await page.locator(".rbar-title").boundingBox())!;
+      await page.touchscreen.tap(title.x + 8, title.y + title.height / 2);
+      await expect(page.locator(menu)).toHaveCount(0);
+      // A way to Library would have left by now.
+      await page.waitForTimeout(600);
+      await expect(page).toHaveURL(/\/read\//);
+    }
+  });
 });

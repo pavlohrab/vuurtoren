@@ -44,6 +44,10 @@
     position: absolute;
     inset: 0;
   }
+  /* With a menu open, a tap on the title only closes it. */
+  .rbar:has([aria-expanded="true"]) .rbar-back {
+    pointer-events: none;
+  }
   .rbar .rbar-back:focus-visible {
     outline: none;
   }
