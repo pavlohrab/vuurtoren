@@ -1,13 +1,5 @@
 /** "I said it right" after a miss that was misheard: all is as after a right first answer (S9). */
-import {
-  type DayPlan,
-  type Exercise,
-  type ItemRef,
-  UNGRADED,
-  knownSchedule,
-  nextStudyDayStart,
-  ref,
-} from "@app/core";
+import { type DayPlan, type Exercise, type ItemRef, UNGRADED, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -220,61 +212,6 @@ describe("I said it right", () => {
       wait(kit, 5000);
     });
     expect(await read(corrected)).toEqual(await read(right));
-  });
-
-  describe("a check of I know it", () => {
-    const MARKED = DAY0 - DAY + HOUR;
-    const events = (due: number): AppEvent[] => [
-      cards([{ key: "boom", id: 40, due, lastReview: DAY0 - 9 * DAY }]),
-    ];
-    const mark = async (kit: TodayKit) => {
-      const now = kit.clock.now();
-      kit.clock.set(MARKED);
-      const { schedule } = (await kit.repo.nativeCard("nl", 40))!.card;
-      await kit.repo.appendAll([
-        word("boom", "known"),
-        {
-          type: "NativeCardsChanged",
-          lang: "nl",
-          reason: "known",
-          notSooner: true,
-          changes: [{ cardId: 40, schedule: knownSchedule(schedule, MARKED, () => 0.5) }],
-        },
-      ]);
-      kit.clock.set(now);
-      kit.practice.invalidate();
-    };
-    const check = async (o: { missed: boolean; due?: number }) => {
-      const kit = await kitOf([ref.known("boom")], { events: events(o.due ?? DAY0 + 3 * DAY) });
-      await mark(kit);
-      const ex = await say(kit, ref.known("boom"));
-      expect(ex.knownCheck).toBe(true);
-      if (o.missed) await miss(kit, ex);
-      return { kit, ex };
-    };
-
-    it("the word is marked again, from the same time, and its card goes back", async () => {
-      const { kit, ex } = await check({ missed: true });
-      const due = async () => (await kit.repo.nativeCard("nl", 40))!.card.schedule!.due;
-      expect((await kit.repo.word("nl", "boom"))!.state).toBe("learning");
-      expect(await due()).toBe(nextStudyDayStart(AT_9));
-      wait(kit, 5000);
-      await saidRight(kit, ex);
-      expect((await kit.repo.word("nl", "boom"))!.state).toBe("known");
-      expect(await due()).toBeGreaterThan(DAY0 + 20 * DAY);
-
-      const right = await check({ missed: false });
-      await send(right.kit, right.ex, { right: true });
-      right.kit.clock.set(kit.clock.now());
-      expect(await read(kit)).toEqual(await read(right.kit));
-    });
-
-    it("a word that is no longer Learning keeps its state", async () => {
-      const { kit, ex } = await check({ missed: true });
-      await kit.repo.append({ type: "WordStateSet", lang: "nl", key: "boom", state: "ignored" });
-      await saidRight(kit, ex);
-      expect((await kit.repo.word("nl", "boom"))!.state).toBe("ignored");
-    });
   });
 
   it("the word asked again in a later lesson of the day is its own exercise", async () => {

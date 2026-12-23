@@ -452,25 +452,3 @@ describe("on two devices", () => {
     },
   );
 });
-
-describe("a mark that a check gives back", () => {
-  it("keeps the time it was made", async () => {
-    const d = await device("a", AT - 2 * DAY);
-    await d.repo.append({ type: "WordStateSet", lang: "nl", key: "lamp", state: "known" });
-    const [mark] = await d.repo.knownMarks("nl");
-    d.at(AT);
-    await d.repo.append({ type: "WordStateSet", lang: "nl", key: "lamp", state: "learning" });
-    expect(await d.repo.knownMarks("nl")).toEqual([]);
-    await d.repo.append({
-      type: "WordStateSet",
-      lang: "nl",
-      key: "lamp",
-      state: "known",
-      markedAt: mark!.at,
-    });
-    const now = await same(d);
-    expect(now.marks).toEqual([mark]);
-    const { marks } = await d.repo.practiceHistory("nl", { cards: [], keys: ["lamp"], since: 0 });
-    expect(marks.at(-1)).toEqual({ key: "lamp", at: mark!.at, known: true });
-  });
-});

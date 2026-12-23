@@ -1325,15 +1325,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   /**
-   * "I said it right": saves `events`, and with them a Good in the place of `review`, given to the
-   * card as it was before it. All in one write.
+   * "I said it right": saves `answer`, and with it a Good in the place of `review`, given to the
+   * card as it was before it. Both in one write.
    */
-  function correct(lang: string, review: LessonReview, events: AppEvent[]): Promise<void> {
+  function correct(lang: string, review: LessonReview, answer: AppEvent): Promise<void> {
     const mine = feeding.then(async () => {
       const { at, previous } = review;
       const v = await repo.nativeCard(lang, await repo.nativeCardNow(lang, review.cardId));
       if (!v) {
-        await repo.appendAll(events);
+        await repo.append(answer);
         return;
       }
       let schedule = answerCard(previous, 3, at, {
@@ -1352,7 +1352,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         );
       const notBefore = nextStudyDayStart(at);
       await repo.appendAll([
-        ...events,
+        answer,
         {
           type: "CardReviewed",
           lang,

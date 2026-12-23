@@ -266,8 +266,7 @@ async function markChanges(
 ): Promise<PracticeHistory["marks"]> {
   const rows = await driver.exec(
     `WITH names AS (SELECT value AS key FROM json_each(?2))
-     SELECT hlc, coalesce(json_extract(payload, '$.markedAt'), created_at) AS at,
-            json_extract(payload, '$.key') AS key,
+     SELECT hlc, created_at AS at, json_extract(payload, '$.key') AS key,
             type = 'MarkedKnownInAnki' OR coalesce(json_extract(payload, '$.state'), '') = 'known'
               AS known
        FROM events

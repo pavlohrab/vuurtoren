@@ -91,44 +91,27 @@ export async function knownCredit(repo: VuurtorenRepository, lang: string): Prom
  * (decision 239); one that is due sooner keeps its date. A word no longer marked keeps its state.
  * The events go in one write with the answer.
  */
-export const missedCheck = async (...args: Parameters<typeof checkMissed>): Promise<AppEvent[]> =>
-  (await checkMissed(...args)).missed;
-
-/** `missedCheck`, and the events that put the word and its cards back ("I said it right"). */
-export async function checkMissed(
+export async function missedCheck(
   repo: VuurtorenRepository,
   lang: string,
   key: string,
   now: number,
-): Promise<{ missed: AppEvent[]; back: AppEvent[] }> {
-  const mark = (await repo.knownMarks(lang)).find((m) => m.key === key);
-  if (!mark) return { missed: [], back: [] };
+): Promise<AppEvent[]> {
+  if (!(await knownCredit(repo, lang)).has(key)) return [];
   const next = nextStudyDayStart(now);
   const away = (await repo.nativeKeyCards(lang, [key], studyDayStart(now))).flatMap(({ card }) =>
     card.schedule && !card.suspended && card.schedule.due > next
-      ? [{ cardId: card.id, lastReview: card.schedule.lastReview, was: card.schedule.due }]
+      ? [{ cardId: card.id, lastReview: card.schedule.lastReview }]
       : [],
   );
   const learning: AppEvent = { type: "WordStateSet", lang, key, state: "learning" };
-  const known: AppEvent = { type: "WordStateSet", lang, key, state: "known", markedAt: mark.at };
-  if (!away.length) return { missed: [learning], back: [known] };
+  if (!away.length) return [learning];
   // Synced as the move of a word looked up while reading. An answer given since then wins.
   const changes = away.map(({ cardId, lastReview }) => ({
     cardId,
     due: { to: "now" as const, at: next, days: 0, dayEnd: next, lastReview },
   }));
-  // Only a card that is still due then, and not answered since, goes back to its date.
-  const goBack = away.map(({ cardId, lastReview, was }) => ({
-    cardId,
-    due: { to: "later" as const, at: was, days: 0, dayEnd: next + 1, lastReview },
-  }));
-  const moved = (list: typeof changes | typeof goBack): AppEvent => ({
-    type: "NativeCardsChanged",
-    lang,
-    reason: "reading",
-    changes: list,
-  });
-  return { missed: [learning, moved(changes)], back: [known, moved(goBack)] };
+  return [learning, { type: "NativeCardsChanged", lang, reason: "reading", changes }];
 }
 
 export function createLiveToday(deps: LiveTodayDeps) {

@@ -212,17 +212,7 @@ export type AppEvent =
   | { type: "ShelfTextAdded"; shelfId: string; textIds: string[] }
   | { type: "ShelfTextRemoved"; shelfId: string; textIds: string[] }
   | { type: "AnkiSnapshotImported"; lang: string; entries: AnkiWordEntry[]; sources: string[] }
-  | {
-      type: "WordStateSet";
-      lang: string;
-      key: string;
-      state: WordState;
-      /**
-       * State "known": the mark "I know it" was made then, and a check that heard the learner wrong
-       * took it away. Without it the mark is from now.
-       */
-      markedAt?: number;
-    }
+  | { type: "WordStateSet"; lang: string; key: string; state: WordState }
   | {
       /** The user clicked "Learn next": the word's new card(s) went to the front of the queue. */
       type: "CardsPrioritized";

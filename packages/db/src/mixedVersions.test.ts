@@ -312,7 +312,6 @@ describe('"I said it right" on a 0.4.9 device', () => {
     t = NOON + 60_000;
     await current.appendAll([
       { ...word, corrects: [miss.id] },
-      { type: "WordStateSet", lang: "nl", key: "kat", state: "known", markedAt: DAY },
       { ...inLesson(3), corrects: wrong.id },
     ]);
 
@@ -335,7 +334,6 @@ describe('"I said it right" on a 0.4.9 device', () => {
     expect(await ratings(updated)).toEqual([3, 3]);
     expect(await card(updated)).toEqual(await card(current));
     expect(await updated.practiceAnswers("nl")).toEqual(await current.practiceAnswers("nl"));
-    expect(await updated.knownMarks("nl")).toEqual([{ key: "kat", at: DAY }]);
   });
 });
 

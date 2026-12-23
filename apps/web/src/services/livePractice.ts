@@ -51,7 +51,7 @@ import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
-import { checkMissed, knownCredit } from "./liveToday.js";
+import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
@@ -196,8 +196,8 @@ export interface LivePracticeDeps {
       card: { id: number; since: number } | undefined,
       saved: (review: LessonReview) => void,
     ) => Promise<unknown>;
-    /** Saves `events` with a right review in the place of `review`. */
-    correct: (lang: string, review: LessonReview, events: AppEvent[]) => Promise<void>;
+    /** Saves `answer` with a right review in the place of `review`. */
+    correct: (lang: string, review: LessonReview, answer: AppEvent) => Promise<void>;
   };
 }
 /** What a miss wrote, for "I said it right". */
@@ -214,8 +214,6 @@ interface Missed {
   review?: LessonReview;
   /** That review could not be saved, so the card still waits for its answer. */
   unsaved?: true;
-  /** What takes a missed check back. */
-  back: AppEvent[];
   /** The correction, once asked for. */
   corrected?: Promise<AnswerResult> | undefined;
 }
@@ -2264,16 +2262,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       review(key === miss.key ? miss.before : held, key, exercise.skill, grade, at, params),
       nextStudyDayStart(at),
     );
-    // Not over a state set since the miss.
-    const [word] = miss.back.length ? await repo.wordsByKeys(lang, [key]) : [];
-    const events: AppEvent[] = [
-      { ...right, state: next },
-      ...(word?.state === "learning" ? miss.back : []),
-    ];
+    const answered = { ...right, state: next };
     const evidence = deps.evidence?.();
-    if (miss.review && evidence) await evidence.correct(lang, miss.review, events);
+    if (miss.review && evidence) await evidence.correct(lang, miss.review, answered);
     else {
-      await repo.appendAll(events);
+      await repo.append(answered);
       const gradeCard = miss.unsaved
         ? await cardAnswer(lang, { ...exercise, key }, starting.get(exercise.key), true, miss)
         : null;
@@ -2354,7 +2347,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ms,
         answers: [id],
         before: undefined,
-        back: [],
       });
       ladderCache = null;
       return {
@@ -2409,10 +2401,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
         if (written) written.review = saved;
       },
     );
-    const { missed, back } =
+    const missed =
       exercise.knownCheck && !exercise.repeat && !checked.correct
-        ? await checkMissed(repo, lang, key, now)
-        : { missed: [], back: [] };
+        ? await missedCheck(repo, lang, key, now)
+        : [];
     const answered = {
       type: "ExerciseAnswered" as const,
       lang,
@@ -2437,7 +2429,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ms,
       answers: [id],
       before: prev,
-      back,
     });
     itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
     ladderCache = null;

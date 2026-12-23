@@ -648,7 +648,7 @@ export async function applyOne(
       return;
     case "WordStateSet":
       await setOverride(driver, ctx.hlc, e.lang, e.key, e.state, false);
-      await setKnownMark(driver, e.lang, e.key, e.state === "known", e.markedAt ?? ctx.createdAt);
+      await setKnownMark(driver, e.lang, e.key, e.state === "known", ctx.createdAt);
       return;
     case "MarkedKnownInAnki":
       await setOverride(driver, ctx.hlc, e.lang, e.key, "known", true);
