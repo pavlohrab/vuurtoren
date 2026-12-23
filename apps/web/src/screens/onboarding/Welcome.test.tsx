@@ -298,11 +298,14 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-    // Library still puts that level first as "Start here", though its first story is open now.
+    // Library still puts that level first, though its first story is open now.
     act(() => history.push("/library"));
-    expect(
-      await screen.findByRole("heading", { name: new RegExp(`^${band} . Start here$`) }),
-    ).toBeVisible();
+    const shelf = await screen.findByRole("region", { name: "Stories for you" });
+    const level = await within(shelf).findByRole("region", { name: band });
+    expect(level.closest("details")).toBeNull();
+    expect(within(level).getAllByRole("button")[0]).toHaveAccessibleName(
+      `${band} story 1, In your texts`,
+    );
   });
 
   it("the first story card is the story Start reading opens, with its level", async () => {

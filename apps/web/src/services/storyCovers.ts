@@ -1,10 +1,8 @@
 /**
  * The cover of a bundled story is a drawing: one tile of the cover artwork (coverArtwork.ts),
  * found by its slug, so it is the same everywhere and on every device and nothing is stored for
- * it. No two stories of a level share one. `credits.json` credits the pictures in
- * `content/stories/covers`, which the reader names under the story.
+ * it. No two stories of a level share one.
  */
-import credits from "../../../../content/stories/covers/credits.json";
 
 /** A new story needs a line here; storyCovers.test.ts asks for it. */
 const ART: Record<string, number> = {
@@ -75,17 +73,4 @@ export function coverPicture(
   if (chosen) return { imageUrl: chosen };
   const artwork = storyArt(slug) ?? own;
   return artwork === undefined ? { imageUrl: null } : { imageUrl: null, artwork };
-}
-
-export interface CoverCredit {
-  work: string;
-  author: string;
-  licence: string;
-  licence_url?: string;
-  source_url?: string;
-}
-
-/** Where a story's cover comes from, for its credit line. */
-export function storyCoverCredit(slug: string | null | undefined): CoverCredit | undefined {
-  return slug ? (credits as Record<string, CoverCredit>)[slug] : undefined;
 }
