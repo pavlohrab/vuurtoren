@@ -265,7 +265,9 @@ function genderExplanation(word: WordData): string {
   if (article === "het" && /je$/.test(lemma)) return "Diminutives (-je) are always het.";
   if (article === "het" && /(ment|isme)$/.test(lemma))
     return "Nouns ending in -ment or -isme are het.";
-  if (article === "de" && /(heid|teit|ing|ie|schap)$/.test(lemma)) {
+  // A vowel before the ending: in "ring" and "knie" the letters are no suffix, and neither are
+  // they in koning, honing and ketting. The -schap nouns are half het, so they get no rule.
+  if (article === "de" && /[aeiouy]\p{L}*(?:heid|teit|(?<!kon|hon|kett)ing|ie)$/u.test(lemma)) {
     return "Nouns ending in -heid, -teit, -ing, -ie or -schap are almost always de.";
   }
   const plural = "Plurals always take de.";

@@ -158,6 +158,21 @@ describe("gender", () => {
       /de tafel/,
     );
   });
+  it("gives the ending rule only where the letters are a suffix", () => {
+    const explain = (lemma: string) =>
+      generate("gender", word(lemma, { article: "de" }), pool, rng())!.explanation;
+    for (const lemma of ["regering", "universiteit", "familie", "leerling", "haring"])
+      expect(explain(lemma), lemma).toMatch(/almost always de/);
+    const without = [
+      "koning ring kring ketting honing knie",
+      "boodschap gemeenschap wetenschap eigenschap vriendschap zwangerschap",
+      "ballingschap broederschap gevangenschap",
+    ];
+    for (const lemma of without.join(" ").split(" "))
+      expect(explain(lemma), lemma).toBe(
+        `de ${lemma}: the gender has to be learned with the word. Plurals always take de.`,
+      );
+  });
   it("null for non-nouns or nouns without article", () => {
     expect(
       generate("gender", word("lopen", { pos: "VERB", article: "de" }), pool, rng()),
