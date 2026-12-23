@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type ComponentProps,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -159,14 +160,13 @@ export function Session({
   useBand();
   const [foot] = useState(footPlace);
   useFieldInSight(cardRef);
-  // The focus goes to the task (a field has taken it already), and to Continue after an answer.
-  // A dialog, a toast or the word panel keeps it.
+  // The focus goes to the task (a field has taken it already), and to Continue after an answer
+  // (Foot).
   useLayoutEffect(() => {
     const card = cardRef.current;
     const at = document.activeElement;
-    if (!card || (at && at !== document.body && !at.closest(".k-lesson"))) return;
-    if (answered) card.querySelector<HTMLElement>(".ex-continue")?.focus({ preventScroll: true });
-    else if (!(at instanceof Element && at.matches("input, textarea") && card.contains(at))) {
+    if (!card || answered || focusElsewhere()) return;
+    if (!(at instanceof Element && at.matches("input, textarea") && card.contains(at))) {
       const task = card.querySelector<HTMLElement>(".ex-ask");
       if (task) task.tabIndex = -1;
       task?.focus({ preventScroll: true });
@@ -297,6 +297,7 @@ export function Session({
           again={current.id.endsWith("-again")}
           {...(canAnother ? { onAnother: () => void another() } : {})}
           comesBack={comesBack}
+          toWrite={NEW_TEXTS.toWrite}
           streak={streak}
           motion={moving(feel)}
           keys={feel.keysForAnswers}
@@ -411,6 +412,12 @@ function Arriving({
   );
 }
 
+/** A dialog, a toast or the word panel has the focus, and keeps it. */
+function focusElsewhere(): boolean {
+  const at = document.activeElement;
+  return !!at && at !== document.body && !at.closest(".k-lesson");
+}
+
 /** The keyboard came up: the field it types into stays in sight, above the band with Check. */
 function useFieldInSight(card: React.RefObject<HTMLElement | null>) {
   useEffect(
@@ -423,17 +430,24 @@ function useFieldInSight(card: React.RefObject<HTMLElement | null>) {
   );
 }
 
+interface LessonFoot {
+  node: ReactNode;
+  /** It is the panel after an answer, not a button for the bar. */
+  result: boolean;
+}
+
 /**
- * Holds the main button that the exercise gives to the bottom bar. Only the bar draws again when it
- * changes: the exercise gives it at every render, and with a state of Session that would not end.
+ * Holds what the exercise gives to the frame's bottom: its main button, or the panel after an
+ * answer. Only the bottom draws again when it changes: the exercise gives it at every render, and
+ * with a state of Session that would not end.
  */
 function footPlace() {
-  let foot: ReactNode = null;
+  let foot: LessonFoot = { node: null, result: false };
   const listeners = new Set<() => void>();
   return {
     get: () => foot,
-    put: (next: ReactNode) => {
-      foot = next;
+    put: (node: ReactNode, result = false) => {
+      foot = { node, result };
       for (const l of listeners) l();
     },
     listen: (l: () => void) => {
@@ -443,7 +457,7 @@ function footPlace() {
   };
 }
 
-/** The bottom bar with the exercise's main button, which rests as the question does. */
+/** The bottom bar with the exercise's main button, which rests as the question does, or the result. */
 function Foot({
   place,
   question,
@@ -453,9 +467,21 @@ function Foot({
   question: string;
   "data-keys": string | undefined;
 }) {
-  const foot = useSyncExternalStore(place.listen, place.get);
+  const { node, result } = useSyncExternalStore(place.listen, place.get);
   useBand();
-  if (!foot) return null;
+  useLayoutEffect(() => {
+    if (!result) return;
+    // The panel takes room from the exercise: the answer that was given and the right one stay in
+    // sight. The higher of two comes last, so it wins where there is no room for both.
+    const answers = document.querySelectorAll(
+      ".practice-card :is([data-result], .ex-built, .ex-input)",
+    );
+    for (const el of [...answers].reverse()) el.scrollIntoView?.({ block: "nearest" });
+    if (!focusElsewhere())
+      document.querySelector<HTMLElement>(".k-lesson .ex-continue")?.focus({ preventScroll: true });
+  }, [result, question]);
+  if (!node) return null;
+  if (result) return <Fragment key={question}>{node}</Fragment>;
   return (
     <PinnedBar>
       <Arriving
@@ -465,13 +491,13 @@ function Foot({
         data-testid="lesson-foot"
         data-keys={keys}
       >
-        {foot}
+        {node}
       </Arriving>
     </PinnedBar>
   );
 }
 
-const BAND = ".k-lesson :is(.k-lesson-pinned, .practice-card .ex-strip)";
+const BAND = ".k-lesson :is(.k-lesson-pinned, .k-result)";
 
 /** Tells the toasts how high the band with Check or the result is, so they stand above it. */
 function useBand() {

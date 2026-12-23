@@ -24,7 +24,7 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
@@ -44,6 +44,10 @@ export interface ExerciseFeedback {
   note?: string;
   /** "Use it": the learner's sentence put right, when it wasn't. */
   better?: string;
+  /** A wrong choice: one line with both words and their meanings. */
+  line?: string;
+  /** The answer moved the word up a rung; `first` when this device says so for the first time. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 export interface ExerciseCardProps {
@@ -91,6 +95,8 @@ export interface ExerciseCardProps {
   onTick?: () => void;
   /** The not-quite sound, for a pair that doesn't match. */
   onMiss?: () => void;
+  /** Said the first time a word moves up to Write. */
+  toWrite?: (word: string) => string;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
   comesBack?: boolean;
   /** Tiles fly between the pool and the sentence (Practice's Movement; never with reduced motion). */
@@ -109,9 +115,10 @@ export interface ExerciseCardProps {
   keys?: boolean;
   /**
    * Takes the main button of a kind to the lesson's bottom bar; null when the card goes. It keeps
-   * its identity from render to render. Without it the button stands under the answers.
+   * its identity from render to render. Without it the button stands under the answers. With
+   * `result` it is the panel after an answer, which stands in the bar's place.
    */
-  onFoot?: (foot: ReactNode) => void;
+  onFoot?: (foot: ReactNode, result?: boolean) => void;
 }
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
@@ -221,6 +228,7 @@ export function ExerciseCard({
   sayDutch = false,
   onTick,
   onMiss,
+  toWrite,
   comesBack = false,
   again = false,
   onAnother,
@@ -390,8 +398,6 @@ export function ExerciseCard({
   // give the answer away).
   const sayFirst =
     (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say") && onSpeak;
-  // "Use it" with something to put right: the word was right, the sentence almost.
-  const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Cards and new words → Practice).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
@@ -620,29 +626,31 @@ export function ExerciseCard({
       ) : null}
 
       {feedback ? (
-        <Result
-          e={e}
-          feedback={feedback}
-          mode={mode}
-          streak={streak}
-          missed={missed}
-          submitted={submitted}
-          betterSentence={betterSentence}
-          writingFeedback={writingFeedback}
-          onSpeak={onSpeak}
-          say={say}
-          resultSpeech={resultSpeech}
-          spoken={spoken}
-          resultDutch={resultDutch}
-          onWord={onWord}
-          comesBack={comesBack}
-          topic={topic}
-          onTryAgain={onTryAgain}
-          onSaidRight={onSaidRight}
-          onAnother={onAnother}
-          onContinue={onContinue}
-          continueLabel={continueLabel}
-        />
+        <ResultPlace onFoot={onFoot}>
+          <Result
+            e={e}
+            feedback={feedback}
+            mode={mode}
+            streak={streak}
+            submitted={submitted}
+            writingFeedback={writingFeedback}
+            onSpeak={onSpeak}
+            say={say}
+            spoken={spoken}
+            resultDutch={resultDutch}
+            onWord={onWord}
+            comesBack={comesBack}
+            topic={topic}
+            toWrite={toWrite}
+            onTryAgain={onTryAgain}
+            onSaidRight={onSaidRight}
+            onAnother={onAnother}
+            onContinue={onContinue}
+            continueLabel={continueLabel}
+            motion={motion}
+            keys={keys}
+          />
+        </ResultPlace>
       ) : null}
     </section>
   );

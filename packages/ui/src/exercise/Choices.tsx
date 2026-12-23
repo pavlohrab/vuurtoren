@@ -44,6 +44,7 @@ export function Choices({
             key={c}
             type="button"
             className={cn("ex-choice", state && `ex-choice--${state}`)}
+            data-result={state === "idle" ? undefined : state}
             disabled={answered}
             aria-pressed={answered && c === submitted ? true : undefined}
             onClick={() => submit(c)}

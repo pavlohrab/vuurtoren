@@ -18,6 +18,13 @@ const cloze: Exercise = {
   answer: "brug",
 } as Exercise;
 
+/** The panel after an answer has come up, so it takes a press. */
+const arrived = () => {
+  const now = performance.now();
+  vi.spyOn(performance, "now").mockImplementation(() => now + 401);
+};
+afterEach(() => void vi.restoreAllMocks());
+
 describe("ExerciseCard feedback", () => {
   it("keeps the writing answer visible during a check and blocks duplicate submissions", () => {
     const exercise: Exercise = { ...cloze, kind: "use", prompt: { text: "brug" } };
@@ -178,6 +185,7 @@ describe("ExerciseCard feedback", () => {
       />,
     );
     const station = screen.getByRole("button", { name: "station" });
+    arrived();
     fireEvent.pointerDown(station);
     fireEvent.click(station);
     station.focus();
@@ -264,11 +272,12 @@ describe("ExerciseCard Enter after the speaker", () => {
         onSubmit={vi.fn()}
         onContinue={onContinue}
         onSpeak={onSpeak}
-        feedback={{ correct: true }}
-        submitted="canal"
+        feedback={{ correct: false }}
+        submitted="garden"
       />,
     );
     // The speaker in the band; the prompt's speaker has the same name.
+    arrived();
     const band = within(container.querySelector<HTMLElement>(".ex-strip")!);
     await user.click(band.getByRole("button", { name: "Play de gracht" }));
     expect(onSpeak).toHaveBeenCalledTimes(1);
@@ -291,10 +300,7 @@ describe("ExerciseCard de or het", () => {
     answer: "het",
   } as Exercise;
 
-  it.each([
-    ["right", true, "het"],
-    ["wrong", false, "de"],
-  ])("says the article with the noun after a %s answer", async (_, correct, submitted) => {
+  it("says the article with the noun after a wrong answer", async () => {
     const onSpeak = vi.fn();
     const user = userEvent.setup();
     render(
@@ -303,13 +309,14 @@ describe("ExerciseCard de or het", () => {
         onSubmit={vi.fn()}
         onContinue={vi.fn()}
         onSpeak={onSpeak}
-        feedback={{ correct }}
-        submitted={submitted}
+        feedback={{ correct: false }}
+        submitted="de"
       />,
     );
     const strip = screen.getByRole("status");
     expect(strip.querySelector(".ex-strip-dutch")).toHaveTextContent("het jaar");
     expect(strip).not.toHaveTextContent("Answer:");
+    arrived();
     await user.click(screen.getByRole("button", { name: "Play het jaar" }));
     expect(onSpeak).toHaveBeenLastCalledWith("het jaar", undefined);
   });
@@ -420,13 +427,14 @@ describe("ExerciseCard for a screen reader", () => {
     const { container } = render(
       <ExerciseCard
         exercise={gender}
-        feedback={{ correct: true }}
-        submitted="de"
+        feedback={{ correct: false }}
+        submitted="het"
         onSubmit={noop}
         onContinue={noop}
         onSpeak={onSpeak}
       />,
     );
+    arrived();
     const band = within(container.querySelector<HTMLElement>(".ex-strip")!);
     fireEvent.click(band.getByRole("button", { name: "Play de gracht" }));
     expect(onSpeak).toHaveBeenCalledWith("de gracht", undefined);
@@ -694,8 +702,8 @@ describe("the speaker in the result band is named by what it says", () => {
             ...(c.pieces ? { pieces: c.pieces } : {}),
           } as Exercise
         }
-        feedback={{ correct: true }}
-        submitted={c.submitted ?? c.answer}
+        feedback={{ correct: false }}
+        submitted={c.submitted ?? "iets"}
         onSubmit={() => {}}
         onContinue={() => {}}
         onSpeak={onSpeak}
@@ -705,6 +713,7 @@ describe("the speaker in the result band is named by what it says", () => {
     expect(speaker).toHaveAccessibleName(c.sentence ? "Play the sentence" : `Play ${c.says}`);
     if (!c.sentence)
       expect(speaker.querySelector('[lang="nl"]')).toHaveAttribute("aria-label", c.says);
+    arrived();
     fireEvent.click(speaker);
     expect(onSpeak).toHaveBeenCalledWith(c.says, undefined);
   }
@@ -1025,7 +1034,9 @@ describe("ExerciseCard: the main button of tiles, typed answers and speaking", (
     expect(within(bar.container).getByRole("button", { name: /^Check/ })).toBeInTheDocument();
     bar.unmount();
     rerender(<ExerciseCard {...props} feedback={{ correct: true }} />);
-    expect(onFoot.mock.lastCall?.[0]).toBeNull();
+    const after = render(<>{onFoot.mock.lastCall?.[0] as ReactNode}</>);
+    expect(within(after.container).queryByRole("button", { name: /^Check/ })).toBeNull();
+    expect(within(after.container).getByRole("button", { name: /^Continue/ })).toBeInTheDocument();
   });
 
   it("de or het has an ellipsis before the noun, which a screen reader skips", () => {

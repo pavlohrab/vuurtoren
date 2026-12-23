@@ -105,7 +105,10 @@ const counts = () => document.querySelector(".k-lesson-counts [role=status]")?.t
 const bar = () =>
   screen.getByRole("progressbar", { name: "This lesson" }).getAttribute("aria-valuetext");
 const inLesson = () => screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
-const shownId = () => document.querySelector(".practice-card")?.textContent;
+/** The panel after an answer, in the place of the bottom bar. */
+const panel = () => document.querySelector<HTMLElement>(".k-result");
+const shownId = () =>
+  `${document.querySelector(".practice-card")?.textContent} ${panel()?.textContent}`;
 
 /** Answers what is on the screen with the keys, right or wrong, until `enough` or the end. */
 async function answerUntil(app: Opened, enough: () => boolean) {
@@ -113,7 +116,7 @@ async function answerUntil(app: Opened, enough: () => boolean) {
     if (enough() || screen.queryByRole("heading", { name: "Lesson done" })) return;
     const before = shownId();
     const card = document.querySelector<HTMLElement>(".practice-card")!;
-    const go = within(card).queryByRole("button", { name: /^(Continue|Finish|Got it)/ });
+    const go = panel() && within(panel()!).queryByRole("button", { name: /^(Continue|Finish)/ });
     const field = card.querySelector<HTMLInputElement>("input, textarea");
     const tiles = within(card).queryByRole("group", { name: "Words" });
     if (go) await app.user.keyboard("{Enter}");
@@ -510,9 +513,10 @@ it("back from a grammar page, a second go that is all that is left still comes",
   });
   await inLesson();
   await app.user.keyboard("1");
-  // The question takes no tap in the first 300 ms after it came.
-  await act(() => new Promise((r) => setTimeout(r, 310)));
-  await app.user.click(await screen.findByRole("button", { name: /^More about/ }));
+  const more = await screen.findByRole("button", { name: /^More about/ });
+  // The panel takes no tap in the first 400 ms after it came.
+  await act(() => new Promise((r) => setTimeout(r, 410)));
+  await app.user.click(more);
   await waitFor(() => expect(app.at()).toBe("/grammar/de-het"));
   await app.user.click(await screen.findByRole("link", { name: /^Back/ }));
   await inLesson();

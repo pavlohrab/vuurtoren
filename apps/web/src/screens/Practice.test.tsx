@@ -81,6 +81,14 @@ function arrived() {
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
 }
 
+/** Presses a button on the panel after an answer, once it takes presses (400 ms). */
+async function onPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const button = await screen.findByRole("button", { name });
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+  await user.click(button);
+}
+
 async function begin(user: ReturnType<typeof userEvent.setup>) {
   const start = await screen.findByRole("button", { name: START });
   await waitFor(() => expect(start).toBeEnabled());
@@ -268,7 +276,7 @@ describe("Practice start view", () => {
     await screen.findByText(e.instruction);
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
     finishCount();
     const go = await screen.findByRole("button", { name: "Continue · 10 exercises" });
@@ -488,7 +496,7 @@ describe("Practice session", () => {
     const user = userEvent.setup();
     await beginRested(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
     expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
@@ -523,7 +531,7 @@ describe("Practice session", () => {
     await place("1 of 1");
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     await user.click(
       await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
     );
@@ -775,7 +783,9 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice", { comesBack: true });
     await begin(user);
     await user.keyboard(String(ex.choices!.findIndex((c) => c !== ex.answer) + 1));
-    expect(await screen.findByText(/It comes back at the end/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("This word comes back at the end of the lesson."),
+    ).toBeInTheDocument();
     // Continue: the missed word's second go comes next, marked.
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/Missed earlier/)).toBeInTheDocument();
@@ -793,7 +803,7 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice", { another: async () => more });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     // The last question: the extra one comes, the lesson doesn't end.
     expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
@@ -806,7 +816,7 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice", { another: async () => null });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
@@ -834,8 +844,7 @@ describe("Practice session", () => {
     await begin(user);
     const wrong = list[0]!.choices!.findIndex((c) => c !== list[0]!.answer) + 1;
     await user.keyboard(String(wrong));
-    expect(await fed(/^Not quite$/)).toBeInTheDocument();
-    expect(screen.getByText(/Answer:/)).toHaveTextContent("canal");
+    expect(await fed(/^Not quite\. The answer is canal\.$/)).toBeInTheDocument();
     expect(answers[0]!.answer).toBe(list[0]!.choices![wrong - 1]);
     // choices are locked now
     await user.keyboard("1");
@@ -1094,7 +1103,7 @@ describe("Practice session", () => {
       const user = userEvent.setup();
       await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
-      await user.click(await screen.findByRole("button", { name: "I said it right" }));
+      await onPanel(user, "I said it right");
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "I said it right" })).not.toBeInTheDocument(),
       );
@@ -1121,7 +1130,7 @@ describe("Practice session", () => {
     });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
     // The slide on fake timers: no real timer races a timeout.
     vi.useFakeTimers();
@@ -1271,8 +1280,8 @@ describe("Practice session", () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
       const { user } = setup(choices);
       await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
+      await user.keyboard("2");
+      expect(await fed(/^Not quite\./)).toBeInTheDocument();
       await user.keyboard("{Tab}");
       // The speaker in the band; the prompt's speaker has the same name.
       const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
@@ -1730,7 +1739,7 @@ describe("a sentence the AI can't check", () => {
     const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
     const { user } = await failing([choice, sentence("fiets")]);
     await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await onPanel(user, "Continue");
     await write(user);
     arrived();
     // The last one: the button says Finish, as the lesson's own does.

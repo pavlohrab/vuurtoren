@@ -89,6 +89,9 @@ function slow() {
 /** The question on the screen takes taps, 300 ms after it came. */
 const rested = () => act(() => new Promise<void>((r) => setTimeout(r, 310)));
 
+/** The panel after an answer takes presses, 400 ms after it came. */
+const panelRested = () => act(() => new Promise<void>((r) => setTimeout(r, 410)));
+
 const LEAVE = {
   "×": (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: "Close the lesson" })),
@@ -174,9 +177,10 @@ describe("where leaving goes", () => {
 
   it("Esc closes the word panel first, then the lesson", async () => {
     const app = await run(WORDS);
-    await app.user.keyboard("1");
+    // After a miss the Dutch stands on the panel.
+    await app.user.keyboard("2");
     await next();
-    await rested();
+    await panelRested();
     await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
@@ -307,6 +311,8 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   const app = await run(WORDS);
   await rested();
   await app.user.click(screen.getByRole("button", { name: /een-en/ }));
+  await next();
+  await panelRested();
   await app.user.click(await next());
   await asked("twee");
   const now = performance.now();
@@ -318,6 +324,21 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   await app.user.click(screen.getByRole("button", { name: /twee-en/ }));
   clock.mockRestore();
   expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+});
+
+it("a tap as the panel arrives does not go on", async () => {
+  const app = await run(WORDS);
+  await app.user.keyboard("1");
+  const go = await next();
+  expect(go).toHaveFocus();
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(now + 80);
+  await app.user.click(go);
+  expect(document.querySelector(".ex-prompt")).toHaveTextContent("een");
+  clock.mockReturnValue(now + 501);
+  await app.user.click(go);
+  clock.mockRestore();
+  await asked("twee");
 });
 
 describe("a question nobody could have read", () => {

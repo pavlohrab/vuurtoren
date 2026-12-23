@@ -1373,9 +1373,10 @@ test.describe("a phone on its side, 915 x 412", () => {
         if (!answer) break;
         await answer();
         if (goesOn) continue;
-        await expect(card.locator(".ex-strip")).toBeVisible();
-        await page.waitForTimeout(350);
-        await card.locator(".ex-continue").click();
+        await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+        // The panel takes no press in its first 400 ms.
+        await page.waitForTimeout(450);
+        await page.locator(".ex-continue").click();
       }
     });
   }

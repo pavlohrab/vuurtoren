@@ -40,14 +40,14 @@
   font-size: 13px;
   line-height: 1.45;
 }
-:root .k-lesson .ex-card > :not(.ex-strip) .ex-say {
+:root .k-lesson .ex-card .ex-say {
   width: 44px;
   height: 44px;
   border: 1px solid var(--line-strong);
   border-radius: 0;
   background: none;
 }
-:root .k-lesson .ex-card > :not(.ex-strip) .ex-say > svg {
+:root .k-lesson .ex-card .ex-say > svg {
   width: 18px;
   height: 18px;
 }

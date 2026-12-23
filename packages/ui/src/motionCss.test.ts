@@ -277,6 +277,23 @@ describe("pairs (G8)", () => {
   });
 });
 
+describe("the panel after an answer (G5)", () => {
+  it("rises in --dur, and only fades with Movement off", () => {
+    const rules = cssRules(read("src/lessonFrame.css"));
+    const way = (on: string) =>
+      rules.find((r) => r.selector === `.k-result[data-motion="${on}"]`)!.body;
+    expect(way("on")).toMatch(/animation:\s*k-result-in var\(--dur\) var\(--ease-out\)/);
+    expect(way("off")).toMatch(/animation:\s*k-appear var\(--dur-fast\)/);
+  });
+  it("the round tick grows and draws itself only where the panel moves", () => {
+    const tick = cssRules(css).filter((r) => /ex-tick-(grow|draw)/.test(r.body));
+    expect(tick.map((r) => r.selector)).toEqual([
+      '.k-result[data-motion="on"] .ex-tick circle',
+      '.k-result[data-motion="on"] .ex-tick path',
+    ]);
+  });
+});
+
 describe("a right answer (G14)", () => {
   it("Continue does not breathe", () => {
     expect(css).not.toMatch(/ex-breathe/);

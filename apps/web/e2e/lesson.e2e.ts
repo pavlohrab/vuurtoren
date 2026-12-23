@@ -38,9 +38,16 @@ test("G11: the lesson count rolls to the next number (412)", async ({ page }, in
   await still(page, info, "g11-count-412");
   await finishAll(page);
   await expect(toGo).toHaveText(String(before - 1));
-  await page.locator(".ex-continue").click();
+  await goOn(page);
   await expect(place(page)).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
 });
+
+/** Presses Continue on the panel, which takes no press in its first 400 ms. */
+async function goOn(page: Page) {
+  await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+  await page.waitForTimeout(450);
+  await page.locator(".ex-continue").click();
+}
 
 /** A Dutch voice that says nothing, so that the hearing exercises come. */
 const dutchVoice = (page: Page) =>
@@ -118,7 +125,7 @@ for (const w of WIDTHS) {
     await expect(bar).toHaveAttribute("data-motion", "on");
     const { move, width } = await fill();
     expect(move).toEqual(["transform", "0.3s"]);
-    await holdNext(page, ".practice-card .ex-strip", 150, () => choice.click());
+    await holdNext(page, ".k-lesson > .ex-strip", 150, () => choice.click());
     const mid = (await fill()).share;
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
@@ -382,8 +389,7 @@ for (const { width, height, touch } of [
           await field.fill("brug");
           await field.press("Enter");
         } else await card.locator(".ex-choice").first().click();
-        await page.waitForTimeout(350);
-        await card.locator(".ex-continue").click();
+        await goOn(page);
         await page.waitForTimeout(350);
       }
     });
@@ -426,6 +432,72 @@ for (const { width, height, large } of [
     });
   });
 
+for (const { width, height, touch } of [
+  { width: 412, height: 915, touch: true },
+  { width: 1280, height: 800, touch: false },
+])
+  test.describe(`the panel after an answer at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("a long sentence: both answers are in sight, and the panel scrolls inside itself", async ({
+      page,
+    }) => {
+      await movement(page, false);
+      await threeKinds(page);
+      await page.locator(".ex-prompt").evaluate((el, long) => (el.textContent = long), LONG);
+      await page.locator(".ex-choice", { hasText: "garden" }).click();
+      const panel = page.locator(".k-lesson > .ex-strip");
+      await panel.locator(".k-result-text").evaluate((el, long) => {
+        for (let i = 0; i < 4; i++) {
+          const p = el.appendChild(document.createElement("p"));
+          p.textContent = long;
+        }
+      }, LONG);
+      const top = (await panel.boundingBox())!.y;
+      for (const answer of ["wrong", "right"]) {
+        const b = (await page.locator(`[data-result="${answer}"]`).boundingBox())!;
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.y + b.height, answer).toBeLessThanOrEqual(top);
+      }
+      const text = await panel
+        .locator(".k-result-text")
+        .evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight >= 24]);
+      expect(text).toEqual([true, true]);
+      await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
+      expect((await page.locator(".ex-continue").boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    });
+
+    test("a miss says that the word comes back, in sight", async ({ page }) => {
+      await movement(page, false);
+      await threeKinds(page);
+      await page.locator(".ex-choice", { hasText: "shed" }).click();
+      const line = page.getByText("This word comes back at the end of the lesson.");
+      const panel = page.locator(".k-lesson > .ex-strip");
+      const [text, said] = [
+        (await panel.locator(".k-result-text").boundingBox())!,
+        await box(line),
+      ];
+      expect(said.y + said.height).toBeLessThanOrEqual(text.y + text.height + 1);
+      const top = (await panel.boundingBox())!.y;
+      for (const b of await Promise.all((await page.locator("[data-result]").all()).map(box))) {
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.y + b.height).toBeLessThanOrEqual(top);
+      }
+    });
+
+    test("a second press as the panel arrives does not go on", async ({ page }) => {
+      await movement(page, true);
+      await threeKinds(page);
+      await page.locator(".ex-choice", { hasText: "canal" }).click();
+      const go = page.locator(".ex-continue");
+      await go.dispatchEvent("pointerdown");
+      await go.dispatchEvent("click");
+      await expect(place(page)).toHaveAttribute("aria-valuetext", "1 of 3");
+      await goOn(page);
+      await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");
+    });
+  });
+
 test.describe("a lesson with the keyboard open at 412 x 915", () => {
   test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 
@@ -433,8 +505,7 @@ test.describe("a lesson with the keyboard open at 412 x 915", () => {
     await movement(page, false);
     await threeKinds(page);
     await page.locator(".practice-card .ex-choice").first().click();
-    await page.waitForTimeout(350);
-    await page.locator(".ex-continue").click();
+    await goOn(page);
     const field = page.locator(".practice-card input");
     await expect(field).toBeVisible();
     // What the keyboard leaves of the window, as in ai-error.e2e.ts.
@@ -533,10 +604,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       await page.waitForTimeout(350);
       await answer();
       if (["A new word", "Tap the pairs", "Say this sentence"].includes(task)) continue;
-      const next = card.locator(".ex-continue");
-      await expect(card.locator(".ex-strip")).toBeVisible();
-      await page.waitForTimeout(350);
-      await next.click();
+      await goOn(page);
     }
   });
 });
