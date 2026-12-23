@@ -2,7 +2,7 @@
 import type { Exercise, Skill } from "@app/core";
 import type { AppServices } from "../../services/types.js";
 import { liveLesson } from "../practiceReturn.js";
-import type { Answered } from "../practiceSession.js";
+import type { Answered, Resume } from "../practiceSession.js";
 
 export type Phase =
   | { name: "start" }
@@ -12,7 +12,7 @@ export type Phase =
       exercises: Exercise[];
       listening: boolean;
       /** Back from a grammar page: where the lesson was. */
-      resume?: { index: number; answered: Answered[]; skipped: number };
+      resume?: Resume;
     }
   | {
       name: "summary";

@@ -103,11 +103,9 @@ describe("the word sheet (C3)", () => {
 });
 
 describe("presses (E3)", () => {
-  const todayCss = read("src/screens/library/today.css");
   const onboardingCss = read("src/screens/onboarding/onboarding.css");
   const PRESS: [string, string][] = [
     [".practice-option", indexCss],
-    [".today-tile", todayCss],
     [".ob-choice", onboardingCss],
   ];
   it.each(PRESS)("%s presses 1px at once and lets go in --dur-fast", (sel, text) => {

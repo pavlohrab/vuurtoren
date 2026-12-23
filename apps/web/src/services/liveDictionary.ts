@@ -547,6 +547,21 @@ export function createLiveDictionary({
   }
 
   /**
+   * The entries that are on the device: the pack's, those a text brought, and what the server said
+   * before for the search. The server is never asked. `pack` is false without one: then the words
+   * that are not here may still have an entry.
+   */
+  async function dictionaryHere(lemmas: string[]): Promise<{ found: Dictionary; pack: boolean }> {
+    const got = localGloss && lemmas.length ? await localGloss(lemmas).catch(() => null) : null;
+    const found: Dictionary = {};
+    for (const w of lemmas) {
+      const entries = [got?.[w], listed.get(w), seededGlosses.get(w)].find((e) => e?.length);
+      if (entries) found[w] = entries;
+    }
+    return { found, pack: got !== null };
+  }
+
+  /**
    * Sentence translations and in-context meanings already known (a text's stored extras): the
    * word sheet then needs no language server for them.
    */
@@ -596,6 +611,7 @@ export function createLiveDictionary({
     alignKey,
     dictionaryFor,
     dictionaryOnDevice,
+    dictionaryHere,
     /** Card glosses changed (Anki sync, another device): look them up again. */
     clearGlosses: () => {
       glossCache.clear();

@@ -2,7 +2,14 @@
  * Practice for the mock services: a believable fixed set of Dutch exercises that covers every
  * exercise kind, graded by the same engine adapter as the live app. State lives in memory.
  */
-import { type Exercise, type ExerciseKind, type ItemState, type Skill, SKILL_OF } from "@app/core";
+import {
+  type Exercise,
+  type ExerciseKind,
+  type ItemState,
+  type Skill,
+  SKILL_OF,
+  pairCardsIn,
+} from "@app/core";
 import { checkAnswer, gradeAttempt, practiceStats, review } from "../practice/engine.js";
 import type { AnswerResult, AttemptInput, PracticeOptions, PracticeOverview } from "./types.js";
 
@@ -108,6 +115,47 @@ export const MOCK_EXERCISES: Exercise[] = [
   }),
 ];
 
+/** The kinds that only a lesson of chosen kinds has in the demo. */
+const MOCK_OF_KINDS: Exercise[] = [
+  ...MOCK_EXERCISES,
+  ex("say", "trein", "Say this sentence", {
+    prompt: {
+      text: "De trein komt zo.",
+      sentence: "De trein komt zo.",
+      speak: "De trein komt zo.",
+      translation: "The train is coming soon.",
+    },
+    answer: "De trein komt zo.",
+  }),
+];
+
+const MOCK_PAIRS = [
+  { nl: "de gracht", en: "canal" },
+  { nl: "de brug", en: "bridge" },
+  { nl: "de schuur", en: "shed" },
+  { nl: "de tuin", en: "garden" },
+  { nl: "de reis", en: "journey" },
+  { nl: "de fiets", en: "bike" },
+  { nl: "het huis", en: "house" },
+  { nl: "het boek", en: "book" },
+  { nl: "de trein", en: "train" },
+  { nl: "de markt", en: "market" },
+];
+
+/** A lesson of chosen kinds, each word once. */
+function mockOfKinds(kinds: readonly ExerciseKind[], size: number): Exercise[] {
+  if (kinds.length > 0 && kinds.every((k) => k === "pairs"))
+    return [0, 5].slice(0, pairCardsIn(size)).map((from) =>
+      ex("pairs", MOCK_PAIRS[from]!.nl.split(" ")[1]!, "Tap the pairs", {
+        prompt: { text: "" },
+        pairs: MOCK_PAIRS.slice(from, from + 5),
+        answer: "",
+      }),
+    );
+  const fit = MOCK_OF_KINDS.filter((e) => kinds.includes(e.kind));
+  return [...new Map(fit.map((e) => [e.key, e])).values()].slice(0, size);
+}
+
 /** A few practised items so the overview is not empty on first load. */
 function seedStates(now: number): ItemState[] {
   const mk = (key: string, skill: Skill, dueIn: number): ItemState => ({
@@ -149,6 +197,7 @@ export function createMockPractice(wait: () => Promise<void>) {
 
     async startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
       await wait();
+      if (opts.kinds) return mockOfKinds(opts.kinds, opts.size ?? 10);
       // Demo: pretend three words got validated AI sentences (one was rejected).
       if (opts.aiSentences)
         opts.onAISentences?.({ requested: 3, accepted: 7, rejected: 1, reused: 0 });

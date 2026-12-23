@@ -23,7 +23,7 @@ import { grammarTopic } from "@app/content";
 import { useTopicReady } from "./grammar/GrammarCommon.js";
 import { clearLesson } from "./practiceReturn.js";
 import { Button, shortcutBlocked } from "@app/ui";
-import { dutchVoiceAvailable, useDutchVoice } from "../practice/speech.js";
+import { dutchVoiceAvailable, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
@@ -133,7 +133,7 @@ function PracticeSession({
       // lesson starts at once with an exercise that needs no voice, and the
       // answer arrives before a listening one comes up.
       const needsVoice = exercises.some(isListening);
-      const known = client.getQueryData<boolean>(["dutch-voice"]);
+      const known = voiceNow(client.getQueryData<boolean>(["dutch-voice"]));
       startedAt.current = Date.now();
       if (!needsVoice || known !== undefined) {
         setPhase({ name: "session", exercises, listening: known ?? true });

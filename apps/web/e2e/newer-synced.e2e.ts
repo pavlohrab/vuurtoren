@@ -1,5 +1,5 @@
 /**
- * After a newer Vuurtoren synced here, Read and Settings say so, on a phone and on a computer.
+ * After a newer Vuurtoren synced here, Today and Settings say so, on a phone and on a computer.
  * Sync is set up with a faked server. What a newer app's sync leaves behind (an event of a kind
  * this version does not know, and the note about it) is then written into the database.
  */
@@ -94,10 +94,8 @@ async function newerAppSynced(page: Page): Promise<void> {
 const box = async (at: Locator) => (await at.boundingBox())!;
 
 /** The whole sentence shows: inside the window, not clipped, clear of what is above and below. */
-async function clear(page: Page, at: Locator, above: Locator, below?: Locator): Promise<void> {
-  const [own, up] = [await box(at), await box(above)];
-  // With nothing under it on the page, the window's own edge.
-  const down = below ? await box(below) : { y: page.viewportSize()!.height };
+async function clear(page: Page, at: Locator, above: Locator, below: Locator): Promise<void> {
+  const [own, up, down] = [await box(at), await box(above), await box(below)];
   expect(own.x).toBeGreaterThanOrEqual(0);
   expect(own.x + own.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(up.y + up.height).toBeLessThanOrEqual(own.y);
@@ -132,11 +130,16 @@ for (const [device, width, height] of [
       await expect(note).toBeVisible({ timeout: 40_000 });
       // The page is loaded: nothing above or below the note still moves.
       await expect(page.locator(".k-skeleton")).toHaveCount(0, { timeout: 40_000 });
-      const strip = page.locator(".today, .today-setup");
-      await expect(strip).toBeVisible();
-      // The note ends Today: under it is the tab bar on a phone, nothing on a computer.
+      // The note stands between the page's head and its first card.
+      const head = page.locator(".td-page > .k-pagehead");
+      const card = page.locator(".td-plate");
+      await expect(head).toBeVisible();
+      await expect(card).toBeVisible();
+      await clear(page, note, head, card);
+      // And inside the window, over the tab bar on a phone.
+      await expect(note).toBeInViewport({ ratio: 1 });
       const tabs = page.getByRole("navigation", { name: "Main" });
-      await clear(page, note, strip, device === "phone" ? tabs : undefined);
+      if (device === "phone") await clear(page, note, head, tabs);
       await page.screenshot({ path: info.outputPath(`read-${device}-${theme}.png`) });
 
       await page.goto("/settings?section=sync");
