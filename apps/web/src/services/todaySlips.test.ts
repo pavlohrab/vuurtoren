@@ -172,6 +172,28 @@ describe("Words you met while reading", () => {
     expect(await met(kit)).toBeNull();
   });
 
+  it("a word practiced weeks ago stays out when it is tapped again", async () => {
+    const before = answered("brug", DAY0 - 40 * 24 * HOUR, { due: DAY0 + 40 * 24 * HOUR });
+    const kit = await todaySetup({ events: [...tappedFour(), before] });
+    expect((await met(kit))!.keys).toEqual(["haven", "fiets", "gracht"]);
+  });
+
+  it("a word that is asked in the text it was tapped in is found there, also in an old one", async () => {
+    // Fifteen newer texts, more than are read for a word without a text of its own.
+    const newer = Array.from({ length: 15 }, (_, i) => storyText(`z${i}`, "Het is goed.")).flat();
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        ...storyText("t1", "De markt is vandaag open."),
+        ...newer,
+        ...["de", "zijn", "vandaag", "open"].map((k) => stateSet(k, "known")),
+        ...tapped("t1", ["markt"], AT_9 - HOUR),
+      ],
+      practice: bare(["markt"]),
+    });
+    expect((await met(kit))?.keys).toEqual(["markt"]);
+  });
+
   it("a text that was deleted has no slip", async () => {
     const kit = await todaySetup({
       events: [...tappedFour(), ...textOf("t2", 400), ...tapped("t2", ["markt"], AT_9 - MIN)],
@@ -309,7 +331,10 @@ describe("Your mistakes this week", () => {
   });
 
   it("mistakes start on Monday", async () => {
-    const events = [...usedApp(SUN1), missed("huis", SUN1 + HOUR)];
+    // Due much later, so that it is not out for being on the day's list.
+    const due = SUN1 + 40 * 24 * HOUR;
+    const sunday = answered("huis", SUN1 + HOUR, { correct: false, due });
+    const events = [...usedApp(SUN1), sunday];
     const kit = await todaySetup({ now: MON2 + 5 * HOUR, events });
     expect(await mistakes(kit)).toBeNull();
     const now = [...events, missed("huis", MON2)];
@@ -366,10 +391,11 @@ describe("Your mistakes this week", () => {
     expect(await mistakes(kit)).toBeNull();
   });
 
-  it("a right answer on Review takes the word out, Again does not", async () => {
+  it("a right answer or Hard on Review takes the word out, Again does not", async () => {
     const start = [...usedApp(), missed("brug", at(1))];
     for (const [rating, left] of [
       [3, null],
+      [2, null],
       [1, ["brug"]],
     ] as const) {
       const kit = await todaySetup({ events: start });
@@ -378,6 +404,28 @@ describe("Your mistakes this week", () => {
       await kit.services.answerReview(7000, rating, 2000);
       expect((await mistakes(kit))?.keys ?? null).toEqual(left);
     }
+  });
+
+  it("I know it under a name that was merged is for the word that stayed", async () => {
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        cards([
+          { key: "fietsen", id: 7000 },
+          { key: "fiets", id: 7001 },
+        ]),
+      ],
+      starter: [],
+    });
+    await joinWords(kit.repo, "fietsen", "fiets");
+    kit.dropCaches();
+    const [went, stayed] = [...(await kit.repo.nativeWordsNow("nl"))][0]!;
+    vi.spyOn(kit.repo, "planAt").mockResolvedValue(null);
+    vi.spyOn(kit.today, "reviewPlan").mockResolvedValue(null);
+    await kit.repo.append(missed(stayed, at(1)));
+    expect((await mistakes(kit))!.keys).toEqual([stayed]);
+    await kit.repo.append(stateSet(went, "known"));
+    expect(await mistakes(kit)).toBeNull();
   });
 
   it("a miss in a lesson that grades its card Hard is still a mistake", async () => {
@@ -623,6 +671,40 @@ describe("Ten more new words", () => {
     });
     await kit.services.answerReview(7000, 3, 2000);
     expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("a word of the list counts by the word, so its meaning's card is not one outside", async () => {
+    const kit = await todaySetup({ events: [...usedApp(), saved(["bank~bench"])] });
+    expect(refsOf((await kit.services.today())!.plan, "n")).toContain("bank~bench");
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("a second card of a word that was begun before is no new word", async () => {
+    const later = DAY0 + 20 * 24 * HOUR;
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        cards([
+          { key: "brug", id: 7000, due: later, lastReview: DAY0 - 9 * 24 * HOUR },
+          { key: "brug", id: 7001, noteId: 7000 * 1000 },
+        ]),
+      ],
+    });
+    await kit.services.answerReview(7001, 3, 2000);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("the switches that are off and a missing voice reach the lesson", async () => {
+    // The service still hears a voice, so only what the page says keeps the sound out. A kit for
+    // each lesson, as a later one gets other kinds than were handed out.
+    const kinds = async (opts: TodayOptions) => {
+      const kit = await todaySetup({ events: usedApp(), practice: { canHear: async () => true } });
+      return [...new Set(graded(await kit.services.startMoreWords(opts)).map((e) => e.kind))];
+    };
+    // With "recognition" switched off a new word is asked by ear.
+    expect(await kinds({ off: ["recognition"] })).toEqual(["dictation"]);
+    expect(await kinds({ off: ["recognition"], noVoice: true })).not.toContain("dictation");
   });
 
   it("used today is over tomorrow", async () => {
