@@ -7,7 +7,6 @@ import type { useReadingSession } from "../readingSession.js";
 import { HighlightLayer, NoteMarks } from "./annotations/HighlightLayer.js";
 import { ReaderEnd } from "./ReaderEnd.js";
 import type { ReaderPrefs } from "./readerPrefs.js";
-import { ClozeEmpty } from "./ReaderStates.js";
 import type { useReaderEnglish } from "./useReaderEnglish.js";
 import type { useReaderGrammar } from "./useReaderGrammar.js";
 import type { useReaderSearch } from "./useReaderSearch.js";
@@ -68,7 +67,6 @@ export function ReaderText({
   return (
     <>
       {/* Every page shows as one flow, so the notice is for the whole text. */}
-      {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? <ClozeEmpty /> : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
         <HighlightLayer

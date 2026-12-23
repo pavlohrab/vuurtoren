@@ -31,7 +31,7 @@ import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
 import { ReaderPanel } from "./reader/ReaderPanel.js";
 import { ReaderSelection } from "./reader/ReaderSelection.js";
-import { HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
+import { ClozeEmpty, HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
 import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { headingMap, relabelKey, textDifficulty } from "@app/core";
@@ -41,7 +41,7 @@ import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
 import "./reader/reader.css";
-import { SimplifyPage } from "./ReaderAI.js";
+import { SimplifyOver } from "./reader/SimplifyPage.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
 import { useStableHandler } from "../useStableHandler.js";
@@ -114,8 +114,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     queryFn: () => services.listTexts(),
     enabled: reading.isError && !canAdd,
   });
+  // Unknown while the list is on its way: nothing says it failed until then.
   const waitingForComputer =
-    !canAdd && listed.data?.some((t) => t.id === textId && !t.analyzed) === true;
+    reading.isError && !canAdd && listed.isPending
+      ? undefined
+      : !canAdd && listed.data?.some((t) => t.id === textId && !t.analyzed) === true;
 
   // Back from a grammar topic this reader opened: the same page, the same word.
   const [back] = useState(() => takeReaderReturn(textId));
@@ -134,6 +137,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [hardSeen, setHardSeen] = useState(() => readLocal(`${HARD_SEEN}${textId}`) === "1");
   /** The help note was offered on the first page: it stays until it is dismissed. */
   const [hardOffered, setHardOffered] = useState(false);
+  const [clozeSeen, setClozeSeen] = useState(false);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
   const grammarChoice = useGrammarChoice(back?.focusTopic);
@@ -304,6 +308,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const searchKeyRef = useRef<() => void>(() => {});
   // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
   const layers: ReaderLayer[] = [
+    { id: "simplify", open: simplifyAt !== null, close: () => setSimplifyAt(null) },
     {
       id: "grammar",
       open: selected === null && focusTopic !== null,
@@ -629,6 +634,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     hardOffered && mode !== "gloss" && !hardSeen ? (
       <HardTextNote onMode={setMode} onClose={closeHard} />
     ) : null;
+  const clozeNote =
+    mode === "cloze" && !clozeSeen && flowPlans.every((p) => p.clozes.length === 0) ? (
+      <ClozeEmpty onClose={() => setClozeSeen(true)} />
+    ) : null;
   const pageBody = (
     <ReaderText
       textId={textId}
@@ -737,7 +746,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
         {...(flow ? { "data-book": "", "data-pages": prefs.pages } : {})}
-        {...(helpNote ? { "data-help-note": "" } : {})}
         {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
       >
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
@@ -746,7 +754,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onClose={() => setDetailsOpen(false)}
         />
         {readingFocus ? <FocusExits ref={exitsRef} onLeave={() => setReadingFocus(false)} /> : null}
-        {book || flowStart ? helpNote : null}
+        {/* Over the top of the text, so no line moves when one comes or goes. */}
+        {(book || flowStart) && (helpNote || clozeNote) ? (
+          <div className="reader-notes" data-look="0.5">
+            <div className="reader-notes-body">
+              {helpNote}
+              {clozeNote}
+            </div>
+          </div>
+        ) : null}
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}
@@ -802,17 +818,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             {pageBody}
           </ScrollFlow>
         ) : null}
-        {/* The easier version opens over the page, not in its flow: in the flow it made the page
-            longer and the screens re-measure. */}
-        {simplifyAt === current ? (
-          <div className="simplify-over" role="dialog" aria-label="Simplify this part">
-            <SimplifyPage
-              key={current}
-              text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}
-              onClose={() => setSimplifyAt(null)}
-            />
-          </div>
-        ) : null}
+        <SimplifyOver
+          key={current}
+          open={simplifyAt === current}
+          text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}
+          onClose={() => setSimplifyAt(null)}
+        />
         <ReaderSelection textId={textId} annotations={annotations} selection={selection} />
         <MarkPop
           openMark={openMark}

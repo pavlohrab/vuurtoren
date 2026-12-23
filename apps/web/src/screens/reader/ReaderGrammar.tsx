@@ -3,7 +3,7 @@ import { useReaderLeave } from "./readerReturn.js";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { GrammarTopic } from "@app/content";
-import { AnchoredPopover } from "@app/ui";
+import { AnchoredPopover, prefersLessMotion } from "@app/ui";
 import { inline } from "../Markdown.js";
 import { isFrequent, type MarginMark } from "./grammarMarks.js";
 
@@ -149,6 +149,23 @@ export function GrammarTopics({
  * The active highlighting as a compact removable chip in the reader bar:
  * "Passive · 4 ‹ › ×". The topic name reopens the picker.
  */
+const same = (a: object, b: object) =>
+  Object.entries(a).every(([k, v]) => (b as Record<string, unknown>)[k] === v);
+
+/** What the chip shows, and for 150 ms after it is closed what it showed, to fade out (F21). */
+export function useLeaving<T extends object>(value: T | null): { shown: T | null; gone: boolean } {
+  const [last, setLast] = useState(value);
+  if (value && (!last || !same(value, last))) setLast(value);
+  if (!value && last && prefersLessMotion()) setLast(null);
+  const gone = !value && last !== null;
+  useEffect(() => {
+    if (!gone) return;
+    const t = setTimeout(() => setLast(null), 150);
+    return () => clearTimeout(t);
+  }, [gone]);
+  return { shown: value ?? last, gone };
+}
+
 export function FocusChip({
   topic,
   count,
@@ -157,7 +174,10 @@ export function FocusChip({
   onStep,
   onClear,
   onChange,
+  leaving = false,
 }: {
+  /** Closed: on its way out, and nothing in it can be pressed. */
+  leaving?: boolean;
   topic: GrammarTopic;
   /** The hits on screen. */
   count: number;
@@ -187,7 +207,14 @@ export function FocusChip({
     el.style.setProperty("translate", `0 ${Math.ceil(bottom - box.top) + 8}px`);
   });
   return (
-    <div ref={chip} className="gfocus" role="group" aria-label="Show grammar" data-look="0.5">
+    <div
+      ref={chip}
+      className="gfocus"
+      role="group"
+      aria-label="Show grammar"
+      data-look="0.5"
+      {...(leaving ? { "data-leaving": "", "aria-hidden": true, inert: true } : {})}
+    >
       <button
         type="button"
         className="gfocus-topic"

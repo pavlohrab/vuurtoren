@@ -22,6 +22,16 @@
     transform: translateY(-6px);
   }
 }
+/* Closed, it fades out (F21); FocusChip's caller takes it off after as long. */
+.gfocus[data-leaving] {
+  animation: gfocus-out var(--dur-fast) var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes gfocus-out {
+  to {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .gfocus {
     animation: none;

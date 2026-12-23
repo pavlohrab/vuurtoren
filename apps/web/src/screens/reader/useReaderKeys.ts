@@ -32,7 +32,7 @@ const OVERLAY_SELECTOR =
 
 /** Something open in the reader that Esc closes. */
 export interface ReaderLayer {
-  id: "selection" | "note" | "translate" | "contents" | "card" | "grammar" | "focus";
+  id: "simplify" | "selection" | "note" | "translate" | "contents" | "card" | "grammar" | "focus";
   open: boolean;
   close(): void;
 }

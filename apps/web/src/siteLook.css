@@ -235,11 +235,6 @@
   box-shadow: inset 0 0 0 1.5px var(--tower);
   font-weight: 600;
 }
-:root .reader-hard {
-  border-radius: 0;
-  border: 1px solid var(--line-strong);
-  background: var(--sheet);
-}
 /* The modes as one ruled row of cells: a line between them, the one in use framed. */
 :root .k-tabs-list {
   gap: 0;
@@ -272,12 +267,6 @@
 :root .k-tok[data-selected="true"][data-partner],
 :root .k-tok[data-selected="true"][data-partner]:focus {
   border-radius: 0;
-}
-/* Cloze's note is ruled like the help box, not a soft panel. */
-:root .reader-cloze-empty {
-  border-radius: 0;
-  background: transparent;
-  border: 1px solid var(--line-strong);
 }
 /* The word sheet: the headword is Dutch, so Literata; the play button a small ruled square. */
 :root h2.k-inspector-surface {

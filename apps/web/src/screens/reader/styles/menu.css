@@ -110,7 +110,7 @@
 
 .reader-simplify {
   max-width: var(--measure);
-  margin: 24px auto 0;
+  margin: 0 auto;
 }
 
 .aa-glyph {

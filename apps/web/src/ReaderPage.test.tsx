@@ -2523,6 +2523,27 @@ describe("ReaderPage: nothing before the reader's place changes after a turn", (
     );
     expect(screen.queryByRole("note")).toBeNull();
   });
+
+  it("the note about a hard text does not come back after Dismiss", async () => {
+    const hard = (s: AppServices): AppServices => ({
+      ...s,
+      getReading: async (id) => {
+        const view = await s.getReading(id);
+        if (!view) return view;
+        const [first, ...rest] = view.plans;
+        const many = Array.from({ length: 40 }, (_, k) => `nieuw${k}`);
+        return { ...view, plans: [{ ...first!, newTypes: many }, ...rest] };
+      },
+    });
+    localStorage.clear();
+    setup("/read/t-utrecht", hard);
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("note")).toBeNull();
+    cleanup();
+    setup("/read/t-utrecht", hard);
+    await screen.findByText("zus");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
 });
 
 describe("ReaderPage: grammar marks cover the same pages as the English", () => {

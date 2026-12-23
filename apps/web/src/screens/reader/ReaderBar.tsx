@@ -7,7 +7,7 @@ import { useShell } from "../../shell/ShellContext.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { Ribbon } from "./annotations/Ribbon.js";
 import { ModeMenu } from "./ModeMenu.js";
-import { FocusChip } from "./ReaderGrammar.js";
+import { FocusChip, useLeaving } from "./ReaderGrammar.js";
 import { type MenuView, ReaderMenu } from "./ReaderMenu.js";
 import type { ReaderPrefs } from "./readerPrefs.js";
 import { ReadingSettings } from "./ReadingSettings.js";
@@ -152,11 +152,13 @@ export function ReaderBar({
 }) {
   /** The picker was opened by the chip's topic: closing it gives the focus back there. */
   const fromChip = useRef(false);
+  const { value: topic, count, current, canStep } = grammar;
+  const chip = useLeaving(topic ? { topic, count, current, canStep } : null);
   const backToChip = (e: Event) => {
     if (!fromChip.current) return;
     fromChip.current = false;
     // Not after "Stop showing grammar": the chip is gone, and ⋯ takes the focus.
-    const topic = document.querySelector<HTMLElement>(".gfocus-topic");
+    const topic = document.querySelector<HTMLElement>(".gfocus:not([data-leaving]) .gfocus-topic");
     if (!topic) return;
     e.preventDefault();
     topic.focus({ preventScroll: true });
@@ -199,12 +201,10 @@ export function ReaderBar({
           </span>
         </div>
       </div>
-      {grammar.value ? (
+      {chip.shown ? (
         <FocusChip
-          topic={grammar.value}
-          count={grammar.count}
-          current={grammar.current}
-          canStep={grammar.canStep}
+          leaving={chip.gone}
+          {...chip.shown}
           onStep={grammar.onStep}
           onClear={() => grammar.onChange(null)}
           onChange={() => {

@@ -1,26 +1,19 @@
-/* Simplify in Book and in Scroll: a sheet over the page (bottom on a phone, right on a computer). */
+/* Simplify on a computer: a panel at the right, over the page (on a phone it is a Sheet). */
 .simplify-over {
   position: fixed;
   z-index: 30;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  max-height: 75dvh;
+  top: 72px;
+  bottom: 16px;
+  right: 16px;
+  width: min(520px, 40vw);
   overflow: auto;
-  padding: var(--s-4) var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom, 0px));
+  padding: var(--s-4);
   background: var(--surface);
-  border-top-left-radius: 18px;
-  border-top-right-radius: 18px;
-  box-shadow: 0 -10px 30px color-mix(in srgb, var(--ink) 16%, transparent);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow-pop);
 }
-@media (min-width: 1100px) {
-  .simplify-over {
-    left: auto;
-    top: 72px;
-    bottom: 16px;
-    right: 16px;
-    width: min(520px, 40vw);
-    max-height: none;
-    border-radius: 18px;
-  }
+.simplify-title {
+  margin: 0 0 var(--s-3);
+  font-size: 20px;
 }

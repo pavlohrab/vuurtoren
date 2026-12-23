@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { grammarTopic, type GrammarTopic } from "@app/content";
 import { suggestTopics } from "./grammarMarks.js";
-import { FocusChip, GrammarTopics, MarkPop, type PickerTopic } from "./ReaderGrammar.js";
+import {
+  FocusChip,
+  GrammarTopics,
+  MarkPop,
+  type PickerTopic,
+  useLeaving,
+} from "./ReaderGrammar.js";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className }: { children: React.ReactNode; className?: string }) => (
@@ -137,5 +143,28 @@ describe("Show grammar in the new look", () => {
     picker();
     expect(screen.getByRole("group", { name: "Show grammar" })).toHaveAttribute("data-look", "0.5");
     expect(screen.getByRole("searchbox").closest("[data-look='0.5']")).not.toBeNull();
+  });
+});
+
+describe("the chip once it is closed (F21)", () => {
+  function Host({ open }: { open: boolean }) {
+    const { shown, gone } = useLeaving(open ? { topic: separable } : null);
+    return shown ? <p data-gone={gone}>{shown.topic.title}</p> : null;
+  }
+
+  it("stays 150 ms to fade out, and goes at once with reduced motion", () => {
+    vi.useFakeTimers();
+    const { rerender, unmount } = render(<Host open />);
+    rerender(<Host open={false} />);
+    expect(screen.getByText(separable.title)).toHaveAttribute("data-gone", "true");
+    act(() => vi.advanceTimersByTime(150));
+    expect(screen.queryByText(separable.title)).toBeNull();
+    unmount();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const again = render(<Host open />);
+    again.rerender(<Host open={false} />);
+    expect(screen.queryByText(separable.title)).toBeNull();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });
