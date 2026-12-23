@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { Dumbbell } from "lucide-react";
 import { Button, EmptyState } from "@app/ui";
 import type { storyToStart } from "../../services/stories.js";
-import type { PracticeOverview } from "../../services/types.js";
+import type { CountedOverview } from "../../services/types.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import type { useOpenStory, useStoryShelf } from "../library/StoriesShelf.js";
 import { PracticeToday } from "./overview.js";
 
 interface PracticeEmptyProps {
-  o: PracticeOverview;
+  o: CountedOverview;
   story: ReturnType<typeof storyToStart>;
   stories: ReturnType<typeof useStoryShelf>;
   openStory: ReturnType<typeof useOpenStory>;

@@ -845,8 +845,8 @@ describe("a finished list of any size", () => {
     expect(items).toHaveLength(4);
     for (const r of items.filter((x) => x.startsWith("c:"))) await answerRef(kit, r);
     expect(await kit.services.startToday()).toBeNull();
-    expect(await view(kit)).toEqual([4, 0]);
-    expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 4 });
+    expect(await view(kit)).toEqual([3, 0]);
+    expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 3 });
     // Another device could ask it, and gives the same days.
     const other = await setup({ deviceId: "b", starter: [], now: D2 + 9 * HOUR });
     await sync(kit, other);

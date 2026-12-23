@@ -183,9 +183,15 @@ describe("a saved word first answered by choice in the plan (S9)", () => {
         item("huis", OVERDUE, "gender"),
       ],
     });
-    const { exercises } = (await kit.services.startToday())!;
-    const mine = exercises.filter((e) => e.key === "huis" && !UNGRADED.has(e.kind));
-    expect(mine).toHaveLength(2);
+    const ofHuis = (e: Exercise) => e.key === "huis" && !UNGRADED.has(e.kind);
+    const byChoice = (await kit.services.startPractice({ keys: ["huis"], skills: ["gender"] }))
+      .filter(ofHuis)
+      .slice(0, 1);
+    const listed = (await kit.services.startToday())!.exercises.filter(ofHuis);
+    // The list asks such a word once (onceWithCard). The other skill comes from a lesson by choice.
+    expect(listed).toHaveLength(1);
+    const mine = [...listed, ...byChoice];
+    expect(new Set(mine.map((e) => e.skill)).size).toBe(2);
     for (const ex of mine) await answer(kit, ex, correct);
     expect((await reviews(kit)).filter((r) => r.cardId === 30_000)).toMatchObject([
       { rating, via: "practice" },
@@ -199,11 +205,12 @@ describe("a saved word first answered by choice in the plan (S9)", () => {
 
 /** Every number of the Practice screen against what a tap on it starts. */
 async function agree(kit: TodayKit) {
-  const o = await kit.services.practiceOverview();
+  const o = await kit.services.practiceOverview({ size: 20 });
   expect(Object.values(o.dueBySkill!).reduce((n, x) => n + x, 0)).toBe(o.due);
   for (const size of [5, 10, 15]) {
     const due = await kit.services.startPractice({ dueOnly: true, size });
     expect(due.filter((e) => !UNGRADED.has(e.kind))).toHaveLength(Math.min(o.due, size));
+    expect((await kit.services.practiceOverview({ size })).due).toBe(Math.min(o.due, size));
   }
   // "N words you haven't practiced yet".
   const fresh = await kit.services.startPractice({ size: 15 });

@@ -10,10 +10,8 @@
   background: var(--sheet);
   box-shadow: var(--chart-rule);
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  .k-plate {
-    padding: 26px 28px 16px;
-  }
+:where(.shell[data-frame="computer"]) .k-plate {
+  padding: 26px 28px 16px;
 }
 
 /* ---------- Slips ---------- */

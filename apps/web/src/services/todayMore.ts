@@ -1,0 +1,106 @@
+/**
+ * More that is due after the day's list (S28b): the words that did not fit in the minutes, ten at a
+ * time. It is read from the database at each look, so two devices agree after a sync. The day's list
+ * does not change.
+ */
+import { type DayPlan, type DueEntry, type Exercise, type ItemRef, UNGRADED } from "@app/core";
+import { dueWordsLeft } from "./todayInput.js";
+import type { TodayDataDeps, TodayDataServices, TodayOptions } from "./todayTypes.js";
+
+/** The words of one lesson. */
+const MORE = 10;
+
+export function createTodayMore(
+  deps: TodayDataDeps,
+): Pick<TodayDataServices, "moreDue" | "startMoreDue"> {
+  const { repo, list, practice } = deps;
+
+  /** What is due after the list; null as long as the list is not done. */
+  async function read(): Promise<{ plan: DayPlan; due: DueEntry[] } | null> {
+    const now = await list.listNow();
+    if (!now?.finished) return null;
+    return { plan: now.plan, due: await dueWordsLeft(repo, await deps.lang(), now.plan) };
+  }
+
+  /** The first `most` of `due` that this device can ask. */
+  async function firstAskable(
+    due: readonly DueEntry[],
+    { day }: DayPlan,
+    noVoice: boolean,
+    most: number,
+  ): Promise<DueEntry[]> {
+    const none = list.notAskedOn(day);
+    const open = due.filter((e) => !none.has(e.ref));
+    const found: DueEntry[] = [];
+    for (let from = 0, look = MORE; from < open.length && found.length < most; look *= 2) {
+      const next = open.slice(from, from + look);
+      from += look;
+      const refs = next.map((e) => e.ref);
+      const ask = async () => (await practice.askableRefs?.(refs, { noVoice })) ?? new Set(refs);
+      let can = await ask();
+      const question = can.size < refs.length ? practice.englishAsked?.() : null;
+      if (question) {
+        // The server is asked what these mean. The number waits for that, as Start does.
+        await question;
+        can = await ask();
+      }
+      found.push(...next.filter((e) => can.has(e.ref)));
+    }
+    return found.slice(0, most);
+  }
+
+  /** Each answer names its ref, so that every device knows it was asked as more due. */
+  function marked(exercises: readonly Exercise[], words: readonly DueEntry[]): Exercise[] {
+    const refOf = new Map(words.map((e) => [e.key, e.ref]));
+    return exercises.map((e) => {
+      const of = UNGRADED.has(e.kind) ? undefined : refOf.get(e.key);
+      return of ? { ...e, planRefs: [of] } : e;
+    });
+  }
+
+  /** What the last look named. The lesson after it has as many words, also when more can be asked. */
+  let said: { day: number; refs: readonly ItemRef[] } | null = null;
+
+  async function lesson(opts?: TodayOptions): Promise<Exercise[]> {
+    const now = await read();
+    if (!now) return [];
+    const { plan, due } = now;
+    const named = said?.day === plan.day ? said.refs : [];
+    said = null;
+    const noVoice = opts?.noVoice ?? list.voiceOff();
+    const first = new Set(named);
+    // The named words first, then the others in their order.
+    const order = [...due.filter((e) => first.has(e.ref)), ...due.filter((e) => !first.has(e.ref))];
+    for (;;) {
+      const words = await firstAskable(order, plan, noVoice, named.length || MORE);
+      if (words.length === 0) return [];
+      const refs = words.map((e) => e.ref);
+      const exercises = await practice.lessonFromRefs(refs, plan, { ...opts, noVoice });
+      const keys = new Set(exercises.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.key));
+      const asked = new Set(words.filter((e) => keys.has(e.key)).map((e) => e.ref));
+      list.noteNotAsked(plan.day, refs, asked);
+      // A word without an exercise is not looked at again today, and the next one takes its place.
+      if (asked.size === refs.length) return marked(exercises, words);
+    }
+  }
+  /** The lesson that is being made. */
+  let making: Promise<Exercise[]> | null = null;
+
+  return {
+    async moreDue() {
+      const now = await read();
+      const words = now ? await firstAskable(now.due, now.plan, list.voiceOff(), MORE) : [];
+      if (!now || words.length === 0) {
+        said = null;
+        return null;
+      }
+      const refs = words.map((e) => e.ref);
+      said = { day: now.plan.day, refs };
+      return { refs, left: now.due.length };
+    },
+    startMoreDue: (opts) =>
+      (making ??= lesson(opts).finally(() => {
+        making = null;
+      })),
+  };
+}

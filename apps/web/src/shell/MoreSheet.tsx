@@ -123,7 +123,7 @@ export function MoreSheet({
           <li>
             <RowLink
               icon={<CommandIcon size={18} />}
-              label="Open command palette"
+              label="Command menu"
               end={null}
               onOpen={() => {
                 close();

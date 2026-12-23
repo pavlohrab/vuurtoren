@@ -10,7 +10,7 @@
  */
 import { readLocal, writeLocal } from "../storage/local.js";
 import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
-import type { ShelfStory } from "./storyShelfBuild.js";
+import { firstLine, type ShelfStory } from "./storyShelfBuild.js";
 import {
   type AnalyzedToken,
   type GrammarHit,
@@ -314,6 +314,8 @@ export interface StoryCover {
   summary: string;
   kind: BundledStory["kind"];
   credit?: string;
+  /** Its first sentence. */
+  line: string;
   /** Share of the story's words the learner knows. */
   coverage: number;
   /** Different words in it that are new to the learner. */
@@ -350,6 +352,7 @@ export function storyCovers(
       summary: s.summary,
       kind: s.kind,
       ...(s.credit ? { credit: s.credit } : {}),
+      line: firstLine(s.content),
       coverage,
       newWords: storyNewWords(s, model),
       wordsLevel: rank ? roughTextLevel(s.tokens, rank) : null,
@@ -440,6 +443,7 @@ export function shelfCovers(
       summary: s.summary,
       kind: s.kind as BundledStory["kind"],
       ...(s.credit ? { credit: s.credit } : {}),
+      line: s.line,
       coverage,
       newWords: fresh.size,
       wordsLevel: rank ? levelOfRanks(ranks) : null,

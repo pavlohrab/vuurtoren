@@ -34,7 +34,7 @@ describe("Progress numbers", () => {
     const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={services} history={history} />);
     // Another screen has the learner's counts; by the time Progress opens they are stale.
-    await waitFor(() => expect(document.querySelector(".today, .library")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".library")).not.toBeNull());
     await new Promise((r) => setTimeout(r, 50));
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 120_000);
@@ -62,7 +62,7 @@ describe("Progress numbers", () => {
     };
     const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={services} history={history} />);
-    await waitFor(() => expect(document.querySelector(".today, .library")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(".library")).not.toBeNull());
     await new Promise((r) => setTimeout(r, 50));
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
     // The refetch on opening brings a different count than the one the cache had.

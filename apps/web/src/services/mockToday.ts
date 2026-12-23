@@ -98,10 +98,40 @@ const MORE: Word[] = [
   ["lucht", "de lucht", "sky, air"],
   ["vers", "vers", "fresh"],
 ];
+/** The words that are due and did not fit in the finished day, for two lessons. */
+const DUE = [...MET, ...MISTAKES];
+/** One exercise for each of these words. */
+const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
+  of.map(([key, shown, gloss], i) => {
+    // The word's own meaning among three of the others, not always in the same place.
+    const others = of.length > 3 ? of : DUE;
+    const at = others.findIndex(([k]) => k === key);
+    const choices = [1, 2, 3].map((n) => others[(at + n) % others.length]![2]);
+    choices.splice(i % 4, 0, gloss);
+    return {
+      id: `${name}-${key}`,
+      kind: "meaning-choice",
+      skill: "recognition",
+      key,
+      instruction: "Choose the meaning",
+      prompt: { text: shown },
+      choices,
+      answer: gloss,
+    };
+  });
 const slip = (of: readonly Word[]) => ({
   keys: of.map(([key]) => key),
   words: of.slice(0, 3).map(([, shown]) => shown),
 });
+
+/** As many of the demo's exercises as the card says, some of them twice when it has fewer. */
+const fill = (of: readonly Exercise[], n: number): Exercise[] =>
+  list(n, (i) => {
+    const e = of[i % of.length]!;
+    return i < of.length ? e : { ...e, id: `${e.id}-${Math.floor(i / of.length) + 1}` };
+  });
+/** Exercises that need the Dutch voice. */
+const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
 const TOPICS = [
   ["adjective-inflection", 55],
@@ -116,6 +146,7 @@ export function createMockToday(
     lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
     answer: AppServices["answerExercise"];
     shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
+    daysInARow: () => boolean;
     day?: MockDay;
     now?: () => number;
   },
@@ -126,6 +157,9 @@ export function createMockToday(
   const stop = day === "first" ? "A1" : "A2";
   const done = DONE[day] ?? facts(0, 0, false);
   let moreUsed = false;
+  /** The due words that were answered after the list. */
+  const dueDone = new Set<string>();
+  const dueNow = () => (here() && day === "done" ? DUE.filter(([key]) => !dueDone.has(key)) : []);
   let noteSeen = false;
 
   const plan = (): DayPlan => {
@@ -189,12 +223,16 @@ export function createMockToday(
     const month = new Date(today).getMonth();
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
     const current = day === "back" || day === "first" ? 0 : counted.length;
+    // Switched off, there is no run and no free day.
+    const on = deps.daysInARow();
+    if (!on)
+      for (const at of Object.keys(marks))
+        if (marks[Number(at)] === "free") marks[Number(at)] = "missed";
     return {
-      current,
-      best: day === "back" ? counted.length : current,
+      ...(on && { current, best: day === "back" ? counted.length : current }),
       marks,
       display:
-        current > 1
+        on && current > 1
           ? { kind: "run" as const, days: current }
           : { kind: "month" as const, days: thisMonth, month },
     };
@@ -236,7 +274,7 @@ export function createMockToday(
       };
     },
     todayCounted: () => wait(),
-    async startToday() {
+    async startToday(opts) {
       await wait();
       if (!here()) return null;
       const p = plan();
@@ -245,7 +283,10 @@ export function createMockToday(
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
-        exercises: await deps.lesson(lesson.step),
+        exercises: fill(
+          (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
+          lesson.refs.length,
+        ),
         before: {
           done: lessonsOf(p).next!.done,
           right: lessonsOf(p).next!.done,
@@ -254,6 +295,7 @@ export function createMockToday(
     },
     async answerExercise(exercise, attempt) {
       if (exercise.id.startsWith("more-")) moreUsed = true;
+      if (exercise.id.startsWith("due-")) dueDone.add(exercise.key);
       return deps.answer(exercise, attempt);
     },
     textsRead: () => answer([]),
@@ -305,21 +347,16 @@ export function createMockToday(
     async startMoreWords() {
       await wait();
       if (!here()) return [];
-      return MORE.map(([key, shown, gloss], i): Exercise => {
-        // The word's own meaning among three of the others, not always in the same place.
-        const choices = [1, 2, 3].map((n) => MORE[(i + n) % MORE.length]![2]);
-        choices.splice(i % 4, 0, gloss);
-        return {
-          id: `more-${key}`,
-          kind: "meaning-choice",
-          skill: "recognition",
-          key,
-          instruction: "Choose the meaning",
-          prompt: { text: shown },
-          choices,
-          answer: gloss,
-        };
-      });
+      return lessonOf(MORE, "more");
+    },
+    moreDue: () => {
+      const due = dueNow();
+      const refs = due.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
+      return answer(due.length > 0 ? { refs, left: due.length } : null);
+    },
+    async startMoreDue() {
+      await wait();
+      return lessonOf(dueNow().slice(0, 10), "due");
     },
   };
 }

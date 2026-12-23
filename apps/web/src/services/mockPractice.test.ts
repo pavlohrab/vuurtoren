@@ -47,3 +47,20 @@ describe("demo practice", () => {
     expect(await practice.anotherExample(ex)).toBeNull();
   });
 });
+
+describe("a demo lesson of chosen kinds", () => {
+  const practice = createMockPractice(async () => undefined);
+  it.each(["gender", "scramble", "cloze-typed", "dictation", "say"] as const)(
+    "has only %s, each word once",
+    async (kind) => {
+      const ex = await practice.startPractice({ kinds: [kind], size: 10 });
+      expect(new Set(ex.map((e) => e.kind))).toEqual(new Set([kind]));
+      expect(new Set(ex.map((e) => e.key)).size).toBe(ex.length);
+    },
+  );
+  it("has cards of five pairs", async () => {
+    const ex = await practice.startPractice({ kinds: ["pairs"], size: 10 });
+    expect(ex.map((e) => e.pairs!.length)).toEqual([5, 5]);
+    expect(await practice.startPractice({ kinds: ["pairs"], size: 5 })).toHaveLength(1);
+  });
+});

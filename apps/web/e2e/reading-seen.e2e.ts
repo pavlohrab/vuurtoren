@@ -185,11 +185,11 @@ async function expectFinished(page: Page, finished: boolean): Promise<void> {
 /** The minutes left on Read's Continue reading, for this text. */
 async function continueMinutes(page: Page): Promise<number> {
   await page.goto("/");
-  const cont = page.locator(".today-continue");
-  await expect(cont.locator(".today-text-title")).toHaveText(TITLE);
-  await expect(cont.locator(".today-kicker")).toHaveText("Continue reading");
-  const text = (await cont.locator(".today-meta").textContent()) ?? "";
-  const m = /(\d+) min left/.exec(text);
+  const cont = page.locator(".td-reading");
+  await expect(cont.locator(".cr-t")).toHaveText(TITLE);
+  await expect(cont.getByRole("heading", { level: 2 })).toHaveText("Continue reading");
+  const text = (await cont.locator(".cr-meta").textContent()) ?? "";
+  const m = /(\d+) minutes? left/.exec(text);
   expect(m, text).not.toBeNull();
   return Number(m![1]);
 }
@@ -294,7 +294,7 @@ for (const width of [412, 1440]) {
     // Read's bar: the share seen is the second screen's, about one screen of the text.
     expect(await continueMinutes(page)).toBeGreaterThan(0);
     const done = await page
-      .locator(".today-continue .today-progress")
+      .locator(".td-reading .cr-line")
       .evaluate((el) => parseFloat((el as HTMLElement).style.getPropertyValue("--done")) / 100);
     expect(done).toBeGreaterThan(0.5 / screens);
     expect(done).toBeLessThan(1.5 / screens);

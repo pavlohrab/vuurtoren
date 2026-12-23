@@ -343,7 +343,10 @@ export type AppEvent =
        * second go of a missed one has no `topic`, so it counts for no score.
        */
       fromTopic?: true;
-      /** The refs of the day's plan this answer stands for (a grammar extra's `g:` refs). */
+      /**
+       * The refs of the day's plan this answer stands for: a grammar lesson's `g:` refs, or the
+       * word's own ref in a lesson of more due words.
+       */
       planRefs?: ItemRef[];
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;
@@ -1287,6 +1290,8 @@ export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 /** A plan that holds, and what came in after it was made. */
 export interface HeldPlan {
   plan: DayPlan;
+  /** Which plan it is: another one when it was made again. */
+  id: string;
   /**
    * The place in this device's log of the newest event from before the plan's day that arrived
    * after the plan, or null: the plan was made without it.
@@ -1519,6 +1524,11 @@ export interface Repository {
   lastUsed(lang: string, until?: number): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * Words whose mark or card was moved from `since` up to `until`: "I know it" and what takes it
+   * back, ignored or not any more, and a card that got another date without an answer.
+   */
+  wordsMoved(lang: string, since: number, until: number): Promise<Set<string>>;
   /** Words that are ignored, with the time they were. */
   ignoredMarks(lang: string): Promise<{ key: string; at: number }[]>;
   /**

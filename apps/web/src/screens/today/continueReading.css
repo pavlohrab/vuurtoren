@@ -1,0 +1,144 @@
+/* The text to continue, or the next story: the cover beside its title, time, first line and the way
+   on. Sizes are those of the mock (today-nat-0, .cr). */
+.td-reading {
+  container: cr / inline-size;
+}
+.cr {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.cr-cover {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.cr-cover > .k-cover {
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: 0;
+}
+/* A picture or drawing has its title small in a dark band at the bottom (the mock's .cov--art). */
+.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) {
+  justify-content: flex-end;
+  gap: 0;
+  padding: 0;
+  background: #24201d;
+}
+.cr-cover > .k-cover[data-image] .k-cover-img {
+  height: 80%;
+}
+.cr-cover > .k-cover[data-image]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 20%;
+  z-index: -1;
+  background: linear-gradient(0deg, #24201d, transparent 32%);
+}
+.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
+  position: relative;
+  margin: 0;
+  padding: 0 8px 9px 11px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #fbf6ee;
+  font-size: 13px;
+  line-height: 1.2;
+  -webkit-line-clamp: 3;
+  clip-path: inset(0 0 9px);
+  /* Lines are filled as in the mock, not balanced. */
+  text-wrap: wrap;
+}
+.cr-cover > .lib-illustrated-cover .k-cover-rule,
+.cr-cover > .k-cover[data-image] .k-cover-top {
+  display: none;
+}
+.cr-cover.k-skeleton {
+  aspect-ratio: 4 / 5;
+}
+.cr-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--done);
+  height: 3px;
+  background: var(--accent);
+}
+.cr-text {
+  min-width: 0;
+}
+.cr-t,
+.cr-q {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+}
+.cr-t {
+  /* The clipped box reaches under the last line, for the tails of g and j. */
+  margin: 0 0 -2px;
+  padding-bottom: 2px;
+  font: 600 20px/1.2 var(--font-reading);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+/* The loading card's title keeps its lines and is not read. */
+.cr-t > .k-skeleton {
+  color: transparent;
+}
+.cr-meta {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.cr-meta b {
+  margin-right: 5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Two lines' room, also for a short line and for none. */
+.cr-q {
+  box-sizing: content-box;
+  height: 2lh;
+  margin: 6px 0 0;
+  font: italic 400 16px/1.45 var(--font-reading);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* The link and the button are both 44 px, so a done day changes no height. */
+:root .td-page .cr-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 10px;
+}
+.cr-none p {
+  margin: 0 0 4px;
+  color: var(--ink-muted);
+}
+:where(.shell[data-frame="computer"]) {
+  .cr {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}
+/* A narrow page or large text: the words need the whole width, so the cover stands above them, and
+   its own title, which the words say again, goes. */
+/* In em: the text's size, which larger text changes. */
+@container cr (max-width: 18em) {
+  .cr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-cover {
+    width: 92px;
+  }
+  .cr-cover .k-cover-title {
+    display: none;
+  }
+}

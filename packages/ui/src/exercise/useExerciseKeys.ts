@@ -4,6 +4,7 @@ import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { type Mode, shortcutBlocked, useTabbed } from "./shared.js";
 
 interface ExerciseKeys {
+  on: boolean;
   e: Exercise;
   mode: Mode;
   answered: boolean;
@@ -26,6 +27,7 @@ interface ExerciseKeys {
 
 /** The card's keys (ExerciseCard says which). */
 export function useExerciseKeys({
+  on,
   e,
   mode,
   answered,
@@ -50,16 +52,21 @@ export function useExerciseKeys({
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      // A held Enter would click the button that gets the focus after "I know it" or Undo.
+      // A held Enter would click the button that gets the focus: Continue after an answer, and
+      // after "I know it" or Undo.
       if (
         ev.repeat &&
         ev.key === "Enter" &&
-        mode === "meet" &&
+        (mode === "meet" || answered) &&
         cardRef.current?.contains(ev.target as Node)
       )
         ev.preventDefault();
-      if (ev.repeat) return;
+      if (ev.repeat || !on) return;
       if (shortcutBlocked(ev, cardRef.current)) return;
+      // In a lesson: a button outside its frame (a toast, the word panel) has its own keys.
+      const frame = cardRef.current?.closest(".k-lesson");
+      const at = ev.target;
+      if (frame && at instanceof HTMLElement && at !== document.body && !frame.contains(at)) return;
       if (checking) return;
       if (mode === "meet") {
         if (ev.key === "Enter" && !ownsEnter(ev)) {
@@ -71,8 +78,12 @@ export function useExerciseKeys({
       if (mode === "pairs") return;
       const typingNow = ev.target instanceof HTMLInputElement;
       // Space hears the Dutch again: the sentence after answering, the word or sentence before.
-      // (A focused button keeps Space as its click.)
-      if (ev.key === " " && !typingNow && onSpeak && !(ev.target instanceof HTMLButtonElement)) {
+      // (A focused button keeps Space as its click. Continue gets the focus by itself after an
+      // answer, so there Space still plays, unless it was reached with Tab.)
+      const pressed =
+        ev.target instanceof HTMLButtonElement &&
+        (!ev.target.matches(".ex-continue") || ownsEnter(ev));
+      if (ev.key === " " && !typingNow && onSpeak && !pressed) {
         const before =
           e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say"
             ? e.prompt.text
@@ -82,6 +93,11 @@ export function useExerciseKeys({
         const text = answered ? resultSpeech : before;
         if (text) {
           ev.preventDefault();
+          // Firefox presses the button when the key comes up.
+          window.addEventListener("keyup", (up) => up.preventDefault(), {
+            capture: true,
+            once: true,
+          });
           onSpeak(text);
           return;
         }

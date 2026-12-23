@@ -218,3 +218,133 @@ describe("a meaning choice in a session", () => {
     expect(got.every((e) => e.prompt.sentence === undefined)).toBe(true);
   });
 });
+
+describe("a session of chosen kinds", () => {
+  const ofKinds = (words: WordData[], over: Partial<SessionOptions>) =>
+    buildSession(words, [], opts(over), createRng(4));
+
+  it("asks each word once, in the order given, with these kinds only", () => {
+    const s = ofKinds(vocab(12), { kinds: ["scramble"], size: 5, newItems: 0 });
+    expect(s.map((e) => [e.kind, e.key])).toEqual(
+      [0, 1, 2, 3, 4].map((i) => ["scramble", `woord${i}`]),
+    );
+  });
+
+  it("takes the next word in the place of one that fits no exercise", () => {
+    const words = vocab(12).map((w, i) => (i % 2 ? w : { ...w, sentences: [] }));
+    const s = ofKinds(words, { kinds: ["scramble"], size: 6 });
+    expect(s.map((e) => e.key)).toEqual([1, 3, 5, 7, 9, 11].map((i) => `woord${i}`));
+    expect(ofKinds(vocab(6, { sentences: [] }), { kinds: ["scramble"] })).toEqual([]);
+  });
+
+  it("with a share of known words it takes only sentences within the lessons' guard rail", () => {
+    const words = vocab(4).map((w, i) => ({
+      ...w,
+      sentences: w.sentences.map((x) => ({ ...x, unknown: i % 2 })),
+    }));
+    const kinds = ["scramble"] as const;
+    expect(ofKinds(words, { kinds }).length).toBe(4);
+    expect(ofKinds(words, { kinds, coverage: 0.95 }).map((e) => e.key)).toEqual([
+      "woord0",
+      "woord2",
+    ]);
+  });
+
+  it("asks no ignored word and none of `othersOnly`", () => {
+    const words = [...vocab(3), word("weg", { article: "de", state: "ignored" })];
+    const s = ofKinds(words, { kinds: ["gender"], othersOnly: new Set(["woord0"]) });
+    expect(s.map((e) => e.key)).toEqual(["woord1", "woord2"]);
+  });
+
+  it("has one of a word and its meanings: the first that can be asked", () => {
+    const bank = (key: string, over: Partial<WordData> = {}) =>
+      word("bank", { key, article: "de", ...over });
+    const keys = (words: WordData[]) => ofKinds(words, { kinds: ["gender"] }).map((e) => e.key);
+    expect(keys([bank("bank~bench"), bank("bank"), ...vocab(1)])).toEqual(["bank~bench", "woord0"]);
+    expect(keys([bank("bank~bench", { pos: "X" }), bank("bank")])).toEqual(["bank"]);
+  });
+});
+
+describe("cards of pairs", () => {
+  const cards = (words: WordData[], size: number) =>
+    buildSession(words, [], opts({ kinds: ["pairs"], size }), createRng(4));
+  const dutch = (xs: ReturnType<typeof cards>) => xs.flatMap((e) => e.pairs!.map((p) => p.nl));
+
+  it.each([
+    [30, 10, 2],
+    [30, 20, 4],
+    [30, 5, 1],
+    [30, 1, 1],
+    [12, 20, 2],
+    [9, 10, 1],
+    [5, 10, 1],
+    [4, 10, 0],
+  ])("%i words, size %i: %i cards of five", (n, size, count) => {
+    const got = cards(vocab(n), size);
+    expect(got.map((e) => [e.kind, e.pairs!.length])).toEqual(
+      Array.from({ length: count }, () => ["pairs", 5]),
+    );
+    expect(new Set(dutch(got)).size).toBe(count * 5);
+  });
+
+  it("two words with the same English are on two cards", () => {
+    const words = vocab(10).map((w, i) => (i < 4 ? { ...w, glosses: [`Same ${i % 2}`] } : w));
+    const got = cards(words, 10);
+    expect(got).toHaveLength(2);
+    for (const e of got) expect(new Set(e.pairs!.map((p) => p.en)).size).toBe(5);
+    // Three of one meaning: the third has no card to go to.
+    expect(
+      cards(
+        vocab(10).map((w, i) => (i < 3 ? { ...w, glosses: ["same"] } : w)),
+        10,
+      ),
+    ).toHaveLength(1);
+  });
+
+  const glossed = (glosses: string[][], n: number) =>
+    vocab(n).map((w, i) => (glosses[i] ? { ...w, glosses: glosses[i] } : w));
+
+  it("a third word with the same English gives its place to the next one", () => {
+    const got = cards(glossed([["same"], ["same"], ["same"]], 12), 10);
+    expect(got).toHaveLength(2);
+    expect(dutch(got)).not.toContain("het woord2");
+    for (const e of got) expect(new Set(e.pairs!.map((p) => p.en)).size).toBe(5);
+  });
+
+  it.each([
+    [["big"], ["big, large"]],
+    [["to walk"], ["walk"]],
+    // "house" is right for both, also when the second shows "home".
+    [["house"], ["home", "house"]],
+  ])("%j and %j are not on one card", (a, b) => {
+    for (const at of [
+      [0, 1],
+      [7, 9],
+      [8, 9],
+    ]) {
+      const glosses: string[][] = [];
+      glosses[at[0]!] = a;
+      glosses[at[1]!] = b;
+      const got = cards(glossed(glosses, 10), 10);
+      expect(got).toHaveLength(2);
+      const nl = got.map((e) => e.pairs!.map((p) => p.nl.replace(/^\S+ /, "")));
+      for (const card of nl)
+        expect(at.filter((i) => card.includes(`woord${i}`)).length).toBeLessThan(2);
+    }
+  });
+
+  it("a word without English gives its place to the next one", () => {
+    const words = vocab(20).map((w, i) => (i % 2 ? w : { ...w, glosses: [] }));
+    expect(dutch(cards(words, 10))).toHaveLength(10);
+  });
+
+  it("a word and its meaning are not two pairs", () => {
+    const words = [
+      ...vocab(4),
+      word("bank", { glosses: ["bank"] }),
+      word("bank", { key: "bank~bench", glosses: ["bench"] }),
+    ];
+    expect(dutch(cards(words, 10)).filter((nl) => nl === "bank")).toHaveLength(1);
+    expect(cards(words.slice(1), 10)).toEqual([]);
+  });
+});

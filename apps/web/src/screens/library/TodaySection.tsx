@@ -84,7 +84,7 @@ export function TodaySection() {
   const layout = story && day.news.length ? "both" : story ? "story" : "news";
   const openItem = (c: DailyCard) => open.mutate({ date: c.date, slug: c.slug });
   return (
-    // Named apart from the Today region above it (TodayStrip); a dated heading names itself.
+    // Named apart from the Today region above it; a dated heading names itself.
     <section
       className="daily"
       {...(isToday ? { "aria-label": "Today's story and news" } : { "aria-labelledby": "daily-h" })}

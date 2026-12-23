@@ -253,11 +253,13 @@ describe("presses and hovers (E3, E4, E5, E7)", () => {
 
 describe("the lesson's progress bar (G9, G10)", () => {
   it("draws its share by scale from the left, with no shine", () => {
-    const bar = cssRules(css).filter((r) => r.selector === ".ex-progress-bar" && r.at.length === 0);
+    const bar = cssRules(read("src/lessonFrame.css")).filter(
+      (r) => /^\.k-lesson-bar(\[data-motion="on"\])?::before$/.test(r.selector) && !r.at.length,
+    );
     const body = bar.map((r) => r.body).join("\n");
-    expect(body).toMatch(/transform:\s*scaleX\(var\(--p, 0\)\)/);
+    expect(body).toMatch(/transform:\s*scaleX\(var\(--share\)\)/);
     expect(body).toMatch(/transform-origin:\s*left/);
-    expect(body).toMatch(/transition:\s*transform var\(--dur\) var\(--ease-out\)/);
+    expect(body).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
     expect(body).not.toMatch(/width var/);
     expect(css).not.toMatch(/ex-shine|ex-progress-shine/);
   });
@@ -514,11 +516,18 @@ describe("switches and checkboxes (R7)", () => {
   });
 });
 
+/** isComputer.ts in the app has the same words. */
+const COMPUTER = "@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine))";
+
 describe("the page head (R8)", () => {
   const rules = () => cssRules(read("src/pageHead.css"));
   const rule = (selector: string, wide = false) =>
     rules()
-      .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
+      // A computer's sizes hang on the app's frame, which holds when a tablet's keyboard opens.
+      .filter(
+        (r) =>
+          r.selector === (wide ? `:where(.shell[data-frame="computer"]) ${selector}` : selector),
+      )
       .map((r) => r.body)
       .join(" ");
   it("the back link lies over the title, whose letters reach up out of its short line", () => {
@@ -730,7 +739,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   it("on a computer the error box and the empty state are 15 px, as the text beside them", () => {
     const small = body(
       `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title)`,
-      "@media (min-width: 700px)",
+      COMPUTER,
     );
     expect(small).toContain("font-size: 15px");
   });

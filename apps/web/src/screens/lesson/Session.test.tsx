@@ -1,0 +1,455 @@
+/** The frame of a running lesson: leaving, saving, keys, focus and taps. */
+import { createMemoryHistory } from "@tanstack/react-router";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Exercise } from "@app/core";
+import { App } from "../../App.js";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
+import { closeTopmost } from "../../shell/backStack.js";
+import { clearLesson } from "../practiceReturn.js";
+
+const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
+/** Questions with the right answer first. */
+const lesson = (n: number): Exercise[] =>
+  NUMBERS.slice(0, n).map(
+    (word) =>
+      ({
+        id: `q-${word}`,
+        kind: "meaning-choice",
+        skill: "recognition",
+        key: word,
+        instruction: "Choose the meaning",
+        prompt: { text: word },
+        choices: [`${word}-en`, "wrong"],
+        answer: `${word}-en`,
+      }) as Exercise,
+  );
+
+/** The app, on `before` first, with a lesson of these questions at `path`. */
+async function run(
+  path: string,
+  { items = 3, before = "/words", more = {} as Partial<AppServices> } = {},
+) {
+  const mock = createMockServices({ latencyMs: 0 });
+  delete mock.comeBack;
+  const exercises = lesson(items);
+  const answerExercise = vi.fn<AppServices["answerExercise"]>(async (x, a) => ({
+    grade: a.answer === x.answer ? "good" : "again",
+    correct: a.answer === x.answer,
+  }));
+  const services: AppServices = {
+    ...mock,
+    startPractice: vi.fn(async () => exercises),
+    startToday: async () => ({
+      lesson: { step: "words", refs: [], index: 1, of: 1 } as never,
+      stepName: "Your words",
+      exercises,
+      before: { done: 0, right: 0 },
+    }),
+    startTopicPractice: vi.fn(async () => exercises),
+    answerExercise,
+    ...more,
+  };
+  const history = createMemoryHistory({ initialEntries: [before] });
+  render(<App services={services} history={history} />);
+  await waitFor(() => expect(document.querySelector("#content")).not.toBeNull());
+  act(() => history.push(path));
+  await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
+  return {
+    services,
+    history,
+    user: userEvent.setup(),
+    at: () => history.location.pathname,
+  };
+}
+
+const frame = () => document.querySelector<HTMLElement>(".k-lesson");
+const place = () =>
+  screen.getByRole("progressbar", { name: "This lesson" }).getAttribute("aria-valuetext");
+const next = () => screen.findByRole("button", { name: /^(Continue|Finish|Got it)/ });
+const asked = (word: string) =>
+  waitFor(() => expect(document.querySelector(".ex-prompt")).toHaveTextContent(word));
+
+/** A save that takes until `done`. */
+function slow() {
+  let done!: () => void;
+  const gate = new Promise<void>((r) => (done = r));
+  const saved: string[] = [];
+  const answerExercise: AppServices["answerExercise"] = async (x) => {
+    await gate;
+    saved.push(x.id);
+    return { grade: "good", correct: true };
+  };
+  return { saved, answerExercise, done: () => act(async () => done()) };
+}
+
+/** The question on the screen takes taps, 300 ms after it came. */
+const rested = () => act(() => new Promise<void>((r) => setTimeout(r, 310)));
+
+const LEAVE = {
+  "×": (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Close the lesson" })),
+  Esc: (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}"),
+  Back: async () => act(() => void closeTopmost()),
+};
+const ways = Object.entries(LEAVE);
+
+const WORDS = "/practice?words=een&start=1&from=library";
+const TOPIC = "/grammar/de-het/practice";
+
+beforeEach(() => {
+  clearLesson();
+  writeFeel({ ...DEFAULT_FEEL, movement: false, sounds: false, sayDutch: false });
+});
+afterEach(() => {
+  clearLesson();
+  localStorage.clear();
+  vi.useRealTimers();
+});
+
+describe.each([
+  ["the day's lesson", "/lesson", "/"],
+  ["a lesson by choice", WORDS, "/library"],
+  ["a grammar topic", TOPIC, "/grammar/de-het"],
+])("%s", (_name, path, home) => {
+  it("runs in the frame, without menus", async () => {
+    await run(path);
+    expect(frame()).toContainElement(screen.getByRole("region", { name: "Exercise" }));
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(document.querySelector(".topbar")).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it.each(ways)("%s leaves at once after an answer, without a question", async (_way, leave) => {
+    const app = await run(path);
+    await app.user.keyboard("1");
+    await next();
+    await leave(app.user);
+    await waitFor(() => expect(app.at()).toBe(home));
+    await waitFor(() => expect(frame()).toBeNull());
+    expect(screen.queryByText(/End the session|Lesson done|left in this lesson/)).toBeNull();
+    expect(await screen.findByRole("navigation", { name: "Main" })).toBeInTheDocument();
+  });
+
+  it.each(ways)(
+    "%s while an answer is saved: it is saved once, after the page",
+    async (_w, leave) => {
+      const save = slow();
+      const app = await run(path, { more: { answerExercise: save.answerExercise } });
+      await app.user.keyboard("1");
+      await leave(app.user);
+      await waitFor(() => expect(app.at()).toBe(home));
+      expect(save.saved).toEqual([]);
+      await save.done();
+      expect(save.saved).toEqual(["q-een"]);
+    },
+  );
+});
+
+describe("where leaving goes", () => {
+  it("a lesson without `from` goes back to the page before it", async () => {
+    const app = await run("/practice?words=een&start=1", { before: "/exam" });
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/exam"));
+  });
+
+  it("a lesson opened by its address goes back to the page before it", async () => {
+    const app = await run("/practice?start=1", { before: "/exam" });
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/exam"));
+  });
+
+  it("a lesson started on Practice goes back to its start page", async () => {
+    const app = await run("/practice?start=1", { before: "/practice" });
+    await app.user.keyboard("{Escape}");
+    await app.user.click(await screen.findByRole("button", { name: /^Start/ }));
+    await screen.findByRole("region", { name: "Exercise" });
+    await app.user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(app.at()).toBe("/practice");
+  });
+
+  it("Esc closes the word panel first, then the lesson", async () => {
+    const app = await run(WORDS);
+    await app.user.keyboard("1");
+    await next();
+    await rested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    const shell = document.querySelector(".shell")!;
+    await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
+    await app.user.keyboard("{Escape}");
+    expect(shell).toHaveAttribute("data-inspector", "closed");
+    expect(frame()).not.toBeNull();
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("a lesson by choice that was left", () => {
+  const back = async (app: Awaited<ReturnType<typeof run>>) => {
+    act(() => app.history.push("/practice?words=een"));
+    await screen.findByRole("region", { name: "Exercise" });
+  };
+
+  it("goes on after the answer that was saved when the page was gone", async () => {
+    const save = slow();
+    const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
+    await app.user.keyboard("1");
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+    await save.done();
+    await back(app);
+    await asked("twee");
+    expect(place()).toBe("2 of 3");
+  });
+
+  it("does not ask again while the answer is still being saved", async () => {
+    const save = slow();
+    const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
+    await app.user.keyboard("1");
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+    await back(app);
+    await asked("twee");
+    await save.done();
+    expect(save.saved).toEqual(["q-een"]);
+  });
+
+  it("asks again when saving failed, and says so", async () => {
+    let fail!: (e: Error) => void;
+    const answerExercise = () => new Promise<never>((_, no) => (fail = no));
+    const app = await run(WORDS, { more: { answerExercise } });
+    await app.user.keyboard("1");
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+    await act(async () => fail(new Error("disk full")));
+    expect(await screen.findByText("The answer could not be saved.")).toBeInTheDocument();
+    await back(app);
+    await asked("een");
+  });
+
+  it("does not come back when its last question was answered", async () => {
+    const app = await run(WORDS, { items: 1 });
+    await app.user.keyboard("1");
+    await next();
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+    act(() => app.history.push("/practice?words=een"));
+    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull();
+  });
+});
+
+describe("the counts", () => {
+  it("one row under × and the bar: answered and exercises to go", async () => {
+    const app = await run(WORDS);
+    const said = () => document.querySelector(".k-lesson-counts [role=status]")!.textContent;
+    expect(said()).toBe("3 exercises to go");
+    expect(place()).toBe("1 of 3");
+    await app.user.keyboard("1");
+    await next();
+    expect(said()).toBe("1 answered, 2 exercises to go");
+    expect(place()).toBe("1 of 3");
+  });
+});
+
+describe("focus", () => {
+  it("goes to the task first, and to Continue after an answer", async () => {
+    const app = await run(WORDS);
+    expect(document.querySelector(".ex-ask")).toHaveFocus();
+    await app.user.keyboard("1");
+    expect(await next()).toHaveFocus();
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+    expect(document.querySelector(".ex-ask")).toHaveFocus();
+  });
+});
+
+describe("keys", () => {
+  it("off: 1 does nothing, Tab and Enter still answer", async () => {
+    writeFeel({ ...DEFAULT_FEEL, movement: false, keysForAnswers: false });
+    const app = await run(WORDS);
+    await app.user.keyboard("1");
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    expect(document.querySelector(".practice-card")).toHaveAttribute("data-keys", "off");
+    screen.getByRole("button", { name: /een-en/ }).focus();
+    await app.user.keyboard("{Enter}");
+    expect(await next()).toHaveFocus();
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+  });
+
+  it("do nothing with the focus outside the frame, or with a modifier", async () => {
+    const app = await run(WORDS);
+    const outside = document.body.appendChild(document.createElement("button"));
+    outside.focus();
+    await app.user.keyboard("1");
+    outside.remove();
+    fireEvent.keyDown(document.body, { key: "1", ctrlKey: true });
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    await app.user.keyboard("1");
+    expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
+  });
+
+  it("Enter on × reached with Tab leaves", async () => {
+    const app = await run(WORDS);
+    await app.user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Close the lesson" })).toHaveFocus();
+    await app.user.keyboard("{Enter}");
+    await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+it("a tap within 200 ms of the next question does nothing", async () => {
+  const app = await run(WORDS);
+  await rested();
+  await app.user.click(screen.getByRole("button", { name: /een-en/ }));
+  await app.user.click(await next());
+  await asked("twee");
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now");
+  clock.mockReturnValue(now + 150);
+  await app.user.click(screen.getByRole("button", { name: /twee-en/ }));
+  expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(now + 301);
+  await app.user.click(screen.getByRole("button", { name: /twee-en/ }));
+  clock.mockRestore();
+  expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+});
+
+describe("a question nobody could have read", () => {
+  const choice = (word: string) => screen.getByRole("button", { name: new RegExp(`${word}-en`) });
+  /** The lesson with the clock held; `after` ms from now it stands still again. */
+  async function held(exercises?: Exercise[]) {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const more = exercises ? { startPractice: async () => exercises } : {};
+    const app = await run(WORDS, { more });
+    return { ...app, after: (ms: number) => clock.mockReturnValue(1000 + ms) };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("the first one takes no tap in its first 300 ms", async () => {
+    const app = await held();
+    app.after(290);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    app.after(301);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a press that began before it came is no answer, however long it lasts", async () => {
+    const app = await held();
+    // Its pointerdown was on what stood there before.
+    for (const ms of [50, 299, 700]) {
+      app.after(ms);
+      fireEvent.click(choice("een"), { detail: 1 });
+    }
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    app.after(1100);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a double tap on Continue does not answer the next one", async () => {
+    const app = await held();
+    await app.user.keyboard("1");
+    app.after(1000);
+    await app.user.click(await next());
+    await asked("twee");
+    app.after(1120);
+    await app.user.click(choice("twee"));
+    fireEvent.click(choice("twee"), { detail: 2 });
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a key and a screen reader's press answer at once", async () => {
+    const app = await held();
+    await app.user.keyboard("1");
+    expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
+    await next();
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+    fireEvent.click(choice("twee"));
+    expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+  });
+
+  it("a second quick Enter does not pass a new word's card, a later one does", async () => {
+    const card = {
+      id: "meet-vier",
+      kind: "meet",
+      skill: "recognition",
+      key: "vier",
+      instruction: "New word",
+      prompt: { text: "vier" },
+      answer: "vier",
+    } as Exercise;
+    const [first, last] = lesson(2) as [Exercise, Exercise];
+    const app = await held([first, card, last]);
+    await app.user.keyboard("1");
+    await next();
+    await app.user.keyboard("{Enter}");
+    const word = () => document.querySelector(".ex-meet-word");
+    await waitFor(() => expect(word()).toHaveTextContent("vier"));
+    app.after(200);
+    await app.user.keyboard("{Enter}");
+    expect(word()).toHaveTextContent("vier");
+    app.after(301);
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+  });
+});
+
+it("× pressed twice at once goes back once", async () => {
+  const app = await run("/practice?words=een&start=1", { before: "/exam" });
+  const back = vi.spyOn(app.history, "back");
+  const close = screen.getByRole("button", { name: "Close the lesson" });
+  act(() => {
+    close.click();
+    close.click();
+  });
+  await waitFor(() => expect(app.at()).toBe("/exam"));
+  expect(back).toHaveBeenCalledOnce();
+});
+
+it("a new question opens at its top", async () => {
+  const app = await run(WORDS);
+  const scroll = document.querySelector(".k-lesson-scroll")!;
+  await app.user.keyboard("1");
+  await next();
+  scroll.scrollTop = 200;
+  await app.user.keyboard("{Enter}");
+  await asked("twee");
+  expect(scroll.scrollTop).toBe(0);
+});
+
+it("says how high its band is, for the toasts above it", async () => {
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+  const app = await run(WORDS);
+  const band = () => document.documentElement.style.getPropertyValue("--lesson-band");
+  expect(band()).toBe("");
+  await app.user.keyboard("1");
+  await next();
+  expect(band()).toBe("120px");
+  await app.user.keyboard("{Escape}");
+  await waitFor(() => expect(frame()).toBeNull());
+  expect(band()).toBe("");
+  height.mockRestore();
+});
+
+it("a lesson that could not be prepared says so, with a way to try again", async () => {
+  const mock = createMockServices({ latencyMs: 0 });
+  delete mock.comeBack;
+  const startPractice = vi
+    .fn<AppServices["startPractice"]>()
+    .mockRejectedValueOnce(new Error("no"))
+    .mockResolvedValue(lesson(1));
+  const history = createMemoryHistory({ initialEntries: ["/practice?words=een&start=1"] });
+  render(<App services={{ ...mock, startPractice }} history={history} />);
+  expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+});

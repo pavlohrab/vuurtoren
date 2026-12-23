@@ -1058,7 +1058,8 @@ test.describe("a new word in a lesson at 412px", () => {
     const undo = page.getByRole("button", { name: "Undo" });
     const next = page.getByRole("button", { name: /^Continue/ });
     const word = page.locator(".ex-meet-word");
-    const bar = page.getByRole("progressbar", { name: "Session progress" });
+    const marked = page.getByRole("status").filter({ hasText: "marked just now" });
+    const bar = page.getByRole("progressbar", { name: "This lesson" });
     /** "1 of 5": the count and what the bar says. */
     const place = () => bar.getAttribute("aria-valuetext");
     for (const card of ["first", "second"]) {
@@ -1073,10 +1074,10 @@ test.describe("a new word in a lesson at 412px", () => {
       const shown = (await word.textContent())!;
       const before = (await place())!;
       await shot(page, SHOTS, `meet-${card}`);
+      // The next question takes no tap in the first 300 ms after it came.
+      await page.waitForTimeout(300);
       await know.tap();
-      await expect(page.getByRole("status").filter({ hasText: "marked just now" })).toHaveText(
-        "Known, marked just now",
-      );
+      await expect(marked).toHaveText("Known, marked just now");
       await expect(next).toBeFocused();
       expect(await uncovered(next)).toBe(true);
       expect(await uncovered(undo)).toBe(true);
@@ -1085,13 +1086,254 @@ test.describe("a new word in a lesson at 412px", () => {
       await expect(got).toBeVisible();
       await expect(know).toBeFocused();
       await know.tap();
+      await expect(marked).toBeVisible();
       await expect(word).toHaveText(shown);
-      expect(await place()).toBe(before);
+      // The marked word is out of the counts at once, and its card stays until Continue.
+      const [at, of] = before.split(" of ").map(Number) as [number, number];
+      expect(await place()).toBe(`${at} of ${of - 1}`);
       // Continue takes no press in the first 300 ms after the mark.
       await page.waitForTimeout(300);
       await next.tap();
       await expect(word.filter({ hasText: shown })).toHaveCount(0);
       await expect.poll(place).not.toBe(before);
     }
+  });
+});
+
+test.describe("a phone on its side, 915 x 412", () => {
+  test.use({
+    viewport: { width: 915, height: 412 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  const turn = (page: Page, side: boolean) =>
+    page.setViewportSize(side ? { width: 915, height: 412 } : { width: 412, height: 915 });
+  const sideways = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  test("keeps the tabs and the phone's layout", async ({ page }) => {
+    await page.goto("/?demo");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    for (const [url, tab] of [
+      ["/", "Today"],
+      ["/library", "Library"],
+      ["/words", "Words"],
+      ["/practice", "Practice"],
+    ] as const) {
+      await page.goto(url);
+      await expect(page.locator("#content h1").first()).toBeVisible();
+      await expect(bar.locator(".nav-link")).toHaveCount(5);
+      await expect(bar.getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+      const b = (await bar.boundingBox())!;
+      expect(b).toMatchObject({ x: 0, width: 915 });
+      expect(b.y + b.height).toBeCloseTo(412, 0);
+      for (const link of await bar.locator(".nav-link").all())
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+      expect(await sideways(page)).toBe(0);
+      // The page's own edge and title, as on the upright phone.
+      expect((await page.locator("#content h1").first().boundingBox())!.x).toBeCloseTo(16, 0);
+      await expect(page.locator("#content h1").first()).toHaveCSS("font-size", "34px");
+    }
+  });
+
+  test("the reader keeps its own layout: one page and no tabs", async ({ page }) => {
+    await page.goto("/?demo");
+    await page.goto("/read/t-regen");
+    await expect(page.locator(".reader-page[data-book]")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".sidebar")).toBeHidden();
+    await expect(page.locator(".book[data-spread]")).toHaveCount(0);
+  });
+
+  test("a phone that turns keeps More open", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    await page.getByRole("button", { name: "More" }).click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await expect(more).toBeVisible();
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(page.getByRole("button", { name: "More" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(more).toBeVisible();
+      await expect(more.getByRole("link", { name: "Settings" })).toBeInViewport();
+    }
+  });
+
+  test("a phone that turns keeps the place on the page", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(title).toBeInViewport();
+    }
+  });
+
+  test("a lesson is 640 px wide in the middle, and turning keeps the answer", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await field.fill("bru");
+    await turn(page, true);
+    await expect(field).toHaveValue("bru");
+    const column = (await page.locator(".k-lesson-column").boundingBox())!;
+    expect(column.width).toBe(640);
+    expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a lesson's answers stand two by two, all four in view", async ({ page }) => {
+    await page.goto("/practice?words=gracht&start=1&demo");
+    const answers = page.locator(".practice-card .ex-choice");
+    await expect(answers).toHaveCount(4, { timeout: 20_000 });
+    const [a, b, c] = await answers.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(b!.y).toBe(a!.y);
+    expect(c!.x).toBe(a!.x);
+    expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(8);
+    for (const answer of await answers.all()) await expect(answer).toBeInViewport({ ratio: 1 });
+  });
+
+  test("with the keyboard open the sentence, the field and Check are in view", async ({ page }) => {
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(400);
+    await field.tap();
+    await field.fill("bru");
+    // The keyboard of the mock's CP-08b is 196 px high.
+    await page.setViewportSize({ width: 915, height: 216 });
+    for (const part of [
+      page.locator(".ex-prompt").first(),
+      field,
+      page.getByRole("button", { name: /^Check/ }),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + 2, r.bottom - 2].every((y) =>
+              el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+            );
+          }),
+        )
+        .toBe(true);
+    }
+    await expect(field).toHaveValue("bru");
+    await expect(field).toBeFocused();
+  });
+
+  // The keyboard of the mock's CP-08b is 196 px high; the lower window is a smaller phone's.
+  for (const [width, high, low] of [
+    [915, 412, 216],
+    [740, 360, 175],
+  ] as const) {
+    for (const [word, task] of [
+      ["brug", ".ex-prompt"],
+      ["huis", ".ex-ask"],
+    ] as const) {
+      test(`keyboard at ${width} x ${low}, ${word}: × is in sight and covers no text`, async ({
+        page,
+      }) => {
+        // Headless Chromium has no voice, and dictation is left out without a Dutch one.
+        await page.addInitScript(() => {
+          const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+          window.speechSynthesis.getVoices = () => [nl as SpeechSynthesisVoice];
+        });
+        await page.setViewportSize({ width, height: high });
+        await page.goto(`/practice?words=${word}&start=1&demo`);
+        const field = page.locator(".practice-card").getByRole("textbox");
+        await expect(field).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(400);
+        await field.tap();
+        await page.setViewportSize({ width, height: low });
+        const close = page.getByRole("button", { name: "Close the lesson" });
+        // The smaller phone has no room for dictation's instruction above what there is to hear.
+        const shown = word === "huis" && low < 200 ? ".ex-listen button" : task;
+        const check = page.getByRole("button", { name: /^Check/ });
+        const parts = [close, page.locator(shown).first(), field, check];
+        for (const part of parts) {
+          await expect(part).toBeInViewport({ ratio: 1 });
+          await expect
+            .poll(() =>
+              part.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return [r.top + 2, r.bottom - 2].every((y) =>
+                  el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+                );
+              }),
+            )
+            .toBe(true);
+        }
+        // No line of text of the lesson is under ×.
+        const covered = await close.evaluate((x) => {
+          const b = x.getBoundingClientRect();
+          const walk = document.createTreeWalker(x.closest(".k-lesson")!, NodeFilter.SHOW_TEXT);
+          const under: string[] = [];
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (!n.textContent!.trim() || n.parentElement!.closest(".k-sr")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects())
+              if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+                under.push(n.textContent!);
+          }
+          return under;
+        });
+        expect(covered).toEqual([]);
+        await close.tap();
+        await expect(close).toBeHidden();
+      });
+    }
+  }
+
+  test("on a low phone on its side the field is not under Check", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => {
+        const f = (await field.boundingBox())!;
+        return (await page.locator(".practice-card .ex-foot").boundingBox())!.y - (f.y + f.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test("turning goes to the place as it is, also after the page grew above it", async ({
+    page,
+  }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    // Something comes in above and no scroll says so, as in Safari, which has no scroll anchoring.
+    await title.evaluate((el) => {
+      const content = document.getElementById("content")!;
+      content.style.overflowAnchor = "none";
+      const more = document.createElement("div");
+      more.style.height = "300px";
+      el.closest("#content > *")!.prepend(more);
+    });
+    await page.waitForTimeout(300);
+    await turn(page, true);
+    await page.waitForTimeout(300);
+    const below = await title.evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest("#content")!.getBoundingClientRect().top,
+    );
+    expect(below).toBeGreaterThan(100);
   });
 });

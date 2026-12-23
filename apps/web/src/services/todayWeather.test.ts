@@ -16,6 +16,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  stateSet,
 } from "./todayTestKit.js";
 
 afterEach(async () => {
@@ -40,6 +41,8 @@ const planned = (day: number, items: ItemRef[], lessonSize = 10): AppEvent => {
 };
 const keys = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `x${from + i}`);
 const items = (n: number, from = 0) => keys(n, from).map((k) => ref.item(k, "recall"));
+/** The words of `items` as the learner has them, so that a lesson can ask them. */
+const begun = (n: number) => keys(n).map((k) => stateSet(k, "learning"));
 /** Answers to the words of `items`, a minute apart from 10:00. */
 const answersTo = (n: number, from = 0, day = DAY0): AppEvent[] =>
   keys(n, from).map((k, i) => answered(k, day + 6 * HOUR + i * MIN));
@@ -87,6 +90,7 @@ describe("the weather after a day back", () => {
       now: DAY0 + 12 * HOUR,
       events: [
         ...lastThere(17),
+        ...begun(30),
         planned(DAY0, items(30)),
         ...answersTo(15),
         ...topicAnswersOn(NEGATION, 10, DAY0),
@@ -101,7 +105,12 @@ describe("the weather after a day back", () => {
     const gone = Array.from({ length: 10 }, (_, i) => ref.card(900 + i));
     const kit = await setup({
       now: DAY0 + 12 * HOUR,
-      events: [...lastThere(17), planned(DAY0, [...gone, ...items(10)]), ...answersTo(3)],
+      events: [
+        ...lastThere(17),
+        ...begun(10),
+        planned(DAY0, [...gone, ...items(10)]),
+        ...answersTo(3),
+      ],
     });
     expect(await weather(kit)).toEqual([16, 3, false]);
     kit.clock.set(DAY0 + DAY + 9 * HOUR);

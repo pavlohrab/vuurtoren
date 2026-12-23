@@ -39,6 +39,11 @@ export function serverExamples(storage: KeyValueStorage | undefined, topicId: st
   return typeof n === "number" && n > 0 ? n : 0;
 }
 
+/** Whether this device never had a count of any topic, so no server has answered it yet. */
+export function neverCounted(storage: KeyValueStorage | undefined): boolean {
+  return Object.keys(read(storage, READY_KEY)).length === 0;
+}
+
 /** When the server examples of the topic were last counted, null before the first time. */
 export function countedAt(storage: KeyValueStorage | undefined, topicId: string): number | null {
   const at = read(storage, READY_KEY)[topicId]?.["at"];
