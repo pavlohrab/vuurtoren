@@ -2207,10 +2207,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The misses of the lessons since the app started, by exercise. */
   const misses = new Map<string, Missed>();
 
-  /** Keeps what an answer wrote when it was wrong. A second go adds to the first miss. */
+  /**
+   * Keeps what an answer wrote when it was wrong. Try again adds to the first miss. Another example
+   * is a second go too, and has a first miss of its own.
+   */
   function noteMiss(exercise: Exercise, correct: boolean, miss: Missed): Missed | undefined {
-    if (exercise.repeat) {
-      if (!correct) misses.get(exercise.id)?.answers.push(...miss.answers);
+    const first = exercise.repeat ? misses.get(exercise.id) : undefined;
+    if (first && !first.corrected) {
+      if (!correct) first.answers.push(...miss.answers);
       return undefined;
     }
     if (correct) misses.delete(exercise.id);
@@ -2247,8 +2251,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (exercise.fromTopic) {
       await repo.append({
         ...right,
-        ...(exercise.topic ? { topic: exercise.topic } : {}),
-        ...(exercise.planRefs ? { planRefs: exercise.planRefs } : {}),
+        ...(exercise.topic && !exercise.repeat ? { topic: exercise.topic } : {}),
+        ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
         fromTopic: true,
       });
       ladderCache = null;
@@ -2258,10 +2262,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const items = itemCache.get(lang)!;
     const held = items.get(itemId(key, exercise.skill));
     const params = (await paramsInUse(lang)).get(exercise.skill);
-    const next = notBefore(
-      review(key === miss.key ? miss.before : held, key, exercise.skill, grade, at, params),
-      nextStudyDayStart(at),
-    );
+    const before = key === miss.key ? miss.before : held;
+    const next =
+      exercise.repeat && before
+        ? before
+        : notBefore(review(before, key, exercise.skill, grade, at, params), nextStudyDayStart(at));
     const answered = { ...right, state: next };
     const evidence = deps.evidence?.();
     if (miss.review && evidence) await evidence.correct(lang, miss.review, answered);
@@ -2279,20 +2284,40 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { grade, correct: true, next };
   }
 
+  /** The answers that are being saved, by exercise. */
+  const saving = new Map<string, Promise<AnswerResult>>();
+
   async function answerExercise(
     exercise: Exercise,
     attempt: AttemptInput,
     left?: AbortSignal,
   ): Promise<AnswerResult> {
-    const miss = attempt.saidRight ? misses.get(exercise.id) : undefined;
-    if (miss) {
+    const { id } = exercise;
+    if (attempt.saidRight) {
+      // The miss may still be on its way to the log, or its review.
+      await saving.get(id)?.catch(() => undefined);
+      const miss = misses.get(id);
       // A second press gets the first one's answer. After a failed save it tries again.
-      miss.corrected ??= correctMiss(exercise, attempt, miss).catch((e: unknown) => {
-        miss.corrected = undefined;
-        throw e;
-      });
-      return miss.corrected;
+      if (miss)
+        return (miss.corrected ??= correctMiss(exercise, attempt, miss).catch((e: unknown) => {
+          miss.corrected = undefined;
+          throw e;
+        }));
     }
+    const mine = saveAnswer(exercise, attempt, left);
+    saving.set(id, mine);
+    try {
+      return await mine;
+    } finally {
+      if (saving.get(id) === mine) saving.delete(id);
+    }
+  }
+
+  async function saveAnswer(
+    exercise: Exercise,
+    attempt: AttemptInput,
+    left?: AbortSignal,
+  ): Promise<AnswerResult> {
     const lang = await deps.lang();
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
     const used =

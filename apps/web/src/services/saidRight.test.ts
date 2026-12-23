@@ -214,6 +214,63 @@ describe("I said it right", () => {
     expect(await read(corrected)).toEqual(await read(right));
   });
 
+  it.each([
+    ["with a practice item", ref.item("vis", "recall"), "vis"],
+    ["with a card", DUE, "fiets"],
+  ])("another example of a word %s is right once, and moves nothing", async (_, r, key) => {
+    const run = async (missed: boolean) => {
+      const kit = await kitOf([r]);
+      const ex = await say(kit, r);
+      await send(kit, ex, { right: true });
+      wait(kit, 5000);
+      const item = async () => (await kit.repo.practiceItems("nl")).filter((i) => i.key === key);
+      const before = [await item(), await reviewsOf(kit)];
+      const more: Exercise = { ...ex, id: `${ex.id}-more`, repeat: true };
+      if (missed) {
+        await miss(kit, more);
+        wait(kit, 5000);
+        // Try again, missed too.
+        await miss(kit, more);
+        wait(kit, 5000);
+        await saidRight(kit, more);
+      } else {
+        await send(kit, more, { right: true });
+        wait(kit, 10_000);
+      }
+      expect([await item(), await reviewsOf(kit)]).toEqual(before);
+      return kit;
+    };
+    expect(await read(await run(true))).toEqual(await read(await run(false)));
+  });
+
+  it("a second go that was corrected, and is missed again, counts that miss", async () => {
+    const kit = await kitOf();
+    const ex: Exercise = { ...(await say(kit, DUE)), repeat: true };
+    const { length } = await kit.repo.practiceAnswers("nl");
+    await miss(kit, ex);
+    await saidRight(kit, ex);
+    wait(kit, 5000);
+    await miss(kit, ex);
+    expect((await kit.repo.practiceAnswers("nl")).slice(length).map((a) => a.result)).toEqual([
+      1, 0,
+    ]);
+    await saidRight(kit, ex);
+    expect((await kit.repo.practiceAnswers("nl")).slice(length).map((a) => a.result)).toEqual([
+      1, 1,
+    ]);
+  });
+
+  it("asked for while the miss is still being saved, it waits for it", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await Promise.all([miss(kit, ex), saidRight(kit, ex)]);
+    expect(await reviewsOf(kit)).toEqual([3]);
+    expect(
+      (await kit.repo.practiceAnswers("nl")).filter((a) => a.key === "fiets").at(-1),
+    ).toMatchObject({ result: 1 });
+    expect((await kit.repo.practiceAnswers("nl")).filter((a) => a.result === 0)).toEqual([]);
+  });
+
   it("the word asked again in a later lesson of the day is its own exercise", async () => {
     const kit = await kitOf();
     const ex = await say(kit, DUE);
