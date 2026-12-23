@@ -315,3 +315,10 @@ describe("feedback delivery", () => {
   });
 });
 
+
+describe("half an emoji in the text", () => {
+  it("is left out, because Telegram refuses it", () => {
+    const read = readReport({ id: "r-1234abcd", text: "Broken \ud83d here\udc00" });
+    expect("report" in read && read.report.text).toBe("Broken  here");
+  });
+});

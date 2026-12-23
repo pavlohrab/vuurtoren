@@ -77,7 +77,8 @@ export function readReport(raw: unknown): { report: Report } | { error: string }
   return {
     report: {
       id,
-      text,
+      // Cut too: half an emoji goes.
+      text: cut(text, LIMITS.text),
       version: str(r.version, 60) || "unknown",
       device: str(r.device, 120) || "unknown",
       kind,
