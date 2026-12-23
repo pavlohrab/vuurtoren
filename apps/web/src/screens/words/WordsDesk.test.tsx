@@ -107,6 +107,23 @@ describe("Words on a computer: the Inbox", () => {
   });
 });
 
+describe("Words on a computer: the counts of the folders", () => {
+  it("each folder says how many words it holds", async () => {
+    const { services } = setup("/words/all?layout=list");
+    const rail = await screen.findByRole("navigation", { name: "Your words" });
+    const count = async (state?: string) =>
+      (await services.words({ limit: 100_000, ...(state ? { state: state as never } : {}) }))
+        .length;
+    const met = (await services.wordsToDecide({ countOnly: true })).length;
+    const folder = (name: RegExp) => within(rail).getByRole("button", { name });
+    await waitFor(() => expect(folder(/^Met while reading/)).toHaveTextContent(String(met)));
+    const fresh = (await count("unknown")) + (await count("seen"));
+    expect(folder(/^New/)).toHaveTextContent(new RegExp(`^New${fresh}$`));
+    expect(folder(/^Known/)).toHaveTextContent(new RegExp(`^Known${await count("known")}$`));
+    expect(folder(/^All/)).toHaveTextContent(new RegExp(`^All${await count()}$`));
+  });
+});
+
 describe("Words on a computer: what the phone drops stays", () => {
   it("the cards keep the Cards/List switch, and Find a word opens the list", async () => {
     const { user, history } = setup("/words/all?layout=cards");
