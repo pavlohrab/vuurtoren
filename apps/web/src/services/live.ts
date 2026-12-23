@@ -474,6 +474,10 @@ export function createLiveServices(
     },
     ...words.services,
     ...config.services,
+    // With words in Anki there are no minutes to point to (decision 197). What the carry-over
+    // wrote stays, for a later move to Vuurtoren.
+    minutesNotice: async () =>
+      profileMode(await profile.current()) === "native" ? config.services.minutesNotice() : null,
 
     ...sync.services,
     async stopSync() {

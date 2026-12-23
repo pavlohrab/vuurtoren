@@ -4030,13 +4030,16 @@ describe("the start day on the first open (S29b)", () => {
 });
 
 describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
-  const open = async (stored: Record<string, string> = {}) => {
+  const open = async (
+    stored: Record<string, string> = {},
+    mode: "native" | "connected" = "native",
+  ) => {
     const repo = await createRepository(await createNodeDriver(), { deviceId: "d" });
     repoToClose = repo;
     await repo.append({ type: "SettingChanged", key: "settings", value: { newWordsPerDay: 20 } });
     await repo.append({
       type: "LanguageProfileSet",
-      profile: defaultProfile("nl", [], "native"),
+      profile: defaultProfile("nl", [], mode),
     });
     const m = new Map(Object.entries({ "vuurtoren.practice.options": '{"size":15}', ...stored }));
     const services = createLiveServices(repo, {
@@ -4059,6 +4062,14 @@ describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
     expect(await services.minutesNotice()).toBe(45);
     expect(await services.autoSync!("timer")).toBe(false);
     expect(await repo.setting("settings")).toEqual({ newWordsPerDay: 20 });
+  });
+
+  // Decision 197: with words in Anki there are no minutes, and no row the note could point to.
+  it("has no note about the minutes with words in Anki", async () => {
+    const { repo, services } = await open({}, "connected");
+    await services.autoSync!("start");
+    expect(await repo.setting("settings050.minutesNotice")).toBe("open");
+    expect(await services.minutesNotice()).toBeNull();
   });
 
   it("waits for a sync of this run, also on a device that synced before", async () => {
