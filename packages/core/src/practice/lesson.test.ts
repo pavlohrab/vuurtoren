@@ -7,6 +7,7 @@ import {
   buildLesson,
   comeBack,
   extraTile,
+  pairsCard,
   topicOfKind,
   weakPoints,
   type LessonInput,
@@ -395,6 +396,20 @@ describe("a lesson (5.7)", () => {
     const pairs = lesson.find((e) => e.kind === "pairs")!;
     expect(pairs.pairs).toHaveLength(3);
     expect(pairs.pairs![0]).toMatchObject({ nl: expect.stringMatching(/^de /) });
+  });
+
+  it("has no two words on the warm-up that one English is right for", () => {
+    const made = (glosses: string[]) =>
+      pairsCard(
+        glosses.map((g, i) => word(`w${i}`, { glosses: [g] })),
+        createRng(1),
+      )?.pairs!.map((p) => p.en);
+    expect(made(["big", "big, large", "house", "to walk", "walk"])).toEqual([
+      "big",
+      "house",
+      "to walk",
+    ]);
+    expect(made(["big", "big, large", "house"])).toBeUndefined();
   });
 
   it("uses your own sentence first, and keeps gap sentences within your reading level", () => {

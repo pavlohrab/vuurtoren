@@ -288,6 +288,38 @@ describe("cards of pairs", () => {
     ).toHaveLength(1);
   });
 
+  const glossed = (glosses: string[][], n: number) =>
+    vocab(n).map((w, i) => (glosses[i] ? { ...w, glosses: glosses[i] } : w));
+
+  it("a third word with the same English gives its place to the next one", () => {
+    const got = cards(glossed([["same"], ["same"], ["same"]], 12), 10);
+    expect(got).toHaveLength(2);
+    expect(dutch(got)).not.toContain("het woord2");
+    for (const e of got) expect(new Set(e.pairs!.map((p) => p.en)).size).toBe(5);
+  });
+
+  it.each([
+    [["big"], ["big, large"]],
+    [["to walk"], ["walk"]],
+    // "house" is right for both, also when the second shows "home".
+    [["house"], ["home", "house"]],
+  ])("%j and %j are not on one card", (a, b) => {
+    for (const at of [
+      [0, 1],
+      [7, 9],
+      [8, 9],
+    ]) {
+      const glosses: string[][] = [];
+      glosses[at[0]!] = a;
+      glosses[at[1]!] = b;
+      const got = cards(glossed(glosses, 10), 10);
+      expect(got).toHaveLength(2);
+      const nl = got.map((e) => e.pairs!.map((p) => p.nl.replace(/^\S+ /, "")));
+      for (const card of nl)
+        expect(at.filter((i) => card.includes(`woord${i}`)).length).toBeLessThan(2);
+    }
+  });
+
   it("a word without English gives its place to the next one", () => {
     const words = vocab(20).map((w, i) => (i % 2 ? w : { ...w, glosses: [] }));
     expect(dutch(cards(words, 10))).toHaveLength(10);

@@ -1,6 +1,6 @@
 import { generate, withoutMetSentence } from "./generate.js";
 import { splitMeaningKey } from "../meaning.js";
-import { pairsCard } from "./lesson.js";
+import { pairsCard, samePair } from "./lesson.js";
 import { shuffle, type Rng } from "./rng.js";
 import {
   type Exercise,
@@ -94,31 +94,40 @@ const PAIRS = 5;
 /** How many cards of pairs a session of `size` exercises has: a card takes the time of five. */
 export const pairCardsIn = (size: number): number => Math.max(1, Math.round(size / PAIRS));
 
+/** Puts `w` on a card, if need be by moving another word to a card with room. */
+function deal(w: WordData, cards: WordData[][]): boolean {
+  const fits = (x: WordData, card: readonly WordData[]) => !card.some((y) => samePair(x, y));
+  const room = () => cards.filter((c) => c.length < PAIRS).sort((a, b) => a.length - b.length);
+  const free = room().find((c) => fits(w, c));
+  if (free) {
+    free.push(w);
+    return true;
+  }
+  for (const card of cards.filter((c) => c.length === PAIRS && fits(w, c)))
+    for (const x of card) {
+      const other = room().find((c) => fits(x, c));
+      if (!other) continue;
+      other.push(x);
+      card.splice(card.indexOf(x), 1, w);
+      return true;
+    }
+  return false;
+}
+
 /**
- * At most `most` cards of five pairs, from the first words that can be dealt. Two words with the same
- * English are never on one card.
+ * At most `most` cards of five pairs, from the first words that can be dealt. Two words that one
+ * English is right for are never on one card.
  */
 function pairCards(words: readonly WordData[], most: number, rng: Rng): Exercise[] {
-  for (let cards = Math.min(most, Math.floor(words.length / PAIRS)); cards > 0; cards--) {
-    const byEnglish = new Map<string, WordData[]>();
-    let taken = 0;
+  for (let n = Math.min(most, Math.floor(words.length / PAIRS)); n > 0; n--) {
+    const cards = Array.from({ length: n }, (): WordData[] => []);
+    let dealt = 0;
     for (const w of words) {
-      if (taken === cards * PAIRS) break;
-      const english = w.glosses[0]!.trim().toLowerCase();
-      const same = byEnglish.get(english) ?? [];
-      if (same.length === cards) continue;
-      byEnglish.set(english, [...same, w]);
-      taken++;
+      if (dealt === n * PAIRS) break;
+      if (deal(w, cards)) dealt++;
     }
-    if (taken < cards * PAIRS) continue;
-    // Dealt in turn, so words with the same English, which stand together, go to different cards.
-    const dealt = [...byEnglish.values()].flat();
-    return Array.from({ length: cards }, (_, card) =>
-      pairsCard(
-        dealt.filter((_w, i) => i % cards === card),
-        rng,
-      ),
-    ).filter((ex) => ex !== null);
+    if (dealt === n * PAIRS)
+      return cards.map((card) => pairsCard(card, rng)).filter((ex) => ex !== null);
   }
   return [];
 }

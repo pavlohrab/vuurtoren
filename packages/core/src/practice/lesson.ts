@@ -16,6 +16,7 @@ import {
   type ChooseInput,
   type GrammarPoint,
 } from "./choose.js";
+import { sharesMeaning } from "./distractors.js";
 import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
@@ -314,13 +315,24 @@ function meetCard(word: WordData): Exercise | null {
   };
 }
 
-/** Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). */
+/** The English one of two words has on a card of pairs is right for the other one too. */
+export const samePair = (a: WordData, b: WordData): boolean =>
+  sharesMeaning(a.glosses.slice(0, 1), b.glosses) ||
+  sharesMeaning(b.glosses.slice(0, 1), a.glosses);
+
+/**
+ * Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). A word whose English is
+ * right for an earlier one is left out.
+ */
 export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
-  const pairs = words
-    .filter((w) => w.glosses[0])
-    .slice(0, 5)
-    .map((w) => ({ nl: w.article ? `${w.article} ${w.lemma}` : w.lemma, en: w.glosses[0]! }));
-  if (pairs.length < 3 || new Set(pairs.map((p) => p.en)).size < pairs.length) return null;
+  const fit: WordData[] = [];
+  for (const w of words)
+    if (w.glosses[0] && fit.length < 5 && !fit.some((x) => samePair(x, w))) fit.push(w);
+  const pairs = fit.map((w) => ({
+    nl: w.article ? `${w.article} ${w.lemma}` : w.lemma,
+    en: w.glosses[0]!,
+  }));
+  if (pairs.length < 3) return null;
   return {
     id: `pairs-${Math.floor(rng() * 1e9)}`,
     kind: "pairs",
