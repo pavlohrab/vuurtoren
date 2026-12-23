@@ -35,7 +35,8 @@ import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
-import type { Settings } from "./types.js";
+import { createTodayServices } from "./todayServices.js";
+import type { AppServices, Settings } from "./types.js";
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -232,7 +233,18 @@ export async function todaySetup(o: Kit = {}) {
       levels: [...new Set(starter.map((w) => starterLevelOfRank(w.rank)))],
       held: new Map(),
     });
-  if (o.events) await repo.appendAll(o.events);
+  // An event with a time of its own (`tapped`) is appended at that time.
+  const timed = (e: AppEvent) =>
+    e.type === "WordLookedUp" ? (e as { at?: number }).at : undefined;
+  if (o.events) {
+    await repo.appendAll(o.events.filter((e) => timed(e) === undefined));
+    for (const e of o.events) {
+      const at = timed(e);
+      if (at === undefined) continue;
+      t = at;
+      await repo.append(e);
+    }
+  }
   t = start;
   const counts = { ...o.topicCounts };
   const sentences = { ...o.topicSentences };
@@ -292,7 +304,7 @@ export async function todaySetup(o: Kit = {}) {
   };
   /** Exercises built for grammar topics; the first look makes none. */
   let built = 0;
-  const today = createLiveToday({
+  const todayDeps: LiveTodayDeps = {
     repo,
     storage,
     now: clock.now,
@@ -308,7 +320,8 @@ export async function todaySetup(o: Kit = {}) {
     },
     starterWords: async () => starter,
     ...o.deps,
-  });
+  };
+  const today = createLiveToday(todayDeps);
   const native = createLiveNative({
     repo,
     storage,
@@ -325,13 +338,21 @@ export async function todaySetup(o: Kit = {}) {
       throw new Error("no files");
     },
   });
+  /** `services` below, for the files that ask for all of them. */
+  const all: { services?: AppServices } = {};
   const services = {
     ...practice,
     ...native.services,
+    ...createTodayServices({
+      ...todayDeps,
+      storage,
+      services: () => all.services!,
+    }),
     today: today.today,
     startToday: today.startToday,
     saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),
   };
+  all.services = services as unknown as AppServices;
   return {
     repo,
     services,

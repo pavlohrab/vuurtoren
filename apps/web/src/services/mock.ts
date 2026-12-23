@@ -32,7 +32,8 @@ import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
-import { createMockToday } from "./mockToday.js";
+import { type MockDay, createMockToday, dayFromAddress } from "./mockToday.js";
+import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
 import { englishTokens } from "./livePairs.js";
@@ -452,6 +453,8 @@ export function createMockServices(
     demoLibrary?: boolean;
     /** Start in native mode (Vuurtoren holds the cards); connected to Anki by default. */
     native?: boolean;
+    /** Which day Today shows; a development build reads `?day=` when none is given. */
+    day?: MockDay;
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
@@ -606,6 +609,7 @@ export function createMockServices(
     newWordsPerDay: 10,
     minutesPerDay: 20,
     lessonSize: 10,
+    daysInARow: true,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: true,
@@ -835,6 +839,42 @@ export function createMockServices(
     (lemma) => lexicon.get(lemma)?.article,
   );
 
+  /** Today's shelf: the demo's story and news of today. */
+  const demoShelf = (): ShelfEntry[] => {
+    const date = mockDate(0);
+    const { stories, news } = MOCK_DAYS[0]!;
+    const story = stories[0]!;
+    const entry = (
+      kind: ShelfEntry["kind"],
+      slug: string,
+      title: string,
+      rest: Pick<ShelfEntry, "words" | "known" | "sources">,
+    ): ShelfEntry => ({
+      kind,
+      date,
+      slug,
+      title,
+      level: "A2",
+      minutes: 1,
+      opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, slug)),
+      ...rest,
+    });
+    return [
+      entry("story", storySlug(date, story.level), story.title, {
+        words: 90,
+        known: 0.96,
+        sources: [],
+      }),
+      ...news.map((n) =>
+        entry("news", n.slug, n.title, {
+          words: n.content.match(/\p{L}+/gu)!.length,
+          known: 0.93,
+          sources: n.sources.map((s) => s.name),
+        }),
+      ),
+    ];
+  };
+
   const services: AppServices = {
     ...profile.services,
     ...native,
@@ -842,6 +882,9 @@ export function createMockServices(
     ...createMockToday(wait, {
       profile: profile.current,
       lesson: () => practice.startPractice({}),
+      answer: practice.answerExercise,
+      shelf: demoShelf,
+      day: options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal"),
     }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,

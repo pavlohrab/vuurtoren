@@ -34,6 +34,7 @@ import {
   windowOf,
 } from "./todayInput.js";
 import { topicOrder } from "./topicOrder.js";
+import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
 
 /** The name of the step with the day's words. */
@@ -56,7 +57,7 @@ export interface LiveTodayDeps {
     lessonFromRefs(
       refs: readonly ItemRef[],
       plan: DayPlan,
-      opts?: { aiSentences?: boolean },
+      opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
@@ -337,6 +338,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
       minutes: minutesFor(progress.total, plan.pace),
       minutesLeft: minutesFor(progress.left, plan.pace),
       stepNames: plan.steps.map((s) => nameOf(s, answers)),
+      spentMinutes: 0,
+      holds: [],
     };
   }
 
@@ -351,7 +354,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       // Nothing to ask here: the lesson waits, and the next one opens.
       if (exercises.length === 0) continue;
       const stepName = lesson.step === "grammar" ? topicTitle(exercises[0]!.topic) : YOUR_WORDS;
-      return { lesson, stepName, exercises };
+      return { lesson, stepName, exercises, before: { done: 0, right: 0 } };
     }
     return null;
   };

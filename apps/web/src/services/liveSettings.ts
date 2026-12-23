@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newWordsPerDay: 10,
   minutesPerDay: MINUTES_DEFAULT,
   lessonSize: LESSON_SIZE,
+  daysInARow: true,
   voice: "female",
   autoplayWord: true,
   autoplaySentence: true,
@@ -470,8 +471,13 @@ export function createLiveSettings({
     | "audioClip"
     | "ownVoice"
     | "listening"
+    | "minutesNotice"
+    | "minutesNoticeSeen"
   > = {
     getSettings: settings,
+
+    minutesNotice: async () => null,
+    minutesNoticeSeen: async () => {},
 
     async analysisPlace() {
       const c = await connection();

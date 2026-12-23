@@ -86,3 +86,4 @@ export {
   type TopicScore,
   type TopicState,
 } from "./grammarScore.js";
+export * from "./correction.js";

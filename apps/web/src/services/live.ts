@@ -28,6 +28,8 @@ import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
 import { firstLevelOf, startStop } from "./startStop.js";
 import { createLiveToday } from "./liveToday.js";
+import { createTodayServices } from "./todayServices.js";
+import type { TodayDataDeps } from "./todayTypes.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { createLiveSettings } from "./liveSettings.js";
@@ -318,7 +320,7 @@ export function createLiveServices(
   /** Ends of the syncs that a start, a focus or the timer asked for. */
   let syncedAt = 0;
   const waiting = new Set<() => void>();
-  const today = createLiveToday({
+  const todayDeps: Omit<TodayDataDeps, "services"> = {
     repo,
     storage: platform.storage,
     lang,
@@ -351,7 +353,8 @@ export function createLiveServices(
       !sync.configured() || syncedAt >= day
         ? Promise.resolve()
         : new Promise((done) => waiting.add(done)),
-  });
+  };
+  const today = createLiveToday(todayDeps);
 
   const native = createLiveNative({
     repo,
@@ -419,6 +422,7 @@ export function createLiveServices(
     ...native.services,
     today: today.today,
     startToday: today.startToday,
+    ...createTodayServices({ ...todayDeps, services: () => services }),
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,

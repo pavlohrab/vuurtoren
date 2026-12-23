@@ -1,10 +1,16 @@
-/** Today in demo mode: a normal day (spec 4.1), 4 lessons and nothing done yet. */
+/**
+ * Today in demo mode. The normal day is the mock's (spec 4.1), 4 lessons and nothing done yet;
+ * the other days are the rows of the spec's table of states.
+ */
 import {
+  type DayMark,
   type DayPlan,
   type Exercise,
+  type GoalPart,
   LESSON_SIZE,
   type LanguageProfile,
   MINUTES_DEFAULT,
+  type PlanStep,
   minutesFor,
   nextLesson,
   nextStudyDayStart,
@@ -13,79 +19,284 @@ import {
   studyDayStart,
   wordsHere,
 } from "@app/core";
-import type { TodayServices } from "./types.js";
+import { grammarTopic } from "@app/content";
+import type { Slips, TodayDataServices } from "./todayTypes.js";
+import type { AppServices, TodayServices } from "./types.js";
 
-const NAMES = ["Your words", "Separable verbs"];
+const DAYS = ["normal", "half", "done", "first", "none", "back"] as const;
+export type MockDay = (typeof DAYS)[number];
+
+/** The day `?day=` asks for; the normal day without one. */
+export function dayFromAddress(): MockDay {
+  const asked = new URLSearchParams(globalThis.location?.search).get("day");
+  return DAYS.find((d) => d === asked) ?? "normal";
+}
+
 /** Seconds an item, so that 40 items are 20 minutes. */
 const PACE = 30;
-const NOTHING_DONE = {
-  items: new Set<string>(),
-  keys: new Set<string>(),
-  cards: new Set<number>(),
-  planRefs: new Set<string>(),
+const AWAY_DAYS = 16;
+
+const list = <T>(n: number, item: (i: number) => T) => Array.from({ length: n }, (_, i) => item(i));
+
+const words = (cards: number, fresh: number): PlanStep => ({
+  kind: "words",
+  items: [
+    ...list(cards, (i) => ref.card(i + 1)),
+    ...list(fresh, (i) => ref.newWord(`woord${i + 1}`)),
+  ],
+});
+const grammar: PlanStep = {
+  kind: "grammar",
+  topic: "separable-verbs",
+  items: list(8, (i) => ref.grammar("separable-verbs", i + 1)),
 };
+
+/** What is done of the list: cards and new words by their numbers, and the grammar. */
+const facts = (cards: number, fresh: number, grammarDone: boolean) => ({
+  items: new Set<string>(),
+  keys: new Set(list(fresh, (i) => `woord${i + 1}`)),
+  cards: new Set(list(cards, (i) => i + 1)),
+  planRefs: new Set(grammarDone ? grammar.items : []),
+});
+const DONE: Partial<Record<MockDay, ReturnType<typeof facts>>> = {
+  half: facts(14, 0, true),
+  done: facts(22, 10, true),
+};
+
+/** Word, the word with its article, English. */
+type Word = readonly [key: string, shown: string, gloss: string];
+const MET: Word[] = [
+  ["zus", "de zus", "sister"],
+  ["gracht", "de gracht", "canal"],
+  ["trein", "de trein", "train"],
+  ["vertrekken", "vertrekken", "to depart"],
+  ["boek", "het boek", "book"],
+  ["reis", "de reis", "journey"],
+  ["duren", "duren", "to last"],
+];
+const MISTAKES: Word[] = [
+  ["opbellen", "opbellen", "to phone someone"],
+  ["markt", "de markt", "market"],
+  ["kaas", "de kaas", "cheese"],
+  ["brood", "het brood", "bread"],
+  ["kind", "het kind", "child"],
+  ["hond", "de hond", "dog"],
+];
+const MORE: Word[] = [
+  ["buurvrouw", "de buurvrouw", "neighbour (f.)"],
+  ["blaffen", "blaffen", "to bark"],
+  ["langskomen", "langskomen", "to come by"],
+  ["wind", "de wind", "wind"],
+  ["grijs", "grijs", "grey"],
+  ["weerman", "de weerman", "weatherman"],
+  ["grappig", "grappig", "funny"],
+  ["regenen", "regenen", "to rain"],
+  ["lucht", "de lucht", "sky, air"],
+  ["vers", "vers", "fresh"],
+];
+const slip = (of: readonly Word[]) => ({
+  keys: of.map(([key]) => key),
+  words: of.slice(0, 3).map(([, shown]) => shown),
+});
+
+const TOPICS = [
+  ["adjective-inflection", 55],
+  ["subordinate-clauses", 64],
+  ["prepositions", 72],
+] as const;
 
 export function createMockToday(
   wait: () => Promise<void>,
   deps: {
     profile: () => LanguageProfile;
     lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
+    answer: AppServices["answerExercise"];
+    shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
+    day?: MockDay;
     now?: () => number;
   },
-): TodayServices {
+): TodayServices & TodayDataServices & Pick<AppServices, "answerExercise"> {
+  const day = deps.day ?? "normal";
+  const clock = deps.now ?? Date.now;
+  const here = () => wordsHere(deps.profile());
+  const stop = day === "first" ? "A1" : "A2";
+  const done = DONE[day] ?? facts(0, 0, false);
+  let moreUsed = false;
+  let noteSeen = false;
+
   const plan = (): DayPlan => {
-    const now = (deps.now ?? Date.now)();
-    const list = <T>(n: number, item: (i: number) => T) =>
-      Array.from({ length: n }, (_, i) => item(i));
+    const now = clock();
+    const steps: Record<MockDay, PlanStep[]> = {
+      normal: [words(22, 10), grammar],
+      half: [words(22, 10), grammar],
+      done: [words(22, 10), grammar],
+      first: [words(0, 10)],
+      none: [],
+      back: [words(28, 4), grammar],
+    };
     return {
       day: studyDayStart(now),
       dayEnd: nextStudyDayStart(now),
-      stop: "A2",
+      stop,
       minutes: MINUTES_DEFAULT,
       pace: PACE,
       lessonSize: LESSON_SIZE,
-      steps: [
-        {
-          kind: "words",
-          items: [
-            ...list(22, (i) => ref.card(i + 1)),
-            ...list(10, (i) => ref.newWord(`woord${i + 1}`)),
-          ],
-        },
-        {
-          kind: "grammar",
-          topic: "separable-verbs",
-          items: list(8, (i) => ref.grammar("separable-verbs", i + 1)),
-        },
-      ],
+      steps: steps[day],
       spread: 0,
       grammarSaved: 0,
+      ...(day === "back" ? { away: { days: AWAY_DAYS } } : {}),
     };
   };
+  const stepName = (step: PlanStep) =>
+    step.kind === "words" ? "Your words" : grammarTopic(step.topic!)!.title;
+  const progressOf = (p: DayPlan) => planProgress(p, done, LESSON_SIZE);
+
+  /** The days that counted, by how many study days ago each was. */
+  function history() {
+    const today = studyDayStart(clock());
+    const marks: Record<number, DayMark> = {};
+    const mark = (ago: number, m: DayMark) => {
+      const date = new Date(today);
+      date.setDate(date.getDate() - ago);
+      marks[date.getTime()] = m;
+    };
+    if (day === "back") {
+      for (let ago = 1; ago <= AWAY_DAYS; ago++) mark(ago, "missed");
+      for (let ago = AWAY_DAYS + 1; ago <= AWAY_DAYS + 6; ago++) mark(ago, "counted");
+    } else if (day !== "first") {
+      for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
+      if (DONE[day]) mark(0, "counted");
+    }
+    const counted = Object.entries(marks).filter(([, m]) => m === "counted");
+    const month = new Date(today).getMonth();
+    const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
+    const current = day === "back" || day === "first" ? 0 : counted.length;
+    return {
+      current,
+      best: day === "back" ? counted.length : current,
+      marks,
+      display:
+        current > 1
+          ? { kind: "run" as const, days: current }
+          : { kind: "month" as const, days: thisMonth, month },
+    };
+  }
+
+  const slips = (): Slips => {
+    if (day === "first") return { met: null, mistakes: null, more: null, topics: [] };
+    return {
+      met: { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
+      mistakes: slip(MISTAKES),
+      more: here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+      topics: TOPICS.map(([id, percent]) => ({
+        id,
+        title: grammarTopic(id)!.title,
+        percent,
+        state: "progress",
+      })),
+    };
+  };
+
+  const answer = <T>(value: T) => wait().then(() => value);
+
   return {
     async today() {
       await wait();
-      if (!wordsHere(deps.profile())) return null;
+      if (!here()) return null;
       const p = plan();
-      const progress = planProgress(p, NOTHING_DONE, LESSON_SIZE);
+      const progress = progressOf(p);
       return {
         plan: p,
         progress,
         size: LESSON_SIZE,
         minutes: minutesFor(progress.total, PACE),
         minutesLeft: minutesFor(progress.left, PACE),
-        stepNames: NAMES,
+        stepNames: p.steps.map(stepName),
+        spentMinutes: progress.done ? minutesFor(progress.done, PACE) : 0,
+        holds: [],
       };
     },
     async startToday() {
       await wait();
-      if (!wordsHere(deps.profile())) return null;
-      const lesson = nextLesson(plan(), NOTHING_DONE, LESSON_SIZE)!;
+      if (!here()) return null;
+      const p = plan();
+      const lesson = nextLesson(p, done, LESSON_SIZE);
+      if (!lesson) return null;
       return {
         lesson,
-        stepName: NAMES[lesson.step === "grammar" ? 1 : 0]!,
+        stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
         exercises: await deps.lesson(lesson.step),
+        before: { done: 0, right: 0 },
       };
+    },
+    async answerExercise(exercise, attempt) {
+      if (exercise.id.startsWith("more-")) moreUsed = true;
+      return deps.answer(exercise, attempt);
+    },
+    textsRead: () => answer([]),
+    finishedTexts: () => answer([]),
+    todayHistory: () => answer(history()),
+    todayCounts: () => {
+      const answers = progressOf(plan()).done;
+      return answer({ counts: answers >= LESSON_SIZE, answers, size: LESSON_SIZE });
+    },
+    weekPostcard: () => answer(null),
+    tomorrowDue: () => answer(here() ? { items: 31, newStory: true } : null),
+    wordsGoal: () => {
+      if (!here()) return answer(null);
+      const parts: GoalPart[] =
+        stop === "A1"
+          ? [{ level: stop, rung: 1, have: 0, need: 800 }]
+          : [
+              { level: "A2", rung: 1, have: 652, need: 800 },
+              { level: "A1", rung: 2, have: 550, need: 800 },
+            ];
+      const sum = (of: "have" | "need") => parts.reduce((n, p) => n + p[of], 0);
+      return answer({
+        stop,
+        label: `Words for ${stop}`,
+        have: sum("have"),
+        need: sum("need"),
+        parts,
+      });
+    },
+    todayShelf: () => answer(deps.shelf()),
+    weather: () =>
+      answer(
+        day === "back" ? { stage: 3 as const, lit: false, days: AWAY_DAYS, note: !noteSeen } : null,
+      ),
+    async weatherNoteSeen() {
+      await wait();
+      noteSeen = true;
+    },
+    minutesNotice: () => answer(null),
+    minutesNoticeSeen: () => wait(),
+    todayFirst: () => answer("lesson"),
+    savedWaiting: () => answer(null),
+    lastPart: () => answer({ kind: "exam", part: "Lezen" }),
+    commonWordsAgain: () => answer(false),
+    firstWeek: () => answer(day === "first"),
+    storyEnd: () => answer({ knows90: false, levelLine: false }),
+    storyEndSeen: () => wait(),
+    slips: () => answer(slips()),
+    async startMoreWords() {
+      await wait();
+      if (!here()) return [];
+      return MORE.map(([key, shown, gloss], i): Exercise => {
+        // The word's own meaning among three of the others, not always in the same place.
+        const choices = [1, 2, 3].map((n) => MORE[(i + n) % MORE.length]![2]);
+        choices.splice(i % 4, 0, gloss);
+        return {
+          id: `more-${key}`,
+          kind: "meaning-choice",
+          skill: "recognition",
+          key,
+          instruction: "Choose the meaning",
+          prompt: { text: shown },
+          choices,
+          answer: gloss,
+        };
+      });
     },
   };
 }

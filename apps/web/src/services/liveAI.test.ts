@@ -81,6 +81,7 @@ async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d, storage = m
     newWordsPerDay: 10,
     minutesPerDay: 20,
     lessonSize: 10,
+    daysInARow: true,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: false,

@@ -7,3 +7,6 @@ export * from "./away.js";
 export * from "./plan.js";
 export * from "./minutes.js";
 export * from "./stagger.js";
+export * from "./streak.js";
+export * from "./goal.js";
+export * from "./holds.js";

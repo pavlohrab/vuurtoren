@@ -1,0 +1,145 @@
+/** The types of Today's data and the services that answer with it. */
+import type { KeyValueStorage } from "@app/ai";
+import type {
+  DayMark,
+  Exercise,
+  GoalPart,
+  LessonHolds,
+  Minutes,
+  RunDisplay,
+  Skill,
+  StopLevel,
+} from "@app/core";
+import type { LiveTodayDeps } from "./liveToday.js";
+import type { AppServices } from "./types.js";
+
+/** @public */
+export type { DayMark, GoalPart, LessonHolds, RunDisplay };
+
+/** @public */
+export interface TextRead {
+  textId: string;
+  level: StopLevel | null;
+  words: number;
+  share: number;
+  finishedAt: number | null;
+}
+
+/** The planned items of the day answered before a lesson, and how many were right. */
+export interface Before {
+  done: number;
+  right: number;
+}
+
+export interface TodayOptions {
+  aiSentences?: boolean;
+  noVoice?: boolean;
+  off?: Skill[];
+}
+
+/** @public */
+export interface WordsGoal {
+  stop: StopLevel;
+  label: string;
+  have: number;
+  need: number;
+  parts: GoalPart[];
+}
+
+export interface ShelfEntry {
+  kind: "story" | "news";
+  date: string;
+  slug: string;
+  title: string;
+  level: StopLevel | null;
+  words: number;
+  minutes: number;
+  known: number;
+  sources: string[];
+  opened: boolean;
+}
+
+/** @public */
+export interface Slip {
+  keys: string[];
+  /** The first three words, with their article. */
+  words: string[];
+}
+
+/** @public */
+export interface GrammarSlip {
+  id: string;
+  title: string;
+  percent: number | null;
+  state: "new" | "progress" | "mastered";
+}
+
+export interface Slips {
+  met: (Slip & { textId: string; title: string }) | null;
+  mistakes: Slip | null;
+  more: (Slip & { usedToday: boolean }) | null;
+  topics: GrammarSlip[];
+}
+
+/** @public */
+export interface Weather {
+  stage: 0 | 1 | 2 | 3;
+  lit: boolean;
+  days: number;
+  note: boolean;
+}
+
+/** @public */
+export interface Postcard {
+  from: number;
+  to: number;
+  days: number;
+  words: number;
+  finished: number;
+  sentence: { text: string; title: string } | null;
+}
+
+/** @public */
+export type LastPart =
+  { kind: "exam"; part: string | null } | { kind: "talk" } | { kind: "grammar"; topic: string };
+
+/** @public */
+export interface History {
+  current?: number;
+  best?: number;
+  marks: Record<number, DayMark>;
+  display: RunDisplay;
+}
+
+export interface TodayDataServices {
+  textsRead(): Promise<TextRead[]>;
+  finishedTexts(): Promise<
+    { textId: string; level: StopLevel | null; words: number; at: number }[]
+  >;
+  /** 42 days by default. */
+  todayHistory(days?: number): Promise<History>;
+  todayCounts(): Promise<{ counts: boolean; answers: number; size: number }>;
+  weekPostcard(weekStart: number): Promise<Postcard | null>;
+  tomorrowDue(): Promise<{ items: number; newStory: boolean } | null>;
+  wordsGoal(): Promise<WordsGoal | null>;
+  todayShelf(): Promise<ShelfEntry[]>;
+  weather(): Promise<Weather | null>;
+  weatherNoteSeen(): Promise<void>;
+  minutesNotice(): Promise<Minutes | null>;
+  minutesNoticeSeen(): Promise<void>;
+  todayFirst(): Promise<"lesson" | "reading">;
+  savedWaiting(): Promise<{ waiting: number; aDay: number } | null>;
+  lastPart(): Promise<LastPart | null>;
+  commonWordsAgain(): Promise<boolean>;
+  firstWeek(): Promise<boolean>;
+  storyEnd(textId: string): Promise<{ knows90: boolean; levelLine: boolean }>;
+  storyEndSeen(): Promise<void>;
+  slips(place: "today" | "practice"): Promise<Slips>;
+  startMoreWords(): Promise<Exercise[]>;
+}
+
+/** What each of the files behind Today's data gets. */
+export type TodayDataDeps = LiveTodayDeps & {
+  services: () => AppServices;
+  storage: KeyValueStorage;
+};

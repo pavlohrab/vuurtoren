@@ -8,6 +8,7 @@ import type {
   GrammarHit,
   ItemState,
   LESSON_SIZES,
+  LessonHolds,
   Minutes,
   NextLesson,
   PlanProgress,
@@ -39,6 +40,7 @@ import type { ExamServices } from "./examTypes.js";
 import type { LibraryServices } from "./libraryTypes.js";
 import type { AutoSync, SyncServices } from "./syncTypes.js";
 import type { NativeServices } from "./nativeTypes.js";
+import type { Before, TodayDataServices, TodayOptions } from "./todayTypes.js";
 import type { NewsCredit, NewsDay } from "./news.js";
 import type { StoryCover } from "./stories.js";
 
@@ -110,13 +112,22 @@ export interface TodayView {
   minutesLeft: number;
   /** One name per step of the plan: "Your words" or the grammar topic's title. */
   stepNames: string[];
+  /** The minutes the day's answers took. */
+  spentMinutes: number;
+  /** What each lesson of the list holds. */
+  holds: LessonHolds[];
 }
 
-/** The lesson that Start opens. */
-interface TodayLesson {
+/**
+ * The lesson that Start opens.
+ *
+ * @public
+ */
+export interface TodayLesson {
   lesson: NextLesson;
   stepName: string;
   exercises: Exercise[];
+  before: Before;
 }
 
 export interface TodayServices {
@@ -129,7 +140,7 @@ export interface TodayServices {
    * The next lesson of the plan that has something to ask on this device; null when there is no plan,
    * when everything is done, and when only cards for Review are left.
    */
-  startToday(opts?: { aiSentences?: boolean }): Promise<TodayLesson | null>;
+  startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
 }
 
 export interface Settings {
@@ -174,6 +185,10 @@ export interface Settings {
   minutesPerDay: Minutes;
   /** Items in a lesson of Today (spec S25). */
   lessonSize: LessonSize;
+  /** Today shows the run of days; off, the days of the month. */
+  daysInARow: boolean;
+  /** The note about the new minutes: still to show, or seen. */
+  minutesNotice?: "open" | "seen";
   /** Native mode: also an English → Dutch card for each word you learn (off by default). */
   reverseCards?: boolean;
   /** Spoken words and sentences (the audio pack): which voice. */
@@ -437,7 +452,8 @@ export interface AppServices
     LibraryServices,
     NativeServices,
     SyncServices,
-    TodayServices {
+    TodayServices,
+    TodayDataServices {
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its

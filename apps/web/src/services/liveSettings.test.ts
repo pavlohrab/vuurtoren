@@ -799,3 +799,12 @@ describe("the limits of 0.4.x", () => {
     expect(stored).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15, lessonSize: 15 });
   });
 });
+
+describe("Today's settings", () => {
+  it("shows the run of days by default, and has no note about the minutes yet", async () => {
+    const { config } = setup({}, vi.fn(async () => ok()) as unknown as typeof fetch);
+    expect((await config.settings()).daysInARow).toBe(true);
+    expect(await config.services.minutesNotice()).toBeNull();
+    await config.services.minutesNoticeSeen();
+  });
+});
