@@ -521,6 +521,32 @@ describe("what is done", () => {
     expect([t.plan, t.progress.done]).toEqual([plan, 3]);
   });
 
+  it("a word ignored as a whole is not asked in its meanings, and the day still ends", async () => {
+    const ignore = (key: string): AppEvent => ({
+      type: "WordStateSet",
+      lang: "nl",
+      key,
+      state: "ignored",
+    });
+    const kit = await setup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        ...dueItems(3, DAY0, ["bank~bench", "kat~pet", "vis"]),
+        cards([{ key: "bank~money", id: 100, due: DAY0 - DAY }]),
+        saved(["bank~wood"]),
+        ignore("bank"),
+      ],
+    });
+    const { plan } = await look(kit);
+    expect(itemsOf(plan).sort()).toEqual([ref.item("kat~pet", "recall"), ref.item("vis", "recall")]);
+    // Ignored after the list was made: done, and the answer to the other word ends the day.
+    await kit.repo.append(ignore("kat"));
+    expect((await look(kit)).progress).toMatchObject({ total: 2, done: 1 });
+    await answerRef(kit, ref.item("vis", "recall"));
+    expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0 });
+  });
+
   it("a planned card that was deleted or taken out does not keep the day open", async () => {
     const kit = await setup({ starter: [], events: [dueCards(3)] });
     expect((await look(kit)).progress).toMatchObject({ total: 3, done: 0 });

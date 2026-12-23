@@ -21,6 +21,7 @@ import {
   openLessons,
   parseRef,
   planProgress,
+  splitMeaningKey,
   studyDayHere,
   studyDayStart,
   wordsHere,
@@ -206,8 +207,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const there = new Map((await repo.nativeCardFacts(lang, ids)).map((c) => [c.id, c]));
     const keys = open.flatMap(({ p }) => ("key" in p ? [p.key] : []));
     const cardKeys = [...there.values()].flatMap((c) => (c.key ? [c.key] : []));
+    // With the word before the `~`: ignored, it takes its meanings along.
+    const asked = [...keys, ...cardKeys].flatMap((key) => [key, splitMeaningKey(key).lemma]);
     const state = new Map(
-      (await repo.wordsByKeys(lang, [...new Set([...keys, ...cardKeys])])).map((w) => [
+      (await repo.wordsByKeys(lang, [...new Set(asked)])).map((w) => [
         w.key,
         w.state,
       ]),
