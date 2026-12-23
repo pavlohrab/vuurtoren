@@ -858,6 +858,13 @@ describe("what 0.5.0 keeps apart from 0.4.x", () => {
     expect(await d.config.settings()).toMatchObject({ minutesPerDay: 45, lessonSize: 5 });
   });
 
+  it("the note is not for a screen to save", async () => {
+    const d = device({ "settings050.minutesNotice": "seen" });
+    await d.config.services.saveSettings({ minutesNotice: "open" });
+    expect(d.appended).toEqual([]);
+    expect((await d.config.settings()).minutesNotice).toBe("seen");
+  });
+
   it("gives what is in the data without the defaults", async () => {
     const d = device({ settings: { newWordsPerDay: 5 }, "settings050.lessonSize": 15 });
     expect(await d.config.stored()).toEqual({ newWordsPerDay: 5, lessonSize: 15 });

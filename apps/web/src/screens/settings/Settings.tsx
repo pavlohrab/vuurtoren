@@ -184,20 +184,20 @@ function useSettingsDraft() {
   const qc = useQueryClient();
   const [theme] = useTheme();
   const saved = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const [draft, setDraft] = useState<SettingsData | null>(null);
-  const form = draft ?? saved.data ?? null;
-  const save = useAutosave(draft, async (s) => {
-    await services.saveSettings({ ...s, theme });
+  // Only what was changed here: the rest follows the saved settings, which a sync or the
+  // carry-over from 0.4.x can write while this is open.
+  const [draft, setDraft] = useState<Partial<SettingsData> | null>(null);
+  const form = saved.data ? { ...saved.data, ...draft } : null;
+  const save = useAutosave(draft, async (changed) => {
+    await services.saveSettings({ ...changed, theme });
     await qc.invalidateQueries({ queryKey: ["settings"] });
     // A changed address may connect (or disconnect) Anki.
     void qc.invalidateQueries({ queryKey: ["anki-status"] });
     // ... and the language server status asks the server the calls now use.
     void qc.invalidateQueries({ queryKey: ["server-status"] });
   });
-  const set = (patch: Partial<SettingsData>) => {
-    if (form) setDraft({ ...form, ...patch });
-  };
-  return { form, set, setDraft, save };
+  const set = (patch: Partial<SettingsData>) => setDraft((d) => ({ ...d, ...patch }));
+  return { form, set, save };
 }
 
 /** Data: backups, then the technical details folded away. */
@@ -455,7 +455,7 @@ function SpeedReport() {
 }
 
 function AdvancedSettings() {
-  const { form, set, setDraft, save } = useSettingsDraft();
+  const { form, set, save } = useSettingsDraft();
   const { data } = useAppInfo();
   const alone = useBrowserAppAlone();
   if (!form) return <Skeleton style={{ height: 160 }} />;
@@ -499,14 +499,8 @@ function AdvancedSettings() {
         type="password"
         value={form.ankiKey ?? ""}
         hint="Only if you set a key in the AnkiConnect add-on."
-        onChange={(e) => {
-          if (e.target.value) set({ ankiKey: e.target.value });
-          else {
-            const { ankiKey: _drop, ...rest } = form;
-            void _drop;
-            setDraft(rest);
-          }
-        }}
+        // Named and empty, so the stored key is taken away.
+        onChange={(e) => set({ ankiKey: e.target.value })}
       />
       <ServerStatus />
       <UpdateSetting />

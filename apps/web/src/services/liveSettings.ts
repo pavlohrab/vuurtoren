@@ -534,7 +534,11 @@ export function createLiveSettings({
 
     languageHealth,
 
-    async saveSettings(patch: Partial<Settings>): Promise<void> {
+    async saveSettings(given: Partial<Settings>): Promise<void> {
+      // The note about the minutes is not a setting to choose: the carry-over opens it and
+      // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
+      const patch = { ...given };
+      delete patch.minutesNotice;
       const before = await settings();
       const next = { ...before, ...patch };
       // English from AI is for texts added from the moment it is turned on.
