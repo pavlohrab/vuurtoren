@@ -64,7 +64,7 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
         </ol>
       ) : null}
       <p className="import-status-hint">
-        You can leave this page. The text goes to Your texts on Read when it is ready.
+        You can leave this page. The text goes to Your texts on Library when it is ready.
         {file
           ? " If text recognition may have misread some words in a photo or a scanned PDF, Add text asks you to check them."
           : null}

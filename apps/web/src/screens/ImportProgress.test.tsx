@@ -45,7 +45,9 @@ describe("a text being added", () => {
     await addPasted(user);
     const status = await screen.findByRole("status", { name: "Preparing your text" });
     expect(within(status).getByText("Analyzing the text…")).toBeVisible();
-    expect(within(status).getByText(/You can leave this page/)).toBeVisible();
+    expect(within(status).getByText(/You can leave this page/)).toHaveTextContent(
+      "The text goes to Your texts on Library when it is ready.",
+    );
   });
 
   it("shows in Library, in Your texts, until it is ready", async () => {
@@ -57,6 +59,26 @@ describe("a text being added", () => {
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("De buurvrouw koopt kaas.")).toBeVisible();
     expect(within(adding).getByText("Analyzing the text…")).toBeVisible();
+  });
+
+  it("says where the text is when it is ready after Add text was left", async () => {
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    await screen.findByRole("status", { name: "Preparing your text" });
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    slow.finish("t-utrecht");
+    expect(await screen.findByText("It is in Library.")).toBeVisible();
+  });
+
+  it("says where to look when it fails after Add text was left", async () => {
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    await screen.findByRole("status", { name: "Preparing your text" });
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    slow.fail(new Error("offline"));
+    expect(await screen.findByText("Open it in Library to see why.")).toBeVisible();
   });
 
   it("shows the error on Add text and in Your texts when it fails, until it is removed", async () => {
