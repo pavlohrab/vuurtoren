@@ -722,6 +722,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const known = new Set(
       infos.flatMap((w) => (w.state === "known" && !moved.has(w.key) ? [w.key] : [])),
     );
+    const pKnown = new Map(infos.map((w) => [w.key, w.pKnown]));
     const answers = new Map<string, EloAnswer[]>();
     for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
       if (a.fromTopic) continue;
@@ -756,6 +757,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
             cardKnown: known.has(key),
           }),
           use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
+          pKnown: pKnown.get(key) ?? 0,
         };
       });
   }

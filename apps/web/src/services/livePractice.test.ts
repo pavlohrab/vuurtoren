@@ -1743,7 +1743,15 @@ describe("one credit rung for every word count", () => {
 
   it("counts a word whose card is known for Understand, and not for Build", async () => {
     const kit = await setup([knownCard("huis", 7000)]);
-    expect(await rowOf(kit, "huis")).toEqual({ key: "huis", rank: 3, credit: 1, use: false });
+    const { pKnown } = (await kit.repo.word("nl", "huis"))!;
+    expect(pKnown).toBeGreaterThan(0.5);
+    expect(await rowOf(kit, "huis")).toEqual({
+      key: "huis",
+      rank: 3,
+      credit: 1,
+      use: false,
+      pKnown,
+    });
     expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
   });
 

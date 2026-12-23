@@ -109,24 +109,27 @@ export function monthCalendar(
 }
 
 /**
- * At most `most` words of `level` that count for Understand and not for Build yet, the most common
- * first. A word whose meanings have cards is named by the first meaning that is understood.
+ * At most `most` words of `level` that count for Understand and not for Build yet, the best known
+ * first and then the most common. A word whose meanings have cards is named by the first meaning
+ * that is understood.
  */
 export function wordsToBuild(
   rows: readonly WordRungRow[],
   level: StopLevel,
   most: number,
 ): string[] {
-  const keys = new Map<string, string>();
-  for (const { key, credit } of rows) {
-    const { lemma } = splitMeaningKey(key);
-    if (credit === 1 && (key === lemma || !keys.has(lemma))) keys.set(lemma, key);
+  const named = new Map<string, WordRungRow>();
+  for (const row of rows) {
+    const { lemma } = splitMeaningKey(row.key);
+    if (row.credit === 1 && (row.key === lemma || !named.has(lemma))) named.set(lemma, row);
   }
-  // `byWord` has the words by their rank.
+  const known = (lemma: string) => named.get(lemma)!.pKnown ?? 0;
+  // `byWord` has the words by their rank, and the sort keeps that order among equals.
   return byWord(rows)
     .filter((w) => w.level === level && w.credit === 1)
+    .sort((a, b) => known(b.lemma) - known(a.lemma))
     .slice(0, most)
-    .map((w) => keys.get(w.lemma)!);
+    .map((w) => named.get(w.lemma)!.key);
 }
 
 /** The words at least at each skill, and in `week` those that got there since Monday. */
@@ -151,12 +154,14 @@ export function createProgressData(
   /** How many of the words that count at each rung did not on Monday. */
   async function gained(rows: readonly WordRungRow[]): Promise<SkillCounts["week"]> {
     const lang = await deps.lang();
-    const monday = weekStart(clock());
+    const now = clock();
+    const monday = weekStart(now);
     const steps = stepsByWord(await repo.wordSteps(lang));
     const since = (lemma: string, rung: 1 | 2 | 3) => {
       const word = steps.get(lemma);
       const at = word ? reachedRung(word, rung) : null;
-      return at !== null && at >= monday;
+      // A time still to come is that of a clock that once ran ahead.
+      return at !== null && at >= monday && at <= now;
     };
     const fresh = byWord(rows).filter((w) => ([1, 2, 3] as const).some((r) => since(w.lemma, r)));
     if (fresh.length === 0) return { understand: 0, build: 0, write: 0 };

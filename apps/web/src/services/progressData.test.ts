@@ -11,7 +11,7 @@ import {
 } from "./progressData.js";
 import { createLiveServices } from "./live.js";
 import { createMockServices } from "./mock.js";
-import { D1, MON1, MON2, SUN1, TUE2, startDayOn } from "./todayEvents.js";
+import { D1, MON1, MON2, SUN1, TUE2, WED2, startDayOn } from "./todayEvents.js";
 import {
   DAY,
   HOUR,
@@ -193,11 +193,12 @@ describe("monthCalendar", () => {
 });
 
 describe("wordsToBuild", () => {
-  const row = (key: string, credit: Rung, rank: number | null): WordRungRow => ({
+  const row = (key: string, credit: Rung, rank: number | null, pKnown = 0): WordRungRow => ({
     key,
     rank,
     credit,
     use: false,
+    pKnown,
   });
 
   it("gives the words of the level at Understand, the most common first", () => {
@@ -213,6 +214,27 @@ describe("wordsToBuild", () => {
     expect(wordsToBuild(rows, "A1", 10)).toEqual(["eerst", "midden", "later"]);
     expect(wordsToBuild(rows, "A1", 2)).toEqual(["eerst", "midden"]);
     expect(wordsToBuild(rows, "A2", 10)).toEqual(["hoger"]);
+  });
+
+  it("gives the best known first, and of two known alike the more common one", () => {
+    const rows = [
+      row("vaag", 1, 5, 0.3),
+      row("zeker", 1, 900, 0.9),
+      row("laat", 1, 400, 0.6),
+      row("vroeg", 1, 20, 0.6),
+    ];
+    expect(wordsToBuild(rows, "A1", 10)).toEqual(["zeker", "vroeg", "laat", "vaag"]);
+    expect(wordsToBuild(rows, "A1", 1)).toEqual(["zeker"]);
+  });
+
+  it("ranks a meaning by how well that meaning is known", () => {
+    const rows = [row("bank", 0, 3, 0.9), row("bank~bench", 1, 3, 0.2), row("slot", 1, 400, 0.5)];
+    expect(wordsToBuild(rows, "A1", 10)).toEqual(["slot", "bank~bench"]);
+  });
+
+  it("names a word by itself, also when a meaning of it comes first", () => {
+    const rows = [row("slot~lock", 1, 400), row("slot", 1, 400)];
+    expect(wordsToBuild(rows, "A1", 10)).toEqual(["slot"]);
   });
 
   it("names a word once, by the meaning that is understood", () => {
@@ -327,6 +349,30 @@ describe("wordSkills", () => {
     expect(await wordSkills()).toMatchObject({ build: 1, week: { understand: 0, build: 0 } });
   });
 
+  it("an answer from a clock that ran ahead is no gain", async () => {
+    const { kit, wordSkills } = await setup(understood("w1", SUN1, TUE2 + 400 * DAY));
+    expect((await wordSkills())!.week).toEqual({ understand: 0, build: 0, write: 0 });
+    kit.clock.set(TUE2 + 30 * DAY);
+    expect((await wordSkills())!.week).toEqual({ understand: 0, build: 0, write: 0 });
+  });
+
+  it("a rung reached this week before a later start day is new", async () => {
+    const kit = await todaySetup({
+      now: WED2 + 5 * HOUR,
+      starter: starterList(1, 20),
+      events: [...startDayOn(WED2), ...built("w1", MON2, TUE2)],
+    });
+    const data = createProgressData({
+      repo: kit.repo,
+      lang: async () => "nl",
+      profile: async () => kit.profile(),
+      services: () => kit.services,
+      aiReady: () => false,
+      now: kit.clock.now,
+    });
+    expect((await data.wordSkills())!.week).toMatchObject({ build: 1 });
+  });
+
   it("a word ignored since is in no count and no week", async () => {
     const { wordSkills } = await setup([
       ...understood("w1", SUN1, MON2),
@@ -411,6 +457,18 @@ describe("the services of Progress", () => {
       use: null,
       week: { understand: 1, build: 0, write: 0 },
     });
+  });
+
+  it("on a Monday at 3:00 the first of the twelve Mondays is still there", async () => {
+    const now = dec(14, 3);
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    const { repo, clock } = await todaySetup({ now, starter: [], events: [...startDayOn(D1)] });
+    const first = new Date(2026, 8, 21, 12).getTime();
+    clock.set(first);
+    await repo.append(answered("w1", first, { kind: "meaning-choice" }));
+    clock.set(now);
+    const weeks = await createLiveServices(repo).activityWeeks();
+    expect(weeks[0]).toMatchObject({ start: "2026-09-21", exercises: 1 });
   });
 
   it("the demo counts the same words, and none with words in Anki", async () => {

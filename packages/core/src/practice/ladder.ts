@@ -11,6 +11,8 @@ export interface WordRungRow {
   credit: Rung;
   /** It has a right Use answer. */
   use: boolean;
+  /** The chance that the learner knows it now, from cards and answers. */
+  pKnown?: number;
 }
 
 /** The last starter rank of each band (content/stories/README.md, `starterBand` in `@app/anki`). */

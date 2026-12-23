@@ -1295,7 +1295,13 @@ export function createMockServices(
       await wait();
       return [...lexicon.values()]
         .filter((e) => e.state === "known")
-        .map((e) => ({ key: e.key, rank: null, credit: 1 as const, use: false }));
+        .map((e) => ({
+          key: e.key,
+          rank: null,
+          credit: 1 as const,
+          use: false,
+          pKnown: e.pKnown,
+        }));
     },
 
     async creditRung(key) {
