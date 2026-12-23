@@ -936,3 +936,75 @@ describe("onFoot: the main button in the frame's bar", () => {
     expect(onFoot).not.toHaveBeenCalled();
   });
 });
+
+describe("ExerciseCard tiles: the meaning, the right order and the hint (L18, L19, L21)", () => {
+  const scramble = {
+    id: "s2",
+    kind: "scramble",
+    skill: "form",
+    key: "bellen",
+    instruction: "Put the words in order",
+    prompt: { text: "" },
+    pieces: ["Ik", "bel", "hem"],
+    answer: "Ik bel hem",
+  } as Exercise;
+  const props = { exercise: scramble, onSubmit: vi.fn(), onContinue: vi.fn(), feedback: null };
+  const words = () => screen.getByRole("group", { name: "Words" });
+  const tile = (name: string) => within(words()).getByRole("button", { name });
+  const placed = () =>
+    within(screen.getByRole("group", { name: "Your sentence" }))
+      .queryAllByRole("button")
+      .map((b) => b.textContent);
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  it("a press of 500 ms on a tile shows its meaning and places nothing", () => {
+    vi.useFakeTimers();
+    const onWord = vi.fn();
+    render(<ExerciseCard {...props} onWord={onWord} />);
+    fireEvent.pointerDown(tile("bel"), { button: 0, pointerType: "touch" });
+    act(() => void vi.advanceTimersByTime(499));
+    expect(onWord).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(onWord).toHaveBeenCalledWith("bel", undefined, tile("bel"));
+    fireEvent.pointerUp(tile("bel"));
+    fireEvent.click(tile("bel"));
+    expect(placed()).toEqual([]);
+  });
+
+  it("a right-click on a tile shows its meaning and places nothing", () => {
+    const onWord = vi.fn();
+    render(<ExerciseCard {...props} onWord={onWord} />);
+    fireEvent.contextMenu(tile("hem"));
+    expect(onWord).toHaveBeenCalledWith("hem", undefined, tile("hem"));
+    expect(placed()).toEqual([]);
+  });
+
+  it.each([true])("after a wrong order the tiles stand right (movement %s)", (motion) => {
+    Element.prototype.animate = vi.fn() as never;
+    vi.useFakeTimers();
+    const { rerender } = render(<ExerciseCard {...props} motion={motion} />);
+    for (const w of ["hem", "bel", "Ik"]) fireEvent.click(tile(w));
+    rerender(
+      <ExerciseCard
+        {...props}
+        motion={motion}
+        feedback={{ correct: false }}
+        submitted="hem bel Ik"
+      />,
+    );
+    if (motion) act(() => void vi.advanceTimersByTime(750));
+    expect(placed()).toEqual(["Ik", "bel", "hem"]);
+  });
+
+  it("Place the next word puts one right tile in place each time", () => {
+    render(<ExerciseCard {...props} />);
+    const hint = () => screen.getByRole("button", { name: "Place the next word" });
+    fireEvent.click(hint());
+    expect(placed()).toEqual(["Ik"]);
+    fireEvent.click(hint());
+    expect(placed()).toEqual(["Ik", "bel"]);
+  });
+});
