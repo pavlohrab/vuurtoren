@@ -651,6 +651,14 @@ describe("what Today said and what Start asks", () => {
       expect(keysOf((await start)!.exercises)).toEqual(["leeg0"]);
     });
 
+    it("Start waits for it when no look came first, as after a restart", async () => {
+      const { kit, say } = await asking();
+      const start = kit.services.startToday();
+      setTimeout(say, 50);
+      expect(keysOf((await start)!.exercises)).toContain("leeg0");
+      expect((await look(kit)).next).toMatchObject({ left: 5 });
+    });
+
     it("a question that failed lets the day end, and is asked again a minute later", async () => {
       const { kit, searchDictionary, say, fail } = await asking();
       await look(kit);

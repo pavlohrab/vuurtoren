@@ -787,11 +787,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const lessons = grammar.lessonsOf(plan, given.answers);
     noteGrammar(plan, lessons);
     const { done, read } = await withGone(lang, plan, given);
-    const not = notInLessons(plan, lessons, await cannotAsk(plan, done, read));
+    const cannot = await cannotAsk(plan, done, read);
+    const asked = englishAsked();
+    if (!before && cannot.size > 0 && asked) {
+      // No look since the app started, so what an earlier one said may count these words.
+      await asked;
+      return nextLesson(opts);
+    }
+    const not = notInLessons(plan, lessons, cannot);
     // What was in no lesson then is in none now.
     for (const r of before?.out ?? []) if (!isDone(r, done)) not.out.add(r);
     for (const r of before?.review ?? []) not.review.add(r);
-    const asked = englishAsked();
     for (const lesson of openLessons(plan, done, size, not)) {
       const had = beforeOf(lessonSlots(plan, size, not)[lesson.index - 1]!.refs, given);
       const step = grammarStep(plan, lesson);
