@@ -742,7 +742,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
       connectServer: join,
       addStarterLevels,
     });
-    return { ...view, profile: phone.profile, addStarterLevels };
+    return { ...view, profile: phone.profile, phone, addStarterLevels };
   }
 
   const heading = (name: string) => screen.findByRole("heading", { name });
@@ -830,6 +830,24 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     // Back passes it too. A joined phone has no Connect your phone step to go back to.
     await view.user.click(screen.getByRole("button", { name: "Back" }));
     expect(await heading("Do you use Anki?")).toBeVisible();
+  });
+
+  // Paired, and the account's profile is not here yet: the file waits for it.
+  it("Yes to Anki with a first sync that failed: no deck file meanwhile", async () => {
+    const view = await phoneBeside({ mode: "connected", sources: [SOURCE] });
+    // The computer's events don't come down.
+    view.phone.line.before = (method, path) => {
+      if (method === "GET" && /devices\/a+\/(?!device)/.test(path)) {
+        throw new TypeError("Failed to fetch");
+      }
+    };
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await view.user.click(await screen.findByRole("button", { name: "Connect" }));
+    await screen.findByText(/Sync is on/);
+    expect((await view.phone.sync.syncStatus()).last).toBeNull();
+    await view.user.click(cont());
+    expect(await heading(WORDS)).toBeVisible();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
   });
 
   it("left at the deck file after joining: coming back goes on past it", async () => {

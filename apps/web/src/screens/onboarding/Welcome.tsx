@@ -223,6 +223,8 @@ export function Welcome() {
     enabled: phone && !!sync.data?.place,
   });
   const joinedAnki = phone && !!account.data && profileMode(account.data) === "connected";
+  // Until the first sync has brought the account's profile, where the words live isn't known.
+  const noDeckFile = joinedAnki || (phone && !!sync.data?.place && !sync.data.last);
   const start: Step[] = [
     ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
     ...(askServer ? (["server"] as const) : []),
@@ -230,7 +232,7 @@ export function Welcome() {
   // No Anki: the default decks are fine to start with (Settings changes them), so no deck step.
   // With the 500 words, their screen is the last one: Start reading sits on it.
   const steps: Step[] = phoneAnki
-    ? [...start, ...(joinedAnki ? [] : (["apkg"] as const)), "starter", "convert", "known"]
+    ? [...start, ...(noDeckFile ? [] : (["apkg"] as const)), "starter", "convert", "known"]
     : native
       ? [...start, "starter"]
       : draft.usesAnki === null
@@ -262,7 +264,7 @@ export function Welcome() {
   const next = () => go(steps.find((s) => ORDER.indexOf(s) > rank) ?? "first");
   const back = () => go(steps.findLast((s) => ORDER.indexOf(s) < rank) ?? steps[0]!);
   // Left at the deck file and joined meanwhile.
-  if (joinedAnki && draft.step === "apkg") setDraft({ step: "starter" });
+  if (noDeckFile && draft.step === "apkg") setDraft({ step: "starter" });
 
   const [server, setServer] = useState<"none" | "paired" | "on">("none");
   const onServerState = useCallback((s: "none" | "paired" | "on") => setServer(s), []);
