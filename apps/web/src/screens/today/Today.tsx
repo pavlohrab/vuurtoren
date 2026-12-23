@@ -14,7 +14,6 @@ import { MoveWords } from "./MoveWords.js";
 import { NothingToday } from "./NothingToday.js";
 import { Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
-import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
 import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
@@ -24,6 +23,7 @@ import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
 import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
+import { useWeekPostcard } from "./usePostcard.js";
 import { useRoute } from "./useRoute.js";
 import { useTodayView } from "./useTodayView.js";
 import { useWeatherToday } from "./useWeather.js";
@@ -64,7 +64,8 @@ export function Today() {
       staleTime: Infinity,
     }).data === null;
   const view = unset ? null : (today.view ?? null);
-  const { weather, waiting } = useWeatherToday(view !== null);
+  const { weather, waiting, settled } = useWeatherToday(view !== null);
+  const postcard = useWeekPostcard(!today.loading && !unset, { weather, settled });
   // Asked on every kind of day, so that the first done day knows it already.
   useFirstWeek(view !== null);
   const native = useNativeMode();
@@ -84,7 +85,7 @@ export function Today() {
   const route = useRoute();
   useEnterStarts(anki);
   // The card comes after the notes are known, so that no note pushes it down.
-  const notesKnown = useMinutesNotice().isFetched;
+  const notesKnown = useMinutesNotice().isFetched && postcard.known;
   const stop = route.data?.state.place ?? view?.plan.stop;
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
@@ -114,12 +115,7 @@ export function Today() {
   // After a lesson the beam lights in the weather as it is now.
   const lights = playOf(view) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
-    TodayNotes: () => (
-      <>
-        <TodayNotes late={late} />
-        <Postcard view={view} />
-      </>
-    ),
+    TodayNotes: () => <TodayNotes late={late} postcard={postcard} />,
     LessonPlate: () =>
       card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer || lights),
     DoneCard: () => card(view && <DoneCard view={view} />, true),

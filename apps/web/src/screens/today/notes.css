@@ -7,6 +7,11 @@
 .td-notes .td-keeps {
   display: flow-root;
 }
+/* The postcard on its way out, over the page that has closed the gap. */
+.td-leaves {
+  position: absolute;
+  pointer-events: none;
+}
 .td-notes .td-inl {
   color: var(--accent);
   text-decoration: underline;

@@ -1,8 +1,17 @@
 /** The one-line notes above the card. Which of them stand is in notes.ts. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { NoticeLine } from "@app/ui";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
+import { MOTION, NoticeLine, flipFrom } from "@app/ui";
+import { moving, useFeel } from "../../practice/feel.js";
 import { iosBrowser } from "../../pwa/pwa.js";
 import { useServices } from "../../services/context.js";
 import { degradedEntries, subscribeDegraded } from "../../services/degraded.js";
@@ -10,6 +19,14 @@ import { useIsComputer } from "../../shell/isComputer.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { NewerSynced } from "../library/NewerSynced.js";
 import { type NoteName, NOTE_050, notesOf, useMinutesNotice } from "./notes.js";
+import { Postcard } from "./Postcard.js";
+import {
+  type LastWeek,
+  isFirstTime,
+  postcardClosed,
+  postcardShown,
+  type useWeekPostcard,
+} from "./usePostcard.js";
 import "./notes.css";
 
 const IOS_HINT = "vuurtoren.iosHint";
@@ -87,7 +104,13 @@ function Keeps({ on, children }: { on: boolean; children: ReactNode }) {
   return tall === undefined ? null : <div className="td-held" style={{ height: tall }} />;
 }
 
-export function TodayNotes({ late }: { late: Late }) {
+export function TodayNotes({
+  late,
+  postcard,
+}: {
+  late: Late;
+  postcard: ReturnType<typeof useWeekPostcard>;
+}) {
   const services = useServices();
   const queries = useQueryClient();
   const stopped = useStoppedAt() !== null;
@@ -100,17 +123,21 @@ export function TodayNotes({ late }: { late: Late }) {
   const minutes = useMinutesNotice();
 
   // One more line for each open: chosen once, so that a closed one is not followed by the next.
-  const [one, setOne] = useState<{ name: NoteName | null; minutes: number | null }>();
-  if (!one && minutes.isFetched && profile.data !== undefined) {
+  const [one, setOne] = useState<{
+    name: NoteName | null;
+    minutes: number | null;
+    lastWeek?: LastWeek | null;
+  }>();
+  if (!one && minutes.isFetched && postcard.known && profile.data !== undefined) {
     const [name = null] = notesOf({
       stoppedAt: null,
       newer: false,
       upgrade: profile.data !== null && readLocal(NOTE_050) === null,
       minutes: minutes.data ?? null,
-      postcard: false, // Task 21
+      postcard: postcard.lastWeek !== null,
       iphone: iosBrowser() && readLocal(IOS_HINT) !== "done",
     });
-    setOne({ name, minutes: minutes.data ?? null });
+    setOne({ name, minutes: minutes.data ?? null, lastWeek: postcard.lastWeek });
   }
   // The note that was closed had the focus: it goes to the page's title, not to nowhere.
   const gone = () => {
@@ -120,6 +147,9 @@ export function TodayNotes({ late }: { late: Late }) {
 
   return (
     <div className="td-notes">
+      {one?.name === "postcard" && one.lastWeek ? (
+        <LastWeekCard week={postcard.week} {...one.lastWeek} onClosed={gone} />
+      ) : null}
       <Keeps on={!late.stopped && stopped}>
         <SyncStopped />
       </Keeps>
@@ -168,6 +198,63 @@ export function TodayNotes({ late }: { late: Late }) {
           Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
         </NoticeLine>
       ) : null}
+    </div>
+  );
+}
+
+/** The postcard. When it is closed it fades where it was, and the page under it moves up. */
+function LastWeekCard({
+  week,
+  card,
+  marks,
+  onClosed,
+}: LastWeek & { week: string; onClosed: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const moves = moving(useFeel());
+  const [enters] = useState(() => isFirstTime(week));
+  useEffect(() => postcardShown(week), [week]);
+  const close = () => {
+    postcardClosed();
+    const el = box.current;
+    const page = el?.closest(".td-page");
+    if (!el?.animate || !page || !moves) return onClosed();
+    const places = [...page.querySelectorAll(".td-cols > div > *, .td-cols > div:last-child")]
+      .filter((part) => !part.contains(el))
+      .map((part) => ({ part, was: part.getBoundingClientRect() }));
+    const ghost = el.cloneNode(true) as HTMLElement;
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.className = "td-leaves";
+    Object.assign(ghost.style, { top: `${el.offsetTop}px`, width: `${el.offsetWidth}px` });
+    const parent = el.offsetParent ?? page;
+    flushSync(onClosed);
+    parent.append(ghost);
+    const all = [
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: MOTION.fast,
+        easing: MOTION.easeOut,
+        fill: "forwards",
+      }),
+      ...places.flatMap(({ part, was }) =>
+        part.isConnected
+          ? (flipFrom(part, was, { easing: MOTION.easeInOut, property: "translate" }) ?? [])
+          : [],
+      ),
+    ];
+    // A tap in between counts on what is under the finger.
+    const listening = new AbortController();
+    const end = () => {
+      listening.abort();
+      for (const a of all) a.finish();
+      ghost.remove();
+    };
+    for (const name of ["pointerdown", "keydown"])
+      addEventListener(name, end, { capture: true, signal: listening.signal });
+    void Promise.allSettled(all.map((a) => a.finished)).then(end);
+  };
+  return (
+    <div ref={box}>
+      <Postcard card={card} marks={marks} enters={enters} onClose={close} />
     </div>
   );
 }

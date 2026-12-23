@@ -111,3 +111,70 @@ test("with less motion the piece fades and nothing moves", async ({ page }) => {
     "td-beam-fill",
   ]);
 });
+
+test.describe("the postcard", () => {
+  test.use({ viewport: { width: 412, height: 915 } });
+  const card = (page: Page) => page.getByRole("region", { name: "Your week in Dutch" });
+  const open = async (page: Page, day = "monday") => {
+    await page.addInitScript(() => localStorage.setItem("vuurtoren.note050", "seen"));
+    await page.goto(`/?demo&day=${day}`);
+    await expect(card(page)).toBeVisible();
+  };
+
+  test("turns over with a hidden side that Tab does not reach, closes, and is gone", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Turn the card" }).press("Enter");
+    const back = page.getByRole("button", { name: "Turn it back" });
+    await expect(back).toBeFocused();
+    // Playwright's roles do not know inert: that Tab leaves the card says it.
+    await expect(page.locator(".pc-front")).toHaveAttribute("inert");
+    await page.keyboard.press("Tab");
+    await expect(start(page)).toBeFocused();
+    const close = page.locator(".pc-back").getByRole("button", { name: "Close the postcard" });
+    const box = (await close.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.9);
+    await close.click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeFocused();
+    await page.goto("/?demo&day=monday");
+    await expect(start(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test("a tap while the page closes the gap reaches its button", async ({ page }) => {
+    await open(page, "mondayplain");
+    await page.getByRole("button", { name: "Close the postcard" }).click();
+    await start(page).click();
+    await expect(page).toHaveURL(/\/lesson/);
+  });
+
+  for (const [name, size] of [
+    ["360 px", { width: 360, height: 740 }],
+    ["a phone on its side", { width: 740, height: 360 }],
+  ] as const)
+    test(`fits at 200% text on ${name}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page);
+      await page.addStyleTag({ content: "html { font-size: 200% }" });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(0);
+      const cut = await card(page).evaluate((e) =>
+        [...e.querySelectorAll("li, p, h2, button")]
+          .filter((x) => x.textContent && x.scrollWidth > x.clientWidth + 1)
+          .map((x) => x.textContent),
+      );
+      expect(cut).toEqual([]);
+    });
+
+  test("with less motion it fades and does not turn", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page);
+    await page.getByRole("button", { name: "Turn the card" }).click();
+    await expect(page.getByText("A sentence you read this week")).toBeVisible();
+    await expect(page.locator(".pc-back")).toHaveCSS("transform", "none");
+    await expect(page.locator(".pc-front")).toHaveCSS("opacity", "0");
+  });
+});

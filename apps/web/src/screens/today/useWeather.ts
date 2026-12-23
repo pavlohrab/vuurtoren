@@ -32,7 +32,7 @@ export function useWeatherToday(dayRead: boolean) {
   // Without weather, or lit already, there is no lamp that can have come on since.
   const mayLight = data === undefined || (data !== null && !data.lit);
   const waiting = mayLight && !isFetchedAfterMount && !isError && !waited;
-  return { weather: data ?? null, waiting };
+  return { weather: data ?? null, waiting, settled: isFetchedAfterMount || isError };
 }
 
 /** The weather that the page drew last. */

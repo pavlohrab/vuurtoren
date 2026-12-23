@@ -51,6 +51,9 @@ const ENDS = {
   walk: { day: "normal", due: 0, moreUsed: false, walk: true },
   walkend: { day: "normal", due: 0, moreUsed: false, walk: true },
   walkback: { day: "back", due: 0, moreUsed: false, walk: true },
+  // The days after a week with six days that counted, with a page read in it and without one.
+  monday: { day: "normal", due: 0, moreUsed: false },
+  mondayplain: { day: "normal", due: 0, moreUsed: false },
   walklit: { day: "back", due: 0, moreUsed: false, walk: true },
 } as const;
 type End = keyof typeof ENDS;
@@ -277,6 +280,7 @@ export function createMockToday(
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
   const stop = day === "first" || asked === "common" ? "A1" : "A2";
+  const afterWeek = asked === "monday" || asked === "mondayplain";
   const walk = end !== null && "walk" in end;
   const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
   let moreUsed: boolean = end?.moreUsed ?? false;
@@ -354,7 +358,13 @@ export function createMockToday(
       for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
       for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
     } else if (day !== "first") {
-      for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
+      // The postcard's week has its free day on Saturday, as the mock draws it.
+      const isFree = (ago: number) => {
+        const date = new Date(today);
+        date.setDate(date.getDate() - ago);
+        return afterWeek ? date.getDay() === 6 : ago === 5;
+      };
+      for (let ago = 1; ago <= 13; ago++) mark(ago, isFree(ago) ? "free" : "counted");
       if (DONE[day] || (walk && progressOf(plan()).done > 0)) mark(0, "counted");
     } else if (end) {
       mark(0, "counted");
@@ -458,7 +468,22 @@ export function createMockToday(
       const answers = progressOf(plan()).done;
       return answer({ counts: answers >= LESSON_SIZE, answers, size: LESSON_SIZE });
     },
-    weekPostcard: () => answer(null),
+    weekPostcard: (weekStart) => {
+      if (!afterWeek) return answer(null);
+      const to = new Date(weekStart);
+      to.setDate(to.getDate() + 6);
+      const read = asked === "monday";
+      return answer({
+        from: weekStart,
+        to: to.getTime(),
+        days: 6,
+        words: 212,
+        finished: read ? 1 : 0,
+        sentence: read
+          ? { text: "In het dorp is maar één bakker.", title: "De laatste bakker" }
+          : null,
+      });
+    },
     tomorrowDue: () => answer(here() ? { items: day === "first" ? 8 : 31, newStory: true } : null),
     wordsGoal: () => {
       if (!here()) return answer(null);

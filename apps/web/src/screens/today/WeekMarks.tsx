@@ -9,11 +9,11 @@ import "./weekMarks.css";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
 /** The middle of a day's place in the drawing, which is 140 wide. */
-const middle = (i: number) => 10 + 20 * i;
+export const middle = (i: number) => 10 + 20 * i;
 const arc = (cx: number, r: number) => `M${cx - r},18 A${r},${r} 0 0 1 ${cx + r},18 Z`;
 
 /** A sun for a day that counted, a moon for a free day, an outline, and today's open sun. */
-const SHAPES: Record<DayMark | "today", (cx: number) => string> = {
+export const SHAPES: Record<DayMark | "today", (cx: number) => string> = {
   counted: (cx) => arc(cx, 8),
   free: (cx) => `M${cx + 1.5},3 A6,6 0 1 0 ${cx + 1.5},15 A8,8 0 0 1 ${cx + 1.5},3 Z`,
   missed: (cx) => arc(cx, 7.5),
