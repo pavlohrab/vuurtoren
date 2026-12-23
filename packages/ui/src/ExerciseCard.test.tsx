@@ -778,3 +778,98 @@ describe("the card's keys", () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 });
+
+/* ---------- The kinds in the lesson's frame ---------- */
+
+const PAIRS = [
+  { nl: "de toren", en: "the tower" },
+  { nl: "klimmen", en: "to climb" },
+  { nl: "de boer", en: "the farmer" },
+];
+const pairs = {
+  id: "p1",
+  kind: "pairs",
+  skill: "recognition",
+  key: "toren",
+  instruction: "Tap the pairs",
+  prompt: { text: "" },
+  answer: "",
+  pairs: PAIRS,
+} as Exercise;
+const meaning = {
+  id: "c1",
+  kind: "meaning-choice",
+  skill: "recognition",
+  key: "gracht",
+  instruction: "Choose the meaning",
+  prompt: { text: "de gracht" },
+  choices: ["canal", "garden", "bridge"],
+  answer: "canal",
+} as Exercise;
+const gender = {
+  ...meaning,
+  id: "g2",
+  kind: "gender",
+  instruction: "de or het?",
+  prompt: { text: "gesprek" },
+  choices: ["de", "het"],
+  answer: "het",
+} as Exercise;
+const setCard = (exercise: Exercise, more: object = {}) => {
+  const props = { feedback: null, onSubmit: vi.fn(), onContinue: vi.fn(), ...more };
+  const view = render(<ExerciseCard exercise={exercise} {...props} />);
+  const again = (next: object) =>
+    view.rerender(<ExerciseCard exercise={exercise} {...props} {...next} />);
+  return { ...props, again };
+};
+const go = () => screen.getByRole("button", { name: /^Continue/ });
+
+describe("the pairs", () => {
+  it("Continue waits for the last pair, and Enter with it", async () => {
+    const user = userEvent.setup();
+    const { onContinue } = setCard(pairs);
+    for (const p of PAIRS) {
+      expect(go()).toBeDisabled();
+      await user.keyboard("{Enter}");
+      await user.click(screen.getByRole("button", { name: p.nl }));
+      await user.click(screen.getByRole("button", { name: p.en }));
+    }
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(go()).toBeEnabled();
+    await user.keyboard("{Enter}");
+    expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+
+  it("a wrong pair stays open, and the picked word is said to be pressed", async () => {
+    const onMiss = vi.fn();
+    const onTick = vi.fn();
+    const user = userEvent.setup();
+    setCard(pairs, { onMiss, onTick });
+    await user.click(screen.getByRole("button", { name: "klimmen" }));
+    expect(screen.getByRole("button", { name: "klimmen" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "the tower" }));
+    expect(onMiss).toHaveBeenCalledTimes(1);
+    expect(onTick).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "klimmen" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "the tower" })).toBeEnabled();
+  });
+});
+
+describe("choices and de or het", () => {
+  it.each([
+    ["2", meaning, "garden"],
+    ["d", gender, "de"],
+    ["h", gender, "het"],
+    ["1", gender, "de"],
+  ])("key %s answers at once", async (key, exercise, answer) => {
+    const { onSubmit } = setCard(exercise);
+    await userEvent.keyboard(key);
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ answer, hintsUsed: 0 });
+  });
+
+  it("without a Dutch voice no speaker shows", () => {
+    setCard({ ...meaning, kind: "word-choice" });
+    setCard(gender);
+    expect(screen.queryByRole("button", { name: /^Play/ })).toBeNull();
+  });
+});
