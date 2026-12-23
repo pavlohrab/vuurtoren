@@ -88,13 +88,6 @@
 .k-cover--mounted .lib-cover-artwork::after {
   background: linear-gradient(0deg, #24201d, transparent 32%);
 }
-/* The title's first line ends before the menu button; the lines under it take the full width. */
-.lib-item .k-cover--mounted:not([data-picture]) .k-cover-title::before {
-  content: "";
-  float: right;
-  width: 26px;
-  height: 1lh;
-}
 @media (hover: hover) {
   :root .lib-open:hover .k-cover.k-cover--mounted {
     box-shadow: var(--shadow-lift);

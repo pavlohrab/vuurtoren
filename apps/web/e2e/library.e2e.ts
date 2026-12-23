@@ -131,6 +131,16 @@ test.describe("with a mouse", () => {
     await expect(page.locator(".library[data-dragging]")).toHaveCount(0);
   });
 
+  test("while selecting, a title takes the room of the menu button", async ({ page }) => {
+    await openDemo(page);
+    const title = shelf(page, "De Opmaat").locator(".k-cover-title", { hasText: "Unit 4" });
+    const kept = () => title.evaluate((el) => getComputedStyle(el, "::before").content);
+    expect(await kept()).toBe('""');
+    await page.getByRole("button", { name: "Search, sort and select" }).click();
+    await page.getByRole("button", { name: "Select texts" }).click();
+    expect(await kept()).toBe("none");
+  });
+
   test("a text taken off its shelf leaves the focus on that shelf", async ({ page }) => {
     await openDemo(page);
     const row = shelf(page, "De Opmaat");
