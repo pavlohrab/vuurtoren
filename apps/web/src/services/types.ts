@@ -157,6 +157,8 @@ export interface TodayView {
  */
 export interface TodayLesson {
   lesson: NextLesson;
+  /** The study day of the list this lesson is of. */
+  day?: number;
   stepName: string;
   exercises: Exercise[];
   before: Before;

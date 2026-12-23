@@ -518,6 +518,8 @@ describe("what Today said and what Start asks", () => {
     expect(v.progress).toMatchObject({ total: 4, left: 4, lessons: 1, lessonsLeft: 1 });
     expect(v.progress.steps[0]).toMatchObject({ total: 4 });
     expect([total(v.holds[0]!), v.next]).toEqual([4, { index: 1, of: 1, left: 4, done: 0 }]);
+    // The end of a lesson tells by this whether the study day turned under it.
+    expect((await kit.services.startToday())!.day).toBe((await kit.services.today())!.plan.day);
     for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
     expect((await look(kit)).progress).toMatchObject({ total: 4, done: 4, finished: true });
     expect(await kit.services.startToday()).toBeNull();

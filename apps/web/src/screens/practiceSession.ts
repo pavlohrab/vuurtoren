@@ -20,7 +20,7 @@ import {
   type SettingsPlace,
 } from "../services/errors.js";
 import type { AnswerResult, KnownUndo } from "../services/types.js";
-import { saving } from "./answerSaves.js";
+import { answersSaved, saving } from "./answerSaves.js";
 import { isListening } from "./lesson/prepare.js";
 import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
@@ -664,6 +664,8 @@ export function usePracticeSession(
     if (unsent.current?.step === s.step) void submit(unsent.current.sub);
   };
 
+  /** "I said it right" on its way to be saved; true once it is. */
+  const overriding = useRef<Promise<boolean> | null>(null);
   /**
    * The recogniser misheard "Say this sentence": save a right answer in the place of the miss, show
    * it as right, and take back the second go that the miss added.
@@ -672,6 +674,8 @@ export function usePracticeSession(
     if (!current || s.busy) return;
     const step = s.step;
     dispatch({ type: "answer-sent", saidRight: true });
+    let done!: (saved: boolean) => void;
+    overriding.current = new Promise<boolean>((r) => (done = r));
     try {
       const result = await saving(
         services.answerExercise(current, {
@@ -684,6 +688,7 @@ export function usePracticeSession(
       );
       refreshAfterAnswer(client);
       settle({ type: "said-right", step, exercise: current, result });
+      done(true);
     } catch (e) {
       const why = errorText(e, UNSAVED);
       // The page or the exercise is gone, and with it the panel that would say it.
@@ -693,6 +698,7 @@ export function usePracticeSession(
         step,
         message: why === UNSAVED ? UNSAVED : `${UNSAVED} ${why}`,
       });
+      done(false);
     }
   };
 
@@ -702,6 +708,19 @@ export function usePracticeSession(
     if (movedAt.current === s.step) return false;
     movedAt.current = s.step;
     return true;
+  };
+
+  /**
+   * Moves on. From the last exercise the lesson ends, and takes no answer after that: an "I said it
+   * right" that is still out is waited for. One that fails keeps the lesson where it says so.
+   */
+  const move = (event: SessionEvent) => {
+    const out = overriding.current;
+    if (!out || s.index < s.exercises.length - 1) return dispatch(event);
+    void Promise.race([out, answersSaved().then(() => true)]).then((saved) => {
+      if (saved) dispatch(event);
+      else movedAt.current = -1;
+    });
   };
 
   // "I know it" or its Undo being saved: a second press does nothing.
@@ -714,7 +733,7 @@ export function usePracticeSession(
     if (marking.current || s.leaving) return;
     if (s.marked && Date.now() - markedAt.current < MARK_REST_MS) return;
     if (!once()) return;
-    dispatch({ type: "continue", moving: moving(feel) });
+    move({ type: "continue", moving: moving(feel) });
   };
 
   const wordChanged = () => {
@@ -769,7 +788,7 @@ export function usePracticeSession(
 
   /** Continue after a failed check: the sentence stays ungraded. */
   const goOnUnchecked = () => {
-    if (!s.leaving && once()) dispatch({ type: "skip-unchecked", moving: moving(feel) });
+    if (!s.leaving && once()) move({ type: "skip-unchecked", moving: moving(feel) });
   };
 
   /**
@@ -793,12 +812,12 @@ export function usePracticeSession(
 
   /** "I can't talk now": no more speaking in this lesson; this one goes by unanswered. */
   const skipSpeaking = () => {
-    if (once()) dispatch({ type: "skip-speaking" });
+    if (once()) move({ type: "skip-speaking" });
   };
 
   /** Skip: this one only. */
   const skipOne = () => {
-    if (once()) dispatch({ type: "skip-one" });
+    if (once()) move({ type: "skip-one" });
   };
 
   return {

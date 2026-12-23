@@ -9,6 +9,7 @@ import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { AICheckError } from "../../services/errors.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { saving } from "../answerSaves.js";
 import { clearLesson } from "../practiceReturn.js";
 
 beforeEach(() => {
@@ -54,6 +55,11 @@ interface Lesson {
   firstWeek?: boolean;
   /** The day takes this long to be read (ms). */
   late?: number;
+  /** The study day the lesson is of, and the one that is read. */
+  day?: number;
+  today?: number;
+  /** Where the app starts. */
+  at?: string;
 }
 
 /** Start the day's lesson and answer all of it. */
@@ -69,6 +75,9 @@ async function finish({
   counted = false,
   firstWeek = false,
   late = 0,
+  day,
+  today = day,
+  at = "/words",
 }: Lesson = {}) {
   const mock = createMockServices({ latencyMs: 0, native: true });
   delete mock.comeBack;
@@ -76,7 +85,7 @@ async function finish({
   let looks = 0;
   const last = lesson === of;
   const view = {
-    plan: { away: null, steps: [], pace: 8 },
+    plan: { away: null, steps: [], pace: 8, day: today },
     progress: {
       lessons: of,
       lessonsLeft: of - lesson,
@@ -88,8 +97,9 @@ async function finish({
     counting: false,
     spentMinutes: 20,
     stepNames: [],
-    holds: Array.from({ length: of }, () => ({
-      cards: 10,
+    // Each lesson holds another number, so that a line says which one it is about.
+    holds: Array.from({ length: of }, (_, i) => ({
+      cards: 9 + i,
       newWords: 0,
       exercises: 0,
       checks: 0,
@@ -102,6 +112,7 @@ async function finish({
     ...mock,
     startToday: async () => ({
       lesson: { step, refs: [], index: lesson, of } as never,
+      ...(day === undefined ? {} : { day }),
       stepName: "Your words",
       exercises,
       before,
@@ -119,10 +130,10 @@ async function finish({
     }),
     ...more,
   };
-  const history = createMemoryHistory({ initialEntries: ["/words"] });
+  const history = createMemoryHistory({ initialEntries: [at] });
   render(<App services={services} history={history} />);
   await waitFor(() => expect(document.querySelector("#content")).not.toBeNull());
-  act(() => history.push("/lesson"));
+  if (at !== "/lesson") act(() => history.push("/lesson"));
   await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
   const user = userEvent.setup();
   let answered = 0;
@@ -279,11 +290,151 @@ describe("the end of a day's lesson", () => {
     expect(number("right the first time")).toHaveTextContent("2");
   });
 
+  it("a study day that turned keeps the lesson's own end, and leads only back to Today", async () => {
+    await finish({ lesson: 1, of: 6, day: 1, today: 2 });
+    expect(screen.getByRole("heading", { level: 1, name: "Lesson 1 of 6 is done" })).toBeVisible();
+    expect(number("words practiced")).toHaveTextContent("2");
+    expect(number("right the first time")).toHaveTextContent("2");
+    await waitFor(() => expect(link("Back to Today")).toHaveClass("k-btn--primary"));
+    expect(link("Next lesson")).toBeNull();
+    expect(screen.queryByText(/Next is|Done for today|Today counts/)).toBeNull();
+  });
+
+  it("the next lesson's line has the level its new words are from", async () => {
+    const mock = createMockServices({ latencyMs: 0, native: true });
+    const hold = { cards: 0, newWords: 10, exercises: 0, checks: 0, grammar: 0, from: "A1" };
+    await finish({
+      more: {
+        today: async () =>
+          ({
+            ...(await mock.today()),
+            counting: false,
+            progress: { lessons: 4, finished: false },
+            holds: [hold, hold, hold, hold],
+            next: { index: 2, of: 4, left: 10, done: 0 },
+          }) as never,
+      },
+    });
+    expect(screen.getByText("Next is lesson 2, with 10 new words from A1.")).toBeVisible();
+  });
+
+  it("the last lesson says that the day is done when only tomorrow is late", async () => {
+    await finish({
+      lesson: 4,
+      firstWeek: true,
+      more: { tomorrowDue: () => new Promise(() => {}) },
+    });
+    expect(
+      await screen.findByText(
+        "Done for today, 4 lessons, 20 minutes",
+        { ignore: "[aria-hidden]" },
+        { timeout: 3000 },
+      ),
+    ).toBeVisible();
+  });
+
+  it("the end waits for the answers that are still being saved", async () => {
+    const asked: string[] = [];
+    const mock = createMockServices({ latencyMs: 0, native: true });
+    await finish({
+      more: {
+        today: async () => {
+          asked.push("day");
+          return mock.today();
+        },
+        startToday: async () => {
+          asked.length = 0;
+          return {
+            lesson: { step: "words", refs: [], index: 1, of: 4 } as never,
+            stepName: "Your words",
+            exercises: questions(1),
+            before: { done: 0, right: 0 },
+          };
+        },
+        answerExercise: async () => {
+          void saving(
+            new Promise<void>((r) =>
+              setTimeout(() => {
+                asked.push("saved");
+                r();
+              }, 800),
+            ),
+          );
+          return { grade: "good", correct: true };
+        },
+      },
+    });
+    await waitFor(() => expect(asked).toContain("day"));
+    expect(asked[0]).toBe("saved");
+  });
+
   it("Next lesson starts the next one", async () => {
     const { user } = await finish();
     await act(() => new Promise<void>((r) => setTimeout(r, 320)));
     await user.click(screen.getByRole("link", { name: "Next lesson" }));
     expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+  });
+});
+
+describe('"I said it right" and then Continue at once', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+    delete window.VuurtorenListen;
+  });
+
+  it("on the last exercise counts as right, in the numbers and in what is stored", async () => {
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: true, os: "android" },
+      configurable: true,
+    });
+    window.VuurtorenListen = {
+      available: () => true,
+      start: (id) => window.__vuurtorenListenDone?.(id, "iets heel anders", ""),
+      stop: () => undefined,
+    };
+    const say = {
+      id: "say-1",
+      kind: "say",
+      skill: "recall",
+      key: "deur",
+      instruction: "Say this sentence",
+      prompt: { text: "De deur is open.", sentence: "De deur is open." },
+      answer: "De deur is open.",
+    } as Exercise;
+    const stored: boolean[] = [];
+    const mock = createMockServices({ latencyMs: 0, native: true });
+    delete mock.comeBack;
+    const services: AppServices = {
+      ...mock,
+      startToday: async () => ({
+        lesson: { step: "words", refs: [], index: 1, of: 4 } as never,
+        stepName: "Your words",
+        exercises: [say],
+        before: { done: 0, right: 0 },
+      }),
+      answerExercise: async (x, a) => {
+        if (!a.saidRight) return { grade: "again", correct: false };
+        await new Promise((r) => setTimeout(r, 600));
+        stored.push(true);
+        return { grade: "good", correct: true };
+      },
+    };
+    const history = createMemoryHistory({ initialEntries: ["/lesson"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const press = async (name: string) => {
+      const button = await screen.findByRole("button", { name }, { timeout: 5000 });
+      // The panel takes no press while it comes in.
+      await act(() => new Promise<void>((r) => setTimeout(r, 450)));
+      await user.click(button);
+    };
+    await press("Hold to speak");
+    await press("I said it right");
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { level: 1, name: /done$/ });
+    expect(stored).toEqual([true]);
+    expect(number("words practiced")).toHaveTextContent("1");
+    expect(number("right the first time")).toHaveTextContent("1");
   });
 });
 
@@ -315,7 +466,7 @@ describe("the buttons of the end don't change under the finger", () => {
     next: { index: 2, of: 4, left: 10, done: 0 },
   } as never;
 
-  it("the day and the next story are read while the lesson runs", async () => {
+  it("the next story is read while the lesson runs, and the day is not read again", async () => {
     const today = vi.fn(async () => next);
     const listTexts = vi.fn(async () => []);
     const seen: number[][] = [];
@@ -339,8 +490,38 @@ describe("the buttons of the end don't change under the finger", () => {
         },
       },
     });
-    expect(seen[0]![0]).toBeGreaterThan(0);
+    // A look at the day here could make its list again, under the lesson.
+    expect(seen[0]![0]).toBe(0);
     expect(seen[0]![1]).toBeGreaterThan(0);
+  });
+
+  it("without Today, the day is read once, before the lesson is made", async () => {
+    const asked: string[] = [];
+    await finish({
+      at: "/lesson",
+      more: {
+        today: async () => {
+          asked.push("day");
+          return next;
+        },
+        startToday: async () => {
+          asked.push("start");
+          return {
+            lesson: { step: "words", refs: [], index: 1, of: 4 } as never,
+            stepName: "Your words",
+            exercises: questions(2),
+            before: { done: 0, right: 0 },
+          };
+        },
+        answerExercise: async () => {
+          asked.push("answer");
+          return { grade: "good", correct: true };
+        },
+      },
+    });
+    const start = asked.indexOf("start");
+    expect(asked.slice(0, start)).toContain("day");
+    expect(asked.slice(start + 1, asked.indexOf("answer"))).toEqual([]);
   });
 
   it("while the day is read, both places stand and only the outlined button is there", async () => {

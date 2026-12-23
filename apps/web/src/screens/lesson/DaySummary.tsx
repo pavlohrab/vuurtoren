@@ -72,10 +72,13 @@ export function DaySummary({
     gcTime: 0,
   });
   const readIsLast = !!read?.progress.finished;
+  // The study day turned while the lesson ran: what was read is another day's list.
+  const turned = !!view && lesson.day !== undefined && view.plan.day !== lesson.day;
   const waits =
-    view === undefined ||
-    !!view?.counting ||
-    (readIsLast && (texts.isPending || week.isPending || (firstWeek && tomorrow.isPending)));
+    !turned &&
+    (view === undefined ||
+      !!view?.counting ||
+      (readIsLast && (texts.isPending || week.isPending || (firstWeek && tomorrow.isPending))));
 
   // What the page says about the rest of the day is settled once, when it is all there or after
   // two seconds. After that no button changes or comes in.
@@ -90,7 +93,8 @@ export function DaySummary({
     tomorrow: string | null;
   } | null>(null);
   if (!settled && (gaveUp || !waits)) {
-    const day = waits ? null : read;
+    // A late side question does not take away what the day says.
+    const day = turned ? null : read;
     const ends = !!day?.progress.finished;
     setSettled({
       day,
@@ -117,10 +121,10 @@ export function DaySummary({
     : expectsLast
       ? `Done for today, ${ahead ? doneLine(ahead) : `${of} lessons, 20 minutes`}`
       : `Next is lesson ${index + 1}, with ${
-          expected ? holdsLine({ ...expected, from: null }) : "10 cards that are due"
+          expected ? holdsLine(expected) : "10 cards that are due"
         }.`;
   const line = next
-    ? `Next is lesson ${next.index}${holds ? `, with ${holdsLine({ ...holds, from: null })}` : ""}.`
+    ? `Next is lesson ${next.index}${holds ? `, with ${holdsLine(holds)}` : ""}.`
     : last
       ? `Done for today, ${doneLine(day!)}`
       : null;

@@ -855,7 +855,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
           return nextLesson(opts);
         }
         grammar.open(plan, step);
-        return { lesson, stepName: topicTitle(topic), exercises, before: had };
+        return { lesson, day: plan.day, stepName: topicTitle(topic), exercises, before: had };
       }
       const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
       const graded = exercises.filter((e) => !UNGRADED.has(e.kind));
@@ -865,7 +865,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
       );
       noteNotAsked(plan.day, lesson.refs, new Set([...graded.flatMap(answerRefs), ...cards]));
       // Nothing to ask here: the lesson waits, and the next one opens.
-      if (exercises.length > 0) return { lesson, stepName: YOUR_WORDS, exercises, before: had };
+      if (exercises.length > 0)
+        return { lesson, day: plan.day, stepName: YOUR_WORDS, exercises, before: had };
     }
     // Nothing else can be asked, and the server may still say what a word means.
     if (asked && before?.asked !== false) {

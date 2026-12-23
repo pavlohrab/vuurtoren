@@ -15,6 +15,7 @@ import type { AppServices, TodayLesson, TodayView } from "../../services/types.j
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { TODAY_KEY, todayQuery } from "../../todayQuery.js";
 import { answersSaved } from "../answerSaves.js";
 import { isPlanned, lessonCounts, rightFirst } from "../lessonCounts.js";
 import { readStartOptions } from "../practiceOptions.js";
@@ -118,7 +119,7 @@ function Lesson({ which }: { which: Which }) {
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
-  /** The day as read while the lesson runs, for the room its end will need. */
+  /** The day as Today said it when the lesson began, for the room its end will need. */
   const ahead = useRef<TodayView | null>(null);
   const cameBack = useRef(cameBackToLesson(entry));
   // Once, as on Practice.
@@ -162,6 +163,16 @@ function Lesson({ which }: { which: Which }) {
           ? { name: "session", exercises, before: { done: 0, right: 0 } }
           : null;
       }
+      // The list that Today showed is this lesson's. Without Today the day is asked once, before
+      // the lesson. A look after it could make the list again.
+      ahead.current ??= client.getQueryData<TodayView | null>(TODAY_KEY) ?? null;
+      if (!ahead.current)
+        void client.ensureQueryData(todayQuery(services, client)).then(
+          (view) => {
+            ahead.current ??= view;
+          },
+          () => {},
+        );
       // Before the lesson, so that its end can say when the day began to count.
       const counted = await dayCounts(services);
       const day = await services.startToday(opts);
@@ -195,12 +206,6 @@ function Lesson({ which }: { which: Which }) {
     const readAhead = () => {
       void client.prefetchQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
       void client.prefetchQuery({ queryKey: ["firstWeek"], queryFn: () => services.firstWeek() });
-      void services.today({ noVoice: noVoiceNow() }).then(
-        (view) => {
-          if (here) ahead.current = view;
-        },
-        () => {},
-      );
     };
     read().then(
       (next) => {
@@ -326,7 +331,11 @@ function Lesson({ which }: { which: Which }) {
             ahead={phase.ahead}
             counted={phase.counted}
             countedNow={phase.countedNow}
-            onNext={make}
+            onNext={() => {
+              // What this end read is what was said of the next lesson.
+              ahead.current = phase.view ?? null;
+              make();
+            }}
           />
         </div>
       ) : (
