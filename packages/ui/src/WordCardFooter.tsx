@@ -74,7 +74,7 @@ export function WordCardFooter({
     const pop = seen.stateKey === stateKey && !seen.pending;
     setSeen({ stateKey, line, pending: state.pending, pop });
   }
-  // A press may take its button away, and the focus with it: then it goes to the first one.
+  // A button may go while it has the focus: then the focus goes to the first one.
   const foot = useRef<HTMLDivElement>(null);
   const pressed = useRef<{ button: HTMLButtonElement; stateKey: string } | null>(null);
   useEffect(() => {
@@ -142,6 +142,8 @@ export function WordCardFooter({
                 variant={a.main ? "primary" : "secondary"}
                 data-act={a.act}
                 disabled={state.disabled}
+                // Undo goes by itself when its time is over.
+                onFocus={(e) => (pressed.current = { button: e.currentTarget, stateKey })}
                 onClick={(e) => {
                   pressed.current = { button: e.currentTarget, stateKey };
                   onAct(a.act);

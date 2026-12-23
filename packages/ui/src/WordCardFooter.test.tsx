@@ -160,6 +160,14 @@ describe("WordCardFooter", () => {
       expect(button("Undo")).toHaveFocus();
     });
 
+    it("goes to the first button when Undo goes without a press", async () => {
+      const { rerender } = render(footer("added"));
+      await userEvent.tab();
+      expect(button("Undo")).toHaveFocus();
+      rerender(footer("none"));
+      expect(button("Learn “to live”")).toHaveFocus();
+    });
+
     it("comes back when the buttons were off for a while and lost it", async () => {
       const { rerender } = render(footer("none"));
       await press("I know it");
