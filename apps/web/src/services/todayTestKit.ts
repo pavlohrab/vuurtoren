@@ -12,6 +12,7 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  DEFAULT_PLANNER,
   type DayPlan,
   type Exercise,
   type ItemRef,
@@ -22,6 +23,7 @@ import {
   UNGRADED,
   defaultProfile,
   parseRef,
+  planText,
   profileMode,
   studyDayStart,
 } from "@app/core";
@@ -372,6 +374,16 @@ export async function todaySetup(o: Kit = {}) {
     inspectWord,
     markKnown,
     undoKnown,
+    getReading: async (textId: string) => {
+      const text = await repo.getText(textId);
+      if (!text) return null;
+      const tokens = text.tokens ?? [];
+      return {
+        text,
+        tokens,
+        plans: planText(tokens, await repo.learnerModel("nl"), DEFAULT_PLANNER),
+      };
+    },
     today: today.today,
     startToday: today.startToday,
     newsShelf: async () => [],

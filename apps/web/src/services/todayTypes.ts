@@ -137,7 +137,10 @@ export interface TodayDataServices {
 export type TodayDataDeps = LiveTodayDeps & {
   services: () => AppServices;
   /** The list as Today sees it. */
-  list: Pick<ReturnType<typeof createLiveToday>, "listNow" | "doneDays" | "noteDone">;
+  list: Pick<
+    ReturnType<typeof createLiveToday>,
+    "listNow" | "doneDays" | "noteDone" | "reviewPlan" | "doneFacts"
+  >;
   storage: KeyValueStorage;
   /** The share of the words known in a stored news item or story of the day. */
   coverageOf: (date: string, slug: string) => Promise<number>;

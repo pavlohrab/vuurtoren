@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(23);
+    expect(PROJECTION_VERSION).toBe(24);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "23" },
+      { value: "24" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],
@@ -1459,5 +1459,137 @@ describe("what the day's plan is made from and read by", () => {
     expect(await repo.nativeCardFacts("nl", [21, 99])).toEqual([
       { id: 21, key: "hond", deck: "Words", suspended: false },
     ]);
+  });
+});
+
+describe("what was used last", () => {
+  const exam = (part: string, when: number, lang = "nl"): AppEvent => ({
+    type: "ExamAttempt",
+    lang,
+    exam: "nl-a2",
+    part,
+    mode: "practice",
+    setId: "set:1",
+    correct: 1,
+    total: 2,
+    passMark: 1,
+    durationMs: 1,
+    at: when,
+  });
+  const talk = (id: string): AppEvent => ({
+    type: "ConversationStarted",
+    conversationId: id,
+    lang: "nl",
+    topic: "wonen",
+    targetWords: [],
+  });
+  const topic = (id: string, when: number, over: Partial<Answered> = {}) =>
+    answered({
+      key: "k",
+      kind: "scramble",
+      correct: true,
+      topic: id,
+      fromTopic: true,
+      at: when,
+      ...over,
+    });
+
+  it("nothing was used at first", async () => {
+    expect(await (await memRepo()).lastUsed("nl")).toEqual({
+      exam: null,
+      talk: null,
+      topic: null,
+    });
+  });
+
+  it("the newest of each, whatever the order they came in", async () => {
+    only(
+      await everyOrder(
+        [
+          at(1, exam("lezen", DAY + 9)),
+          at(2, exam("knm", DAY + 5)),
+          at(3, talk("a")),
+          at(4, topic("negation", DAY + 8)),
+        ],
+        (r) => r.lastUsed("nl"),
+      ),
+      {
+        exam: { part: "lezen", at: DAY + 9 },
+        talk: DAY + 3,
+        topic: { topic: "negation", at: DAY + 8 },
+      },
+    );
+  });
+
+  it("a topic counts only when it was practiced by choice", async () => {
+    const repo = await memRepo();
+    await repo.append(topic("negation", DAY));
+    // The day's own grammar, a second go, and a word exercise about a grammar page.
+    await repo.append(topic("modal-verbs", DAY + 1, { planRefs: [ref.grammar("modal-verbs", 0)] }));
+    await repo.append(
+      answered({ key: "k", kind: "scramble", correct: true, fromTopic: true, at: DAY + 2 }),
+    );
+    await repo.append(answered({ key: "kat", kind: "gender", correct: true, at: DAY + 3 }));
+    expect((await repo.lastUsed("nl")).topic).toEqual({ topic: "negation", at: DAY });
+  });
+
+  it("only what was used by the time asked for", async () => {
+    const repo = await memRepo();
+    for (const [when, part] of [
+      [DAY, "knm"],
+      [DAY + 100, "lezen"],
+    ] as const) {
+      await repo.append(exam(part, when));
+      await repo.append(topic(part, when));
+    }
+    expect(await repo.lastUsed("nl", DAY)).toMatchObject({
+      exam: { part: "knm", at: DAY },
+      topic: { topic: "knm", at: DAY },
+    });
+  });
+
+  it("another language has its own", async () => {
+    const repo = await memRepo();
+    await repo.append(exam("lezen", DAY, "de"));
+    expect((await repo.lastUsed("nl")).exam).toBeNull();
+  });
+});
+
+describe("the words practiced in a window", () => {
+  const inTopic = (when: number) =>
+    answered({ key: "k", kind: "scramble", correct: true, topic: "er", fromTopic: true, at: when });
+
+  it("the words with a graded answer or a review in the window, a meaning as its word", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([
+        { note: 10, key: "kat", known: true },
+        { note: 20, key: "hond", known: true },
+        { note: 30, key: "vis", known: true },
+      ]),
+    );
+    for (const [key, when] of [
+      ["bank", DAY],
+      ["bank~bench", DAY + 1],
+      ["huis", DAY + 2],
+      ["huis", DAY + 3],
+      ["vroeg", DAY - 1],
+      ["laat", DAY + DAYMS],
+    ] as const)
+      await repo.append(answered({ key, kind: "cloze-typed", correct: false, at: when }));
+    // Shown without a question, and a grammar answer: neither is a word practiced.
+    await repo.append(answered({ key: "nieuw", kind: "meet", correct: true, at: DAY }));
+    await repo.append(inTopic(DAY));
+    await repo.append(reviewed(11, DAY + HOUR));
+    await repo.append(reviewed(21, DAY - HOUR));
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual(["bank", "huis", "kat"]);
+  });
+
+  it("a review that was taken back is none", async () => {
+    const repo = await memRepo();
+    await repo.append(added([{ note: 10, key: "kat", known: true }]));
+    const { id } = await repo.append(reviewed(11, DAY));
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 11, reviewId: id });
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual([]);
   });
 });

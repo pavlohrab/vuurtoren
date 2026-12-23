@@ -775,6 +775,55 @@ describe("Practice session", () => {
     }
   });
 
+  it('"I said it right" marks its answer as a correction, and the exercise counts as right', async () => {
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: true, os: "android" },
+      configurable: true,
+    });
+    window.VuurtorenListen = {
+      available: () => true,
+      start: (id) => window.__vuurtorenListenDone?.(id, "iets heel anders", ""),
+      stop: () => undefined,
+    };
+    try {
+      const say = {
+        id: "say-1",
+        kind: "say",
+        skill: "recall",
+        key: "deur",
+        instruction: "Say this sentence",
+        prompt: { text: "De deur is open.", sentence: "De deur is open." },
+        answer: "De deur is open.",
+      } as Exercise;
+      const base = createMockServices({ latencyMs: 0 });
+      const answerExercise = vi.fn(base.answerExercise);
+      const services: AppServices = { ...base, startPractice: async () => [say], answerExercise };
+      render(
+        <App
+          services={services}
+          history={createMemoryHistory({ initialEntries: ["/practice"] })}
+        />,
+      );
+      const user = userEvent.setup();
+      await begin(user);
+      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      await user.click(await screen.findByRole("button", { name: "I said it right" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "I said it right" })).not.toBeInTheDocument(),
+      );
+      expect(answerExercise.mock.calls.map(([ex, a]) => [ex.id, a.answer, a.saidRight])).toEqual([
+        ["say-1", "iets heel anders", undefined],
+        ["say-1", "De deur is open.", true],
+      ]);
+      await user.click(screen.getByRole("button", { name: "Finish" }));
+      expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+      delete window.VuurtorenListen;
+      delete window.__vuurtorenListenDone;
+    }
+  });
+
   it("asks before ending with Escape once something was answered", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
     const { user } = setup(list);

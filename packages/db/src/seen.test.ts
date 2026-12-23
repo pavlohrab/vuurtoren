@@ -495,13 +495,24 @@ describe("what was read in a text that is deleted or marked as not read", () => 
     expect(rows).toBe(2);
   });
 
-  it("a database of a build that had the last version without these tables is filled", async () => {
+  // 24: a build with "I said it right" and without these tables.
+  it.each([22, 24])("a database of version %i without these tables is filled", async (version) => {
     const { repo, driver } = await device("d");
     await repo.appendAll([imported, seen(0, 950, T0 + 10), gone]);
     const wanted = await read(repo);
     for (const t of ["counted_texts", "counted_ranges"]) await driver.exec(`DROP TABLE ${t}`);
-    await driver.exec("UPDATE meta SET value = '22' WHERE key = 'projection_version'");
-    const again = await createRepository(driver, { deviceId: "d", now: () => T0 });
-    expect(await read(again)).toEqual(wanted);
+    await driver.exec("UPDATE meta SET value = ? WHERE key = 'projection_version'", [
+      String(version),
+    ]);
+    let replays = 0;
+    const start = () =>
+      createRepository(driver, {
+        deviceId: "d",
+        now: () => T0,
+        probe: { replayed: () => void replays++ },
+      });
+    expect(await read(await start())).toEqual(wanted);
+    await start();
+    expect(replays).toBe(1);
   });
 });

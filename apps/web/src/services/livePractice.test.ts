@@ -819,7 +819,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         ],
         words: [],
       }),
-      evidence: () => ({ exercise, introduce: exercise }),
+      evidence: () => ({ exercise, introduce: exercise, correct: exercise }),
     });
     const exs = await practice.startTopicPractice({
       detects: ["inversion"],
@@ -858,6 +858,29 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(answers).toEqual([
       expect.objectContaining({ key: "fiets", result: 1, fromTopic: true }),
     ]);
+  });
+
+  it("a topic answer that was misheard counts once in the score, as right", async () => {
+    const { repo, practice, ex, exercise } = await topicSetup();
+    expect((await practice.answerExercise(ex, attempt("fout"))).correct).toBe(false);
+    const fixed = await practice.answerExercise(ex, { ...attempt(ex.answer), saidRight: true });
+    expect(fixed.correct).toBe(true);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toMatchObject({
+      answers: 1,
+      right: 1,
+    });
+    expect(exercise).not.toHaveBeenCalled();
+  });
+
+  it("a second go of a topic that was misheard still counts for no score", async () => {
+    const { repo, practice, ex } = await topicSetup();
+    const again = { ...ex, id: `${ex.id}-again`, repeat: true as const };
+    await practice.answerExercise(again, attempt("fout"));
+    await practice.answerExercise(again, { ...attempt(ex.answer), saidRight: true });
+    expect((await repo.practiceAnswers("nl")).map((a) => [a.result, a.topic])).toEqual([
+      [1, undefined],
+    ]);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toBeUndefined();
   });
 
   it("a topic miss is not in the mistakes pile", async () => {
@@ -1801,6 +1824,70 @@ describe("one credit rung for every word count", () => {
     kit.clock.set(DAY0 + 2 * DAY);
     expect(await kit.services.wordRungs()).toEqual([]);
     expect(await kit.services.creditRung("huis")).toBe(0);
+  });
+
+  const ignore = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "ignored",
+  });
+
+  it("leaves out the known meanings of an ignored word", async () => {
+    const kit = await setup([knownCard("huis~home", 7000), ignore("huis")]);
+    const rows = await kit.services.wordRungs();
+    expect(levelKnown(rows, "A1")).toBe(0);
+    expect(rows).toEqual([]);
+    expect(await kit.services.creditRung("huis")).toBe(0);
+    expect(await kit.services.creditRung("huis~home")).toBe(0);
+  });
+
+  it("counts a word that was ignored and taken back at the rung it had", async () => {
+    const kit = await setup([
+      right("w1", DAY0 - DAY, "cloze-typed"),
+      knownCard("brug", 7000),
+      ignore("w1"),
+      ignore("brug"),
+    ]);
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["w1", "brug"])
+      await kit.repo.append({ type: "WordStateCleared", lang: "nl", key });
+    expect(await rowOf(kit, "w1")).toMatchObject({ credit: 3 });
+    expect(await rowOf(kit, "brug")).toMatchObject({ credit: 1 });
+    expect(await kit.services.creditRung("w1")).toBe(3);
+  });
+
+  /** "fiets" and "fietsen" with a known meaning each, made one word: "fietsen" goes. */
+  async function joined() {
+    const kit = await setup([
+      knownCard("fiets", 7000),
+      todayKit.cards([{ key: "fietsen", id: 7001 }]),
+      knownCard("fiets~bike", 7002),
+      knownCard("fietsen~cycle", 7003),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    expect((await kit.repo.nativeWordsNow("nl")).get("fietsen")).toBe("fiets");
+    return kit;
+  }
+
+  it("leaves out a merged word that is ignored, under all its names", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fiets"));
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(0);
+  });
+
+  it("counts a merged word whose other name was ignored", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fietsen"));
+    expect((await kit.services.wordRungs()).map((r) => r.key).sort()).toEqual([
+      "fiets",
+      "fietsen~cycle",
+      "fiets~bike",
+    ]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(1);
   });
 
   it("gives a merged word the best rank of its names, and so each of its meanings", async () => {

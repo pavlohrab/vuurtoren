@@ -10,7 +10,6 @@ import type { TodayDataDeps } from "./todayTypes.js";
 
 const DATE = "2026-12-23";
 const NOW = new Date(2026, 11, 23, 12).getTime();
-const DAY = 24 * 3600 * 1000;
 
 const item = (kind: NewsItem["kind"], slug: string, level: NewsItem["level"] = "A2"): NewsItem => ({
   kind,
@@ -46,8 +45,6 @@ interface Given {
 async function setup(o: Given = {}) {
   const items = o.items ?? [item("story", "verhaal"), item("news", "nieuws")];
   let fetched = 0;
-  let asked = 0;
-  let now = NOW;
   const stories = createLiveStories({
     repo: {
       listTexts: async () => (o.texts ?? []).map((id) => ({ id })),
@@ -64,19 +61,12 @@ async function setup(o: Given = {}) {
   const services = createTodayShelf({
     services: () => stories.services,
     profile: async () => ({ starterFrom: firstLevelOf(o.stop ?? "A2") }),
-    now: () => now,
     coverageOf: async (_date: string, slug: string) => {
-      asked++;
       const kind = items.find((i) => i.slug === slug)!.kind;
       return o.known?.[slug] ?? (kind === "story" ? (o.storyKnown ?? 0) : (o.newsKnown ?? 0));
     },
   } as unknown as TodayDataDeps);
-  return {
-    services,
-    fetched: () => fetched,
-    asked: () => asked,
-    later: (ms: number) => void (now += ms),
-  };
+  return { services, fetched: () => fetched };
 }
 
 const slugs = async (o: Given) => (await (await setup(o)).services.todayShelf()).map((e) => e.slug);
@@ -157,14 +147,17 @@ describe("the Optional shelf", () => {
     expect(kit.fetched()).toBe(0);
   });
 
-  it("works out the known share once per text and day", async () => {
-    const kit = await setup({ storyKnown: 0.96, newsKnown: 0.5 });
-    await Promise.all([kit.services.todayShelf(), kit.services.todayShelf()]);
-    await kit.services.todayShelf();
-    expect(kit.asked()).toBe(2);
-    kit.later(DAY);
-    await kit.services.todayShelf();
-    expect(kit.asked()).toBe(4);
+  it("words learned the same day bring the text in, and its share goes on", async () => {
+    const known = { verhaal: 0.5, nieuws: 0.95 };
+    const { services } = await setup({ known });
+    const shares = async () => (await services.todayShelf()).map((e) => [e.slug, e.known]);
+    expect(await shares()).toEqual([["nieuws", 0.95]]);
+    known.verhaal = 0.92;
+    known.nieuws = 0.97;
+    expect(await shares()).toEqual([
+      ["verhaal", 0.92],
+      ["nieuws", 0.97],
+    ]);
   });
 });
 
@@ -227,7 +220,6 @@ describe("the shelf over the stored news", () => {
     const shelf = createTodayShelf({
       services: () => kit.stories.services,
       profile: async () => ({ starterFrom: firstLevelOf("A2") }),
-      now: () => NOW,
       coverageOf: kit.stories.newsKnown,
     } as unknown as TodayDataDeps);
     expect((await shelf.todayShelf()).map((e) => e.kind)).toEqual(["news"]);

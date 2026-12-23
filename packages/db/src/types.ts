@@ -348,6 +348,12 @@ export type AppEvent =
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+      /**
+       * "I said it right": the ids of the misses this answer stands in for, the first one and those
+       * of Try again. They count nowhere any more. `at` is the time of the first one. An older app
+       * counts all of them.
+       */
+      corrects?: string[];
     }
   | {
       /**
@@ -582,6 +588,12 @@ export type AppEvent =
        * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
        */
       notBefore?: number;
+      /**
+       * "I said it right": the id of the lesson's review this one replaces, in its place and at its
+       * time. Answers given to the card since then count after it. Only a review with `via`
+       * "practice" is replaced. An older app counts both.
+       */
+      corrects?: string;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
@@ -1300,6 +1312,16 @@ export interface PracticeHistory {
   marks: { key: string; at: number; known: boolean }[];
 }
 
+/** The newest use of each part that the learner opens by choice, on any device. */
+export interface LastUsed {
+  /** `part` as in `ExamAttempt`: "lezen" and so on. */
+  exam: { part: string; at: number } | null;
+  /** When the last conversation began. */
+  talk: number | null;
+  /** The last answer in a topic session that was not the day's own grammar. */
+  topic: { topic: string; at: number } | null;
+}
+
 /** A card without its text. No `schedule`: never answered. */
 export interface NativeCardFacts {
   id: number;
@@ -1442,6 +1464,11 @@ export interface Repository {
     lang: string,
     after?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /**
+   * The last exam attempt, conversation and grammar topic, each with its time. With `until`, the
+   * last by that time.
+   */
+  lastUsed(lang: string, until?: number): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
   /** Words that are ignored, with the time they were. */
@@ -1463,6 +1490,13 @@ export interface Repository {
   lastActiveAt(lang: string, before?: number): Promise<number | null>;
   /** The answers given from `since` up to `until`, by time and then event id. */
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /**
+   * The words with a graded answer or a card review in Vuurtoren from `since` up to `until`, in
+   * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
+   */
+  wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
+  /** The time of the last exercise answered; null when there is none. */
+  lastAnswerAt(lang: string): Promise<number | null>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**

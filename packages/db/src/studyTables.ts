@@ -33,6 +33,8 @@ export interface StudyFact {
   at: number;
   /** Graded answers, in any part of the app. */
   answers?: number;
+  /** An answer that another one stands in for: it no longer counts. */
+  takenBack?: true;
   /** A review on the Review screen, or -1 for one taken back. */
   reviews?: number;
   pages?: number;
@@ -99,7 +101,7 @@ export async function writeStudyTables(driver: SqlDriver, facts: StudyFacts): Pr
     const id = `${day} ${f.lang}`;
     let d = days.get(id);
     if (!d) days.set(id, (d = { lang: f.lang, day, answers: 0, reviews: 0, pages: 0 }));
-    d.answers += Math.max(0, whole(f.answers));
+    d.answers += f.takenBack ? -1 : Math.max(0, whole(f.answers));
     d.reviews += whole(f.reviews);
     d.pages += whole(f.pages);
     if (f.key !== undefined) put(keys, f.lang, f.key);

@@ -638,6 +638,19 @@ async function backToRelease(driver: SqlDriver, version: number): Promise<number
 }
 
 /**
+ * A development build can have made version 26 before these were in it. The tables of what was read
+ * are filled from the log, also when the file has the projection version of now.
+ */
+async function addMissing(driver: SqlDriver): Promise<void> {
+  const there = await driver.exec("SELECT 1 AS x FROM sqlite_master WHERE name = 'counted_ranges'");
+  await driver.transaction(async () => {
+    for (const sql of [PRACTICE_ITEMS_DUE, ...COUNTED])
+      await driver.exec(sql.replace(/^CREATE (INDEX|TABLE)/, "CREATE $1 IF NOT EXISTS"));
+    if (there.length === 0) await driver.exec("DELETE FROM meta WHERE key = 'projection_version'");
+  });
+}
+
+/**
  * Bring the database to the latest schema. Idempotent: already-applied migrations are
  * skipped, so it is safe to call on every open. Throws if the DB is from a newer version.
  */
@@ -647,10 +660,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  // A development build can have made version 26 before these were in it.
-  if (current === V050)
-    for (const sql of [PRACTICE_ITEMS_DUE, ...COUNTED])
-      await driver.exec(sql.replace(/^CREATE (INDEX|TABLE)/, "CREATE $1 IF NOT EXISTS"));
+  if (current === V050) await addMissing(driver);
   for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);

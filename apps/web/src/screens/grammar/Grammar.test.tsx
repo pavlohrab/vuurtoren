@@ -48,6 +48,19 @@ function setup(path: string, wrap?: (s: AppServices) => AppServices) {
   return { history, services };
 }
 
+describe("a grammar topic", () => {
+  it("is the part used last when it opens", async () => {
+    localStorage.removeItem("vuurtoren.lastPart");
+    setup("/grammar/negation");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null")).toMatchObject({
+        kind: "grammar",
+        topic: "negation",
+      }),
+    );
+  });
+});
+
 describe("Grammar index", () => {
   const nextRows = () =>
     [...document.querySelectorAll(".grammar-row")].filter((r) =>
