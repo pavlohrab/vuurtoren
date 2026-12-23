@@ -903,11 +903,18 @@
       background: none;
     }
   }
-  .nav-link[data-status="active"],
   .nav-link[data-active] {
     background: none;
     color: var(--accent);
     font-weight: 600;
+  }
+  /* The router marks the page's link also with More open; then only More is lit. */
+  .nav-link[data-status="active"]:not([data-active]) {
+    background: none;
+    color: var(--ink-muted);
+  }
+  .nav-link[data-status="active"]:not([data-active]) svg {
+    color: inherit;
   }
   /* The current tab: amber icon and label, a small pill behind the icon. The tapped tab's pill
      grows from the middle; the one it leaves goes at once, so only one thing moves. */
@@ -921,7 +928,6 @@
     opacity: 0;
     transform: scaleX(0.6);
   }
-  .nav-link[data-status="active"] .nav-icon::before,
   .nav-link[data-active] .nav-icon::before,
   .nav-more[aria-expanded="true"] .nav-icon::before {
     opacity: 1;
@@ -932,7 +938,6 @@
       transform var(--dur-fast) var(--ease-out);
   }
   @media (prefers-reduced-motion: reduce) {
-    .nav-link[data-status="active"] .nav-icon::before,
     .nav-link[data-active] .nav-icon::before,
     .nav-more[aria-expanded="true"] .nav-icon::before {
       transition: none;

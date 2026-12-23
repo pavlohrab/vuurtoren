@@ -456,6 +456,54 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `practice-home-${size.width}`);
     });
 
+    test("insets that change after the start move the page and More with the bar", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
+          get: () => '{"top":32,"right":0,"bottom":0,"left":0}',
+        };
+      });
+      await page.goto("/library?demo");
+      const bar = page.getByRole("navigation", { name: "Main" });
+      await expect(bar).toBeVisible();
+      await page.evaluate(() =>
+        (window as unknown as { __vuurtorenInsets(i: object): void }).__vuurtorenInsets({
+          bottom: 48,
+        }),
+      );
+      await page.getByRole("button", { name: "More" }).click();
+      const sheet = page.getByRole("dialog", { name: "More" });
+      // How far More reaches into the bar, in px.
+      await expect
+        .poll(async () => {
+          const [s, b] = [await sheet.boundingBox(), await bar.boundingBox()];
+          return Math.max(0, Math.round(s!.y + s!.height - b!.y));
+        })
+        .toBe(0);
+      const room = await page.locator(".main").evaluate((el) => getComputedStyle(el).paddingBottom);
+      expect(parseFloat(room)).toBeCloseTo((await bar.boundingBox())!.height, 0);
+    });
+
+    test("with More open only More is lit", async ({ page }) => {
+      await page.goto("/library?demo");
+      const bar = page.getByRole("navigation", { name: "Main" });
+      await bar.getByRole("button", { name: "More" }).click();
+      await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+      const look = (name: string) =>
+        bar.locator(".nav-link", { hasText: name }).evaluate((el) => {
+          const own = getComputedStyle(el);
+          const pill = getComputedStyle(el.querySelector(".nav-icon")!, "::before");
+          return { color: own.color, weight: own.fontWeight, pill: pill.opacity };
+        });
+      await expect.poll(async () => (await look("More")).pill).toBe("1");
+      // Library, the page under the sheet, looks like any other tab.
+      await expect.poll(() => look("Library")).toEqual(await look("Words"));
+      await bar.getByRole("link", { name: "Library" }).click();
+      await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
+      await expect.poll(async () => (await look("Library")).pill).toBe("1");
+    });
+
     test("safe areas from the app keep the bars clear of the system bars", async ({ page }) => {
       await page.addInitScript(() => {
         (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {

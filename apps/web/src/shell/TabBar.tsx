@@ -39,7 +39,8 @@ export const TabBar = memo(function TabBar({
       if (el.offsetHeight) root.setProperty("--tabbar-measured", `${el.offsetHeight}px`);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    // The phone's insets are padding: only the border box grows with them.
+    observer.observe(el, { box: "border-box" });
     measure();
     return () => {
       observer.disconnect();
@@ -61,6 +62,8 @@ export const TabBar = memo(function TabBar({
           data-active={here === tab && !moreOpen ? true : undefined}
           aria-current={here === tab ? "page" : undefined}
           aria-label={tab === "today" && waiting ? NEW_TEXTS.todayWaiting : undefined}
+          // With More open, a tap on the tab of the page under it closes the sheet: no page change does.
+          onClick={moreOpen ? onMore : undefined}
         >
           <span className="nav-icon">{icon}</span>
           <span className="nav-label">{label}</span>

@@ -72,7 +72,9 @@ describe("the tab bar (B3)", () => {
     expect(off.body).toMatch(/transform:\s*scaleX\(0\.6\)/);
     expect(off.body).toMatch(/opacity:\s*0/);
     expect(off.body).not.toMatch(/transition/);
-    const on = rules.find((r) => r.selector.includes('[data-status="active"] .nav-icon::before'))!;
+    const on = rules.find((r) => r.selector.includes(".nav-link[data-active] .nav-icon::before"))!;
+    // Not the router's own mark, which stays on the page's tab while More is open.
+    expect(on.selector).not.toContain("data-status");
     expect(on.selector).toContain('.nav-more[aria-expanded="true"] .nav-icon::before');
     expect(on.body).toMatch(/transition:[^;]*transform var\(--dur-fast\) var\(--ease-out\)/);
     expect(on.body).toMatch(/transform-origin:\s*center/);
