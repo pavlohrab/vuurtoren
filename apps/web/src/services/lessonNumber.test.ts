@@ -36,6 +36,7 @@ import {
   dueCards,
   dueItems,
   itemsOf,
+  joinWords,
   saved,
   scheduleDue,
   stateSet,
@@ -573,6 +574,35 @@ describe("what Today said and what Start asks", () => {
     expect(await kit.services.startToday()).toBeNull();
     const v = await look(kit);
     expect([v.next, v.progress.total]).toEqual([{ review: 2 }, 2]);
+  });
+
+  it("two words that became one are one item in what is said and in what is done", async () => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        ...dueItems(3, DAY0 - DAY),
+        cards(["fiets", "fietsen"].map((key, i) => ({ key, id: 1 + i, due: DAY0 - DAY }))),
+      ],
+    });
+    expect((await look(kit)).progress).toMatchObject({ total: 5, left: 5 });
+    await joinWords(kit.repo, "fiets", "fietsen");
+    kit.dropCaches();
+    const v = await look(kit);
+    expect([v.progress.total, v.progress.left, v.next, total(v.holds[0]!)]).toEqual([
+      4,
+      4,
+      { index: 1, of: 1, left: 4, done: 0 },
+      4,
+    ]);
+    const asked = graded((await kit.services.startToday())!.exercises);
+    expect(asked).toHaveLength(4);
+    for (const [i, e] of asked.entries()) {
+      await answer(kit, e);
+      expect((await look(kit)).progress).toMatchObject({ total: 4, done: i + 1 });
+    }
+    expect((await look(kit)).progress.finished).toBe(true);
+    expect((await kit.today.listNow())!.total).toBe(4);
   });
 
   it("a lesson size that was changed since the look waits for the next one", async () => {

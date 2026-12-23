@@ -61,7 +61,7 @@ async function movedOf(driver: SqlDriver, lang: string): Promise<Moved> {
 
 /**
  * A ref of a plan from before a merge, as the card or word that stayed. Two refs of a plan can
- * become the same one; both stay, so the day keeps its size, and one answer does both.
+ * become the same one; both stay, so each lesson keeps its place, and they count as one item.
  */
 function followed(r: ItemRef, { cards, words }: Moved): ItemRef {
   if (!isItemRef(r)) return r;

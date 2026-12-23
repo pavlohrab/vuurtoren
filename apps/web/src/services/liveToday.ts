@@ -558,7 +558,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const lang = await deps.lang();
     const plan = (await repo.planAt(lang, clock()))?.plan;
     if (!plan) return null;
-    const all = itemsOf(plan);
+    const all = [...new Set(itemsOf(plan))];
     const given = await givenFacts(lang, plan);
     if (await cardsLeft(lang, plan, given)) return { plan, total: all.length, finished: false };
     const { done, cannot } = await finishedFacts(lang, plan, given);
