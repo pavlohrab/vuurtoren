@@ -1001,6 +1001,43 @@ describe("two runs at the same moment", () => {
     await stays(id);
   });
 
+  it("an old button held until its deletion is over takes no answer that came after it", async () => {
+    await report(ANNA);
+    const topic = topicOf(ANNA);
+    await pavlo("/delete", { topic });
+    f.telegram.down.set("deleteMessages", 500).set("deleteForumTopic", 500);
+    await press("Delete everything");
+    const { message } = all<{ message: number }>("SELECT MAX(message) AS message FROM sent")[0]!;
+    await pavlo("One more thing", { topic });
+    f.telegram.down.clear();
+    const query = gate();
+    const prepare = f.env.DB.prepare;
+    f.env.DB.prepare = (sql) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith("SELECT created FROM deleting")) return statement;
+      return {
+        ...statement,
+        bind: (...v) => {
+          const bound = statement.bind(...v);
+          return { ...bound, first: async <T>() => (await query.wait(), bound.first<T>()) };
+        },
+      };
+    };
+    const old = hook({
+      callback_query: {
+        id: "cb",
+        data: dataOf("Delete everything"),
+        message: { message_id: message, chat: { id: Number(f.env.TG_CHAT_ID) } },
+      },
+    });
+    await query.held;
+    await worker.scheduled(null, f.env);
+    expect(count("deleting")).toBe(0);
+    query.open();
+    await old;
+    expect(all("SELECT text FROM replies")).toEqual([{ text: "One more thing" }]);
+  });
+
   it("a slow first press leaves nothing of what a later press confirmed", async () => {
     await report(ANNA);
     day(1);

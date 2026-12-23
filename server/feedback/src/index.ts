@@ -673,16 +673,14 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
     const row = await env.DB.prepare("SELECT email FROM contacts WHERE id = ?").bind(newest).first<{ email: string }>();
     if (row) q = await questionForAddress(env, row.email);
   }
-  const running = await env.DB.prepare("SELECT created FROM deleting WHERE who = ?")
-    .bind(who)
-    .first<{ created: number }>();
+  const running = await env.DB.prepare("SELECT created FROM deleting WHERE who = ?").bind(who).first();
   if (q && q.newest > newest) {
     if (await askQuestion(env, at, q)) await noButtons();
     await answer("The sender wrote again. Read the new question.");
     return;
   }
-  // A question from after the last confirmation is a new one: Pavlo's newer answers go too.
-  if (!q || (confirmed && running && running.created >= newest)) {
+  // A confirmed question deletes nothing more. A newer one does: Pavlo's newer answers go too.
+  if (!q || confirmed) {
     await noButtons();
     await answer(running ? DELETE_GOES_ON : NOTHING_LEFT);
     return;
