@@ -1,6 +1,7 @@
 /** The week's postcard (spec S56). */
 import { studyDayHere, studyDayStart } from "@app/core";
 import { sentencesOf } from "../sentence.js";
+import { storySlugOf } from "./stories.js";
 import { addDays, daysBetween } from "./todayDays.js";
 import type { Postcard, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
@@ -38,7 +39,9 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
           title: t.title,
           chars: t.content.length,
           headings: new Set(t.outline?.map((o) => o.char)),
-          all: sentencesOf(t),
+          // Without an analysis the text is cut after "Dhr." and at line breaks. Only our own
+          // stories are cut right that way.
+          all: t.tokens?.length || storySlugOf(t.sourceRef) ? sentencesOf(t) : [],
         };
         texts.set(r.textId, text);
       }

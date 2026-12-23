@@ -238,9 +238,31 @@ describe("the sentence of the postcard", () => {
   /** Monday counts, and nothing is read. */
   const topicDay = topicAnswersOn("prepositions", 10, MON1);
   const sentence = async (events: AppEvent[]) => {
-    const { services } = await setup({ events: [...topicDay, ...events] });
-    return (await services.weekPostcard(MON1))!.sentence;
+    const kit = await setup({ events: [...topicDay, ...events] });
+    // Every text that is still there was opened on this device.
+    for (const id of new Set(
+      events.flatMap((e) => (e.type === "TextImported" ? [e.textId] : [])),
+    )) {
+      const text = await kit.repo.getText(id);
+      if (text) await analyze(kit, id, text.content);
+    }
+    return (await kit.services.weekPostcard(MON1))!.sentence;
   };
+
+  it("is never a piece of one: a text with no analysis here gives the range before", async () => {
+    const content = "Dhr. Jansen komt om half vier.";
+    const events = [
+      ...topicDay,
+      ownText("b", "Dit las je vrijdag."),
+      ownText("a", content),
+      ...seen("b", [[0, 19]], FRI1),
+      ...seen("a", [[0, content.length]], SAT1),
+    ];
+    const kit = await setup({ events });
+    expect((await kit.services.weekPostcard(MON1))!.sentence).toBeNull();
+    await analyze(kit, "b", "Dit las je vrijdag.");
+    expect((await kit.services.weekPostcard(MON1))!.sentence!.text).toBe("Dit las je vrijdag.");
+  });
 
   it("starts inside the range, not before it", async () => {
     const events = [ownText("a", TWO), ...seen("a", [[10, 60]], SAT1)];
