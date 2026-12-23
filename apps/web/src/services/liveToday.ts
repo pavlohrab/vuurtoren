@@ -88,12 +88,16 @@ export async function knownCredit(repo: VuurtorenRepository, lang: string): Prom
   return new Set((await repo.knownMarks(lang)).map((m) => m.key));
 }
 
-/** A missed check sets the word back to Learning (R14.6). Its card stays as it is. */
+/**
+ * A missed check sets the word back to Learning (R14.6). Its card stays as it is. A word no longer
+ * marked keeps its state.
+ */
 export async function missedCheck(
   repo: VuurtorenRepository,
   lang: string,
   key: string,
 ): Promise<void> {
+  if (!(await knownCredit(repo, lang)).has(key)) return;
   await repo.append({ type: "WordStateSet", lang, key, state: "learning" });
 }
 
@@ -197,6 +201,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
       started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
     /** Missed in Anki today: due again there, but a word gets one answer a day. */
     const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
+    // A check is of the mark: without it (Follow your practice here, Undo) there is none to do.
+    const checks = open.some(({ p }) => p.type === "k");
+    const marked = checks ? await knownCredit(repo, lang) : new Set<string>();
+    const moved = checks ? await repo.nativeWordsNow(lang) : new Map<string, string>();
     const out = {
       ...facts,
       items: new Set(facts.items),
@@ -222,7 +230,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
         const did = [...mine, ...word].some(notDue) || word.some(inDay);
         if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
       } else if (p.type === "k") {
-        if (state.get(p.key) === "ignored") out.keys.add(p.key);
+        if (state.get(p.key) === "ignored" || !marked.has(moved.get(p.key) ?? p.key))
+          out.keys.add(p.key);
       } else if (p.type === "n") {
         const did = [...(itemsOfWord.get(p.key) ?? []), ...(cardsOf.get(p.key) ?? [])].some(
           started,

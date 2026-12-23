@@ -28,6 +28,7 @@ import {
   MIN,
   type Kit,
   type TodayKit,
+  answer,
   answerRef,
   answered,
   cards,
@@ -1462,6 +1463,19 @@ describe("the check of a word marked known", () => {
     await answerRef(kit, ref.known("gesprek"), true);
     expect(await kit.today.knownCredit("nl")).toContain("gesprek");
     expect((await look(kit)).progress.done).toBe(1);
+  });
+
+  it("a check of a word no longer marked is done, and a miss then changes nothing", async () => {
+    const kit = await checkDue();
+    const { total } = (await look(kit)).progress;
+    const check = (await kit.services.startToday())!.exercises.find((e) => e.knownCheck)!;
+    // "Follow your practice here".
+    await markNow(kit, { type: "WordStateCleared", lang: "nl", key: "gesprek" });
+    expect((await look(kit)).progress).toMatchObject({ total, done: 1 });
+    await answer(kit, check, false);
+    expect((await kit.repo.events()).map((e) => e.event)).not.toContainEqual(
+      expect.objectContaining({ type: "WordStateSet", state: "learning" }),
+    );
   });
 
   it("a check of a word ignored since the list was made is done", async () => {
