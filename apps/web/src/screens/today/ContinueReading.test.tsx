@@ -268,6 +268,7 @@ describe("Today: Continue reading", () => {
       .mockReturnValue(
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
       );
+    localStorage.setItem("vuurtoren.note050", "seen"); // the line after an update goes first
     setup();
     expect(await screen.findByText("Add Vuurtoren to your Home Screen")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));

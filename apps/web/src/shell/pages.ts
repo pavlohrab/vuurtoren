@@ -18,7 +18,7 @@ export function useNoMenus(): void {
 export const MOVED: readonly string[] = ["/"];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
-export const OWN_SYNC_LINE: readonly string[] = [];
+export const OWN_SYNC_LINE: readonly string[] = ["/"];
 
 /** A path as the lists above have it, without a trailing slash. */
 export const pageOf = (pathname: string): string => pathname.replace(/(.)\/$/, "$1");

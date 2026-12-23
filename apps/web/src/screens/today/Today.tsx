@@ -16,6 +16,7 @@ import { Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
 import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
+import { useMinutesNotice } from "./notes.js";
 import { TodayNotes } from "./TodayNotes.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
@@ -53,7 +54,14 @@ export function sectionsOf(
 export function Today() {
   const services = useServices();
   const today = useTodayView();
-  const view = today.view ?? null;
+  // Without a language profile there is no day yet, only the way back to setup.
+  const unset =
+    useQuery({
+      queryKey: ["languageProfile"],
+      queryFn: () => services.languageProfile(),
+      staleTime: Infinity,
+    }).data === null;
+  const view = unset ? null : (today.view ?? null);
   const { weather, waiting } = useWeatherToday(view !== null);
   // Asked on every kind of day, so that the first done day knows it already.
   useFirstWeek(view !== null);
@@ -66,7 +74,10 @@ export function Today() {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
   const anki =
-    !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
+    !unset &&
+    !view &&
+    !today.failed &&
+    ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki, or a day that can't be read) the way comes from the route.
   const route = useQuery({
     queryKey: ["route"],
@@ -74,6 +85,8 @@ export function Today() {
     enabled: today.view === null || today.failed,
   });
   useEnterStarts(anki);
+  // The card comes after the notes are known, so that no note pushes it down.
+  const notesKnown = useMinutesNotice().isFetched;
   const stop = view?.plan.stop ?? route.data?.state.place;
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
@@ -89,7 +102,11 @@ export function Today() {
           {NEW_TEXTS.todayFailed}
         </NoticeLine>
       );
-    return today.loading || today.first === null || (wait && waiting) ? <TodaySkeleton /> : part;
+    return today.loading || !notesKnown || today.first === null || (wait && waiting) ? (
+      <TodaySkeleton />
+    ) : (
+      part
+    );
   };
   // One lesson or text before the lamp comes on, as this page knew it last.
   const lastLayer = weather?.stage === 0 && !weather.lit;

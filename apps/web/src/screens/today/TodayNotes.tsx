@@ -1,57 +1,132 @@
-/** The lines above the card. Filled by Task 16; until then the ones Today had. */
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+/** The one-line notes above the card. Which of them stand is in notes.ts. */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { NoticeLine } from "@app/ui";
 import { iosBrowser } from "../../pwa/pwa.js";
-import { IosInstall } from "../../pwa/PwaControls.js";
 import { useServices } from "../../services/context.js";
+import { degradedEntries, subscribeDegraded } from "../../services/degraded.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { NewerSynced } from "../library/NewerSynced.js";
-import "../library/libraryNotes.css";
+import { type NoteName, NOTE_050, notesOf, useMinutesNotice } from "./notes.js";
+import "./notes.css";
+
+const IOS_HINT = "vuurtoren.iosHint";
+const LEAVE_MS = 200;
+
+const time = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export function TodayNotes() {
-  return (
-    <>
-      <FinishSetup />
-      <IosHint />
-      <NewerSynced as="note" />
-    </>
-  );
-}
-
-/** The way back to setup, while there is no language profile. */
-function FinishSetup() {
   const services = useServices();
+  const queries = useQueryClient();
+  const navigate = useNavigate();
+  const computer = useIsComputer(false);
+  const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
+  const stoppedAt = entries.find((e) => e.source === "sync" && e.stopped)?.since ?? null;
   const profile = useQuery({
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
     staleTime: Infinity,
   });
-  if (profile.data !== null) return null;
+  const minutes = useMinutesNotice();
+
+  // One more line for each open: chosen once, so that a closed one is not followed by the next.
+  const [one, setOne] = useState<{ name: NoteName | null; minutes: number | null }>();
+  if (!one && minutes.isFetched && profile.data !== undefined) {
+    const [name = null] = notesOf({
+      stoppedAt: null,
+      newer: false,
+      upgrade: profile.data !== null && readLocal(NOTE_050) === null,
+      minutes: minutes.data ?? null,
+      postcard: false, // Task 21
+      iphone: iosBrowser() && readLocal(IOS_HINT) !== "done",
+    });
+    setOne({ name, minutes: minutes.data ?? null });
+  }
+  const gone = () => setOne({ name: null, minutes: null });
+
   return (
-    <Link to="/welcome" className="today-setup">
-      <span className="today-setup-title">Finish setting up</span>
-      <span className="today-setup-hint">
-        Two questions, and your first story is ready at your level.
-      </span>
-      <ArrowRight size={16} aria-hidden />
-    </Link>
+    <div className="td-notes">
+      {stoppedAt === null ? null : (
+        <NoticeLine
+          action={{
+            label: "Open Your devices",
+            onAct: () => void navigate({ to: "/settings", search: { section: "devices" } }),
+          }}
+        >
+          Sync stopped at {time(stoppedAt)}. What you do is saved on this{" "}
+          {computer ? "computer" : "phone"}.
+        </NoticeLine>
+      )}
+      <NewerSynced as="note" />
+      {one?.name === "upgrade" ? (
+        <Closable
+          onClosed={() => {
+            writeLocal(NOTE_050, "seen");
+            gone();
+          }}
+        >
+          Your book is under Continue reading, and all your texts are in Library.
+        </Closable>
+      ) : null}
+      {one?.name === "minutes" ? (
+        <Closable
+          onClosed={() => {
+            gone();
+            queries.setQueryData(["minutesNotice"], null);
+            void services
+              .minutesNoticeSeen()
+              .then(() => queries.invalidateQueries({ queryKey: ["settings"] }));
+          }}
+        >
+          Vuurtoren now asks for minutes a day in place of new words a day. Yours is set to{" "}
+          {one.minutes} minutes. You can change it in{" "}
+          <Link to="/settings" search={{ section: "words" }} className="td-inl">
+            Settings → Cards and new words
+          </Link>
+          .
+        </Closable>
+      ) : null}
+      {one?.name === "iphone" ? (
+        <NoticeLine
+          action={{
+            label: "Not now",
+            onAct: () => {
+              writeLocal(IOS_HINT, "done");
+              gone();
+            },
+          }}
+        >
+          <b className="td-ios">Add Vuurtoren to your Home Screen</b>
+          Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
+        </NoticeLine>
+      ) : null}
+    </div>
   );
 }
 
-const IOS_HINT = "vuurtoren.iosHint";
-
-/** Once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
-function IosHint() {
-  const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
-  if (!shown) return null;
+/** A note with Close. It folds away, then it is gone. */
+function Closable({ children, onClosed }: { children: ReactNode; onClosed: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => {
+    const el = box.current;
+    if (!el?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return onClosed();
+    el.style.overflow = "hidden";
+    void el
+      .animate(
+        [
+          { height: `${el.offsetHeight}px`, opacity: 1 },
+          { height: "0px", opacity: 0 },
+        ],
+        { duration: LEAVE_MS, easing: "ease-out", fill: "forwards" },
+      )
+      .finished.then(onClosed);
+  };
   return (
-    <IosInstall
-      onDismiss={() => {
-        writeLocal(IOS_HINT, "done");
-        setShown(false);
-      }}
-    />
+    <div ref={box}>
+      <NoticeLine onClose={close}>{children}</NoticeLine>
+    </div>
   );
 }

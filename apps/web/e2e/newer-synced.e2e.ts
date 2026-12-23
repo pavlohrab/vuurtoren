@@ -126,7 +126,7 @@ for (const [device, width, height] of [
       await page.emulateMedia({ colorScheme: theme });
 
       await page.goto("/");
-      const note = page.getByRole("note").filter({ hasText: NEWER });
+      const note = page.getByRole("status").filter({ hasText: NEWER });
       await expect(note).toBeVisible({ timeout: 40_000 });
       // The page is loaded: nothing above or below the note still moves.
       await expect(page.locator(".k-skeleton")).toHaveCount(0, { timeout: 40_000 });
