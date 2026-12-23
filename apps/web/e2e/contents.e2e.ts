@@ -499,7 +499,7 @@ test.describe("computer 1440px: keys and focus", () => {
 test.describe("phone 412px: the sheet is modal", () => {
   test.use(PHONE);
 
-  test("Tab stays in the sheet; a jump closes it and the focus goes back to Contents", async ({
+  test("Tab stays in the sheet; a jump closes it and the focus goes to the heading", async ({
     page,
   }) => {
     await openPasted(page, { pages: "scroll" }, withHeadings(4));
@@ -512,6 +512,12 @@ test.describe("phone 412px: the sheet is modal", () => {
     }
     await page.locator(".contents-row", { hasText: /^Hoofdstuk 3/ }).click();
     await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
-    await expect(page.locator(".rbar-contents--phone")).toBeFocused();
+    // The bars go down with the jump, so the focus goes to the heading (T7).
+    await expect(
+      page
+        .locator(".k-reader .k-head", { hasText: /^Hoofdstuk 3/ })
+        .locator(".k-tok")
+        .first(),
+    ).toBeFocused();
   });
 });
