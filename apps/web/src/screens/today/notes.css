@@ -37,7 +37,7 @@
 }
 /* A fast answer shows no bars. They hold their room from the first moment. */
 .td-page [aria-busy="true"] .td-bar,
-.td-page .k-pagehead .td-bar {
+.td-page header .td-bar {
   animation: td-show 0s linear 150ms both;
 }
 .td-page .td-act-wait {
