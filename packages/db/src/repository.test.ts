@@ -1077,6 +1077,28 @@ describe("file database", () => {
     expect(await repo.lookedUpKeys("nl", "t2")).toEqual(["gamma"]);
     expect(await repo.lookedUpKeys("nl", "missing")).toEqual([]);
   });
+
+  it("lists every word looked up with its text and its last time, oldest first", async () => {
+    const clock = { t: 1000, frozen: true };
+    const { repo } = await newRepo(undefined, undefined, clock);
+    const look = (at: number, key: string, textId: string, lang = "nl") => {
+      clock.t = at;
+      return repo.append({ type: "WordLookedUp", lang, key, textId });
+    };
+    expect(await repo.lookups("nl")).toEqual([]);
+    await look(1000, "beta", "t1");
+    await look(2000, "alfa", "t1");
+    await look(2000, "gamma", "t1");
+    await look(3000, "delta", "t1", "uk");
+    await look(4000, "beta", "t2");
+    await look(5000, "beta", "t1");
+    expect(await repo.lookups("nl")).toEqual([
+      { key: "alfa", textId: "t1", at: 2000 },
+      { key: "gamma", textId: "t1", at: 2000 },
+      { key: "beta", textId: "t2", at: 4000 },
+      { key: "beta", textId: "t1", at: 5000 },
+    ]);
+  });
 });
 
 describe("batched reads and head", () => {

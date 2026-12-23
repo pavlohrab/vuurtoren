@@ -191,6 +191,10 @@
     min-height: 44px;
   }
 }
+/* The sync sign stands only in the column of signs, below. */
+.topbar-sync-sign {
+  display: none;
+}
 /* Between the two rooms and the quieter places. */
 .nav-divider {
   height: 1px;
@@ -205,11 +209,13 @@
   display: inline-flex;
 }
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
-  .shell[data-sidebar="collapsed"] .k-logo-word {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .nav-link
+    .beta-tag,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .k-logo-word {
     display: none;
   }
-  .shell[data-sidebar="collapsed"] .nav-label {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -217,14 +223,31 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .shell[data-sidebar="collapsed"] .side-sync,
-  .shell[data-sidebar="collapsed"] .side-foot {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync
+    > i {
+    display: none;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync-sign {
+    display: block;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-sync,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-sync-text,
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-degraded-text,
-  .shell[data-sidebar="collapsed"] .side-foot .topbar-kbd {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-degraded-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-foot
+    .topbar-kbd {
     display: none;
   }
 }
@@ -537,7 +560,7 @@
     --inspector-w: 320px;
     grid-template-columns: 56px minmax(0, 1fr);
   }
-  .shell .k-logo-word {
+  .shell:where(:not([data-over])) .k-logo-word {
     display: none;
   }
   /* The sidebar is icon-only here, so the top bar's toggle has nothing to do. */
@@ -548,37 +571,46 @@
 /* The rail of icons (700 to 1199px). */
 @media (min-width: 700px) and (max-width: 1199px) {
   /* Out of sight, still the link's name. */
-  .shell .nav-label {
+  .shell:where([data-frame="computer"]:not([data-over])) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+    opacity: 0;
   }
-  .shell .beta-tag,
-  .shell .side-collapse,
-  .shell .side-foot .topbar-kbd {
+  .shell:where([data-frame="computer"]:not([data-over])) .beta-tag,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd {
     display: none;
   }
   /* The icon rail: one under another. */
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .nav-link {
     justify-content: center;
     padding: 0;
   }
-  .shell .side-sync,
-  .shell .side-foot {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell .side-sync .topbar-sync-text,
-  .shell .side-sync .topbar-degraded-text {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync-text,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-degraded-text,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync > i {
     display: none;
+  }
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync-sign {
+    display: block;
+  }
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync {
+    justify-content: center;
+    width: 44px;
+    height: 36px;
   }
 }
 /* The number of items left is a dot where there is no room for it. */
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-badge {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -593,7 +625,7 @@
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) {
-  .shell .sidebar .nav-badge {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -605,6 +637,56 @@
     background: var(--accent);
     border: 0;
     border-radius: 999px;
+  }
+}
+
+/* "Expand the sidebar" lays it over the page with its labels. The page under it does not move. It is
+   wide until the fade out has ended, so the fade can turn back halfway (useSidebarOver.ts). */
+@media (min-width: 700px) and (max-width: 1199px) {
+  .shell[data-over] .sidebar {
+    position: relative;
+    z-index: 45;
+    width: 232px;
+    border-right-color: transparent;
+    background: none;
+  }
+  .shell[data-over] .sidebar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--bg);
+    box-shadow: var(--shadow-pop);
+  }
+  .shell[data-over] .panel-resize {
+    display: none;
+  }
+  .shell[data-over] .side-sync :is(.topbar-sync-text, .topbar-degraded-text) {
+    display: inline;
+  }
+  .side-scrim {
+    position: fixed;
+    z-index: 44;
+    inset: 0 0 0 56px;
+    background: var(--scrim);
+  }
+  .shell[data-over] .sidebar::before,
+  .shell[data-over] .sidebar :is(.nav-label, .beta-tag, .k-logo-word, .topbar-kbd),
+  .shell[data-over] .side-sync :is(.topbar-sync-text, .topbar-degraded-text),
+  .side-scrim {
+    transition: opacity var(--dur) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .shell[data-over="closing"] .sidebar::before,
+  .shell[data-over="closing"] .sidebar :is(.nav-label, .beta-tag, .k-logo-word, .topbar-kbd),
+  .shell[data-over="closing"] .side-sync :is(.topbar-sync-text, .topbar-degraded-text),
+  .shell[data-over="closing"] .side-scrim {
+    opacity: 0;
+  }
+  .shell[data-over="closing"] .side-scrim {
+    pointer-events: none;
   }
 }
 
@@ -792,15 +874,50 @@
     transform: none;
   }
   .page {
-    padding: 24px 16px 48px;
+    padding: 28px 16px 48px;
   }
   /* Keep the end of the reader page clear of the open bottom sheet. */
   .shell[data-inspector="open"] .content {
     padding-bottom: 36dvh;
   }
 }
-/* Phone width: a bottom tab bar replaces the icon rail. */
-@media (max-width: 699px) {
+/* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
+   The reader on a phone on its side has its own rules, so there the frame says "computer". */
+@media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
+  :root:where(:not(:has(.shell[data-frame="computer"]))) {
+    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
+       real height, which grows with large text. */
+    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
+  }
+  :root:where(:not(:has(.shell[data-frame="computer"]))):has(.shell[data-menus="off"]) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
+  :root:where(:not(:has(.shell[data-frame="computer"])))[data-screen-keyboard]:not(
+      [data-held-page]
+    ) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))),
+  :where(:root:not(:has(.shell[data-frame="computer"]))) body {
+    overflow-x: clip;
+  }
+  /* Toasts sit above the tab bar. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))) .k-toast-viewport {
+    bottom: calc(var(--tabbar-h) + var(--s-2));
+  }
+}
+:root[data-screen-keyboard] :where(.shell[data-frame="phone"]) .sidebar {
+  display: none;
+}
+.shell:where([data-frame="phone"]),
+.shell[data-sidebar="collapsed"]:where([data-frame="phone"]) {
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  grid-template-rows: 100dvh;
+}
+:where(.shell[data-frame="phone"]) {
   /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
@@ -821,21 +938,6 @@
     opacity: 0;
     pointer-events: none;
   }
-  :root {
-    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
-       real height, which grows with large text. */
-    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
-  }
-  :root:has(.shell[data-menus="off"]) {
-    --tabbar-h: var(--safe-bottom);
-  }
-  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
-  :root[data-screen-keyboard] .sidebar {
-    display: none;
-  }
-  :root[data-screen-keyboard]:not([data-held-page]) {
-    --tabbar-h: var(--safe-bottom);
-  }
   .topbar-theme,
   .topbar-palette,
   .topbar-spacer,
@@ -846,12 +948,6 @@
   .topbar-heading {
     flex: 1 1 auto;
     min-width: 5rem;
-  }
-  .shell,
-  .shell[data-sidebar="collapsed"] {
-    grid-template-columns: minmax(0, 1fr);
-    height: 100dvh;
-    grid-template-rows: 100dvh;
   }
   .main {
     padding-bottom: var(--tabbar-h);
@@ -970,15 +1066,6 @@
   }
   /* The word sheet covers the tab bar (it sits above it, z-index 40), so its peek ends at the
      gesture line: --safe-bottom is part of the measured peek. */
-  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
-  html,
-  body {
-    overflow-x: clip;
-  }
-  /* Toasts sit above the tab bar. */
-  .k-toast-viewport {
-    bottom: calc(var(--tabbar-h) + var(--s-2));
-  }
   /* The demo notice stays on one line. */
   .shell-notice.shell-notice--demo {
     flex-wrap: nowrap;
@@ -1002,6 +1089,19 @@
   .content .k-tabs-trigger {
     flex: none;
     white-space: nowrap;
+  }
+  /* On its side a phone is wide, and the text, the page's edges and the labels stay a phone's. */
+  @media (min-width: 700px) {
+    .main {
+      font-size: 16px;
+    }
+    .k-label,
+    .k-hint {
+      font-size: 14px;
+    }
+    .page {
+      padding: 24px 16px 48px;
+    }
   }
 }
 /* A tab tints while pressed and does not move (after the phone's rules, which clear its background).
@@ -1480,7 +1580,7 @@
   min-height: 48px;
   font-size: 16px;
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lesson-hero-start {
     justify-self: stretch;
   }
@@ -1612,6 +1712,98 @@
   height: 1px;
   background: var(--line);
   pointer-events: none;
+}
+/* A phone on its side: the answers stand two by two, and the task, the question and the main button
+   stand closer together, so that the question fits over the bar. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  :root .k-lesson:has(.practice-card) {
+    --lesson-top: 8px;
+    & .k-lesson-head {
+      padding-bottom: 8px;
+    }
+    & .k-lesson-pinned {
+      padding-block: 10px calc(12px + var(--safe-bottom));
+    }
+    & .ex-choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* Beside the task: there is no room above it. */
+    & .ex-again {
+      inset: 0 0 auto auto;
+      line-height: 22px;
+    }
+    /* The width has room for most sentences in one row of tiles. */
+    & .ex-built {
+      min-height: 52px;
+      padding-bottom: 6px;
+    }
+    & .ex-input.ex-input--tall {
+      min-height: 84px;
+    }
+    /* Its 44 px to tap reach over the English under it. */
+    & .ex-blank-field {
+      position: relative;
+    }
+  }
+}
+@media (min-width: 700px) and (max-height: 399px) and (pointer: coarse) {
+  :root .k-lesson:has(.practice-card) {
+    & .ex-card {
+      gap: var(--s-2);
+    }
+    & .ex-card > .ex-en {
+      margin-top: -6px;
+    }
+    & .ex-input.ex-input--tall {
+      min-height: 72px;
+    }
+  }
+}
+/* The keyboard on a phone on its side leaves about 216 px: the counts wait, × stays at the top left
+   beside the column (CP-08b), and a tall field is one line high. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
+    & .k-lesson-counts {
+      display: none;
+    }
+    & .k-lesson-head {
+      padding-bottom: 8px;
+    }
+    & .k-lesson-pinned {
+      padding-block: 6px calc(8px + var(--safe-bottom));
+    }
+    & .ex-card {
+      gap: var(--s-2);
+    }
+    & .ex-card > .ex-en {
+      margin-top: -6px;
+    }
+    & .ex-input {
+      scroll-margin-block: 4px;
+    }
+    & .ex-input.ex-input--tall {
+      height: 48px;
+      min-height: 0;
+    }
+    & .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
+      position: fixed;
+      top: 4px;
+      left: calc(3px + var(--safe-left));
+      z-index: 1;
+      margin: 0;
+    }
+  }
+}
+/* The bar level with ×, as in the mock, where that leaves the sentence its room. */
+@media (min-width: 700px) and (min-height: 200px) and (max-height: 559px) and (pointer: coarse) {
+  :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
+    & .k-lesson-line {
+      height: 36px;
+    }
+    & .k-lesson-head {
+      padding-bottom: 0;
+    }
+  }
 }
 .practice-card .ex-strip[data-writing-feedback] {
   position: relative;
@@ -1903,7 +2095,7 @@
   margin: 6px 0 0;
   max-width: 62ch;
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .page .page-head .page-title {
     font-size: 24px;
   }
@@ -2235,7 +2427,7 @@
   }
 }
 /* A sync that stopped, on a phone (shell/DegradedIndicator.tsx): wider screens have the top bar. */
-@media (min-width: 700px) {
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
   .sync-stopped-line {
     display: none;
   }
@@ -2822,15 +3014,16 @@
 /* "Beta" beside the name: we are still testing everything. */
 .beta-tag {
   display: inline-block;
-  padding: 1px 7px;
+  padding: 1px 5px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent);
-  line-height: 1.5;
+  /* Gray: amber is for what you can press or what is open. */
+  color: var(--ink-muted);
+  line-height: 1.4;
   white-space: nowrap;
 }
 .sidebar-brand {
@@ -3266,17 +3459,17 @@
 
 /* The sidebar under a finger, on a tablet: 44px rows, also in the icon rail. */
 @media (min-width: 700px) and (pointer: coarse) {
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]) .sidebar .nav-link {
     min-height: 44px;
     min-width: 44px;
   }
-  .shell .sidebar .sidebar-brand {
+  .shell:where([data-frame="computer"]) .sidebar .sidebar-brand {
     min-height: 44px;
     min-width: 44px;
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) and (pointer: coarse) {
-  .shell .sidebar {
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar {
     padding-inline: 6px;
   }
 }

@@ -20,6 +20,42 @@
   aspect-ratio: 4 / 5;
   border-radius: 0;
 }
+/* A picture or drawing has its title small in a dark band at the bottom (the mock's .cov--art). */
+.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) {
+  justify-content: flex-end;
+  gap: 0;
+  padding: 0;
+  background: #24201d;
+}
+.cr-cover > .k-cover[data-image] .k-cover-img {
+  height: 80%;
+}
+.cr-cover > .k-cover[data-image]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 20%;
+  z-index: -1;
+  background: linear-gradient(0deg, #24201d, transparent 32%);
+}
+.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
+  position: relative;
+  margin: 0;
+  padding: 0 8px 9px 11px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #fbf6ee;
+  font-size: 13px;
+  line-height: 1.2;
+  -webkit-line-clamp: 3;
+  clip-path: inset(0 0 9px);
+  /* Lines are filled as in the mock, not balanced. */
+  text-wrap: wrap;
+}
+.cr-cover > .lib-illustrated-cover .k-cover-rule,
+.cr-cover > .k-cover[data-image] .k-cover-top {
+  display: none;
+}
 .cr-cover.k-skeleton {
   aspect-ratio: 4 / 5;
 }
@@ -43,10 +79,16 @@
   -webkit-box-orient: vertical;
 }
 .cr-t {
-  margin: 0;
+  /* The clipped box reaches under the last line, for the tails of g and j. */
+  margin: 0 0 -2px;
+  padding-bottom: 2px;
   font: 600 20px/1.2 var(--font-reading);
   -webkit-line-clamp: 3;
   line-clamp: 3;
+}
+/* The loading card's title keeps its lines and is not read. */
+.cr-t > .k-skeleton {
+  color: transparent;
 }
 .cr-meta {
   margin: 4px 0 0;
@@ -56,8 +98,9 @@
   font-variant-numeric: tabular-nums;
 }
 .cr-meta b {
+  margin-right: 5px;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 /* Two lines' room, also for a short line and for none. */
 .cr-q {
@@ -80,14 +123,15 @@
   margin: 0 0 4px;
   color: var(--ink-muted);
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+:where(.shell[data-frame="computer"]) {
   .cr {
     grid-template-columns: 112px minmax(0, 1fr);
   }
 }
 /* A narrow page or large text: the words need the whole width, so the cover stands above them, and
    its own title, which the words say again, goes. */
-@container cr (max-width: 18rem) {
+/* In em: the text's size, which larger text changes. */
+@container cr (max-width: 18em) {
   .cr {
     grid-template-columns: minmax(0, 1fr);
   }

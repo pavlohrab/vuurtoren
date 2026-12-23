@@ -78,6 +78,8 @@ export interface LiveTodayDeps {
       opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
+    /** False while `freshCount` still lacks what the server has for the topic. */
+    topicCounted?(topicId: string): boolean;
     /** A grammar lesson of the plan, made before it is opened. Without it the day has none. */
     grammarAhead?(
       refs: readonly ItemRef[],
@@ -89,6 +91,14 @@ export interface LiveTodayDeps {
       refs: readonly ItemRef[],
       opts: { noVoice: boolean; read?: RefFacts },
     ): Promise<Set<ItemRef>>;
+    /** The same for named words, with the text they were tapped in; null reads no text. */
+    askableKeys?(
+      keys: readonly string[],
+      textId?: string | null,
+      opts?: Pick<TodayOptions, "noVoice">,
+    ): Promise<Set<string>>;
+    /** The words with their article, as far as this device knows. Without it the words alone. */
+    wordNames?(keys: readonly string[]): Promise<string[]>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
     /** That question for as long as it has no answer, also when no number waits for it any more. */
@@ -958,6 +968,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     listNow: () => waitingFor("normal", listNow),
     doneDays,
     noteDone,
+    notAskedOn,
+    noteNotAsked,
+    /** The screen found no Dutch voice at its last look or Start. */
+    voiceOff: () => noVoice,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
       opts?.later ? openRefs() : waitingFor("normal", openRefs),

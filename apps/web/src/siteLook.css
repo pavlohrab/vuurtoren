@@ -34,7 +34,7 @@
     border-radius: 16px 16px 0 0;
   }
 }
-@media (max-width: 699px) {
+@media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
   :root .nav-link .nav-icon::before,
   :root .nav-more .nav-icon::before,
   :root .nav-link .nav-badge {
@@ -46,19 +46,19 @@
 }
 
 /* ---------- Shell (the sidebar; the phone's tab bar keeps its own look) ---------- */
-@media (min-width: 700px) {
-  :root .nav-link[data-status="active"],
-  :root .nav-link[data-active] {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-    font-weight: 600;
-  }
-  :root .nav-badge {
-    border: 1.5px solid var(--line-strong);
-    border-radius: 0;
-    background: transparent;
-    font-weight: 600;
-  }
+:root :where(.shell[data-frame="computer"]) .nav-link[data-status="active"],
+:root :where(.shell[data-frame="computer"]) .nav-link[data-active] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  font-weight: 600;
+}
+:root :where(.shell[data-frame="computer"]) .nav-badge {
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
 }
 :root .beta-tag {
   border-radius: 0;
@@ -66,6 +66,27 @@
 }
 :root .k-chip {
   border-width: 1.5px;
+}
+
+:root :where(.shell[data-frame="computer"]) .sidebar .nav-link {
+  font-size: 15px;
+}
+/* The foot's two buttons look alike: a ruled box, with the key bare inside it. */
+:root .side-foot .k-btn.side-collapse {
+  border: 1px solid var(--line-strong);
+}
+@media (pointer: fine) {
+  :root .side-foot .k-btn.side-collapse {
+    width: 34px;
+    min-height: 30px;
+    height: 30px;
+  }
+}
+:root .side-foot .topbar-kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
 }
 
 /* ---------- Buttons: square, the secondary one ruled in ink ---------- */
@@ -106,10 +127,8 @@
   line-height: 0.95;
   letter-spacing: -0.02em;
 }
-@media (max-width: 699px) {
-  :root .page .page-head .page-title {
-    font-size: 34px;
-  }
+:root :where(.shell[data-frame="phone"]) .page .page-head .page-title {
+  font-size: 34px;
 }
 
 /* ---------- Notes of Today and Library ---------- */
@@ -155,11 +174,9 @@
 :root .lib-menu {
   border-radius: 0;
 }
-@media (max-width: 699px) {
-  :root .lib-stories-title,
-  :root .lib-own-title {
-    font-size: 24px;
-  }
+:root :where(.shell[data-frame="phone"]) .lib-stories-title,
+:root :where(.shell[data-frame="phone"]) .lib-own-title {
+  font-size: 24px;
 }
 
 /* ---------- The reader: the book stays two pages, mounted like the site's sheets ---------- */

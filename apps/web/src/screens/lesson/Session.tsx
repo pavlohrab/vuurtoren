@@ -31,6 +31,7 @@ import {
   androidStopListening,
 } from "../../platform/androidListen.js";
 import { micPlace } from "../../platform/index.js";
+import { onScreenKeyboard } from "../../platform/screenKeyboard.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { speakDutch } from "../../practice/speech.js";
 import { toWav16k } from "../../practice/wav.js";
@@ -157,6 +158,7 @@ export function Session({
   const shownId = current?.id;
   useBand();
   const [foot] = useState(footPlace);
+  useFieldInSight(cardRef);
   // The focus goes to the task (a field has taken it already), and to Continue after an answer.
   // A dialog, a toast or the word panel keeps it.
   useLayoutEffect(() => {
@@ -406,6 +408,18 @@ function Arriving({
         e.stopPropagation();
       }}
     />
+  );
+}
+
+/** The keyboard came up: the field it types into stays in sight, above the band with Check. */
+function useFieldInSight(card: React.RefObject<HTMLElement | null>) {
+  useEffect(
+    () =>
+      onScreenKeyboard(({ up, field }) => {
+        if (up && field && card.current?.contains(field))
+          field.scrollIntoView?.({ block: "nearest" });
+      }),
+    [card],
   );
 }
 

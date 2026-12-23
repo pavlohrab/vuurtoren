@@ -314,6 +314,33 @@ async function markChanges(
   }));
 }
 
+/** See `Repository.wordsMoved`. */
+export async function wordsMoved(
+  driver: SqlDriver,
+  lang: string,
+  since: number,
+  until: number,
+): Promise<Set<string>> {
+  const words = await wordsNow(driver, lang);
+  const rows = await driver.exec(
+    `SELECT json_extract(payload, '$.key') AS key FROM events
+      WHERE type IN ('WordStateSet', 'WordStateCleared', 'MarkedKnownInAnki')
+        AND created_at >= ?2 AND created_at < ?3 AND json_extract(payload, '$.lang') = ?1
+     UNION
+     SELECT n.key FROM events e
+       CROSS JOIN json_each(e.payload, '$.changes') c
+       LEFT JOIN native_card_moves m
+         ON m.lang = ?1 AND m.card = json_extract(c.value, '$.cardId')
+       JOIN native_cards k ON k.id = coalesce(m.to_card, json_extract(c.value, '$.cardId'))
+       JOIN native_notes n ON n.id = k.note_id
+      WHERE e.type = 'NativeCardsChanged' AND e.created_at >= ?2 AND e.created_at < ?3
+        AND json_extract(e.payload, '$.lang') = ?1 AND n.key IS NOT NULL
+        AND (json_type(c.value, '$.schedule') IS NOT NULL OR json_type(c.value, '$.due') IS NOT NULL)`,
+    [lang, since, until],
+  );
+  return new Set(rows.map((r) => words.get(String(r["key"])) ?? String(r["key"])));
+}
+
 /** See `Repository.practiceHistory`. */
 export async function practiceHistory(
   driver: SqlDriver,

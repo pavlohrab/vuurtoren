@@ -235,13 +235,13 @@
   font-size: 14px;
   animation: k-fade-in var(--dur) var(--ease-out);
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .word-stack-undo {
     bottom: calc(var(--tabbar-h) + var(--s-3));
   }
 }
 /* A phone: the card and its two buttons fit above the tab bar without scrolling. */
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .word-stack {
     gap: var(--s-3);
   }

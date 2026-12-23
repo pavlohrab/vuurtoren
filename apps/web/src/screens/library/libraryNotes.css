@@ -21,7 +21,7 @@
   color: var(--ink-muted);
   font-size: 14px;
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .today-setup {
     flex-wrap: wrap;
   }
@@ -68,7 +68,7 @@
   flex-wrap: wrap;
   gap: var(--s-2);
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .support-card {
     flex-wrap: wrap;
   }

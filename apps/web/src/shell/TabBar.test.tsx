@@ -105,7 +105,7 @@ describe("the phone's tab bar", () => {
       "Support",
       "Feedback",
       "Progress",
-      "Open command palette",
+      "Command menu",
     ])
       expect(sheet).toHaveTextContent(name);
     vi.unstubAllEnvs();
@@ -192,9 +192,12 @@ describe("the sidebar", () => {
     await screen.findByRole("heading", { level: 1, name: "Today" });
     const nav = await main();
     expect(document.querySelector(".topbar")).toBeNull();
-    await userEvent.click(within(nav).getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(within(nav).getByRole("button", { name: "Collapse the sidebar" }));
     expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
-    expect(within(nav).getByRole("button", { name: "Open command palette" })).toBeVisible();
+    const palette = within(nav).getByRole("button", { name: "Command menu (Ctrl K)" });
+    expect(palette).toBeVisible();
+    // Only the key: ⌘ means nothing beside Ctrl.
+    expect(palette.querySelector("svg.lucide-command")).toBeNull();
     expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
   });
 

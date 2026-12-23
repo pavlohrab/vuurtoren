@@ -7,6 +7,14 @@
 .td-reading + .td-plate {
   margin-top: 32px;
 }
+/* A notice has one line under it, not a second one under the head's, and 20 px to the next part. */
+:root .td-page .k-notice {
+  border-top: 0;
+}
+.td-page .k-notice + .td-reading,
+.td-reading + .k-notice {
+  margin-top: 20px;
+}
 
 /* On a computer the page is 1200 px wide at most with its padding. What you can also do today is a
    second column from 1080 px of content, and stands under the rest below that. The page's own width
@@ -14,7 +22,7 @@
 .td-page {
   container: td / inline-size;
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+:where(.shell[data-frame="computer"]) {
   .td-page {
     max-width: 1200px;
     margin-left: max(0px, (100% - 1200px) / 2);
@@ -28,6 +36,26 @@
     gap: 40px;
     align-items: start;
   }
+}
+
+/* ---------- Loading ---------- */
+/* The bars are the mock's (.td-skel): darker than the paper, so that they are seen in dark too. */
+.td-page {
+  --sk: color-mix(in srgb, var(--surface-2) 55%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--sheet) 70%, var(--sk));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .td-page {
+    --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+    --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+  }
+}
+:root[data-theme="dark"] .td-page {
+  --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
+  --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
+}
+.td-page .k-skeleton {
+  background-image: linear-gradient(90deg, var(--sk) 30%, var(--sk-hi) 50%, var(--sk) 70%);
 }
 
 /* ---------- The card ---------- */
@@ -50,6 +78,16 @@
 }
 .td-line > span {
   display: block;
+}
+/* What a day back says, under a thin rule (the mock's .lc-note). */
+.td-note {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  text-wrap: pretty;
 }
 .td-act {
   display: flex;
@@ -98,10 +136,8 @@
 div.td-count > .td-bar {
   flex: 1;
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  :root .td-page .td-title {
-    font-size: 32px;
-  }
+:root :where(.shell[data-frame="computer"]) .td-page .td-title {
+  font-size: 32px;
 }
 
 /* ---------- The beam ---------- */

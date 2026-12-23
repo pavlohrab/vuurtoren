@@ -4,6 +4,7 @@ import type {
   DayMark,
   Exercise,
   GoalPart,
+  ItemRef,
   LessonHolds,
   Minutes,
   RunDisplay,
@@ -69,7 +70,12 @@ export interface GrammarSlip {
 export interface Slips {
   met: (Slip & { textId: string; title: string }) | null;
   mistakes: Slip | null;
+  /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
+  /**
+   * A row leads to the topic's page, which checks its sentences and says when it has none. It never
+   * starts a lesson directly: on Practice nothing asks whether the topic has any.
+   */
   topics: GrammarSlip[];
 }
 
@@ -129,8 +135,28 @@ export interface TodayDataServices {
   firstWeek(): Promise<boolean>;
   storyEnd(textId: string): Promise<{ knows90: boolean; levelLine: boolean }>;
   storyEndSeen(): Promise<void>;
-  slips(place: "today" | "practice"): Promise<Slips>;
-  startMoreWords(): Promise<Exercise[]>;
+  /**
+   * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
+   * the lesson asks.
+   */
+  slips(place: "today" | "practice", opts?: Pick<TodayOptions, "noVoice">): Promise<Slips>;
+  /**
+   * A lesson of the words that `more` names, with one exercise for each. A call while it is being
+   * made gets the same lesson.
+   */
+  startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * The next ten words that are due and did not fit in the day's list, the earliest due first, of
+   * those that this device can ask. `left` is all that is due, also what can't be asked here; no
+   * screen shows it. Null before the list is done, with words in Anki and when there is none.
+   */
+  moreDue(): Promise<{ refs: ItemRef[]; left: number } | null>;
+  /**
+   * A lesson of the words that `moreDue` named, with one exercise for each. The answers count as
+   * those of the list do. A call while it is being made gets the same lesson. `noVoice` is what
+   * `today` was told.
+   */
+  startMoreDue(opts?: TodayOptions): Promise<Exercise[]>;
 }
 
 /** What each of the files behind Today's data gets. */
@@ -139,7 +165,14 @@ export type TodayDataDeps = LiveTodayDeps & {
   /** The list as Today sees it. */
   list: Pick<
     ReturnType<typeof createLiveToday>,
-    "listNow" | "doneDays" | "noteDone" | "reviewPlan" | "doneFacts"
+    | "listNow"
+    | "doneDays"
+    | "noteDone"
+    | "reviewPlan"
+    | "doneFacts"
+    | "notAskedOn"
+    | "noteNotAsked"
+    | "voiceOff"
   >;
   storage: KeyValueStorage;
   /** The share of the words known in a stored news item or story of the day. */
