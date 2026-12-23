@@ -116,9 +116,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
-  // The page without a trailing slash, as the lists of pages have it.
-  const path = pageOf(pathname);
-  const inReader = path === READER;
+  const inReader = pageOf(pathname) === READER;
   const phone = !useIsComputer(inReader);
   const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
@@ -410,6 +408,8 @@ export function AppShell() {
     canAdd,
   ]);
 
+  // The page without a trailing slash, as the lists of pages have it.
+  const path = pageOf(pathname);
   const menus = menuHolds === 0 && !NO_MENUS.includes(path);
   const bare = MOVED.includes(path);
   // The column of signs, which opens over the page. The reader keeps its own frame.
