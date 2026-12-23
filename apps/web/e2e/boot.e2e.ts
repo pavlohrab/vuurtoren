@@ -458,4 +458,64 @@ test.describe("the loading screen never holds the app", () => {
     await expect(page.locator("#boot")).toHaveCount(0);
     await appOpens(page);
   });
+
+  // The way to the offline page must end, whatever comes back for its address.
+  test.describe("code that throws does not go round", () => {
+    const breaks = (page: Page) =>
+      page.addInitScript(() =>
+        Object.defineProperty(document, "getElementById", {
+          value() {
+            throw new Error("broken");
+          },
+        }),
+      );
+    /** A loop would have loaded many more pages by then. */
+    const settle = (page: Page) => page.waitForTimeout(3000);
+
+    test("with the service worker and no network: the offline page", async ({ page, context }) => {
+      await page.goto("/?demo");
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+      await context.setOffline(true);
+      await breaks(page);
+      const loads = documents(page);
+      await page.goto("/", { waitUntil: "commit" });
+      await settle(page);
+      expect(loads).toEqual(["/", "/", "/offline.html"]);
+      await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+    });
+
+    for (const [when, prepare, want] of [
+      ["as it is", async () => undefined, ["/", "/", "/offline.html"]],
+      [
+        "with a storage that refuses",
+        (page: Page) =>
+          page.addInitScript(() =>
+            Object.defineProperty(window, "sessionStorage", {
+              get() {
+                throw new DOMException("refused", "SecurityError");
+              },
+            }),
+          ),
+        ["/", "/offline.html"],
+      ],
+      [
+        "without boot.js",
+        (page: Page) => page.route("**/boot.js", (route) => route.abort()),
+        ["/", "/offline.html"],
+      ],
+    ] as const)
+      // The tests' browser waits for no drawing, so a loop would spin at once.
+      test(`the offline address answers with the app, ${when}`, async ({ page }) => {
+        await breaks(page);
+        await prepare(page);
+        const app = await (await page.request.get("/")).text();
+        await page.route("**/offline.html", (route) =>
+          route.fulfill({ contentType: "text/html", body: app }),
+        );
+        const loads = documents(page);
+        await page.goto("/", { waitUntil: "commit" });
+        await settle(page);
+        expect(loads).toEqual(want);
+      });
+  });
 });

@@ -31,7 +31,7 @@ async function load(): Promise<void> {
     console.error("The app did not load:", e);
     // After an update the service worker of the version before can still give its own boot.js.
     if (page.__vuurtorenBootFailed) page.__vuurtorenBootFailed();
-    else location.replace("/offline.html");
+    else if (location.pathname !== "/offline.html") location.replace("/offline.html");
     return;
   }
   try {

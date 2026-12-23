@@ -17,7 +17,8 @@
     } catch {
       // No storage: it could not know that it has tried, so it does not try again.
     }
-    location.replace("/offline.html");
+    // The offline address can be answered with the app again, and that must not go round.
+    if (location.pathname !== "/offline.html") location.replace("/offline.html");
   };
   window.addEventListener(
     "error",
