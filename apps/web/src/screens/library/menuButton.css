@@ -44,6 +44,9 @@
   content: "";
   position: absolute;
   inset: -6px;
+  /* Against the finger's ring of library.css, whose size would win over the inset. */
+  width: auto;
+  height: auto;
   min-width: 0;
   min-height: 0;
   transform: none;
