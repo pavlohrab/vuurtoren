@@ -16,6 +16,7 @@ import { Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
 import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
+import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
 import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
@@ -110,6 +111,8 @@ export function Today() {
   };
   // One lesson or text before the lamp comes on, as this page knew it last.
   const lastLayer = weather?.stage === 0 && !weather.lit;
+  // After a lesson the beam lights in the weather as it is now.
+  const lights = playOf(view) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => (
       <>
@@ -117,7 +120,8 @@ export function Today() {
         <Postcard view={view} />
       </>
     ),
-    LessonPlate: () => card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer),
+    LessonPlate: () =>
+      card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer || lights),
     DoneCard: () => card(view && <DoneCard view={view} />, true),
     NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),

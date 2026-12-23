@@ -22,7 +22,7 @@ import {
 import type { AnswerResult, KnownUndo } from "../services/types.js";
 import { saving } from "./answerSaves.js";
 import { isListening } from "./lesson/prepare.js";
-import { countLessonToday } from "./lessonToday.js";
+import { countLessonToday, lessonFinished } from "./lessonToday.js";
 import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
 
@@ -492,7 +492,9 @@ export function usePracticeSession(
   // The end shows at once, before the next paint (no frame of the old card).
   const { ended } = s;
   useLayoutEffect(() => {
-    if (ended) finishRef.current(ended.answered, ended.skipped);
+    if (!ended) return;
+    if (ended.answered.length > 0) lessonFinished();
+    finishRef.current(ended.answered, ended.skipped);
   }, [ended, finishRef]);
 
   // Every move stops what is still being said: it belongs to the exercise that went. A layout

@@ -1,6 +1,7 @@
 /** The day's lighthouse, with the weather of the days away on it (weathering.ts). */
 import { type CSSProperties, useId, useSyncExternalStore } from "react";
 import { motionAttr, useMotion } from "@app/ui";
+import { useFeel } from "../../practice/feel.js";
 import type { Weather } from "../../services/todayTypes.js";
 import { FACE, FOOT, LANTERN, MIST, type Piece } from "./weatherArt.js";
 import { type Drawn, drawnOf, isOn } from "./weathering.js";
@@ -48,7 +49,7 @@ const isSeen = () => document.visibilityState !== "hidden";
 
 /** The mist, which drifts only while someone can see it. */
 function Mist({ drawn }: { drawn: Drawn }) {
-  const moves = useMotion();
+  const moves = useMotion(useFeel().movement);
   const seen = useSyncExternalStore(onShow, isSeen);
   const drifts = moves && seen && MIST.some((piece) => isOn(piece, drawn));
   return (
@@ -61,7 +62,7 @@ function Mist({ drawn }: { drawn: Drawn }) {
 export function Lighthouse({ weather, lit }: { weather: Weather | null; lit: boolean }) {
   const drawn = drawnOf(weather);
   const cut = useId();
-  const moves = useMotion();
+  const moves = useMotion(useFeel().movement);
   return (
     <svg
       className="td-lh"

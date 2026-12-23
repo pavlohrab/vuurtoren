@@ -3,13 +3,26 @@
  * and the day's count. They never change place, so nothing moves under the thumb after a lesson.
  */
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Plate, Skeleton } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
 import { LIT_AGAIN, countLine } from "../../todayText.js";
+import { moving, useFeel } from "../../practice/feel.js";
+import { forgetFinished } from "../lessonToday.js";
 import { Beam } from "./Beam.js";
+import {
+  type Words,
+  landOf,
+  lessonsDone,
+  playBeam,
+  playOf,
+  wordsOf,
+  writeShown,
+} from "./beamPlay.js";
 import { DayList } from "./DayList.js";
 import { useWeather } from "./useWeather.js";
+import { coneLevel, flickerOf } from "./weathering.js";
 
 /** A line of the card whose words are not known yet: a bar in its place. */
 export function Bar({ width }: { width: string }) {
@@ -52,6 +65,48 @@ function CountRow({ view }: { view: TodayView }) {
   );
 }
 
+/** The card as it stood last, for the words that change after a lesson. */
+let stood: Words | null = null;
+/** An answer that is still being saved can bring the lesson this long after the card, ms. */
+const LATE_MS = 2000;
+
+/** Shows once on the card what the lesson that just ended did, and draws the weather for it. */
+function useBeamPlay(view: TodayView | null) {
+  const card = useRef<HTMLElement>(null);
+  const moves = moving(useFeel());
+  const weather = useWeather(view !== null, (now) => {
+    const play = playOf(view);
+    return play && landOf(play, flickerOf(now), moves);
+  });
+  useLayoutEffect(() => {
+    const done = view && lessonsDone(view);
+    if (!view || done === null || !card.current) return;
+    const old = stood;
+    stood = wordsOf(card.current, view);
+    const play = playOf(view);
+    writeShown({ day: view.plan.day, done });
+    if (!play) return;
+    forgetFinished();
+    const { now, before, letGo } = weather;
+    playBeam(card.current, play, {
+      moves,
+      flicker: flickerOf(now),
+      light: coneLevel(before ?? now),
+      lamp: !!now?.lit && !!before && !before.lit,
+      old,
+      view,
+      onEnd: () => flushSync(letGo),
+    });
+  });
+  const stands = view !== null;
+  useEffect(() => {
+    if (!stands) return;
+    const timer = setTimeout(forgetFinished, LATE_MS);
+    return () => clearTimeout(timer);
+  }, [stands]);
+  return { card, ...weather };
+}
+
 export function PlateRows({
   view,
   title,
@@ -78,7 +133,7 @@ export function PlateRows({
   busy?: boolean;
 }) {
   const id = useId();
-  const { weather, now } = useWeather(view !== null);
+  const { card, weather, now } = useBeamPlay(view);
   const lit = !!now?.lit;
   // Nothing moves on a card that stands. A line that comes later than the card takes the place of
   // the one that is there, or waits for the next visit.
@@ -86,6 +141,7 @@ export function PlateRows({
   const says = lit && (note || inTime) ? LIT_AGAIN : note;
   return (
     <section
+      ref={card}
       className="td-plate"
       aria-busy={busy || undefined}
       {...(title ? { "aria-labelledby": id } : {})}

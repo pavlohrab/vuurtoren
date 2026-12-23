@@ -4,6 +4,7 @@ import type { Weather } from "../../services/todayTypes.js";
 import type { TodayView } from "../../services/types.js";
 import { Lighthouse } from "./Lighthouse.js";
 import { coneLevel } from "./weathering.js";
+import "./beam.css";
 
 type Holds = TodayView["holds"];
 
@@ -29,6 +30,19 @@ function piecesOf(lessons: number, holds: Holds): { size: number; gap: number }[
 }
 
 const sum = (numbers: number[]) => numbers.reduce((a, n) => a + n, 0);
+
+/**
+ * What there is to see of the lessons done since Today showed the day last. A part of a lesson is
+ * nothing yet, and the last of the day's `lessons` lights it all.
+ */
+export function beamChange(
+  before: number | null,
+  now: number,
+  lessons = Infinity,
+): "none" | "segment" | "lit" {
+  if (before === null || Math.floor(now) <= Math.floor(before)) return "none";
+  return now >= lessons ? "lit" : "segment";
+}
 
 /** `done` counts lessons: 2.5 is two and a half. `holds` is what today() says of each lesson. */
 export function Beam({

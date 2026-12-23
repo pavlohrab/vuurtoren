@@ -1,6 +1,6 @@
 /** The weather on the lighthouse, for Today's page and for the lighthouse on it. */
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useServices } from "../../services/context.js";
 import type { AppServices } from "../../services/types.js";
 import type { Weather } from "../../services/todayTypes.js";
@@ -43,8 +43,12 @@ const BEFORE_MS = 150;
 /**
  * The weather to draw, and as it is `now`. A lighthouse that comes back repaired stands for a
  * moment as it was seen last, so that the layer is seen to go. `on` is false where none is drawn.
+ * After a lesson `landing` says when that is, ms; `letGo` ends the moment at once.
  */
-export function useWeather(on: boolean): { weather: Weather | null; now: Weather | null } {
+export function useWeather(
+  on: boolean,
+  landing?: (now: Weather | null) => number | null,
+): { weather: Weather | null; now: Weather | null; before: Weather | null; letGo: () => void } {
   const services = useServices();
   const qc = useQueryClient();
   const query = useQuery({ ...weatherQuery(services), refetchOnMount: false });
@@ -53,9 +57,11 @@ export function useWeather(on: boolean): { weather: Weather | null; now: Weather
   useEffect(() => {
     if (on) LAST.set(qc, now);
   }, [on, qc, now]);
+  const [wait] = useState(() => landing?.(now) ?? BEFORE_MS);
+  const letGo = useCallback(() => setBefore(null), []);
   useEffect(() => {
-    const timer = setTimeout(() => setBefore(null), BEFORE_MS);
+    const timer = setTimeout(letGo, wait);
     return () => clearTimeout(timer);
-  }, []);
-  return { weather: now && before?.days === now.days ? before : now, now };
+  }, [letGo, wait]);
+  return { weather: now && before?.days === now.days ? before : now, now, before, letGo };
 }

@@ -18,6 +18,7 @@ import {
   minutesFor,
   nextLesson,
   nextStudyDayStart,
+  parseRef,
   planProgress,
   ref,
   studyDayStart,
@@ -25,7 +26,7 @@ import {
 } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { MOCK_MEANINGS } from "./mockPractice.js";
-import type { Slips, TodayDataServices } from "./todayTypes.js";
+import type { Slips, TodayDataServices, Weather } from "./todayTypes.js";
 import type { AppServices, TodayServices } from "./types.js";
 
 const DAYS = ["normal", "half", "done", "first", "none", "back", "kinds"] as const;
@@ -45,6 +46,12 @@ const ENDS = {
   back1: { day: "back", due: 0, moreUsed: false },
   back2: { day: "back", due: 0, moreUsed: false },
   lit: { day: "done", due: 0, moreUsed: false },
+  // Days on which a finished lesson counts, each lesson with one exercise: from the first lesson
+  // or the last one, on a normal day and after 16 days away.
+  walk: { day: "normal", due: 0, moreUsed: false, walk: true },
+  walkend: { day: "normal", due: 0, moreUsed: false, walk: true },
+  walkback: { day: "back", due: 0, moreUsed: false, walk: true },
+  walklit: { day: "back", due: 0, moreUsed: false, walk: true },
 } as const;
 type End = keyof typeof ENDS;
 export type MockDay = (typeof DAYS)[number] | End;
@@ -270,6 +277,7 @@ export function createMockToday(
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
   const stop = day === "first" || asked === "common" ? "A1" : "A2";
+  const walk = end !== null && "walk" in end;
   const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
   let moreUsed: boolean = end?.moreUsed ?? false;
   const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
@@ -322,6 +330,17 @@ export function createMockToday(
     };
   }
 
+  /** The next lesson is done. */
+  function finishLesson() {
+    for (const r of nextLesson(plan(), done, LESSON_SIZE)?.refs ?? []) {
+      const p = parseRef(r);
+      if (p.type === "c") done.cards.add(p.cardId);
+      else if (p.type === "n") done.keys.add(p.key);
+      else done.planRefs.add(r);
+    }
+  }
+  if (asked === "walkend" || asked === "walklit") for (let i = 0; i < 3; i++) finishLesson();
+
   /** The days that counted, by how many study days ago each was. */
   function history() {
     const today = studyDayStart(clock());
@@ -336,7 +355,7 @@ export function createMockToday(
       for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
     } else if (day !== "first") {
       for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
-      if (DONE[day]) mark(0, "counted");
+      if (DONE[day] || (walk && progressOf(plan()).done > 0)) mark(0, "counted");
     } else if (end) {
       mark(0, "counted");
     }
@@ -412,8 +431,9 @@ export function createMockToday(
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
         // The lesson of kinds is as long as its list; the others as their card says.
-        exercises:
-          day === "kinds"
+        exercises: walk
+          ? lessonOf(MET.slice(0, 1), "walk")
+          : day === "kinds"
             ? KINDS.filter((e) => !opts?.noVoice || !isListening(e))
             : fill(
                 (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
@@ -428,6 +448,7 @@ export function createMockToday(
     async answerExercise(exercise, attempt) {
       if (exercise.id.startsWith("more-")) moreUsed = true;
       if (exercise.id.startsWith("due-")) dueDone.add(exercise.key);
+      if (exercise.id === `walk-${MET[0]![0]}`) finishLesson();
       return deps.answer(exercise, attempt);
     },
     textsRead: () => answer([]),
@@ -463,6 +484,14 @@ export function createMockToday(
     weather: () => {
       const lit = asked === "lit";
       if (day !== "back" && !lit) return answer(null);
+      if (walk) {
+        const { lessons, lessonsLeft, finished } = progressOf(plan());
+        const stage = Math.max(
+          0,
+          awayStage(awayDays) - (lessons - lessonsLeft),
+        ) as Weather["stage"];
+        return answer({ stage, lit: finished, days: awayDays, note: false });
+      }
       const stage = lit ? 0 : awayStage(awayDays);
       return answer({ stage, lit, days: awayDays, note: !lit && !noteSeen });
     },
