@@ -48,7 +48,9 @@ export function Today() {
   const today = useTodayView();
   const view = today.view ?? null;
   const native = useNativeMode();
-  const anki = useNativeModeKnown() && !native;
+  const known = useNativeModeKnown();
+  // A list from today() says the words are here, whatever the count of them said.
+  const anki = !view && known && !native;
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],

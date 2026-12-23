@@ -146,6 +146,16 @@ describe("the page", () => {
     expect(document.querySelector(".td-plate")).toBeNull();
   });
 
+  it("the review count fails: the lesson card stays", async () => {
+    const reviewOverview = vi.fn(async () => Promise.reject(new Error("offline")));
+    renderApp("/", { ...demo({ day: "normal" }), reviewOverview });
+    await start();
+    await waitFor(() => expect(reviewOverview).toHaveBeenCalled());
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(await start()).toBeVisible();
+    expect(document.querySelector(".td-page [data-waiting]")).toBeNull();
+  });
+
   it("today() fails: the page says so and offers another try", async () => {
     let broken = true;
     const services = demo({ day: "normal" });
