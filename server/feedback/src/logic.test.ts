@@ -185,6 +185,13 @@ describe("the public issue", () => {
     ["'s avonds, can't", "'s avonds, can't"],
     ["’s avonds, can’t", "’s avonds, can’t"],
     ["Where is it? Not here.", "Where is it? Not here."],
+    [
+      `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
+      `Unexpected token '<', "…"... is not valid JSON`,
+    ],
+    ["undefined (evaluating 'e.words?.length')", "undefined (evaluating 'e.words?.length')"],
+    ["open /run/media/sanne/My stick/x.db: denied", "open /run/media/…: denied"],
+    ["open /Volumes/Sanne/x.db: denied", "open /Volumes/…: denied"],
   ])("keeps what is private out of %s", (error, out) => expect(withoutQuoted(error)).toBe(out));
 
   it("cuts no emoji in half", () => {
@@ -199,6 +206,11 @@ describe("the public issue", () => {
     if (!("report" in long)) throw new Error("refused");
     expect(long.report.errors[0]).toBe(`${"a".repeat(299)}😀`);
     expect(long.report.name).not.toMatch(broken);
+    // The app cuts by UTF-16 unit, so half an emoji can arrive.
+    const half = readReport({ ...sent, errors: [`${"a".repeat(299)}\ud83d`], name: "Sanne \ud83d" });
+    if (!("report" in half)) throw new Error("refused");
+    expect(half.report.errors[0]).toBe("a".repeat(299));
+    expect(half.report.name).not.toMatch(broken);
     expect(topicTitle({ ...report, name: "n".repeat(119), device: "😀" })).not.toMatch(broken);
   });
 

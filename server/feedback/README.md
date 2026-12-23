@@ -8,8 +8,8 @@ your reply in the app, if they agreed to replies.
 public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
 buttons away. A long issue comes as a file. The issue holds the text or the voice note as text,
 the app version, the kind of device, the errors and the name of the screen. In an error, we leave
-out quoted words and what follows `/home/`, `/Users/` or a drive letter. An address in an error
-keeps its host. In the body, the text of the tester is in a code block, so an @name in it notifies
+out quoted words and what follows `/home/`, `/Users/`, `/media/`, `/Volumes/` or a drive letter. An
+address in an error keeps its host. In the body, the text of the tester is in a code block, so an @name in it notifies
 nobody. The title is taken from that text and is not in a code block.
 
 It runs on Cloudflare's free plan: a Worker, one D1 database, one R2 bucket for the screenshots and

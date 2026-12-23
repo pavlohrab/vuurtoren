@@ -38,8 +38,9 @@ export const LIMITS = {
 
 const ID = /^[a-z0-9-]{8,64}$/i;
 
-/** The first `max` characters. By code point, so that no emoji is cut in half. */
-const cut = (text: string, max: number) => Array.from(text).slice(0, max).join("");
+/** The first `max` characters, without half an emoji: Telegram refuses broken text. */
+const cut = (text: string, max: number) =>
+  Array.from(text).slice(0, max).join("").replace(/\p{Surrogate}/gu, "");
 
 /** The report as sent, checked and trimmed; a reason when it can't be taken. */
 export function readReport(raw: unknown): { report: Report } | { error: string } {
@@ -158,11 +159,11 @@ export function issueScreen(screen: string): string {
  * turn the pairs round.
  */
 const QUOTED =
-  /"(?:\\[\s\S]|[^"\\]|(?<=\s)"|"(?=[\p{L}\p{N}]))*(?:"|\\?$)|“[^”]*(?:”|$)|„[^”“]*(?:[”“]|$)|«[^»]*(?:»|$)|‘[\s\S]*?(?:’(?!\p{L})|$)|`[^`]*(?:`|$)/gu;
+  /"(?:\\[\s\S]|[^"\\]|(?<=\s)"(?!\.\.\.)|"(?=[\p{L}\p{N}]))*(?:"|\\?$)|“[^”]*(?:”|$)|„[^”“]*(?:[”“]|$)|«[^»]*(?:»|$)|‘[\s\S]*?(?:’(?!\p{L})|$)|`[^`]*(?:`|$)/gu;
 const CLOSING: Record<string, string> = { '"': '"', "“": "”", "„": "”“", "«": "»", "‘": "’", "`": "`" };
 
-/** What follows /home/, /Users/ or C:\ can hold an account name or a book title, up to ": ". */
-const PATH = /(\/home\/|\/Users\/|(?<![a-z])[a-z]:[\\/])(?:(?!: ).)+/gi;
+/** What follows /home/, /Users/, /media/, /Volumes/ or C:\ can hold an account name or a book title, up to ": ". */
+const PATH = /(\/home\/|\/Users\/|\/media\/|\/Volumes\/|(?<![a-z])[a-z]:[\\/])(?:(?!: ).)+/gi;
 
 /** An error without what it quotes, an address without its path, and a path without its names. */
 export function withoutQuoted(error: string): string {
@@ -184,7 +185,7 @@ export function withoutQuoted(error: string): string {
       })
       // An address without a scheme loses what follows its question mark.
       .replace(
-        /((?:\/|\b[\w-]+\.[a-z]{2,})[^\s?"'<>`]*)\?(?:(?!:\s)[^\s"'<>`)])+/gi,
+        /((?:\/|\b[\w-]+\.[a-z]{2,})[^\s?"'<>`]*)\?(?!\.)(?:(?!:\s)[^\s"'<>`)])+/gi,
         "$1",
       )
       .replace(PATH, "$1…")

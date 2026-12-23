@@ -298,7 +298,7 @@ describe("Pavlo reads the issue before it is public", () => {
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await press(data);
-    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNKNOWN);
+    expect(f.telegram.last("answerCallbackQuery").body).toMatchObject({ text: UNKNOWN, show_alert: true });
     expect(log).toHaveBeenCalled();
     await press(data);
     expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNFINISHED);
@@ -317,11 +317,42 @@ describe("Pavlo reads the issue before it is public", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await press(data);
     expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNKNOWN);
-    expect(log).toHaveBeenCalled();
+    // The address is known, so the log has it.
+    expect(log).toHaveBeenCalledWith("https://github.com/test/test/issues/1", expect.any(Error));
     await press(data);
     expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNFINISHED);
     expect(f.github.calls).toHaveLength(1);
     expect(row()).toEqual({ status: "making", issue: null });
+    vi.restoreAllMocks();
+  });
+
+  it("GitHub hangs: we stop after ten seconds, and nobody knows", async () => {
+    const data = await shown();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      if (!url.startsWith("https://api.github.com/")) return f.fetch(url, init);
+      if (init.signal?.aborted) return Promise.reject(new Error("took too long"));
+      return f.fetch(url, init);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await press(data);
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNKNOWN);
+    expect(row().status).toBe("making");
+    vi.restoreAllMocks();
+  });
+
+  it("Telegram breaks while we say that nobody knows: the press does not come again", async () => {
+    const data = await shown();
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      url.startsWith("https://api.github.com/") || url.endsWith("/answerCallbackQuery")
+        ? Promise.reject(new Error("the connection broke"))
+        : f.fetch(url, init),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // A 500 here would make Telegram send the press again.
+    await press(data);
+    expect(row().status).toBe("making");
     vi.restoreAllMocks();
   });
 

@@ -447,8 +447,8 @@ const UNFINISHED = "This issue is not finished. If it is not on GitHub, try agai
 /** A button under one of Pavlo's messages. Only "public" reaches GitHub. */
 async function pressed(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
   const [what, id = "", read] = data.split(":");
-  const answer = (text?: string) =>
-    tg(env, "answerCallbackQuery", { callback_query_id: callback, ...(text ? { text } : {}) });
+  const answer = (text?: string, more: { show_alert?: boolean } = {}) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: callback, ...(text ? { text } : {}), ...more });
   const setButtons = (messageId: number, rows: object[][]) =>
     tg(env, "editMessageReplyMarkup", {
       chat_id: env.TG_CHAT_ID,
@@ -507,7 +507,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       await answer(UNFINISHED);
       return;
     }
-    let url: string | null;
+    let url: string | null = null;
     try {
       url = await makeIssue(env, r, row.transcript);
       if (url)
@@ -515,8 +515,9 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       else await env.DB.prepare("UPDATE reports SET status = 'new' WHERE id = ?").bind(id).run();
     } catch (e) {
       // The issue may be there: "making" stays, so that another press can't make a second one.
-      console.error(e);
-      await answer(UNKNOWN);
+      console.error(url, e);
+      // An error here would make Telegram send the press again.
+      await answer(UNKNOWN, { show_alert: true }).catch(() => null);
       return;
     }
     if (!url) {
@@ -570,6 +571,7 @@ async function makeIssue(env: Env, r: Report, transcript: string | null): Promis
       "content-type": "application/json",
     },
     body: JSON.stringify({ title: issueTitle(r, transcript), body: issueBody(r, transcript), labels: issueLabels(r) }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (res.status >= 400 && res.status < 500) {
     console.error(`GitHub refused the issue: ${res.status}`);
