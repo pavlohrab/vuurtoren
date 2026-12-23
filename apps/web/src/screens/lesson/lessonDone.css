@@ -44,8 +44,11 @@
 }
 .ld-nums b {
   height: 1em;
-  margin-bottom: 8px;
-  display: block;
+  margin-bottom: 4px;
+  /* The counting number's box is taller than its line: centered, its digits stand where the
+     mock has them. */
+  display: flex;
+  align-items: center;
   font: 800 2.35rem/1 var(--font-title);
   letter-spacing: -0.02em;
 }
@@ -80,6 +83,7 @@
 .ld-nums > div > span {
   display: block;
   line-height: 1.25;
+  padding-bottom: 3px;
 }
 @media (min-width: 1000px) {
   .ld {
@@ -112,4 +116,13 @@
 }
 .ld-acts > .done-back {
   margin: 0;
+}
+/* A long word in the title of a text or a topic breaks inside the screen. */
+.ld .done-head-text {
+  min-width: 0;
+}
+.ld .done-book,
+.ld .ld-topic,
+.ld .ld-acts > .k-btn {
+  overflow-wrap: anywhere;
 }
