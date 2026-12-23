@@ -59,7 +59,7 @@ export function Today() {
   useEffect(() => {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
-  const anki = !view && ((known && !native) || (hadNone && today.loading));
+  const anki = !view && ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],
@@ -106,7 +106,7 @@ export function Today() {
         // The app opens here: the first Tab is the link to the page's content.
         focusOnOpen={false}
         line={stop ? `On your way to ${stop}` : <Bar width="132px" />}
-        action={<WeekMarks view={view} />}
+        action={<WeekMarks view={today.view} />}
       />
       <div className="td-cols">
         <div>

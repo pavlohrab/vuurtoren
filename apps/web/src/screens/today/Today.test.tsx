@@ -169,6 +169,18 @@ describe("the page", () => {
     expect(first.history).toBeDefined();
   });
 
+  it("words in Anki at the last start: no lesson card while their mode is asked", async () => {
+    localStorage.setItem(NONE_KEY, "1");
+    const never = () => new Promise<never>(() => {});
+    const services = { ...demo({ mode: "connected" }), reviewOverview: never, todayFirst: never };
+    renderApp("/", services);
+    await screen.findByRole("region", { name: "Continue reading" });
+    // today() has answered that there is no list.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(document.querySelector(".td-plate")).toBeNull();
+    expect(screen.queryByText("Loading Today")).toBeNull();
+  });
+
   it("a day with a list forgets that the last one had none", async () => {
     localStorage.setItem(NONE_KEY, "1");
     renderApp("/", demo({ day: "normal" }));
