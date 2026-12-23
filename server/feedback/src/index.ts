@@ -419,13 +419,16 @@ interface TgMessage {
   is_topic_message?: boolean;
 }
 
+/** What can come from Telegram without text. None of it reaches the app. */
+const FILE_KINDS = ["photo", "document", "video", "animation", "audio", "voice", "video_note", "sticker"] as const;
+
 interface TgUpdate {
   callback_query?: {
     id: string;
     data?: string;
     message?: TgMessage;
   };
-  message?: TgMessage & {
+  message?: TgMessage & Partial<Record<(typeof FILE_KINDS)[number], unknown>> & {
     text?: string;
     reply_to_message?: { message_id: number };
   };
@@ -463,6 +466,8 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
         .bind(about.report ?? "", about.device, text, Date.now())
         .run();
       await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about);
+    } else if (about.device && FILE_KINDS.some((kind) => m[kind])) {
+      await send(env, "sendMessage", { ...under(env, m), text: "The sender does not get photos or files. Write your answer as text." }, about);
     }
   }
   return ok;

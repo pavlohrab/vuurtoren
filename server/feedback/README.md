@@ -58,7 +58,8 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
 ## One topic per tester
 
 Each sender gets their own topic in a Telegram group, and what you write in that topic goes back
-to their app. To switch it on once:
+to their app. Only text goes back. A photo or a file stays in Telegram, and the bot tells you so.
+To switch it on once:
 
 1. Make a Telegram group, open its settings and turn on Topics.
 2. Add the bot and make it an admin with "Manage topics" and "Delete messages" (an admin bot sees

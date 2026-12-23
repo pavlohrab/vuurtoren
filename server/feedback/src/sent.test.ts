@@ -156,6 +156,58 @@ const NOT_YET = "Not everything is deleted yet. We try again every hour.";
 const USAGE =
   "Write /delete in the topic of a sender, or as a reply to a report. For the form on the site, write /delete name@example.org.";
 
+describe("a photo or a file that Pavlo sends", () => {
+  const NOTICE = "The sender does not get photos or files. Write your answer as text.";
+  const notices = () => f.telegram.all("sendMessage").filter((c) => c.body.text === NOTICE);
+
+  const media = async (kind: string, at: { topic?: number; answers?: number }) => {
+    const id = f.telegram.write(at.topic, f.env.TG_CHAT_ID);
+    await hook({
+      message: {
+        message_id: id,
+        chat: { id: Number(f.env.TG_CHAT_ID) },
+        [kind]: kind === "photo" ? [{}] : {},
+        ...(at.topic ? { message_thread_id: at.topic, is_topic_message: true } : {}),
+        ...(at.answers ? { reply_to_message: { message_id: at.answers } } : {}),
+      },
+    });
+    return id;
+  };
+
+  it.each(["photo", "document", "video", "animation", "audio", "voice", "video_note", "sticker"])(
+    "in a topic, a %s gets one answer that says it stays there",
+    async (kind) => {
+      await report(ANNA);
+      const id = await media(kind, { topic: topicOf(ANNA) });
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0]!.body).toMatchObject({ reply_to_message_id: id, message_thread_id: topicOf(ANNA) });
+      expect(count("replies")).toBe(0);
+    },
+  );
+
+  it("says it for each message, also as a reply to a report without topics", async () => {
+    f.env.TG_CHAT_ID = "555";
+    await report(ANNA);
+    await media("photo", { answers: 1 });
+    await media("photo", { answers: 1 });
+    expect(notices()).toHaveLength(2);
+  });
+
+  it("says nothing outside the topic of a sender, or about a new topic name", async () => {
+    await report(ANNA);
+    await media("photo", {});
+    await media("forum_topic_edited", { topic: topicOf(ANNA) });
+    expect(notices()).toEqual([]);
+  });
+
+  it("the answer goes with the sender after 90 days", async () => {
+    await report(ANNA);
+    await media("photo", { topic: topicOf(ANNA) });
+    await run(91);
+    expect(f.telegram.left()).toEqual([]);
+  });
+});
+
 describe("after 90 days", () => {
   it("nothing of a sender is left", async () => {
     await report(ANNA, { name: "Anna", files: true });
@@ -163,8 +215,8 @@ describe("after 90 days", () => {
     await pavlo(null, { topic: topicOf(ANNA) });
     await contact("sanne@example.org");
     expect(f.files.size).toBe(3);
-    // The report as a picture, its voice note and log; two of Pavlo and one answer to him; the form.
-    expect(count("sent")).toBe(7);
+    // The report as a picture, its voice note and log; two of Pavlo and an answer to each; the form.
+    expect(count("sent")).toBe(8);
     await run(91);
     for (const t of TABLES) expect(count(t), t).toBe(0);
     expect(f.files.size).toBe(0);
