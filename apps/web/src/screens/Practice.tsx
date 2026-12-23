@@ -114,6 +114,7 @@ function PracticeSession({
     readStartOptions,
   );
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [foundNone, setFoundNone] = useState(false);
   const start = async (
     size: number,
     skills: Skill[],
@@ -195,6 +196,7 @@ function PracticeSession({
         return;
       }
       setReviewOnly(false);
+      setFoundNone(false);
       startedAt.current = Date.now();
       setPhase({ name: "session", exercises, listening: !noVoice });
     } catch (e) {
@@ -256,17 +258,23 @@ function PracticeSession({
           focus={focus}
           autoStart={autoStart}
           onAutoStart={() => {
+            setFoundNone(false);
             setOpened(true);
             dropStart();
           }}
-          onNothing={dropStart}
-          onStartAgain={() =>
+          onNothing={() => {
+            setFoundNone(true);
+            dropStart();
+          }}
+          foundNone={foundNone}
+          onStartAgain={() => {
+            setFoundNone(false);
             void navigate({
               to: "/practice",
               search: (prev: object) => ({ ...prev, start: "1" }),
               replace: true,
-            })
-          }
+            });
+          }}
         />
       ) : phase.name === "session" ? (
         <Session
@@ -348,6 +356,7 @@ function StartView({
   autoStart,
   onAutoStart,
   onNothing,
+  foundNone,
   onStartAgain,
 }: {
   loading: boolean;
@@ -370,6 +379,8 @@ function StartView({
   onAutoStart: () => void;
   /** Called when there is nothing to start: the address asks for a lesson no more. */
   onNothing: () => void;
+  /** It was asked for a lesson, and there was nothing. */
+  foundNone: boolean;
   /** The address asks for a lesson once more. */
   onStartAgain: () => void;
 }) {
@@ -421,7 +432,6 @@ function StartView({
   const nothing =
     voice !== undefined && !focus && (effective.length === 0 || (counted && !canStart));
   const autoStarted = useRef(false);
-  const [foundNone, setFoundNone] = useState(false);
   useEffect(() => {
     if (!autoStart) {
       autoStarted.current = false;
@@ -431,7 +441,6 @@ function StartView({
     autoStarted.current = true;
     // Named words are asked also with no kind left on.
     if (nothing) {
-      setFoundNone(true);
       onNothing();
       return;
     }
@@ -521,7 +530,6 @@ function StartView({
                       error={overview.error}
                       title="The lesson could not be prepared."
                       onRetry={() => {
-                        setFoundNone(false);
                         void overview.refetch();
                         onStartAgain();
                       }}
