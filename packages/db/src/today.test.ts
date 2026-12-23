@@ -954,13 +954,17 @@ describe("the upgrade from 0.4.8", () => {
   };
 
   it.each([
-    { what: "its own log: one rebuild", log: ownLog, rebuilds: 1 },
-    // One for the event it kept unapplied and one for the projection version.
-    { what: "a synced TodayPlanned: two rebuilds", log: [...ownLog, synced], rebuilds: 2 },
-  ])("keeps rungs, old grammar answers and marks. $what, none at the next start", async (c) => {
-    const driver = await createNodeDriver(await released(`count-${c.rebuilds}.db`, c.log));
+    { what: "Its own log", log: ownLog },
+    // For the event it kept unapplied and for the projection version.
+    { what: "A synced TodayPlanned", log: [...ownLog, synced] },
+  ])("keeps rungs, old grammar answers and marks. $what: one rebuild, then none", async (c) => {
+    const driver = await createNodeDriver(await released(`count-${c.log.length}.db`, c.log));
+    // And for a sync that stopped before its replay.
+    await driver.exec("INSERT INTO meta (key, value) VALUES ('replay_pending', 'true')");
     const { repo, rebuilds } = await start(driver);
-    expect(rebuilds).toBe(c.rebuilds);
+    expect(rebuilds).toBe(1);
+    const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
+    expect(await driver.exec(left)).toEqual([]);
     expect(PROJECTION_VERSION).toBe(19);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
@@ -997,7 +1001,6 @@ describe("the upgrade from 0.4.8", () => {
     await repo.close();
   });
 
-  // The synced plan adds a rebuild before the one for the version, so both starts are stopped.
   it.each([
     { what: "its own log", log: ownLog, plans: 0 },
     { what: "a synced TodayPlanned and answer", log: [...ownLog, synced, syncedAnswer], plans: 1 },
@@ -1050,7 +1053,7 @@ describe("the upgrade from 0.4.8", () => {
       const migrated = list.indexOf("PRAGMA user_version = 25");
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
       expect([migration, migrated24, migrated, firstDelete].every((n) => n > 0)).toBe(true);
-      // Every statement of the migrations, then every 3rd up to the last one of the rebuilds.
+      // Every statement of the migrations, then every 3rd up to the last one of the rebuild.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
         (n) => (n >= migration && n <= migrated + 1) || (n > migrated && n % 3 === 0),
       );

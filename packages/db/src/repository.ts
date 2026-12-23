@@ -1747,37 +1747,34 @@ export async function createRepository(
     close: () => serial(() => driver.close()),
   };
 
-  // A sync that stopped before its replay: do it now (it clears the note).
-  if ((await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'replay_pending'")).length > 0) {
-    await repo.rebuild();
-  }
-
-  // Events kept from a newer app version: once this version understands them all, apply them.
-  const unapplied = (
-    await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")
-  )[0];
-  if (unapplied) {
-    const types = await driver.exec("SELECT type, max(v) AS v FROM events GROUP BY type");
-    if (types.every((r) => canApply(String(r["type"]), Number(r["v"])))) {
-      await repo.rebuild();
-      await driver.exec("DELETE FROM meta WHERE key = 'unapplied_events'");
-    }
-  }
-
-  // Projections are derived data: when their semantics change (PROJECTION_VERSION), rebuild them
-  // once from the event log so existing databases pick up the new meaning. The study days also
-  // change with the time zone.
+  // What is worked out from the log is made again, once a start at most, for any of these reasons:
+  // a sync stopped before its replay (the replay clears the note);
+  const has = async (key: string) =>
+    (await driver.exec("SELECT 1 AS x FROM meta WHERE key = ?", [key])).length > 0;
+  const noted = await has("replay_pending");
+  // the log keeps events of a newer app version, and this version understands them all;
+  const understood =
+    (await has("unapplied_events")) &&
+    (await driver.exec("SELECT type, max(v) AS v FROM events GROUP BY type")).every((r) =>
+      canApply(String(r["type"]), Number(r["v"])),
+    );
+  // the meaning of a projection changed (PROJECTION_VERSION), or the time zone, on which the study
+  // days depend.
   const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
   const zone = (await driver.exec("SELECT value FROM meta WHERE key = 'study_zone'"))[0];
-  const moved = startZone !== undefined && zone?.["value"] !== JSON.stringify(startZone);
-  if (!pv || json<number>(pv["value"]) !== PROJECTION_VERSION || moved) {
+  const changed =
+    !pv ||
+    json<number>(pv["value"]) !== PROJECTION_VERSION ||
+    (startZone !== undefined && zone?.["value"] !== JSON.stringify(startZone));
+  if (noted || understood || changed) {
     const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
     // The speed test (today-speed.e2e.ts) times this rebuild; its init script sets the flag.
     const timing =
       (globalThis as { __vuurtorenTiming?: unknown }).__vuurtorenTiming === true && hasEvents;
     if (timing) performance.mark("projections:start");
-    if (hasEvents) await repo.rebuild();
+    if (hasEvents || noted) await repo.rebuild();
     if (timing) performance.measure("projections:rebuild", "projections:start");
+    if (understood) await driver.exec("DELETE FROM meta WHERE key = 'unapplied_events'");
     const made = { projection_version: PROJECTION_VERSION, study_zone: startZone };
     for (const [key, value] of Object.entries(made))
       if (value !== undefined)
