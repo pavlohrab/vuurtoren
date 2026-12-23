@@ -1754,12 +1754,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 /* The panel for a sentence that the AI could not check: the way on and the AI settings in one row,
    and Check over the full width. */
-/* Over a phone's keyboard the reason is read whole, and the exercise scrolls instead. */
-@media (max-width: 559px), (min-height: 560px) {
-  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
-    flex: none;
-  }
-}
 .practice-unchecked {
   display: flex;
   flex-wrap: wrap;

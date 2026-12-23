@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { OPTIONS_KEY, readStartOptions } from "../practiceOptions.js";
 import { demo, renderApp } from "../today/testKit.js";
 
@@ -49,6 +50,15 @@ describe("Practice options", () => {
     expect(head).toHaveAttribute("aria-expanded", "false");
     expect(head).toHaveTextContent("These are the exercises a lesson uses.");
     expect(screen.queryByRole("switch", { name: "Listening" })).toBeNull();
+  });
+
+  it.each([
+    [true, "on"],
+    [false, "off"],
+  ])("with Movement %s the rows unfold: %s", async (movement, motion) => {
+    writeFeel({ ...DEFAULT_FEEL, movement });
+    await options();
+    expect(sw("Listening").closest(".po")).toHaveAttribute("data-motion", motion);
   });
 
   it("the last switch stays on", async () => {

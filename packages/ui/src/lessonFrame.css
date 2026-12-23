@@ -378,3 +378,10 @@ kbd.k-key {
     min-height: 0;
   }
 }
+/* A panel with a reason to read (a sentence the AI could not check): over a phone's keyboard it is
+   read whole, and the exercise scrolls instead. */
+@media (max-width: 559px), (min-height: 560px) {
+  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
+    flex: none;
+  }
+}
