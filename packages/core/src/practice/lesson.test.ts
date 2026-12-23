@@ -20,7 +20,14 @@ import { rankSentences } from "./sentences.js";
 import { createRng } from "./rng.js";
 import type { WordSignals } from "./select.js";
 import { itemState, nounPool, sentence, word } from "./testutil.js";
-import type { ExerciseKind, WordData } from "./types.js";
+import {
+  ALL_SKILLS,
+  SKILL_OF,
+  type Exercise,
+  type ExerciseKind,
+  type Skill,
+  type WordData,
+} from "./types.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -1124,5 +1131,69 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(
       (["separable", "gender", "verb-form", "meaning-choice"] as const).map(topicOfKind),
     ).toEqual(["separable-verbs", "de-het", undefined, undefined]);
+  });
+});
+
+describe("kinds that are switched off (`avoid`)", () => {
+  const input = { words, signals, states: [], answers: [], now: NOW, startDay: 0, size: 1 };
+  const huisItem = (skill: Skill) => ({ ...input, scheduled: [{ key: "huis", skill }] });
+  const kinds = (made: Exercise[]) => made.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.kind);
+
+  it("a skill that is off gives way to another kind of the rung, then to an easier one", () => {
+    const made = buildLesson(
+      { ...huisItem("recall"), avoid: new Set<Skill>(["recall"]) },
+      createRng(1),
+    );
+    expect(made).toHaveLength(1);
+    expect(SKILL_OF[made[0]!.kind]).not.toBe("recall");
+    // The item keeps its skill, and the card is graded by the rung that was asked.
+    expect(made[0]).toMatchObject({ skill: "recall", askedRung: 1 });
+  });
+
+  it("goes down from the open rung before it goes up", () => {
+    // Right at Build on two days, so Write is open.
+    const answers = [9, 7].map((d) => ({
+      key: "huis",
+      kind: "scramble" as const,
+      result: 1,
+      at: NOW - d * 86_400_000,
+    }));
+    const open = { ...huisItem("recall"), answers, startDay: NOW - 20 * 86_400_000 };
+    const rung = (avoid: Skill[]) => {
+      const [made] = buildLesson({ ...open, avoid: new Set(avoid) }, createRng(1));
+      return made!.askedRung;
+    };
+    expect(rung([])).toBe(3);
+    expect(rung(["recall", "listening"])).toBe(2);
+    expect(rung(["recall", "listening", "form"])).toBe(1);
+  });
+
+  it("all off for a word keeps its own exercise", () => {
+    const with0 = buildLesson(huisItem("recall"), createRng(1));
+    const with5 = buildLesson({ ...huisItem("recall"), avoid: new Set(ALL_SKILLS) }, createRng(1));
+    expect(kinds(with5)).toEqual(kinds(with0));
+  });
+
+  it("what the device cannot do stays out, also with every switch off", () => {
+    const cannot = () => new Set(["dictation", "listen-build"] as const);
+    const made = buildLesson(
+      { ...huisItem("listening"), avoid: new Set(ALL_SKILLS), cannot },
+      createRng(1),
+    );
+    expect(made).toHaveLength(1);
+    expect(made.every((e) => e.kind !== "dictation" && e.kind !== "listen-build")).toBe(true);
+    // Every kind that is on is one the device cannot do.
+    const rest = ALL_SKILLS.filter((s) => s !== "listening");
+    expect(
+      buildLesson({ ...huisItem("listening"), avoid: new Set(rest), cannot }, createRng(1)),
+    ).toHaveLength(1);
+  });
+
+  it("a missed one comes back in a kind that is on, and in any when there is none", () => {
+    const missed = generate("cloze-typed", huis, words, createRng(1))!;
+    const back = (avoid: readonly Skill[]) =>
+      comeBack(missed, { ...input, avoid: new Set(avoid) }, createRng(1));
+    expect(SKILL_OF[back(["recognition"])!.kind]).not.toBe("recognition");
+    expect(back(ALL_SKILLS)).not.toBeNull();
   });
 });

@@ -1,10 +1,12 @@
 /** The lessons of the day's plan: what is asked, what an answer does, and what never blocks the day. */
 import {
+  ALL_SKILLS,
   type DayPlan,
   type Exercise,
   type ExerciseKind,
   type ItemRef,
   type Skill,
+  SKILL_OF,
   STEP_OF,
   UNGRADED,
   nextStudyDayStart,
@@ -28,6 +30,7 @@ import {
   answered,
   closeAll,
   cards,
+  dueCards,
   dueItems,
   itemsOf,
   memoryStorage,
@@ -38,6 +41,7 @@ import {
   topicAnswered,
   usedApp,
 } from "./todayTestKit.js";
+import type { TodayOptions } from "./todayTypes.js";
 
 afterEach(closeAll);
 
@@ -452,6 +456,64 @@ describe("what the device cannot do", () => {
     });
     const kinds = await play(kit, (e) => e.kind === "say");
     expect(kinds).toContain("say");
+  });
+});
+
+describe("kinds of exercise that are switched off", () => {
+  const nouns: NonNullable<Kit["practice"]> = {
+    dictionary: async (lemmas) =>
+      Object.fromEntries(
+        lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: "de" }]]),
+      ),
+  };
+  const events = [...usedApp(), ...KNOWN_WORDS, dueCards(12), ...dueItems(8, DAY0 - DAY)];
+  const skillsOf = (xs: readonly Exercise[]) => new Set(xs.map((e) => SKILL_OF[e.kind]));
+
+  it("a day with four of five switches off can still be finished", async () => {
+    const kit = await setup({ events, practice: nouns });
+    const off: Skill[] = ["recall", "form", "gender", "listening"];
+    let asked = 0;
+    for (let l = await kit.services.startToday({ off }); l;) {
+      for (const e of graded(l.exercises)) {
+        if (!e.knownCheck) expect(skillsOf([e])).toEqual(new Set(["recognition"]));
+        await answer(kit, e, ++asked % 3 !== 0);
+      }
+      l = await kit.services.startToday({ off });
+    }
+    expect(asked).toBeGreaterThan(19);
+    expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0 });
+  });
+
+  it("a word keeps an exercise when every kind it has is off", async () => {
+    const kit = await setup({ events, practice: nouns });
+    const l = (await kit.services.startToday({ off: [...ALL_SKILLS] }))!;
+    expect(graded(l.exercises)).toHaveLength(l.lesson.refs.length);
+  });
+
+  it("without a voice nothing is heard, also when the screen alone knows it", async () => {
+    const heard = async (opts: TodayOptions) => {
+      const kit = await setup({ events, practice: { ...nouns, canHear: async () => true } });
+      const { exercises } = (await kit.services.startToday(opts))!;
+      return graded(exercises).filter((e) => HEARD.has(e.kind));
+    };
+    const off = ALL_SKILLS.filter((s) => s !== "listening");
+    expect(await heard({ off })).not.toEqual([]);
+    expect(await heard({ off, noVoice: true })).toEqual([]);
+  });
+
+  it("the grammar lesson and the card of a new word stay", async () => {
+    const plan = steps(
+      { items: [ref.newWord("w1")] },
+      { items: gRefs("inversion", 5), topic: "inversion" },
+    );
+    const kit = await withPlan(plan, {
+      starter: starterList(1, 30),
+      topicSentences: { inversion: 20 },
+    });
+    const off = [...ALL_SKILLS];
+    const all = await kit.practice.lessonFromRefs(itemsOf(plan), plan, { off });
+    expect(all.map((e) => e.kind)).toContain("meet");
+    expect(all.filter((e) => e.fromTopic)).toHaveLength(5);
   });
 });
 

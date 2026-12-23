@@ -111,6 +111,7 @@ import type { PracticeData } from "@app/nlp-client";
 import { firstNewCard } from "./firstNewCard.js";
 import { fetchTexts } from "./textBatch.js";
 import { AICheckError, ServerUnreachableError } from "./errors.js";
+import type { TodayOptions } from "./todayTypes.js";
 import type {
   AnswerResult,
   AttemptInput,
@@ -280,6 +281,10 @@ interface PlanWords {
   below: ReadonlySet<string>;
   /** The learner's start day. */
   startDay: number | null;
+  /** Skills that are switched off. */
+  avoid?: ReadonlySet<Skill>;
+  /** The screen found no Dutch voice. */
+  noVoice?: boolean;
 }
 
 const goodSentences = (xs: readonly ExampleSentence[]) =>
@@ -1308,7 +1313,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const planDay = plan !== undefined || held !== null;
     const rules = {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
-      ...(plan ? { cannot: await kindsNotToAsk(heard) } : heard ? {} : { cannot: () => HEARD }),
+      ...(plan?.avoid ? { avoid: plan.avoid } : {}),
+      ...(plan
+        ? { cannot: await kindsNotToAsk(heard && !plan.noVoice) }
+        : heard
+          ? {}
+          : { cannot: () => HEARD }),
     };
     const limit = focus ? timeLimit(CHOICES_MS) : null;
     if (focus && limit) {
@@ -1427,12 +1437,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * The exercises of one lesson of the day's plan: words by the plan's rules, or a grammar topic. An
    * item without an exercise here cannot be asked on this device now. A `c:` ref is asked as its
-   * card's word; a card without a word has no exercise and is answered on Review.
+   * card's word; a card without a word has no exercise and is answered on Review. The skills in `off`
+   * hold for the words. The grammar lesson does not read them, as the day chose its topic.
    */
   async function lessonFromRefs(
     refs: readonly ItemRef[],
     plan: DayPlan,
-    opts: { aiSentences?: boolean } = {},
+    opts: TodayOptions = {},
   ): Promise<Exercise[]> {
     forgetOtherDays(plan.day);
     const lang = await deps.lang();
@@ -1455,7 +1466,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     lang: string,
     refs: readonly ItemRef[],
     plan: DayPlan,
-    opts: { aiSentences?: boolean },
+    { off, noVoice, ...opts }: TodayOptions,
   ): Promise<Exercise[]> {
     const parsed = refs.map(parseRef);
     const cardIds = parsed.flatMap((p) => (p.type === "c" ? [p.cardId] : []));
@@ -1507,7 +1518,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       lang,
       clock(),
-      { items, checks: new Set(checks), fresh, below, startDay },
+      {
+        items,
+        checks: new Set(checks),
+        fresh,
+        below,
+        startDay,
+        ...(off ? { avoid: new Set(off) } : {}),
+        ...(noVoice ? { noVoice } : {}),
+      },
     );
     rememberHandedOut(lesson);
     // The checks at the start of the day's words come first in the lesson too (S7).

@@ -20,7 +20,14 @@ import { sharesMeaning } from "./distractors.js";
 import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
 import type { Rng } from "./rng.js";
-import type { Exercise, ExerciseKind, ItemState, Skill, WordData } from "./types.js";
+import {
+  SKILL_OF,
+  type Exercise,
+  type ExerciseKind,
+  type ItemState,
+  type Skill,
+  type WordData,
+} from "./types.js";
 
 const DAY_MS = 86_400_000;
 /** The lesson sizes to choose from. */
@@ -75,6 +82,13 @@ export interface LessonInput {
   startAtBuild?: ReadonlySet<string> | undefined;
   /** The kinds a word cannot be asked in now: no voice on the device, or the app skipped one. */
   cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
+  /**
+   * Skills the learner switched off, for the planned items. The word gets another kind of its open
+   * rung, else one of the next rung down, else the easiest one that fits. A word that has no other
+   * kind is asked as if nothing were off. `cannot` holds over this. A known check and the meet card do
+   * not read it.
+   */
+  avoid?: ReadonlySet<Skill> | undefined;
 }
 
 /** A word in one skill, the unit that is scheduled. */
@@ -144,6 +158,13 @@ function candidates(
       out.push(input.startDay === undefined ? withoutMetSentence(ex) : ex);
   }
   return out;
+}
+
+/** The exercises in skills that are not switched off, or all of them when there is none. */
+function switchedOn(from: Exercise[], avoid: ReadonlySet<Skill> | undefined): Exercise[] {
+  if (!avoid?.size) return from;
+  const on = from.filter((ex) => !avoid.has(SKILL_OF[ex.kind]));
+  return on.some((ex) => ex.kind !== "use") ? on : from;
 }
 
 /**
@@ -369,7 +390,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const word = byKey.get(key)!;
     const s = sig.get(key);
     const planned = input.scheduled !== undefined && item !== undefined;
-    const available = candidates(word, input.words, rng, input);
+    const made = candidates(word, input.words, rng, input);
+    const available = planned ? switchedOn(made, input.avoid) : made;
     // A planned item takes any kind; a due one only those of its skill.
     const choices =
       item && !planned ? available.filter((ex) => ex.skill === item.skill) : available;
@@ -499,7 +521,7 @@ export function anotherExample(
   const same = made && input.startDay === undefined ? withoutMetSentence(made) : made;
   const ex = fresh(same)
     ? same
-    : candidates(rest, input.words, rng, input).find(
+    : switchedOn(candidates(rest, input.words, rng, input), input.avoid).find(
         (c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use",
       );
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
@@ -515,18 +537,20 @@ export function comeBack(
   if (!word) return null;
   const s = input.signals.find((x) => x.key === missed.key);
   const start = startOf(s);
-  const ex = chooseExercise({
+  const all = candidates(word, input.words, rng, input);
+  const ask: ChooseInput = {
     key: missed.key,
     state: word.state,
     hasCard: s?.hasCard ?? false,
     start,
-    candidates: candidates(word, input.words, rng, input),
+    candidates: switchedOn(all, input.avoid),
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
     // Never speaking or listening: those are skipped without a microphone or a voice, and "it comes
     // back at the end" must hold.
     avoid: new Set([missed.kind, "say", "dictation", "listen-build"]),
-  });
+  };
+  const ex = chooseExercise(ask) ?? chooseExercise({ ...ask, candidates: all });
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }
