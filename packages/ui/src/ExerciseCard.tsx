@@ -8,7 +8,14 @@
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
 import { Snail, Volume2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "./Button.js";
 import type { MicPlace } from "./microphone.js";
@@ -96,6 +103,11 @@ export interface ExerciseCardProps {
   micPlace?: MicPlace;
   /** False: the card's own keys do nothing. Tab, Enter and typing stay as the browser has them. */
   keys?: boolean;
+  /**
+   * Takes the main button of a kind to the lesson's bottom bar; null when the card goes. It keeps
+   * its identity from render to render. Without it the button stands under the answers.
+   */
+  onFoot?: (foot: ReactNode) => void;
 }
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
@@ -124,16 +136,44 @@ function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boo
   return { text, sentence };
 }
 
-/** The prompt, with the "____" blank drawn as a hairline gap. */
-function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
+/**
+ * The prompt, with its "____" as a line. The line is as wide as the longest choice, so the picked
+ * word that fills it moves nothing.
+ */
+function PromptText({
+  text,
+  dutch,
+  word,
+  choices = [],
+  filled,
+}: {
+  text: string;
+  dutch: boolean;
+  /** The prompt is one word, which is set larger than a sentence. */
+  word: boolean;
+  choices?: readonly string[] | undefined;
+  filled?: { word: string; right: boolean } | undefined;
+}) {
+  const wide = Math.max(0, ...choices.map((c) => c.length));
   const parts = text.split("____");
   return (
-    <p className={cn("ex-prompt", dutch && "ex-dutch")} lang={dutch ? "nl" : undefined}>
+    <p
+      className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
+      lang={dutch ? "nl" : undefined}
+    >
       {parts.map((p, i) => (
         <span key={i}>
           {p}
           {i < parts.length - 1 ? (
-            <span className="ex-blank" role="img" aria-label="blank" />
+            <span
+              className="ex-blank"
+              style={wide ? ({ "--blank": `${wide}ch` } as CSSProperties) : undefined}
+              {...(filled
+                ? { "data-s": filled.right ? "right" : "wrong" }
+                : { role: "img", "aria-label": "blank" })}
+            >
+              {filled ? <span className="ex-filled">{filled.word}</span> : null}
+            </span>
           ) : null}
         </span>
       ))}
@@ -171,6 +211,7 @@ export function ExerciseCard({
   streak = 0,
   motion = true,
   keys = true,
+  onFoot,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
   const answered = feedback !== null;
@@ -199,22 +240,6 @@ export function ExerciseCard({
       writingFeedback.current?.scrollIntoView?.({ block: "nearest" });
   }, [e.kind, answered]);
   const cardRef = useRef<HTMLElement>(null);
-  // The focus follows "I know it" to Continue, and its Undo back.
-  const wasKnown = useRef(!!known);
-  useEffect(() => {
-    if (wasKnown.current === !!known) return;
-    wasKnown.current = !!known;
-    cardRef.current?.querySelector<HTMLElement>(known ? ".ex-check" : ".ex-known")?.focus();
-  }, [!!known]);
-  // Not saved: the focus, which the button lost while it was off, goes back to it.
-  const pressed = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (checking) return;
-    const button = pressed.current;
-    pressed.current = null;
-    const at = document.activeElement;
-    if (button?.isConnected && (!at || at === document.body)) button.focus();
-  }, [checking]);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
@@ -363,9 +388,9 @@ export function ExerciseCard({
         onSpeak={onSpeak}
         known={known}
         checking={checking}
-        pressed={pressed}
         onKnown={onKnown}
         onContinue={onContinue}
+        onFoot={onFoot}
       />
     );
   if (mode === "pairs")
@@ -382,6 +407,7 @@ export function ExerciseCard({
           onSay={sayDutch ? onSpeak : undefined}
           onTick={onTick}
           onMiss={onMiss}
+          onFoot={onFoot}
         />
       </section>
     );
@@ -425,7 +451,17 @@ export function ExerciseCard({
               {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
             />
           ) : null}
-          <PromptText text={e.prompt.text} dutch={dutchPrompt} />
+          <PromptText
+            text={e.prompt.text}
+            dutch={dutchPrompt}
+            word={e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"}
+            choices={e.choices}
+            filled={
+              mode === "choice" && feedback && submitted
+                ? { word: submitted, right: feedback.correct }
+                : undefined
+            }
+          />
           {sayFirst ? (
             <kbd className="ex-key ex-space-key" aria-hidden>
               Space

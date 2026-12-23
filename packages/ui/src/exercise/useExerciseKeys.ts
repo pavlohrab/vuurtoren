@@ -58,7 +58,9 @@ export function useExerciseKeys({
         ev.repeat &&
         ev.key === "Enter" &&
         (mode === "meet" || answered) &&
-        cardRef.current?.contains(ev.target as Node)
+        // The buttons of a new word stand in the lesson's bottom bar.
+        (cardRef.current?.contains(ev.target as Node) ||
+          (ev.target instanceof Element && ev.target.closest(".k-lesson-pinned")))
       )
         ev.preventDefault();
       if (ev.repeat || !on) return;

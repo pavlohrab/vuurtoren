@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, ExerciseKind } from "@app/core";
 import { ExerciseCard } from "./ExerciseCard.js";
@@ -871,5 +872,67 @@ describe("choices and de or het", () => {
     setCard({ ...meaning, kind: "word-choice" });
     setCard(gender);
     expect(screen.queryByRole("button", { name: /^Play/ })).toBeNull();
+  });
+});
+
+describe("the look of the kinds", () => {
+  const mark = (name: RegExp) => screen.getByRole("button", { name }).querySelector("svg");
+
+  it("the right choice gets a tick, a wrong pick a cross, and the pick is said to be chosen", () => {
+    const { again } = setCard(meaning);
+    expect(document.querySelector(".ex-choice svg")).toBeNull();
+    expect(screen.getByRole("button", { name: /garden/ })).not.toHaveAttribute("aria-pressed");
+    again({ feedback: { correct: false }, submitted: "garden" });
+    expect(mark(/canal/)).toHaveClass("ex-mark--right");
+    expect(mark(/garden/)).toHaveClass("ex-mark--wrong");
+    expect(mark(/bridge/)).toBeNull();
+    expect(screen.getByRole("button", { name: /garden/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /canal/ })).not.toHaveAttribute("aria-pressed");
+  });
+
+  it("the picked word fills the blank of a topic cloze", () => {
+    const cloze = {
+      ...meaning,
+      kind: "topic-cloze",
+      prompt: { text: "Zij woont op de ____ verdieping." },
+      choices: ["eerste", "tweede"],
+      answer: "tweede",
+    } as Exercise;
+    const { again } = setCard(cloze);
+    const line = document.querySelector(".ex-prompt")!;
+    expect(within(line as HTMLElement).getByRole("img", { name: "blank" })).toBeInTheDocument();
+    again({ feedback: { correct: false }, submitted: "eerste" });
+    expect(line).toHaveTextContent("Zij woont op de eerste verdieping.");
+    expect(line.querySelector(".ex-blank")).toHaveAttribute("data-s", "wrong");
+    expect(screen.queryByRole("img", { name: "blank" })).toBeNull();
+  });
+
+  it("the pairs say that they are not counted", () => {
+    setCard(pairs);
+    expect(screen.getByText("This warm-up is not counted.")).toBeInTheDocument();
+  });
+});
+
+describe("onFoot: the main button in the frame's bar", () => {
+  it("a new word and the pairs give theirs away, a choice gives none, and it goes with the card", () => {
+    const onFoot = vi.fn();
+    const meet = { ...meaning, kind: "meet" } as Exercise;
+    const props = { feedback: null, onSubmit: vi.fn(), onContinue: vi.fn(), onFoot };
+    const given = () => onFoot.mock.lastCall?.[0] as ReactNode;
+    for (const [exercise, button] of [
+      [meet, /Got it/],
+      [pairs, /^Continue/],
+    ] as const) {
+      const { unmount } = render(<ExerciseCard exercise={exercise} {...props} />);
+      expect(screen.queryByRole("button", { name: button })).toBeNull();
+      const bar = render(<>{given()}</>);
+      expect(within(bar.container).getByRole("button", { name: button })).toBeInTheDocument();
+      bar.unmount();
+      unmount();
+      expect(given()).toBeNull();
+    }
+    onFoot.mockClear();
+    render(<ExerciseCard exercise={meaning} {...props} />);
+    expect(onFoot).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 /** What the card and its parts share: who owns a key, the speaker and comparing words. */
 import { Volume2 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { usePlayName } from "../usePlayName.js";
 
 /** Elements that mean another layer (dialog, command palette) owns the keyboard. */
@@ -58,6 +58,32 @@ export const fold = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p
 
 /** A tile's word without its punctuation, for comparing with the answer ("rood." is "rood"). */
 export const bare = (w: string) => w.replace(/[.,!?;:"'«»]/g, "").toLowerCase();
+
+/**
+ * A kind's main button. In a lesson `onFoot` takes it to the frame's bottom bar, for as long as the
+ * card shows; anywhere else it comes back, for the card to draw under its answers.
+ */
+export function useFoot(
+  onFoot: ((foot: ReactNode) => void) | undefined,
+  foot: ReactNode,
+): ReactNode {
+  useLayoutEffect(() => onFoot?.(foot));
+  useLayoutEffect(() => (onFoot ? () => onFoot(null) : undefined), [onFoot]);
+  return onFoot ? null : foot;
+}
+
+/** The tick or the cross on an answer. The result says the same in words. */
+export function Mark({ right }: { right: boolean }) {
+  return (
+    <svg
+      className={`ex-mark ex-mark--${right ? "right" : "wrong"}`}
+      viewBox="0 0 24 24"
+      aria-hidden
+    >
+      <path pathLength={1} d={right ? "M4 12l5 5L20 6" : "M18 6 6 18M6 6l12 12"} />
+    </svg>
+  );
+}
 
 /** The round speaker button next to Dutch text. */
 export function SpeakButton({

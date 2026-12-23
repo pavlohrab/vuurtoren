@@ -24,6 +24,7 @@
 @import "./stepSlider.css";
 @import "./pageHead.css";
 @import "./lessonFrame.css";
+@import "./exercise/exercise.css";
 @import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
@@ -2216,12 +2217,6 @@ svg.lucide {
   align-items: center;
   gap: 8px;
   font-size: 18px;
-}
-.ex-tag {
-  font: 600 12px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent);
 }
 .ex-meet {
   display: grid;

@@ -374,6 +374,42 @@ for (const { width, height, touch } of [
   });
 }
 
+/** 120 letters, the longest sentence that a lesson asks. */
+const LONG =
+  "Op maandag werk ik in de bibliotheek aan de overkant van het water, omdat het daar altijd rustig is en ook lekker warm.";
+
+for (const { width, height, large } of [
+  { width: 412, height: 915, large: false },
+  { width: 360, height: 780, large: false },
+  { width: 320, height: 640, large: true },
+])
+  test.describe(`choices at ${width} x ${height}${large ? " with text at 200%" : ""}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("56 px or more, 10 px between, and none is cut", async ({ page }) => {
+      await movement(page, false);
+      await threeKinds(page);
+      await page.locator(".ex-prompt").evaluate((el, long) => (el.textContent = long), LONG);
+      if (large) await doubleText(page);
+      const choices = await page.locator(".ex-choice").all();
+      const boxes = await Promise.all(choices.map(async (c) => (await c.boundingBox())!));
+      for (const [i, b] of boxes.entries()) {
+        expect(b.height).toBeGreaterThanOrEqual(56);
+        expect(b.x + b.width).toBeLessThanOrEqual(width - 16);
+        if (i) expect(b.y - boxes[i - 1]!.y - boxes[i - 1]!.height).toBeCloseTo(10, 0);
+        const cut = await choices[i]!.evaluate((el) => [
+          el.scrollWidth > el.clientWidth,
+          el.scrollHeight > el.clientHeight,
+        ]);
+        expect(cut).toEqual([false, false]);
+      }
+      if (!large) expect(boxes.at(-1)!.y + boxes.at(-1)!.height).toBeLessThanOrEqual(height);
+      await page.locator(".ex-choice").first().click();
+      await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".ex-choice--right .ex-mark")).toBeAttached();
+    });
+  });
+
 test.describe("a lesson with the keyboard open at 412 x 915", () => {
   test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 
