@@ -11,7 +11,13 @@ import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
-import type { AppServices, AttemptInput, CountWatch, LessonAsk } from "../services/types.js";
+import type {
+  AppServices,
+  AttemptInput,
+  CountWatch,
+  LessonAsk,
+  PracticeOverview,
+} from "../services/types.js";
 
 vi.mock("../practice/feel.js", async (load) => {
   const real = await load<typeof import("../practice/feel.js")>();
@@ -138,6 +144,12 @@ describe("Practice start view", () => {
     expect(await screen.findByText("10 exercises")).toBeInTheDocument();
   });
 
+  const without = (o: PracticeOverview): Omit<PracticeOverview, "due"> => {
+    const rest: Partial<PracticeOverview> & Omit<PracticeOverview, "due"> = { ...o };
+    delete rest.due;
+    delete rest.dueBySkill;
+    return rest;
+  };
   /** Services whose lesson takes as long to make as the test wants. */
   async function slowCount(first: Partial<Awaited<ReturnType<AppServices["practiceOverview"]>>>) {
     stubSpeech([{ lang: "nl-NL" }]);
@@ -147,7 +159,7 @@ describe("Practice start view", () => {
     let made = () => {};
     const startPractice = vi.fn(async () => MOCK_EXERCISES.slice(0, 1));
     const practiceOverview = vi.fn(async (_ask?: LessonAsk, watch?: CountWatch) => {
-      const { due: _due, dueBySkill: _by, ...rest } = known;
+      const rest = without(known);
       const lesson = new Promise<void>((resolve) => (made = resolve));
       watch?.onPart?.({ ...rest, waitingBySkill: { recognition: 25 }, counting: true });
       await lesson;
@@ -189,7 +201,7 @@ describe("Practice start view", () => {
     const base = createMockServices({ latencyMs: 0 });
     const from = Date.now();
     const practiceOverview: AppServices["practiceOverview"] = async (ask, watch) => {
-      const { due: _due, dueBySkill: _by, ...rest } = await base.practiceOverview();
+      const rest = without(await base.practiceOverview());
       asked.push({ at: Date.now() - from, skills: ask?.skills ?? [] });
       watch?.onPart?.({ ...rest, waitingBySkill: { recall: 4 }, counting: true });
       await watch?.when?.();
@@ -288,7 +300,9 @@ describe("Practice start view", () => {
         skills: ["recognition", "recall", "form", "gender"],
       }),
     );
-    expect(await screen.findByText(/^2 more exercises need a skill that’s off/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^2 more exercises need a skill that’s off/),
+    ).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByText("Practice options"));
     await user.click(screen.getByRole("button", { name: "5 words" }));

@@ -254,7 +254,8 @@ describe("Read: the Today strip", () => {
 describe("Today row while counts load", () => {
   it("shows the cards at once; the number of exercises follows", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    const { due: _due, dueBySkill: _by, ...rest } = await base.practiceOverview();
+    const { learned, bySkill, newAvailable, lastSession } = await base.practiceOverview();
+    const rest = { learned, bySkill, newAvailable, lastSession };
     let made = () => {};
     const lesson = new Promise<void>((resolve) => (made = resolve));
     setup(

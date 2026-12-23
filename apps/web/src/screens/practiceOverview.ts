@@ -32,9 +32,10 @@ async function screenDrawn(client: QueryClient): Promise<void> {
 /** Without the numbers, for other options than they were counted with. */
 function uncounted(o: CountedOverview | undefined): CountedOverview | undefined {
   if (!o) return undefined;
-  const { due: _due, dueBySkill, more: _more, dueSkillOff: _off, tomorrow: _then, ...rest } = o;
-  const waitingBySkill = rest.waitingBySkill ?? dueBySkill;
-  return { ...rest, ...(waitingBySkill ? { waitingBySkill } : {}), counting: true };
+  const waitingBySkill = o.waitingBySkill ?? o.dueBySkill;
+  const rest = { ...o, ...(waitingBySkill ? { waitingBySkill } : {}), counting: true };
+  for (const k of ["due", "dueBySkill", "more", "dueSkillOff", "tomorrow"] as const) delete rest[k];
+  return rest;
 }
 
 /**
