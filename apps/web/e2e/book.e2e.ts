@@ -431,6 +431,34 @@ test.describe("computer 1440px", () => {
     await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
   });
 
+  test("focus mode keeps the scrub line, after a click in the middle and after Esc", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const html = page.locator("html");
+    const scrub = page.locator(".book-chrome .book-scrub");
+    await page.locator(".rbar-focus").click();
+    await expect(html).toHaveAttribute("data-reading-focus", "");
+    // The page takes the whole screen first, then its middle is where it stays.
+    await page.waitForTimeout(600);
+    const spot = await emptyMiddle(page);
+    await page.mouse.click(spot.x, spot.y);
+    await page.waitForTimeout(600);
+    await expect(scrub).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(html).not.toHaveAttribute("data-reading-focus", "");
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await expect(scrub).toBeVisible();
+    // Entered with the bars down: the line shows there too.
+    await page.waitForTimeout(600);
+    const again = await emptyMiddle(page);
+    await page.mouse.click(again.x, again.y);
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await page.keyboard.press("f");
+    await expect(html).toHaveAttribute("data-reading-focus", "");
+    await expect(scrub).toBeVisible();
+  });
+
   test("a page is a two-page spread, turned as one", async ({ page }) => {
     await openDemoStory(page);
     await expect(page.locator(".book")).toHaveAttribute("data-spread", "");

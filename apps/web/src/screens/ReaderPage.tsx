@@ -274,7 +274,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
-  const { bare, setBare, showBars, floatAt, marginRef, barRefs } = useBars({
+  const { bare, setBare, toggleBars, showBars, floatAt, marginRef, barRefs } = useBars({
     flow,
     book,
     complete,
@@ -760,7 +760,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             canLeave={(dir) => dir > 0 && !finishing && !complete}
             onLeave={() => void session.finishFlow()}
             onScreen={onBookScreen}
-            onMiddle={() => setBare((v) => !v)}
+            onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             // Contents' column keeps the spread a spread (its pages narrower).
             aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
@@ -776,7 +776,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onOpen={onFlowOpen}
             onAnchor={onScrollAnchor}
             onReflow={showWords}
-            onMiddle={() => setBare((v) => !v)}
+            onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             onLift={(rest) => {
               liftRest.current = rest;

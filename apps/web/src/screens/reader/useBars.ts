@@ -76,7 +76,8 @@ export function useBars({
     if (!flow || complete) return;
     const root = document.documentElement;
     root.dataset["book"] = "";
-    if (bare) {
+    // Focus mode takes the bar away itself and keeps the scrub line.
+    if (bare && !readingFocus) {
       root.dataset["bookBare"] = "";
       // The bar goes with the button that had the focus: Reading controls (⋯) has it then.
       if (barRef.current?.contains(document.activeElement))
@@ -88,7 +89,7 @@ export function useBars({
       delete root.dataset["book"];
       delete root.dataset["bookBare"];
     };
-  }, [flow, bare, complete]);
+  }, [flow, bare, complete, readingFocus]);
   // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
   // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
   // so its buttons are measured there, its slide taken off.
@@ -208,6 +209,10 @@ export function useBars({
       delete root.dataset["readerCalm"];
     };
   }, [toolsInUse]);
+  /** A tap in the middle of the page. In focus mode there are no bars to hide or show. */
+  const toggleBars = () => {
+    if (!readingFocus) setBare((v) => !v);
+  };
   const focusMore = useRef(false);
   /** Reading controls (⋯). Pressed with the keyboard, the focus goes on to the bar's own ⋯. */
   const showBars = (e: ReactMouseEvent<HTMLButtonElement>) => {
@@ -222,6 +227,7 @@ export function useBars({
   return {
     bare,
     setBare,
+    toggleBars,
     showBars,
     floatAt,
     marginRef,
