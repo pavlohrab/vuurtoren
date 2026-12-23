@@ -113,6 +113,17 @@ describe("the word card over the text", () => {
     expect(inspect).toHaveBeenCalledTimes(2);
   });
 
+  it("the line under the word says the form and that it is a verb", async () => {
+    await open();
+    await userEvent.click(flowWord("neemt"));
+    await cardOf(/nemen/);
+    await waitFor(() =>
+      expect(document.querySelector(".wc-form")).toHaveTextContent(
+        "neemt … mee (present, ze), verb",
+      ),
+    );
+  });
+
   it("Show in the text closes the card on a computer too, and shows the chip", async () => {
     await open("t-regen");
     await userEvent.click(flowWord("bel"));

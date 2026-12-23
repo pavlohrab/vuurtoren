@@ -106,7 +106,7 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   const head = panel.locator(".k-wc-pane:not([inert]) h2");
   // The dictionary word on top, the page's form and what it is under it.
   await expect(head).toHaveText("staan");
-  await expect(panel.locator(".wc-form").first()).toHaveText(/^staat, present, /);
+  await expect(panel.locator(".wc-form").first()).toHaveText(/^staat \(present, .+\), verb$/);
   await panel.getByRole("button", { name: "opstaan" }).click();
   await expect(head).toHaveText("opstaan");
   // Never a second panel: the same one, with the way back on top; the text's word stays outlined.

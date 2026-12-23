@@ -75,7 +75,11 @@ export function useCardWords(
   });
   /** What the card shows: the word opened from the card, else the text's word. */
   const shown: InspectorEntry | null = opened ? (openedEntry.data ?? null) : entry;
-  /** What the page's form is ("doet … open · present, ze"), for the text's own word. */
-  const formInfo = !opened && selected !== null && data ? formLine(data.tokens, selected) : null;
+  /** What the page's form is ("doet … open (present, ze)"), for the text's own word. */
+  const line = !opened && selected !== null && data ? formLine(data.tokens, selected) : null;
+  const token = selected !== null ? data?.tokens[selected] : undefined;
+  // A tapped particle ("open" of "doet … open") speaks for its verb.
+  const pos = data?.tokens[token?.particle_of ?? -1]?.pos ?? token?.pos;
+  const formInfo = line ? { ...line, pos } : null;
   return { inspect, entry, opened, openedEntry, shown, formInfo };
 }

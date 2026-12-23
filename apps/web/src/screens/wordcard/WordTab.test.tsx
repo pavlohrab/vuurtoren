@@ -168,6 +168,34 @@ describe("the Word tab", () => {
     expect(container.textContent).not.toContain("·");
   });
 
+  it.each([
+    [{ said: "woont", what: "present, ze", pos: "VERB" }, "X", "woont (present, ze), verb"],
+    [{ said: "staat", what: "present, hij/zij/het" }, "VERB", "staat (present, hij/zij/het), verb"],
+    [{ said: "banken", what: "plural" }, "NOUN", "banken (plural), noun"],
+    [{ said: "mooie" }, "ADJ", "mooie, adjective"],
+  ])("the form has one shape: %o", (form, pos, line) => {
+    const services = { ...createMockServices({ latencyMs: 0 }), wordEntry: async () => null };
+    const { container } = render(
+      <ServicesProvider services={services}>
+        <QueryClientProvider client={new QueryClient()}>
+          <WordPeek
+            entry={{ ...ENTRY, pos } as InspectorEntry}
+            form={form}
+            onOpenSentence={() => undefined}
+          />
+        </QueryClientProvider>
+      </ServicesProvider>,
+    );
+    const said = container.querySelector(".wc-form")!;
+    expect(said.textContent).toBe(line);
+    // The Dutch in it is Dutch to a screen reader, the pronoun too.
+    const dutch = [...said.querySelectorAll('[lang="nl"]')].map((e) => e.textContent);
+    expect(dutch).toEqual([
+      form.said,
+      ...(/(ze|hij|zij|het)\b/.test(line) ? line.match(/\b(ze|hij|zij|het)\b/g)! : []),
+    ]);
+  });
+
   it("the sentence is a button to its tab, and a word without a meaning says so", async () => {
     const none = { ...ENTRY, glosses: [], senseHere: undefined } as unknown as InspectorEntry;
     const { onOpenSentence } = show(none, null);

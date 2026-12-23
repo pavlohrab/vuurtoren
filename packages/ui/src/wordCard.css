@@ -243,7 +243,9 @@
   border: 0;
 }
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
-  hyphens: auto;
+  /* A name stays whole: with large text its tab takes room from the shorter ones. */
+  min-width: min-content;
+  overflow-wrap: normal;
 }
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="inactive"] {
   font-weight: 400;

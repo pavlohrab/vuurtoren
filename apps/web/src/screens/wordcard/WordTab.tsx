@@ -30,7 +30,17 @@ const HELPER: Record<string, string[]> = {
 export interface FormSaid {
   said: string;
   what?: string | undefined;
+  /** The text's part of speech, for a word without a dictionary entry. */
+  pos?: string | undefined;
 }
+
+/** "present, ze" with its pronouns marked as Dutch. */
+function dutchPronouns(what: string): ReactNode[] {
+  return what
+    .split(/\b(ik|jij|je|u|hij|zij|ze|het|wij|we|jullie|men)\b/)
+    .map((s, i) => (i % 2 ? <Dutch key={i} word={s} /> : s));
+}
+const Dutch = ({ word }: { word: string }) => <span lang="nl">{word}</span>;
 
 export function WordPeek({
   entry,
@@ -44,19 +54,21 @@ export function WordPeek({
   const dictionary = useWordEntry(entry.lemma, entry.pos);
   const said = form?.said ?? entry.surface;
   const other = !!form || said.toLocaleLowerCase() !== entry.lemma.toLocaleLowerCase();
-  const pos = dictionary ? (POS_NAME[dictionary.pos] ?? dictionary.pos) : posName(entry.pos);
-  const rest = [form?.what, pos].filter(Boolean).join(", ");
+  const pos = dictionary
+    ? (POS_NAME[dictionary.pos] ?? dictionary.pos)
+    : (posName(entry.pos) ?? posName(form?.pos ?? ""));
   // The meaning the sentence uses, decided when the card was opened.
   const word = entry.senseHere
     ? { ...entry, sentenceGloss: entry.senseHere, glosses: [entry.senseHere] }
     : entry;
   return (
     <div className="wc-peek">
-      {other || rest ? (
+      {other || pos ? (
         <p className="wc-form">
           {other ? <span lang="nl">{said}</span> : null}
-          {other && rest ? ", " : null}
-          {rest}
+          {form?.what ? <> ({dutchPronouns(form.what)})</> : null}
+          {other && pos ? ", " : null}
+          {pos}
         </p>
       ) : null}
       {said.includes("…") ? (
