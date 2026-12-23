@@ -1136,3 +1136,40 @@ describe("random histories of one card", () => {
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(SEEDS / 20);
   }, 240_000);
 });
+
+describe("making imported words Vuurtoren words", () => {
+  /**
+   * With the index on `lang` first, SQLite read the whole list of the event again for each note of
+   * the language: 4 s for each event of 300 words beside 5,000 words.
+   */
+  it("finds each note and card by its id", async () => {
+    const driver = await createNodeDriver();
+    const plans: string[] = [];
+    const repo = await createRepository(
+      {
+        ...driver,
+        exec: async (sql, params) => {
+          if (/^UPDATE native_(notes SET notetype_id|cards SET deck)/.test(sql))
+            for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+              plans.push(String(r["detail"]));
+          return driver.exec(sql, params);
+        },
+      },
+      { deviceId: "a" },
+    );
+    const added = file({ id: 20, answers: [] });
+    await repo.append(added);
+    await repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [],
+      decks: [],
+      notes: added.notes,
+      cards: [{ id: 200, deck: "Dutch", position: 1 }],
+    });
+    expect(plans.filter((p) => p.includes("native_"))).toEqual([
+      "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
+      "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
+    ]);
+  });
+});

@@ -369,6 +369,8 @@ export async function applyNativeEvent(
         e.decks.map((d) => [e.lang, d.name, JSON.stringify(d.options), null]),
       );
       // A note or card listed twice takes its last entry.
+      // The + keeps SQLite off the indexes that start with `lang`. With one of them it reads the
+      // whole JSON list again for each row of the language, not each row of the list by its id.
       const notes = await convertedMerged(driver, e.lang, new Map(e.notes.map((n) => [n.id, n])));
       if (notes.size)
         await driver.exec(
@@ -376,7 +378,7 @@ export async function applyNativeEvent(
             FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS notetype_id,
                          json_extract(value, '$[2]') AS data, json_extract(value, '$[3]') AS key
                     FROM json_each(?)) AS n
-            WHERE native_notes.id = n.id AND native_notes.lang = ?`,
+            WHERE native_notes.id = n.id AND +native_notes.lang = ?`,
           [
             JSON.stringify(
               [...notes.values()].map((n) => [
@@ -396,7 +398,7 @@ export async function applyNativeEvent(
             FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS deck,
                          json_extract(value, '$[2]') AS position
                     FROM json_each(?)) AS c
-            WHERE native_cards.id = c.id AND native_cards.lang = ?`,
+            WHERE native_cards.id = c.id AND +native_cards.lang = ?`,
           [JSON.stringify([...cards.values()].map((c) => [c.id, c.deck, c.position])), e.lang],
         );
       return;
