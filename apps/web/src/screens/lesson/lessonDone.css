@@ -76,3 +76,18 @@
     display: none;
   }
 }
+.ld-nums > div > span {
+  display: block;
+  line-height: 1.25;
+}
+@media (min-width: 1000px) {
+  .ld {
+    padding-top: calc(96px - var(--s-6));
+  }
+}
+/* "Enter" beside a button's name, as in the lesson. */
+.ld .k-btn .ex-key {
+  background: transparent;
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
