@@ -259,6 +259,29 @@ export async function dayPlanInput(
 }
 
 /**
+ * A mark "I know it" of since the start day, with no answer to the word after it: its check still
+ * waits (S20). `answered` has the last answer of each word, in an exercise or on a card.
+ */
+export const checkWaits = (
+  { key, at }: { key: string; at: number },
+  startDay: number,
+  answered: ReadonlyMap<string, number>,
+): boolean => at >= startDay && (answered.get(key) ?? 0) <= at;
+
+/** The last answer of each word, in an exercise or on a card. */
+export function lastAnswers(
+  items: readonly { key: string; lastReview?: number | undefined }[],
+  started: readonly NativeCardFacts[],
+): Map<string, number> {
+  const answered = new Map<string, number>();
+  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
+  for (const i of items) note(i.key, i.lastReview ?? 0);
+  // The mark's own schedule of a card is not later than the mark.
+  for (const c of started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  return answered;
+}
+
+/**
  * The words marked I know it that wait for their check (S20), oldest mark first: marked on or after
  * the start day and before this day, and not answered since, in an exercise or on a card. A check
  * that the last plan listed and that still waits goes behind the others: a word that cannot be
@@ -277,14 +300,9 @@ function waitingChecks(o: {
 }): string[] {
   const { startDay, day } = o;
   if (startDay === null) return [];
-  const answered = new Map<string, number>();
-  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
-  for (const i of o.items) note(i.key, i.lastReview ?? 0);
-  // The mark's own schedule of a card is not later than the mark.
-  for (const c of o.started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  const answered = lastAnswers(o.items, o.started);
   const waiting = o.marks.filter(
-    ({ key, at }) =>
-      at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
+    (m) => m.at < day && checkWaits(m, startDay, answered) && !o.doneToday.has(m.key),
   );
   const last = (m: { key: string }) => Number(o.listed.has(ref.known(m.key)));
   return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);

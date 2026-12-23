@@ -1,5 +1,12 @@
 /** A lesson by choice of one kind of exercise, or of pairs (S9, S22). */
-import { type AnalyzedToken, type Exercise, type ExerciseKind, nextStudyDayStart } from "@app/core";
+import {
+  type AnalyzedToken,
+  type Exercise,
+  type ExerciseKind,
+  type Skill,
+  UNGRADED,
+  nextStudyDayStart,
+} from "@app/core";
 import { type AppEvent, contentHash } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -16,6 +23,7 @@ import {
   closeAll,
   dueCards,
   joinWords,
+  refsOf,
   saved,
   todaySetup,
   topicAnswered,
@@ -289,6 +297,81 @@ describe("which words, and in which order", () => {
     // The mark gives the new card a schedule. That is no answer.
     expect((await kit.repo.nativeCardFacts("nl")).map((c) => c.key)).toContain("bewaard");
     expect(new Set(keysOf(await lesson(kit, "gender")))).toEqual(new Set(["woord0", "woord1"]));
+  });
+
+  describe("a word whose check of I know it still waits", () => {
+    /** "huis" was practiced before the start day and marked known yesterday. */
+    const events = (): AppEvent[] => [
+      ...usedApp(DAY0 - 9 * DAY),
+      { type: "SettingChanged", key: "start:nl", value: DAY0 - 3 * DAY },
+      ...["huis", "boom", "kat"].map((k) => answered(k, DAY0 - 8 * DAY, { due: DAY0 - DAY })),
+      ...["boom", "kat"].map((k) => state(k, "learning")),
+      cards([
+        { key: "vis", id: 7, due: DAY0 + 30 * DAY, lastReview: DAY0 - 8 * DAY },
+        { key: "hond", id: 8, due: DAY0 + 30 * DAY, lastReview: DAY0 - 8 * DAY },
+      ]),
+    ];
+    async function marked() {
+      const kit = await setup({ words: events(), now: AT_9 - DAY });
+      vi.useFakeTimers({ toFake: ["Date"], now: kit.clock.now() });
+      onTestFinished(() => void vi.useRealTimers());
+      for (const key of ["huis", "vis"])
+        await kit.services.markKnown(await kit.services.inspectWord(key));
+      kit.clock.set(AT_9);
+      vi.setSystemTime(AT_9);
+      return kit;
+    }
+    const checks = async (kit: TodayKit) => refsOf((await kit.services.today())!.plan, "k").sort();
+
+    it("is in no lesson of a kind, so its check stays; pairs grade nothing and keep it", async () => {
+      const kit = await marked();
+      expect(await checks(kit)).toEqual(["huis", "vis"]);
+      const asked = keysOf(await lesson(kit, "gender"));
+      expect(asked).toEqual(expect.arrayContaining(["boom", "kat", "hond"]));
+      expect(asked).not.toContain("huis");
+      expect(asked).not.toContain("vis");
+      expect(dutch(await lesson(kit, "pairs"))).toContain("de huis");
+    });
+
+    it.each([
+      ["as it comes", {}],
+      ["with skills chosen", { skills: ["recall", "gender"] as Skill[] }],
+      ["of due words", { dueOnly: true }],
+      ["of due words with skills chosen", { dueOnly: true, skills: ["recall"] as Skill[] }],
+    ])("is in no ordinary lesson by choice, %s", async (_name, opts) => {
+      for (const planned of [true, false]) {
+        const kit = await marked();
+        if (planned) await kit.services.today();
+        const asked = (await kit.services.startPractice({ size: 20, ...opts })).filter(
+          (e) => !UNGRADED.has(e.kind),
+        );
+        expect(asked.length).toBeGreaterThan(0);
+        expect(keysOf(asked).filter((k) => ["huis", "vis"].includes(k))).toEqual([]);
+        // The number on the screen leaves it out too.
+        expect((await kit.services.practiceOverview()).due).toBe(2);
+      }
+    });
+
+    it("is back after its check", async () => {
+      const kit = await marked();
+      const exercises = (await kit.services.startToday())!.exercises;
+      const check = exercises.find((e) => e.knownCheck && e.key === "huis")!;
+      await answer(kit, check);
+      const asked = keysOf(await lesson(kit, "gender"));
+      expect(asked).toContain("huis");
+      expect(asked).not.toContain("vis");
+    });
+
+    it("named, it is asked as its check: a miss sets it back to Learning", async () => {
+      const kit = await marked();
+      await kit.services.today();
+      const [ex] = (await kit.services.startPractice({ keys: ["huis"] })).filter(
+        (e) => !UNGRADED.has(e.kind),
+      );
+      expect(ex).toMatchObject({ key: "huis", knownCheck: true });
+      await answer(kit, ex!, false);
+      expect((await kit.repo.wordsByKeys("nl", ["huis"]))[0]!.state).toBe("learning");
+    });
   });
 
   it("a word and its meaning are one word, and the one due first is asked", async () => {
