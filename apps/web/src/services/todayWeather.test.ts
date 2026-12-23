@@ -139,12 +139,68 @@ describe("the weather after a day back", () => {
     expect(await weather(kit)).toEqual([16, 3, false]);
   });
 
-  it("a new break starts again, also when the last one was not cleared", async () => {
+  it("a new break never repairs it: what the last one had left stays", async () => {
     const kit = await setup({
       now: DAY0 + 4 * DAY + 9 * HOUR,
       events: [...lastThere(17), ...topicAnswersOn(NEGATION, 1, DAY0)],
     });
-    expect(await kit.services.weather()).toEqual({ days: 3, stage: 1, lit: false, note: false });
+    expect(await kit.services.weather()).toEqual({ days: 3, stage: 3, lit: false, note: false });
+  });
+});
+
+/** Away 16 days, back on DAY0 with one answer, and away 3 days again. */
+const AGAIN = DAY0 + 4 * DAY;
+const twice = (): AppEvent[] => [...lastThere(17), ...topicAnswersOn(NEGATION, 1, DAY0)];
+/** `n` texts finished an hour apart, from `from` + 1 hour. */
+const texts = (n: number, from: number, first = 0) =>
+  Array.from({ length: n }, (_, i) => first + i).flatMap((i) =>
+    finished(`t${i}`, from + (i + 1) * HOUR),
+  );
+/** What another device did inside the second break, so that there is only the first one. */
+const inSecondBreak = () =>
+  todaySetup({
+    starter: [],
+    deviceId: "b",
+    events: topicAnswersOn(NEGATION, 1, DAY0 + 2 * DAY),
+  });
+
+describe("a second break", () => {
+  it("starts from its own stage when the earlier one was cleared", async () => {
+    const kit = await setup({
+      now: AGAIN + 9 * HOUR,
+      events: [...lastThere(17), ...texts(4, DAY0)],
+    });
+    expect(await weather(kit)).toEqual([3, 1, false]);
+  });
+
+  it("takes a layer away from both breaks with each text after it", async () => {
+    const kit = await setup({ now: AGAIN + 12 * HOUR, events: twice() });
+    const shown = [];
+    for (let i = 0; i < 4; i++) {
+      await kit.repo.appendAll(texts(1, AGAIN + i * HOUR, i));
+      shown.push(await weather(kit));
+    }
+    expect(shown).toEqual([
+      [3, 2, false],
+      [3, 1, false],
+      [3, 0, false],
+      [3, 0, true],
+    ]);
+  });
+
+  it.each([
+    ["a weathered lighthouse gets no worse", 2, [1, false]],
+    ["a lit lamp stays lit", 4, [0, true]],
+  ] as const)("after a sync that moves the day back %s", async (_, n, [stage, lit]) => {
+    const a = await setup({
+      deviceId: "a",
+      now: AGAIN + 9 * HOUR,
+      events: [...twice(), ...texts(n, AGAIN)],
+    });
+    const b = await inSecondBreak();
+    expect(await weather(a)).toEqual([3, stage, lit]);
+    await sync(a, b);
+    expect(await weather(a)).toEqual([16, stage, lit]);
   });
 });
 
@@ -285,8 +341,9 @@ describe("never worse than it was shown", () => {
     const b = await setup({ deviceId: "b", events: topicAnswersOn(NEGATION, 1, DAY0 - 5 * DAY) });
     expect(await weather(a)).toEqual([16, 3, false]);
     await sync(a, b);
-    expect(await weather(a)).toEqual([4, 1, false]);
-    expect(await weather(b)).toEqual([4, 1, false]);
+    // That device's break of 11 days was not cleared, so what it has left stays.
+    expect(await weather(a)).toEqual([4, 2, false]);
+    expect(await weather(b)).toEqual([4, 2, false]);
   });
 
   it("writes each layer down once", async () => {

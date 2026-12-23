@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { studyDayStart } from "../native/text.js";
-import { awayDays, awayStage, dayBack, weatherState } from "./away.js";
+import { awayDays, awayStage, dayBack, daysBack, weatherState } from "./away.js";
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -52,6 +52,12 @@ describe("the way back", () => {
       days: 15,
       first: false,
     });
+  });
+  it("every day after 3 empty days, the newest first", () => {
+    expect(daysBack([DAY0, DAY0 + 17 * DAY], DAY0 + 21 * DAY)).toEqual([
+      { day: DAY0 + 21 * DAY, days: 3 },
+      { day: DAY0 + 17 * DAY, days: 16 },
+    ]);
   });
   it("no day back without an earlier day, in any order, and a day after today is left out", () => {
     expect(dayBack([], DAY0)).toBeNull();

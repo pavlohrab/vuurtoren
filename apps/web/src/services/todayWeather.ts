@@ -2,7 +2,7 @@
 import {
   type DayPlan,
   type DoneFacts,
-  dayBack,
+  daysBack,
   isDone,
   lessonSlots,
   studyDayHere,
@@ -15,7 +15,7 @@ import { localDate } from "./activity.js";
 import { addDays, firstFinishes, studiedDays } from "./todayDays.js";
 import { factsAtEnd } from "./todayDone.js";
 import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
-import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
+import type { TodayDataDeps, TodayDataServices, Weather } from "./todayTypes.js";
 
 /** The most layers that `weatherLayers` gives. */
 const LAYERS = [1, 2, 3, 4] as const;
@@ -120,6 +120,27 @@ export function createTodayWeather(
       .catch(() => written.delete(key));
   }
 
+  /** What one break alone still shows, and the study day on which its last layer went. */
+  async function weatherOf(
+    lang: string,
+    back: { day: number; days: number },
+    today: number,
+    studied: ReadonlyMap<number, { answers: number }>,
+  ): Promise<{ stage: Weather["stage"]; lit: boolean; litOn: number }> {
+    const layers = weatherLayers(back.days);
+    const noted = await Promise.all(
+      LAYERS.map((n) => repo.setting<number>(layerKey(lang, back.day, n))),
+    );
+    const kept = noted.map((day) => (day === undefined ? undefined : studyDayHere(day)));
+    const lit = kept.slice(layers - 1).find((day) => day !== undefined);
+    if (lit !== undefined) return { ...weatherState(back.days, layers), litOn: lit };
+    const cleared = kept.findLastIndex((day) => day !== undefined) + 1;
+    const gone = withKept(await layersSince(lang, back.day, today, studied), kept);
+    const now = Math.min(gone.length, layers);
+    if (now > cleared) noteLayer(layerKey(lang, back.day, now), gone[now - 1]!);
+    return { ...weatherState(back.days, now), litOn: now === layers ? gone[layers - 1]! : 0 };
+  }
+
   return {
     async weather() {
       const lang = await deps.lang();
@@ -133,28 +154,23 @@ export function createTodayWeather(
       ]);
       // Of the days before the start day only the last one tells: older breaks had no weather.
       const active = [...(before === null ? [] : [studyDayStart(before)]), ...studied.keys()];
-      const back = dayBack(active, today);
-      if (!back) return null;
-
-      const layers = weatherLayers(back.days);
-      const [seen, ...noted] = await Promise.all([
-        repo.setting<boolean>(noteKey(lang)),
-        ...LAYERS.map((n) => repo.setting<number>(layerKey(lang, back.day, n))),
-      ]);
-      const kept = noted.map((day) => (day === undefined ? undefined : studyDayHere(day)));
-      const litOn = kept.slice(layers - 1).find((day) => day !== undefined);
-      if (litOn !== undefined && litOn < today) return null;
-
-      let cleared = kept.findLastIndex((day) => day !== undefined) + 1;
-      if (cleared < layers) {
-        const gone = withKept(await layersSince(lang, back.day, today, studied), kept);
-        if (gone.length > cleared) {
-          cleared = Math.min(gone.length, layers);
-          noteLayer(layerKey(lang, back.day, cleared), gone[cleared - 1]!);
-        }
-        if (cleared === layers && gone[layers - 1]! < today) return null;
+      const backs = daysBack(active, today);
+      if (!backs[0]) return null;
+      // What was left of an earlier break is still there: being away again takes nothing away.
+      let stage: Weather["stage"] = 0;
+      let [lit, litOn, most] = [true, 0, 0];
+      for (const back of backs) {
+        // An older break that was not longer has no more left than this one.
+        if (weatherLayers(back.days) <= most) continue;
+        most = weatherLayers(back.days);
+        const b = await weatherOf(lang, back, today, studied);
+        if (b.stage > stage) stage = b.stage;
+        lit &&= b.lit;
+        litOn = Math.max(litOn, b.litOn);
       }
-      return { ...weatherState(back.days, cleared), days: back.days, note: back.first && !seen };
+      if (lit && litOn < today) return null;
+      const seen = await repo.setting<boolean>(noteKey(lang));
+      return { stage, lit, days: backs[0].days, note: backs.length === 1 && !seen };
     },
 
     async weatherNoteSeen() {
