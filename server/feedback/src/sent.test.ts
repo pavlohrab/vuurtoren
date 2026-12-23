@@ -480,20 +480,34 @@ describe("/delete", () => {
     expect([count("reports"), count("testers"), count("deleting")]).toEqual([3, 1, 0]);
   });
 
-  it("names the public issues, and keeps their links in the General topic", async () => {
+  it("names one public issue, and keeps its link in the General topic", async () => {
     await report(ANNA);
     f.db.prepare("UPDATE reports SET issue = 'https://github.com/test/test/issues/4'").run();
     await pavlo("/delete", { topic: topicOf(ANNA) });
     expect(lastText()).toBe(
-      "This deletes the 1 message from this sender, with the pictures, recordings, logs, your answers and the sender's name, in Telegram and at Cloudflare. You can't undo it.\n\nYou have to delete these public issues on GitHub yourself:\nhttps://github.com/test/test/issues/4",
+      "This deletes the 1 message from this sender, with the pictures, recordings, logs, your answers and the sender's name, in Telegram and at Cloudflare. You can't undo it.\n\nYou have to delete this public issue on GitHub yourself:\nhttps://github.com/test/test/issues/4",
     );
     await press("Delete everything");
     expect(toast()).toBe(DONE);
     expect(lastText()).toBe(
-      "You have to delete these public issues on GitHub yourself:\nhttps://github.com/test/test/issues/4",
+      "You have to delete this public issue on GitHub yourself:\nhttps://github.com/test/test/issues/4",
     );
     expect(f.telegram.last("sendMessage").body.message_thread_id).toBeUndefined();
     expect(f.telegram.left()).toHaveLength(1);
+  });
+
+  it("names more than one public issue", async () => {
+    for (const n of [4, 5]) {
+      const id = await report(ANNA);
+      f.db.prepare("UPDATE reports SET issue = ? WHERE id = ?").run(`https://github.com/test/test/issues/${n}`, id);
+    }
+    const note =
+      "You have to delete these public issues on GitHub yourself:\nhttps://github.com/test/test/issues/4\nhttps://github.com/test/test/issues/5";
+    await pavlo("/delete", { topic: topicOf(ANNA) });
+    expect(lastText()).toContain(`\n\n${note}`);
+    await press("Delete everything");
+    expect(toast()).toBe(DONE);
+    expect(lastText()).toBe(note);
   });
 
   it("removes one sender and no other, also with the same name", async () => {
@@ -865,12 +879,12 @@ describe("a server that runs since November", () => {
     await contact("a@example.org");
     await pavlo("/delete a@example.org");
     const note =
-      "We don't know every message in Telegram from before 24 December 2026, 10:00. Look for them and delete them yourself.";
+      "We don't know all messages in Telegram from before 24 December 2026, 10:00. Look for the ones that are left and delete them yourself.";
     expect(lastText()).toBe(
       `This deletes all 2 messages from a@example.org, in Telegram and at Cloudflare. You can't undo it.\n\n${note}`,
     );
     await press("Delete everything");
-    expect(toast()).toBe("Everything that we know is deleted.");
+    expect(toast()).toBe("Everything that we know about is deleted.");
     expect(lastText()).toBe(note);
   });
 });

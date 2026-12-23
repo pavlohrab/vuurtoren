@@ -2,8 +2,7 @@
  * The feedback Worker at issue.vuurtoren.app. The app sends a report (text, a voice note, a
  * screenshot, device facts); it is stored (D1; the files in R2 when a bucket is bound) and sent to Pavlo's Telegram with two
  * buttons. "Make issue" shows him the exact GitHub issue, and only "Make it public" under it makes
- * that issue. "Done" closes the report. Pavlo's reply to the message goes back to the tester's app,
- * when they agreed to that.
+ * that issue. "Done" closes the report. Pavlo's reply to the message goes back to the tester's app.
  *
  *   POST /v1/report            multipart: report (JSON), screenshot?, voice?   (x-vuurtoren-key)
  *   GET  /v1/replies?to=<id>   Pavlo's replies for this device, once each      (x-vuurtoren-key)
@@ -498,9 +497,10 @@ function aboutMessage(env: Env, message: number): Promise<About | null> {
 
 const DELETE_USAGE =
   "Write /delete in the topic of a sender, or as an answer to a report. For the form on the site, write /delete name@example.org.";
+const DELETE_ISSUE = "You have to delete this public issue on GitHub yourself:";
 const DELETE_ISSUES = "You have to delete these public issues on GitHub yourself:";
 const DELETED = "Everything is deleted.";
-const DELETED_KNOWN = "Everything that we know is deleted.";
+const DELETED_KNOWN = "Everything that we know about is deleted.";
 const DELETE_GOES_ON = "Not everything is deleted yet. We try again every hour.";
 const NOTHING_LEFT = "There is nothing left to delete.";
 
@@ -529,7 +529,7 @@ async function unknown(env: Env, any: boolean): Promise<string[]> {
   });
   const day = when.replace(" at ", ", ");
   return [
-    `We don't know every message in Telegram from before ${day}. Look for them and delete them yourself.`,
+    `We don't know all messages in Telegram from before ${day}. Look for the ones that are left and delete them yourself.`,
   ];
 }
 
@@ -558,7 +558,7 @@ async function questionFor(env: Env, device: string): Promise<Question> {
       ...(await unknown(env, !!old)),
       // Telegram takes 4096 characters.
       ...(links.length
-        ? [[DELETE_ISSUES, ...links.slice(0, 40), ...(links.length > 40 ? [`and ${links.length - 40} more`] : [])].join("\n")]
+        ? [[links.length === 1 ? DELETE_ISSUE : DELETE_ISSUES, ...links.slice(0, 40), ...(links.length > 40 ? [`and ${links.length - 40} more`] : [])].join("\n")]
         : []),
     ],
     contacts: [],
@@ -694,7 +694,7 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
   const { left } = q.about.device
     ? await deleteSender(env, q.about.device)
     : await deleteContact(env, newest);
-  const known = q.notes.some((n) => !n.startsWith(DELETE_ISSUES));
+  const known = q.notes.some((n) => !n.startsWith(DELETE_ISSUE) && !n.startsWith(DELETE_ISSUES));
   await answer(left ? DELETE_GOES_ON : known ? DELETED_KNOWN : DELETED, left ? { show_alert: true } : {});
 }
 
