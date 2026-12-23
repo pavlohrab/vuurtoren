@@ -216,8 +216,9 @@ export interface Exercise {
   /** A new word of the day's plan: the first answer starts its card, when it has one. */
   startsCard?: true;
   /**
-   * A grammar lesson of the day's plan: the `g:` refs its answer stands for. A word exercise needs
-   * none, since its key and skill name its item.
+   * The refs of the day's plan its answer stands for: the `g:` refs of a grammar lesson, or the
+   * word's own ref in a lesson of more due words. Other word exercises need none, since their key
+   * and skill name their item.
    */
   planRefs?: ItemRef[];
   /**

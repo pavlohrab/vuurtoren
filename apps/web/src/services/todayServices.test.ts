@@ -34,10 +34,13 @@ afterEach(closeAll);
 describe("the contract of Today's data", () => {
   it("every service answers before its task is done", async () => {
     const { services } = await todaySetup();
-    expect(await services.slips("today")).toEqual({
+    const slips = await services.slips("today");
+    expect(slips.more!.keys).toHaveLength(10);
+    expect(slips).toEqual({
       met: null,
       mistakes: null,
-      more: null,
+      more: { ...slips.more, usedToday: false },
+      // No topic was counted yet, so none has sentences to practice.
       topics: [],
     });
     expect(await services.todayFirst()).toBe("lesson");
@@ -51,14 +54,19 @@ describe("the contract of Today's data", () => {
       [],
       [],
     ]);
-    expect(await s.startMoreWords()).toEqual([]);
+    const slip = (await s.slips("today")).more!;
+    const lesson = await s.startMoreWords();
+    expect(new Set(lesson.flatMap((e) => (e.kind === "pairs" ? [] : [e.key])))).toEqual(
+      new Set(slip.keys),
+    );
     expect([await s.commonWordsAgain(), await s.firstWeek()]).toEqual([false, false]);
-    expect([
-      await s.weekPostcard(DAY0),
-      await s.tomorrowDue(),
-      await s.savedWaiting(),
-      await s.lastPart(),
-    ]).toEqual([null, null, null, null]);
+    expect([await s.weekPostcard(DAY0), await s.savedWaiting(), await s.lastPart()]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    // Tomorrow's count answers since its task: nothing comes back.
+    expect(await s.tomorrowDue()).toEqual({ items: 0, newStory: true });
     // The goal answers since its task: nothing counted yet.
     expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0 });
     expect(await s.storyEnd("t1")).toEqual({ knows90: false, levelLine: false });

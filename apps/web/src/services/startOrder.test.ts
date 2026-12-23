@@ -129,6 +129,16 @@ it("gives the same as one call after another", async () => {
   plain.push(await b.services.practiceOverview(), await b.services.languageProfile());
   plain.push(await b.services.reviewOverview(), await b.services.today());
   const got = await Promise.all(together);
+  // Today may still count its lessons while the rest of the start is read. What it says then is
+  // compared, so both are asked once more when their counts are there.
+  const counted = async (s: AppServices) =>
+    vi.waitFor(async () => {
+      const day = await s.today();
+      expect(day).toMatchObject({ counting: false });
+      return day;
+    });
+  got[got.length - 1] = await counted(a.services);
+  plain[plain.length - 1] = await counted(b.services);
   // The texts are planned in the background; which are done by now is not what is compared.
   expect(got.filter((_, i) => i !== 1)).toEqual(plain.filter((_, i) => i !== 1));
 });
@@ -151,8 +161,8 @@ it.each(["with the start of the app", "before it"])("writes the start day %s", a
 it("reads what another screen needs before the count that waits in the menu", async () => {
   const { services, asked } = await app();
   const badge = services.reviewOverview({ later: true });
-  // A screen that reads in two steps.
-  await services.words({}).then(() => services.practiceOverview());
+  // A screen that reads in two steps. Practice is no such screen: its count waits for the plan.
+  await services.words({}).then(() => services.shelves());
   expect(at(asked, "key, skill, due, last_review")).toBe(-1);
   expect(await badge).toMatchObject({ native: true });
   expect(planned(asked)).toBeGreaterThan(-1);
@@ -161,7 +171,7 @@ it("reads what another screen needs before the count that waits in the menu", as
 it("moves the plan ahead when the person goes to Today while it waits", async () => {
   const { services, asked } = await app();
   const badge = services.reviewOverview({ later: true });
-  const others = [services.words({}), services.practiceOverview(), services.shelves()];
+  const others = [services.words({}), services.listTexts(), services.shelves()];
   await services.today();
   expect(at(asked, "FROM events WHERE type IN")).toBe(-1);
   await Promise.all([badge, ...others]);

@@ -10,6 +10,7 @@ import {
 } from "@app/anki";
 import {
   AWAY_DAYS,
+  type CardSchedule,
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type DayPlanInput,
@@ -25,6 +26,7 @@ import {
   STAGGER,
   type StopLevel,
   awayDays,
+  byDue,
   creditOf,
   daySize,
   isIgnored,
@@ -37,7 +39,7 @@ import {
   retrievability,
   studyDayStart,
 } from "@app/core";
-import type { NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
+import type { GivenAnswer, NativeCardFacts, VuurtorenRepository, WordInfo } from "@app/db";
 import { topicOrder } from "./topicOrder.js";
 import type { LessonSize, Settings } from "./types.js";
 
@@ -64,7 +66,7 @@ export interface PlanRead {
 export interface PlanSources {
   repo: VuurtorenRepository;
   /** Sentences of a topic not seen lately, read on the device. */
-  freshCount: (topicId: string, read: PlanRead) => Promise<number>;
+  freshCount: (topicId: string, read?: PlanRead) => Promise<number>;
   starterWords: () => Promise<readonly StarterWord[]>;
   /** The words of the learner's first story in the order of the text, or null. */
   firstStory?: ((stop: StopLevel) => Promise<readonly string[] | null>) | undefined;
@@ -130,18 +132,11 @@ export async function dayPlanInput(
     repo.startDay(lang),
   ]);
   const info = new Map(infos.map((w) => [w.key, w]));
-  const ignored = (key: string | null) => key !== null && ignoredIn(info, key);
+  const ignored = (key: string) => ignoredIn(info, key);
   const cardById = new Map(started.map((c) => [c.id, c]));
   /** Words whose card was answered: their practice items are retired (S9). */
   const cardKeys = new Set(started.flatMap((c) => (c.key ? [c.key] : [])));
-  /** Words answered today already, here or in Anki; the plan holds what is still to do. */
-  const doneToday = new Set([
-    ...today.filter((a) => !a.fromTopic).map((a) => a.key),
-    ...reviewed.flatMap((id) => cardById.get(id)?.key ?? []),
-    ...started.flatMap(({ key, schedule }) =>
-      key && schedule && schedule.lastReview >= day && schedule.lastReview < dayEnd ? [key] : [],
-    ),
-  ]);
+  const doneToday = answeredWords({ today, reviewed, started, day, dayEnd });
 
   const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
   const knownChecks = waitingChecks({
@@ -161,27 +156,24 @@ export async function dayPlanInput(
   const away = days >= AWAY_DAYS ? { days } : null;
 
   const decay = paramsDecay((await repo.fsrsParams(lang))?.params ?? DEFAULT_FSRS_PARAMS);
-  const cards: DueEntry[] = dayCards.ids.flatMap((id) => {
-    const c = cardById.get(id);
-    if (!c?.schedule || ignored(c.key)) return [];
-    const { due, lastReview, stability } = c.schedule;
-    const recall = () => retrievability((day - lastReview) / DAY_MS, stability, decay);
-    return [{ ref: ref.card(id), key: c.key ?? "", due, ...(away ? { recall: recall() } : {}) }];
+  const { cards, items: dueItems } = dueEntries({
+    day,
+    dayEnd,
+    cardIds: dayCards.ids,
+    cardById,
+    items,
+    fresh,
+    info,
+    ...(away
+      ? {
+          recall: {
+            card: ({ lastReview, stability }) =>
+              retrievability((day - lastReview) / DAY_MS, stability, decay),
+            item: (i) => recallAt(i, day),
+          },
+        }
+      : {}),
   });
-  const dueItems: DueEntry[] = onceWithCard(
-    items
-      .filter(
-        (i) =>
-          i.due < dayEnd && (i.lastReview ?? 0) < day && !cardKeys.has(i.key) && !ignored(i.key),
-      )
-      .map((i) => ({
-        ref: ref.item(i.key, i.skill),
-        key: i.key,
-        due: i.due,
-        ...(away ? { recall: recallAt(i, day) } : {}),
-      })),
-    new Set(fresh.flatMap((c) => c.key ?? [])),
-  );
 
   // A check holds back what is due of its word. When the last list had it and it still waits, maybe
   // since nothing here can ask it, what is due goes first and the check waits for a day.
@@ -302,6 +294,107 @@ export function lastAnswers(
   return answered;
 }
 
+/** Words answered in the day already, here or in Anki; a plan holds what is still to do. */
+function answeredWords(o: {
+  today: readonly GivenAnswer[];
+  /** The cards answered in the day. */
+  reviewed: readonly number[];
+  started: readonly NativeCardFacts[];
+  day: number;
+  dayEnd: number;
+}): Set<string> {
+  const reviewed = new Set(o.reviewed);
+  return new Set([
+    ...o.today.filter((a) => !a.fromTopic).map((a) => a.key),
+    ...o.started.flatMap(({ id, key, schedule }) => {
+      const at = schedule?.lastReview ?? -Infinity;
+      return key && (reviewed.has(id) || (at >= o.day && at < o.dayEnd)) ? [key] : [];
+    }),
+  ]);
+}
+
+type DueItem = Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>[number];
+
+/** The cards and the practice items that are due in the day, without ignored words. */
+function dueEntries(o: {
+  day: number;
+  dayEnd: number;
+  /** The due cards, without those that wait for another card of their word. */
+  cardIds: readonly number[];
+  /** The cards that were answered. */
+  cardById: ReadonlyMap<number, NativeCardFacts>;
+  items: readonly DueItem[];
+  fresh: readonly { key: string | null }[];
+  info: ReadonlyMap<string, WordInfo>;
+  /** The chance that the learner still knows it, for a day back. */
+  recall?: { card: (s: CardSchedule) => number; item: (i: DueItem) => number };
+}): { cards: DueEntry[]; items: DueEntry[] } {
+  const { day, dayEnd, recall } = o;
+  const cardKeys = new Set([...o.cardById.values()].flatMap((c) => c.key ?? []));
+  const cards = o.cardIds.flatMap((id): DueEntry[] => {
+    const c = o.cardById.get(id);
+    if (!c?.schedule || (c.key !== null && ignoredIn(o.info, c.key))) return [];
+    const more = recall ? { recall: recall.card(c.schedule) } : {};
+    return [{ ref: ref.card(id), key: c.key ?? "", due: c.schedule.due, ...more }];
+  });
+  const items = o.items
+    .filter(
+      (i) =>
+        i.due < dayEnd &&
+        (i.lastReview ?? 0) < day &&
+        !cardKeys.has(i.key) &&
+        !ignoredIn(o.info, i.key),
+    )
+    .map((i): DueEntry => ({
+      ref: ref.item(i.key, i.skill),
+      key: i.key,
+      due: i.due,
+      ...(recall ? { recall: recall.item(i) } : {}),
+    }));
+  return { cards, items: onceWithCard(items, new Set(o.fresh.flatMap((c) => c.key ?? []))) };
+}
+
+/**
+ * The words that are due in the day and were not answered or moved in it, the earliest due first
+ * (S28b). Each word is there once, with what of it came due first. A card without a word is for
+ * Review and is not in it.
+ */
+export async function dueWordsLeft(
+  repo: VuurtorenRepository,
+  lang: string,
+  { day, dayEnd }: Pick<DayPlan, "day" | "dayEnd">,
+): Promise<DueEntry[]> {
+  const [started, fresh, infos, items, dayCards, today, reviewed, moved] = await Promise.all([
+    repo.nativeCardFacts(lang),
+    repo.nativeFresh(lang),
+    repo.words(lang, { statesOnly: true }),
+    repo.practiceDue(lang),
+    repo.nativeDayPlan(lang, day, day),
+    repo.answersBetween(lang, day, dayEnd),
+    repo.reviewedCardIds(lang, day, dayEnd),
+    repo.wordsMoved(lang, day, dayEnd),
+  ]);
+  const due = dueEntries({
+    day,
+    dayEnd,
+    cardIds: dayCards.ids,
+    cardById: new Map(started.map((c) => [c.id, c])),
+    items,
+    fresh,
+    info: new Map(infos.map((w) => [w.key, w])),
+  });
+  const taken = new Set([
+    "",
+    ...answeredWords({ today, reviewed, started, day, dayEnd }),
+    ...moved,
+  ]);
+  return [...due.cards, ...due.items].sort(byDue).filter(({ key }) => {
+    if (taken.has(key)) return false;
+    taken.add(key);
+    return true;
+  });
+}
+
 /**
  * Of a word whose card waits, only the skill that came due first: its first answer starts the card,
  * and a card's review does all exercises of the word (S9), so the list would ask one and count more.
@@ -343,7 +436,7 @@ function waitingChecks(o: {
 }
 
 /** What tells which cards are of words never practiced. */
-interface NewCards {
+export interface NewCards {
   /** By position: saved words first, the newest one lowest, then the starter words by rank. */
   fresh: readonly { key: string | null; deck: string; position: number }[];
   info: ReadonlyMap<string, WordInfo>;
@@ -382,6 +475,16 @@ export async function savedWords(repo: VuurtorenRepository, lang: string): Promi
   const cards = await readNewCards(repo, lang);
   const saved = cards.fresh.filter((c) => c.position < 0);
   return new Set(neverPracticed({ ...cards, fresh: saved }).map((c) => c.key));
+}
+
+/**
+ * The words with a card that were never practiced, in the order the day's list takes them (S13):
+ * saved words, the stop's words, those of lower levels, and words from Anki. A word that was only
+ * tapped has no card, so it is not one of them.
+ */
+export function newWordOrder(o: NewCards & { stop: StopLevel; starterFrom: number }): string[] {
+  const { saved, stop, lower, fromAnki } = newWordLists({ ...o, doneToday: new Set() });
+  return [...saved, ...stop, ...lower, ...fromAnki];
 }
 
 /**

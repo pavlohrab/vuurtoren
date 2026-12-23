@@ -1747,13 +1747,13 @@
    sentence's English goes under the field. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
   :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
-    .k-lesson-counts {
+    & .k-lesson-counts {
       display: none;
     }
-    .k-lesson-head {
+    & .k-lesson-head {
       padding-bottom: 4px;
     }
-    .k-lesson-scroll {
+    & .k-lesson-scroll {
       /* 3, not 4: the sentence is whole on the smallest of these. */
       scroll-padding-bottom: calc(var(--lesson-band, 0px) + 3px);
     }

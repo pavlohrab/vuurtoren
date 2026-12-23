@@ -48,6 +48,7 @@ import type { TodayOptions } from "./todayTypes.js";
 
 afterEach(closeAll);
 
+type Answered = Extract<AppEvent, { type: "ExerciseAnswered" }>;
 const look = async (kit: TodayKit) => (await kit.services.today())!;
 const start = async (kit: TodayKit) => (await kit.services.startToday())!;
 const graded = (xs: readonly Exercise[]) => xs.filter((e) => !UNGRADED.has(e.kind));
@@ -694,6 +695,20 @@ describe("the day's grammar lesson", () => {
       lesson: { index: 1, of: 1 },
       stepName: grammarTopic("modal-verbs")!.title,
     });
+  });
+
+  it("is not blocked by a more-due word of another topic asked as grammar", async () => {
+    const kit = await withPlan(plan, { topicSentences: { imperative: 6 } });
+    // As Today keeps it: a word answer of the day, with the word's ref and no `fromTopic`.
+    const word = topicAnswered("imperative", AT_9 - MIN, [ref.item("brug", "recall")]);
+    delete (word as { fromTopic?: true }).fromTopic;
+    await kit.repo.append({
+      ...word,
+      key: "brug",
+      skill: "recall",
+      state: (answered("brug", AT_9 - MIN, { due: AT_9 + DAY }) as Answered).state,
+    } as AppEvent);
+    expect((await start(kit)).exercises.map((e) => e.topic)).toEqual(Array(6).fill("imperative"));
   });
 
   it("without the server takes a topic that builds here, and asks the server once", async () => {
