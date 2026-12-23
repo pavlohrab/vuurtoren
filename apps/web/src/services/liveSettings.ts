@@ -42,11 +42,12 @@ import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./l
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
 
 /**
- * The settings 0.5.0 added are under a key of their own: 0.4.x writes the whole `settings` object
- * from the copy it holds, which would take them away.
+ * The settings 0.5.0 added have a key each, outside the `settings` object: 0.4.x writes that
+ * object whole from the copy it holds, which would take them away. In one object of their own, a
+ * change of one setting on a device would remove the others.
  */
-const KEY_050 = "settings050";
 const KEYS_050 = ["lessonSize", "minutesPerDay", "daysInARow", "minutesNotice"] as const;
+const key050 = (name: string) => `settings050.${name}`;
 
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
@@ -267,7 +268,7 @@ export function createLiveSettings({
       if (rest.grammarMarks === undefined && rest.grammarSpotlights === true)
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
-      const own = await repo.setting<Partial<Settings>>(KEY_050);
+      const own = await read050();
       cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
@@ -280,13 +281,26 @@ export function createLiveSettings({
   /** The settings as the data holds them, without defaults. */
   const stored = async (): Promise<Partial<Settings>> => ({
     ...(await repo.setting<Partial<Settings>>("settings")),
-    ...(await repo.setting<Partial<Settings>>(KEY_050)),
+    ...(await read050()),
   });
 
-  /** Writes these of 0.5.0's own settings and keeps the others. */
+  /** 0.5.0's own settings that are in the data. */
+  async function read050(): Promise<Partial<Settings>> {
+    const found = await Promise.all(
+      KEYS_050.map(async (name) => [name, await repo.setting(key050(name))] as const),
+    );
+    return Object.fromEntries(found.filter(([, value]) => value !== undefined));
+  }
+
+  /** Writes these of 0.5.0's own settings, all of them or none. */
   async function keep050(patch: Partial<Settings>): Promise<void> {
-    const before = await repo.setting<Partial<Settings>>(KEY_050);
-    await repo.append({ type: "SettingChanged", key: KEY_050, value: { ...before, ...patch } });
+    await repo.appendAll(
+      Object.entries(patch).map(([name, value]) => ({
+        type: "SettingChanged" as const,
+        key: key050(name),
+        value,
+      })),
+    );
     if (cache) cache = { ...cache, ...patch };
   }
 

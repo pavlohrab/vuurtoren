@@ -4071,6 +4071,7 @@ describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
     };
     const { repo, services } = await open({ "vuurtoren.sync": JSON.stringify(saved) });
     await services.autoSync!("start");
-    expect(await repo.setting("settings050")).toBeUndefined();
+    for (const key of ["lessonSize", "minutesPerDay", "minutesNotice"])
+      expect(await repo.setting(`settings050.${key}`)).toBeUndefined();
   });
 });
