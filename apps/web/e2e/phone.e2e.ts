@@ -469,10 +469,10 @@ for (const size of SIZES) {
         return first.getBoundingClientRect().top;
       });
       expect(notices).toBeGreaterThanOrEqual(32);
-      // Four thumb-sized tabs, all of them 8px or more above the gesture handle (34px here).
+      // Five thumb-sized tabs, all of them 8px or more above the gesture handle (34px here).
       const nav = page.getByRole("navigation", { name: "Main" });
-      const tabs = nav.locator(".nav-link:visible, .nav-more");
-      await expect(tabs).toHaveCount(4);
+      const tabs = nav.locator(".nav-link:visible");
+      await expect(tabs).toHaveCount(5);
       for (const box of await tabs.evaluateAll((els) =>
         els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
       )) {

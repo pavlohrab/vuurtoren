@@ -198,43 +198,39 @@ test("B3: the tapped tab's pill grows (412); the sidebar stays as it was (1440)"
   await still(page, info, "b3-sidebar-1440");
 });
 
-test("B7: More grows from its tab, leaves by fading, and a quick second tap reverses it", async ({
+test("B7: More rises over the tab bar, a second tap on its tab closes it, also quickly", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo");
   await expect(page.locator('a[href^="/read/"]').first()).toBeVisible({ timeout: 20000 });
   const more = page.locator(".nav-more");
-  const sheet = page.locator(".nav-more-sheet");
-  // Taps at the More tab's place, as a finger does: while the sheet is open, the tap lands on
-  // its scrim, which closes it.
+  const sheet = page.getByRole("dialog", { name: "More" });
+  // Taps at the More tab's place, as a finger does: the open sheet ends at the bar's top edge,
+  // so the tab under it still takes them.
   const box = (await more.boundingBox())!;
   const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await tap();
   await freezeAt(page, 75);
   await still(page, info, "b7-open-412");
   await finishAll(page);
-  await expect(sheet).toHaveCSS("opacity", "1");
+  const open = (await sheet.boundingBox())!;
+  expect(open.y + open.height).toBeLessThanOrEqual(box.y);
   await tap(); // closes
-  await expect(sheet).toBeHidden();
+  await expect(sheet).toHaveCount(0);
   // Two taps 60 ms apart: it opens, turns round and ends closed.
   await tap();
   await page.waitForTimeout(60);
   await tap();
-  await page.waitForTimeout(400);
-  await expect(sheet).toBeHidden();
-  await expect(sheet).toHaveCSS("opacity", "0");
+  await expect(sheet).toHaveCount(0);
   // Reduced motion: it fades in and never moves.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const moved = sampleTransform(page, ".nav-more-sheet", 75, 150);
+  const moved = sampleTransform(page, ".k-sheet", 75, 150);
   await tap();
   expect(new Set(await moved)).toEqual(new Set(["none"]));
-  expect(await sheet.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/0\.2s/);
   await expect(sheet).toHaveCSS("opacity", "1");
   await tap();
-  await expect(sheet).toBeHidden();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(sheet).toHaveCSS("display", "none");
+  await expect(sheet).toHaveCount(0);
 });
 
 test("B8: the palette opens and closes at once", async ({ page }) => {

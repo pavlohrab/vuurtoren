@@ -1,8 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import { App } from "../App.js";
+import { layout } from "../shell/testLayout.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices, LearnerSummary } from "../services/types.js";
 
@@ -22,6 +23,7 @@ const emptySummary = {
 };
 
 describe("empty states", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("Progress: one next step and no made-up estimate before a first sync", async () => {
     setup("/progress", { learnerSummary: async () => emptySummary });
     expect(await screen.findByRole("heading", { name: "Nothing to measure yet" })).toBeVisible();
@@ -47,7 +49,7 @@ describe("empty states", () => {
     expect(screen.getByRole("link", { name: "Add text" })).toBeInTheDocument();
   });
 
-  it("the main nav: the two rooms, then the quieter places; Talk only with AI", async () => {
+  it("the sidebar: the five places, then the quieter ones; Talk only with AI", async () => {
     setup("/library", { listTexts: async () => [] });
     await screen.findByRole("heading", { name: "No texts of your own yet" });
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -56,12 +58,14 @@ describe("empty states", () => {
         .getAllByRole("link")
         .map((l) => l.getAttribute("title"))
         .filter(Boolean);
-    // One Words entry, with Practice as its own row under it on a computer (folded on a phone).
+    // One Words entry, with Practice as its own row under it.
     await waitFor(() =>
       expect(names()).toEqual([
+        "Today",
         "Library",
         "Words",
         "Practice",
+        "Progress",
         "Grammar",
         "Exam",
         "Courses",
@@ -72,10 +76,10 @@ describe("empty states", () => {
     );
     expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute("data-active");
     expect(within(nav).queryByRole("link", { name: "Read" })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
   it("Progress opened from Practice: back says Practice and the phone tab bar lights Practice", async () => {
+    layout("phone");
     setup("/progress?from=practice", {
       aiStatus: async () => ({ configured: false, provider: null, model: null }) as never,
     });
@@ -152,11 +156,13 @@ describe("empty states", () => {
   });
 
   it("Practice links to Progress with its origin; the More sheet does too", async () => {
+    layout("phone");
     const user = setup("/practice");
     const link = await screen.findByRole("link", { name: /^Progress/ });
     expect(link.getAttribute("href")).toContain("from=practice");
     await user.click(await screen.findByRole("button", { name: "More" }));
-    const item = await screen.findByRole("menuitem", { name: "Progress" });
+    const sheet = await screen.findByRole("dialog", { name: "More" });
+    const item = within(sheet).getByRole("link", { name: "Progress" });
     expect(item.getAttribute("href")).toContain("from=more");
   });
 

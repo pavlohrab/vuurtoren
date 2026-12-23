@@ -81,7 +81,7 @@ test("the word panel and the sidebar can be made wider or narrower", async ({ pa
   const side = page.getByRole("separator", { name: "Sidebar width" });
   await side.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".sidebar")).toHaveCSS("width", "236px");
+  await expect(page.locator(".sidebar")).toHaveCSS("width", "248px");
   // Kept for the next visit.
   await page.reload();
   await page.locator(".k-reader .k-tok[data-i]").nth(3).click();

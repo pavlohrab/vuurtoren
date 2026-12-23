@@ -48,12 +48,12 @@ describe("today's cards", () => {
     } as AppServices;
   };
 
-  it("the Words badge, Today's tile, Words on a phone and the Words desk say the same number", async () => {
+  it("Today's tile, Words on a phone and the Words desk say the same number; Words has no badge", async () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const words = await within(nav).findByRole("link", { name: /^Words/ });
-    expect(await within(words).findByLabelText("5 cards due")).toBeVisible();
+    const words = within(nav).getByRole("link", { name: /^Words/ });
     expect(await screen.findByRole("link", { name: "5 cards today" })).toBeVisible();
+    expect(words).toHaveAccessibleName("Words");
     cleanup();
 
     open("/words", services());

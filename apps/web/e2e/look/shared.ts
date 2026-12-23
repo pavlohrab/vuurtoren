@@ -34,23 +34,25 @@ export interface Screen {
   phoneOnly?: boolean;
 }
 
-/** The tab bar's places on a phone; the rest are in its More sheet. */
-const TABS = ["Words", "Practice"];
+/** More's sheet: a dialog of links (a menu of items on the builds before the five tabs). */
+export const moreSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "More" }).or(page.getByRole("menu", { name: "More" }));
 
 /**
  * Go to a place of the main navigation: the sidebar on a computer, the tab bar (or its More
- * sheet) on a phone. A link's name may carry a due count after the label.
+ * sheet) on a phone. A link's name may carry a note after the label.
  */
 export async function nav(page: Page, phone: boolean, label: string): Promise<void> {
   const main = page.getByRole("navigation", { name: "Main" });
-  if (phone && !TABS.includes(label)) {
+  const name = new RegExp(`^${label}`);
+  const direct = main.getByRole("link", { name });
+  await expect(main).toBeVisible();
+  if (phone && (await direct.count()) === 0) {
     await main.getByRole("button", { name: "More", exact: true }).click();
-    await page
-      .getByRole("menu", { name: "More" })
-      .getByRole("menuitem", { name: new RegExp(`^${label}`) })
-      .click();
+    const sheet = moreSheet(page);
+    await sheet.getByRole("link", { name }).or(sheet.getByRole("menuitem", { name })).click();
   } else {
-    await main.getByRole("link", { name: new RegExp(`^${label}`) }).click();
+    await direct.click();
   }
 }
 

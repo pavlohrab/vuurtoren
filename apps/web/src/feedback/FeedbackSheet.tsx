@@ -16,7 +16,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Button, useToast } from "@app/ui";
+import { Button, RowLink, useToast } from "@app/ui";
 import {
   Camera,
   Image as ImageIcon,
@@ -886,19 +886,17 @@ export function FeedbackMoreItem({ onSelect }: { onSelect: () => void }) {
   const { open, on, unread } = useFeedback();
   if (!on) return null;
   return (
-    <button
-      type="button"
-      className="nav-more-item"
-      role="menuitem"
-      onClick={() => {
-        onSelect();
-        open();
-      }}
-    >
-      <MessageSquareWarning size={18} />
-      <span>Feedback</span>
-      {unread ? <span className="fb-pip" aria-label="New answer" /> : null}
-    </button>
+    <li>
+      <RowLink
+        icon={<MessageSquareWarning size={18} />}
+        label="Feedback"
+        end={unread ? <span className="fb-pip" aria-label="New answer" /> : null}
+        onOpen={() => {
+          onSelect();
+          open();
+        }}
+      />
+    </li>
   );
 }
 

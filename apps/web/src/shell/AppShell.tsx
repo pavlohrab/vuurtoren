@@ -1,6 +1,6 @@
-import { SUPPORT_URL, recordUse } from "../support.js";
+import { recordUse } from "../support.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
   BookText,
@@ -13,18 +13,16 @@ import {
   Monitor,
   Moon,
   PanelLeft,
-  Compass,
   Settings as SettingsIcon,
   Sun,
   TrendingUp,
   Dumbbell,
   GraduationCap,
-  Heart,
-  House,
+  Lighthouse,
   Plus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -39,27 +37,30 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
-import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
-import { SyncIndicator } from "./SyncIndicator.js";
+import { SyncIndicator, useSyncToast } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
 import { useFinishWords } from "./useFinishWords.js";
 import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.js";
 import { useBottomSheet } from "./useBottomSheet.js";
-import { Tour, startTour } from "./Tour.js";
+import { Tour } from "./Tour.js";
 import { PhoneAsking } from "./PhoneAsking.js";
-import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js";
+import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
 import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
-import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
+import { SidebarNav } from "./SidebarNav.js";
+import { TabBar } from "./TabBar.js";
+import { MoreSheet } from "./MoreSheet.js";
+import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, tabOf } from "./pages.js";
+import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
 import { useAddTextOffered } from "../platform/canAddTexts.js";
@@ -101,15 +102,20 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
   dark: "Theme: dark",
 };
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-
-/** The two rooms: which one a path belongs to (the nav marks it), or null for the others. */
-function roomOf(pathname: string): "library" | "words" | null {
-  if (pathname === "/library" || pathname === "/import" || pathname.startsWith("/read/"))
-    return "library";
-  if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
-  return null;
+/** The phone's layout, with the tab bar (the same width as the style sheet's). */
+const PHONE = "(max-width: 699px)";
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    useCallback((changed: () => void) => {
+      const query = matchMedia(PHONE);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    }, []),
+    () => matchMedia(PHONE).matches,
+  );
 }
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
 const READER_PATH = /^\/read\/[^/]+\/?$/;
@@ -119,6 +125,8 @@ export function AppShell() {
   const services = useServices();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
+  const phone = usePhone();
   const [theme, setTheme] = useTheme();
   const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
@@ -127,12 +135,14 @@ export function AppShell() {
   useLanguageRecheck(services);
   useAnkiAutoSync(services, qc, !demo);
   useResumeImports(services, qc);
+  useSyncToast();
+  const left = useTodayLeft();
 
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null);
   // Resizable panels on a computer: widths kept per device.
-  const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 220, 180, 360);
+  const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 232, 180, 360);
   const inspectorSize = usePanelWidth("vuurtoren.inspector-w", 340, 300, 640);
   // The full entry has its own width: about 0.7 of the old fixed one, draggable too.
   const inspectorWideSize = usePanelWidth(
@@ -170,33 +180,18 @@ export function AppShell() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // Phone tab bar: the "More" sheet with the secondary destinations. Transient: choosing an
+  // Phone tab bar: the "More" sheet with the places without a tab. Transient: choosing an
   // item or any change of page closes it, and going back never brings it back.
-  const [moreOpen, setMoreOpenState] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [morePath, setMorePath] = useState(pathname);
-  if (morePath !== pathname) {
+  if (morePath !== pathname || (moreOpen && !phone)) {
     setMorePath(pathname);
-    if (moreOpen) setMoreOpenState(false);
+    if (moreOpen) setMoreOpen(false);
   }
   const moreButton = useRef<HTMLButtonElement>(null);
+  const toggleMore = useCallback(() => setMoreOpen((open) => !open), []);
   // A day of use, for the support card's timing (counted on this device only).
   useEffect(() => recordUse(), []);
-  const setMoreOpen = useCallback((open: boolean) => setMoreOpenState(open), []);
-  /** Dismissed without choosing (Esc, Back, the scrim): focus goes back to the More button. */
-  const dismissMore = useCallback(() => {
-    setMoreOpenState(false);
-    moreButton.current?.focus();
-  }, []);
-  useBackClose(moreOpen, dismissMore);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      // The command palette over it took the key.
-      if (e.key === "Escape" && !e.defaultPrevented) dismissMore();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [moreOpen, dismissMore]);
 
   // The palette's Texts group: read when the palette opens, not at every start.
   const texts = useQuery({
@@ -213,22 +208,13 @@ export function AppShell() {
     enabled: paletteOpen && wordQuery.length >= 2,
     staleTime: 30_000,
   });
-  // Native mode: today's cards (the badge, the same count as Today and Words), and tuning by
-  // itself when it is time.
+  // Native mode: Vuurtoren's own cards, and tuning by itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
     staleTime: 60_000,
   });
   const native = review.data?.native === true;
-  // Practice's badge, with Anki only; failures just hide it. Not asked in native mode: it read
-  // every card at each start and word action.
-  const practice = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    staleTime: 60_000,
-    enabled: review.isSuccess && !native,
-  });
   useEffect(() => {
     let timer: number;
     const refreshAtDayStart = () => {
@@ -236,23 +222,27 @@ export function AppShell() {
         () => {
           void qc.invalidateQueries({ queryKey: ["review", "overview"] });
           void qc.invalidateQueries({ queryKey: ["practice", "overview"] });
+          refreshToday(qc);
           refreshAtDayStart();
         },
         nextStudyDayStart(Date.now()) - Date.now() + 100,
       );
     };
     refreshAtDayStart();
-    return () => window.clearTimeout(timer);
+    const onBack = () => {
+      if (document.visibilityState === "visible") refreshToday(qc);
+    };
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onBack);
+    };
   }, [qc]);
   useAutoTune(services, qc, native && !demo);
   useFinishWords(services, qc, native && !demo);
   // Talk needs an AI provider: without one it stays out of the navigation.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const talk = ai.data?.configured === true;
-  const room = roomOf(pathname);
-  // Progress is reached from Practice (or More), so the tab bar lights Practice there.
-  const onPractice = /^\/(practice|progress|lesson)(\/|$)/.test(pathname);
-
   // ⌘K / Ctrl+K opens the palette from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -304,6 +294,10 @@ export function AppShell() {
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
   const headingHidden = pageTitleInView && !header?.always && !header?.reader;
 
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
+  const nextTheme = useCallback(() => setTheme(THEME_NEXT[theme]), [setTheme, theme]);
+
   const onPaletteOpenChange = useCallback((o: boolean) => {
     setPaletteOpen(o);
     if (!o) setPaletteSearch("");
@@ -316,7 +310,7 @@ export function AppShell() {
 
   const groups: CommandGroup[] = useMemo(() => {
     const pages: [string, string, ReactNode][] = [
-      ["/", "Today", <House key="t" size={16} />],
+      ["/", "Today", <Lighthouse key="t" size={16} />],
       ["/library", "Library", <BookOpen key="h" size={16} />],
       ["/words", "Words", <Languages key="w" size={16} />],
       ...(native
@@ -396,6 +390,11 @@ export function AppShell() {
     ].filter((g) => g.entries.length > 0);
   }, [texts.data, goto, navigate, native, talk, wordQuery, paletteWords.data, canAdd]);
 
+  // The page without a trailing slash, as the lists of pages have it.
+  const path = pageOf(pathname);
+  const menus = !NO_MENUS.includes(path);
+  const bare = MOVED.includes(path);
+
   return (
     <NativeModeContext.Provider value={native}>
       {/* Known once the overview loaded, or failed first (no retry): screens then show their own fallback. */}
@@ -406,6 +405,7 @@ export function AppShell() {
               className="shell"
               data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
               data-inspector={showInspector ? "open" : "closed"}
+              {...(menus ? {} : { "data-menus": "off" })}
               {...(resizing ? { "data-resizing": "" } : {})}
               style={
                 {
@@ -420,104 +420,53 @@ export function AppShell() {
               <a className="skip-link" href="#content">
                 Skip to the page
               </a>
-              <SidebarNav
-                collapsed={sidebarCollapsed}
-                size={sidebarPanel}
-                onResizing={setResizing}
-                room={room}
-                onPractice={onPractice}
-                native={native}
-                reviewDue={review.data ? cardsToday(review.data) : undefined}
-                practiceDue={practice.data?.due}
-                talk={talk}
-                moreButton={moreButton}
-                moreOpen={moreOpen}
-                setMoreOpen={setMoreOpen}
-              />
-              {/* Always in the page, so a second tap can turn it round mid-way (index.css). */}
-              <>
-                <div
-                  className="nav-more-scrim"
-                  onClick={dismissMore}
-                  aria-hidden
-                  data-open={moreOpen || undefined}
-                  data-rm-fade=""
+              {!menus ? null : phone ? (
+                <>
+                  <TabBar
+                    here={tabOf(path, from)}
+                    waiting={left !== null}
+                    moreButton={moreButton}
+                    moreOpen={moreOpen}
+                    onMore={toggleMore}
+                  />
+                  <MoreSheet
+                    open={moreOpen}
+                    onOpenChange={setMoreOpen}
+                    talk={talk}
+                    themeIcon={THEME_ICON[theme]}
+                    themeLabel={THEME_LABEL[theme]}
+                    onTheme={nextTheme}
+                    onPalette={openPalette}
+                  />
+                </>
+              ) : (
+                <SidebarNav
+                  collapsed={sidebarCollapsed}
+                  size={sidebarPanel}
+                  onResizing={setResizing}
+                  // Progress has its own link here.
+                  here={path === "/progress" ? null : tabOf(path)}
+                  talk={talk}
+                  // Not while Today is open: its lesson card says it.
+                  left={path === "/" ? null : left}
+                  foot={bare}
+                  onCollapse={toggleSidebar}
+                  onPalette={openPalette}
+                  theme={theme}
+                  themeIcon={THEME_ICON[theme]}
+                  onTheme={nextTheme}
                 />
-                <div
-                  className="nav-more-sheet"
-                  id="nav-more-sheet"
-                  // A menu only while open: code that asks "is a menu open?" must not find it.
-                  role={moreOpen ? "menu" : undefined}
-                  aria-label="More"
-                  data-open={moreOpen || undefined}
-                  data-rm-fade=""
-                  inert={!moreOpen}
-                  aria-hidden={moreOpen ? undefined : "true"}
-                >
-                  {(
-                    [
-                      // Until Today has its own tab (the bar has four places).
-                      ["/", "Today", <House key="h" size={18} />],
-                      ["/grammar", "Grammar", <BookText key="g" size={18} />],
-                      ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
-                      ["/courses", "Courses", <GraduationCap key="c" size={18} />],
-                      ...(talk
-                        ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
-                        : []),
-                      ["/progress", "Progress", <TrendingUp key="p" size={18} />],
-                      ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
-                    ] as const
-                  ).map(([to, label, icon]) => (
-                    <MoreLink
-                      key={to}
-                      to={to}
-                      label={label}
-                      icon={icon}
-                      onSelect={() => setMoreOpen(false)}
-                    />
-                  ))}
-                  <a
-                    href={SUPPORT_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setMoreOpen(false)}
-                  >
-                    <Heart size={18} />
-                    <span>Support</span>
-                  </a>
-                  <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      startTour();
-                    }}
-                  >
-                    <Compass size={18} />
-                    <span>Show the tour</span>
-                  </button>
-                  {/* On phones the theme lives here: the top bar keeps its room for the page. */}
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setTheme(THEME_NEXT[theme])}
-                  >
-                    {THEME_ICON[theme]}
-                    <span>{THEME_LABEL[theme]}</span>
-                  </button>
-                </div>
-              </>
+              )}
 
-              <div className="main">
+              <div className="main" {...(bare ? { "data-bare": "" } : {})}>
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader || READER_PATH.test(pathname) ? null : <SyncStoppedLine />}
+                {header?.reader ||
+                READER_PATH.test(pathname) ||
+                OWN_SYNC_LINE.includes(path) ? null : (
+                  <SyncStoppedLine />
+                )}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (
@@ -540,76 +489,78 @@ export function AppShell() {
                     ) : null}
                   </div>
                 ) : null}
-                <header
-                  className="topbar"
-                  {...(header?.reader ? { "data-reader": "" } : {})}
-                  {...(headingHidden ? { "data-bare": "" } : {})}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon
-                    className="topbar-sidebar-toggle"
-                    aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                    onClick={() => setSidebarCollapsed((c) => !c)}
+                {!menus || bare ? null : (
+                  <header
+                    className="topbar"
+                    {...(header?.reader ? { "data-reader": "" } : {})}
+                    {...(headingHidden ? { "data-bare": "" } : {})}
                   >
-                    <PanelLeft size={16} />
-                  </Button>
-                  <div className="topbar-heading" data-hidden={headingHidden || undefined}>
-                    {header?.parent ? (
-                      <>
-                        <a
-                          className="topbar-crumb"
-                          href={header.parent.to}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            goto(header.parent!.to);
-                          }}
-                        >
-                          {header.parent.label}
-                        </a>
-                        <span className="topbar-crumb-sep" aria-hidden>
-                          /
-                        </span>
-                      </>
-                    ) : null}
-                    {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
-                    {header?.heading ? (
-                      <h1 className={titleClass}>{title}</h1>
-                    ) : (
-                      <span className={titleClass}>{title}</span>
-                    )}
-                  </div>
-                  {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
-                  <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
-                  {header?.reader ? null : <div className="topbar-spacer" />}
-                  <div className="topbar-group">
-                    <SyncIndicator />
-                    <DegradedIndicator />
                     <Button
-                      variant="secondary"
+                      variant="ghost"
                       size="sm"
-                      className="topbar-palette"
-                      aria-label="Open command palette"
-                      onClick={() => setPaletteOpen(true)}
+                      icon
+                      className="topbar-sidebar-toggle"
+                      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                      onClick={toggleSidebar}
                     >
-                      <CommandIcon size={14} />
-                      <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+                      <PanelLeft size={16} />
                     </Button>
-                    <Tooltip content={`Theme: ${theme}`}>
+                    <div className="topbar-heading" data-hidden={headingHidden || undefined}>
+                      {header?.parent ? (
+                        <>
+                          <a
+                            className="topbar-crumb"
+                            href={header.parent.to}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              goto(header.parent!.to);
+                            }}
+                          >
+                            {header.parent.label}
+                          </a>
+                          <span className="topbar-crumb-sep" aria-hidden>
+                            /
+                          </span>
+                        </>
+                      ) : null}
+                      {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
+                      {header?.heading ? (
+                        <h1 className={titleClass}>{title}</h1>
+                      ) : (
+                        <span className={titleClass}>{title}</span>
+                      )}
+                    </div>
+                    {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
+                    <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
+                    {header?.reader ? null : <div className="topbar-spacer" />}
+                    <div className="topbar-group">
+                      <SyncIndicator />
+                      <DegradedIndicator />
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
-                        icon
-                        className="topbar-theme"
-                        aria-label={`Theme: ${theme}. Switch theme`}
-                        onClick={() => setTheme(THEME_NEXT[theme])}
+                        className="topbar-palette"
+                        aria-label="Open command palette"
+                        onClick={openPalette}
                       >
-                        {THEME_ICON[theme]}
+                        <CommandIcon size={14} />
+                        <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
                       </Button>
-                    </Tooltip>
-                  </div>
-                </header>
+                      <Tooltip content={`Theme: ${theme}`}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon
+                          className="topbar-theme"
+                          aria-label={`Theme: ${theme}. Switch theme`}
+                          onClick={nextTheme}
+                        >
+                          {THEME_ICON[theme]}
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  </header>
+                )}
                 <div className="main-body">
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                     <Outlet />
@@ -717,38 +668,6 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
     };
   }, [contentEl]);
   return inView;
-}
-
-function MoreLink({
-  to,
-  label,
-  icon,
-  onSelect,
-}: {
-  to: FixedRoute;
-  label: string;
-  icon: ReactNode;
-  onSelect: () => void;
-}) {
-  return (
-    <Link
-      to={to}
-      // Progress remembers that it was opened from here, so its back link leads back.
-      {...(to === "/progress" ? { search: { from: "more" } } : {})}
-      className="nav-more-item"
-      viewTransition={false}
-      role="menuitem"
-      onClick={onSelect}
-    >
-      {icon}
-      <span>{label}</span>
-      {to === "/courses" ? (
-        <span className="beta-tag" aria-hidden>
-          Beta
-        </span>
-      ) : null}
-    </Link>
-  );
 }
 
 /**

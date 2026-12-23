@@ -2,8 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "apps/web": {
-      "project": ["src/**/*.{ts,tsx}"],
-      "ignoreFiles": ["src/texts050.ts"]
+      "project": ["src/**/*.{ts,tsx}"]
     },
     "apps/mcp": {
       "project": ["src/**/*.ts"]

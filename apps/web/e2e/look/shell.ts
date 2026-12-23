@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { type Screen, h1 } from "./shared.js";
+import { type Screen, h1, moreSheet } from "./shared.js";
 
 export const SCREENS: Screen[] = [
   {
@@ -11,7 +11,7 @@ export const SCREENS: Screen[] = [
         .getByRole("navigation", { name: "Main" })
         .getByRole("button", { name: "More", exact: true })
         .click();
-      await expect(page.getByRole("menu", { name: "More" })).toBeVisible();
+      await expect(moreSheet(page)).toBeVisible();
     },
   },
 ];

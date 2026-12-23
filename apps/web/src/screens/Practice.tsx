@@ -12,6 +12,7 @@ import {
   ListChecks,
   MessagesSquare,
   X,
+  ArrowLeft,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
@@ -287,6 +288,12 @@ function PracticeSession({
 
   return (
     <div className="page page--list practice">
+      {/* A lesson has no menus: while it has not begun, this is the way out. */}
+      {lesson && (phase.name === "start" || phase.name === "loading") ? (
+        <div className="page-back">
+          <BackLink back={backFor(origin) ?? { to: "/", label: "Back to Today" }} quiet />
+        </div>
+      ) : null}
       {phase.name === "start" || phase.name === "loading" ? (
         <StartView
           loading={phase.name === "loading"}
@@ -1386,23 +1393,31 @@ function backFor(origin: string | undefined): BackTo | null {
   return null;
 }
 
-function BackLink({ back }: { back: BackTo }) {
+function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolean }) {
+  const look = quiet ? {} : { className: "k-btn k-btn--primary done-back" };
+  const label = quiet ? (
+    <>
+      <ArrowLeft size={14} aria-hidden /> {back.label}
+    </>
+  ) : (
+    back.label
+  );
   return back.to === "/" || back.to === "/library" ? (
-    <UpLink to={back.to} className="k-btn k-btn--primary done-back">
-      {back.label}
+    <UpLink to={back.to} {...look}>
+      {label}
     </UpLink>
   ) : back.to === "/read/$textId" ? (
     <UpLink
       to={back.to}
       params={back.params}
       {...(back.search ? { search: back.search } : {})}
-      className="k-btn k-btn--primary done-back"
+      {...look}
     >
-      {back.label}
+      {label}
     </UpLink>
   ) : (
-    <UpLink to={back.to} params={back.params} className="k-btn k-btn--primary done-back">
-      {back.label}
+    <UpLink to={back.to} params={back.params} {...look}>
+      {label}
     </UpLink>
   );
 }

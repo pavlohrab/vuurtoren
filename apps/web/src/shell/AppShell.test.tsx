@@ -2,9 +2,10 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { configure, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { memo } from "react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { layout } from "./testLayout.js";
 
 const renders = vi.hoisted(() => vi.fn());
 
@@ -26,6 +27,7 @@ beforeAll(async () => {
   await import("../screens/ReaderPage.js");
 }, 30_000);
 vi.setConfig({ testTimeout: 20_000 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe("AppShell: the word panel", () => {
   it("opening the word panel doesn't redraw the sidebar", async () => {
@@ -55,10 +57,11 @@ describe("AppShell: the word panel", () => {
 describe("AppShell: the More sheet theme item", () => {
   it("names its state and steps device, light, dark", async () => {
     localStorage.removeItem("vuurtoren-theme");
+    layout("phone");
     const history = createMemoryHistory({ initialEntries: ["/settings"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
-    await userEvent.click(await screen.findByRole("button", { name: /More/ }));
-    const item = (name: string) => screen.getByRole("menuitem", { name });
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const item = (name: string) => screen.getByRole("button", { name });
     await userEvent.click(item("Theme: device"));
     await userEvent.click(item("Theme: light"));
     expect(item("Theme: dark")).toBeInTheDocument();
@@ -69,23 +72,18 @@ describe("AppShell: the More sheet theme item", () => {
 });
 
 describe("AppShell: the More sheet", () => {
-  it("stays in the page while closed, inert and hidden from screen readers", async () => {
+  it("is in the page only while open, and a second tap on More closes it", async () => {
+    layout("phone");
     const history = createMemoryHistory({ initialEntries: ["/settings"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
-    const more = await screen.findByRole("button", { name: /More/ });
-    const sheet = document.getElementById("nav-more-sheet")!;
-    expect(sheet).toHaveAttribute("inert");
-    expect(sheet).toHaveAttribute("aria-hidden", "true");
-    expect(sheet).toHaveAttribute("data-rm-fade");
-    // Closed, it is no menu: the reader keeps its bar while a menu is open (ReaderPage.tsx).
-    expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(document.querySelector(".nav-more-scrim")).toHaveAttribute("data-rm-fade");
+    const more = await screen.findByRole("button", { name: "More" });
+    // Closed, it is no layer: the reader keeps its bar while one is open (ReaderPage.tsx).
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
     await userEvent.click(more);
-    expect(sheet).toHaveAttribute("data-open");
-    expect(sheet).not.toHaveAttribute("inert");
-    expect(screen.getByRole("menu", { name: "More" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "More" })).toBeVisible();
+    expect(more).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(more);
-    expect(sheet).not.toHaveAttribute("data-open");
-    expect(sheet).toHaveAttribute("inert");
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+    expect(more).toHaveAttribute("aria-expanded", "false");
   });
 });

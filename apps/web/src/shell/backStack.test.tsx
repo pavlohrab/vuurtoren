@@ -5,6 +5,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dialog, LessonFrame, Sheet } from "@app/ui";
 import { App } from "../App.js";
+import { layout } from "./testLayout.js";
 import { createMockServices } from "../services/mock.js";
 import { rememberReader, takeReaderReturn } from "../screens/reader/readerReturn.js";
 import {
@@ -131,27 +132,29 @@ describe("Back, overlay first", () => {
 describe("the More sheet", () => {
   it("closes on Back, on choosing an item, and does not come back after going back", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
+    layout("phone");
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     const user = userEvent.setup();
     const more = await screen.findByRole("button", { name: "More" });
     await user.click(more);
-    expect(screen.getByRole("menu", { name: "More" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "More" })).toBeVisible();
     // System Back closes the sheet (and nothing else), focus returns to its button.
     act(() => void systemBack("/", { toTab: () => {}, exit: () => {} }));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
     expect(more).toHaveFocus();
     expect(history.location.pathname).toBe("/");
     // Choose Grammar, then go back: the sheet stays closed.
     await user.click(more);
-    await user.click(screen.getByRole("menuitem", { name: "Grammar" }));
+    await user.click(screen.getByRole("link", { name: "Grammar" }));
     await waitFor(() => expect(history.location.pathname).toBe("/grammar"));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
     act(() => history.back());
     await waitFor(() => expect(history.location.pathname).toBe("/"));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
   });
 
   it("stays when Back or Esc closes the command palette over it", async () => {
+    layout("phone");
     render(
       <App
         services={createMockServices({ latencyMs: 0 })}
@@ -160,13 +163,13 @@ describe("the More sheet", () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "More" }));
-    const palette = () => document.querySelector("[role=dialog][data-state=open]");
+    const palette = () => screen.queryByRole("dialog", { name: "Command palette" });
     for (const close of [() => act(() => void closeTopmost()), () => user.keyboard("{Escape}")]) {
       await user.keyboard("{Control>}k{/Control}");
       await waitFor(() => expect(palette()).not.toBeNull());
       await close();
       expect(palette()).toBeNull();
-      expect(document.querySelector("[role=menu][aria-label=More]")).not.toBeNull();
+      expect(screen.getByRole("dialog", { name: "More" })).toBeVisible();
     }
   });
 

@@ -4,7 +4,7 @@ import { type LinkElement, Opener } from "./Opener.js";
 
 interface RowContent {
   icon?: ReactNode;
-  label: string;
+  label: ReactNode;
   /** A line under the label. Dutch words in it stand in a `<span lang="nl">`. */
   line?: ReactNode;
   /** Takes the arrow's place; `null` leaves the row with no end mark, as in More. */

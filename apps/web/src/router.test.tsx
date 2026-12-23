@@ -2,8 +2,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { App } from "./App.js";
+import { layout } from "./shell/testLayout.js";
 import { createMockServices } from "./services/mock.js";
 import { systemBack } from "./shell/backStack.js";
 import { writeSupport } from "./support.js";
@@ -104,6 +105,7 @@ describe("Back", () => {
 });
 
 describe("Library and Today", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("Library has the cards that belong to it, and Today has none", async () => {
     writeSupport({ days: 10, lastDay: "2026-11-23", askedAt: null, never: false });
     update.on = true;
@@ -120,15 +122,15 @@ describe("Library and Today", () => {
     expect(screen.queryByRole("heading", { name: "Your texts" })).toBeNull();
   });
 
-  it("until the five tabs, the tab bar goes to Library and More goes to Today", async () => {
+  it("the tab bar goes to Library and back to Today", async () => {
+    layout("phone");
     const { history, user } = renderApp("/");
     const nav = within(await screen.findByRole("navigation", { name: "Main" }));
     await user.click(nav.getByRole("link", { name: "Library" }));
     expect(await h1("Library")).toBeVisible();
-    await user.click(nav.getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("menuitem", { name: "Today" }));
+    await user.click(nav.getByRole("link", { name: /^Today/ }));
     await waitFor(() => expect(history.location.pathname).toBe("/"));
-    expect(screen.getByRole("link", { name: "Vuurtoren, Today" })).toHaveAttribute("href", "/");
+    expect(await h1("Today")).toBeVisible();
   });
 
   it("the palette goes to Today and Library, and not to Read", async () => {

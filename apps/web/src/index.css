@@ -106,6 +106,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: none;
   height: 36px;
   padding: 0 10px;
   border-radius: var(--radius-control);
@@ -136,8 +137,49 @@
 .nav-link[data-active] svg {
   color: var(--accent);
 }
-.nav-more {
+/* The links scroll in a short window; Settings and the foot under them stay. The negative margin
+   leaves room for the focus ring and the current link's edge inside the scroller. */
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -4px -10px 0;
+  padding: 4px 10px 2px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+/* The foot, where the page has no top bar: the sync line, then Collapse, the palette and theme. */
+.side-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--hairline);
+}
+.side-sync:empty {
   display: none;
+}
+.side-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 0;
+}
+.side-sync:empty + .side-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+@media (pointer: coarse) {
+  .side-foot .k-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 /* Between the two rooms and the quieter places. */
 .nav-divider {
@@ -152,10 +194,29 @@
 .nav-icon {
   display: inline-flex;
 }
-.shell[data-sidebar="collapsed"] .nav-label,
-.shell[data-sidebar="collapsed"] .nav-link .beta-tag,
-.shell[data-sidebar="collapsed"] .k-logo-word {
-  display: none;
+@media (min-width: 700px) {
+  .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
+  .shell[data-sidebar="collapsed"] .k-logo-word {
+    display: none;
+  }
+  .shell[data-sidebar="collapsed"] .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell[data-sidebar="collapsed"] .side-sync,
+  .shell[data-sidebar="collapsed"] .side-foot {
+    flex-direction: column;
+    padding-inline: 0;
+  }
+  .shell[data-sidebar="collapsed"] .side-sync .topbar-sync-text,
+  .shell[data-sidebar="collapsed"] .side-sync .topbar-degraded-text,
+  .shell[data-sidebar="collapsed"] .side-foot .topbar-kbd {
+    display: none;
+  }
 }
 .nav-spacer {
   flex: 1;
@@ -451,6 +512,13 @@
   display: none;
 }
 
+/* No menus: a lesson and Review have the page alone. */
+.shell[data-menus="off"],
+.shell[data-menus="off"][data-sidebar="collapsed"] {
+  --sb-w: 0px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Below 1200px the sidebar collapses to icons. */
 @media (max-width: 1199px) {
   .shell {
@@ -459,9 +527,70 @@
     --inspector-w: 320px;
     grid-template-columns: 56px minmax(0, 1fr);
   }
-  .shell .nav-label,
   .shell .k-logo-word {
     display: none;
+  }
+}
+/* The rail of icons (700 to 1199px). */
+@media (min-width: 700px) and (max-width: 1199px) {
+  /* Out of sight, still the link's name. */
+  .shell .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell .nav-link .beta-tag,
+  .shell .side-collapse,
+  .shell .side-foot .topbar-kbd {
+    display: none;
+  }
+  /* The icon rail: one under another. */
+  .shell .sidebar .nav-link {
+    justify-content: center;
+    padding: 0;
+  }
+  .shell .side-sync,
+  .shell .side-foot {
+    flex-direction: column;
+    padding-inline: 0;
+  }
+  .shell .side-sync .topbar-sync-text,
+  .shell .side-sync .topbar-degraded-text {
+    display: none;
+  }
+}
+/* The number of items left is a dot where there is no room for it. */
+@media (min-width: 700px) {
+  .shell[data-sidebar="collapsed"] .nav-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    min-width: 0;
+    height: 7px;
+    padding: 0;
+    font-size: 0;
+    background: var(--accent);
+    border: 0;
+    border-radius: 999px;
+  }
+}
+@media (min-width: 700px) and (max-width: 1199px) {
+  .shell .sidebar .nav-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    min-width: 0;
+    height: 7px;
+    padding: 0;
+    font-size: 0;
+    background: var(--accent);
+    border: 0;
+    border-radius: 999px;
   }
 }
 
@@ -680,13 +809,21 @@
   .practice-session {
     margin-top: 52px;
   }
+  .main[data-bare] .practice-session,
+  .shell[data-menus="off"] .practice-session {
+    margin-top: 0;
+  }
   .topbar[data-bare]:not([data-reader]) {
     opacity: 0;
     pointer-events: none;
   }
   :root {
-    /* The tab bar: 64px of tabs, lifted 8px clear of the gesture handle. */
-    --tabbar-h: calc(64px + var(--s-2) + var(--safe-bottom));
+    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
+       real height, which grows with large text. */
+    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
+  }
+  :root:has(.shell[data-menus="off"]) {
+    --tabbar-h: var(--safe-bottom);
   }
   /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
   :root[data-screen-keyboard] .sidebar {
@@ -722,25 +859,17 @@
     z-index: 30;
     flex-direction: row;
     justify-content: space-around;
-    align-items: center;
-    height: var(--tabbar-h);
+    align-items: stretch;
+    min-height: calc(72px + var(--safe-bottom));
     padding: 4px calc(8px + var(--safe-right)) calc(var(--safe-bottom) + var(--s-2))
       calc(8px + var(--safe-left));
     gap: 0;
     border-right: 0;
     border-top: 1px solid var(--hairline);
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    backdrop-filter: blur(10px);
+    background: var(--surface);
   }
-  .sidebar-brand,
-  .nav-spacer,
-  .nav-divider,
-  .sidebar .nav-link--secondary {
-    display: none;
-  }
-  /* Four tabs (Read · Words · Practice · More), thumb-sized: 56px tall, a 24px icon, a 12px label. */
-  .nav-link,
-  .nav-more {
+  /* Five tabs, thumb-sized: at least 56px tall, a 24px icon, a 12px label that may wrap. */
+  .nav-link {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -749,17 +878,19 @@
     gap: 4px;
     flex: 1 1 0;
     min-width: 0;
-    height: 56px;
+    height: auto;
+    min-height: 56px;
     padding: 0;
-    font-size: 12px;
+    font-size: min(0.75rem, 18px);
     font-weight: 500;
+    line-height: 1.2;
+    white-space: normal;
   }
-  .nav-link svg,
-  .nav-more svg {
+  .nav-link svg {
     width: 24px;
     height: 24px;
   }
-  /* The icon's box: the pill sits behind it. */
+  /* The icon's box, 52 by 28px: the pill sits behind it. */
   .nav-icon {
     position: relative;
     isolation: isolate;
@@ -774,6 +905,7 @@
   .nav-link[data-active] {
     background: none;
     color: var(--accent);
+    font-weight: 600;
   }
   /* The current tab: amber icon and label, a small pill behind the icon. The tapped tab's pill
      grows from the middle; the one it leaves goes at once, so only one thing moves. */
@@ -783,7 +915,7 @@
     inset: 0;
     z-index: -1;
     border-radius: var(--radius-chip);
-    background: var(--accent-soft);
+    background: color-mix(in srgb, var(--accent) 22%, var(--surface));
     opacity: 0;
     transform: scaleX(0.6);
   }
@@ -797,27 +929,33 @@
       opacity var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-out);
   }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-link[data-status="active"] .nav-icon::before,
+    .nav-link[data-active] .nav-icon::before,
+    .nav-more[aria-expanded="true"] .nav-icon::before {
+      transition: none;
+    }
+  }
   /* The open More sheet: its tab shows it, like a page's tab. */
   .nav-more[aria-expanded="true"] {
     color: var(--accent);
+    font-weight: 600;
   }
-  .shell .nav-label,
-  .shell[data-sidebar="collapsed"] .nav-label {
-    display: block;
+  .nav-label {
+    max-width: 100%;
+    text-align: center;
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
-  .nav-link .nav-badge,
-  .shell[data-sidebar="collapsed"] .nav-badge {
-    display: block;
+  /* Today's dot: there are lessons left. */
+  .tab-dot {
     position: absolute;
     top: 4px;
     right: calc(50% - 20px);
-    min-width: 0;
     width: 7px;
     height: 7px;
-    padding: 0;
-    font-size: 0;
+    border-radius: 999px;
     background: var(--accent);
-    border: 0;
   }
   /* The word sheet covers the tab bar (it sits above it, z-index 40), so its peek ends at the
      gesture line: --safe-bottom is part of the measured peek. */
@@ -861,108 +999,26 @@
   background: var(--surface-2);
 }
 
-/* Phone "More" sheet (secondary destinations) */
-/* Always in the page; data-open shows it. It grows from the More tab and fades out where it is,
-   by transitions, so a second tap mid-way turns it round from where it is (AppShell.tsx). */
-.nav-more-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 31;
-  background: var(--scrim);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    visibility 0s linear var(--dur-fast);
+/* The phone's More sheet (MoreSheet.tsx): the shared menu sheet, with a list of rows. */
+.more .beta-tag {
+  margin-left: 4px;
 }
-.nav-more-scrim[data-open] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: opacity var(--dur-fast) var(--ease-out);
+.more .fb-pip {
+  display: block;
 }
-.nav-more-sheet {
-  position: fixed;
-  left: 8px;
-  right: 8px;
-  bottom: calc(var(--tabbar-h) + var(--s-2));
-  z-index: 32;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 4px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-pop);
-  transform-origin: bottom right;
-  opacity: 0;
-  transform: translateY(8px) scale(0.96);
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    transform 0s linear var(--dur-fast),
-    visibility 0s linear var(--dur-fast);
+/* What the top bar holds on other pages: the sync line, in words, and Limited features. */
+.more .topbar-sync {
+  padding: 12px 0 0;
 }
-.nav-more-sheet[data-open] {
-  opacity: 1;
-  transform: none;
-  visibility: visible;
-  pointer-events: auto;
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+.more .topbar-sync-text {
+  display: inline;
 }
-/* Reduced motion: it only fades (data-rm-fade), from where it rests. */
-@media (prefers-reduced-motion: reduce) {
-  .nav-more-sheet {
-    transform: none;
-  }
+.more-degraded {
+  padding-top: 12px;
 }
-.nav-more-item {
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
-  /* Two columns on a phone: every label on one line, from the left like the others. */
+.more-degraded h2 {
+  margin: 0 0 8px;
   font-size: 15px;
-  line-height: 1.2;
-  text-align: left;
-  white-space: nowrap;
-}
-.nav-more-item > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.nav-more-item[data-status="active"] {
-  background: var(--accent-soft);
-}
-@media (hover: hover) and (pointer: fine) {
-  .nav-more-item:hover {
-    background: var(--accent-soft);
-  }
-}
-.nav-more-item svg {
-  flex-shrink: 0;
-  color: var(--ink-muted);
-}
-@media (min-width: 700px) {
-  .nav-more-sheet,
-  .nav-more-scrim {
-    display: none;
-  }
 }
 
 /* Demo / storage notices above the top bar */
@@ -1179,9 +1235,6 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
-}
-.shell[data-sidebar="collapsed"] .nav-badge {
-  display: none;
 }
 .practice {
   display: flex;
@@ -2494,13 +2547,6 @@
   .tour-card {
     transition: none;
     animation: none;
-  }
-}
-
-/* Touch targets: the More sheet's rows. */
-@media (pointer: coarse) {
-  .nav-more-item {
-    min-height: 48px;
   }
 }
 

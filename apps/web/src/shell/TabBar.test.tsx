@@ -1,0 +1,252 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.js";
+import { createMockServices } from "../services/mock.js";
+import type { AppServices } from "../services/types.js";
+import { layout } from "./testLayout.js";
+import { todayBadge } from "./todayBadge.js";
+
+type Day = NonNullable<Parameters<typeof createMockServices>[0]>["day"];
+const demo = (p: { mode?: "connected"; day?: Day } = {}) =>
+  createMockServices({
+    latencyMs: 0,
+    native: p.mode !== "connected",
+    ...(p.day ? { day: p.day } : {}),
+  });
+
+const phone = () => layout("phone");
+const computer = () => layout("computer");
+
+function renderApp(url: string, services: AppServices) {
+  render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
+}
+const main = () => screen.findByRole("navigation", { name: "Main" });
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("the phone's tab bar", () => {
+  it("five tabs, one dot", async () => {
+    phone();
+    renderApp("/library", demo({ day: "normal" }));
+    const tabs = within(await main());
+    expect(await tabs.findByRole("link", { name: "Today, lessons waiting" })).toBeVisible();
+    expect(tabs.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Today",
+      "Library",
+      "Words",
+      "Practice",
+    ]);
+    expect(tabs.getByRole("button", { name: "More" })).toBeVisible();
+  });
+
+  it.each(["done", "none", "anki"] as const)("no badge: %s", async (day) => {
+    phone();
+    const services = day === "anki" ? demo({ mode: "connected" }) : demo({ day });
+    const today = vi.spyOn(services, "today");
+    renderApp("/library", services);
+    const tabs = within(await main());
+    await waitFor(() => expect(today).toHaveBeenCalled());
+    await act(async () => void (await today.mock.results[0]!.value));
+    expect(tabs.getByRole("link", { name: "Today" })).toBeVisible();
+  });
+
+  it.each([
+    ["/", "Today"],
+    ["/library", "Library"],
+    ["/words", "Words"],
+    ["/practice", "Practice"],
+    ["/progress", "Today"],
+    ["/progress?from=practice", "Practice"],
+  ])("names the open tab on %s", async (url, name) => {
+    phone();
+    renderApp(url, demo({ day: "done" }));
+    const tabs = within(await main());
+    await waitFor(() =>
+      expect(tabs.getByRole("link", { name })).toHaveAttribute("aria-current", "page"),
+    );
+    expect((await main()).querySelectorAll("[aria-current]")).toHaveLength(1);
+  });
+
+  it.each(["/grammar", "/exam", "/courses", "/settings", "/progress?from=more"])(
+    "marks More on %s",
+    async (url) => {
+      phone();
+      renderApp(url, demo({ day: "done" }));
+      const tabs = within(await main());
+      await waitFor(() =>
+        expect(tabs.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "true"),
+      );
+      expect((await main()).querySelectorAll("[aria-current]")).toHaveLength(1);
+    },
+  );
+
+  it("a phone still reaches the sync line, the theme and the tour", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    phone();
+    const services = demo({ day: "normal" });
+    renderApp("/", { ...services, autoSync: async () => false });
+    const { noteSync } = await import("../services/syncSeen.js");
+    act(() => noteSync(0));
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const sheet = screen.getByRole("dialog", { name: "More" });
+    for (const name of [
+      /Synced/,
+      /theme/i,
+      "Show the tour",
+      "Support",
+      "Feedback",
+      "Progress",
+      "Open command palette",
+    ])
+      expect(sheet).toHaveTextContent(name);
+    vi.unstubAllEnvs();
+  });
+
+  it("More lists the mock's places first, and Progress remembers where it was opened", async () => {
+    phone();
+    renderApp("/library", demo({ day: "normal" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const sheet = screen.getByRole("dialog", { name: "More" });
+    const rows = within(sheet)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent!.trim());
+    expect(rows.slice(0, 3)).toEqual(["Grammar", "Exam", "Courses Beta"]);
+    expect(rows.indexOf("Settings")).toBeLessThan(rows.indexOf("Progress"));
+    expect(within(sheet).getByRole("link", { name: "Progress" })).toHaveAttribute(
+      "href",
+      "/progress?from=more",
+    );
+    await userEvent.click(within(sheet).getByRole("link", { name: "Grammar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
+  });
+
+  it("shows what stopped working in More, with the way to Your devices", async () => {
+    phone();
+    const { reportDegraded, clearDegraded } = await import("../services/degraded.js");
+    renderApp("/", demo({ day: "normal" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    act(() => reportDegraded("translate", "Translation is off for now."));
+    const sheet = screen.getByRole("dialog", { name: "More" });
+    expect(sheet).toHaveTextContent("Limited features");
+    expect(sheet).toHaveTextContent("Translation is off for now.");
+    act(() => clearDegraded("translate"));
+  });
+
+  it("has no top bar on Today, and keeps it on a page that has not moved", async () => {
+    phone();
+    renderApp("/", demo({ day: "normal" }));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    expect(document.querySelector(".topbar")).toBeNull();
+    await userEvent.click(within(await main()).getByRole("link", { name: "Library" }));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    expect(document.querySelector(".topbar")).not.toBeNull();
+  });
+});
+
+describe("the sidebar", () => {
+  it("the number in the sidebar, but not on Today itself", async () => {
+    computer();
+    renderApp("/library", demo({ day: "normal" }));
+    expect(await screen.findByLabelText("40 left today")).toBeVisible();
+    await userEvent.click(screen.getByRole("link", { name: /^Today/ }));
+    expect(screen.queryByLabelText("40 left today")).toBeNull();
+  });
+
+  it("links the five places and Progress, with no badge on Words or Practice", async () => {
+    computer();
+    renderApp("/library", demo({ day: "normal" }));
+    const nav = await main();
+    await screen.findByLabelText("40 left today");
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((l) => l.querySelector(".nav-label")?.textContent)
+      .filter(Boolean);
+    expect(names.slice(0, 5)).toEqual(["Today", "Library", "Words", "Practice", "Progress"]);
+    expect(within(nav).queryByRole("button", { name: "More" })).toBeNull();
+    expect(nav.querySelectorAll(".nav-badge")).toHaveLength(1);
+  });
+
+  it("has the collapse button, the palette and the theme at its foot where the top bar is gone", async () => {
+    computer();
+    renderApp("/", demo({ day: "normal" }));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    const nav = await main();
+    expect(document.querySelector(".topbar")).toBeNull();
+    await userEvent.click(within(nav).getByRole("button", { name: "Collapse sidebar" }));
+    expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
+    expect(within(nav).getByRole("button", { name: "Open command palette" })).toBeVisible();
+    expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
+  });
+
+  it("leaves those to the top bar on a page that keeps it", async () => {
+    computer();
+    renderApp("/library", demo({ day: "normal" }));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    expect(screen.getAllByRole("button", { name: "Open command palette" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Collapse sidebar" })).toHaveLength(1);
+  });
+});
+
+describe.each(["/lesson", "/review"])("no menus on %s", (url) => {
+  it.each([true, false])("phone: %s", async (isPhone) => {
+    layout(isPhone ? "phone" : "computer");
+    renderApp(url, demo({ day: "normal" }));
+    await waitFor(() => expect(document.querySelector("#content .page")).not.toBeNull());
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(document.querySelector(".topbar")).toBeNull();
+  });
+});
+
+it("a lesson that could not be prepared still has a way out, without menus", async () => {
+  layout("phone");
+  renderApp("/lesson?from=library", {
+    ...demo({ day: "normal" }),
+    startPractice: async () => {
+      throw new Error("no lesson");
+    },
+  });
+  const back = await screen.findByRole("link", { name: "Back to Library" });
+  await userEvent.click(back);
+  expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+});
+
+describe("the day's numbers at 4:00 and when the app comes back", () => {
+  it.each(["4:00", "coming back"])(
+    "are read again, and the page changes at its next show: %s",
+    async (when) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date(2026, 11, 23, 3, 59, 0));
+      computer();
+      const services = demo({ day: "normal" });
+      const view = (await services.today())!;
+      let left = 40;
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      renderApp("/library", {
+        ...services,
+        today: async () => ({ ...view, progress: { ...view.progress, left } }),
+      });
+      expect(await screen.findByLabelText("40 left today")).toBeVisible();
+      left = 12;
+      if (when === "4:00") await act(() => vi.advanceTimersByTimeAsync(61_000));
+      else act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByLabelText("40 left today")).toBeVisible();
+      await user.click(screen.getByRole("link", { name: /^Words/ }));
+      expect(await screen.findByLabelText("12 left today")).toBeVisible();
+    },
+  );
+});
+
+it("has no badge without items, on a done day or with words in Anki", () => {
+  const view = (total: number, left: number) => ({ progress: { total, left } }) as never;
+  expect(todayBadge(null)).toBeNull();
+  expect(todayBadge(view(0, 0))).toBeNull();
+  expect(todayBadge(view(40, 0))).toBeNull();
+  expect(todayBadge(view(40, 7))).toEqual({ left: 7 });
+});
