@@ -98,6 +98,27 @@ const MORE: Word[] = [
   ["lucht", "de lucht", "sky, air"],
   ["vers", "vers", "fresh"],
 ];
+/** The words that are due and did not fit in the finished day, for two lessons. */
+const DUE = [...MET, ...MISTAKES];
+/** One exercise for each of these words. */
+const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
+  of.map(([key, shown, gloss], i) => {
+    // The word's own meaning among three of the others, not always in the same place.
+    const others = of.length > 3 ? of : DUE;
+    const at = others.findIndex(([k]) => k === key);
+    const choices = [1, 2, 3].map((n) => others[(at + n) % others.length]![2]);
+    choices.splice(i % 4, 0, gloss);
+    return {
+      id: `${name}-${key}`,
+      kind: "meaning-choice",
+      skill: "recognition",
+      key,
+      instruction: "Choose the meaning",
+      prompt: { text: shown },
+      choices,
+      answer: gloss,
+    };
+  });
 const slip = (of: readonly Word[]) => ({
   keys: of.map(([key]) => key),
   words: of.slice(0, 3).map(([, shown]) => shown),
@@ -126,6 +147,9 @@ export function createMockToday(
   const stop = day === "first" ? "A1" : "A2";
   const done = DONE[day] ?? facts(0, 0, false);
   let moreUsed = false;
+  /** The due words that were answered after the list. */
+  const dueDone = new Set<string>();
+  const dueNow = () => (here() && day === "done" ? DUE.filter(([key]) => !dueDone.has(key)) : []);
   let noteSeen = false;
 
   const plan = (): DayPlan => {
@@ -254,6 +278,7 @@ export function createMockToday(
     },
     async answerExercise(exercise, attempt) {
       if (exercise.id.startsWith("more-")) moreUsed = true;
+      if (exercise.id.startsWith("due-")) dueDone.add(exercise.key);
       return deps.answer(exercise, attempt);
     },
     textsRead: () => answer([]),
@@ -305,21 +330,16 @@ export function createMockToday(
     async startMoreWords() {
       await wait();
       if (!here()) return [];
-      return MORE.map(([key, shown, gloss], i): Exercise => {
-        // The word's own meaning among three of the others, not always in the same place.
-        const choices = [1, 2, 3].map((n) => MORE[(i + n) % MORE.length]![2]);
-        choices.splice(i % 4, 0, gloss);
-        return {
-          id: `more-${key}`,
-          kind: "meaning-choice",
-          skill: "recognition",
-          key,
-          instruction: "Choose the meaning",
-          prompt: { text: shown },
-          choices,
-          answer: gloss,
-        };
-      });
+      return lessonOf(MORE, "more");
+    },
+    moreDue: () => {
+      const due = dueNow();
+      const refs = due.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
+      return answer(due.length > 0 ? { refs, left: due.length } : null);
+    },
+    async startMoreDue() {
+      await wait();
+      return lessonOf(dueNow().slice(0, 10), "due");
     },
   };
 }

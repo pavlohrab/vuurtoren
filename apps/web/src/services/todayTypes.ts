@@ -4,6 +4,7 @@ import type {
   DayMark,
   Exercise,
   GoalPart,
+  ItemRef,
   LessonHolds,
   Minutes,
   RunDisplay,
@@ -136,6 +137,18 @@ export interface TodayDataServices {
    * made gets the same lesson.
    */
   startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * The next ten words that are due and did not fit in the day's list, the earliest due first, of
+   * those that this device can ask. `left` is all that is due, also what can't be asked here; no
+   * screen shows it. Null before the list is done, with words in Anki and when there is none.
+   */
+  moreDue(): Promise<{ refs: ItemRef[]; left: number } | null>;
+  /**
+   * A lesson of the words that `moreDue` named, with one exercise for each. The answers count as
+   * those of the list do. A call while it is being made gets the same lesson. `noVoice` is what
+   * `today` was told.
+   */
+  startMoreDue(opts?: TodayOptions): Promise<Exercise[]>;
 }
 
 /** What each of the files behind Today's data gets. */
@@ -144,7 +157,14 @@ export type TodayDataDeps = LiveTodayDeps & {
   /** The list as Today sees it. */
   list: Pick<
     ReturnType<typeof createLiveToday>,
-    "listNow" | "doneDays" | "noteDone" | "reviewPlan" | "doneFacts"
+    | "listNow"
+    | "doneDays"
+    | "noteDone"
+    | "reviewPlan"
+    | "doneFacts"
+    | "notAskedOn"
+    | "noteNotAsked"
+    | "voiceOff"
   >;
   storage: KeyValueStorage;
   /** The share of the words known in a stored news item or story of the day. */

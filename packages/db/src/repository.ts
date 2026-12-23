@@ -57,6 +57,7 @@ import {
   planAt,
   plansOfDays,
   practiceHistory,
+  wordsMoved,
   wordsPracticed,
 } from "./today.js";
 import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
@@ -1066,6 +1067,8 @@ export async function createRepository(
           ])
         ).map((r) => ({ key: String(r["key"]), at: Number(r["at"]) })),
       ),
+
+    wordsMoved: (lang, since, until) => read(() => wordsMoved(driver, lang, since, until)),
 
     ignoredMarks: (lang) =>
       read(async () => {

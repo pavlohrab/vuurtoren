@@ -962,6 +962,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     listNow: () => waitingFor("normal", listNow),
     doneDays,
     noteDone,
+    notAskedOn,
+    noteNotAsked,
+    /** The screen found no Dutch voice at its last look or Start. */
+    voiceOff: () => noVoice,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
       opts?.later ? openRefs() : waitingFor("normal", openRefs),
