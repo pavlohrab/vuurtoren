@@ -1017,6 +1017,18 @@ async function bundleName(key: SyncKey, textId: string, hash: string): Promise<s
 }
 
 /**
+ * Remove a bundle this device sent. A restored backup also lists the ones the device it was made
+ * on sent, in that device's folder: where the place does not let this device remove one, it stays.
+ */
+async function removeSent(store: SyncStore, path: string): Promise<void> {
+  try {
+    await store.remove(path);
+  } catch (err) {
+    if (!isForbidden(err)) throw err;
+  }
+}
+
+/**
  * Send the bundles of texts this device analysed (or whose grammar or extras it added) since it
  * last sent them. A bundle this device took from another is not sent back.
  */
@@ -1034,7 +1046,7 @@ async function sendBundles(
   const live = new Set((await repo.listTexts()).map((t) => t.id));
   for (const [textId, path] of Object.entries(sent)) {
     if (live.has(textId)) continue;
-    await store.remove(path);
+    await removeSent(store, path);
     delete sent[textId];
     delete done[textId];
     await repo.setSyncState(state);
@@ -1061,7 +1073,7 @@ async function sendBundles(
     await store.put(path, await seal(key, gzipSync(json, { level: 6 }), path));
     // The text changed since: its old bundle (another name) goes.
     const old = sent[s.textId];
-    if (old && old !== path) await store.remove(old);
+    if (old && old !== path) await removeSent(store, old);
     sent[s.textId] = path;
     done[s.textId] = bundleStamp(s);
     await repo.setSyncState(state);

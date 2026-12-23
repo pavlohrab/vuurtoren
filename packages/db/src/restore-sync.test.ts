@@ -13,6 +13,7 @@ import {
 import { gzipSync } from "fflate";
 import { prepareImported } from "./backup.js";
 import type { SyncDb } from "./driver-core.js";
+import { contentHash } from "./hash.js";
 import { isHlc } from "./ids.js";
 import { createNodeDriver, createNodeSyncDb } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
@@ -268,6 +269,44 @@ describe("a restored backup and the other devices", () => {
     await sync(s);
     expect(await sync(b)).toMatchObject({ received: 3, problems: [] });
     await same(s, b);
+  });
+
+  it("a text deleted after the restore does not stop the sync over the old device's file", async () => {
+    const a = await device("aaaaaaaaaaaa");
+    const b = await device("bbbbbbbbbbbb");
+    const content = "De kat slaapt.";
+    await a.repo.append({
+      type: "TextImported",
+      textId: "t1",
+      title: "Kat",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    await a.repo.saveTextAnalysis({
+      textId: "t1",
+      contentHash: contentHash(content),
+      tokens: [],
+      analyzerVersion: "v1",
+    });
+    clock += DAY;
+    await sync(a);
+    const bundle = [...store.files.keys()].find((p) => p.includes("/analyses/"))!;
+    expect(bundle).toContain("/aaaaaaaaaaaa/");
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr");
+    await r.repo.append({ type: "TextDeleted", textId: "t1" });
+    // As a server does with a sync token: only its own device's folder may change.
+    const own: SyncStore = {
+      ...store,
+      remove: (p) =>
+        p.startsWith("vuurtoren/devices/rrrrrrrrrrrr/")
+          ? store.remove(p)
+          : Promise.reject(Object.assign(new Error("Not your folder."), { forbidden: true })),
+    };
+    expect(await sync(r, own)).toMatchObject({ sent: 1, problems: [] });
+    expect(await sync(r, own)).toMatchObject({ sent: 0, problems: [] });
+    expect(await sync(b)).toMatchObject({ problems: [] });
+    await same(r, b);
   });
 
   it("the restore itself changes no word, date or answer", async () => {
