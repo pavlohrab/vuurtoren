@@ -10,8 +10,8 @@
  */
 import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Undo2, Volume2, X } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Volume2 } from "lucide-react";
 import {
   type RefObject,
   useCallback,
@@ -22,7 +22,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, type Direction, MOTION, Skeleton, useArmed } from "@app/ui";
+import {
+  ArmedButton,
+  Button,
+  type Direction,
+  LessonFrame,
+  LessonTop,
+  MOTION,
+  PinnedBar,
+  type Rate,
+  RateButtons,
+  Skeleton,
+} from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
@@ -34,16 +45,11 @@ import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
+import { useFeel } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
+import { reviewCounts } from "./reviewCounts.js";
 import "./review.css";
-
-const RATINGS: { rating: CardRating; label: string }[] = [
-  { rating: 1, label: "Again" },
-  { rating: 2, label: "Hard" },
-  { rating: 3, label: "Good" },
-  { rating: 4, label: "Easy" },
-];
 
 /** Answers that can be taken back (newest last). */
 interface Answered {
@@ -59,16 +65,11 @@ const MORE = { new: 10, learning: 20 } as const;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
-/** The grade buttons take a press this long (ms) after Show answer, plus the arming rule's 100. */
-const GRADES_ARRIVE = 200;
-
-/** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
-const ARROW = {
-  1: <ArrowLeft size={16} className="swipe-arrow" aria-hidden />,
-  2: <ArrowDown size={16} className="swipe-arrow" aria-hidden />,
-  3: <ArrowRight size={16} className="swipe-arrow" aria-hidden />,
-  4: <ArrowUp size={16} className="swipe-arrow" aria-hidden />,
-} as const;
+/** Each answer of the buttons, and the one a swipe points at. */
+const RATING = { again: 1, hard: 2, good: 3, easy: 4 } as const;
+const LEAN: Record<Direction, Rate> = { left: "again", down: "hard", right: "good", up: "easy" };
+/** A card that came by a swipe or a button takes a press on Show answer after this long (ms). */
+const CARD_ARRIVES = 200;
 
 export function Review() {
   usePageHeader("Review");
@@ -147,21 +148,19 @@ export function Review() {
   const cardKey = card ? `${card.cardId}:${turn}` : "";
   const [shownKey, setShownKey] = useState<string | null>(null);
   const shown = shownKey === cardKey;
-  /** When the grade buttons came (a `performance.now()` time), for the arming rule. */
-  const [gradesAt, setGradesAt] = useState(0);
-  const setShown = useCallback(
-    (on: boolean) => {
-      setShownKey(on ? cardKey : null);
-      if (on) setGradesAt(performance.now() + GRADES_ARRIVE);
-    },
-    [cardKey],
-  );
-  const armed = useArmed(gradesAt);
+  /** When the card and its answer came (`performance.now()` times), for the arming rule. */
+  const [cardAt, setCardAt] = useState(-CARD_ARRIVES);
+  const [answerAt, setAnswerAt] = useState(0);
+  const reveal = useCallback(() => {
+    setShownKey(cardKey);
+    setAnswerAt(performance.now());
+  }, [cardKey]);
   useEffect(() => {
     shownAt.current = Date.now();
   }, [cardKey]);
 
   // Sound: the word as the front shows, the sentence as the answer shows (each a setting).
+  const keys = useFeel().keysForAnswers;
   const speech = useSay();
   const { play } = speech;
   const audio = speech.settings;
@@ -272,6 +271,8 @@ export function Review() {
       setBusy(true);
       setError(null);
       riseNext.current = thrown;
+      // A key answers on purpose: its next card takes a press at once.
+      setCardAt(thrown ? performance.now() : -CARD_ARRIVES);
       // The next card shows now; the answer is saved and the queue fetched behind it.
       const answered = card.cardId;
       setGone((g) => new Set(g).add(answered));
@@ -366,7 +367,7 @@ export function Review() {
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;
-      if (target.closest(".review-card")) setShown(true);
+      if (target.closest(".review-card")) reveal();
     },
   });
   // After a swipe or a button the next card rises into place, and is marked while it does.
@@ -385,12 +386,26 @@ export function Review() {
     return () => window.clearTimeout(t);
   }, [cardKey]);
 
+  // Each card takes the focus, so Tab goes on from it: the button that answered the last one is
+  // gone. A dialog over the review keeps it.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    const at = document.activeElement;
+    if (el && (at === document.body || el.closest(".k-lesson")?.contains(at)))
+      el.focus({ preventScroll: true });
+  }, [cardKey]);
+
   const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!keys || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      // A layer over the review has its own keys.
+      if (target instanceof Element && target !== document.body && !target.closest(".k-lesson"))
+        return;
+      // Enter and Space press the button or the link that has the focus.
+      if ((e.key === " " || e.key === "Enter") && target?.closest?.("button, a[href]")) return;
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
         void takeBack();
@@ -405,7 +420,7 @@ export function Review() {
       if (!shown) {
         if (e.key === " " || e.key === "Enter") {
           e.preventDefault();
-          setShown(true);
+          reveal();
         }
         return;
       }
@@ -421,33 +436,81 @@ export function Review() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, shown, setShown, takeBack, wordSaying, play]);
+  }, [keys, card, shown, reveal, takeBack, wordSaying, play]);
+
+  const navigate = useNavigate();
+  const leave = () => void navigate({ to: home.to });
+  const counts = reviewCounts({ answered: answerCount, retries: waiting, left: toGo });
+  const rates = card && {
+    again: { interval: card.intervals[1] },
+    hard: { interval: card.intervals[2] },
+    good: { interval: card.intervals[3] },
+    easy: { interval: card.intervals[4] },
+  };
+  const lean = swipe.direction ? LEAN[swipe.direction] : undefined;
 
   return (
-    <div
-      className="page page--list review"
-      data-answering={card && shown ? "" : undefined}
-      {...swipe.handlers}
+    <LessonFrame
+      label="Review"
+      place="center"
+      held={!!card && shown}
+      contentKey={cardKey}
+      swipe={swipe.handlers}
+      onLeave={leave}
+      top={
+        <>
+          {/* The page's heading for screen readers while cards are shown. */}
+          {card ? <h1 className="k-sr">Review</h1> : null}
+          <LessonTop
+            close="Close Review"
+            onClose={leave}
+            share={counts.share}
+            barText={`${counts.answered} of ${counts.answered + counts.toRetry + counts.toGo}`}
+            counts={{ ...counts, unit: "card" }}
+            quiet={speech.playing !== null}
+            undo={{ onUndo: () => void takeBack(), ready: canUndo && !busy, showKey: keys }}
+          />
+        </>
+      }
+      bottom={
+        card && rates ? (
+          <PinnedBar>
+            {error ? (
+              <p className="error-text review-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {shown ? (
+              <RateButtons
+                rates={rates}
+                keys={keys}
+                {...(lean ? { lean } : {})}
+                arrivedAt={answerAt}
+                // A copy of the card flies off the way this answer goes, as a swipe would.
+                onRate={(r) => swipe.fling(FLING[RATING[r]])}
+              />
+            ) : (
+              <ArmedButton
+                variant="primary"
+                size="lg"
+                className="k-btn--block"
+                aria-keyshortcuts={keys ? "Space" : undefined}
+                arrivedAt={cardAt}
+                wait={CARD_ARRIVES}
+                onClick={reveal}
+              >
+                Show answer
+                {keys ? (
+                  <kbd className="k-key" aria-hidden>
+                    Space
+                  </kbd>
+                ) : null}
+              </ArmedButton>
+            )}
+          </PinnedBar>
+        ) : undefined
+      }
     >
-      {/* The page's heading for screen readers while cards are shown. */}
-      {card ? <h1 className="k-sr">Review</h1> : null}
-      <div className="review-top">
-        <Link to={home.to} className="review-close" aria-label="Close the review">
-          <X size={22} aria-hidden />
-        </Link>
-        <span className="review-progress" role="status">
-          {left || answerCount ? `${answerCount} answered` : null}
-          {toGo ? ` · ${plural(toGo, "card")} to go` : null}
-          {waiting > 0 ? ` · ${waiting} to retry` : null}
-        </span>
-        {canUndo ? (
-          <Button variant="ghost" size="sm" onClick={() => void takeBack()} disabled={busy}>
-            <Undo2 size={14} aria-hidden /> Undo <kbd className="ex-key">Z</kbd>
-          </Button>
-        ) : (
-          <span className="review-top-spacer" />
-        )}
-      </div>
       {queue.isPending ? (
         <Skeleton style={{ height: 280, width: "100%" }} />
       ) : queue.isError ? (
@@ -457,61 +520,25 @@ export function Review() {
           onRetry={() => void queue.refetch()}
         />
       ) : card ? (
-        <>
-          <CardView
-            key={cardKey}
-            card={card}
-            cardRef={cardRef}
-            enter={enter}
-            shown={shown}
-            swipe={swipe}
-            onReveal={() => setShown(true)}
-            playing={speech.playing}
-            onPlay={(which) => {
-              const what = which === "word" ? wordSaying : sentenceSaying;
-              if (what) void play(which, what);
-            }}
-          />
-          <div className="review-actions">
-            {shown ? (
-              <div className="review-ratings" role="group" aria-label="How well did you know it?">
-                {RATINGS.map(({ rating, label }) => (
-                  <button
-                    key={rating}
-                    type="button"
-                    className="review-rating"
-                    data-rating={rating}
-                    disabled={busy}
-                    onPointerDownCapture={armed.onPointerDownCapture}
-                    // A copy of the card flies off the way this answer goes, as a swipe would.
-                    onClick={() => {
-                      if (armed.take()) swipe.fling(FLING[rating]);
-                    }}
-                  >
-                    <span className="review-rating-label">
-                      {rating === 3 ? label : null}
-                      {ARROW[rating]}
-                      {rating === 3 ? null : label}
-                    </span>
-                    <span className="review-rating-ivl">{card.intervals[rating]}</span>
-                    <kbd className="ex-key" aria-hidden>
-                      {rating}
-                    </kbd>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Button variant="primary" onClick={() => setShown(true)}>
-                Show answer <kbd className="ex-key">Space</kbd>
-              </Button>
-            )}
-          </div>
-          {error ? (
-            <p className="error-text" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </>
+        <CardView
+          key={cardKey}
+          card={card}
+          cardRef={cardRef}
+          enter={enter}
+          shown={shown}
+          direction={swipe.direction}
+          onReveal={reveal}
+          playing={speech.playing}
+          onPlay={(which) => {
+            const what =
+              which === "word"
+                ? wordSaying
+                : which === "sentence"
+                  ? sentenceSaying
+                  : card.ownSentence && { text: card.ownSentence.text };
+            if (what) void play(which, what);
+          }}
+        />
       ) : busy || (queue.isFetching && left > 0) ? (
         <p className="review-end-lede" role="status">
           Checking for more cards…
@@ -556,7 +583,7 @@ export function Review() {
           </div>
         </section>
       )}
-    </div>
+    </LessonFrame>
   );
 }
 
@@ -575,64 +602,54 @@ function CardView({
   cardRef: ref,
   enter,
   shown,
-  swipe,
+  direction,
   onReveal,
   playing,
   onPlay,
 }: {
   card: ReviewCard;
-  /** The card's element: the swipe moves it, and a long card scrolls inside it. */
+  /** The card's element: the swipe moves it. */
   cardRef: RefObject<HTMLElement | null>;
   /** It came after an answer: it rises into place. */
   enter: boolean;
   shown: boolean;
-  swipe: ReturnType<typeof useSwipe>;
+  /** The answer a let-go would give, on the card's edge. */
+  direction: Direction | null;
   onReveal: () => void;
   playing: string | null;
-  onPlay: (which: "word" | "sentence") => void;
+  onPlay: (which: "word" | "sentence" | "own") => void;
 }) {
   // The deck path means something only for cards that came from Anki.
-  const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""].filter(Boolean);
   const urls = useMediaUrls(card.media);
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
   const audio = shown ? [...new Set([...card.audioFront, ...card.audioBack])] : card.audioFront;
-  // The screen takes every drag as a swipe; a card too long for the screen scrolls up and down
-  // inside itself instead, and still swipes left and right.
-  const [long, setLong] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [shown, front, back, ref]);
   return (
     <article
       ref={ref}
       className="review-card"
-      data-long={long ? "" : undefined}
+      data-swipe-card="xy"
+      tabIndex={-1}
       data-enter={enter ? "" : undefined}
       aria-live="polite"
       data-layout={card.layout}
-      data-swipe={swipe.direction ?? undefined}
+      data-swipe={direction ?? undefined}
       onClick={(e) => {
         // A tap on the front shows the answer; buttons inside keep their own action.
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
       }}
     >
-      {meta ? <div className="review-meta k-overline">{meta}</div> : null}
+      {meta.length ? (
+        <div className="review-meta">
+          {meta.map((m) => (
+            <span key={m}>{m}</span>
+          ))}
+        </div>
+      ) : null}
       {card.layout === "vocab" ? (
         <>
           <div className="review-said">
-            <p className="review-word" lang="nl">
-              {card.article ? <span className="review-article">{card.article} </span> : null}
-              {card.word}
-            </p>
             {card.spoken ? (
               <PlayButton
                 label="Play the word (R)"
@@ -645,12 +662,13 @@ function CardView({
                 onPlay={() => onPlay("word")}
               />
             ) : null}
+            <p className="review-word" lang="nl">
+              {card.article ? <span className="review-article">{card.article} </span> : null}
+              {card.word}
+            </p>
           </div>
           {card.sentence ? (
             <div className="review-said">
-              <p className="review-sentence" lang="nl">
-                {card.sentence}
-              </p>
               <PlayButton
                 label="Play the sentence"
                 playing={playing === "sentence"}
@@ -660,6 +678,9 @@ function CardView({
                 }}
                 onPlay={() => onPlay("sentence")}
               />
+              <p className="review-sentence" lang="nl">
+                {card.sentence}
+              </p>
             </div>
           ) : null}
           {shown ? (
@@ -681,9 +702,6 @@ function CardView({
           />
           {shown && card.spoken ? (
             <div className="review-said">
-              <span className="review-spoken" lang="nl">
-                {card.spoken}
-              </span>
               <PlayButton
                 label="Play the word (R)"
                 word={card.spoken}
@@ -694,6 +712,9 @@ function CardView({
                 }}
                 onPlay={() => onPlay("word")}
               />
+              <span className="review-spoken" lang="nl">
+                {card.spoken}
+              </span>
             </div>
           ) : null}
         </>
@@ -716,12 +737,25 @@ function CardView({
       ) : null}
       {shown && card.ownSentence ? (
         <figure className="review-own">
-          <figcaption className="k-overline">From your texts · {card.ownSentence.title}</figcaption>
-          <blockquote lang="nl">
-            {card.ownSentence.text.slice(0, card.ownSentence.highlight[0])}
-            <mark>{card.ownSentence.text.slice(...card.ownSentence.highlight)}</mark>
-            {card.ownSentence.text.slice(card.ownSentence.highlight[1])}
-          </blockquote>
+          <figcaption>
+            From your texts: <span lang="nl">{card.ownSentence.title}</span>
+          </figcaption>
+          <div className="review-said">
+            <PlayButton
+              label={`Play the sentence, From your texts: ${card.ownSentence.title}`}
+              playing={playing === "own"}
+              check={{
+                key: `own:${card.ownSentence.text}`,
+                what: () => ({ text: card.ownSentence!.text }),
+              }}
+              onPlay={() => onPlay("own")}
+            />
+            <blockquote lang="nl">
+              {card.ownSentence.text.slice(0, card.ownSentence.highlight[0])}
+              <mark>{card.ownSentence.text.slice(...card.ownSentence.highlight)}</mark>
+              {card.ownSentence.text.slice(card.ownSentence.highlight[1])}
+            </blockquote>
+          </div>
         </figure>
       ) : null}
     </article>

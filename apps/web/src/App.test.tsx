@@ -78,7 +78,7 @@ describe("App with mock services", () => {
     await userEvent.click(await screen.findByRole("link", { name: "Start" }));
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-focus"));
-    await userEvent.click(await screen.findByRole("link", { name: "Close the review" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Close Review" }));
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
     expect(document.documentElement).not.toHaveAttribute("data-focus");
   });
