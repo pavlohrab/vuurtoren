@@ -1,6 +1,7 @@
 /** Words in Anki: what Vuurtoren does not plan, and the way to move them (197). */
 import { Link } from "@tanstack/react-router";
 import { Lighthouse } from "./Lighthouse.js";
+import { NextLevel } from "./NextLevel.js";
 import { useWeather } from "./useWeather.js";
 
 export function MoveWords() {
@@ -20,6 +21,7 @@ export function MoveWords() {
         >
           Move my words
         </Link>
+        <NextLevel />
       </div>
     </section>
   );

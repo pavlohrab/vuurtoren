@@ -422,3 +422,9 @@ div.td-count > .td-bar {
     background: Highlight;
   }
 }
+
+.td-week-wait {
+  display: flex;
+  align-items: flex-end;
+  min-height: 44px;
+}

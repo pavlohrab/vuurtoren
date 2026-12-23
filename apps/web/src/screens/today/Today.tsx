@@ -18,11 +18,12 @@ import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
 import { useMinutesNotice } from "./notes.js";
 import { TodayNotes } from "./TodayNotes.js";
-import { TodaySkeleton } from "./TodaySkeleton.js";
+import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
 import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
+import { useRoute } from "./useRoute.js";
 import { useTodayView } from "./useTodayView.js";
 import { useWeatherToday } from "./useWeather.js";
 import { WeatherNote } from "./WeatherNote.js";
@@ -79,11 +80,7 @@ export function Today() {
     !today.failed &&
     ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki, or a day that can't be read) the way comes from the route.
-  const route = useQuery({
-    queryKey: ["route"],
-    queryFn: () => services.route(),
-    enabled: today.view === null || today.failed,
-  });
+  const route = useRoute();
   useEnterStarts(anki);
   // The card comes after the notes are known, so that no note pushes it down.
   const notesKnown = useMinutesNotice().isFetched;
@@ -125,7 +122,7 @@ export function Today() {
       <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
     ),
     MoveWords: () => <MoveWords />,
-    Coast: () => <Coast view={view} />,
+    Coast: () => <Coast />,
     Optional: () => <Optional view={view} known={!today.loading} />,
   };
   return (
@@ -136,7 +133,7 @@ export function Today() {
         focusOnOpen={false}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
-        action={<WeekMarks view={today.view} />}
+        action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
       />
       <WeatherNote weather={weather} />
       <div className="td-cols">

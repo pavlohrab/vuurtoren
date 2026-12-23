@@ -1,5 +1,52 @@
-/** The way to the next level. Filled by Task 27. */
-import type { ReactNode } from "react";
-import type { TodayView } from "../../services/types.js";
+/** Where the level stands: the coast and the goals under it, as one link to Progress. */
+import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { Fragment } from "react";
+import { STOPS, type StopGoals } from "@app/core";
+import type { RouteView } from "../../services/types.js";
+import { CoastStrip, type CoastStop } from "./CoastStrip.js";
+import { useRoute } from "./useRoute.js";
 
-export const Coast: (p: { view: TodayView | null }) => ReactNode = () => null;
+const n = (count: number) => count.toLocaleString("en-US");
+
+function stopsOf({ state }: RouteView): CoastStop[] {
+  const here = STOPS.indexOf(state.place);
+  return state.stops.map(({ stop, reachedAt }, i) => ({
+    level: stop,
+    state: i === here ? "next" : reachedAt !== null ? "lit" : i < here ? "past" : "later",
+  }));
+}
+
+/** The goals in the order they are shown; with words in Anki there is no words goal (197). */
+function goalsOf({ stop, words, grammar, reading }: StopGoals) {
+  return [
+    ...(words ? [{ name: `Words for ${stop}`, ...words, unit: "" }] : []),
+    { name: "Grammar", ...grammar, unit: " topics" },
+    { name: "Reading", ...reading, unit: " words" },
+  ];
+}
+
+export function Coast() {
+  const { data } = useRoute();
+  if (!data) return null;
+  const goals = goalsOf(data.current);
+  // The way along the coast is the mean of what each goal has.
+  const part =
+    goals.reduce((sum, g) => sum + (g.need ? Math.min(1, g.have / g.need) : 0), 0) / goals.length;
+  return (
+    <Link to="/progress" className="co-row">
+      <CoastStrip stops={stopsOf(data)} part={part} />
+      <span className="co-goals" data-two={goals.length === 2 || undefined}>
+        {goals.map((g) => (
+          <Fragment key={g.name}>
+            <span>
+              <small>{g.name}</small> {`${n(g.have)} of ${n(g.need)}${g.unit}`}
+            </span>{" "}
+          </Fragment>
+        ))}
+        <ArrowRight size={16} aria-hidden />
+      </span>{" "}
+      <span className="k-sr">Open Progress</span>
+    </Link>
+  );
+}

@@ -59,6 +59,7 @@ export function PlateRows({
   oneLine = false,
   note,
   action,
+  under,
   beam,
   busy = false,
 }: {
@@ -71,6 +72,8 @@ export function PlateRows({
   /** A line of its own above the button, under a thin rule. */
   note?: string | null;
   action: ReactNode;
+  /** What stands under the button. */
+  under?: ReactNode;
   beam: { lessons: number; done: number; lit: boolean };
   busy?: boolean;
 }) {
@@ -115,6 +118,7 @@ export function PlateRows({
           </p>
         ) : null}
         {action ? <div className="td-act">{action}</div> : null}
+        {under}
         {view ? (
           <CountRow view={view} />
         ) : (

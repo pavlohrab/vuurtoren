@@ -19,6 +19,7 @@ export const TODAY_KEYS: readonly string[][] = [
     "tomorrowDue",
     "postcard",
     "lastPart",
+    "route",
   ].map((key) => [key]),
 ];
 

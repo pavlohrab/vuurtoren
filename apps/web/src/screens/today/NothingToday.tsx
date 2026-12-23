@@ -10,6 +10,7 @@ import { useServices } from "../../services/context.js";
 import { TODAY_KEY } from "../../todayQuery.js";
 import { Lighthouse } from "./Lighthouse.js";
 import { MoreWords } from "./MoreWords.js";
+import { NextLevel } from "./NextLevel.js";
 import { useWeather } from "./useWeather.js";
 
 export function NothingToday() {
@@ -34,6 +35,7 @@ export function NothingToday() {
         <h2 className="td-title" id={id}>
           No exercises today
         </h2>
+        <NextLevel />
         <div className="td-act">
           {again.data ? (
             <CommonWords from={again.data.from} />

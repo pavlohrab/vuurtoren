@@ -1,4 +1,5 @@
 /** The lesson card while the day is read: its own rows, so that nothing under it moves. */
+import { Skeleton } from "@app/ui";
 import { Bar, PlateRows } from "./PlateRows.js";
 
 export function TodaySkeleton() {
@@ -25,5 +26,14 @@ export function TodaySkeleton() {
         busy
       />
     </>
+  );
+}
+
+/** The week marks while the day is read: one bar. */
+export function WeekWait() {
+  return (
+    <span className="td-week-wait" aria-hidden="true">
+      <Skeleton style={{ width: "140px", height: "34px" }} />
+    </span>
   );
 }
