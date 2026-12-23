@@ -6,8 +6,9 @@
  *
  * - Precached files and other hashed /assets/ files: cache first (they never change).
  * - Page navigations: network first, so a new deploy shows at once; offline, the cached app
- *   shell (browser storage works offline), else the offline page. The offline page's own address
- *   gets the offline page, since the app goes there when it cannot start.
+ *   shell (browser storage works offline), else the offline page. The offline page's own address,
+ *   with or without the ending, gets the offline page, since the app goes there when it cannot
+ *   start.
  * - /api, /nlp, /anki, other origins and anything but GET: not touched at all, so sign-in
  *   cookies, API data and language-server answers are never cached.
  * - A new version waits until the app asks it to take over ("A new version is ready — Reload").
@@ -63,8 +64,13 @@ async function navigate(request) {
     return await fetch(request);
   } catch (e) {
     const cache = await caches.open(CACHE);
-    const shell = new URL(request.url).pathname === OFFLINE ? undefined : await cache.match(SHELL);
+    // The host sends /offline.html to /offline. The app there would go to the offline page again.
+    const own = [OFFLINE, "/offline"].includes(new URL(request.url).pathname);
+    const shell = own ? undefined : await cache.match(SHELL);
     const fallback = shell ?? (await cache.match(OFFLINE));
+    // The host redirects both pages to addresses without the ending, the cache keeps that mark,
+    // and a browser refuses a redirected answer for opening a page. A copy has no mark.
+    if (fallback?.redirected) return new Response(fallback.body, fallback);
     if (fallback) return fallback;
     throw e;
   }
