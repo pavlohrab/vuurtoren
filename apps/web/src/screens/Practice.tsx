@@ -13,6 +13,7 @@ import { useLeaveLesson } from "./lesson/leave.js";
 import { Session } from "./lesson/Session.js";
 import { Summary } from "./lesson/Summary.js";
 import { NamedWords } from "./practice/NamedWords.js";
+import { PracticeEmpty } from "./practice/PracticeEmpty.js";
 import { PracticeOptions } from "./practice/PracticeOptions.js";
 import {
   type ChosenLesson,
@@ -260,9 +261,7 @@ function PracticeSession({
   return (
     <div
       className="page page--list practice"
-      {...(!focus && (phase.name === "start" || phase.name === "loading")
-        ? { "data-look": "0.5" }
-        : {})}
+      {...(phase.name === "start" || phase.name === "loading" ? { "data-look": "0.5" } : {})}
     >
       {phase.name === "start" || phase.name === "loading" ? (
         <StartView
@@ -494,6 +493,18 @@ function StartView({
   const anki = day.view === null || (!day.view && (modeKnown ? !native : hadNone));
   const unknown = !anki && !day.view && !modeKnown;
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
+  // No group has anything, and nothing was ever studied here.
+  const empty =
+    !!slips &&
+    !slips.more &&
+    !slips.mistakes &&
+    !slips.met &&
+    !!o &&
+    o.due === 0 &&
+    o.newAvailable === 0 &&
+    o.learned === 0 &&
+    o.lastSession === null &&
+    !o.cardWords;
   const options = (
     <PracticeOptions
       on={effective}
@@ -512,7 +523,7 @@ function StartView({
   const startLabel = loading
     ? "Preparing…"
     : focus
-      ? `Start · ${plural(focus.length, "word")}`
+      ? `Start, ${plural(focus.length, "word")}`
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
@@ -544,8 +555,10 @@ function StartView({
             onStart={onChoose}
             busy={busy}
             failed={failed}
+            empty={empty}
             head={
               <>
+                {empty ? <PracticeEmpty /> : null}
                 {anki || (day.failed && !day.view) ? null : (
                   <DayRow view={day.view ?? undefined} unseen={unknown} />
                 )}
@@ -618,6 +631,7 @@ function StartView({
       noVoice={noVoice}
       options={options}
       native={review.data?.native === true}
+      day={!anki && !unknown}
     />
   );
 }
