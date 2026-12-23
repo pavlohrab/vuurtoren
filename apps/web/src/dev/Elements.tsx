@@ -69,6 +69,7 @@ import {
 import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { WordCards } from "./WordCards.js";
 
 const LONG = "verzekeringsmaatschappij";
 const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
@@ -1381,6 +1382,7 @@ export function Elements() {
         <DeleteDialog />
         <Notices />
         <CardFooters />
+        <WordCards />
         <Input label="A field at the end of the page" />
       </div>
     </div>

@@ -83,3 +83,355 @@
     animation: none;
   }
 }
+
+/* ---------- The card around it (WordCard.tsx) ---------- */
+/* Word details, at the end of the state's line at the peek. */
+.k-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.k-card-line > .k-card-state {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+.k-card-details {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.k-card-held .k-card-details::before {
+  position: static;
+  width: auto;
+  height: auto;
+  transform: none;
+}
+/* The 44 px a finger needs. */
+.k-card-details::before,
+.k-wc-back::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-card-details:hover,
+  .k-wc-back:hover,
+  .k-wc-close:hover {
+    color: var(--ink);
+  }
+}
+/* At full its room stays, so the foot keeps its height and its place. */
+.k-sheet[data-size="full"]:not([data-moving]) .k-card-details {
+  visibility: hidden;
+}
+
+/* The sheet is as tall at full and at the peek for every word, and the card fills it. */
+.k-sheet-strip + .k-sheet-body:has(> .k-wc) {
+  display: flex;
+  flex: 1 1 100dvh;
+  padding: 4px 0 0;
+  overflow: hidden;
+}
+.k-wc {
+  /* The least the content keeps over the foot; with less room all of the card scrolls. */
+  --wc-least: max(160px, 45%);
+  --wc-paper: var(--sheet);
+  --wc-left: calc(16px + var(--safe-left));
+  --wc-right: calc(16px + var(--safe-right));
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--wc-paper);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.k-wc-in {
+  display: flex;
+  flex: 1 0 var(--wc-least);
+  flex-direction: column;
+  min-height: 0;
+}
+
+.k-wc-tabs {
+  flex: none;
+  margin: 0 0 16px var(--wc-left);
+  border-bottom: 1px solid var(--line-strong);
+}
+.k-wc[data-closes] .k-wc-tabs {
+  padding-right: calc(44px + var(--safe-right));
+}
+:root .k-wc[data-look="0.5"] .k-tabs-list.k-tabs-list--ruled {
+  position: relative;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
+  hyphens: auto;
+}
+/* One rule for the three tabs, which moves to the chosen one. */
+:root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="active"] {
+  border: 0;
+  box-shadow: none;
+  font-weight: 600;
+}
+.k-wc-rule {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: calc(100% / 3);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.k-wc-rule[data-at="1"] {
+  transform: translateX(100%);
+}
+.k-wc-rule[data-at="2"] {
+  transform: translateX(200%);
+}
+
+.k-wc-view {
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+}
+.k-wc-track {
+  display: flex;
+  height: 100%;
+}
+.k-wc-track[data-at="1"] {
+  transform: translateX(-100%);
+}
+.k-wc-track[data-at="2"] {
+  transform: translateX(-200%);
+}
+.k-wc-pane {
+  position: relative;
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 var(--wc-right) 28px var(--wc-left);
+  overflow: hidden auto;
+  background: var(--wc-paper);
+  /* Sideways is the swipe between the tabs. */
+  touch-action: pan-y;
+}
+/* The old pane, over the new one as it fades. */
+.k-wc-pane[data-out] {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.k-wc-close {
+  position: absolute;
+  top: 0;
+  right: var(--safe-right);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.k-wc-foot {
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
+/* 4 px less than the mock: a sentence of two lines and its English then fit in the peek. */
+.k-sheet .k-wc-foot > .k-card-foot {
+  padding-top: 8px;
+}
+
+/* The head: the word and its play button. */
+.k-wc-back {
+  position: relative;
+  display: block;
+  max-width: calc(100% - 44px);
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.k-wc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.k-wc[data-closes] .k-wc-head {
+  padding-right: 44px;
+}
+.k-wc-head > :not(.k-wc-word) {
+  flex: none;
+}
+.k-wc-word {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-top: 5px;
+  color: var(--ink);
+  font-family: var(--font-reading);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.k-wc-word[data-long] {
+  padding-top: 9px;
+  font-size: 24px;
+}
+.k-wc-article {
+  color: var(--ink-muted);
+}
+
+/* The sentence on the Word tab. */
+.k-wc-sentence {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.k-wc-dutch {
+  display: block;
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.k-wc-dutch mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
+.k-wc-english {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.k-wc-shape {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* The peek at rest: the top of the Word tab and the foot. On a short phone the word and its meaning
+   keep their place over the foot. */
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc {
+  --wc-least: 96px;
+}
+.k-sheet[data-size="peek"]:not([data-moving]) :is(.k-wc-tabs, .k-wc-more) {
+  display: none;
+}
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc-pane:not(:first-child) {
+  display: none;
+}
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc-track {
+  transform: none !important;
+}
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc-pane {
+  padding-bottom: 16px;
+  touch-action: none;
+}
+/* So also while it rises to the peek, or the lines would jump as it lands. */
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc-dutch,
+.k-sheet[data-moving] .k-wc:not([data-up]) .k-wc-dutch {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* The foot's line is there once the content goes on under it. */
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc:not([data-cut]) .k-card-foot,
+.k-sheet[data-moving] .k-wc:not([data-up]) .k-card-foot {
+  border-top-color: transparent;
+}
+
+/* A phone on its side: the state and its buttons stand beside each other. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .k-sheet[data-size] .k-wc.k-wc {
+    --wc-least: 64px;
+  }
+  .k-sheet .k-card-foot {
+    padding-bottom: calc(8px + var(--safe-bottom));
+  }
+  .k-sheet .k-card-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+    align-content: start;
+  }
+  .k-sheet .k-card-acts {
+    grid-row: span 2;
+    align-content: start;
+  }
+  .k-sheet .k-card-line > .k-card-state {
+    margin-bottom: 0;
+  }
+  .k-sheet .k-card-under {
+    margin-top: 0;
+  }
+}
+
+/* The column on a computer: the page's paper, and no room at the sides. */
+.k-wc--region {
+  --wc-paper: var(--bg);
+  --wc-left: 0px;
+  --wc-right: 0px;
+  height: 100%;
+}
+.k-wc--region .k-card-foot {
+  padding: 12px 0 0;
+  background: var(--bg);
+}
+
+@media (forced-colors: active) {
+  .k-wc-rule {
+    background: Highlight;
+  }
+}

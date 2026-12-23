@@ -1,7 +1,11 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronUp } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "./Button.js";
 import { useMotion } from "./motion.js";
 import type { CardAct, CardFooterState } from "./wordCardState.js";
+
+/** Opens the card all the way, for the button at the peek; null where the card has no peek. */
+export const WordCardDetails = createContext<(() => void) | null>(null);
 
 /**
  * The tallest shapes of the footer. They lie unseen in the same cell as the state that shows, so
@@ -20,17 +24,28 @@ const TALLEST = [
   },
 ];
 
-const HELD = TALLEST.map(({ line, acts, under }) => (
-  <div key={acts[0]} className="k-card-cell k-card-held" aria-hidden="true">
-    <p className="k-card-state" data-text={line} />
-    <div className="k-card-acts">
-      {acts.map((label) => (
-        <span key={label} className="k-btn k-btn--secondary k-btn--lg" data-text={label} />
-      ))}
+/** `details`: with the room that Word details takes beside the line. */
+const heldShapes = (details: boolean) =>
+  TALLEST.map(({ line, acts, under }) => (
+    <div key={acts[0]} className="k-card-cell k-card-held" aria-hidden="true">
+      <div className="k-card-line">
+        <p className="k-card-state" data-text={line} />
+        {details ? (
+          <span className="k-card-details" data-text="Word details">
+            <ChevronUp size={14} />
+          </span>
+        ) : null}
+      </div>
+      <div className="k-card-acts">
+        {acts.map((label) => (
+          <span key={label} className="k-btn k-btn--secondary k-btn--lg" data-text={label} />
+        ))}
+      </div>
+      {under ? <div className="k-card-under" data-text={under} /> : null}
     </div>
-    {under ? <div className="k-card-under" data-text={under} /> : null}
-  </div>
-));
+  ));
+const HELD = heldShapes(false);
+const HELD_DETAILS = heldShapes(true);
 
 /**
  * The foot of the word card: the word's state in words and what you can do with it. `stateKey`
@@ -49,6 +64,7 @@ export function WordCardFooter({
 }) {
   const { line, word, acts, hint } = state;
   const motion = useMotion();
+  const details = useContext(WordCardDetails);
   // The state word pops only when the same word is shown with a new state.
   const [seen, setSeen] = useState({ stateKey, line, pending: state.pending, pop: false });
   if (seen.stateKey !== stateKey || seen.line !== line) {
@@ -87,26 +103,33 @@ export function WordCardFooter({
   });
   return (
     <div ref={foot} className="k-card-foot" aria-busy={state.busy || undefined}>
-      {HELD}
+      {details ? HELD_DETAILS : HELD}
       <div className="k-card-cell">
-        <p className="k-card-state" role="status">
-          {word ? (
-            <>
-              <span
-                key={line}
-                className="k-card-word"
-                data-state={word}
-                data-pop={seen.pop && motion ? "" : undefined}
-                onAnimationEnd={() => setSeen((s) => ({ ...s, pop: false }))}
-              >
-                {word}
-              </span>
-              {line.slice(word.length)}
-            </>
-          ) : (
-            line
-          )}
-        </p>
+        <div className="k-card-line">
+          <p className="k-card-state" role="status">
+            {word ? (
+              <>
+                <span
+                  key={line}
+                  className="k-card-word"
+                  data-state={word}
+                  data-pop={seen.pop && motion ? "" : undefined}
+                  onAnimationEnd={() => setSeen((s) => ({ ...s, pop: false }))}
+                >
+                  {word}
+                </span>
+                {line.slice(word.length)}
+              </>
+            ) : (
+              line
+            )}
+          </p>
+          {details ? (
+            <button type="button" className="k-card-details" onClick={details}>
+              Word details <ChevronUp size={14} aria-hidden />
+            </button>
+          ) : null}
+        </div>
         {acts.length ? (
           <div className="k-card-acts">
             {acts.map((a) => (

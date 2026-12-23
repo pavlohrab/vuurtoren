@@ -33,6 +33,7 @@ const HEADINGS = [
   "Dialog",
   "Notices",
   "Word card footer",
+  "Word card",
 ];
 const draw = () =>
   render(
