@@ -1,0 +1,178 @@
+/* The coast on Today and Progress, and the way to the next level. Shapes and sizes are the mock's. */
+.co-row,
+.co-strip {
+  --land: color-mix(in srgb, var(--tower) 11%, var(--sheet));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.co-row, .co-strip) {
+    --land: color-mix(in srgb, var(--tower) 13%, var(--sheet));
+  }
+}
+:root[data-theme="dark"] :is(.co-row, .co-strip) {
+  --land: color-mix(in srgb, var(--tower) 13%, var(--sheet));
+}
+.co-row {
+  display: block;
+  max-width: 704px;
+  margin-top: 32px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.co-strip {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.co-wave {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.1;
+}
+.co-land {
+  fill: var(--land);
+}
+.co-shore {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.3;
+}
+.co-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 2 4;
+}
+.co-done {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.co-you {
+  fill: var(--accent);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.co-lv {
+  font: 700 12px var(--font-ui);
+  fill: var(--ink);
+}
+.co-lv--next {
+  fill: var(--accent);
+}
+.co-lv--later {
+  fill: var(--ink-muted);
+}
+.co-lh--faint {
+  opacity: 0.42;
+}
+.co-rock {
+  fill: var(--surface-2);
+  stroke: var(--tower);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.co-hatch {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 0.8;
+  opacity: 0.55;
+  stroke-linecap: round;
+}
+.co-body {
+  fill: var(--sheet);
+  stroke: var(--tower);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.co-ink {
+  fill: var(--tower);
+}
+.co-line {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.co-rail {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1;
+  stroke-linecap: square;
+}
+/* The beam on Today is the day's, so these lighthouses are unlit. */
+.co-glass,
+.co-fire {
+  fill: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+}
+.co-core {
+  display: none;
+}
+.co-goals {
+  display: grid;
+  grid-template-columns: fit-content(40%) fit-content(40%) minmax(0, 1fr) 16px;
+  gap: 10px 14px;
+  align-items: start;
+  padding-top: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+:where(.shell[data-frame="computer"]) .co-goals {
+  grid-template-columns: auto auto auto 16px;
+  justify-content: space-between;
+  gap: 10px;
+}
+.co-row .co-goals[data-two] {
+  grid-template-columns: auto 1fr 16px;
+  gap: 10px 32px;
+}
+.co-goals small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.co-more {
+  font-weight: 400;
+}
+:where(.shell:not([data-frame="computer"])) .co-sep {
+  display: none;
+}
+:where(.shell:not([data-frame="computer"])) .co-more {
+  display: block;
+}
+.co-wait .co-goals {
+  min-height: 75px;
+}
+/* Inside the way to Anki's words the button stands without the coast's line. */
+.td-move .co-next {
+  padding-top: 0;
+  border-top: 0;
+}
+.co-goals svg {
+  align-self: center;
+  color: var(--ink-muted);
+}
+
+.co-next {
+  width: 100%;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+.co-go {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .co-go {
+    min-height: 44px;
+  }
+}

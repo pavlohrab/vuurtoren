@@ -909,7 +909,10 @@ export function createMockServices(
       daysInARow: () => settings.daysInARow,
       day,
     }),
-    ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),
+    ...createMockRoute(wait, {
+      wordsGoal: () => services.wordsGoal(),
+      first: day === "first" || day === "firstdone",
+    }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),

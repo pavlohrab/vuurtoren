@@ -1,0 +1,57 @@
+/* What lies over the card while the beam lights a lesson (beamPlay.ts). Sizes are the mock's. */
+.td-beam-cone {
+  transform-origin: left center;
+}
+.td-lh-core {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.td-page[data-rises] .td-week [data-mark="counted"]:last-child {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: td-rise var(--dur-reward) var(--ease-fill) 150ms backwards;
+}
+@keyframes td-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.td-beam-glow {
+  position: absolute;
+  top: 14px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--beam-c) 0, transparent 70%);
+  pointer-events: none;
+}
+.td-spark {
+  position: absolute;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--beam-c);
+  pointer-events: none;
+}
+.td-spark--a {
+  background: var(--accent);
+}
+.td-plate > .k-plate,
+.td-count,
+.td-reading .cr-text {
+  position: relative;
+}
+.td-count b {
+  display: inline-block;
+}
+:root .td-page .td-ghost {
+  position: absolute;
+  min-height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+:root .td-page .td-ghost > .cr-go {
+  margin: 0;
+}

@@ -44,7 +44,12 @@ async function answer(n: number, from = 0) {
     );
   }
 }
-const backToToday = async () => userEvent.click(await link("Back to Today"));
+const backToToday = async () => {
+  const back = await link("Back to Today");
+  // The end of a lesson takes no tap in its first moment.
+  await act(() => new Promise((done) => setTimeout(done, 450)));
+  await userEvent.click(back);
+};
 
 describe("the card of a finished day", () => {
   it("due words first, with the real number and what it is good for", async () => {
@@ -125,7 +130,10 @@ describe("the card of a finished day", () => {
   it.each(["normal", "half", "done", "clear", "added", "first", "firstdone", "back"] as const)(
     "has one filled button at most on the day %s",
     async (day) => {
-      renderApp("/", demo({ day }));
+      const services = demo({ day });
+      // The note about the lighthouse covers the page until it is read.
+      await services.weatherNoteSeen();
+      renderApp("/", services);
       await screen.findByRole("button", { name: /to practice today|done$/ });
       await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
       expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);

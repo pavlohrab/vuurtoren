@@ -1041,6 +1041,7 @@ async function extraIds(
   dayStart: number,
   extra: QueueExtra,
 ): Promise<number[]> {
+  if (extra.kind === "due") return [...(extra.ids ?? [])];
   const rows =
     extra.kind === "new"
       ? await driver.exec(
@@ -1067,6 +1068,17 @@ async function nextDue(driver: SqlDriver, lang: string, now: number): Promise<nu
       WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due > ?
         AND (json_extract(schedule, '$.state') != 2 OR due >= ?)`,
     [lang, now, nextStudyDayStart(now)],
+  );
+  const due = r?.["due"];
+  return due === null || due === undefined ? null : Number(due);
+}
+
+/** When a plan of a later day has a card again, or null without a card that was ever answered. */
+async function nextPlanned(driver: SqlDriver, lang: string, now: number): Promise<number | null> {
+  const [r] = await driver.exec(
+    `SELECT min(max(due, ?)) AS due FROM native_cards
+      WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL`,
+    [nextStudyDayStart(now), lang],
   );
   const due = r?.["due"];
   return due === null || due === undefined ? null : Number(due);
@@ -1292,7 +1304,8 @@ export function nativeQueries(driver: SqlDriver) {
       }
       const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
       const plannedIds = new Set(plan.ids);
-      const optional = more
+      // A card whose answer was taken back is asked again, also when no list has it.
+      const optional = [...new Set([...retries, ...more])]
         .filter((id) => !plannedIds.has(id))
         .flatMap((id) => available.get(id) ?? []);
       const ready = repeat
@@ -1310,7 +1323,13 @@ export function nativeQueries(driver: SqlDriver) {
         due: planned.length - fresh,
         fresh,
         waiting: repeat.length - ready.length,
-        nextDue: nextRepeat > now && Number.isFinite(nextRepeat) ? nextRepeat : null,
+        // With nothing left here, the next card comes with a later study day at the earliest.
+        nextDue:
+          nextRepeat > now && Number.isFinite(nextRepeat)
+            ? nextRepeat
+            : cards.length
+              ? null
+              : await nextPlanned(driver, lang, now),
       };
     },
 

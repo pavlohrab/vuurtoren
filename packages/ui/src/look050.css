@@ -394,6 +394,9 @@
 :root .k-dialog[data-look="0.5"] .k-dialog-title {
   margin-bottom: 10px;
   font-size: 17px;
+  /* The mock's title is set as its section heads are. */
+  letter-spacing: -0.01em;
+  font-feature-settings: normal;
 }
 :root .k-dialog[data-look="0.5"] .k-dialog-actions {
   gap: 12px;

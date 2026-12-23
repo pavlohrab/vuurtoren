@@ -325,6 +325,21 @@ describe("native card store", () => {
     expect(mixIn([1], [])).toEqual([1]);
   });
 
+  it("takes the due words' cards by their ids, and says when a later day has a card", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const day = T0 - 3600_000;
+    const due = await repo.nativePlannedQueue("nl", T0, day, { ids: [] }, 50, [], {
+      kind: "due",
+      count: 1,
+      ids: [102],
+    });
+    expect(due.cards.map((c) => c.card.id)).toEqual([102]);
+    const none = await repo.nativePlannedQueue("nl", T0, day, { ids: [] }, 50);
+    expect(none.cards).toEqual([]);
+    expect(none.nextDue).toBeGreaterThanOrEqual(nextStudyDayStart(T0));
+  });
+
   it("continues past today's cards: more new cards, or learned cards ahead of time", async () => {
     const { repo } = await newRepo();
     await repo.append(imported);

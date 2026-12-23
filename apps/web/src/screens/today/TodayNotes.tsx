@@ -1,57 +1,295 @@
-/** The lines above the card. Filled by Task 16; until then the ones Today had. */
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+/** The one-line notes above the card. Which of them stand is in notes.ts. */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
+import { MOTION, NoticeLine, flipFrom } from "@app/ui";
+import { moving, useFeel } from "../../practice/feel.js";
 import { iosBrowser } from "../../pwa/pwa.js";
-import { IosInstall } from "../../pwa/PwaControls.js";
 import { useServices } from "../../services/context.js";
+import { degradedEntries, subscribeDegraded } from "../../services/degraded.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { NewerSynced } from "../library/NewerSynced.js";
-import "../library/libraryNotes.css";
+import { type NoteName, NOTE_050, notesOf, useMinutesNotice } from "./notes.js";
+import { Postcard } from "./Postcard.js";
+import {
+  type LastWeek,
+  isFirstTime,
+  postcardClosed,
+  postcardShown,
+  type useWeekPostcard,
+} from "./usePostcard.js";
+import "./notes.css";
 
-export function TodayNotes() {
+const IOS_HINT = "vuurtoren.iosHint";
+const LEAVE_MS = 200;
+
+const time = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const useStoppedAt = () =>
+  useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries).find(
+    (e) => e.source === "sync" && e.stopped,
+  )?.since ?? null;
+
+const useNewer = () => {
+  const services = useServices();
+  return !!useQuery({ queryKey: ["sync", "newer"], queryFn: () => services.newerSynced() }).data;
+};
+
+interface Late {
+  stopped: boolean;
+  newer: boolean;
+}
+
+/** The lines that came after the card stood. They go under it, so that its button stays. */
+export function useLateNotes(stands: boolean): Late {
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
+  const [first, setFirst] = useState<Late>();
+  if (stands && !first) setFirst({ stopped, newer });
+  return { stopped: !!first && !first.stopped, newer: !!first && !first.newer };
+}
+
+export function LateNotes({ late }: { late: Late }) {
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
+  if (!(late.stopped && stopped) && !(late.newer && newer)) return null;
   return (
-    <>
-      <FinishSetup />
-      <IosHint />
-      <NewerSynced as="note" />
-    </>
+    <div className="td-notes">
+      {late.stopped ? <SyncStopped /> : null}
+      {late.newer ? <NewerSynced as="note" /> : null}
+    </div>
   );
 }
 
-/** The way back to setup, while there is no language profile. */
-function FinishSetup() {
+function SyncStopped() {
+  const navigate = useNavigate();
+  const computer = useIsComputer(false);
+  const stoppedAt = useStoppedAt();
+  return stoppedAt === null ? null : (
+    <NoticeLine
+      action={{
+        label: "Open Your devices",
+        onAct: () => void navigate({ to: "/settings", search: { section: "devices" } }),
+      }}
+    >
+      Sync stopped at {time(stoppedAt)}. What you do is saved on this{" "}
+      {computer ? "computer" : "phone"}.
+    </NoticeLine>
+  );
+}
+
+/** A line at the top. When it goes by itself its place stays, so that nothing moves up. */
+function Keeps({ on, children }: { on: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState<number>();
+  useLayoutEffect(() => {
+    if (on && box.current) setTall(box.current.offsetHeight);
+  }, [on, children]);
+  if (on)
+    return (
+      <div ref={box} className="td-keeps">
+        {children}
+      </div>
+    );
+  return tall === undefined ? null : <div className="td-held" style={{ height: tall }} />;
+}
+
+export function TodayNotes({
+  late,
+  postcard,
+}: {
+  late: Late;
+  postcard: ReturnType<typeof useWeekPostcard>;
+}) {
   const services = useServices();
+  const queries = useQueryClient();
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
   const profile = useQuery({
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
     staleTime: Infinity,
   });
-  if (profile.data !== null) return null;
+  const minutes = useMinutesNotice();
+
+  // One more line for each open: chosen once, so that a closed one is not followed by the next.
+  const [one, setOne] = useState<{
+    name: NoteName | null;
+    minutes: number | null;
+    lastWeek?: LastWeek | null;
+  }>();
+  if (!one && minutes.isFetched && postcard.known && profile.data !== undefined) {
+    const [name = null] = notesOf({
+      stoppedAt: null,
+      newer: false,
+      upgrade: profile.data !== null && readLocal(NOTE_050) === null,
+      minutes: minutes.data ?? null,
+      postcard: postcard.lastWeek !== null,
+      iphone: iosBrowser() && readLocal(IOS_HINT) !== "done",
+    });
+    setOne({ name, minutes: minutes.data ?? null, lastWeek: postcard.lastWeek });
+  }
+  // The note that was closed had the focus: it goes to the page's title, not to nowhere.
+  const gone = () => {
+    setOne({ name: null, minutes: null });
+    document.querySelector<HTMLElement>(".td-page .k-pagehead-title")?.focus();
+  };
+
   return (
-    <Link to="/welcome" className="today-setup">
-      <span className="today-setup-title">Finish setting up</span>
-      <span className="today-setup-hint">
-        Two questions, and your first story is ready at your level.
-      </span>
-      <ArrowRight size={16} aria-hidden />
-    </Link>
+    <div className="td-notes">
+      {one?.name === "postcard" && one.lastWeek ? (
+        <LastWeekCard week={postcard.week} {...one.lastWeek} onClosed={gone} />
+      ) : null}
+      <Keeps on={!late.stopped && stopped}>
+        <SyncStopped />
+      </Keeps>
+      <Keeps on={!late.newer && newer}>
+        <NewerSynced as="note" />
+      </Keeps>
+      {one?.name === "upgrade" ? (
+        <Closable
+          onClosed={() => {
+            writeLocal(NOTE_050, "seen");
+            gone();
+          }}
+        >
+          Your book is under Continue reading, and all your texts are in Library.
+        </Closable>
+      ) : null}
+      {one?.name === "minutes" ? (
+        <Closable
+          onClosed={() => {
+            gone();
+            queries.setQueryData(["minutesNotice"], null);
+            void services
+              .minutesNoticeSeen()
+              .then(() => queries.invalidateQueries({ queryKey: ["settings"] }));
+          }}
+        >
+          Vuurtoren now asks for minutes a day in place of new words a day. Yours is set to{" "}
+          {one.minutes} minutes. You can change it in{" "}
+          <Link to="/settings" search={{ section: "words" }} className="td-inl">
+            Settings → Cards and new words
+          </Link>
+          .
+        </Closable>
+      ) : null}
+      {one?.name === "iphone" ? (
+        <NoticeLine
+          action={{
+            label: "Not now",
+            onAct: () => {
+              writeLocal(IOS_HINT, "done");
+              gone();
+            },
+          }}
+        >
+          <b className="td-ios">Add Vuurtoren to your Home Screen</b>
+          Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
+        </NoticeLine>
+      ) : null}
+    </div>
   );
 }
 
-const IOS_HINT = "vuurtoren.iosHint";
-
-/** Once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
-function IosHint() {
-  const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
-  if (!shown) return null;
+/** The postcard. When it is closed it fades where it was, and the page under it moves up. */
+function LastWeekCard({
+  week,
+  card,
+  marks,
+  onClosed,
+}: LastWeek & { week: string; onClosed: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const moves = moving(useFeel());
+  const [enters] = useState(() => isFirstTime(week));
+  useEffect(() => postcardShown(week), [week]);
+  const close = () => {
+    postcardClosed();
+    const el = box.current;
+    const page = el?.closest(".td-page");
+    if (!el?.animate || !page || !moves) return onClosed();
+    const places = [...page.querySelectorAll(".td-cols > div > *, .td-cols > div:last-child")]
+      .filter((part) => !part.contains(el))
+      .map((part) => ({ part, was: part.getBoundingClientRect() }));
+    const ghost = el.cloneNode(true) as HTMLElement;
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.className = "td-leaves";
+    // It has come in already, and its look goes by the page around it.
+    ghost.firstElementChild?.removeAttribute("data-enters");
+    Object.assign(ghost.style, {
+      left: `${el.offsetLeft}px`,
+      top: `${el.offsetTop}px`,
+      width: `${el.offsetWidth}px`,
+    });
+    flushSync(onClosed);
+    page.append(ghost);
+    const all = [
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: MOTION.fast,
+        easing: MOTION.easeOut,
+        fill: "forwards",
+      }),
+      ...places.flatMap(({ part, was }) =>
+        part.isConnected
+          ? (flipFrom(part, was, { easing: MOTION.easeInOut, property: "translate" }) ?? [])
+          : [],
+      ),
+    ];
+    // A tap in between counts on what is under the finger.
+    const listening = new AbortController();
+    const end = () => {
+      listening.abort();
+      for (const a of all) a.finish();
+      ghost.remove();
+    };
+    const on = (name: string, then: () => void) =>
+      addEventListener(name, then, { capture: true, signal: listening.signal });
+    on("keydown", end);
+    // The page holds still under a press, or the button is gone before the finger is up. The
+    // click comes right after it; a press that became a scroll has none.
+    on("pointerdown", () => all.forEach((a) => a.pause()));
+    on("pointerup", () => setTimeout(end, 50));
+    for (const name of ["click", "pointercancel"]) on(name, end);
+    void Promise.allSettled(all.map((a) => a.finished)).then(end);
+  };
   return (
-    <IosInstall
-      onDismiss={() => {
-        writeLocal(IOS_HINT, "done");
-        setShown(false);
-      }}
-    />
+    <div ref={box}>
+      <Postcard card={card} marks={marks} enters={enters} onClose={close} />
+    </div>
+  );
+}
+
+/** A note with Close. It folds away, then it is gone. */
+function Closable({ children, onClosed }: { children: ReactNode; onClosed: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => {
+    const el = box.current;
+    if (!el?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return onClosed();
+    el.style.overflow = "hidden";
+    void el
+      .animate(
+        [
+          { height: `${el.offsetHeight}px`, opacity: 1 },
+          { height: "0px", opacity: 0 },
+        ],
+        { duration: LEAVE_MS, easing: "ease-out", fill: "forwards" },
+      )
+      .finished.then(onClosed);
+  };
+  return (
+    <div ref={box}>
+      <NoticeLine onClose={close}>{children}</NoticeLine>
+    </div>
   );
 }

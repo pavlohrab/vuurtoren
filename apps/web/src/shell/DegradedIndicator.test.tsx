@@ -50,7 +50,8 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
 
 describe("a phone when sync stopped", { timeout: 20_000 }, () => {
   it("shows a line above the page, with the way to Your devices", async () => {
-    const { history, user } = setup();
+    // Today has its own line (TodayNotes), so the shell's is looked for on Words.
+    const { history, user } = setup("/words");
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", STOPPED, new Error("refused"), Date.now(), { stopped: true }));
     const line = document.querySelector(".sync-stopped-line");

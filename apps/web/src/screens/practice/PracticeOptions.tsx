@@ -1,5 +1,6 @@
 /** The options of Practice: folded, last on the page. */
 import { Link } from "@tanstack/react-router";
+import { moving, useFeel } from "../../practice/feel.js";
 import { ChevronRight } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { LESSON_SIZES, type Skill } from "@app/core";
@@ -78,8 +79,6 @@ interface PracticeOptionsProps {
   aiReady: boolean | undefined;
   aiFill: boolean;
   setAIFill: (on: boolean) => void;
-  /** Due exercises that need a skill that is off, or a Dutch voice. */
-  left: number;
 }
 
 export function PracticeOptions({
@@ -92,12 +91,12 @@ export function PracticeOptions({
   aiReady,
   aiFill,
   setAIFill,
-  left,
 }: PracticeOptionsProps) {
   const [open, setOpen] = useState(false);
+  const motion = moving(useFeel());
   const name = useId();
   return (
-    <section className="po">
+    <section className="po" data-motion={motion ? "on" : "off"}>
       <button
         type="button"
         className="po-fold"
@@ -109,62 +108,63 @@ export function PracticeOptions({
         Practice options
         <span className="po-meta">These are the exercises a lesson uses.</span>
       </button>
-      <div id={`${name}-body`} hidden={!open}>
-        {KINDS.map(({ skill, label, line }) => {
-          const blocked = skill === "listening" && noVoice;
-          const checked = on.includes(skill);
-          return (
-            <SwitchRow
-              key={skill}
-              label={label}
-              line={
-                blocked
-                  ? "Listening needs a Dutch voice. Add one in your system\u2019s settings."
-                  : line
-              }
-              checked={checked}
-              // The last one that is on can't go off.
-              off={blocked || (checked && on.length === 1)}
-              onChange={() => toggle(skill)}
-            />
-          );
-        })}
-        <SwitchRow
-          label="Use AI for extra practice sentences"
-          line={
-            aiReady === false
-              ? "This needs your AI key. Add it in Settings → AI settings."
-              : undefined
-          }
-          checked={aiReady === true && aiFill}
-          off={aiReady !== true}
-          onChange={setAIFill}
-        />
-        <fieldset className="po-size">
-          <legend>Session length</legend>
-          <div className="po-sizes">
-            {LESSON_SIZES.map((n) => (
-              <label key={n} className="po-choice">
-                <input type="radio" name={name} checked={size === n} onChange={() => setSize(n)} />
-                {n} words
-              </label>
-            ))}
-          </div>
-          {sizeError ? <SavedNote status="error" error={sizeError} /> : null}
-        </fieldset>
-        {left > 0 ? (
+      <div id={`${name}-body`} className="po-body" hidden={!open}>
+        <div>
+          {KINDS.map(({ skill, label, line }) => {
+            const blocked = skill === "listening" && noVoice;
+            const checked = on.includes(skill);
+            return (
+              <SwitchRow
+                key={skill}
+                label={label}
+                line={
+                  blocked
+                    ? "Listening needs a Dutch voice. Add one in your system\u2019s settings."
+                    : line
+                }
+                checked={checked}
+                // The last one that is on can't go off.
+                off={blocked || (checked && on.length === 1)}
+                onChange={() => toggle(skill)}
+              />
+            );
+          })}
+          <SwitchRow
+            label="Use AI for extra practice sentences"
+            line={
+              aiReady === false
+                ? "This needs your AI key. Add it in Settings → AI settings."
+                : undefined
+            }
+            checked={aiReady === true && aiFill}
+            off={aiReady !== true}
+            onChange={setAIFill}
+          />
+          <fieldset className="po-size">
+            <legend>Session length</legend>
+            <div className="po-sizes">
+              {LESSON_SIZES.map((n) => (
+                <label key={n} className="po-choice">
+                  <input
+                    type="radio"
+                    name={name}
+                    checked={size === n}
+                    onChange={() => setSize(n)}
+                  />
+                  {n} words
+                </label>
+              ))}
+            </div>
+            {sizeError ? <SavedNote status="error" error={sizeError} /> : null}
+          </fieldset>
           <p className="po-meta po-line">
-            {left === 1 ? "1 more exercise needs" : `${left} more exercises need`} a skill
-            that&rsquo;s off or a Dutch voice.
+            Sound and movement are in{" "}
+            <Link to="/settings" search={{ section: "words" }} className="po-link">
+              Settings → Cards and new words
+            </Link>
+            .
           </p>
-        ) : null}
-        <p className="po-meta po-line">
-          Sound and movement are in{" "}
-          <Link to="/settings" search={{ section: "words" }} className="po-link">
-            Settings → Cards and new words
-          </Link>
-          .
-        </p>
+        </div>
       </div>
     </section>
   );

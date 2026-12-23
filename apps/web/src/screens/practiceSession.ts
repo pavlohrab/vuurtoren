@@ -493,7 +493,8 @@ export function usePracticeSession(
   // The end shows at once, before the next paint (no frame of the old card).
   const { ended } = s;
   useLayoutEffect(() => {
-    if (ended) finishRef.current(ended.answered, ended.skipped);
+    if (!ended) return;
+    finishRef.current(ended.answered, ended.skipped);
   }, [ended, finishRef]);
 
   // Every move stops what is still being said: it belongs to the exercise that went. A layout

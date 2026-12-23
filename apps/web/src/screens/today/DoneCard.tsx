@@ -2,6 +2,7 @@
 import type { TodayView } from "../../services/types.js";
 import { doneLine, tomorrowLine } from "../../todayText.js";
 import { MoreWords } from "./MoreWords.js";
+import { NextLevel } from "./NextLevel.js";
 import { PlateRows } from "./PlateRows.js";
 import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
 
@@ -17,6 +18,7 @@ export function DoneCard({ view }: { view: TodayView }) {
         line={doneLine(view)}
         oneLine
         action={<MoreWords finished />}
+        under={<NextLevel />}
         beam={{ lessons, done: lessons, lit: true }}
       />
       {firstWeek ? (

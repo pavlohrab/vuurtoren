@@ -14,15 +14,20 @@ import { MoveWords } from "./MoveWords.js";
 import { NothingToday } from "./NothingToday.js";
 import { Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
-import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
-import { TodayNotes } from "./TodayNotes.js";
-import { TodaySkeleton } from "./TodaySkeleton.js";
+import { playOf } from "./beamPlay.js";
+import { useMinutesNotice } from "./notes.js";
+import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
+import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
 import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
+import { useWeekPostcard } from "./usePostcard.js";
+import { useRoute } from "./useRoute.js";
 import { useTodayView } from "./useTodayView.js";
+import { useWeatherToday } from "./useWeather.js";
+import { WeatherNote } from "./WeatherNote.js";
 import "./today.css";
 
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
@@ -51,7 +56,16 @@ export function sectionsOf(
 export function Today() {
   const services = useServices();
   const today = useTodayView();
-  const view = today.view ?? null;
+  // Without a language profile there is no day yet, only the way back to setup.
+  const unset =
+    useQuery({
+      queryKey: ["languageProfile"],
+      queryFn: () => services.languageProfile(),
+      staleTime: Infinity,
+    }).data === null;
+  const view = unset ? null : (today.view ?? null);
+  const { weather, waiting, settled } = useWeatherToday(view !== null);
+  const postcard = useWeekPostcard(!today.loading && !unset, { weather, settled });
   // Asked on every kind of day, so that the first done day knows it already.
   useFirstWeek(view !== null);
   const native = useNativeMode();
@@ -63,46 +77,55 @@ export function Today() {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
   const anki =
-    !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
+    !unset &&
+    !view &&
+    !today.failed &&
+    ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki, or a day that can't be read) the way comes from the route.
-  const route = useQuery({
-    queryKey: ["route"],
-    queryFn: () => services.route(),
-    enabled: today.view === null || today.failed,
-  });
+  const route = useRoute();
   useEnterStarts(anki);
-  const stop = view?.plan.stop ?? route.data?.state.place;
+  // The card comes after the notes are known, so that no note pushes it down.
+  const notesKnown = useMinutesNotice().isFetched && postcard.known;
+  const stop = route.data?.state.place ?? view?.plan.stop;
+  const stands = !today.loading && notesKnown && today.first !== null;
+  const late = useLateNotes(stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
+  const under = sections[1];
   const lessonFirst = today.first !== "reading";
   // One filled button: the lesson's, else the book's, also with words in Anki.
   const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
 
-  const card = (part: ReactNode): ReactNode => {
+  /** `wait`: the card may have to say that the lighthouse is lit again, from its first moment. */
+  const card = (part: ReactNode, wait = false): ReactNode => {
     if (today.failed)
       return (
         <NoticeLine tone="problem" action={{ label: "Try again", onAct: today.retry }}>
           {NEW_TEXTS.todayFailed}
         </NoticeLine>
       );
-    return today.loading || today.first === null ? <TodaySkeleton /> : part;
+    return today.loading || !notesKnown || today.first === null || (wait && waiting) ? (
+      <TodaySkeleton />
+    ) : (
+      part
+    );
   };
+  // One lesson or text before the lamp comes on, as this page knew it last.
+  const lastLayer = weather?.stage === 0 && !weather.lit;
+  // After a lesson the beam lights in the weather as it is now.
+  const lights = playOf(view) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
-    TodayNotes: () => (
-      <>
-        <TodayNotes />
-        <Postcard view={view} />
-      </>
-    ),
-    LessonPlate: () => card(view && <LessonPlate view={view} quiet={!lessonFirst} />),
-    DoneCard: () => card(view && <DoneCard view={view} />),
+    TodayNotes: () => <TodayNotes late={late} postcard={postcard} />,
+    LessonPlate: () =>
+      card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer || lights),
+    DoneCard: () => card(view && <DoneCard view={view} />, true),
     NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
       <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
     ),
     MoveWords: () => <MoveWords />,
-    Coast: () => <Coast view={view} />,
+    Coast: () => <Coast />,
     Optional: () => <Optional view={view} known={!today.loading} />,
   };
   return (
@@ -113,12 +136,18 @@ export function Today() {
         focusOnOpen={false}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
-        action={<WeekMarks view={today.view} />}
+        action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
       />
+      <WeatherNote weather={weather} />
       <div className="td-cols">
         <div>
           {sections.map((name) =>
-            name === "Optional" ? null : <Fragment key={name}>{parts[name]()}</Fragment>,
+            name === "Optional" ? null : (
+              <Fragment key={name}>
+                {parts[name]()}
+                {name === under ? <LateNotes late={late} /> : null}
+              </Fragment>
+            ),
           )}
         </div>
         <div>{parts.Optional()}</div>

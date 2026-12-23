@@ -118,6 +118,32 @@ describe("More that is due", () => {
     expect(await kit.services.startMoreDue()).toEqual([]);
   });
 
+  it("for Review: the cards of the words named, and an answered one leaves", async () => {
+    const kit = await setup({ events: [dueCards(35)] });
+    await kit.services.today();
+    expect(await kit.services.moreDueCards()).toEqual([]);
+    await finishDay(kit);
+    const { refs } = (await kit.services.moreDue())!;
+    const ids = await kit.services.moreDueCards();
+    expect(ids.map((id) => ref.card(id))).toEqual(refs);
+    await answerRef(kit, ref.card(ids[0]!), true);
+    expect(await kit.services.moreDueCards()).not.toContain(ids[0]);
+  });
+
+  it("for Review: a word with two cards gets the card that is due, not its other one", async () => {
+    const later = Array.from({ length: 30 }, (_, i) => ({
+      key: `card${i}`,
+      id: 500 + i,
+      due: DAY0 + 30 * DAY,
+    }));
+    const kit = await setup({ events: [dueCards(30), cards(later)] });
+    await finishDay(kit);
+    const { refs } = (await kit.services.moreDue())!;
+    const ids = await kit.services.moreDueCards();
+    expect(ids.map((id) => ref.card(id))).toEqual(refs);
+    expect(ids.every((id) => id < 500)).toBe(true);
+  });
+
   it("the earliest due first, and a missed word is not offered again today", async () => {
     // The later the id, the earlier it came due.
     const kit = await setup({

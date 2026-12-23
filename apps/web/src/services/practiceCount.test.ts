@@ -175,7 +175,7 @@ describe("the announced number of exercises", () => {
     expect(o.due).toBe(6);
   });
 
-  it("counts the due exercises of a skill that is off apart", async () => {
+  it("leaves the due exercises of a skill that is off out", async () => {
     const s = await learner([
       { key: "huis", due: ["gender", "recognition"] },
       { key: "boom", due: ["recognition"] },
@@ -183,7 +183,7 @@ describe("the announced number of exercises", () => {
       ...NOUNS.slice(2, 7).map(([key]) => ({ key })),
     ]);
     const o = await overview(s, { size: 10, skills: ["gender"] });
-    expect(o).toMatchObject({ due: 1, dueSkillOff: 2 });
+    expect(o).toMatchObject({ due: 1 });
   });
 
   it("keeps a running lesson's words when the number is counted again", async () => {

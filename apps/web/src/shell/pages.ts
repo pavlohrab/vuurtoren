@@ -11,6 +11,12 @@ export function useNoMenus(): void {
   useLayoutEffect(() => holdMenusOff(), [holdMenusOff]);
 }
 
+/** Menus on a page of NO_MENUS while `on`: Review with nothing due is a page, not a lesson. */
+export function useMenus(on: boolean): void {
+  const { showMenus } = useShell();
+  useLayoutEffect(() => (on ? showMenus() : undefined), [on, showMenus]);
+}
+
 /**
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
@@ -18,7 +24,7 @@ export function useNoMenus(): void {
 export const MOVED: readonly string[] = ["/"];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
-export const OWN_SYNC_LINE: readonly string[] = [];
+export const OWN_SYNC_LINE: readonly string[] = ["/"];
 
 /** A path as the lists above have it, without a trailing slash. */
 export const pageOf = (pathname: string): string => pathname.replace(/(.)\/$/, "$1");

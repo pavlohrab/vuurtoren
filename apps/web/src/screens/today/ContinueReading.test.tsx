@@ -268,6 +268,7 @@ describe("Today: Continue reading", () => {
       .mockReturnValue(
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
       );
+    localStorage.setItem("vuurtoren.note050", "seen"); // the line after an update goes first
     setup();
     expect(await screen.findByText("Add Vuurtoren to your Home Screen")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));
@@ -342,8 +343,10 @@ describe("Today: Continue reading", () => {
   });
 
   it("asks to finish setting up while there is no language profile", async () => {
-    localStorage.setItem("vuurtoren.onboarding.skipped", "1");
-    setup({ languageProfile: async () => null });
+    // The app itself goes to its setup then. The demo stays on Today.
+    const services = { ...createMockServices({ latencyMs: 0 }), languageProfile: async () => null };
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} demo />);
     expect(await screen.findByRole("link", { name: /Finish setting up/ })).toHaveAttribute(
       "href",
       "/welcome",
