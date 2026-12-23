@@ -291,6 +291,23 @@ describe("counting in the background", () => {
   });
 });
 
+describe("the day's list is counted too", () => {
+  it("the lesson is made after it, and Start does not wait for it", async () => {
+    let over = () => {};
+    const day = new Promise<void>((done) => (over = done));
+    const { practice, forms, start } = await make(due(WORDS.slice(0, 8), "gender"), {
+      dayCounted: () => day,
+    });
+    const counted = practice.practiceOverview(ALL);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(forms).not.toHaveBeenCalled();
+    const lesson = await start();
+    expect(lesson).toHaveLength(8);
+    over();
+    expect((await counted).due).toBe(8);
+  });
+});
+
 describe("more due than a lesson", () => {
   it("asks a word's other due exercise the same day, and says when more is due", async () => {
     const { practice } = await make(due(WORDS.slice(0, 6), "gender", "recognition"));

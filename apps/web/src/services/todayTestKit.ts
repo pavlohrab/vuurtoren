@@ -313,6 +313,8 @@ export interface Kit {
   driver?: (d: SqlDriver) => SqlDriver;
   deps?: Partial<LiveTodayDeps>;
   practice?: Partial<LivePracticeDeps>;
+  /** The lesson that Practice makes for its count. Default: that of these services. */
+  counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
   topicSentences?: Record<string, number>;
   /** The language server is away: no topic has a sentence. */
@@ -419,6 +421,7 @@ export async function todaySetup(o: Kit = {}) {
         })),
       };
     },
+    dayCounted: () => today.dayCounted(),
     ...o.practice,
   });
   const saveProfile = async (p: LanguageProfile) => {
@@ -443,6 +446,7 @@ export async function todaySetup(o: Kit = {}) {
       grammarAhead: practice.grammarAhead,
       askableRefs: practice.askableRefs,
       englishAsked: practice.englishAsked,
+      counting: o.counting ?? practice.counting,
       ...(o.serverCounts
         ? {
             countTopics: async () => {
