@@ -249,6 +249,18 @@ describe("Today: Continue reading", () => {
     expect(await within(today).findByRole("button", { name: "Start reading" })).toBeVisible();
   });
 
+  it("without a saved place the line is the first of the page you are on", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 1, pages: 2 });
+    const content = "Eerste zin. Tweede zin.";
+    const getReading = async () =>
+      ({
+        text: { content },
+        plans: [{ segment: { charStart: 0 } }, { segment: { charStart: 12 } }],
+      }) as unknown as NonNullable<Awaited<ReturnType<AppServices["getReading"]>>>;
+    setup({ listTexts: async () => [book], getReading });
+    expect(await screen.findByText("Tweede zin.")).toBeVisible();
+  });
+
   it("on an iPhone in Safari: add it to the Home Screen, once", async () => {
     const ua = vi
       .spyOn(navigator, "userAgent", "get")
