@@ -390,6 +390,13 @@ export interface PracticeOptions {
    * Words from this text and the Practice summary. Scheduling still uses each item's own state.
    */
   keys?: string[];
+  /**
+   * A lesson of these kinds only, from the words you have started: due ones first, then the ones
+   * answered longest ago. It grades no card. "pairs" alone gives cards of five words, one for every
+   * five of `size`. Empty when the device or the words cannot do it. `skills`, `dueOnly` and `keys` are
+   * not read with it.
+   */
+  kinds?: ExerciseKind[];
 }
 
 /** What an "I know it" changed, to take it back: the note it added, or the cards' earlier state. */

@@ -5,7 +5,7 @@ export { distractors, sharesMeaning } from "./distractors.js";
 export { NOT_ASKED, generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";
-export { buildSession } from "./session.js";
+export { buildSession, pairCardsIn } from "./session.js";
 export { gradeAttempt } from "./grade.js";
 export { notBefore, recallAt, review, practiceStats } from "./schedule.js";
 export { practiceParamsKey, practiceTrainingSequences } from "./tuning.js";

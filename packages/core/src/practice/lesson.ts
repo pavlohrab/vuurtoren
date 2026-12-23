@@ -315,7 +315,7 @@ function meetCard(word: WordData): Exercise | null {
 }
 
 /** Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). */
-function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
+export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
   const pairs = words
     .filter((w) => w.glosses[0])
     .slice(0, 5)
