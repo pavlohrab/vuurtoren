@@ -30,6 +30,8 @@ const RUNS = 3;
 const MOST = { reads: 39, rows: 1_670, kilobytes: 2_210, steps: 1_320_000 };
 /** The app is done with its start when the database had nothing to do for this long. */
 const QUIET_MS = 2_000;
+/** By then it has looked whether a skill is to be tuned (20 s after the start). */
+const LOOKED_MS = 25_000;
 
 interface TestWindow {
   __vuurtoren?: { services: AppServices };
@@ -82,12 +84,16 @@ async function openNew(page: Page): Promise<void> {
 }
 
 const quiet = (page: Page) =>
-  page.evaluate(async (ms) => {
-    const w = window as unknown as TestWindow;
-    w.lastAnswer = performance.now();
-    w.dbWorker.addEventListener("message", () => (w.lastAnswer = performance.now()));
-    while (performance.now() - w.lastAnswer < ms) await new Promise((r) => setTimeout(r, 100));
-  }, QUIET_MS);
+  page.evaluate(
+    async ([ms, looked]) => {
+      await new Promise((r) => setTimeout(r, looked - performance.now()));
+      const w = window as unknown as TestWindow;
+      w.lastAnswer = performance.now();
+      w.dbWorker.addEventListener("message", () => (w.lastAnswer = performance.now()));
+      while (performance.now() - w.lastAnswer < ms) await new Promise((r) => setTimeout(r, 100));
+    },
+    [QUIET_MS, LOOKED_MS] as const,
+  );
 
 /** The time of one look at Today, which has no plan for the day yet. */
 const look = (page: Page) =>
