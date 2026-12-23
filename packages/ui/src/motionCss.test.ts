@@ -516,11 +516,14 @@ describe("switches and checkboxes (R7)", () => {
   });
 });
 
+/** isComputer.ts in the app has the same words. */
+const COMPUTER = "@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine))";
+
 describe("the page head (R8)", () => {
   const rules = () => cssRules(read("src/pageHead.css"));
   const rule = (selector: string, wide = false) =>
     rules()
-      .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
+      .filter((r) => r.selector === selector && r.at.includes(COMPUTER) === wide)
       .map((r) => r.body)
       .join(" ");
   it("the back link lies over the title, whose letters reach up out of its short line", () => {
@@ -732,7 +735,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   it("on a computer the error box and the empty state are 15 px, as the text beside them", () => {
     const small = body(
       `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title)`,
-      "@media (min-width: 700px)",
+      COMPUTER,
     );
     expect(small).toContain("font-size: 15px");
   });

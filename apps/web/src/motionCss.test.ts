@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cssRules } from "../../../packages/ui/src/test-fixtures.js";
+import { PHONE } from "./shell/isComputer.js";
 
 /** Every file under `dir` whose name ends with `ext`, tests left out. */
 function files(dir: string, ext: string): string[] {
@@ -81,7 +82,7 @@ describe("the tab bar (B3)", () => {
   });
   it("the phone's pill stays round", () => {
     const round = cssRules(siteLookCss).find(
-      (r) => r.at.includes("@media (max-width: 699px)") && r.body.includes("999px"),
+      (r) => r.at.includes(`@media ${PHONE}`) && r.body.includes("999px"),
     )!;
     expect(round.selector).toContain(".nav-link .nav-icon::before");
     expect(round.selector).toContain(".nav-more .nav-icon::before");

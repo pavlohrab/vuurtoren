@@ -205,11 +205,11 @@
   display: inline-flex;
 }
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-link .beta-tag,
-  .shell[data-sidebar="collapsed"] .k-logo-word {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .nav-link .beta-tag,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .k-logo-word {
     display: none;
   }
-  .shell[data-sidebar="collapsed"] .nav-label {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -217,14 +217,14 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .shell[data-sidebar="collapsed"] .side-sync,
-  .shell[data-sidebar="collapsed"] .side-foot {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .side-sync,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-sync-text,
-  .shell[data-sidebar="collapsed"] .side-sync .topbar-degraded-text,
-  .shell[data-sidebar="collapsed"] .side-foot .topbar-kbd {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .side-sync .topbar-sync-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .side-sync .topbar-degraded-text,
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .side-foot .topbar-kbd {
     display: none;
   }
 }
@@ -548,7 +548,7 @@
 /* The rail of icons (700 to 1199px). */
 @media (min-width: 700px) and (max-width: 1199px) {
   /* Out of sight, still the link's name. */
-  .shell .nav-label {
+  .shell:where([data-frame="computer"]) .nav-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -556,29 +556,29 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .shell .beta-tag,
-  .shell .side-collapse,
-  .shell .side-foot .topbar-kbd {
+  .shell:where([data-frame="computer"]) .beta-tag,
+  .shell:where([data-frame="computer"]) .side-collapse,
+  .shell:where([data-frame="computer"]) .side-foot .topbar-kbd {
     display: none;
   }
   /* The icon rail: one under another. */
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]) .sidebar .nav-link {
     justify-content: center;
     padding: 0;
   }
-  .shell .side-sync,
-  .shell .side-foot {
+  .shell:where([data-frame="computer"]) .side-sync,
+  .shell:where([data-frame="computer"]) .side-foot {
     flex-direction: column;
     padding-inline: 0;
   }
-  .shell .side-sync .topbar-sync-text,
-  .shell .side-sync .topbar-degraded-text {
+  .shell:where([data-frame="computer"]) .side-sync .topbar-sync-text,
+  .shell:where([data-frame="computer"]) .side-sync .topbar-degraded-text {
     display: none;
   }
 }
 /* The number of items left is a dot where there is no room for it. */
 @media (min-width: 700px) {
-  .shell[data-sidebar="collapsed"] .nav-badge {
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]) .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -593,7 +593,7 @@
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) {
-  .shell .sidebar .nav-badge {
+  .shell:where([data-frame="computer"]) .sidebar .nav-badge {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -799,8 +799,43 @@
     padding-bottom: 36dvh;
   }
 }
-/* Phone width: a bottom tab bar replaces the icon rail. */
-@media (max-width: 699px) {
+/* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
+   The reader on a phone on its side has its own rules, so there the frame says "computer". */
+@media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
+  :root:where(:not(:has(.shell[data-frame="computer"]))) {
+    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
+       real height, which grows with large text. */
+    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
+  }
+  :root:where(:not(:has(.shell[data-frame="computer"]))):has(.shell[data-menus="off"]) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
+  :root:where(:not(:has(.shell[data-frame="computer"])))[data-screen-keyboard]:not(
+      [data-held-page]
+    ) {
+    --tabbar-h: var(--safe-bottom);
+  }
+  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))),
+  :where(:root:not(:has(.shell[data-frame="computer"]))) body {
+    overflow-x: clip;
+  }
+  /* Toasts sit above the tab bar. */
+  :where(:root:not(:has(.shell[data-frame="computer"]))) .k-toast-viewport {
+    bottom: calc(var(--tabbar-h) + var(--s-2));
+  }
+}
+:root[data-screen-keyboard] :where(.shell[data-frame="phone"]) .sidebar {
+  display: none;
+}
+.shell:where([data-frame="phone"]),
+.shell[data-sidebar="collapsed"]:where([data-frame="phone"]) {
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  grid-template-rows: 100dvh;
+}
+:where(.shell[data-frame="phone"]) {
   /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
@@ -821,21 +856,6 @@
     opacity: 0;
     pointer-events: none;
   }
-  :root {
-    /* The tab bar: at least 72px, lifted 8px clear of the gesture handle. TabBar.tsx writes its
-       real height, which grows with large text. */
-    --tabbar-h: var(--tabbar-measured, calc(72px + var(--safe-bottom)));
-  }
-  :root:has(.shell[data-menus="off"]) {
-    --tabbar-h: var(--safe-bottom);
-  }
-  /* The keyboard covers the tab bar, it does not push it up (screenKeyboard.ts). */
-  :root[data-screen-keyboard] .sidebar {
-    display: none;
-  }
-  :root[data-screen-keyboard]:not([data-held-page]) {
-    --tabbar-h: var(--safe-bottom);
-  }
   .topbar-theme,
   .topbar-palette,
   .topbar-spacer,
@@ -846,12 +866,6 @@
   .topbar-heading {
     flex: 1 1 auto;
     min-width: 5rem;
-  }
-  .shell,
-  .shell[data-sidebar="collapsed"] {
-    grid-template-columns: minmax(0, 1fr);
-    height: 100dvh;
-    grid-template-rows: 100dvh;
   }
   .main {
     padding-bottom: var(--tabbar-h);
@@ -970,15 +984,6 @@
   }
   /* The word sheet covers the tab bar (it sits above it, z-index 40), so its peek ends at the
      gesture line: --safe-bottom is part of the measured peek. */
-  /* Nothing may widen the page sideways: a phone would zoom out and fixed sheets overflow. */
-  html,
-  body {
-    overflow-x: clip;
-  }
-  /* Toasts sit above the tab bar. */
-  .k-toast-viewport {
-    bottom: calc(var(--tabbar-h) + var(--s-2));
-  }
   /* The demo notice stays on one line. */
   .shell-notice.shell-notice--demo {
     flex-wrap: nowrap;
@@ -1002,6 +1007,19 @@
   .content .k-tabs-trigger {
     flex: none;
     white-space: nowrap;
+  }
+  /* On its side a phone is wide, and the text, the page's edges and the labels stay a phone's. */
+  @media (min-width: 700px) {
+    .main {
+      font-size: 16px;
+    }
+    .k-label,
+    .k-hint {
+      font-size: 14px;
+    }
+    .page {
+      padding: 24px 16px 48px;
+    }
   }
 }
 /* A tab tints while pressed and does not move (after the phone's rules, which clear its background).
@@ -2264,7 +2282,7 @@
   }
 }
 /* A sync that stopped, on a phone (shell/DegradedIndicator.tsx): wider screens have the top bar. */
-@media (min-width: 700px) {
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
   .sync-stopped-line {
     display: none;
   }
@@ -3296,17 +3314,17 @@
 
 /* The sidebar under a finger, on a tablet: 44px rows, also in the icon rail. */
 @media (min-width: 700px) and (pointer: coarse) {
-  .shell .sidebar .nav-link {
+  .shell:where([data-frame="computer"]) .sidebar .nav-link {
     min-height: 44px;
     min-width: 44px;
   }
-  .shell .sidebar .sidebar-brand {
+  .shell:where([data-frame="computer"]) .sidebar .sidebar-brand {
     min-height: 44px;
     min-width: 44px;
   }
 }
 @media (min-width: 700px) and (max-width: 1199px) and (pointer: coarse) {
-  .shell .sidebar {
+  .shell:where([data-frame="computer"]) .sidebar {
     padding-inline: 6px;
   }
 }

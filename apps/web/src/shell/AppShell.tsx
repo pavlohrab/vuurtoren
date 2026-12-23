@@ -22,7 +22,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -56,6 +56,7 @@ import { useAutoSync } from "./useAutoSync.js";
 import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
+import { useIsComputer } from "./isComputer.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -102,19 +103,6 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
   dark: "Theme: dark",
 };
 
-/** The phone's layout, with the tab bar (the same width as the style sheet's). */
-const PHONE = "(max-width: 699px)";
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    useCallback((changed: () => void) => {
-      const query = matchMedia(PHONE);
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
-    }, []),
-    () => matchMedia(PHONE).matches,
-  );
-}
-
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
@@ -129,7 +117,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
-  const phone = usePhone();
+  const inReader = READER_PATH.test(pathname);
+  const phone = !useIsComputer(inReader);
   const [theme, setTheme] = useTheme();
   const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
@@ -414,6 +403,7 @@ export function AppShell() {
           <FeedbackProvider>
             <div
               className="shell"
+              data-frame={phone ? "phone" : "computer"}
               data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
               data-inspector={showInspector ? "open" : "closed"}
               {...(menus ? {} : { "data-menus": "off" })}
@@ -473,9 +463,7 @@ export function AppShell() {
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader ||
-                READER_PATH.test(pathname) ||
-                OWN_SYNC_LINE.includes(path) ? null : (
+                {header?.reader || inReader || OWN_SYNC_LINE.includes(path) ? null : (
                   <SyncStoppedLine />
                 )}
                 {notice || demo ? (
