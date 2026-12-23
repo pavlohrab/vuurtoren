@@ -72,12 +72,13 @@
 .k-card-under .k-add-anki {
   min-width: 0;
 }
-.k-card-under .k-add-anki-deck {
+.k-wc .k-card-under .k-btn.k-add-anki-deck {
   min-width: 0;
   min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
   color: var(--ink-muted);
   font-size: 13px;
   font-weight: 400;
