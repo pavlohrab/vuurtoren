@@ -61,11 +61,11 @@ export function Today() {
   }, [today.view]);
   const anki =
     !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
-  // Without a list (words in Anki) the way you are on comes from the route.
+  // Without a list (words in Anki, or a day that can't be read) the way comes from the route.
   const route = useQuery({
     queryKey: ["route"],
     queryFn: () => services.route(),
-    enabled: today.view === null,
+    enabled: today.view === null || today.failed,
   });
   const stop = view?.plan.stop ?? route.data?.state.place;
 
@@ -106,7 +106,14 @@ export function Today() {
         title="Today"
         // The app opens here: the first Tab is the link to the page's content.
         focusOnOpen={false}
-        line={stop ? `On your way to ${stop}` : <Bar width="132px" />}
+        // A bar says the line is coming; when nothing can tell it any more, the line stays out.
+        line={
+          stop ? (
+            `On your way to ${stop}`
+          ) : route.isError ? undefined : (
+            <Bar width="132px" />
+          )
+        }
         action={<WeekMarks view={today.view} />}
       />
       <div className="td-cols">

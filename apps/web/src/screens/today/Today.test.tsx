@@ -235,6 +235,23 @@ describe("the page", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  it("today() fails: the line under the title comes from the route, and no bar stays", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    expect(await screen.findByText("On your way to A2")).toBeVisible();
+    expect(document.querySelector(".k-pagehead .k-skeleton")).toBeNull();
+  });
+
+  it("today() and the route fail: no line under the title, and no bar", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail, route: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    await waitFor(() => expect(document.querySelector(".k-pagehead-line")).toBeNull(), {
+      timeout: 4000,
+    });
+  });
+
   it("today() fails: the page says so and offers another try", async () => {
     let broken = true;
     const services = demo({ day: "normal" });
