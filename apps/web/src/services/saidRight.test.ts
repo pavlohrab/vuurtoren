@@ -354,7 +354,7 @@ describe("only the lesson's own first review is replaced", () => {
 
 describe("a card that went into another one", () => {
   /** "fiets" is misheard, or right at once, and becomes one card with "boom". */
-  const joined = async (o: { missed: boolean }) => {
+  const joined = async (o: { missed: boolean; intoBoom?: boolean }) => {
     const kit = await kitOf([DUE], {
       events: [
         cards([
@@ -362,6 +362,8 @@ describe("a card that went into another one", () => {
         ]),
       ],
     });
+    // The note with the most answers stays.
+    if (o.intoBoom) for (const _ of [1, 2, 3]) await kit.services.answerReview(40, 3, 1000);
     const ex = await say(kit, DUE);
     await send(kit, ex, { right: !o.missed });
     wait(kit, 5000);
@@ -377,6 +379,56 @@ describe("a card that went into another one", () => {
     expect(await cardOf(kit, id)).toEqual(live);
     return live.schedule;
   };
+
+  // The other word was answered before the miss, or after it on another device.
+  it.each([-DAY, 2500, 3 * DAY])(
+    "has the practice item of a right first answer (%s)",
+    async (other) => {
+      const make = async (missed: boolean) => {
+        const { kit, ex } = await joined({ missed, intoBoom: true });
+        expect((await kit.repo.nativeWordsNow("nl")).get("fiets")).toBe("boom");
+        const { state } = (await kit.repo.practiceItems("nl")).find((i) => i.key === "vis")!;
+        const at = AT_9 + other;
+        await kit.repo.append({
+          type: "ExerciseAnswered",
+          lang: "nl",
+          key: "boom",
+          skill: ex.skill,
+          kind: "say",
+          grade: "good",
+          correct: true,
+          ms: 3000,
+          at,
+          state: {
+            key: "boom",
+            skill: ex.skill,
+            due: at + 5 * DAY,
+            stability: 5,
+            difficulty: 5,
+            elapsedDays: 0,
+            scheduledDays: 5,
+            reps: 1,
+            lapses: 0,
+            state,
+            lastReview: at,
+            learningSteps: 0,
+          },
+        });
+        kit.practice.invalidate();
+        if (missed) await saidRight(kit, ex);
+        // The next answer goes on from it.
+        wait(kit, 4 * DAY);
+        await send(kit, { ...ex, id: "next", cardId: undefined } as unknown as Exercise, {
+          right: true,
+        });
+        const live = await kit.repo.practiceItems("nl");
+        await kit.repo.rebuild();
+        expect(await kit.repo.practiceItems("nl")).toEqual(live);
+        return [live, await kit.repo.practiceAnswers("nl")];
+      };
+      expect(await make(true)).toEqual(await make(false));
+    },
+  );
 
   it("has the memory and the date of a right first answer", async () => {
     const { kit, ex, id } = await joined({ missed: true });

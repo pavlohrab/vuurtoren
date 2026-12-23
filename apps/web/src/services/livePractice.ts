@@ -2224,18 +2224,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * "I said it right": a right answer in the place of the misses, at the time of the first one, so
-   * all that reads answers and reviews is as after a right first answer (S9).
+   * all that reads answers and reviews is as after a right first answer (S9). It is for the word of
+   * the miss, also when that went into another one since.
    */
   async function correctMiss(
     exercise: Exercise,
     attempt: AttemptInput,
     miss: Missed,
   ): Promise<AnswerResult> {
-    const { lang, at, ms } = miss;
+    const { lang, key, at, ms, before } = miss;
     const grade = gradeAttempt(exercise, { ...attempt, ms, correct: true });
-    const key = exercise.fromTopic
-      ? exercise.key
-      : ((await repo.nativeWordsNow(lang)).get(exercise.key) ?? exercise.key);
     const right = {
       type: "ExerciseAnswered" as const,
       lang,
@@ -2258,11 +2256,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ladderCache = null;
       return { grade, correct: true };
     }
-    if (!itemCache.has(lang) || key !== exercise.key) await loadItems(lang);
-    const items = itemCache.get(lang)!;
-    const held = items.get(itemId(key, exercise.skill));
     const params = (await paramsInUse(lang)).get(exercise.skill);
-    const before = key === miss.key ? miss.before : held;
     const next =
       exercise.repeat && before
         ? before
@@ -2271,14 +2265,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const evidence = deps.evidence?.();
     if (miss.review && evidence) await evidence.correct(lang, miss.review, answered);
     else {
-      await repo.append(answered);
-      const gradeCard = miss.unsaved
-        ? await cardAnswer(lang, { ...exercise, key }, starting.get(exercise.key), true, miss)
+      const now = miss.unsaved && ((await repo.nativeWordsNow(lang)).get(key) ?? key);
+      const gradeCard = now
+        ? await cardAnswer(lang, { ...exercise, key: now }, starting.get(exercise.key), true, miss)
         : null;
+      await repo.append(answered);
       await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));
     }
-    // An answer given since, on another device, is the newer one.
-    if ((held?.lastReview ?? 0) <= at) items.set(itemId(key, exercise.skill), next);
+    // Read again before the next answer: another device can have given the word a newer one.
+    itemCache.delete(lang);
     rememberSentence(deps.storage, lang, key, exercise.prompt.sentence ?? "", true, grade);
     ladderCache = null;
     return { grade, correct: true, next };
@@ -2455,7 +2450,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       answers: [id],
       before: prev,
     });
-    itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
+    itemCache.get(lang)?.set(itemId(key, exercise.skill), next);
     ladderCache = null;
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
