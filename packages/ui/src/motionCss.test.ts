@@ -523,7 +523,11 @@ describe("the page head (R8)", () => {
   const rules = () => cssRules(read("src/pageHead.css"));
   const rule = (selector: string, wide = false) =>
     rules()
-      .filter((r) => r.selector === selector && r.at.includes(COMPUTER) === wide)
+      // A computer's sizes hang on the app's frame, which holds when a tablet's keyboard opens.
+      .filter(
+        (r) =>
+          r.selector === (wide ? `:where(.shell[data-frame="computer"]) ${selector}` : selector),
+      )
       .map((r) => r.body)
       .join(" ");
   it("the back link lies over the title, whose letters reach up out of its short line", () => {

@@ -1233,4 +1233,107 @@ test.describe("a phone on its side, 915 x 412", () => {
     await expect(field).toHaveValue("bru");
     await expect(field).toBeFocused();
   });
+
+  // The keyboard of the mock's CP-08b is 196 px high; the lower window is a smaller phone's.
+  for (const [width, high, low] of [
+    [915, 412, 216],
+    [740, 360, 175],
+  ] as const) {
+    for (const [word, task] of [
+      ["brug", ".ex-prompt"],
+      ["huis", ".ex-ask"],
+    ] as const) {
+      test(`keyboard at ${width} x ${low}, ${word}: × is in sight and covers no text`, async ({
+        page,
+      }) => {
+        // Headless Chromium has no voice, and dictation is left out without a Dutch one.
+        await page.addInitScript(() => {
+          const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+          window.speechSynthesis.getVoices = () => [nl as SpeechSynthesisVoice];
+        });
+        await page.setViewportSize({ width, height: high });
+        await page.goto(`/practice?words=${word}&start=1&demo`);
+        const field = page.locator(".practice-card").getByRole("textbox");
+        await expect(field).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(400);
+        await field.tap();
+        await page.setViewportSize({ width, height: low });
+        const close = page.getByRole("button", { name: "Close the lesson" });
+        // The smaller phone has no room for dictation's instruction above what there is to hear.
+        const shown = word === "huis" && low < 200 ? ".ex-listen button" : task;
+        const check = page.getByRole("button", { name: /^Check/ });
+        const parts = [close, page.locator(shown).first(), field, check];
+        for (const part of parts) {
+          await expect(part).toBeInViewport({ ratio: 1 });
+          await expect
+            .poll(() =>
+              part.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return [r.top + 2, r.bottom - 2].every((y) =>
+                  el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+                );
+              }),
+            )
+            .toBe(true);
+        }
+        // No line of text of the lesson is under ×.
+        const covered = await close.evaluate((x) => {
+          const b = x.getBoundingClientRect();
+          const walk = document.createTreeWalker(x.closest(".k-lesson")!, NodeFilter.SHOW_TEXT);
+          const under: string[] = [];
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (!n.textContent!.trim() || n.parentElement!.closest(".k-sr")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects())
+              if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+                under.push(n.textContent!);
+          }
+          return under;
+        });
+        expect(covered).toEqual([]);
+        await close.tap();
+        await expect(close).toBeHidden();
+      });
+    }
+  }
+
+  test("on a low phone on its side the field is not under Check", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => {
+        const f = (await field.boundingBox())!;
+        return (await page.locator(".practice-card .ex-foot").boundingBox())!.y - (f.y + f.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test("turning goes to the place as it is, also after the page grew above it", async ({
+    page,
+  }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    // Something comes in above and no scroll says so, as in Safari, which has no scroll anchoring.
+    await title.evaluate((el) => {
+      const content = document.getElementById("content")!;
+      content.style.overflowAnchor = "none";
+      const more = document.createElement("div");
+      more.style.height = "300px";
+      el.closest("#content > *")!.prepend(more);
+    });
+    await page.waitForTimeout(300);
+    await turn(page, true);
+    await page.waitForTimeout(300);
+    const below = await title.evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest("#content")!.getBoundingClientRect().top,
+    );
+    expect(below).toBeGreaterThan(100);
+  });
 });

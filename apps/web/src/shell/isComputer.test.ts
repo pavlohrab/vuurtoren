@@ -61,6 +61,7 @@ describe("isComputer", () => {
   it.each([
     ["an upright phone", 412, 915, "coarse", false],
     ["a phone on its side", 915, 412, "coarse", false],
+    ["a large phone on its side", 800, 540, "coarse", false],
     ["an upright tablet", 768, 1024, "coarse", true],
     ["a tablet on its side", 1024, 768, "coarse", true],
     ["a low window with a mouse", 1440, 540, "fine", true],

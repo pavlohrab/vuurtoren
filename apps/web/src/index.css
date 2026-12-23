@@ -1733,8 +1733,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* The keyboard on a phone on its side leaves about 216 px: the counts wait, and the line, the task,
-   the field and Check stand close together. */
+/* A small phone on its side is low without the keyboard too: the field stays clear of Check. */
+@media (min-width: 700px) and (max-height: 399px) and (pointer: coarse) {
+  .practice-card .ex-card {
+    gap: var(--s-2);
+  }
+  .practice-card .ex-foot {
+    padding: 6px 0 calc(8px + var(--safe-bottom));
+  }
+}
+/* The keyboard on a phone on its side leaves about 216 px: the counts wait, and the task, the field
+   and Check stand close together. × stays at the top left, beside the column (CP-08b), and the
+   sentence's English goes under the field. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
   :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
     .k-lesson-counts {
@@ -1744,13 +1754,25 @@
       padding-bottom: 4px;
     }
     .k-lesson-scroll {
-      scroll-padding-bottom: calc(var(--lesson-band, 0px) + var(--s-1));
+      /* 3, not 4: the sentence is whole on the smallest of these. */
+      scroll-padding-bottom: calc(var(--lesson-band, 0px) + 3px);
     }
     .ex-card {
       gap: var(--s-2);
     }
     .ex-foot {
+      order: 2;
       padding: 6px 0 calc(8px + var(--safe-bottom));
+    }
+    .ex-en {
+      order: 1;
+    }
+    .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
+      position: fixed;
+      top: 4px;
+      left: calc(3px + var(--safe-left));
+      z-index: 1;
+      margin: 0;
     }
   }
 }

@@ -407,6 +407,8 @@ export function AppShell() {
     toggle: toggleOver,
   } = useSidebarOver(signs && !paletteOpen, sidebar);
   const covered = over === "open";
+  // The browser's Back changes the page under the open sidebar: it closes.
+  useEffect(() => closeOver(), [pathname, closeOver]);
 
   return (
     <NativeModeContext.Provider value={native}>

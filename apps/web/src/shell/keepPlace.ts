@@ -39,8 +39,9 @@ export function useKeepPlace(page: HTMLElement | null, on: boolean): void {
       window.clearTimeout(timer);
       timer = window.setTimeout(note, 100);
     };
-    const turned = new ResizeObserver(() => {
-      if (window.innerWidth === width) return;
+    const resized = new ResizeObserver(() => {
+      // The page's content got another size under the same width: the place is noted anew.
+      if (window.innerWidth === width) return onScroll();
       width = window.innerWidth;
       window.clearTimeout(timer);
       if (place?.el.isConnected)
@@ -48,11 +49,19 @@ export function useKeepPlace(page: HTMLElement | null, on: boolean): void {
     });
     note();
     page.addEventListener("scroll", onScroll, { passive: true });
-    turned.observe(page);
+    // The page and what it holds, which is another element after a change of page.
+    const watch = () => {
+      resized.observe(page);
+      for (const child of page.children) resized.observe(child);
+    };
+    watch();
+    const added = new MutationObserver(watch);
+    added.observe(page, { childList: true });
     return () => {
       window.clearTimeout(timer);
       page.removeEventListener("scroll", onScroll);
-      turned.disconnect();
+      resized.disconnect();
+      added.disconnect();
     };
   }, [page, on]);
 }

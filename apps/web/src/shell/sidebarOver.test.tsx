@@ -69,6 +69,27 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(button()).toHaveFocus();
   });
 
+  it("closes with the browser's Back, which changes the page", async () => {
+    const history = await open("/library");
+    await userEvent.click(button());
+    await act(async () => history.push("/"));
+    await userEvent.click(button());
+    expect(shell()).toHaveAttribute("data-over", "open");
+    await act(async () => history.back());
+    await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    expect(page()).not.toHaveAttribute("inert");
+  });
+
+  it("closing leaves the focus where the choice put it, such as a dialog", async () => {
+    await open();
+    const dialog = document.body.appendChild(document.createElement("button"));
+    act(() => dialog.focus());
+    act(() => void closeTopmost());
+    await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    expect(dialog).toHaveFocus();
+    dialog.remove();
+  });
+
   it("the theme's button leaves it open, and the palette closes it", async () => {
     await open();
     await userEvent.click(within(nav()).getByRole("button", { name: /Switch theme/ }));

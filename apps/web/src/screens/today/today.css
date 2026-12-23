@@ -22,7 +22,7 @@
 .td-page {
   container: td / inline-size;
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+:where(.shell[data-frame="computer"]) {
   .td-page {
     max-width: 1200px;
     margin-left: max(0px, (100% - 1200px) / 2);
@@ -136,10 +136,8 @@
 div.td-count > .td-bar {
   flex: 1;
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  :root .td-page .td-title {
-    font-size: 32px;
-  }
+:root :where(.shell[data-frame="computer"]) .td-page .td-title {
+  font-size: 32px;
 }
 
 /* ---------- The beam ---------- */
