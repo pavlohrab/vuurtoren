@@ -1,141 +1,5 @@
 /* Your texts: a bookshelf of covers (docs/dev/design-system.md, Screens > Read). No boxes around
    items; each shelf row sits on a hairline "shelf board". */
-
-.lib-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s-3) var(--s-5);
-  margin-bottom: var(--s-6);
-}
-.lib-toolbar-fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-3);
-}
-.lib-search {
-  width: 220px;
-}
-.lib-sort {
-  width: 170px;
-}
-.lib-toolbar-buttons {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: 38px;
-}
-
-/* View switch: a quiet segmented control (same look as the Words state filter). */
-.lib-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-}
-.lib-seg-btn {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
-@media (hover: hover) {
-  .lib-seg-btn:hover {
-    color: var(--ink);
-  }
-}
-.lib-seg-btn[aria-checked="true"] {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.lib-seg-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* ---------- Shelf rows ---------- */
-.lib-shelf,
-.lib-adding {
-  --lib-cover-w: 148px;
-}
-.lib-shelf {
-  position: relative;
-  border-radius: 14px;
-  transition: background var(--dur-fast) var(--ease);
-}
-.lib-shelf + .lib-shelf {
-  margin-top: var(--s-6);
-}
-.lib-shelf[data-drop] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 8px var(--accent-soft);
-}
-.lib-shelf-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  margin-bottom: var(--s-3);
-}
-.lib-shelf-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.lib-shelf-count {
-  font-size: 13px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.lib-shelf-menu {
-  align-self: center;
-  margin-left: auto;
-}
-.lib-row {
-  display: flex;
-  gap: var(--s-5);
-  margin: 0 calc(-1 * var(--s-2));
-  padding: var(--s-2) var(--s-2) var(--s-3);
-  list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--s-2);
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-  /* The shelf board: a ledge under the covers, with a soft shadow below it. */
-  padding-bottom: calc(var(--s-3) + 8px);
-  background:
-    linear-gradient(
-        color-mix(in srgb, var(--accent) 38%, var(--surface)),
-        color-mix(in srgb, var(--accent) 22%, var(--surface))
-      )
-      bottom / 100% 8px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--ink) 10%, transparent), transparent) bottom 0 left 0 /
-      100% 14px no-repeat;
-  border-radius: 0 0 6px 6px;
-}
-.lib-row > .lib-item {
-  flex: 0 0 var(--lib-cover-w);
-  scroll-snap-align: start;
-}
-.lib-shelf-empty {
-  margin: 0;
-  padding: var(--s-5) 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
 /* ---------- One text ---------- */
 .lib-item {
   position: relative;
@@ -288,30 +152,6 @@
   color: var(--ink-muted);
 }
 
-/* ---------- Selection bar ---------- */
-.lib-bulk {
-  position: sticky;
-  bottom: var(--s-5);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  width: fit-content;
-  max-width: 100%;
-  margin: var(--s-6) auto 0;
-  padding: 8px 8px 8px 16px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 0 0 1px var(--hairline),
-    var(--shadow-pop);
-  animation: k-fade-in var(--dur) var(--ease-out);
-}
-.lib-bulk-count {
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ---------- Dialogs ---------- */
 .lib-form {
   display: flex;
@@ -388,38 +228,6 @@
 }
 
 :where(.shell[data-frame="phone"]) {
-  .lib-toolbar {
-    align-items: stretch;
-    margin-bottom: var(--s-5);
-  }
-  .lib-toolbar-fields {
-    width: 100%;
-  }
-  .lib-search {
-    flex: 1 1 100%;
-    width: auto;
-  }
-  .lib-sort {
-    flex: 1;
-    width: auto;
-  }
-  .lib-wide {
-    display: none;
-  }
-  .lib-shelf,
-  .lib-adding {
-    --lib-cover-w: 128px;
-  }
-  .lib-row {
-    gap: var(--s-4);
-    margin: 0 calc(-1 * var(--s-4));
-    padding-inline: var(--s-4);
-    scroll-padding-inline: var(--s-4);
-    scrollbar-width: none;
-  }
-  .lib-bulk {
-    bottom: calc(var(--s-4) + 64px);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .lib-open .k-cover,
@@ -500,65 +308,9 @@
   }
 }
 
-/* Your texts on Read: covers first; view, search, sort, shelves and select behind one control. */
-.lib-tools {
-  margin-bottom: var(--s-3);
-}
-
-/* ---------- The shelf picker on top ---------- */
-.lib-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-bottom: var(--s-5);
-}
-.lib-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 14px var(--font-ui);
-  cursor: pointer;
-}
-.lib-chip[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.lib-chip[data-drop] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.lib-chip-count {
-  font-size: 12px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
 /* The story shelves' names ("A1 · Start here"): the display face's space is narrow. */
 .lib-story-shelf .lib-shelf-title {
   word-spacing: 0.12em;
-}
-/* + New shelf at the end of the shelf row. */
-.lib-chip-new {
-  border-style: dashed;
-  color: var(--accent);
-}
-/* On the phone the shelf row scrolls sideways instead of wrapping. */
-@media (max-width: 599px) {
-  .lib-picker {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline: calc(-1 * var(--s-4));
-    padding-inline: var(--s-4);
-  }
-  .lib-picker > * {
-    flex: none;
-  }
 }
 /* A long press on a cover is ours (Move to…), not the phone's: no callout, no text selection. */
 .lib-open {
@@ -604,41 +356,6 @@
   align-items: flex-start;
   gap: 0;
   line-height: 1.35;
-}
-/* While a cover is dragged over your shelf. */
-.lib-drop-hint {
-  margin-inline-start: auto;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-}
-/* ⌕ at the end of the shelf row: search, sort and select. */
-.lib-chip-search {
-  margin-inline-start: auto;
-  justify-content: center;
-  min-width: 36px;
-  padding-inline: 0;
-  border-radius: 999px;
-}
-.lib-chip-search[aria-expanded="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-/* On the phone + New shelf comes second, where it shows without scrolling. */
-@media (max-width: 599px) {
-  .lib-picker > * {
-    order: 2;
-  }
-  .lib-picker > :first-child {
-    order: 0;
-  }
-  .lib-picker > .lib-chip-new {
-    order: 1;
-  }
-  .lib-chip-search {
-    order: 3;
-    margin-inline-start: 0;
-  }
 }
 /* Among your shelves the stories need the same room above as a shelf has. */
 .lib-shelf + .lib-stories {

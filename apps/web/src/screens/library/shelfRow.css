@@ -1,0 +1,97 @@
+/* One shelf of Your texts: its header and its row of covers on the shelf board. */
+
+/* ---------- Shelf rows ---------- */
+.lib-shelf,
+.lib-adding {
+  --lib-cover-w: 148px;
+}
+.lib-shelf {
+  position: relative;
+  border-radius: 14px;
+  transition: background var(--dur-fast) var(--ease);
+}
+.lib-shelf + .lib-shelf {
+  margin-top: var(--s-6);
+}
+.lib-shelf[data-drop] {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 8px var(--accent-soft);
+}
+.lib-shelf-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+.lib-shelf-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lib-shelf-count {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lib-shelf-menu {
+  align-self: center;
+  margin-left: auto;
+}
+.lib-row {
+  display: flex;
+  gap: var(--s-5);
+  margin: 0 calc(-1 * var(--s-2));
+  padding: var(--s-2) var(--s-2) var(--s-3);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--s-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  /* The shelf board: a ledge under the covers, with a soft shadow below it. */
+  padding-bottom: calc(var(--s-3) + 8px);
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--accent) 38%, var(--surface)),
+        color-mix(in srgb, var(--accent) 22%, var(--surface))
+      )
+      bottom / 100% 8px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--ink) 10%, transparent), transparent) bottom 0 left 0 /
+      100% 14px no-repeat;
+  border-radius: 0 0 6px 6px;
+}
+.lib-row > .lib-item {
+  flex: 0 0 var(--lib-cover-w);
+  scroll-snap-align: start;
+}
+.lib-shelf-empty {
+  margin: 0;
+  padding: var(--s-5) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+/* While a cover is dragged over your shelf. */
+.lib-drop-hint {
+  margin-inline-start: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+:where(.shell[data-frame="phone"]) {
+  .lib-shelf,
+  .lib-adding {
+    --lib-cover-w: 128px;
+  }
+  .lib-row {
+    gap: var(--s-4);
+    margin: 0 calc(-1 * var(--s-4));
+    padding-inline: var(--s-4);
+    scroll-padding-inline: var(--s-4);
+    scrollbar-width: none;
+  }
+}
