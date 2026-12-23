@@ -10,13 +10,10 @@ import { pct, relativeTime } from "../format.js";
 import type { TextListItem } from "../services/types.js";
 import { WordsRoom } from "./words/WordsRoom.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { type ChartData, ChartTable, dayOf, KNOWN_CHART_MIN } from "./progress/shared.js";
 import "./progress.css";
 
 const WEEKS = 12;
-/** The known-words line is drawn from this many known words (below it is a flat line). */
-const KNOWN_CHART_MIN = 20;
-const DAY_FMT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const dayOf = (iso: string) => DAY_FMT.format(new Date(`${iso}T12:00:00`));
 
 /** Coverage of Your texts: analyzed texts weighted by length. Null when nothing is analyzed. */
 export function libraryCoverage(texts: readonly TextListItem[]): number | null {
@@ -196,36 +193,14 @@ function ChartSection({
   title: string;
   note: string;
   children: ReactNode;
-  table: { head: [string, string]; rows: [string, string][] } | null;
+  table: ChartData | null;
 }) {
   return (
     <section className="progress-chart" aria-labelledby={id}>
       <SectionHeader id={id} title={title} />
       <p className="progress-note">{note}</p>
       {children}
-      {table ? (
-        // The hiding goes on a wrapper: a table never gets narrower than its cells, so hidden
-        // itself it stuck out of the panel and Progress panned sideways on a phone.
-        <div className="k-sr">
-          <table>
-            <caption>{title}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{table.head[0]}</th>
-                <th scope="col">{table.head[1]}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.rows.map(([a, b]) => (
-                <tr key={a}>
-                  <td>{a}</td>
-                  <td>{b}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+      {table ? <ChartTable title={title} table={table} /> : null}
     </section>
   );
 }
