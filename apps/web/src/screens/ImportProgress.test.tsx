@@ -46,7 +46,7 @@ describe("a text being added", () => {
     const status = await screen.findByRole("status", { name: "Preparing your text" });
     expect(within(status).getByText("Analyzing the text…")).toBeVisible();
     expect(within(status).getByText(/You can leave this page/)).toHaveTextContent(
-      "The text goes to Your texts on Library when it is ready.",
+      "The text goes to Your texts in Library when it is ready.",
     );
   });
 

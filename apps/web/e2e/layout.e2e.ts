@@ -98,7 +98,8 @@ for (const width of [1024, 1280, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await openSideBySide(page);
-    for (const collapsed of [false, true]) {
+    // Below 1200px the sidebar is a rail of icons, with nothing to collapse.
+    for (const collapsed of width < 1200 ? [false] : [false, true]) {
       await setSidebar(page, collapsed);
       for (const open of [false, true]) {
         await setPanel(page, open);
@@ -188,3 +189,47 @@ for (const size of [
     await expect(page.locator(".tour-card")).toHaveCount(0);
   });
 }
+
+test("a short window scrolls the sidebar and squeezes nothing in it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?demo");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const heights = () =>
+    nav
+      .locator(".sidebar-scroll > :not(.nav-spacer)")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  await expect(nav.locator(".nav-divider")).toBeVisible();
+  const tall = await heights();
+  await page.setViewportSize({ width: 1440, height: 540 });
+  expect(await heights()).toEqual(tall);
+});
+
+test("the top bar has no Collapse where the sidebar is a rail", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/library?demo");
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
+});
+
+test.describe("a touch tablet", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("the cloud sign at the sidebar's foot keeps its size and its target", async ({ page }) => {
+    await page.goto("/?demo");
+    const foot = page.locator(".side-sync");
+    await expect(foot).toBeAttached();
+    // As DegradedIndicator draws it, with a message longer than the sidebar is wide.
+    await foot.evaluate((el) => {
+      el.insertAdjacentHTML(
+        "beforeend",
+        `<button class="k-btn k-btn--ghost k-btn--sm topbar-degraded">
+          <svg width="14" height="14" viewBox="0 0 24 24"></svg>
+          <span class="topbar-degraded-text">${"Translation is off for now. ".repeat(4)}</span>
+        </button>`,
+      );
+    });
+    const button = foot.locator(".topbar-degraded");
+    expect((await button.locator("svg").boundingBox())!.width).toBe(14);
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+});
