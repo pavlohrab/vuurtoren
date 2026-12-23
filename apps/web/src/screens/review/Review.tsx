@@ -28,6 +28,7 @@ import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
+import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
@@ -283,6 +284,7 @@ export function Review() {
           rating,
           Date.now() - shownAt.current,
         );
+        refreshAfterAnswer(qc);
         const previous = retries.current?.day === day ? retries.current.ids : [];
         const firstAnswer = !previous.includes(answered);
         if (firstAnswer) keepRetries((retries.current = { day, ids: [...previous, answered] }));
@@ -331,6 +333,7 @@ export function Review() {
       const last = own ?? (await services.lastReview());
       if (!last) return;
       await services.undoReview(last.cardId, last.reviewId);
+      refreshAfterAnswer(qc);
       if (own) {
         setUndo((u) => u.slice(0, -1));
         setAnswerCount((n) => Math.max(0, n - 1));
@@ -344,7 +347,7 @@ export function Review() {
     } finally {
       setBusy(false);
     }
-  }, [undo, busy, services, refresh, stored]);
+  }, [undo, busy, services, refresh, stored, qc]);
 
   const waiting = queue.data?.waiting ?? 0;
   // To go: the cards ready now. A missed card comes back once and counts under "to retry" until

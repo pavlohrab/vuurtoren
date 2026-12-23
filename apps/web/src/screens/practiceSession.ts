@@ -12,10 +12,12 @@ import {
   type MutableRefObject,
 } from "react";
 import type { Exercise } from "@app/core";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ExerciseFeedback, ExerciseSubmit } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
 import { buzz, moving, play as playSound, type PracticeFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
+import { refreshAfterAnswer } from "../shell/todayBadge.js";
 import {
   AI_CHECK_LEAD,
   AICheckError,
@@ -392,6 +394,7 @@ export function usePracticeSession(
   { focusKey, listening, feel, onFinish }: SessionDeps,
 ) {
   const services = useServices();
+  const client = useQueryClient();
   const [s, dispatch] = useReducer(practiceSession, undefined, () => initSession(planned, resume));
   const current = s.exercises[s.index];
   const latest = useLatest(s);
@@ -487,6 +490,7 @@ export function usePracticeSession(
         },
         left.current?.signal,
       );
+      refreshAfterAnswer(client);
       // One second go per word: not again after a retry, and not for a second go itself.
       const again =
         !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)
@@ -515,6 +519,7 @@ export function usePracticeSession(
         hintsUsed: 0,
         ms: Date.now() - shownAt.current,
       });
+      refreshAfterAnswer(client);
       dispatch({ type: "said-right", step, exercise: current, result });
     } catch (e) {
       dispatch({

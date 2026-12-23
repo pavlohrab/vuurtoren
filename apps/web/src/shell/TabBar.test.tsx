@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import type { AppServices } from "../services/types.js";
 import { layout } from "./testLayout.js";
 import { todayBadge } from "./todayBadge.js";
@@ -20,7 +21,9 @@ const phone = () => layout("phone");
 const computer = () => layout("computer");
 
 function renderApp(url: string, services: AppServices) {
-  render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
+  const history = createMemoryHistory({ initialEntries: [url] });
+  render(<App services={services} history={history} />);
+  return history;
 }
 const main = () => screen.findByRole("navigation", { name: "Main" });
 
@@ -126,6 +129,17 @@ describe("the phone's tab bar", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
   });
 
+  it("a tap on the tab of the page you are on closes More", async () => {
+    phone();
+    renderApp("/library", demo({ day: "normal" }));
+    const tabs = within(await main());
+    await userEvent.click(tabs.getByRole("button", { name: "More" }));
+    screen.getByRole("dialog", { name: "More" });
+    await userEvent.click(tabs.getByRole("link", { name: "Library" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
+    expect(screen.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  });
+
   it("shows what stopped working in More, with the way to Your devices", async () => {
     phone();
     const { reportDegraded, clearDegraded } = await import("../services/degraded.js");
@@ -184,6 +198,15 @@ describe("the sidebar", () => {
     expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
   });
 
+  it("has the sync line at its foot where the top bar is gone", async () => {
+    computer();
+    renderApp("/", { ...demo({ day: "normal" }), autoSync: async () => false });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    const { noteSync } = await import("../services/syncSeen.js");
+    act(() => noteSync(0));
+    expect(await within(await main()).findByText(/Synced/)).toBeInTheDocument();
+  });
+
   it("leaves those to the top bar on a page that keeps it", async () => {
     computer();
     renderApp("/library", demo({ day: "normal" }));
@@ -221,7 +244,8 @@ describe("the day's numbers at 4:00 and when the app comes back", () => {
     "are read again, and the page changes at its next show: %s",
     async (when) => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.setSystemTime(new Date(2026, 11, 23, 3, 59, 0));
+      // Close to 4:00, so the numbers read at the start are still fresh when the day turns.
+      vi.setSystemTime(new Date(2026, 11, 23, 3, 59, 55));
       computer();
       const services = demo({ day: "normal" });
       const view = (await services.today())!;
@@ -233,7 +257,7 @@ describe("the day's numbers at 4:00 and when the app comes back", () => {
       });
       expect(await screen.findByLabelText("40 left today")).toBeVisible();
       left = 12;
-      if (when === "4:00") await act(() => vi.advanceTimersByTimeAsync(61_000));
+      if (when === "4:00") await act(() => vi.advanceTimersByTimeAsync(6_000));
       else act(() => void document.dispatchEvent(new Event("visibilitychange")));
       await act(() => vi.advanceTimersByTimeAsync(100));
       expect(screen.getByLabelText("40 left today")).toBeVisible();
@@ -241,6 +265,113 @@ describe("the day's numbers at 4:00 and when the app comes back", () => {
       expect(await screen.findByLabelText("12 left today")).toBeVisible();
     },
   );
+});
+
+/** A day whose number the test changes, with how often it was read. */
+async function counted() {
+  const services = demo({ day: "normal" });
+  const view = (await services.today())!;
+  const day = { left: 40 };
+  const today = vi.fn(async () => ({ ...view, progress: { ...view.progress, left: day.left } }));
+  return { services: { ...services, today }, day, today };
+}
+
+/** A save that the test lets through, after which the day has `left` items. */
+function held<A extends unknown[], R>(save: (...a: A) => Promise<R>, day: { left: number }) {
+  let open = () => {};
+  const gate = new Promise<void>((done) => (open = done));
+  const call = vi.fn(async (...a: A) => {
+    await gate;
+    const out = await save(...a);
+    day.left = 12;
+    return out;
+  });
+  return { call, open: () => act(async () => open()) };
+}
+
+describe("the badge after an answer", () => {
+  it("is read again after a lesson, a review or practice", async () => {
+    computer();
+    const { services, day } = await counted();
+    const history = renderApp("/library", services);
+    await screen.findByLabelText("40 left today");
+    act(() => history.push("/lesson"));
+    await waitFor(() => expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull());
+    day.left = 12;
+    act(() => history.push("/library"));
+    expect(await screen.findByLabelText("12 left today")).toBeVisible();
+  });
+
+  it.each(["answer", "undo"])("is right when you leave Review during an %s", async (what) => {
+    computer();
+    const { services, day, today } = await counted();
+    const save =
+      what === "answer" ? held(services.answerReview, day) : held(services.undoReview, day);
+    const history = renderApp("/review", {
+      ...services,
+      ...(what === "answer" ? { answerReview: save.call } : { undoReview: save.call }),
+    } as AppServices);
+    const user = userEvent.setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("2");
+    if (what === "undo") {
+      await screen.findByText("gezellig");
+      await user.click(screen.getByRole("button", { name: /Undo/ }));
+    }
+    await waitFor(() => expect(save.call).toHaveBeenCalled());
+    act(() => history.push("/library"));
+    await screen.findByLabelText("40 left today");
+    const reads = today.mock.calls.length;
+    await save.open();
+    expect(await screen.findByLabelText("12 left today")).toBeVisible();
+    expect(today.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it.each(["/lesson", "/practice?start=1"])(
+    "is right when you leave %s during an answer",
+    async (url) => {
+      computer();
+      const { services, day } = await counted();
+      const save = held(services.answerExercise, day);
+      const history = renderApp(url, {
+        ...services,
+        startPractice: async () => MOCK_EXERCISES,
+        answerExercise: save.call,
+      });
+      await userEvent.click(await screen.findByRole("button", { name: /canal/ }));
+      await waitFor(() => expect(save.call).toHaveBeenCalled());
+      act(() => history.push("/library"));
+      await screen.findByLabelText("40 left today");
+      await save.open();
+      expect(await screen.findByLabelText("12 left today")).toBeVisible();
+    },
+  );
+
+  it.each(["/review", "/lesson"])("is not read for the cards of %s", async (url) => {
+    computer();
+    const { services, today } = await counted();
+    const answerReview = vi.fn(services.answerReview);
+    const answerExercise = vi.fn(services.answerExercise);
+    renderApp(url, {
+      ...services,
+      answerReview,
+      answerExercise,
+      startPractice: async () => MOCK_EXERCISES,
+    });
+    const user = userEvent.setup();
+    if (url === "/review") {
+      await screen.findByText("de fiets");
+      await user.keyboard(" ");
+      await user.keyboard("2");
+      await screen.findByText("gezellig");
+    } else await user.click(await screen.findByRole("button", { name: /canal/ }));
+    await waitFor(() =>
+      expect(url === "/review" ? answerReview : answerExercise).toHaveBeenCalled(),
+    );
+    await act(async () => {});
+    expect(today).not.toHaveBeenCalled();
+  });
 });
 
 it("has no badge without items, on a done day or with words in Anki", () => {
