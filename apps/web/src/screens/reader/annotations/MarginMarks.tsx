@@ -2,7 +2,8 @@
  * Scroll's marks in the margin: a filled ribbon beside the first line of each bookmarked
  * paragraph, except the one at the top, whose ribbon in the bar is filled instead. It is a layer
  * in the scrolling text (ScrollFlow's `margin`), so the marks move with the lines. On a computer
- * a click removes the bookmark, and × shows beside the mark under the mouse; on a phone a mark takes no taps, since it would cover words.
+ * a click removes the bookmark, and × shows beside the mark under the mouse; on a phone a mark
+ * takes no taps, since it would cover words.
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";

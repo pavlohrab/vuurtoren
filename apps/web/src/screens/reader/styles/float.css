@@ -140,10 +140,6 @@
   .book-margin-back::after {
     inset: -6px -10px;
   }
-  /* Not marked, the ribbon takes the row's quiet gray; marked, the full fill. */
-  .book-margin-ribbon[aria-pressed="false"] {
-    opacity: 0.7;
-  }
 }
 /* Focus mode has its own two ways out: the row fades where it stands. */
 :root[data-reading-focus] .book-margin {

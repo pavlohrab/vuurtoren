@@ -7,6 +7,7 @@ import type { Annotation } from "@app/db";
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   renderHook,
@@ -193,6 +194,16 @@ describe("ContentsTab", () => {
     expect(screen.getByRole("tabpanel")).toHaveFocus();
   });
 
+  it("a bookmark takes its heading's level; before the first one and without headings, 1", () => {
+    tab({ bookmarks: [mark(5, "Het begin"), mark(70, "Op het"), mark(110, "Het station")] });
+    const levels = () =>
+      [...document.querySelectorAll<HTMLElement>(".contents-bm")].map((r) => r.dataset["level"]);
+    expect(levels()).toEqual(["1", "3", "2"]);
+    cleanup();
+    tab({ outline: [], bookmarks: [mark(5, "Het begin")] });
+    expect(levels()).toEqual(["1"]);
+  });
+
   it("no headings and no bookmarks: one line says so", () => {
     tab({ outline: [] });
     expect(screen.getByText("This text has no headings or bookmarks.")).toBeInTheDocument();
@@ -275,6 +286,47 @@ describe("ContentsPanel", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Close Contents" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  describe("Undo in the toast behind the phone's sheet", () => {
+    /** The toasts' viewport, as Radix has it: it takes the focus on F8. */
+    function toast() {
+      const view = document.createElement("ol");
+      view.className = "k-toast-viewport";
+      view.tabIndex = -1;
+      view.innerHTML = `<li tabindex="0">You removed the bookmark.<button>Undo</button></li>`;
+      document.body.append(view);
+      return view;
+    }
+    let view: HTMLElement;
+    afterEach(() => view.remove());
+    const inPanel = () => !!document.activeElement?.closest("#reader-contents");
+
+    it("Tab moves through the toast, and from its end back into the panel", async () => {
+      view = toast();
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.focus();
+      await userEvent.tab();
+      expect(view.querySelector("li")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
+      await userEvent.tab();
+      expect(inPanel()).toBe(true);
+    });
+
+    it("Shift+Tab from the toast's start goes back into the panel; Esc closes the panel", async () => {
+      view = toast();
+      const onClose = vi.fn();
+      render(<ContentsPanel open modal onClose={onClose} tabs={two} />);
+      screen.getByRole("button", { name: "Undo" }).focus();
+      await userEvent.tab({ shift: true });
+      expect(view.querySelector("li")).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(inPanel()).toBe(true);
+      view.focus();
+      await userEvent.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("the phone sheet and the keyboard", () => {
@@ -370,6 +422,43 @@ describe("ContentsPanel", () => {
         vv.dispatchEvent(new Event("resize"));
       });
       expect(vars()).toEqual({ h: "400px", kb: "360px" });
+    });
+
+    it("upright, it says when the keyboard is open, however the WebView makes room", () => {
+      const vv = viewport(760);
+      vi.stubGlobal("innerWidth", 360);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      const up = () => sheet().hasAttribute("data-kb");
+      const room = (height: number, inner = 760) =>
+        act(() => {
+          vi.stubGlobal("innerHeight", inner);
+          Object.assign(vv, { height });
+          vv.dispatchEvent(new Event("resize"));
+        });
+      expect(up()).toBe(false);
+      // Over the page.
+      room(440);
+      expect(up()).toBe(true);
+      room(760);
+      expect(up()).toBe(false);
+      // The window shrinks with it.
+      room(440, 440);
+      expect(up()).toBe(true);
+      // A browser's own bar coming back is no keyboard.
+      room(700, 700);
+      expect(up()).toBe(false);
+    });
+
+    it("on its side it says nothing of the keyboard", () => {
+      const vv = viewport(390);
+      vi.stubGlobal("innerWidth", 844);
+      vi.stubGlobal("innerHeight", 390);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      act(() => {
+        Object.assign(vv, { height: 180 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(sheet()).not.toHaveAttribute("data-kb");
     });
 
     it("without a visual viewport, nothing is set", () => {

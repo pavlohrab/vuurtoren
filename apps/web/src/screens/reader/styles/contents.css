@@ -230,9 +230,16 @@
   display: flex;
   align-items: center;
   min-height: 48px;
-  /* The ribbon stands at 24 px and its words at 46 px; its button is 44 px. */
+  /* The ribbon stands 8 px past its heading's words (24 px at level 1) and its own words 22 px
+     further on; its button is 44 px. */
   padding: 0 16px 0 7px;
   border-bottom: 1px solid var(--hairline);
+}
+.contents-bm[data-level="2"] {
+  padding-left: 23px;
+}
+.contents-bm[data-level="3"] {
+  padding-left: 39px;
 }
 .contents-bm-ribbon.ribbon {
   flex: none;
@@ -280,6 +287,7 @@
 }
 .contents-empty {
   max-width: 40ch;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 16px;
   font-size: 16px;
@@ -300,6 +308,7 @@
   color: var(--ink-muted);
   font-size: 13px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .search-results .hl-tools {
   padding: 14px 16px 4px;
@@ -451,6 +460,10 @@ button.hl-item:focus-visible {
   .reader-page[data-contents] {
     padding-left: 0;
   }
+  /* A phone upright with the keyboard: 24 px under the top, for more results. */
+  .contents-panel[data-kb] {
+    height: calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5));
+  }
   .contents-grip {
     display: grid;
     flex: none;
@@ -484,8 +497,9 @@ button.hl-item:focus-visible {
 /* A phone on its side with the keyboard up: the grip and the room above the sheet go, so the
    field and the first result stay in sight. */
 @media (max-height: 300px) {
-  .contents-panel {
-    height: var(--contents-vv-h, 100dvh);
+  .contents-panel,
+  .contents-panel[data-kb] {
+    height: calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px));
   }
   .contents-grip {
     display: none;

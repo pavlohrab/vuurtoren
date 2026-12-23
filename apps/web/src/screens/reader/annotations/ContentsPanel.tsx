@@ -35,6 +35,9 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input, [tabindex]:not([tabin
 /** The longest the phone's sheet takes to slide down (--dur, with room to spare). */
 const CLOSE_MS = 600;
 
+/** More than a browser's own bars take, less than any keyboard. */
+const KEYBOARD_MIN = 150;
+
 /** Menus, lists and other dialogs over the reader keep their own Escape. */
 const OWN_ESCAPE =
   "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog],[role=alertdialog]";
@@ -114,20 +117,29 @@ export function ContentsPanel({
     const onKey = (e: KeyboardEvent) => {
       // The modal sheet keeps the focus: Tab from its last control goes to its first.
       if (modal && e.key === "Tab") {
-        const all = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-          (el) => !el.closest("[hidden]"),
-        );
+        const stops = (box: HTMLElement) =>
+          [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest("[hidden]"));
+        const all = stops(panel);
         const [first, last] = [all[0], all.at(-1)];
         const at = document.activeElement;
+        // In the toast (F8 goes there) Tab moves on as usual, and past its end into the panel.
+        const toast = at?.closest<HTMLElement>(KEEP);
+        const out = toast
+          ? e.shiftKey
+            ? at === toast || at === stops(toast)[0]
+            : at === (stops(toast).at(-1) ?? toast)
+          : !panel.contains(at);
         const to = e.shiftKey
-          ? at === first || !panel.contains(at)
+          ? out || at === first
             ? last
             : null
-          : at === last || !panel.contains(at)
+          : out || at === last
             ? first
             : null;
         if (to) {
           e.preventDefault();
+          // The toast has its own Tab, which would move the focus again.
+          e.stopPropagation();
           to.focus();
         }
         return;
@@ -166,7 +178,15 @@ export function ContentsPanel({
     const vv = window.visualViewport;
     if (!open || !modal || !panel || !vv) return;
     unsize.current?.();
+    // The most room seen at this width: the keyboard takes a good part of it, over the page or by
+    // shrinking the window.
+    let width = 0;
+    let room = 0;
     const fit = () => {
+      if (width !== window.innerWidth) [width, room] = [window.innerWidth, 0];
+      room = Math.max(room, window.innerHeight, vv.height);
+      const upright = room > width;
+      panel.toggleAttribute("data-kb", upright && room - vv.height > KEYBOARD_MIN);
       const kb = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
       panel.style.setProperty("--contents-vv-h", `${vv.height}px`);
       panel.style.setProperty("--contents-kb", `${kb}px`);
@@ -185,6 +205,7 @@ export function ContentsPanel({
       window.clearTimeout(timer);
       panel.style.removeProperty("--contents-vv-h");
       panel.style.removeProperty("--contents-kb");
+      panel.removeAttribute("data-kb");
       if (unsize.current === stop) unsize.current = null;
     };
     unsize.current = stop;

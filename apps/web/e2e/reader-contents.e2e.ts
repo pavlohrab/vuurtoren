@@ -510,3 +510,96 @@ for (const pages of ["turn", "scroll"] as const) {
     });
   });
 }
+
+test.describe("phone on its side, 800x200: the keyboard over the search", () => {
+  test.use({ viewport: { width: 800, height: 200 }, hasTouch: true, isMobile: true });
+
+  test("the search field stays clear of the status bar", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--native-safe-top", "24px"),
+    );
+    await searchFor(page, "dorp");
+    await page.waitForTimeout(600);
+    expect((await searchField(page).boundingBox())!.y).toBeGreaterThanOrEqual(24);
+    await expect(hits(page).first()).toBeInViewport({ ratio: 1 });
+    await shot(page, SHOTS, "800x200-search-safe-top");
+  });
+});
+
+test.describe("phone 412px: the sheet, its rows and the found words", () => {
+  test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("with the keyboard the sheet starts 24 px from the top", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await page.setViewportSize({ width: 412, height: 560 });
+    const sheet = page.locator(".contents-panel");
+    await expect.poll(async () => Math.round((await sheet.boundingBox())!.y)).toBe(24);
+    await shot(page, SHOTS, "412-search-keyboard");
+  });
+
+  test("a bookmark stands indented under its heading", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await expect(bookmarkRows(page)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await shot(page, SHOTS, "412-bookmark-row");
+    // How far the ribbon stands past the words of a heading of the same level.
+    for (const level of ["1", "2", "3"]) {
+      const past = await page.evaluate((level) => {
+        const row = document.querySelector<HTMLElement>(".contents-row")!;
+        const mark = document.querySelector<HTMLElement>(".contents-bm")!;
+        row.dataset["level"] = mark.dataset["level"] = level;
+        const x = (el: Element) => el.getBoundingClientRect().x;
+        return x(mark.querySelector(".ribbon-icon")!) - x(row.querySelector(".contents-row-text")!);
+      }, level);
+      expect(past, `level ${level}`).toBe(8);
+    }
+  });
+
+  test("every found word is tinted; the current one is stronger and underlined", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await hits(page).first().click();
+    await expect(marks(page).first()).toBeInViewport();
+    const look = (loc: ReturnType<typeof marks>) =>
+      loc.first().evaluate((el) => {
+        const s = getComputedStyle(el);
+        const alpha = /\/\s*([\d.]+)\)$/.exec(s.backgroundColor)?.[1];
+        return { alpha: Number(alpha), line: s.boxShadow };
+      });
+    expect(await look(tints(page))).toEqual({ alpha: 0.16, line: "none" });
+    const current = await look(marks(page));
+    expect(current.alpha).toBe(0.42);
+    expect(current.line).toMatch(/0px -2px 0px 0px inset$/);
+    await shot(page, SHOTS, "412-found-words");
+  });
+
+  test("F8 and Tab reach Undo while Contents is open, and Tab comes back", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await bookmarkRows(page)
+      .getByRole("button", { name: /^Remove/ })
+      .click();
+    const undo = page.getByRole("button", { name: "Undo" });
+    await expect(undo).toBeVisible();
+    await page.keyboard.press("F8");
+    for (let k = 0; k < 3 && !(await undo.evaluate((el) => el === document.activeElement)); k++)
+      await page.keyboard.press("Tab");
+    await expect(undo).toBeFocused();
+    const inPanel = () =>
+      page.evaluate(() => !!document.activeElement?.closest("#reader-contents"));
+    for (let k = 0; k < 3 && !(await inPanel()); k++) await page.keyboard.press("Tab");
+    expect(await inPanel()).toBe(true);
+    await page.keyboard.press("F8");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+  });
+});

@@ -55,7 +55,7 @@ export function ContentsTab({
   };
   const marks = (h: OutlineEntry | null) =>
     under.get(h)?.map((a) => (
-      <div key={a.annId} className="contents-bm">
+      <div key={a.annId} className="contents-bm" data-level={h?.level ?? 1}>
         <Ribbon
           className="contents-bm-ribbon"
           marked
