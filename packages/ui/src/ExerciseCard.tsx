@@ -453,7 +453,16 @@ export function ExerciseCard({
   // Keyboard: window-level so it works without focusing a control first.
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      // A held Enter would click the button that gets the focus after "I know it" or Undo.
+      if (
+        ev.repeat &&
+        ev.key === "Enter" &&
+        mode === "meet" &&
+        cardRef.current?.contains(ev.target as Node)
+      )
+        ev.preventDefault();
+      if (ev.repeat) return;
       if (shortcutBlocked(ev, cardRef.current)) return;
       if (checking) return;
       if (mode === "meet") {

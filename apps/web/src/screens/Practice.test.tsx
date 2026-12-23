@@ -1143,6 +1143,10 @@ describe("I know it on a new word", () => {
   const meet = (key: string) => word("meet", key);
   const choice = (key: string) => word("word-choice", key);
   const UNDO = { cards: [] };
+  // The clock stands still: a test says when the time after a mark has passed.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+  const pass = (ms: number) => void vi.setSystemTime(Date.now() + ms);
 
   /** A lesson begun with words in Vuurtoren, or in Anki. */
   async function lessonOf(
@@ -1217,6 +1221,7 @@ describe("I know it on a new word", () => {
     await lessonOf([meet("kat"), meet("huis"), choice("kat"), choice("huis")]);
     await userEvent.click(await known());
     expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    pass(300);
     await userEvent.click(button(/Continue/));
     expect(await screen.findByText("huis-en")).toBeVisible();
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
@@ -1228,6 +1233,7 @@ describe("I know it on a new word", () => {
   it("Enter is Continue after the mark", async () => {
     await lessonOf([meet("kat"), meet("huis"), choice("huis")]);
     await userEvent.click(await known());
+    pass(300);
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText("huis-en")).toBeVisible();
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
@@ -1241,10 +1247,38 @@ describe("I know it on a new word", () => {
     while (document.activeElement !== mark) await user.tab();
     await user.keyboard("{Enter}");
     expect(line()).toBeInTheDocument();
+    pass(300);
     await user.keyboard("{Enter}");
     expect(await screen.findByText("huis-en")).toBeVisible();
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(services.markKnown).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["click", "Enter"])(
+    "a %s in the first 300 ms after the mark does nothing",
+    async (by) => {
+      await lessonOf([meet("kat"), meet("huis"), choice("huis")]);
+      await userEvent.click(await known());
+      const press = () =>
+        by === "click" ? userEvent.click(button(/Continue/)) : userEvent.keyboard("{Enter}");
+      await press();
+      pass(299);
+      await press();
+      // Past the slide, had it begun.
+      await act(() => new Promise((done) => setTimeout(done, 200)));
+      expect(line()).toBeInTheDocument();
+      expect(screen.getByText("kat-en")).toBeVisible();
+      pass(1);
+      await press();
+      expect(await screen.findByText("huis-en")).toBeVisible();
+    },
+  );
+
+  it("Undo works in the first 300 ms after the mark", async () => {
+    const { services } = await lessonOf([meet("kat"), choice("kat")]);
+    await userEvent.click(await known());
+    await userEvent.click(button("Undo"));
+    expect(services.undoKnown).toHaveBeenCalledTimes(1);
   });
 
   it("two quick presses mark once, and nothing else can be pressed meanwhile", async () => {

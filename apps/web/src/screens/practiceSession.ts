@@ -31,6 +31,8 @@ import { WORD_VIEWS } from "./useWordActions.js";
 
 /** How long the old exercise takes to leave; the card's CSS reads it too. */
 export const LEAVE_MS = 120;
+/** Continue ignores presses this long after "I know it": it comes where the finger still is. */
+const MARK_REST_MS = 300;
 /** Answers after which leaving a lesson halfway still counts it for today. */
 const LEAVE_COUNTS = 3;
 
@@ -606,10 +608,14 @@ export function usePracticeSession(
 
   // "I know it" or its Undo being saved: a second press does nothing.
   const saving = useRef(false);
+  /** When the word on the screen was marked. */
+  const markedAt = useRef(0);
 
   /** Continue: the old exercise slides out, then the next slides in. */
   const goNext = () => {
-    if (saving.current || s.leaving || !once()) return;
+    if (saving.current || s.leaving) return;
+    if (s.marked && Date.now() - markedAt.current < MARK_REST_MS) return;
+    if (!once()) return;
     dispatch({ type: "continue", moving: moving(feel) });
   };
 
@@ -641,6 +647,7 @@ export function usePracticeSession(
     dispatch({ type: "answer-sent" });
     try {
       const { undo } = await services.markKnown(await services.inspectWord(key));
+      markedAt.current = Date.now();
       saved({ type: "known", step, key, undo: undo ?? null });
       wordChanged();
     } catch (e) {

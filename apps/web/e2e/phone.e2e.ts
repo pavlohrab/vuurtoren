@@ -1222,6 +1222,8 @@ test.describe("a new word in a lesson at 412px", () => {
       await know.tap();
       await expect(word).toHaveText(shown);
       expect(await place()).toBe(before);
+      // Continue takes no press in the first 300 ms after the mark.
+      await page.waitForTimeout(300);
       await next.tap();
       await expect(word.filter({ hasText: shown })).toHaveCount(0);
       await expect.poll(place).not.toBe(before);

@@ -541,6 +541,22 @@ describe("ExerciseCard for a screen reader", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
+  it("a held Enter presses no button of a new word again", () => {
+    const meet = { ...cloze, kind: "meet", prompt: { text: "de gracht" } } as Exercise;
+    const onContinue = vi.fn();
+    const props = { exercise: meet, feedback: null, onSubmit: noop, onContinue, onKnown: noop };
+    const { rerender } = render(<ExerciseCard {...props} />);
+    // False when the browser is told not to click the button that has the focus.
+    const held = () =>
+      fireEvent.keyDown(document.activeElement!, { key: "Enter", repeat: true, cancelable: true });
+    screen.getByRole("button", { name: "I know it" }).focus();
+    expect(held()).toBe(false);
+    rerender(<ExerciseCard {...props} known={{ onUndo: noop }} />);
+    expect(screen.getByRole("button", { name: /Continue/ })).toHaveFocus();
+    expect(held()).toBe(false);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
   it("the speaker before the answer names the word", () => {
     const gender = {
       ...cloze,
