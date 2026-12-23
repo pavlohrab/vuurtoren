@@ -244,6 +244,70 @@ describe("a lesson of one kind", () => {
     ]);
   });
 
+  describe("words with a sentence that fits come first", () => {
+    /** Easy: "wij", "zien" and so on are known. Hard: a sentence with a word that is not. */
+    const withHard = (hard: (w: string) => boolean, n: number) => {
+      const base = practiceOf({});
+      return setup({
+        words: [...started(n), ...["wij", "zien", "vandaag", "niet"].map((k) => state(k, "known"))],
+        practice: {
+          data: {
+            ...base.data!,
+            sentences: async (l, lemmas, o) => {
+              const all = await base.data!.sentences(l, lemmas, o);
+              return Object.fromEntries(
+                Object.entries(all).map(([k, xs]) => [
+                  k,
+                  xs.map((x) =>
+                    hard(k) ? { ...x, text: x.text.replace("vandaag", "stroef") } : x,
+                  ),
+                ]),
+              );
+            },
+          },
+        },
+      });
+    };
+    const even = (w: string) => Number(w.slice(5)) % 2 === 0;
+
+    it.each(["scramble", "say"] as const)("%s: the others only fill the lesson", async (kind) => {
+      const kit = await withHard(even, 12);
+      expect(keysOf(await lesson(kit, kind, 8))).toEqual([
+        ...["woord1", "woord3", "woord5", "woord7", "woord9", "woord11"],
+        ...["woord0", "woord2"],
+      ]);
+    });
+
+    it("a lesson of hard sentences only is as long as asked", async () => {
+      expect(await lesson(await withHard(() => true, 12), "scramble")).toHaveLength(10);
+    });
+
+    it("the sentence shown last after a right answer steps back", async () => {
+      const kit = await setup({ words: started(1), hasSentence: () => false });
+      await addText(kit, "t1", "Daar staat nu woord0 weer. Hier komt nu woord0 weer.");
+      const [first] = await lesson(kit, "scramble");
+      await kit.services.answerExercise(
+        { ...first!, prompt: { ...first!.prompt, sentence: first!.answer } },
+        { exerciseId: first!.id, answer: first!.answer, hintsUsed: 0, ms: 3000 },
+      );
+      const [second] = await lesson(kit, "scramble");
+      expect(second!.answer).not.toBe(first!.answer);
+      const [third] = await lesson(kit, "scramble");
+      expect(third!.answer).toBe(second!.answer);
+    });
+
+    it("the easier of two sentences is shown", async () => {
+      const kit = await setup({
+        words: [...started(1), ...["hier", "komt", "nu", "weer"].map((k) => state(k, "known"))],
+        hasSentence: () => false,
+      });
+      await addText(kit, "t1", "Stroef piept nu woord0 weer. Hier komt nu woord0 weer.");
+      expect((await lesson(kit, "scramble")).map((e) => e.answer)).toEqual([
+        "Hier komt nu woord0 weer.",
+      ]);
+    });
+  });
+
   it("has 10 exercises by default", async () => {
     const { services } = await setup({ words: started(30) });
     expect(await services.startPractice({ kinds: ["gender"] })).toHaveLength(10);
@@ -294,6 +358,16 @@ describe("which words, and in which order", () => {
     for (const e of first) await answer(kit, e);
     const second = await lesson(kit, "scramble");
     expect(keysOf(second).filter((k) => keysOf(first).includes(k))).toEqual([]);
+  });
+
+  it("an answer in a grammar topic does not send a word to the back", async () => {
+    const kit = await setup({
+      words: [
+        ...started(2),
+        { ...topicAnswered("inversion", AT_9 - MIN), key: "woord0" } as AppEvent,
+      ],
+    });
+    expect(keysOf(await lesson(kit, "gender"))).toEqual(["woord0", "woord1"]);
   });
 
   it("leaves out ignored words with their meanings, and words never started", async () => {
@@ -556,6 +630,18 @@ describe("what an answer changes", () => {
     await answer(kit, again!);
     expect(await item()).toEqual(before);
     expect(await kit.services.anotherExample!(ex!)).toBeNull();
+  });
+
+  it("another example is not made from an ordinary lesson before it", async () => {
+    const kit = await setup({
+      words: [...started(3), ...["wij", "zien", "niet", "weer"].map((k) => state(k, "known"))],
+    });
+    await addText(kit, "t1", "Wij zien nu woord0 weer. Wij zien daar woord0 weer.");
+    await kit.services.startPractice({ size: 5, keys: ["woord0"] });
+    const ex = (await lesson(kit, "cloze-typed", 5)).find((e) => e.key === "woord0")!;
+    // The same exercise under an id that no lesson gave: there is another sentence for it.
+    expect(await kit.services.anotherExample!({ ...ex, id: "other" })).not.toBeNull();
+    expect(await kit.services.anotherExample!(ex)).toBeNull();
   });
 
   it("I said it right puts a right answer in the place of the miss", async () => {

@@ -1801,7 +1801,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * A lesson by choice of these kinds (PracticeOptions.kinds). It follows no rung (S22) and its
    * exercises name no card and no plan item. A word that fits no exercise gives its place to the next
-   * one, until the lesson is full or every started word was tried. All that it asks the server stays
+   * one, until the lesson is full or every started word was tried. Among the words looked up, those with
+   * a sentence that fits the learner come first. All that it asks the server stays
    * within one time limit; after it the lesson is made from what is on the device.
    */
   async function lessonOfKinds(
@@ -1813,10 +1814,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const kinds = await kindsHere(asked, opts.noVoice);
     if (kinds.length === 0) return [];
-    const [{ order, waiting, practised }, model, texts] = await Promise.all([
+    const [{ order, waiting, practised }, model, texts, stair] = await Promise.all([
       wordsStarted(lang, now),
       deps.model(),
       analysedTexts(),
+      repo.staircase(lang).catch(() => null),
     ]);
     const rng = createRng(now);
     const limit = timeLimit(CHOICES_MS);
@@ -1834,6 +1836,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const bare = kinds.every((k) => k === "gender");
     const words: WordData[] = [];
     const exercises: Exercise[] = [];
+    /** Exercises for the places still open, from `from` only; the others there are wrong choices. */
+    const more = (from: readonly WordData[], coverage?: number) => {
+      const taken = new Set(exercises.map((e) => splitMeaningKey(e.key).lemma));
+      const open = new Set(from.filter((w) => !taken.has(splitMeaningKey(w.key).lemma)));
+      const othersOnly = new Set(words.filter((w) => !open.has(w)).map((w) => w.key));
+      const left = { ...session, size: size - exercises.length, othersOnly };
+      if (coverage !== undefined) return buildSession(words, [], { ...left, coverage }, rng);
+      // Copies: a session marks the sentences it shows, and this one may be made again.
+      const copies = words.map((w) => ({ ...w, sentences: w.sentences.map((x) => ({ ...x })) }));
+      return buildSession(copies, [], left, rng);
+    };
+    /** What the words with only hard sentences give for the places that are left. */
+    let rest: Exercise[] = [];
     for (const batch of batches) {
       const built = await buildWordData(lang, batch, model, texts, { short, limit, bare });
       if (opts.aiSentences && words.length === 0 && !bare)
@@ -1845,14 +1860,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
         const next = built.words.slice(i, i + TRANSLATE_WORDS);
         // All of them: a word is passed over for good when its sentence has no English here.
         if (!bare) await addTranslations(next, { most: Infinity, limit });
-        const taken = new Set(exercises.map((e) => splitMeaningKey(e.key).lemma));
-        const open = new Set(next.filter((w) => !taken.has(splitMeaningKey(w.key).lemma)));
-        const othersOnly = new Set(words.filter((w) => !open.has(w)).map((w) => w.key));
-        const left = { ...session, size: size - exercises.length, othersOnly };
-        exercises.push(...buildSession(words, [], left, rng));
+        exercises.push(...more(next, stair?.targetCoverage ?? 0.95));
       }
-      if (exercises.length === size) break;
+      // The words whose sentences are all hard only fill the lesson, once they are enough for it.
+      rest = exercises.length < size ? more(words) : [];
+      if (exercises.length + rest.length === size) break;
     }
+    exercises.push(...rest);
     for (const e of exercises) ofKinds.add(e.id);
     return limit.wait(() => padWordChoices(exercises, words, lang), exercises);
   }

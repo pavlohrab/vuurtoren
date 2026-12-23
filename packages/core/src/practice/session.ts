@@ -1,6 +1,6 @@
 import { generate, withoutMetSentence } from "./generate.js";
 import { splitMeaningKey } from "../meaning.js";
-import { pairsCard, samePair } from "./lesson.js";
+import { forKind, pairsCard, samePair } from "./lesson.js";
 import { shuffle, type Rng } from "./rng.js";
 import {
   type Exercise,
@@ -45,10 +45,12 @@ function exerciseFor(
   pool: readonly WordData[],
   usage: Map<ExerciseKind, number>,
   rng: Rng,
+  coverage?: number,
 ): Exercise | null {
   const kinds = shuffle(from, rng).sort((a, b) => (usage.get(a) ?? 0) - (usage.get(b) ?? 0));
   for (const kind of kinds) {
-    const made = generate(kind, word, pool, rng);
+    const from = coverage === undefined ? word : forKind(word, kind, coverage);
+    const made = generate(kind, from, pool, rng);
     if (made) {
       const ex = withoutMetSentence(made);
       usage.set(kind, (usage.get(kind) ?? 0) + 1);
@@ -157,7 +159,7 @@ function sessionOfKinds(
   for (const w of asked) {
     if (out.length >= opts.size) break;
     once(w, () => {
-      const ex = exerciseFor(kinds, w, words, usage, rng);
+      const ex = exerciseFor(kinds, w, words, usage, rng, opts.coverage);
       if (ex) out.push(ex);
       return ex !== null;
     });

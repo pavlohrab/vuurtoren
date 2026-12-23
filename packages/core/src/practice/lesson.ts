@@ -103,7 +103,7 @@ const GAP_MAX_UNKNOWN = 1;
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 
 /** The word with only the sentences an exercise kind may use (the sentence guard rail). */
-function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData {
+export function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData {
   // A meaning choice shows the sentence the word was met in, however long.
   if (kind === "meaning-choice") return word;
   const build =

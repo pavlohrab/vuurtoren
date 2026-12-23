@@ -237,6 +237,19 @@ describe("a session of chosen kinds", () => {
     expect(ofKinds(vocab(6, { sentences: [] }), { kinds: ["scramble"] })).toEqual([]);
   });
 
+  it("with a share of known words it takes only sentences within the lessons' guard rail", () => {
+    const words = vocab(4).map((w, i) => ({
+      ...w,
+      sentences: w.sentences.map((x) => ({ ...x, unknown: i % 2 })),
+    }));
+    const kinds = ["scramble"] as const;
+    expect(ofKinds(words, { kinds }).length).toBe(4);
+    expect(ofKinds(words, { kinds, coverage: 0.95 }).map((e) => e.key)).toEqual([
+      "woord0",
+      "woord2",
+    ]);
+  });
+
   it("asks no ignored word and none of `othersOnly`", () => {
     const words = [...vocab(3), word("weg", { article: "de", state: "ignored" })];
     const s = ofKinds(words, { kinds: ["gender"], othersOnly: new Set(["woord0"]) });
