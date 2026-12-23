@@ -418,7 +418,7 @@ describe("what Telegram refuses", () => {
     await report(ANNA);
     f.telegram.removes(topicOf(ANNA));
     await report(ANNA, { text: "Second" });
-    await run();
+    await run(0.05);
     expect(all("SELECT status FROM reports ORDER BY rowid")).toEqual([{ status: "new" }, { status: "new" }]);
     expect(f.telegram.left()).toHaveLength(2);
   });

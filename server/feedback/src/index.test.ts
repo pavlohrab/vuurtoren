@@ -85,9 +85,22 @@ describe("reports and answers", () => {
     await report();
     expect(row().status).toBe("unsent");
     f.telegram.refused.clear();
+    f.db.prepare("UPDATE reports SET created = created - 3600000").run();
     await worker.scheduled(null, f.env);
     expect(row().status).toBe("new");
     expect(f.telegram.last("sendMessage").body.text).toContain(sent.text);
+  });
+
+  it("leaves a report that is being sent at this moment to the next hour", async () => {
+    f.telegram.refused.add("sendMessage");
+    await report();
+    f.telegram.refused.clear();
+    f.db.prepare("UPDATE reports SET created = created - 4 * 60000").run();
+    await worker.scheduled(null, f.env);
+    expect(row().status).toBe("unsent");
+    f.db.prepare("UPDATE reports SET created = created - 2 * 60000").run();
+    await worker.scheduled(null, f.env);
+    expect(row().status).toBe("new");
   });
 
   it("gives an answer in a topic to /v1/replies once", async () => {

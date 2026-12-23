@@ -148,13 +148,18 @@ export default {
   },
 };
 
-/** Reports that Telegram refused. One that fails again goes after the others next time. */
+/**
+ * Reports that Telegram refused. One that fails again goes after the others next time. A report of
+ * the last five minutes can be on its way to Telegram at this moment, so it waits.
+ */
 async function sendUnsent(env: Env): Promise<void> {
   const unsent = await env.DB.prepare(
     `SELECT id, body, transcript FROM reports LEFT JOIN state ON what = 'unsent:' || id
-     WHERE status = 'unsent' AND NOT EXISTS (SELECT 1 FROM deleting d WHERE d.who = 'device:' || reply_to AND reports.created <= d.created)
+     WHERE status = 'unsent' AND reports.created < ? AND NOT EXISTS (SELECT 1 FROM deleting d WHERE d.who = 'device:' || reply_to AND reports.created <= d.created)
      ORDER BY tried, created LIMIT 20`,
-  ).all<{ id: string; body: string; transcript: string | null }>();
+  )
+    .bind(Date.now() - 5 * 60_000)
+    .all<{ id: string; body: string; transcript: string | null }>();
   for (const u of unsent.results) {
     // The most that one report takes.
     if (!room(env, 8, 8)) return;
