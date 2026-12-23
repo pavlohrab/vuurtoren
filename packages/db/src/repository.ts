@@ -565,8 +565,17 @@ export async function createRepository(
       namesOf(word).flatMap((key) => (keys === undefined || wanted.has(key) ? [get(key)] : []));
     /** Of the states of one word under its names, the newest. */
     const states = new Map<string, Row>();
+    /**
+     * Ignore under a name that went stays with that name: a double is ignored to be rid of it,
+     * not of the word it is merged into.
+     */
+    const doubles: Row[] = [];
     for (const r of await driver.exec(`SELECT * FROM word_overrides WHERE lang = ?${k}`, kept)) {
       const key = nowOf(String(r["key"]));
+      if (r["state"] === "ignored" && key !== r["key"]) {
+        doubles.push(r);
+        continue;
+      }
       const held = states.get(key);
       if (!held || compareHlc(String(held["updated_hlc"]), String(r["updated_hlc"])) < 0)
         states.set(key, r);
@@ -591,6 +600,12 @@ export async function createRepository(
         f.override = String(r["state"]) as WordState;
         f.markedKnownInAnki = r["marked_anki"] === 1;
       }
+    }
+    for (const r of doubles) {
+      const name = String(r["key"]);
+      const newer = states.get(nowOf(name));
+      if (newer && compareHlc(String(newer["updated_hlc"]), String(r["updated_hlc"])) > 0) continue;
+      if (keys === undefined || wanted.has(name)) get(name).override = "ignored";
     }
     for (const r of await driver.exec(`SELECT * FROM word_lookups WHERE lang = ?${k}`, p)) {
       const f = get(String(r["key"]));

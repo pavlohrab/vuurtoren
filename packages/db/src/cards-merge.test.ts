@@ -1840,13 +1840,31 @@ describe("what is kept by word goes to the word that stayed", () => {
     expect(got.stayed!.state).toBe(one.stayed!.state);
   });
 
-  it.each(["known", "ignored"] as const)("a word marked %s stays so", async (state) => {
+  it.each(["known", "learning"] as const)("a word marked %s stays so", async (state) => {
     const repo = await merged(set("fietsen", state));
     const got = await words(repo);
     expect(got.stayed!.state).toBe(state);
     expect(got.went!.state).toBe(state);
     expect((await repo.wordsByKeys("nl", ["fiets"])).map((w) => w.state)).toEqual([state]);
     expect((await repo.learnerModel("nl")).get("fiets")!.state).toBe(state);
+  });
+
+  it("Ignore under the name that went leaves the word that stayed as it was", async () => {
+    const plain = (await words(await merged())).stayed!.state;
+    const repo = await merged(set("fietsen", "ignored"));
+    const got = await words(repo);
+    expect(got.stayed!.state).toBe(plain);
+    // The old name keeps what was said of it.
+    expect(got.went!.state).toBe("ignored");
+    expect((await repo.learnerModel("nl")).get("fiets")!.state).toBe(plain);
+    // A state the word got before stays too, and one it gets later holds for both names.
+    const held = await merged(set("fiets", "learning"), set("fietsen", "ignored"));
+    expect((await words(held)).stayed!.state).toBe("learning");
+    await held.append(set("fiets", "known"));
+    expect(await words(held)).toMatchObject({
+      stayed: { state: "known" },
+      went: { state: "known" },
+    });
   });
 
   it("the newest state of the two words holds, also one set or cleared later", async () => {
