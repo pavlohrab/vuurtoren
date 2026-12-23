@@ -1144,7 +1144,15 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     // Without a plan day the lesson is as it was: the sentence is under "Where you met it".
     const [old] = graded({ ...input, startDay: undefined });
     expect(old!.prompt.sentence).toBeUndefined();
-    expect(old!.metIn?.text).toBe(long);
+    expect(old!.metIn).toEqual({ text: long });
+  });
+
+  it("the sentence where the word was met has the title of its text", () => {
+    const met = sentence("De kat van de buren staat bij onze deur.", "kat", { title: "De buren" });
+    const kat = word("kat", { state: "learning", sentences: [met] });
+    const words = [kat, ...pool.map((w) => ({ ...w, lemma: "hond" }))];
+    const [ex] = graded({ ...lessonBase, words, startDay: undefined });
+    expect(ex!.metIn).toEqual({ text: met.text, title: "De buren" });
   });
 
   it("old answers find their topic by kind", () => {

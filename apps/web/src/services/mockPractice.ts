@@ -41,6 +41,10 @@ export const MOCK_EXERCISES: Exercise[] = [
     choices: ["canal", "garden", "bridge", "shed"],
     answer: "canal",
     pairOf: MOCK_MEANINGS,
+    metIn: {
+      text: "Ze woont in Utrecht, een mooie stad met veel grachten.",
+      title: "Een dag in Utrecht",
+    },
   }),
   ex("cloze-typed", "brug", "Type the missing word", {
     prompt: {

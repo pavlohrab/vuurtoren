@@ -144,6 +144,17 @@ describe("what the panel holds", () => {
     expect(within(sheet()).queryByRole("button", { name: /More about/ })).toBeNull();
   });
 
+  it("Where you met it has the title of the text, when there is one", () => {
+    const text = "Ze woont aan een gracht.";
+    const metIn = { text, title: "Een dag in Utrecht" };
+    const { rerender } = render(<InFrame given="canal" exercise={{ ...gracht, metIn }} />);
+    const line = () => sheet().querySelector(".ex-metin")!;
+    expect(line()).toHaveTextContent(`Where you met it: ${text} Een dag in Utrecht`);
+    expect(within(sheet()).getByText("Een dag in Utrecht")).toHaveAttribute("lang", "nl");
+    rerender(<InFrame given="canal" exercise={{ ...gracht, metIn: { text } }} />);
+    expect(line()).toHaveTextContent(new RegExp(`${text}$`));
+  });
+
   it("the words of Where you met it open the word card, after a right answer too", () => {
     const onWord = vi.fn();
     const met = "Ze woont aan een gracht.";
