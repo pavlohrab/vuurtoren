@@ -682,7 +682,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
   }
 }
 
-/* Below 900px the inspector becomes a bottom sheet. */
+/* Below 900px the inspector becomes a bottom sheet, for the reader's old card and Words. */
 @media (max-width: 899px) {
   /* A bottom sheet: it opens at a peek (--sheet-peek, revealAboveSheet.ts), a drag up shows
      everything, a drag down closes it (useBottomSheet.ts). Transform only, with a spring. */
@@ -871,6 +871,68 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
   /* Keep the end of the reader page clear of the open bottom sheet. */
   .shell[data-inspector="open"] .content {
     padding-bottom: 36dvh;
+  }
+}
+/* The new word card is in the panel only on a computer (isComputer.ts), and there the panel is a
+   column under 900px too: these take the sheet's rules above back. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .main-body:has(.inspector-panel .k-wc) {
+    flex-direction: row;
+  }
+  .main-body:has(.inspector-panel .k-wc) .content {
+    min-width: 0;
+  }
+  .shell[data-inspector="open"] .main-body:has(.inspector-panel .k-wc) .content {
+    padding-bottom: 0;
+  }
+  .shell .inspector-panel:has(.k-wc) {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: none;
+    width: 0;
+    height: auto;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    touch-action: auto;
+    transition:
+      width var(--dur-slow) var(--ease-in-out),
+      visibility 0s linear var(--dur-slow);
+  }
+  .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
+    width: var(--inspector-w);
+    border-left: 1px solid var(--hairline);
+    transform: none;
+    transition: width var(--dur-slow) var(--ease-out);
+  }
+  .inspector-panel:has(.k-wc)::after {
+    content: none;
+  }
+  .inspector-panel:has(.k-wc) > * {
+    min-width: calc(var(--inspector-w) - 1px);
+  }
+  .inspector-panel:has(.k-wc) .sheet-grip {
+    display: none;
+  }
+  .inspector-panel[data-sheet="peek"]:not([data-dragging])
+    .inspector-body
+    > .k-wc:not(.k-inspector) {
+    opacity: 1;
+  }
+  .inspector-panel:has(.k-wc) .inspector-body {
+    padding-top: 16px;
+  }
+  .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
+    right: var(--inspector-w);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell .inspector-panel:has(.k-wc),
+    .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
+      transition: none;
+    }
   }
 }
 /* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.

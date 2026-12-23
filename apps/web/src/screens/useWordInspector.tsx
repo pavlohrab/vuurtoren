@@ -1,14 +1,15 @@
 /**
  * The word card outside the reader and Words: Talk messages, a lesson's answers and its end, and a
  * course unit's words. A screen calls `open` with a word as written (and its sentence) or
- * `openKey` with a lemma key, and renders `portal`. Below 900 px the card is a sheet over the
- * page, from there a column in the shell's panel.
+ * `openKey` with a lemma key, and renders `portal`. On a phone the card is a sheet over the page,
+ * on a computer (isComputer.ts) a column in the shell's panel.
  */
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { WordCardSheet } from "@app/ui";
 import type { AddSource } from "../services/profileTypes.js";
-import { revealAboveSheet, usePhoneWindow } from "../shell/revealAboveSheet.js";
+import { useIsComputer } from "../shell/isComputer.js";
+import { revealAboveSheet } from "../shell/revealAboveSheet.js";
 import { useShell } from "../shell/ShellContext.js";
 import { WordCardPane, type WordCardPaneProps } from "./wordcard/WordCardPane.js";
 
@@ -31,7 +32,7 @@ const LIVE = "a, button, input, textarea, select, label, summary, [role], [tabin
 /** `source` picks the deck that words added from this screen go to. */
 export function useWordInspector(source: AddSource): WordInspectorHandle {
   const { inspectorEl, setInspectorAvailable, inspectorOpen, setInspectorOpen } = useShell();
-  const phone = usePhoneWindow();
+  const phone = !useIsComputer(false);
   const [target, setTarget] = useState<Target | null>(null);
   const from = useRef<Element | null>(null);
   const isOpen = inspectorOpen && target !== null;

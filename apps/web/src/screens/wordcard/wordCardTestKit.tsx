@@ -7,6 +7,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { expect, vi } from "vitest";
 import { ServicesProvider } from "../../services/context.js";
 import type { AppServices } from "../../services/types.js";
+import { PHONE } from "../../shell/isComputer.js";
 import { ShellContext, type ShellState } from "../../shell/ShellContext.js";
 import { useWordInspector } from "../useWordInspector.js";
 
@@ -76,7 +77,7 @@ function Page() {
 export function open(services: AppServices, { phone = false } = {}) {
   if (phone)
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(max-width: 899px)",
+      matches: query === PHONE,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
