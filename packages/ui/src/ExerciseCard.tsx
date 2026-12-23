@@ -7,7 +7,7 @@
  * continues, Backspace takes the last tile back, ? reveals a letter or places the next tile.
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
-import { Mic, Snail, Square, Volume2 } from "lucide-react";
+import { Snail, Volume2 } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -19,9 +19,12 @@ import {
 } from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "./Button.js";
+import type { MicPlace } from "./microphone.js";
+import { SayIt } from "./SayIt.js";
 import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
+import { usePlayName } from "./usePlayName.js";
 
 /** What the learner did, reported on submit. */
 export interface ExerciseSubmit {
@@ -86,6 +89,8 @@ export interface ExerciseCardProps {
   streak?: number;
   /** "Say this sentence" with the device's own recogniser (Android): it listens itself. */
   listenLive?: { start: () => Promise<string>; stop: () => void };
+  /** Where the app runs, for the line that says how to allow the microphone. */
+  micPlace?: MicPlace;
 }
 
 /** Elements that mean another layer (dialog, command palette) owns the keyboard. */
@@ -152,6 +157,17 @@ function exerciseMode(e: Exercise): Mode {
   return "typed";
 }
 
+/**
+ * What the speaker in the result band says, and whether that is a sentence, which names it. It
+ * counts as one when the prompt holds it, when it is built from tiles or when it ends like one;
+ * anything else is named by its own words, which is always true.
+ */
+function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boolean } {
+  const text = e.kind === "word-choice" ? (e.prompt.speak ?? dutch) : dutch;
+  const sentence = text === e.prompt.sentence || !!e.pieces?.length || /[.!?…]["'”’)]?$/.test(text);
+  return { text, sentence };
+}
+
 /** The prompt, with the "____" blank drawn as a hairline gap. */
 function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
   const parts = text.split("____");
@@ -184,6 +200,7 @@ export function ExerciseCard({
   topic,
   onHear,
   listenLive,
+  micPlace = "browser",
   onSaidRight,
   onSkipSpeaking,
   onTryAgain,
@@ -537,7 +554,8 @@ export function ExerciseCard({
         : e.kind === "use"
           ? (feedback?.better ?? submitted ?? e.answer)
           : (e.prompt.sentence ?? e.answer);
-  const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
+  const spoken = resultSpoken(e, resultDutch);
+  const resultSpeech = spoken.text;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Your words → Practice).
@@ -566,7 +584,7 @@ export function ExerciseCard({
         <div className="ex-meet">
           <p className="ex-prompt-row">
             {onSpeak ? (
-              <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+              <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
             ) : null}
             <span className="ex-meet-word ex-dutch" lang="nl">
               {e.prompt.text}
@@ -639,7 +657,10 @@ export function ExerciseCard({
       ) : mode !== "dictation" ? (
         <div className="ex-prompt-row">
           {sayFirst ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} label="Play the word" />
+            <SpeakButton
+              onClick={() => onSpeak(e.prompt.text)}
+              {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
+            />
           ) : null}
           <PromptText text={e.prompt.text} dutch={dutchPrompt} />
           {sayFirst ? (
@@ -699,7 +720,7 @@ export function ExerciseCard({
                 {choice}
                 <SpeakButton
                   onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
-                  label={`Play “${c}”`}
+                  word={c}
                 />
               </div>
             ) : (
@@ -805,7 +826,12 @@ export function ExerciseCard({
 
       {mode === "say" && !answered ? (
         <>
-          <SayIt onHear={onHear} live={listenLive} onHeard={(heard) => submit(heard)} />
+          <SayIt
+            onHear={onHear}
+            live={listenLive}
+            onHeard={(heard) => submit(heard)}
+            micPlace={micPlace}
+          />
           {onSkipSpeaking ? (
             <div className="ex-foot">
               <Button variant="ghost" onClick={onSkipSpeaking}>
@@ -949,6 +975,7 @@ export function ExerciseCard({
           className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
           data-writing-feedback={e.kind === "use" ? "" : undefined}
           role="status"
+          aria-live="polite"
           ref={e.kind === "use" ? writingFeedback : undefined}
         >
           <p className="ex-verdict">
@@ -975,11 +1002,7 @@ export function ExerciseCard({
             {onSpeak ? (
               <SpeakButton
                 onClick={() => say(resultSpeech)}
-                label={
-                  e.kind === "word-choice" || e.kind === "meaning-choice"
-                    ? "Play the Dutch word"
-                    : "Play the sentence"
-                }
+                {...(spoken.sentence ? { label: "Play the sentence" } : { word: resultSpeech })}
               />
             ) : null}
             <span>
@@ -1237,152 +1260,6 @@ function Pairs({
   );
 }
 
-/** The mic for "Say this sentence": tap to talk, tap to stop; then what was heard is sent. */
-function SayIt({
-  onHear,
-  live,
-  onHeard,
-}: {
-  onHear: ((recording: Blob) => Promise<string>) | undefined;
-  live: { start: () => Promise<string>; stop: () => void } | undefined;
-  onHeard: (heard: string) => void;
-}) {
-  const [state, setState] = useState<"idle" | "on" | "listening">("idle");
-  const [why, setWhy] = useState<string | null>(null);
-  const rec = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null);
-  const alive = useRef(true);
-  // Only on leaving: a new `live` object on a re-render must not stop the listening.
-  const liveRef = useRef(live);
-  liveRef.current = live;
-  const listeningLive = useRef(false);
-  useEffect(
-    () => () => {
-      alive.current = false;
-      rec.current?.cancel();
-      if (listeningLive.current) liveRef.current?.stop();
-    },
-    [],
-  );
-  // M starts and stops the mic, like a tap.
-  const toggle = useRef<() => void>(() => undefined);
-  useEffect(() => {
-    const key = (ev: KeyboardEvent) => {
-      if (!/^m$/i.test(ev.key) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      // Not while typing, or while a dialog (the word card) owns the keys.
-      if (shortcutBlocked(ev)) return;
-      ev.preventDefault();
-      toggle.current();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-  if (!onHear && !live)
-    return <p className="ex-hint">Speaking needs the server that prepares texts.</p>;
-  /** The phone listens itself and stops after a pause, or on the second tap. */
-  const startLive = async (l: NonNullable<typeof live>) => {
-    setState("on");
-    listeningLive.current = true;
-    try {
-      const heard = await l.start().finally(() => (listeningLive.current = false));
-      if (!alive.current) return;
-      if (heard.trim()) onHeard(heard);
-      else {
-        setWhy("Nothing heard. Try again.");
-        setState("idle");
-      }
-    } catch (err) {
-      if (!alive.current) return;
-      setWhy(err instanceof Error ? err.message : "Speech recognition didn't work. Try again.");
-      setState("idle");
-    }
-  };
-  const start = async () => {
-    setWhy(null);
-    if (live) return startLive(live);
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      const parts: Blob[] = [];
-      mr.ondataavailable = (ev) => parts.push(ev.data);
-      mr.start();
-      const open = stream;
-      const done = () => open.getTracks().forEach((t) => t.stop());
-      rec.current = {
-        stop: () =>
-          new Promise<Blob>((ok) => {
-            mr.onstop = () => {
-              done();
-              ok(new Blob(parts, { type: mr.mimeType }));
-            };
-            mr.stop();
-          }),
-        cancel: () => {
-          if (mr.state !== "inactive") mr.stop();
-          done();
-        },
-      };
-      setState("on");
-    } catch (err) {
-      // The mic opened but recording didn't start: close it again.
-      stream?.getTracks().forEach((t) => t.stop());
-      const name = err instanceof DOMException ? err.name : "";
-      setWhy(
-        name === "NotAllowedError"
-          ? "The microphone isn't allowed."
-          : name === "NotFoundError"
-            ? "No microphone found."
-            : "The microphone didn't start.",
-      );
-    }
-  };
-  const stop = async () => {
-    if (live) {
-      setState("listening");
-      live.stop();
-      return;
-    }
-    const r = rec.current;
-    rec.current = null;
-    if (!r) return;
-    setState("listening");
-    try {
-      const heard = await onHear!(await r.stop());
-      // Gone meanwhile (the lesson ended): the answer belongs to no exercise now.
-      if (alive.current) onHeard(heard);
-    } catch {
-      if (!alive.current) return;
-      setWhy("Couldn't hear that. Try again.");
-      setState("idle");
-    }
-  };
-  toggle.current = () => {
-    if (state === "listening") return;
-    void (state === "on" ? stop() : start());
-  };
-  return (
-    <div className="ex-say-it">
-      <button
-        type="button"
-        className={cn("ex-mic", state === "on" && "on")}
-        disabled={state === "listening"}
-        onClick={() => void (state === "on" ? stop() : start())}
-        aria-label={state === "on" ? "Stop and check" : "Start talking"}
-      >
-        {state === "on" ? <Square size={22} aria-hidden /> : <Mic size={26} aria-hidden />}
-      </button>
-      <span className="ex-hint" role="status">
-        {why ??
-          (state === "on"
-            ? "Talking… tap to stop."
-            : state === "listening"
-              ? "Listening…"
-              : "Tap and say it.")}
-      </span>
-    </div>
-  );
-}
-
 /** Fold a word for comparing: lower case, no punctuation at the edges. */
 const fold = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 
@@ -1450,10 +1327,21 @@ function editDistance(a: string, b: string): number {
 const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;
 
 /** The round speaker button next to Dutch text. */
-function SpeakButton({ onClick, label }: { onClick: () => void; label: string }) {
+function SpeakButton({
+  onClick,
+  label,
+  word,
+}: {
+  onClick: () => void;
+  label?: string;
+  /** The Dutch word it says, which names it. */
+  word?: string;
+}) {
+  const name = usePlayName(word);
   return (
-    <button type="button" className="ex-say" onClick={onClick} aria-label={label}>
+    <button type="button" className="ex-say" onClick={onClick} aria-label={label} {...name.props}>
       <Volume2 size={15} aria-hidden />
+      {name.parts}
     </button>
   );
 }
@@ -1465,11 +1353,13 @@ function dutchChoice(e: Exercise): boolean {
 
 export interface ExerciseProgressProps {
   done: number;
+  /** The exercise the learner is on, from 1, as the count beside the bar says it. */
+  at: number;
   total: number;
 }
 
 /** Thin session progress bar with an accessible label. */
-export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
+export function ExerciseProgress({ done, at, total }: ExerciseProgressProps) {
   const share = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div
@@ -1479,6 +1369,7 @@ export function ExerciseProgress({ done, total }: ExerciseProgressProps) {
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}
+      aria-valuetext={`${at} of ${total}`}
     >
       {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
       <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />

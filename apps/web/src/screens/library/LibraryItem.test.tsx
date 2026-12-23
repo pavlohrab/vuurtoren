@@ -93,3 +93,10 @@ describe("LibraryItem", () => {
     expect(await screen.findByText("about A1")).toBeVisible();
   });
 });
+
+describe("LibraryItem's menu", () => {
+  it("a cover's menu is named Menu of its title", async () => {
+    show(false);
+    expect(await screen.findByRole("button", { name: "Menu of Een brief" })).toBeVisible();
+  });
+});

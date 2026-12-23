@@ -50,6 +50,7 @@ import {
   androidListenAvailable,
   androidStopListening,
 } from "../platform/androidListen.js";
+import { micPlace } from "../platform/index.js";
 import { useServices } from "../services/context.js";
 import type { PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
@@ -1054,7 +1055,11 @@ function Session({
             Esc
           </kbd>
         </button>
-        <ExerciseProgress done={index + (feedback ? 1 : 0)} total={exercises.length} />
+        <ExerciseProgress
+          done={index + (feedback ? 1 : 0)}
+          at={index + 1}
+          total={exercises.length}
+        />
         <span className="practice-count">
           <Count
             value={index + 1}
@@ -1123,6 +1128,7 @@ function Session({
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}
+          micPlace={micPlace()}
           {...(phoneListens
             ? { listenLive: { start: androidListen, stop: androidStopListening } }
             : {})}

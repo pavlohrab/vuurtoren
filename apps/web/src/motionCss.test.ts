@@ -16,12 +16,43 @@ function files(dir: string, ext: string): string[] {
 const read = (f: string) => readFileSync(f, "utf8");
 const APP_CSS = ["src/index.css", ...files("src/screens", ".css")];
 const APP_TSX = files("src", ".tsx");
+/** Every stylesheet and every source file of the app, tests left out. */
+const CSS_FILES = files("src", ".css");
+const TS_FILES = [...files("src", ".ts"), ...APP_TSX];
 const indexCss = read("src/index.css");
 const siteLookCss = read("src/siteLook.css");
 
 describe("app motion CSS", () => {
   it.each(APP_CSS)("%s: every --dur-fill motion uses --ease-fill", (f) => {
     expect(read(f)).not.toMatch(/var\(--dur-fill\)\s+var\(--ease-(?!fill)/);
+  });
+});
+
+describe("springs in the app", () => {
+  it.each(CSS_FILES)("%s: no linear() curve (the springs are tokens in @app/ui)", (f) => {
+    expect(read(f)).not.toMatch(/linear\(/);
+  });
+  it.each(CSS_FILES)("%s: each spring is used once, with its own time", (f) => {
+    for (const r of cssRules(read(f))) {
+      const decls = r.body
+        .split(";")
+        .map((d) => d.trim())
+        .filter(Boolean);
+      for (const d of decls) {
+        const m = /var\(--spring-(sheet|card|pop)\)/.exec(d);
+        if (!m) continue;
+        expect(d, `${f} ${r.selector}`).toContain(`var(--spring-${m[1]}-d) var(--spring-${m[1]})`);
+        const prop = d.split(":")[0];
+        expect(
+          decls.filter((e) => e.split(":")[0] === prop),
+          `${f} ${r.selector}`,
+        ).toHaveLength(1);
+      }
+    }
+  });
+  it("no retired curve is left", () => {
+    for (const f of [...CSS_FILES, ...TS_FILES])
+      expect(read(f), f).not.toMatch(/--ease-(pop|spring)|easePop|easeSpring/);
   });
 });
 
@@ -183,13 +214,13 @@ describe("pairs and a miss (G7, G8)", () => {
       ["100%", "transform: none;"],
     ]);
   });
-  it("a miss shakes in --dur-slow and a done pair pops in --dur", () => {
+  it("a miss shakes in --dur-slow and a done pair pops on the pop spring", () => {
     const rules = cssRules(indexCss);
     const miss = rules.find((r) => r.selector.includes(".practice-move .ex-pair--miss"))!;
     expect(miss.selector).toContain(".practice-move .ex-choice--wrong");
     expect(miss.body).toMatch(/animation:\s*practice-shake var\(--dur-slow\) var\(--ease-in-out\)/);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--done")!.body).toMatch(
-      /animation:\s*practice-pop var\(--dur\) var\(--ease-pop\)/,
+      /^animation:\s*practice-pop var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
   });
   it("lesson motion uses tokens only", () => {
@@ -202,46 +233,54 @@ describe("pairs and a miss (G7, G8)", () => {
 
 describe("review cards (H3, H4)", () => {
   const reviewCss = read("src/screens/review/review.css");
-  it("the card after an answer rises from .6 opacity in --dur by translate and scale, which a drag can take over", () => {
+  it("the card after an answer has no CSS entrance: the rise is drawn in the drag's own transform", () => {
     const rules = cssRules(reviewCss);
-    expect(rules.find((r) => r.selector === ".review-card[data-enter]")!.body).toMatch(
-      /animation:\s*review-card-in var\(--dur\) var\(--ease-out\)/,
-    );
-    // Not `transform`: an animation on it would hold the card still under a finger until it ends.
-    const k = rules.filter((r) => r.at.includes("@keyframes review-card-in"));
-    expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["from", "translate: 0 8px; scale: 0.96; opacity: 0.6;"],
-    ]);
+    // A keyframe entrance as well would draw the rise twice (useSwipeCard's `rise()` draws it).
+    expect(rules.filter((r) => r.selector.includes("[data-enter]"))).toEqual([]);
+    expect(reviewCss).not.toMatch(/@keyframes\s+review-card-in/);
   });
-  it("with reduced motion the card after an answer does not rise: the override is as specific", () => {
-    const off = cssRules(reviewCss).find(
-      (r) =>
-        r.at.includes("@media (prefers-reduced-motion: reduce)") &&
-        r.selector === ".review-card[data-enter]",
-    );
-    expect(off?.body).toMatch(/animation:\s*none/);
+  it("with reduced motion no CSS moves the card either: the rise is a fade in useSwipeCard", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector.startsWith(".review-card"));
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/animation|transition/);
   });
-  it("a short drag springs back in --dur --ease-out", () => {
-    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card" && !r.at.length);
-    expect(card.map((r) => r.body).join("\n")).toMatch(
-      /transition:\s*transform var\(--dur\) var\(--ease-out\)/,
-    );
+  it("a short drag springs back on the card spring, with no CSS transition in the way", () => {
+    const card = cssRules(reviewCss).filter((r) => r.selector === ".review-card");
+    expect(card.length).toBeGreaterThan(0);
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/transition/);
   });
 });
 
 describe("the word stack (H5, H7, H9)", () => {
   const stackCss = read("src/screens/words/wordStack.css");
-  it("the card has no drag variables; it flies in --dur --ease-out", () => {
-    const rules = cssRules(stackCss);
+  const rules = cssRules(stackCss);
+  it("the card has no drag variables and no CSS flight or transition: useSwipeCard draws its moves", () => {
     expect(stackCss).not.toMatch(/--drag-/);
-    expect(rules.find((r) => r.selector === ".word-stack-card[data-leaving]")!.body).toBe(
-      "transition: transform var(--dur) var(--ease-out);",
+    expect(rules.filter((r) => r.selector.includes("[data-leaving]"))).toEqual([]);
+    expect(rules.filter((r) => r.selector.includes("[data-dragging]"))).toEqual([]);
+    const card = rules.filter((r) => r.selector.startsWith(".word-stack-card"));
+    expect(card.length).toBeGreaterThan(0);
+    expect(card.map((r) => r.body).join("\n")).not.toMatch(/transition|animation:\s*word/);
+  });
+  it("the card after an answer has no CSS entrance: the rise is drawn in the drag's own transform", () => {
+    // A keyframe entrance as well would draw the rise twice (useSwipeCard's `rise()` draws it).
+    expect(rules.filter((r) => r.selector.includes("[data-enter]"))).toEqual([]);
+    expect(stackCss).not.toMatch(/@keyframes\s+word-stack-in/);
+  });
+  it("the thrown copy sits over the card and takes no room while it flies", () => {
+    expect(rules.find((r) => r.selector === ".word-stack-deck > .k-swipe-copy")!.body).toBe(
+      "position: absolute; inset: 0; z-index: 1;",
     );
   });
-  it("the next card rises by translate and scale, which a drag can take over", () => {
-    const k = cssRules(stackCss).filter((r) => r.at.includes("@keyframes word-stack-in"));
-    expect(k.map((r) => [r.selector, r.body])).toEqual([
-      ["from", "translate: 0 10px; scale: 0.96;"],
+  it("the label shows on the side the card leans to, as much as it leans, with no transition", () => {
+    const sides = rules.find((r) => r.selector.includes('.word-stack-card[data-lean="right"]'))!;
+    expect(sides.selector.split(",").map((x) => x.trim())).toEqual([
+      '.word-stack-card[data-lean="right"] .word-stack-stamp--known',
+      '.word-stack-card[data-lean="left"] .word-stack-stamp--learn',
     ]);
+    expect(
+      rules.find((r) => r.selector.includes('.word-stack-card[data-lean="right"]'))!.body,
+    ).toBe("opacity: var(--lean, 0);");
+    const stamp = rules.filter((r) => r.selector.includes(".word-stack-stamp"));
+    expect(stamp.map((r) => r.body).join("\n")).not.toMatch(/transition/);
   });
 });

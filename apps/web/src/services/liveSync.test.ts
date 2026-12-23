@@ -2091,7 +2091,7 @@ describe("secrets in the key store, not in plain storage", () => {
     });
   });
 
-  it("Retry goes past a WebDAV 403's wait, never past a 429's", async () => {
+  it("Try again goes past a WebDAV 403's wait, never past a 429's", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const dav = { status: 0, calls: 0 };
     const inner = fakeDav(new Map(), new Set());
@@ -2140,10 +2140,10 @@ describe("secrets in the key store, not in plain storage", () => {
     clock.t += 60_000;
     expect(await laptop.sync.auto("timer")).toMatchObject({ ran: false });
     expect(dav.calls).toBe(1);
-    // The person fixed the share and presses Retry: one try now.
+    // The person fixed the share and presses Try again: one try now.
     await laptop.sync.auto("start");
     expect(dav.calls).toBe(2);
-    // A 429 asks the app to wait: Retry sends nothing and says why again.
+    // A 429 asks the app to wait: Try again sends nothing and says why again.
     dav.status = 429;
     clock.t += 16 * 60_000;
     await laptop.sync.auto("timer");
@@ -2306,7 +2306,7 @@ describe("secrets in the key store, not in plain storage", () => {
     expect(busy.calls).toBe(2);
   });
 
-  it("while a 429's wait runs, leaving sends nothing and Retry says the reason again", async () => {
+  it("while a 429's wait runs, leaving sends nothing and Try again says the reason again", async () => {
     const clock = { t: Date.UTC(2026, 10, 26, 9) };
     const busy = { on: false, calls: 0 };
     const inner = fakeServer(new Map(), "ksync_t");
@@ -2335,7 +2335,7 @@ describe("secrets in the key store, not in plain storage", () => {
     clock.t += 30_000;
     await laptop.sync.services.syncBeforeLeaving!();
     expect(busy.calls).toBe(1);
-    // Retry in the top bar's popover runs as a start: it sends nothing and gives the reason again.
+    // Try again in the top bar's popover runs as a start: it sends nothing and gives the reason again.
     const retried = await laptop.sync.auto("start");
     expect(retried).toMatchObject({ ran: false, place: "server", stopped: null });
     expect((retried.error as Error).message).toBe(said);

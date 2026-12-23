@@ -8,7 +8,7 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Dumbbell, MessagesSquare, RotateCcw } from "lucide-react";
-import { Button, Skeleton, TextCover, useNativeMode } from "@app/ui";
+import { Button, formatNumber as fmt, Skeleton, TextCover, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { isFinished, pickContinue } from "../textPages.js";
@@ -20,8 +20,6 @@ import { storyCoverUrl } from "../services/storyCovers.js";
 import { coverLine } from "./library/coverLine.js";
 import { plural } from "../format.js";
 import { UpLink } from "../shell/UpLink.js";
-
-const fmt = (n: number) => n.toLocaleString("en");
 
 /** The end reached with less than 90% of the text seen for 2 s (a scrub, a jump, a fast scroll). */
 const END_NOT_READ = "You reached the end. Some parts of the text are still unread.";

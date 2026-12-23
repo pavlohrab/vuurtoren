@@ -661,6 +661,30 @@ for (const size of SIZES) {
       }
     });
 
+    test("a card in Check your level opens its word when a finger moves 16 to 24 px", async ({
+      page,
+    }) => {
+      // Past the finger's 16 px the card is taken, so no click of its own comes; within 24 px
+      // of the start it is still a tap, and the sheet stays open after it.
+      await page.goto("/?demo");
+      await expect(page.getByText("Demo data")).toBeVisible();
+      await page.goto("/words/all?layout=cards");
+      const card = page.getByRole("group", { name: /Swipe right/ });
+      await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
+      const word = await card.locator("h2").textContent();
+      const shell = page.locator(".shell");
+      const box = (await card.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await swipe(page, [x, y], [x + 20, y], { steps: 4 });
+      await expect(shell).toHaveAttribute("data-inspector", "open");
+      await page.waitForTimeout(300);
+      await expect(shell, "a moment later").toHaveAttribute("data-inspector", "open");
+      // Nothing was answered.
+      await expect(page.getByRole("status").filter({ hasText: /Marked|Kept/ })).toHaveCount(0);
+      await expect(card.locator("h2")).toHaveText(word!);
+    });
+
     test("a row of the word list opens its word again after the sheet is closed", async ({
       page,
     }) => {
@@ -884,14 +908,21 @@ for (const size of SIZES) {
             for (const el of document.querySelectorAll<HTMLElement>(sel)) {
               const b = el.getBoundingClientRect();
               if (b.width === 0 || b.height === 0) continue;
-              // A small control can take taps around it: an absolute ::before set outside its
-              // edges (the cover's "…"). Count that area, as a finger does.
+              // A small control can take taps around it: an absolute ::before centered on it,
+              // larger than it is (the cover's "…"). Count that area, as a finger does.
               const pre = getComputedStyle(el, "::before");
-              const out_ = (v: string) => Math.max(0, -(parseFloat(v) || 0));
-              const hit = pre.content !== "none" && pre.position === "absolute";
+              // One that is off its center counts for nothing: its far side would be out of reach.
+              const mid = (at: string, size: string, full: number, shift: number) =>
+                Math.abs(parseFloat(at) + shift + parseFloat(size) / 2 - full / 2) <= 1.5;
+              const t = new DOMMatrix(pre.transform === "none" ? "" : pre.transform);
+              const hit =
+                pre.content !== "none" &&
+                pre.position === "absolute" &&
+                mid(pre.left, pre.width, el.clientWidth, t.e) &&
+                mid(pre.top, pre.height, el.clientHeight, t.f);
               const r = {
-                width: b.width + (hit ? out_(pre.left) + out_(pre.right) : 0),
-                height: b.height + (hit ? out_(pre.top) + out_(pre.bottom) : 0),
+                width: Math.max(b.width, hit ? parseFloat(pre.width) || 0 : 0),
+                height: Math.max(b.height, hit ? parseFloat(pre.height) || 0 : 0),
               };
               if (r.height < min - 0.5 || (which === "both" && r.width < min - 0.5)) {
                 const name = el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
@@ -1039,8 +1070,9 @@ test.describe("Review on a phone 412x915", () => {
     await page.goto("/?demo");
     await expect(page.getByText("Demo data")).toBeVisible();
     await page.goto("/review");
-    const card = page.locator(".review-card");
-    const word = page.locator(".review-word");
+    // Not the thrown copy, which keeps the card's classes while it flies.
+    const card = page.locator(".review-card:not(.k-swipe-copy)");
+    const word = card.locator(".review-word");
     const answered = page.getByRole("status").filter({ hasText: "answered" });
     await expect(answered).toHaveText(/^0 answered/);
     // No help line: the answer buttons carry the arrows of their swipes.
@@ -1077,7 +1109,7 @@ test.describe("Review on a phone 412x915", () => {
     await expect(word).not.toHaveText(first!);
 
     // A card longer than the screen scrolls up and down inside itself and answers nothing.
-    await page.locator(".review-sentence").evaluate((el) => {
+    await card.locator(".review-sentence").evaluate((el) => {
       el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
     });
     await expect(card).toHaveAttribute("data-long", "");

@@ -45,6 +45,7 @@ const KEEP_OPEN = [
   ".k-sbs",
   "[data-radix-popper-content-wrapper]",
   "[role=dialog]",
+  "[role=alertdialog]",
   "[role=menu]",
 ].join(",");
 

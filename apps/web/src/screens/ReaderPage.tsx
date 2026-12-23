@@ -33,6 +33,7 @@ import {
   useTextSearch,
 } from "./reader/annotations/SearchBox.js";
 import { useJump } from "./reader/annotations/useJump.js";
+import { pageShift, useHeldPage } from "./reader/heldPage.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
 import { Ribbon } from "./reader/annotations/Ribbon.js";
@@ -49,7 +50,12 @@ import {
   placeHighlights,
   wordSpan,
 } from "./reader/annotations/HighlightLayer.js";
-import { SelectionBar, selectedWords, sentenceRun } from "./reader/annotations/SelectionBar.js";
+import {
+  SelectionBar,
+  selBox,
+  selectedWords,
+  sentenceRun,
+} from "./reader/annotations/SelectionBar.js";
 import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
 import { wordEl } from "./reader/annotations/wordIndex.js";
 import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
@@ -174,7 +180,9 @@ const ROOM_FOR_BOTH = 480 + 44;
 
 /** A menu or a sheet is open, so the bar stays. */
 const toolsInUse = () =>
-  document.querySelector('.topbar [aria-expanded="true"], [role="menu"], [role="dialog"]') !== null;
+  document.querySelector(
+    '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"], [role="alertdialog"]',
+  ) !== null;
 
 /** The sentence numbers of a page's words, in text order. */
 function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
@@ -209,6 +217,7 @@ const WIDGET_SELECTOR = [
   "[contenteditable=true]",
   "[data-tok]",
   "[role=dialog]",
+  "[role=alertdialog]",
   "[role=slider]",
   "[role=tab]",
   "[role=radio]",
@@ -221,7 +230,8 @@ const WIDGET_SELECTOR = [
   "[role=spinbutton]",
 ].join(",");
 /** Overlays that own Esc (closing them must not also clear the selection). */
-const OVERLAY_SELECTOR = "[role=dialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
+const OVERLAY_SELECTOR =
+  "[role=dialog],[role=alertdialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
 
 /**
  * Where a margin mark's popover goes: under the line of the last marked word, from the reading
@@ -623,7 +633,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       if (!el || !bar) return;
       const s = shift(el);
       const box = el.getBoundingClientRect();
-      const margin = { left: box.left - s.x, top: box.top - s.y };
+      // The page moved up for the keyboard (heldPage.ts) takes the margin row with it, not the bar.
+      const margin = { left: box.left - s.x, top: box.top - s.y + pageShift(pageRef.current) };
       const slide = shift(bar);
       const vars: Record<string, string> = {};
       let leftmost = box.width;
@@ -1552,6 +1563,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       jumpHere.current = true;
     },
   });
+  /** The words an open note is about (set below, with the selection). */
+  const noteWords = useRef<() => DOMRect | null>(() => null);
+  // A field in use holds the page's height: the keyboard does not lay the text out again.
+  const heldJump = useHeldPage(flow && !complete, pageRef, () => noteWords.current());
   /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
   const jumpFromContents = (char: number, to?: { word?: boolean }) => {
     const phone = phoneWide();
@@ -1563,7 +1578,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setJumpedTo(book ? { char, screen: null } : null);
     jumpHere.current = false;
     focusAfterJump.current = null;
-    if (jump(char, to)) {
+    const moved = jump(char, to);
+    const text = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
+    heldJump(text ? wordAtChar(text, char, charOfToken) : null, () => jumpFromContents(char, to));
+    if (moved) {
       if (phone) focusAfterJump.current = char;
       return;
     }
@@ -1814,6 +1832,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       return true;
     },
   });
+  useEffect(() => {
+    noteWords.current = () => {
+      const box = selBox(turnEl, sel ?? hlSel, sel ? selHeld : undefined);
+      return box.height > 0 ? box : null;
+    };
+  });
   const closeSel = useCallback(() => setSel(null), []);
   const closeHl = useCallback(() => setHlHeld(null), []);
   /** The focus goes back to word `i` as the bar closes (as Esc does), not to the page's top. */
@@ -1922,7 +1946,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           action={
             <div className="row">
               <Button variant="primary" onClick={() => void reading.refetch()}>
-                Retry
+                Try again
               </Button>
               <UpLink to="/" className="k-btn">
                 Back to Read
@@ -1959,7 +1983,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             disabled={reading.isFetching}
             onClick={() => void reading.refetch()}
           >
-            Retry word help
+            Try word help again
           </Button>
           <div lang={data.text.lang} className="reader-plain-content">
             {data.text.content}

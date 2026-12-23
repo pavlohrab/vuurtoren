@@ -335,7 +335,8 @@ describe("Practice session", () => {
       } else if (e.choices) {
         await user.click(
           within(screen.getByRole("group", { name: "Answers" })).getByRole("button", {
-            name: new RegExp(`${e.answer.replace(".", "\\.")}$`),
+            // The number key, then the word: its speaker is named "Play {word}".
+            name: new RegExp(`^\\d\\s*${e.answer.replace(".", "\\.")}$`),
           }),
         );
       } else {
@@ -724,9 +725,54 @@ describe("Practice session", () => {
     const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
     const { answers, user } = setup([say, gender]);
     await begin(user);
-    // No recogniser and no language server in the test: no mic, one plain line.
-    expect(await screen.findByText("Speaking needs the server that prepares texts.")).toBeVisible();
+    // No recogniser and no language server in the test: the mic is off, with one plain line.
+    expect(
+      await screen.findByText(
+        "Speaking needs the server that prepares texts. You can skip this one.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start talking" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(answers).toHaveLength(0);
+  });
+
+  it("a refused microphone on the phone says where to allow it, and speaking can be skipped", async () => {
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: true, os: "android" },
+      configurable: true,
+    });
+    window.VuurtorenListen = {
+      available: () => true,
+      start: (id) => window.__vuurtorenListenDone?.(id, "", "permission"),
+      stop: () => undefined,
+    };
+    try {
+      const say = {
+        id: "say-1",
+        kind: "say",
+        skill: "recall",
+        key: "deur",
+        instruction: "Say this sentence",
+        prompt: { text: "De deur is open.", sentence: "De deur is open." },
+        answer: "De deur is open.",
+      } as Exercise;
+      const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
+      const { answers, user } = setup([say, gender]);
+      await begin(user);
+      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      expect(
+        await screen.findByText(/Settings → Apps → Vuurtoren → Permissions → Microphone/),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: /talk now/ }));
+      expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
+      expect(answers).toHaveLength(0);
+    } finally {
+      Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+      delete window.VuurtorenListen;
+      delete window.__vuurtorenListenDone;
+    }
   });
 
   it("asks before ending with Escape once something was answered", async () => {
@@ -965,6 +1011,20 @@ describe("Practice session", () => {
       expect(await screen.findByText("2 of 2")).toBeInTheDocument();
     });
 
+    it("the bar says the same number as the count beside it, before and after the answer", async () => {
+      const { user } = setup(choices);
+      await begin(user);
+      await screen.findByText("1 of 2");
+      const bar = screen.getByRole("progressbar", { name: "Session progress" });
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("1");
+      expect(await fed(RIGHT)).toBeInTheDocument();
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("{Enter}");
+      await screen.findByText("2 of 2");
+      expect(bar).toHaveAttribute("aria-valuetext", "2 of 2");
+    });
+
     // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
     // Enter routing lives, with spies instead of counting the voice's calls.
 
@@ -975,7 +1035,9 @@ describe("Practice session", () => {
       await user.keyboard("1");
       expect(await fed(RIGHT)).toBeInTheDocument();
       await user.keyboard("{Tab}");
-      screen.getByRole("button", { name: "Play the Dutch word" }).focus();
+      // The speaker in the band; the prompt's speaker has the same name.
+      const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
+      band.getByRole("button", { name: "Play de gracht" }).focus();
       speak.mockClear();
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());
@@ -1018,7 +1080,7 @@ describe("Practice session", () => {
       } as Exercise;
       const { user } = setup([meet, pairs, choices[0]!]);
       await begin(user);
-      await user.click(await screen.findByRole("button", { name: "Play the word" }));
+      await user.click(await screen.findByRole("button", { name: "Play de gracht" }));
       await user.keyboard("{Enter}");
       const dutch = await screen.findByRole("group", { name: "Dutch" });
       const meanings = screen.getByRole("group", { name: "Meanings" });

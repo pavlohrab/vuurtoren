@@ -123,7 +123,8 @@ async function longReview(page: Page, side: "front" | "back"): Promise<void> {
   await page.locator(".review-sentence").evaluate((el, long) => {
     el.textContent = long.repeat(6);
   }, LONG);
-  await page.waitForTimeout(300);
+  // Past the grade buttons' arming: they take a press 300 ms after Show answer.
+  await page.waitForTimeout(320);
 }
 
 for (const size of COMPUTERS) {

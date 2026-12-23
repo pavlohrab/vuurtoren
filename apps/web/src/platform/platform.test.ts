@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopBridge } from "../desktop/bridge.js";
-import { currentDevice, isAndroidApp } from "./index.js";
+import { currentDevice, isAndroidApp, micPlace } from "./index.js";
 
 const PIXEL =
   "Mozilla/5.0 (Linux; Android 16; sdk_gphone64_x86_64 Build/BP22.250325.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/133.0.0.0 Mobile Safari/537.36";
@@ -66,5 +66,20 @@ describe("currentDevice", () => {
     expect(currentDevice().kind).toBe("desktop");
     withBridge(undefined, false);
     expect(currentDevice().kind).toBe("browser");
+  });
+});
+
+describe("micPlace", () => {
+  it("is where the microphone is allowed on this device", () => {
+    withBridge({ home: true, os: "android" }, true);
+    expect(micPlace()).toBe("phone");
+    withBridge({ home: true, os: "linux" }, true);
+    expect(micPlace()).toBe("linux");
+    withBridge({ home: true, os: "windows" }, true);
+    expect(micPlace()).toBe("desktop");
+    withBridge({ home: true, os: "macos" }, true);
+    expect(micPlace()).toBe("desktop");
+    withBridge(undefined, false);
+    expect(micPlace()).toBe("browser");
   });
 });

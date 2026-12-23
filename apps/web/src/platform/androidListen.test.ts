@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { micCause } from "@app/ui";
 import { androidListen, androidListenAvailable, androidStopListening } from "./androidListen.js";
 
 function bridge(available = true) {
@@ -47,6 +48,36 @@ describe("androidListen", () => {
     const odd = androidListen();
     window.__vuurtorenListenDone?.(lastId(b), "", "something-new");
     await expect(odd).rejects.toThrow("Speech recognition didn't work. Try again.");
+  });
+
+  /** What a listen rejects with for one of the phone's codes. */
+  const failed = async (code: string): Promise<unknown> => {
+    const b = bridge();
+    const heard = androidListen();
+    window.__vuurtorenListenDone?.(lastId(b), "", code);
+    return heard.then(
+      () => null,
+      (e: unknown) => e,
+    );
+  };
+
+  it("no permission and no recognizer are causes", async () => {
+    expect(micCause(await failed("permission"))).toBe("denied");
+    expect(micCause(await failed("unavailable"))).toBe("stt");
+    expect(micCause(await failed("language"))).toBe("stt");
+    delete window.VuurtorenListen;
+    expect(micCause(await androidListen().catch((e: unknown) => e))).toBe("stt");
+  });
+
+  it.each([
+    ["network", "Speech recognition needs the internet, and it isn't there."],
+    ["busy", "Speech recognition is busy. Try again."],
+    ["audio", "The microphone didn't work."],
+    ["other", "Speech recognition didn't work. Try again."],
+  ])("%s keeps its line, because another try can help", async (code, line) => {
+    const err = await failed(code);
+    expect(micCause(err)).toBeNull();
+    expect((err as Error).message).toBe(line);
   });
 
   it("stops early through the bridge, and answers only the listen it belongs to", async () => {

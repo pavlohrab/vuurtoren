@@ -137,7 +137,7 @@ describe("ReaderPage", () => {
     expect(await screen.findByRole("heading", { name: /stad/ })).toBeInTheDocument();
   });
 
-  it("shows the real error and a Retry button when the text fails to load", async () => {
+  it("shows the real error and a Try again button when the text fails to load", async () => {
     let fail = true;
     setup("/read/t-utrecht", (s) => ({
       ...s,
@@ -149,7 +149,7 @@ describe("ReaderPage", () => {
     expect(await screen.findByText("The database is locked")).toBeInTheDocument();
     expect(screen.queryByText("This text was not found")).toBeNull();
     fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
       await screen.findByText(/^You are at 0% of the text · \d+ min left$/),
     ).toBeInTheDocument();
@@ -202,7 +202,7 @@ describe("ReaderPage", () => {
     expect(await screen.findByText("Word help is unavailable for now.")).toBeVisible();
     expect(screen.getByRole("article")).toHaveTextContent(/trein/);
     valid = true;
-    await userEvent.click(screen.getByRole("button", { name: "Retry word help" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try word help again" }));
     // Back on the page it was on: the second, part of the way in.
     expect(
       await screen.findByText(/^You are at [1-9]\d*% of the text · \d+ min left$/),

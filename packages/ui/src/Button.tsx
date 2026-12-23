@@ -3,7 +3,7 @@ import { cn } from "./cn.js";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "md" | "sm";
+  size?: "md" | "sm" | "lg";
   /** Square icon-only button; pass an aria-label. */
   icon?: boolean;
 }
@@ -24,6 +24,7 @@ export function Button({
         "k-btn",
         `k-btn--${variant}`,
         size === "sm" && "k-btn--sm",
+        size === "lg" && "k-btn--lg",
         icon && "k-btn--icon",
         className,
       )}

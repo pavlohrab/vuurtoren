@@ -3,6 +3,7 @@ package app.vuurtoren
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -11,12 +12,14 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -73,11 +76,14 @@ class MainActivity : TauriActivity() {
    * reports those as `env(safe-area-inset-*)`, so the page also gets them from here: read once
    * at start (`window.VuurtorenInsets.get()`) and pushed when they change (rotation, a
    * navigation-mode switch) through `window.__vuurtorenInsets`. The page uses the larger of
-   * the two (`--safe-*` in packages/ui/src/styles.css).
+   * the two (`--safe-*` in packages/ui/src/styles.css). While the keyboard shows, the WebView
+   * ends above it and the bottom inset is 0, but for a tablet on its side
+   * (ShellMetrics.keyboardMargin).
    */
   override fun onWebViewCreate(webView: WebView) {
     // A card says its word as it shows, without a tap: the WebView would block that sound.
     webView.settings.mediaPlaybackRequiresUserGesture = false
+    webView.settings.textZoom = ShellMetrics.textZoom(resources.configuration.fontScale)
     webView.addJavascriptInterface(InsetsBridge(), "VuurtorenInsets")
     webView.addJavascriptInterface(ShareBridge(), "VuurtorenShare")
     webView.addJavascriptInterface(TtsBridge(), "VuurtorenTts")
@@ -93,11 +99,28 @@ class MainActivity : TauriActivity() {
         windowInsets.getInsets(
           WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
-      val density = view.resources.displayMetrics.density
-      fun css(px: Int) = Math.round(px / density)
+      val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+      // Edge to edge, Android does not resize the window for the keyboard: the page ends above it
+      // by this margin. Where the window keeps its size (margin 0), the keyboard is handled as
+      // if the margin did not exist: the WebView gets its inset and the bar's.
+      val margin =
+        ShellMetrics.keyboardMargin(
+          ime.bottom,
+          window.decorView.width,
+          window.decorView.height,
+          view.resources.displayMetrics.density,
+        )
+      val params = view.layoutParams as? ViewGroup.MarginLayoutParams
+      if (params != null && params.bottomMargin != margin) {
+        params.bottomMargin = margin
+        view.layoutParams = params
+      }
       val next =
-        "{\"top\":${css(bars.top)},\"right\":${css(bars.right)}," +
-          "\"bottom\":${css(bars.bottom)},\"left\":${css(bars.left)}}"
+        ShellMetrics.pageInsets(
+          ShellMetrics.Bars(bars.top, bars.right, bars.bottom, bars.left),
+          margin,
+          view.resources.displayMetrics.density,
+        )
       if (next != insets) {
         insets = next
         view.post {
@@ -107,10 +130,38 @@ class MainActivity : TauriActivity() {
           )
         }
       }
-      // The WebView's own handling (its env() values where it has them) stays as it was.
-      ViewCompat.onApplyWindowInsets(view, windowInsets)
+      // The WebView's own handling (its env() values where it has them) stays, without what the
+      // margin has already taken: the keyboard, which a newer WebView (139 and later) would take
+      // off the page again, and the bottom bar behind it, which would come back as
+      // env(safe-area-inset-bottom). Set to zero, not consumed, so the WebView hears of each change.
+      val rest = WindowInsetsCompat.Builder(windowInsets)
+      if (margin > 0) rest.setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+      for (type in
+        intArrayOf(
+          WindowInsetsCompat.Type.navigationBars(),
+          WindowInsetsCompat.Type.displayCutout(),
+        )) {
+        val bar = windowInsets.getInsets(type)
+        val bottom = ShellMetrics.bottomBar(bar.bottom, margin)
+        if (bottom != bar.bottom) {
+          rest.setInsets(type, Insets.of(bar.left, bar.top, bar.right, bottom))
+        }
+      }
+      ViewCompat.onApplyWindowInsets(view, rest.build())
+    }
+    // The insets can come before the window has its new size (the start, a turned tablet).
+    window.decorView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+      if (r - l != oldR - oldL || b - t != oldB - oldT) {
+        webView.post { ViewCompat.requestApplyInsets(webView) }
+      }
     }
     ViewCompat.requestApplyInsets(webView)
+  }
+
+  /** The phone's font size changed while the app is open: the activity stays, the text follows. */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    webView?.settings?.textZoom = ShellMetrics.textZoom(newConfig.fontScale)
   }
 
   /**
@@ -225,7 +276,8 @@ class MainActivity : TauriActivity() {
     when (code) {
       SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
       SpeechRecognizer.ERROR_CLIENT -> ""
-      SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "permission"
+      // startListening checked our own permission: here it is the recognizer that may not record.
+      SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "unavailable"
       SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
       SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "network"
       SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "busy"

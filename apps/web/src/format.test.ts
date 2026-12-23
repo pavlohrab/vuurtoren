@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relativeTime } from "./format.js";
+import { plural, relativeTime } from "./format.js";
 
 describe("relativeTime", () => {
   const now = new Date(2026, 10, 19, 12, 0).getTime();
@@ -9,4 +9,8 @@ describe("relativeTime", () => {
     expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3 hours ago");
     expect(relativeTime(now - 30 * 86_400_000, now)).toBe("20 Oct");
   });
+});
+
+describe("plural", () => {
+  it("plural formats big numbers", () => expect(plural(1234, "word")).toBe("1,234 words"));
 });

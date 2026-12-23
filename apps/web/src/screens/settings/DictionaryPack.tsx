@@ -22,7 +22,7 @@ import { readLocal, writeLocal } from "../../storage/local.js";
 /** "1": the language data may also download over mobile data (per device). */
 const MOBILE_DATA_KEY = "vuurtoren-packs-mobile-data";
 
-/** Nothing arrived this long after the download started: say so, with Retry. */
+/** Nothing arrived this long after the download started: say so, with Try again. */
 const STALL_MS = 20_000;
 
 /** Offline, as far as the WebView can tell. */
@@ -157,7 +157,7 @@ export function DictionaryPack({
               install.mutate();
             }}
           >
-            Retry
+            Try again
           </Button>
         </div>
       ) : (

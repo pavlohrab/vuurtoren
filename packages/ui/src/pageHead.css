@@ -1,0 +1,69 @@
+/* The page head (PageHead.tsx, element 3): a back link, the title and its one action, one line,
+   and a rule under it all. */
+.k-pagehead {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--tower);
+}
+/* It pulls up, into the page's own space above the head. It lies over the title, whose letters
+   reach a few px up out of its short line and would take the taps at the link's lower edge. */
+.k-pagehead-back {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 44px;
+  margin: -14px 0 2px;
+}
+.k-pagehead-back > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-right: 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+/* 44 px with or without an action, so the title keeps its place from page to page. The title
+   wraps beside its action; the action goes under it only when the longest word does not fit
+   beside it. */
+.k-pagehead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.k-pagehead .k-pagehead-title {
+  flex: 1 1 auto;
+  width: min-content;
+  min-width: 0;
+  margin: 0;
+  font: 800 34px/0.95 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.k-pagehead-action {
+  flex: none;
+}
+.k-pagehead .k-pagehead-line {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+/* The focus the page gave the title as it opened is for a screen reader, not a ring. */
+.k-pagehead-title[data-focus-from-open]:focus {
+  outline: none;
+}
+@media (min-width: 700px) {
+  .k-pagehead {
+    margin-bottom: 28px;
+  }
+  .k-pagehead .k-pagehead-title {
+    font-size: 44px;
+  }
+}
