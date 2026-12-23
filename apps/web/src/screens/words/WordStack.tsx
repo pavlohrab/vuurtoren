@@ -46,7 +46,13 @@ import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { type StarterIndex, levelLabel, levelOf, rankOf } from "./levels.js";
-import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
+import {
+  ALL_WORDS,
+  levelReads,
+  loadStarterIndex,
+  useCurrentLevel,
+  useLevelProgress,
+} from "./WordsRoom.js";
 import "./wordStack.css";
 
 /** Which words the stack holds. */
@@ -156,6 +162,12 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
+interface SavingAnswer {
+  key: string;
+  /** Once it is saved: how often the level's counts had been read by then. */
+  reads?: number;
+}
+
 export function WordStack({
   levels,
   initialChoice,
@@ -185,8 +197,8 @@ export function WordStack({
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
-  /** Known answers saved whose level counts are not back yet: words left stays down for them. */
-  const [saving, setSaving] = useState<readonly string[]>([]);
+  /** Known answers on their way: words left stays down for them until the level's counts have them. */
+  const [saving, setSaving] = useState<readonly SavingAnswer[]>([]);
   const pendingRef = useRef<Pending | null>(null);
   const entries = useRef(new Map<string, InspectorEntry>());
 
@@ -254,24 +266,27 @@ export function WordStack({
         pendingRef.current = null;
         setPending(null);
       }
-      if (p.answer === "known") setSaving((s) => [...s, p.key]);
+      if (p.answer === "known") setSaving((s) => [...s, { key: p.key }]);
       void (async () => {
         try {
           const e = entries.current.get(p.key) ?? (await services.inspectWord(p.key));
           await saveAnswer(services, e, p.answer, deck);
+          // The next counts have this answer. Waiting for the refetch would not do: another write
+          // cancels it, and the wait ends with the old counts.
+          const reads = levelReads(qc);
+          setSaving((s) => s.map((a) => (a.key === p.key ? { ...a, reads } : a)));
           void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
-          await Promise.all(WORD_VIEWS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+          for (const k of WORD_VIEWS) void qc.invalidateQueries({ queryKey: [k] });
         } catch (err) {
           // Back on the list as it was: just there, as after an undo.
           setAnswered((a) => a.filter((k) => k !== p.key));
+          setSaving((s) => s.filter((a) => a.key !== p.key));
           toast(
             p.answer === "known"
               ? "Could not mark the word as known"
               : "Could not keep the word for learning",
             errorText(err),
           );
-        } finally {
-          setSaving((s) => s.filter((k) => k !== p.key));
         }
       })();
     },
@@ -424,11 +439,11 @@ export function WordStack({
   // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer.
   const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
   const inLevel = progress.data?.find((p) => p.level === stackLevel);
+  // `dataUpdatedAt` is read so that every new count renders, also one with the same numbers.
+  const reads = progress.dataUpdatedAt ? levelReads(qc) : 0;
+  const notCounted = saving.filter((a) => a.reads === undefined || a.reads === reads).length;
   const leftCount = inLevel
-    ? Math.max(
-        0,
-        inLevel.size - inLevel.known - saving.length - (pending?.answer === "known" ? 1 : 0),
-      )
+    ? Math.max(0, inLevel.size - inLevel.known - notCounted - (pending?.answer === "known" ? 1 : 0))
     : null;
   // The number rolls down as words go, and up again on Undo. A saved answer counts until the
   // level's counts come back with it, so the number does not roll up and down again.

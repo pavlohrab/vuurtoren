@@ -3,7 +3,7 @@
  * its sub-pages (the lists, Practice, Progress) share one strip on top with the way back and
  * where the learner stands (the current starter level). Shared level helpers live here.
  */
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { RARER_GROUPS, rarerGroupOf, starterBand } from "@app/anki";
@@ -31,11 +31,17 @@ export function loadStarterIndex(): Promise<StarterIndex> {
   return starterIndexCache;
 }
 
+const LEVEL_PROGRESS = ["words", "level-progress"];
+
+/** How often the counts of the levels came in: it goes up when a read ends, not when one is cancelled. */
+export const levelReads = (qc: QueryClient): number =>
+  qc.getQueryState(LEVEL_PROGRESS)?.dataUpdateCount ?? 0;
+
 /** Known and learning words per starter level (shared by Words, the room strip and Read). */
 export function useLevelProgress(enabled = true) {
   const services = useServices();
   return useQuery({
-    queryKey: ["words", "level-progress"],
+    queryKey: LEVEL_PROGRESS,
     queryFn: async () => {
       const idx = await loadStarterIndex();
       const keys = [...idx.rank.keys()];
