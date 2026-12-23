@@ -8,6 +8,7 @@ import {
   type ItemState,
   type Skill,
   SKILL_OF,
+  UNGRADED,
   pairCardsIn,
 } from "@app/core";
 import { checkAnswer, gradeAttempt, practiceStats, review } from "../practice/engine.js";
@@ -199,6 +200,7 @@ export function createMockPractice(wait: () => Promise<void>) {
   const items = new Map<string, ItemState>();
   for (const s of seedStates(Date.now())) items.set(`${s.key}|${s.skill}`, s);
   let lastAnswer: number | null = null;
+  let movedUp = false;
 
   return {
     async practiceOverview(): Promise<PracticeOverview> {
@@ -272,11 +274,15 @@ export function createMockPractice(wait: () => Promise<void>) {
       const id = `${exercise.key}|${exercise.skill}`;
       const next = review(items.get(id), exercise.key, exercise.skill, grade, Date.now());
       items.set(id, next);
+      // The first right answer to a word shows how a word moves up.
+      const moves = checked.correct && !movedUp && !UNGRADED.has(exercise.kind);
+      if (moves) movedUp = true;
       return {
         grade,
         correct: checked.correct,
         ...(checked.note ? { note: checked.note } : {}),
         next,
+        ...(moves ? { movedUp: { rung: 2 as const, first: true } } : {}),
       };
     },
   };

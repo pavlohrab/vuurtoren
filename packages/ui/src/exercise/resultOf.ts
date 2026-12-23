@@ -60,6 +60,7 @@ function titleOf(ex: Exercise, given: string, r: ResultFacts): string {
 
 /** The word of an exercise as a learner reads it: with its article where the exercise has it. */
 export function wordOf(ex: Exercise): string {
+  if (ex.named) return ex.named;
   if (ex.kind === "meaning-choice") return ex.prompt.text;
   if (ex.kind === "gender") return `${ex.answer} ${ex.prompt.text}`;
   if (ex.kind === "word-choice") return ex.prompt.speak ?? ex.answer;

@@ -410,6 +410,8 @@ export interface AnswerResult {
   better?: string;
   /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
   next?: ItemState;
+  /** This answer opened the word's next rung; `first` the first time this device says so. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 /** Grammar hits over Your texts (the grammar index). */

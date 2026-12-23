@@ -68,6 +68,20 @@ describe("the lines of the panel", () => {
     expect(answer(s, true, null, "canal").feedback).toEqual({ correct: true });
     expect(answer(s, false, null, "bridge").feedback).toEqual({ correct: false });
   });
+
+  it("an answer that moves the word up says so", () => {
+    const s = initSession([choice]);
+    const movedUp = { rung: 2 as const, first: true };
+    const moved = practiceSession(practiceSession(s, { type: "answer-sent" }), {
+      type: "answered",
+      step: s.step,
+      exercise: choice,
+      answer: "canal",
+      result: { ...result(true), movedUp },
+      again: null,
+    });
+    expect(moved.feedback).toEqual({ correct: true, movedUp });
+  });
 });
 
 describe("practiceSession", () => {

@@ -160,6 +160,8 @@ export interface Exercise {
   kind: ExerciseKind;
   skill: Skill;
   key: string;
+  /** A noun with its article ("de gracht"), when it is known: how the word is named afterwards. */
+  named?: string;
   /** Instruction line, e.g. "Choose the meaning", "de or het?". */
   instruction: string;
   prompt: {

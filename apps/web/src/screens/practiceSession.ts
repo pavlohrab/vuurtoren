@@ -277,6 +277,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
           ...(e.result.note ? { note: e.result.note } : {}),
           ...(e.result.better ? { better: e.result.better } : {}),
           ...(line ? { line } : {}),
+          ...(e.result.movedUp ? { movedUp: e.result.movedUp } : {}),
         },
         busy: false,
       };

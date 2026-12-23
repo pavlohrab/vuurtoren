@@ -29,7 +29,8 @@ function base(
   rest: Omit<Exercise, "id" | "kind" | "skill" | "key">,
 ): Exercise {
   const id = `${kind}:${word.key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
-  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...rest };
+  const named = word.pos === "NOUN" && word.article ? { named: withArticle(word) } : {};
+  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...named, ...rest };
 }
 
 const withArticle = (w: WordData) =>

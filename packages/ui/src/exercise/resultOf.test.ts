@@ -112,5 +112,7 @@ describe("the lines under it", () => {
     const up = { ...ok, movedUp: { rung: 3 as const, first: true }, toWrite };
     expect(resultOf(gender, "het", up).moved).toBe("het jaar to Write");
     expect(resultOf(typed, "gracht", up).moved).toBe("gracht to Write");
+    const named = { ...typed, named: "de gracht" };
+    expect(resultOf(named, "gracht", up).moved).toBe("de gracht to Write");
   });
 });

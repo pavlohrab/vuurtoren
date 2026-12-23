@@ -46,6 +46,21 @@ describe("the word of each choice", () => {
   });
 });
 
+describe("the word as it is named after an answer", () => {
+  const over = { sentences: [sentence("De hond slaapt.", "hond")], glosses: ["dog"] };
+
+  it("has its article in a typed exercise too", () => {
+    const hond = word("hond", { ...over, article: "de" });
+    expect(generate("cloze-typed", hond, [], rng())!.named).toBe("de hond");
+  });
+
+  it("is not there without a known article, or for a verb", () => {
+    expect(generate("cloze-typed", word("hond", over), [], rng())!.named).toBeUndefined();
+    const verb = word("lopen", { pos: "VERB", glosses: ["to walk"] });
+    expect(generate("write", verb, [], rng())!.named).toBeUndefined();
+  });
+});
+
 describe("meaning-choice in a sentence (S63)", () => {
   const hond = (sentences: WordData["sentences"]) => word("hond", { glosses: ["dog"], sentences });
   const inSentence = (w: WordData) =>
