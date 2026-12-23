@@ -59,9 +59,13 @@ export function Today() {
   // A list from today() says the words are here, whatever the count of them said.
   // After a day without a list, no lesson card stands here while this one is read.
   const hadNone = useHadNoList();
+  // No list means words in Anki only when the mode says so: before the profile is there, today()
+  // has none either, and that is not kept.
   useEffect(() => {
-    if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
-  }, [today.view]);
+    if (today.view === null) {
+      if (known) writeLocal(NONE_KEY, native ? null : "1");
+    } else if (today.view !== undefined) writeLocal(NONE_KEY, null);
+  }, [today.view, known, native]);
   const anki =
     !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki, or a day that can't be read) the way comes from the route.
