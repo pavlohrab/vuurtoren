@@ -35,7 +35,14 @@ import {
   writeNoteData,
 } from "./cards-store.js";
 import { insertMany } from "./driver-core.js";
-import type { AppEvent, CardMerge, NativeCardChange, SqlDriver, WordMerge } from "./types.js";
+import type {
+  AppEvent,
+  CardMerge,
+  ImportedSchedule,
+  NativeCardChange,
+  SqlDriver,
+  WordMerge,
+} from "./types.js";
 
 type EventOf<T extends AppEvent["type"]> = Extract<AppEvent, { type: T }>;
 
@@ -341,8 +348,8 @@ function scheduleOfPart(
       )
     : (p.start ?? null);
   for (const r of answersOfPart(p.answers)) {
-    // Older than the card's last answer: it counts, and the date stays.
-    if (r.rating === 0 || (s && r.at < s.lastReview)) continue;
+    // Older than the card's last answer, or that answer: it is in the schedule, and the date stays.
+    if (r.rating === 0 || (s && r.at <= s.lastReview)) continue;
     s = cardNotBefore(
       answerCard(s ?? undefined, r.rating, r.at, { ...ctx, fuzz: false }),
       r.notBefore,
@@ -370,8 +377,8 @@ export async function applyMerges(
     noteIds.map((id) => noteMoves.to(id)),
   );
   const rows = await driver.exec(
-    `SELECT id, note_id, ord, deck, schedule, suspended, position, held, joined FROM native_cards
-      WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+    `SELECT id, note_id, ord, deck, schedule, suspended, position, held, joined, again_at
+       FROM native_cards WHERE lang = ? AND note_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
     [e.lang, JSON.stringify([...notes.keys()])],
   );
   /** Cards that the English to Dutch setting put on hold. */
@@ -380,6 +387,10 @@ export async function applyMerges(
     rows.flatMap((r) =>
       r["joined"] === null ? [] : [[Number(r["id"]), json<JoinedPart[]>(r["joined"])]],
     ),
+  );
+  /** When a card was last made new again. */
+  const again = new Map(
+    rows.flatMap((r) => (r["again_at"] === null ? [] : [[Number(r["id"]), Number(r["again_at"])]])),
   );
   const cards: NativeCard[] = rows.map((r) => ({
     id: Number(r["id"]),
@@ -451,6 +462,11 @@ export async function applyMerges(
     // One card the learner put on hold in Anki keeps the joined card on hold.
     if (deciding.every((c) => held.has(c.id))) held.add(stay.id);
     else held.delete(stay.id);
+    // The answers of a studied card that was never made new again all count.
+    const anew = deciding.flatMap((c) => again.get(c.id) ?? []);
+    if (anew.length && (!studied.length || anew.length === deciding.length))
+      again.set(stay.id, Math.max(...anew));
+    else again.delete(stay.id);
     // The schedule in the event holds when the cards are as they were for it, and saves a replay
     // of their answers. A card that took in another one can have an Again that the event did not
     // know of and a later mark hides, so its answers are always replayed.
@@ -557,12 +573,13 @@ export async function applyMerges(
     await driver.exec(
       `UPDATE native_cards SET note_id = c.note, schedule = c.schedule, due = c.due,
           suspended = c.suspended, position = c.position, held = c.held,
-          joined = c.joined
+          joined = c.joined, again_at = c.again_at
         FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS note,
                      json_extract(value, '$[2]') AS schedule, json_extract(value, '$[3]') AS due,
                      json_extract(value, '$[4]') AS suspended,
                      json_extract(value, '$[5]') AS position,
-                     json_extract(value, '$[6]') AS held, json_extract(value, '$[7]') AS joined
+                     json_extract(value, '$[6]') AS held, json_extract(value, '$[7]') AS joined,
+                     json_extract(value, '$[8]') AS again_at
                 FROM json_each(?)) AS c
         WHERE native_cards.id = c.id`,
       [
@@ -576,6 +593,7 @@ export async function applyMerges(
             c.position,
             held.has(c.id) ? 1 : 0,
             parts.has(c.id) ? JSON.stringify(parts.get(c.id)) : null,
+            again.get(c.id) ?? null,
           ]),
         ),
       ],
@@ -795,6 +813,285 @@ export async function hasAnswer(
   );
 }
 
+/** A card of an import that is here already, or went into the one that is. */
+interface FileCard {
+  /** Its schedule in Anki; none when it is new there. */
+  schedule?: CardSchedule | undefined;
+  reviews: readonly CardReview[];
+  /** `reviews` are all of its answers, not only the new ones. */
+  whole?: boolean;
+  before?: ImportedSchedule["before"];
+}
+
+/**
+ * Answers given in Anki, for cards that are here. An answer that is here already is left out, and a
+ * card without a new one stays as it is. The memory comes from all answers, and the date from the
+ * card answered last, as when two cards become one. A card made new again since the answers stays new.
+ */
+async function joinImported(
+  driver: SqlDriver,
+  /** Before the number of each answer's id. */
+  idBase: string,
+  e: { lang: string; origin: string },
+  files: ReadonlyMap<number, readonly FileCard[]>,
+): Promise<void> {
+  if (!files.size) return;
+  const rows = await driver.exec(
+    `SELECT c.id, c.deck, c.schedule, c.joined, c.again_at,
+            EXISTS (SELECT 1 FROM native_card_moves m WHERE m.lang = c.lang AND m.to_card = c.id) AS merged
+       FROM native_cards c WHERE c.lang = ? AND c.id IN (SELECT value FROM json_each(?)) ORDER BY c.id`,
+    [e.lang, JSON.stringify([...files.keys()])],
+  );
+  const answers = await answersOf(
+    driver,
+    rows.map((r) => Number(r["id"])),
+  );
+  const scheduler = await schedulerOf(driver, e.lang);
+  const added: StoredReview[] = [];
+  const changed: { id: string; cardId: number; kind: string }[] = [];
+  const written: [
+    id: number,
+    schedule: string | null,
+    due: number | null,
+    joined: string | null,
+  ][] = [];
+  for (const row of rows) {
+    const cardId = Number(row["id"]);
+    const own = answers.get(cardId)!;
+    const has = new Set(own.map(sameAnswerId));
+    const brought = files.get(cardId)!.map((file) => ({
+      ...file,
+      fresh: joinReviews([file.reviews]).flatMap((r): StoredReview[] => {
+        const id = sameAnswerId(r);
+        if (has.has(id)) return [];
+        has.add(id);
+        return [{ ...r, cardId, id: "", source: e.origin }];
+      }),
+    }));
+    const fresh = brought.flatMap((f) => f.fresh);
+    if (!fresh.some((r) => r.rating !== 0)) continue;
+    for (const r of fresh) r.id = `${idBase}${added.push(r) - 1}`;
+
+    const now = row["schedule"] === null ? undefined : json<CardSchedule>(row["schedule"]);
+    const again = row["again_at"] === null ? null : Number(row["again_at"]);
+    const ctx = { options: scheduler.options(String(row["deck"])), params: scheduler.params };
+    const { stay } = oneHistory(
+      row["merged"] === 1 ? [own, ...brought.map((f) => f.fresh)] : [[...own, ...fresh]],
+    );
+    const schedule = importedSchedule(now, again, own, stay, brought, ctx);
+
+    // An Undo of an answer given here works the schedule out again, from what each side had.
+    const parts = row["joined"] === null ? undefined : json<JoinedPart[]>(row["joined"]);
+    const here = own.some((r) => !IMPORTED.has(r.source));
+    const joined =
+      parts || here
+        ? [partHere(now, again, own, parts), ...brought.map((f) => partOfFile(f, again, own))]
+        : undefined;
+    written.push([
+      cardId,
+      schedule ? JSON.stringify(schedule) : null,
+      schedule?.due ?? null,
+      joined ? JSON.stringify(joined) : null,
+    ]);
+    const kinds = new Map(stay.map((r) => [r.id, r.kind]));
+    for (const r of fresh) r.kind = kinds.get(r.id)!;
+    for (const r of own)
+      if (!IMPORTED.has(r.source) || kinds.get(r.id) !== r.kind)
+        changed.push({ id: r.id, cardId, kind: kinds.get(r.id)! });
+  }
+  if (!written.length) return;
+  await insertMany(
+    driver,
+    "INSERT OR IGNORE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous)",
+    9,
+    added.map((r) => [
+      r.id,
+      e.lang,
+      r.cardId,
+      r.at,
+      r.rating,
+      r.kind,
+      r.durationMs,
+      r.source,
+      null,
+    ]),
+  );
+  await writeAnswers(driver, changed, []);
+  await driver.exec(
+    `UPDATE native_cards SET schedule = c.schedule, due = c.due, joined = c.joined
+      FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS schedule,
+                   json_extract(value, '$[2]') AS due, json_extract(value, '$[3]') AS joined
+              FROM json_each(?)) AS c
+      WHERE native_cards.id = c.id`,
+    [JSON.stringify(written)],
+  );
+}
+
+/** The schedule of a card with the answers that an import brought. `all` has them too. */
+function importedSchedule(
+  now: CardSchedule | undefined,
+  again: number | null,
+  own: readonly StoredReview[],
+  all: readonly StoredReview[],
+  brought: readonly (FileCard & { fresh: readonly StoredReview[] })[],
+  ctx: { options: DeckOptions; params: readonly number[] },
+): CardSchedule | undefined {
+  if (again !== null) {
+    // Anki does not know that the card was made new, so its own schedule says too much.
+    const since = (r: StoredReview) => r.rating !== 0 && r.at > again;
+    if (!brought.some((f) => f.fresh.some(since))) return now;
+    const counted = all.filter(since);
+    const anew = replayReviews(counted, ctx);
+    return (
+      joinedSchedule(
+        withSchedule([now, anew].map((schedule) => ({ schedule, answers: counted }))),
+        ctx,
+      ) ?? undefined
+    );
+  }
+  const [file] = brought;
+  if (brought.length === 1 && file!.schedule && isBefore(file!, now, own)) return file!.schedule;
+  return (
+    joinedSchedule(
+      withSchedule([
+        { schedule: now, answers: file!.whole ? own : all },
+        ...brought.map((f) => ({ schedule: f.schedule, answers: f.whole ? f.reviews : all })),
+      ]),
+      ctx,
+    ) ?? undefined
+  );
+}
+
+/** Whether Anki's schedule holds as it is: it knows of everything the card had here. */
+function isBefore(
+  { before, whole, reviews }: FileCard,
+  now: CardSchedule | undefined,
+  own: readonly StoredReview[],
+): boolean {
+  if (whole) return ankiKnowsAll(now, own, reviews);
+  if (before === undefined) return false;
+  if (!before || !now) return !before && !now;
+  return (
+    before.lastReview === now.lastReview &&
+    before.due === now.due &&
+    before.stability === now.stability &&
+    before.answers === own.length
+  );
+}
+
+/**
+ * Whether the answers in Anki hold all of a card here: every answer, and no schedule that comes
+ * from something else (the word was marked known, or its past answers are missing).
+ */
+export function ankiKnowsAll(
+  now: CardSchedule | undefined,
+  own: readonly CardReview[],
+  inAnki: readonly CardReview[],
+): boolean {
+  const there = new Set(inAnki.map(sameAnswerId));
+  const answered = own.filter((r) => r.rating !== 0);
+  const last = Math.max(-Infinity, ...answered.map((r) => r.at));
+  return (!now || now.lastReview <= last) && answered.every((r) => there.has(sameAnswerId(r)));
+}
+
+/** The card here as a part of itself with the import (`joined`). */
+function partHere(
+  now: CardSchedule | undefined,
+  again: number | null,
+  own: readonly StoredReview[],
+  parts: JoinedPart[] | undefined,
+): JoinedPart {
+  const first = answersThatCount(own).find(
+    (r) => !IMPORTED.has(r.source) && (again === null || r.at > again),
+  );
+  if (parts || !now || again !== null || !first?.before) {
+    const old = again === null ? [] : own.filter((r) => r.at <= again);
+    const part = partOf(
+      now,
+      own.filter((r) => !old.includes(r)),
+      parts,
+    );
+    return { ...part, over: [...old.map(sameAnswerId), ...part.over] };
+  }
+  // The schedule before the first answer given here has the date from Anki, and a mark.
+  const earlier = own.filter((r) => r.at < first.at);
+  const past = partOf(first.before, earlier, undefined);
+  const rest = partOf(
+    now,
+    own.filter((r) => r.at >= first.at),
+    undefined,
+  );
+  return { ...rest, start: [{ ...past, start: first.before }] };
+}
+
+/** A card of an import as a part of the one here: Anki's schedule, and the answers it has. */
+function partOfFile(
+  { schedule, fresh }: FileCard & { fresh: readonly StoredReview[] },
+  again: number | null,
+  own: readonly StoredReview[],
+): JoinedPart {
+  if (again !== null) {
+    const since = fresh.filter((r) => r.rating !== 0 && r.at > again);
+    return {
+      answers: since.map(sameAnswerId),
+      over: fresh.filter((r) => !since.includes(r)).map(sameAnswerId),
+    };
+  }
+  if (!schedule) return { answers: [], over: fresh.map(sameAnswerId) };
+  const known = own.filter((r) => IMPORTED.has(r.source) && r.at <= schedule.lastReview);
+  return {
+    start: schedule,
+    answers: answersThatCount([...known, ...fresh]).map(sameAnswerId),
+    over: [],
+  };
+}
+
+/** Apply NativeReviewsAdded. */
+export async function applyReviews(
+  driver: SqlDriver,
+  eventId: string,
+  e: EventOf<"NativeReviewsAdded">,
+): Promise<void> {
+  const reviews = new Map<number, CardReview[]>();
+  for (const r of e.reviews) reviews.set(r.cardId, [...(reviews.get(r.cardId) ?? []), r]);
+  const schedules = new Map(e.schedules.map((s) => [s.card, s]));
+  const moves = await movesOf(driver, e.lang, "card", [...reviews.keys()]);
+  const files = new Map<number, FileCard[]>();
+  for (const [card, list] of reviews) {
+    const stay = moves.to(card);
+    const { schedule, before } = schedules.get(card) ?? {};
+    files.set(stay, [...(files.get(stay) ?? []), { schedule, before, reviews: list }]);
+  }
+  await joinImported(driver, `${eventId}:`, e, files);
+}
+
+/**
+ * The answers of an import for cards that are `held`: the whole file, as 0.4.9 writes it, or as
+ * two devices do that each import for the first time.
+ */
+export async function heldAnswers(
+  driver: SqlDriver,
+  eventId: string,
+  e: EventOf<"NativeNotesAdded">,
+  held: ReadonlySet<number>,
+): Promise<void> {
+  if (e.origin === "vuurtoren" || !held.size || !e.reviews?.length) return;
+  const reviews = new Map<number, CardReview[]>();
+  for (const r of e.reviews)
+    if (held.has(r.cardId)) reviews.set(r.cardId, [...(reviews.get(r.cardId) ?? []), r]);
+  await joinImported(
+    driver,
+    `${eventId}:h`,
+    e,
+    new Map(
+      e.cards.flatMap((c) => {
+        const list = reviews.get(c.id);
+        return list ? [[c.id, [{ schedule: c.schedule, reviews: list, whole: true }]]] : [];
+      }),
+    ),
+  );
+}
+
 /**
  * An import or add that names notes or cards merged away: they do not come back. New answers on
  * them go to the card that stayed, and a direction that card's note does not have goes to it.
@@ -875,54 +1172,21 @@ export async function addToMerged(
   }
   await writeMoves(driver, e.lang, "card", late);
 
-  const answers = await answersOf(driver, [...joins.keys()]);
-  let n = 0;
-  for (const [cardId, from] of joins) {
-    const stay = stored.get(cardId)!;
-    const own = answers.get(cardId)!;
-    const has = new Set(own.map(sameAnswerId));
-    const lists = from.map((c) => (reviews ?? []).filter((r) => r.cardId === c.id));
-    const isNew = joinReviews(lists).filter((r) => !has.has(sameAnswerId(r)));
-    if (!isNew.length) continue;
-    const scheduler = await schedulerOf(driver, e.lang);
-    const schedule = joinedSchedule(
-      withSchedule([
-        { schedule: stay.schedule, answers: own },
-        ...from.map((c, i) => ({ schedule: c.schedule, answers: lists[i]! })),
+  await joinImported(
+    driver,
+    `${eventId}:m`,
+    e,
+    new Map(
+      [...joins].map(([id, from]) => [
+        id,
+        from.map((c) => ({
+          schedule: c.schedule,
+          reviews: (reviews ?? []).filter((r) => r.cardId === c.id),
+          whole: true,
+        })),
       ]),
-      { options: scheduler.options(stay.deck), params: scheduler.params },
-    );
-    const brought = isNew.map((r): StoredReview => ({
-      ...r,
-      id: `${eventId}:m${n++}`,
-      source: e.origin,
-    }));
-    await insertMany(
-      driver,
-      "INSERT OR IGNORE INTO native_reviews (id, lang, card_id, at, rating, kind, duration_ms, source, previous)",
-      9,
-      brought.map((r) => [
-        r.id,
-        e.lang,
-        cardId,
-        r.at,
-        r.rating,
-        r.kind,
-        r.durationMs,
-        r.source,
-        null,
-      ]),
-    );
-    const { stay: list } = oneHistory([own, brought]);
-    await writeAnswers(
-      driver,
-      list.map((r) => ({ ...r, cardId })),
-      [],
-    );
-    if (schedule) await setSchedule(driver, cardId, schedule);
-    // The past answers came in.
-    await forgetParts(driver, [cardId]);
-  }
+    ),
+  );
   return {
     ...e,
     notes: e.notes.filter((x) => !noteMoves.moved(x.id)),

@@ -379,6 +379,9 @@ describe("native services", () => {
     const known = await app.inspectWord("fiets");
     expect(known.state).toBe("known");
     await app.relearnWord!(known);
+    // Said in the event, so that older answers from a later import do not count.
+    const written = (await repo!.exportEvents()).map((e) => e.event);
+    expect(written.findLast((e) => e.type === "NativeCardsChanged")).toMatchObject({ again: true });
     const again = await app.inspectWord("fiets");
     expect(again.state).not.toBe("known");
     expect(again.anki.status).toBe("new");

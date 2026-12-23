@@ -71,6 +71,7 @@ import {
   type NativeDayPlan,
   type NativeKeyCard,
   mixIn,
+  newInImport,
 } from "@app/db";
 import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
@@ -323,10 +324,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
   };
 
   /**
-   * Words come in, all of it (S65): store them, make them Vuurtoren words with one card each, and
-   * then, in one event, say where the route starts and that the words live here. It can stop
-   * anywhere: until that event nothing shows the words of someone who has them in Anki, and the next
-   * run, or in Vuurtoren the next start (`finishWords`), does the rest.
+   * Words come in, all of it (S65): store what is not here yet (S66: a card that is here gets the
+   * answers given in Anki since), make them Vuurtoren words with one card each, and then, in one
+   * event, say where the route starts and that the words live here. It can stop anywhere: until that
+   * event nothing shows the words of someone who has them in Anki, and the next run, or in Vuurtoren
+   * the next start (`finishWords`), does the rest.
    */
   async function bringIn(
     lang: "nl",
@@ -334,10 +336,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
     onProgress?: (m: string) => void,
   ): Promise<ImportSummary> {
     const here = profileMode(await deps.profile()) === "native";
-    // Cards already here stay as they are: count the new ones, not the file's.
+    // Cards already here are not new: count the new ones, not the file's.
     const before = (await repo.nativeStats(lang)).cards;
     const { again, kept } = await wordsIn.begin(lang, here);
-    for (const e of imp.events) await repo.append(e);
+    const events = await newInImport(repo, lang, imp.events);
+    // In one write: a stop leaves all of the answers here, or none.
+    const answers = events.filter((e) => e.type === "NativeReviewsAdded");
+    if (answers.length) await repo.appendAll(answers);
+    for (const e of events) if (e.type === "NativeNotesAdded") await repo.append(e);
     if (imp.fsrsParams && !(await repo.fsrsParams(lang))) {
       // Anki's own trained parameters until Vuurtoren tunes on the history.
       await repo.append({ type: "FsrsParamsSet", lang, params: imp.fsrsParams, reviews: 0 });
@@ -361,7 +367,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       // The cards of a run that stopped belong to this one.
       alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
       merged,
-      changed: !here || added > 0 || done > 0 || merged > 0,
+      changed: !here || answers.length > 0 || added > 0 || done > 0 || merged > 0,
       ...(await outcome(
         lang,
         imp.events.flatMap((e) => e.notes.map((n) => n.id)),

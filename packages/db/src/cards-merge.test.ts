@@ -29,6 +29,7 @@ import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
 import { MIGRATIONS } from "./schema.js";
+import { newInImport } from "./second-import.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
 import type { AppEvent, NativeCardChange, NativeWordNote, SqlDriver, WordMerge } from "./types.js";
@@ -72,6 +73,7 @@ interface Seed {
   held?: boolean;
 }
 
+type Added = Extract<AppEvent, { type: "NativeNotesAdded" }>;
 const added = (s: Seed): AppEvent => {
   const card = s.id * 10;
   const reviews = s.reviews ?? history(card, s.answers, s.last ?? 3);
@@ -572,6 +574,7 @@ describe("notes of one word become one", () => {
       await driver.exec("ALTER TABLE native_reviews DROP COLUMN not_before");
       await driver.exec("ALTER TABLE native_cards DROP COLUMN held");
       await driver.exec("ALTER TABLE native_cards DROP COLUMN joined");
+      await driver.exec("ALTER TABLE native_cards DROP COLUMN again_at");
       await driver.exec("PRAGMA user_version = 23");
     };
     const apply = async (driver: SqlDriver, step: readonly string[]) => {
@@ -1501,9 +1504,11 @@ describe("random devices", () => {
 
   it("end the same, with every answer and every meaning once", async () => {
     const SEEDS = Number(process.env["SEEDS"] ?? 25);
+    const FROM = Number(process.env["FROM"] ?? 1);
     let merges = 0;
     let undone = 0;
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    let imports = 0;
+    for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       clock = T0;
       const pick = random(seed);
       const { list, sync } = await devices("a", "b", "c");
@@ -1523,7 +1528,11 @@ describe("random devices", () => {
         s.bare ? [] : history(s.id * 10, s.answers, s.last!),
       );
       const answers: { on: number; id: string; card: number; at: number }[] = [];
-      for (let step = 0; step < 16; step++) {
+      /** The answers of each note's card in Anki; a bare one's past is not known there. */
+      const inAnki = new Map(
+        seeds.map((s) => [s.id, s.bare ? [] : history(s.id * 10, s.answers, s.last!)]),
+      );
+      for (let step = 0; step < 28; step++) {
         const d = pick(list);
         const cards = (await d.repo.nativeCollection("nl", [])).cards;
         const card = pick(cards);
@@ -1536,6 +1545,9 @@ describe("random devices", () => {
           "sync",
           "known",
           "again",
+          "Anki",
+          "Anki",
+          "relearn",
           "take back",
           "reverse",
           "setting",
@@ -1600,6 +1612,32 @@ describe("random devices", () => {
           await d.repo.append(setting([card.id], pick([true, false])));
         } else if (what === "again") {
           await d.repo.append(added(pick(seeds)));
+        } else if (what === "Anki") {
+          // One more answer in Anki, and a second import: only what is new, or the whole file as
+          // 0.4.9 writes it. Another device can have an older one of the same card.
+          const s = pick(seeds.slice(1));
+          const list = inAnki.get(s.id)!;
+          const r: CardReview = {
+            cardId: s.id * 10,
+            at: clock,
+            rating: pick([1, 3] as const),
+            kind: list.length || s.bare ? "review" : "learn",
+            durationMs: 1000,
+          };
+          list.push(r);
+          given.push(r);
+          const file = added({ ...s, bare: false, reviews: list }) as Added;
+          const whole = pick([true, false]);
+          await d.repo.appendAll(whole ? [file] : await newInImport(d.repo, "nl", [file]));
+          imports++;
+        } else if (what === "relearn") {
+          await d.repo.append({
+            type: "NativeCardsChanged",
+            lang: "nl",
+            reason: "undo",
+            again: true,
+            changes: [{ cardId: card.id, schedule: null, suspended: false }],
+          });
         } else if (what === "plan") {
           const keys = seeds.map((s) => s.key!);
           await d.repo.append(
@@ -1664,6 +1702,7 @@ describe("random devices", () => {
     }
     expect(merges).toBeGreaterThan(SEEDS);
     expect(undone).toBeGreaterThan(SEEDS / 4);
+    expect(imports).toBeGreaterThan(SEEDS);
   }, 240_000);
 });
 

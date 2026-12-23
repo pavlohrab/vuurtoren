@@ -152,7 +152,7 @@ flowchart LR
 - **Modes.** The language profile's mode decides who holds the cards. In connected mode, Anki is
   read for snapshots and live card state. It is written only by the commands in `@app/anki`, and
   each of them also records its event. In native mode, the cards are events and projections in
-  `@app/db` (`NativeNotesAdded`, `CardReviewed`, `CardReviewUndone`, `NativeCardsChanged`,
+  `@app/db` (`NativeNotesAdded`, `NativeReviewsAdded`, `CardReviewed`, `CardReviewUndone`, `NativeCardsChanged`,
   `NativeDeckOptionsSet`, `FsrsParamsSet`). The learner model reads them in place of the Anki
   snapshot, and the same commands act on them. Anki is then only read, by the move from Anki.
 - **Native reviews** are scheduled on the device (`@app/core` native scheduler). The FSRS

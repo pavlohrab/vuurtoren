@@ -17,8 +17,9 @@ change at a later start of the app.
 
 You can also do it later with a deck file. Export the deck from Anki as `.apkg` (or the whole
 collection as `.colpkg`), then in Vuurtoren open Settings → Your words → **Import a deck file**. Past
-reviews, images and sounds come along. A card you already have stays as it is, unless the file has
-the same word on another card. Then the two become one card. If your words are still in Anki, the
+reviews, images and sounds come along. You can import the same deck again later. A card you already
+have then gets the reviews you did in Anki since, and keeps the ones you did in Vuurtoren. If the
+file has the same word on another card, the two become one card. If your words are still in Anki, the
 import also moves your reviews into Vuurtoren. This works on the computer and on the phone.
 
 ## Keep using Anki

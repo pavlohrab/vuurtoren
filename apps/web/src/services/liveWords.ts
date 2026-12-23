@@ -1030,6 +1030,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           type: "NativeCardsChanged",
           lang: l,
           reason: "undo",
+          again: true,
           // null: the card is new again.
           changes: entry.anki.cardIds.map((cardId) => ({
             cardId,

@@ -476,6 +476,18 @@ export type AppEvent =
    */
   | { type: "NativeCardsMerged"; lang: string; merges: WordMerge[] }
   /**
+   * Native mode: answers given in Anki since the cards came in, from a second import. It holds only
+   * the answers that the importing device did not have. A card that went into another one passes
+   * them on, and one that is gone stays gone. An older app skips it (canApply).
+   */
+  | {
+      type: "NativeReviewsAdded";
+      lang: string;
+      origin: "apkg" | "anki";
+      reviews: CardReview[];
+      schedules: ImportedSchedule[];
+    }
+  /**
    * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
    * (merging words held twice). Only empty parts are filled, as the note is when it applies;
    * aliases are added to the note's own. Its cards and their reviews stay as they are.
@@ -562,6 +574,11 @@ export type AppEvent =
       /** "reverse": English → Dutch cards suspended or back (Settings → Your words). */
       reason: "known" | "first" | "memory" | "reading" | "undo" | "reverse";
       changes: NativeCardChange[];
+      /**
+       * Reason "undo": "Learn it again". Its answers up to now say nothing about the card any more,
+       * also those that an import brings later. An older app ignores it.
+       */
+      again?: true;
       /** Reason "memory": the FSRS parameters the memory was replayed with. */
       params?: number[];
       /**
@@ -717,6 +734,7 @@ export const EVENT_VERSIONS = {
   NativeNotesRevised: 1,
   NativeNotesConverted: 1,
   NativeCardsMerged: 1,
+  NativeReviewsAdded: 1,
   NativeDeckOptionsSet: 1,
   CardReviewed: 1,
   CardReviewUndone: 1,
@@ -883,6 +901,19 @@ export interface CardMerge {
   schedule: CardSchedule | null;
   /** On hold after it: only when all of the studied cards were, or all when none was studied. */
   suspended: boolean;
+}
+
+/** What Anki has for a card with new answers (NativeReviewsAdded). */
+export interface ImportedSchedule {
+  card: number;
+  /** The memory from its answers in Anki, and the due date that Anki gave it. */
+  schedule: CardSchedule;
+  /**
+   * Set when Anki has every answer that the card here had: the card as it was, null for a new one,
+   * and its number of answers. While it is still so, `schedule` holds as it is. Otherwise the
+   * schedule is worked out from the answers of both.
+   */
+  before?: { lastReview: number; due: number; stability: number; answers: number } | null;
 }
 
 /** A card that goes to the note that stays, which has no card of that direction. */

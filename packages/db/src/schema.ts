@@ -443,6 +443,9 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // The cards that became this one, when their answers do not tell all of it (JSON, JoinedPart in
     // cards-merge.ts): an Undo of an answer from before the merge starts from them.
     `ALTER TABLE native_cards ADD COLUMN joined TEXT`,
+    // When the card was last made new again ("Learn it again"): answers from before that do not
+    // count, also when an import brings them later.
+    `ALTER TABLE native_cards ADD COLUMN again_at INTEGER`,
   ],
 ];
 

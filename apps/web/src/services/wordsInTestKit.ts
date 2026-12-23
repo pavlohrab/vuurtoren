@@ -59,6 +59,9 @@ interface AnkiNote {
   suspended?: boolean;
   /** The last answer, in days before NOW. */
   last?: number;
+  /** Answers given after those, and the interval in days that Anki gave then. */
+  since?: { at: number; ease: number }[];
+  interval?: number;
 }
 interface FakeCollection {
   notes: AnkiNote[];
@@ -117,7 +120,7 @@ function fakeAnki(col: FakeCollection) {
   const writes: string[] = [];
   const closed = new Set<string>();
   const cardsOf = (n: AnkiNote) => n.answers.map((_, ord) => n.id * 10 + ord);
-  const cards = col.notes.flatMap((n) => cardsOf(n).map((id, ord) => ({ id, ord, n })));
+  const allCards = () => col.notes.flatMap((n) => cardsOf(n).map((id, ord) => ({ id, ord, n })));
   const reviews = (n: AnkiNote, ord: number, id: number) =>
     Array.from({ length: n.answers[ord]! }, (_, i) => ({
       // Each card in its own second.
@@ -125,7 +128,15 @@ function fakeAnki(col: FakeCollection) {
       ease: 3,
       type: i ? 1 : 0,
       time: 3000,
-    }));
+    })).concat(
+      (ord ? [] : (n.since ?? [])).map(({ at, ease }, i) => ({
+        id: at,
+        ease,
+        type: n.answers[ord] || i ? 1 : 0,
+        time: 3000,
+      })),
+    );
+  const answersOf = (n: AnkiNote, ord: number) => reviews(n, ord, 0).length;
   const answer = (action: string, params: Record<string, readonly unknown[]>): unknown => {
     const asked = <X>(name: string, list: readonly X[], id: (x: X) => number) => {
       const ids = new Set(params[name]!.map(Number));
@@ -160,25 +171,27 @@ function fakeAnki(col: FakeCollection) {
           ],
         }));
       case "cardsInfo":
-        return asked("cards", cards, (c) => c.id).map(({ id, ord, n }) => ({
+        return asked("cards", allCards(), (c) => c.id).map(({ id, ord, n }) => ({
           cardId: id,
           note: n.id,
           deckName: "Dutch",
           modelName: n.model,
-          interval: n.answers[ord] ? 10 : 0,
-          type: n.answers[ord] ? 2 : 0,
-          queue: n.suspended ? -1 : n.answers[ord] ? 2 : 0,
-          reps: n.answers[ord],
+          interval: answersOf(n, ord) ? (n.interval ?? 10) : 0,
+          type: answersOf(n, ord) ? 2 : 0,
+          queue: n.suspended ? -1 : answersOf(n, ord) ? 2 : 0,
+          reps: answersOf(n, ord),
           lapses: 0,
           ord,
           due: 3,
         }));
       case "getReviewsOfCards":
         return Object.fromEntries(
-          asked("cards", cards, (c) => c.id).map((c) => [c.id, reviews(c.n, c.ord, c.id)]),
+          asked("cards", allCards(), (c) => c.id).map((c) => [c.id, reviews(c.n, c.ord, c.id)]),
         );
       case "retrieveMediaFile":
         return btoa("file");
+      case "multi":
+        return params["actions"]!.map(() => ({ result: true, error: null }));
       default:
         return null;
     }
@@ -193,7 +206,23 @@ function fakeAnki(col: FakeCollection) {
     if (!READS.has(action)) writes.push(action);
     return new Response(JSON.stringify({ result: answer(action, params), error: null }));
   }) as typeof globalThis.fetch;
-  return { client: new AnkiConnectClient({ url: "http://anki", fetch }), writes, closed };
+  /** The word's first note is answered in Anki, and its first card is then due after `interval`. */
+  const answered = (
+    word: string,
+    at: readonly number[],
+    o: { interval?: number; ease?: number } = {},
+  ) => {
+    const n = col.notes.find((x) => x.fields[0] === word)!;
+    n.since = [...(n.since ?? []), ...at.map((t) => ({ at: t, ease: o.ease ?? 3 }))];
+    n.interval = o.interval ?? 10;
+  };
+  return {
+    client: new AnkiConnectClient({ url: "http://anki", fetch }),
+    writes,
+    closed,
+    answered,
+    col,
+  };
 }
 
 /** A language server with these senses. Without any for a word it does not know it. */

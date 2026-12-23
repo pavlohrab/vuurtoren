@@ -22,6 +22,7 @@ export {
 export type { BackupFacts, DataAdmin, DataInfo } from "./backup.js";
 export { composeWord, countWords } from "./projections.js";
 export { mixIn, nativeWordEntries } from "./cards.js";
+export { newInImport } from "./second-import.js";
 export type { WordFacts } from "./projections.js";
 export { PROJECTION_VERSION, createRepository } from "./repository.js";
 export { ensureStartDay } from "./today.js";

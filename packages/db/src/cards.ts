@@ -29,11 +29,13 @@ import {
   undoOnMerged,
   addToMerged,
   applyMerges,
+  applyReviews,
   cardsNow,
   convertedMerged,
   filledMerged,
   forgetMoves,
   hasAnswer,
+  heldAnswers,
   mergedChanges,
   mergedInto,
   removable,
@@ -81,6 +83,7 @@ type NativeEvent = Extract<
       | "NativeNoteMeaningSet"
       | "NativeNotesConverted"
       | "NativeCardsMerged"
+      | "NativeReviewsAdded"
       | "NativeDeckOptionsSet"
       | "CardReviewed"
       | "CardReviewUndone"
@@ -136,6 +139,8 @@ interface CardState {
   position: number;
   /** The English to Dutch setting put it on hold. */
   held: number;
+  /** When it was last made new again. */
+  again: number | null;
   set: { schedule?: true; suspended?: true; position?: true; held?: true };
 }
 
@@ -146,10 +151,25 @@ async function changeCards(
   paramsInUse: boolean,
   reverse: boolean,
   notSooner: boolean,
+  /** Cards made new again: when, and whether the learner asked for that ("Learn it again"). */
+  again: { at: number; asked: boolean },
 ): Promise<void> {
   const rows = await driver.exec(
-    "SELECT id, schedule, suspended, held FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
+    "SELECT id, schedule, suspended, held, again_at FROM native_cards WHERE id IN (SELECT value FROM json_each(?))",
     [JSON.stringify([...new Set(changes.map((c) => c.cardId))])],
+  );
+  // The Undo of "I know it" makes a card new too. On a card without answers that is all it does.
+  const answered = new Set(
+    again.asked || changes.every((c) => c.schedule !== null)
+      ? []
+      : (
+          await driver.exec(
+            `SELECT DISTINCT r.card_id FROM native_reviews r JOIN native_cards c ON c.id = r.card_id
+              WHERE r.rating > 0 AND r.at > coalesce(c.again_at, 0)
+                AND c.id IN (SELECT value FROM json_each(?))`,
+            [JSON.stringify(changes.flatMap((c) => (c.schedule === null ? [c.cardId] : [])))],
+          )
+        ).map((r) => Number(r["card_id"])),
   );
   const cards = new Map<number, CardState>(
     rows.map((r) => [
@@ -160,6 +180,7 @@ async function changeCards(
         suspended: Number(r["suspended"]),
         position: 0,
         held: Number(r["held"]),
+        again: r["again_at"] === null ? null : Number(r["again_at"]),
         set: {},
       },
     ]),
@@ -179,6 +200,9 @@ async function changeCards(
         card,
         beside ? neverSooner(json<CardSchedule>(card.schedule), c.schedule!) : c.schedule,
       );
+      if (!c.schedule) {
+        if (again.asked || answered.has(c.cardId)) card.again = again.at;
+      } else if (card.again !== null && c.schedule.lastReview < card.again) card.again = null;
     }
     if ((c.due || c.memory) && card.schedule !== null) {
       const next = intended(
@@ -213,7 +237,8 @@ async function changeCards(
         due = CASE WHEN c.set_schedule THEN c.new_due ELSE native_cards.due END,
         suspended = CASE WHEN c.set_suspended THEN c.new_suspended ELSE native_cards.suspended END,
         position = CASE WHEN c.set_position THEN c.new_position ELSE native_cards.position END,
-        held = CASE WHEN c.set_held THEN c.new_held ELSE native_cards.held END
+        held = CASE WHEN c.set_held THEN c.new_held ELSE native_cards.held END,
+        again_at = c.again_at
       FROM (SELECT json_extract(value, '$[0]') AS id,
                    json_extract(value, '$[1]') AS set_schedule,
                    json_extract(value, '$[2]') AS new_schedule,
@@ -223,7 +248,8 @@ async function changeCards(
                    json_extract(value, '$[6]') AS set_position,
                    json_extract(value, '$[7]') AS new_position,
                    json_extract(value, '$[8]') AS set_held,
-                   json_extract(value, '$[9]') AS new_held
+                   json_extract(value, '$[9]') AS new_held,
+                   json_extract(value, '$[10]') AS again_at
               FROM json_each(?)) AS c
       WHERE native_cards.id = c.id`,
     [
@@ -239,6 +265,7 @@ async function changeCards(
           c.position,
           c.set.held ? 1 : 0,
           c.held,
+          c.again,
         ]),
       ),
     ],
@@ -314,6 +341,9 @@ export async function applyNativeEvent(
     }
     case "NativeCardsMerged":
       await applyMerges(driver, e);
+      return;
+    case "NativeReviewsAdded":
+      await applyReviews(driver, ctx.id, e);
       return;
     case "NativeNotesConverted": {
       await upsertNotetypes(driver, e.notetypes);
@@ -405,9 +435,9 @@ export async function applyNativeEvent(
       await writeNoteData(driver, data);
       if (reset.size)
         await driver.exec(
-          `UPDATE native_cards SET schedule = NULL, due = NULL, joined = NULL
+          `UPDATE native_cards SET schedule = NULL, due = NULL, joined = NULL, again_at = ?
             WHERE note_id IN (SELECT value FROM json_each(?))`,
-          [JSON.stringify([...reset])],
+          [ctx.createdAt, JSON.stringify([...reset])],
         );
       return;
     }
@@ -460,7 +490,7 @@ export async function applyNativeEvent(
           ctx.createdAt,
         ]),
       );
-      // Cards whose id is already held keep their state (and their history: see below).
+      // Cards whose id is already held stay, and an import gives them its new answers.
       const ids = add.cards.map((c) => c.id);
       const held = new Set<number>();
       for (let i = 0; i < ids.length; i += 500) {
@@ -470,6 +500,7 @@ export async function applyNativeEvent(
         );
         for (const r of rows) held.add(Number(r["id"]));
       }
+      await heldAnswers(driver, ctx.id, add, held);
       const fresh = add.cards.filter((c) => !held.has(c.id));
       await insertMany(
         driver,
@@ -632,6 +663,7 @@ export async function applyNativeEvent(
         paramsInUse,
         e.reason === "reverse",
         e.reason === "known" && e.notSooner === true,
+        { at: ctx.createdAt, asked: e.again === true },
       );
       return;
     }

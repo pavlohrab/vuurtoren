@@ -991,7 +991,17 @@ Cards in a filtered deck are imported into their home deck. A review card's due 
 
 **Vocabulary fields** are found with the same detection as in connected mode (section 3.1), per deck and note type. When the language server is unreachable, field names decide (`Woord`/`Word`/`Front` for the word, `Betekenis`/`Meaning`/`Back` for the meaning, `Zin`/`Sentence`/`Example` for the sentence). Headwords become keys with the server's term analysis (section 3.2), or with `wordKey` without it. Notes of other types are imported and reviewed, but do not feed the learner model.
 
-Notes and cards keep their Anki ids. A card that is already held keeps its state and history when the same deck is imported again. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
+Notes and cards keep their Anki ids. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
+
+**A second import** (`newInImport` in `packages/db/src/second-import.ts`) adds new notes and cards as the first one does. For a card that is already held, or that went into another card, it writes only the answers Vuurtoren does not have yet (`NativeReviewsAdded`). An answer with the same second and rating counts once. A card without a new answer is left alone, so the same file or an older one changes nothing.
+
+- When Anki has every answer the card had in Vuurtoren, the card takes Anki's schedule and due date.
+- Otherwise the memory is replayed from the answers of both, and the due date comes from the side that was answered last.
+- "I know it" holds: an import does not bring such a word back sooner.
+- After "Learn it again", only answers given in Anki after it count for the schedule. Older ones are added to the history, and the card stays new.
+- A deleted card gets nothing from another device's import. It comes back only when you import its deck again.
+
+Each device works the schedule out from its own log in the same order, so an import on one device and an answer on another end the same on both. An app older than 0.5.0 keeps the event and passes it on, and applies it after its update.
 
 <a id="99-starter-words"></a>
 

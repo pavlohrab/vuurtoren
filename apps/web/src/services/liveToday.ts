@@ -175,6 +175,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     /** Answered shortly before the day or in it, and not due in it any more. */
     const notDue = (s: Practiced) =>
       started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
+    /** Missed in Anki today: due again there, but a word gets one answer a day. */
+    const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
     const out = {
       ...facts,
       items: new Set(facts.items),
@@ -188,7 +190,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
         // Merged away, deleted, taken out of the reviews, or its word ignored since.
         if (!card || card.suspended || (card.key && state.get(card.key) === "ignored"))
           out.cards.add(p.cardId);
-        else if (card.schedule && notDue(card.schedule)) out.cards.add(p.cardId);
+        else if (card.schedule && (notDue(card.schedule) || inDay(card.schedule)))
+          out.cards.add(p.cardId);
       } else if (p.type === "x") {
         const mine = (itemsOfWord.get(p.key) ?? []).filter((i) => i.skill === p.skill);
         // The word's card stands for its exercises (S9), also when it is on the list itself: a

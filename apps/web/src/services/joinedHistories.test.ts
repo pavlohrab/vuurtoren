@@ -1,18 +1,24 @@
 /**
  * Random days on two devices that write apart and sync now and then: lessons and Review on the day's
- * plan, exercises by choice, marks and Undo, while words are made one. Whatever the order, no answer
+ * plan, exercises by choice, marks, "Learn it again" and Undo, while words are made one and the deck
+ * comes in from Anki once more, with answers given there or as an older file. Whatever the order, no answer
  * is lost or counted twice, both devices end the same, and the day can be finished. `SEEDS` runs
  * more histories, `FROM` starts at another one.
  */
 import {
+  type CardReview,
+  type CardSchedule,
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
   type Exercise,
   UNGRADED,
+  answerCard,
   knownSchedule,
   parseRef,
   sameAnswerId,
   studyDayStart,
 } from "@app/core";
-import type { SqlDriver } from "@app/db";
+import { type AppEvent, type SqlDriver, newInImport } from "@app/db";
 import { afterEach, expect, it } from "vitest";
 import { firstNewCard } from "./firstNewCard.js";
 import {
@@ -103,6 +109,39 @@ async function start(d: Device) {
   }
 }
 
+type Added = Extract<AppEvent, { type: "NativeNotesAdded" }>;
+
+/** The words from Anki as they go on there: `answer` adds one, `file` is the deck as it is now. */
+function ankiDeck(words: readonly Added[]) {
+  const deck = words.map((e) => ({ ...e, reviews: [...(e.reviews ?? [])] }));
+  const files: Added[][] = [structuredClone(deck)];
+  return {
+    has: deck.length > 0,
+    files,
+    answer(e: number, at: number, rating: 1 | 3) {
+      const event = deck[e % deck.length]!;
+      const card = event.cards[0]!;
+      const was: CardSchedule | undefined = card.schedule;
+      // In time order, as a person answers.
+      const time = Math.max(at, (was?.lastReview ?? 0) + MIN);
+      const schedule = answerCard(was, rating, time, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+        fuzz: false,
+      });
+      event.cards = [{ ...card, schedule }];
+      event.reviews.push({
+        cardId: card.id,
+        at: time,
+        rating,
+        kind: was ? "review" : "learn",
+        durationMs: 1000,
+      });
+    },
+    export: () => void files.push(structuredClone(deck)),
+  };
+}
+
 /** The card of an exercise, where it is now. */
 async function cardOf({ kit: { repo }, fresh }: Device, ex: Exercise) {
   const id = ex.cardId ?? (ex.startsCard ? fresh.get(ex.key) : undefined);
@@ -167,9 +206,14 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
         {},
       ]),
     }));
+    const wordEvents = words.map(
+      (w) => cards([w], { origin: pick(["vuurtoren", "apkg"]) }) as Added,
+    );
+    const anki = ankiDeck(wordEvents.filter((e) => e.origin === "apkg"));
+    const brought: CardReview[] = [];
     const events = [
       ...usedApp(),
-      ...words.map((w) => cards([w], { origin: pick(["vuurtoren", "apkg"]) })),
+      ...wordEvents,
       ...["fiets", "fietsen", "fietsje", "vis"].flatMap((key) => [
         { type: "WordStateSet" as const, lang: "nl", key, state: "learning" as const },
         ...(pick([true, false])
@@ -218,6 +262,10 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
           "undo",
           "rebuild",
           "day",
+          "import",
+          "import",
+          "import",
+          "relearn",
         ])
       ) {
         case "lesson":
@@ -275,6 +323,37 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
           if (last) await services.undoReview(last.cardId, last.reviewId);
           break;
         }
+        case "import": {
+          if (!anki.has) break;
+          // Up to two answers in Anki, of just now or of the days before.
+          for (const back of pick([[], [0], [DAY], [2 * DAY, 0]] as number[][])) {
+            const which = pick([0, 1, 2, 3, 4, 5]);
+            // A second of its own: every other answer is on the minute.
+            anki.answer(which, at - back - 40_000 + which * 1000 + step * 7, pick([1, 3, 3]));
+          }
+          anki.export();
+          const file = pick([true, true, false]) ? anki.files.at(-1)! : pick(anki.files);
+          const whole = pick([false, false, true]);
+          const add = whole ? file : await newInImport(repo, "nl", file);
+          if (add.length) await repo.appendAll(add);
+          // As in the app, an import ends with one note for each word.
+          const named = (await repo.nativeWordNotes("nl")).map((n) => n.note.key!);
+          for (const key of new Set(named.filter((k, i) => named.indexOf(k) !== i)))
+            await joinWords(repo, key);
+          brought.push(...file.flatMap((e) => e.reviews ?? []));
+          // At once the same file has nothing new.
+          expect(await newInImport(repo, "nl", file)).toEqual([]);
+          break;
+        }
+        case "relearn":
+          await repo.append({
+            type: "NativeCardsChanged",
+            lang: "nl",
+            reason: "undo",
+            again: true,
+            changes: [{ cardId: card!.id, schedule: null, suspended: false }],
+          });
+          break;
         case "rebuild":
           await repo.rebuild();
           break;
@@ -293,7 +372,8 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
       e.type === "CardReviewed" && !undone.has(e.id) ? [sameAnswerId(e)] : [],
     );
     const kept = (await phone.kit.repo.nativeReviews("nl")).map(sameAnswerId);
-    expect(kept.sort()).toEqual([...new Set(given)].sort());
+    const wanted = new Set([...given, ...brought.map(sameAnswerId)]);
+    expect(kept.sort()).toEqual([...wanted].sort());
     expect((await phone.kit.repo.practiceAnswers("nl")).length).toBe(
       log.filter((e) => e.type === "ExerciseAnswered").length,
     );
