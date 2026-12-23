@@ -163,7 +163,7 @@ test("B3: the tapped tab's pill grows (412); the sidebar stays as it was (1440)"
   expect(seen.filter((s) => s.kind === "CSSTransition").map((s) => s.tab)).toEqual(
     expect.arrayContaining([expect.stringContaining("Words")]),
   );
-  expect(seen.some((s) => s.tab?.includes("Read"))).toBe(false);
+  expect(seen.some((s) => s.tab?.includes("Library"))).toBe(false);
   expect(seen.every((s) => s.duration === 150)).toBe(true);
   expect(
     await words.evaluate(
@@ -561,7 +561,7 @@ const animationsOn = (page: Page, selector: string) =>
 for (const w of WIDTHS) {
   test(`E9: covers cascade on the first visit only (${w})`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
-    await page.goto("/?demo");
+    await page.goto("/library?demo");
     const covers = page.locator(".lib-row[data-first] > .lib-item");
     await expect(covers.first()).toBeAttached({ timeout: 20000 });
     expect(await animationsOn(page, ".lib-row > *")).toBeGreaterThan(0);
@@ -571,7 +571,7 @@ for (const w of WIDTHS) {
     await finishAll(page);
     await page.locator(".nav-link", { hasText: "Words" }).first().click();
     await expect(page).toHaveURL(/\/words/);
-    await page.locator(".nav-link", { hasText: "Read" }).first().click();
+    await page.locator(".nav-link", { hasText: "Library" }).first().click();
     await expect(page.locator(".lib-row > .lib-item").first()).toBeVisible();
     await expect(page.locator(".lib-row[data-first]")).toHaveCount(0);
     expect(await animationsOn(page, ".lib-row > *")).toBe(0);

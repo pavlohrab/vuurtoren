@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test";
-import { type Screen, h1, nav, openTextMenu } from "./shared.js";
+import { type Screen, h1, nav, openLibrary, openTextMenu } from "./shared.js";
 
 /** The first word "bel" of the demo's Utrecht story, open in the word card. */
 async function openWordCard(page: Page): Promise<void> {
+  await openLibrary(page);
   await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
   await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
@@ -185,6 +186,7 @@ export const SCREENS: Screen[] = [
     grow: false,
     prefs: { pages: "turn" },
     open: async (page) => {
+      await openLibrary(page);
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
     },
@@ -194,6 +196,7 @@ export const SCREENS: Screen[] = [
     grow: false,
     prefs: { pages: "scroll" },
     open: async (page) => {
+      await openLibrary(page);
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
     },
@@ -201,7 +204,7 @@ export const SCREENS: Screen[] = [
   { id: "wordcard", grow: false, open: (page) => openWordCard(page) },
   {
     id: "delete-dialog",
-    open: (page) => h1(page, "Read"),
+    open: (page) => h1(page, /^(Today|Read)$/),
     over: async (page) => {
       await openTextMenu(page);
       await page.getByRole("menuitem", { name: /^Delete/ }).click();

@@ -18,7 +18,7 @@ export const SETUPS: Setup[] = [
 export interface Screen {
   /** A stable id: the shots are named `<id>-<width>-<theme>.png`. */
   id: string;
-  /** Open the screen from Read in the demo, as a person would, and wait for its heading. */
+  /** Open the screen from the start page in the demo, as a person would, and wait for its heading. */
   open: (page: Page, phone: boolean) => Promise<void>;
   /** The page's scroller is grown to its full height (false: the screen as it shows). */
   grow?: boolean;
@@ -35,7 +35,7 @@ export interface Screen {
 }
 
 /** The tab bar's places on a phone; the rest are in its More sheet. */
-const TABS = ["Read", "Words", "Practice"];
+const TABS = ["Words", "Practice"];
 
 /**
  * Go to a place of the main navigation: the sidebar on a computer, the tab bar (or its More
@@ -56,6 +56,15 @@ export async function nav(page: Page, phone: boolean, label: string): Promise<vo
 
 export const h1 = (page: Page, name: string | RegExp) =>
   expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+/** Go to Library (Read on the build before): the tab bar's and the sidebar's first place. */
+export async function openLibrary(page: Page): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: /^(Library|Read)$/ })
+    .click();
+  await h1(page, /^(Library|Read)$/);
+}
 
 /** Fonts loaded, no view transition running, the pointer out of the way. */
 /**
@@ -130,7 +139,7 @@ export const hiddenBelow = async (page: Page) => {
 
 /** A text's "…" menu in Your texts (its name is "More for …" on the base, "Menu of …" after). */
 export async function openTextMenu(page: Page): Promise<Locator> {
-  await h1(page, "Read");
+  await openLibrary(page);
   // Once the page has stopped growing (shelves, covers and fonts load late), or the scroll below
   // moves.
   await fontsLoaded(page);

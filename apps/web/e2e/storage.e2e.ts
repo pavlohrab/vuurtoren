@@ -19,7 +19,7 @@ const TITLE = "De tekst die blijft";
 const theText = (page: Page, title = TITLE) =>
   page.getByText(title).filter({ visible: true }).first();
 
-/** A learner with one text of their own, on Read. */
+/** A learner with one text of their own, in Library. */
 async function withOneText(page: Page): Promise<void> {
   await prepare(page);
   await page.goto("/");
@@ -35,7 +35,7 @@ async function addText(page: Page, title: string): Promise<void> {
   await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
-  await page.goto("/");
+  await page.goto("/library");
 }
 
 test("a reload during a long statement finds the texts again", async ({ page }) => {
@@ -213,7 +213,7 @@ async function takeOver(
   await page.waitForFunction(() => "waiting" in window);
   const other = await context.newPage();
   await fakeNlp(other);
-  await other.goto("/");
+  await other.goto("/library");
   await other.getByRole("button", { name: "Use Vuurtoren in this tab" }).click();
   await expect(theText(other)).toBeVisible();
   // Past the wait above, so a late answer would have replaced the screen.
@@ -252,11 +252,11 @@ async function restoreBackup(page: Page, file: string): Promise<void> {
 
 /**
  * The first start after a restore builds every table again from the events, after the worker of
- * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Read's heading
+ * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Library's heading
  * comes when it is done.
  */
 async function startedAfterRestore(page: Page): Promise<void> {
-  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: "Library", level: 1 }).waitFor({ timeout: 30_000 });
 }
 
 /** SQLite reads every page of the open database and finds nothing wrong. */
@@ -290,7 +290,7 @@ test("a restored backup replaces the texts", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
   await reloaded;
   expect(errors).toEqual([]);
-  await page.goto("/");
+  await page.goto("/library");
   await startedAfterRestore(page);
   await expect(theText(page)).toBeVisible();
   await expect(theText(page, LATER)).toBeHidden();
@@ -348,7 +348,7 @@ test.describe("a restore the browser kills", () => {
         await prepare(next);
         await page.close();
       }
-      await next.goto("/");
+      await next.goto("/library");
       await startedAfterRestore(next);
       await expect(theText(next)).toBeVisible();
       if (kept === "old") await expect(theText(next, LATER)).toBeVisible();
@@ -378,7 +378,7 @@ test("a restore without space for it: the page says so, and the texts stay", asy
     "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.",
   );
   await quota();
-  await page.goto("/");
+  await page.goto("/library");
   await expect(theText(page, LATER)).toBeVisible();
   await expectWhole(page);
 });

@@ -5,7 +5,7 @@ export const SCREENS: Screen[] = [
   {
     id: "more-sheet",
     phoneOnly: true,
-    open: (page) => h1(page, "Read"),
+    open: (page) => h1(page, /^(Today|Read)$/),
     over: async (page) => {
       await page
         .getByRole("navigation", { name: "Main" })

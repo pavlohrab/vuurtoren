@@ -57,9 +57,9 @@ function documents(page: Page): string[] {
 // Files that still come when a test ends are nobody's concern.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
-/** The app is on screen: the demo's Read. */
+/** The app is on screen: the demo's Today. */
 const appOpens = (page: Page) =>
-  expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+  expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 
 /** The names of the animations that run or wait in the loading screen. */
 const animations = (page: Page) =>

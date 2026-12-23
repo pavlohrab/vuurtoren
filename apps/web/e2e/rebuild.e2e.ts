@@ -73,7 +73,7 @@ const query = (page: Page, sql: string) =>
 
 /** The app is open, and its file is sound and has the tables of the whole log. */
 async function expectWhole(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { name: "Read", level: 1 })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible({
     timeout: 120_000,
   });
   const [whole] = await query(

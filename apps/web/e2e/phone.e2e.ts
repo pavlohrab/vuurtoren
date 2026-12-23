@@ -221,14 +221,14 @@ for (const size of SIZES) {
       expect(await overflowing(page, ".exam-part, .exam-part *")).toEqual([]);
     });
 
-    test("Read, the reader bar and the word sheet fit the screen", async ({ page }) => {
+    test("Library, the reader bar and the word sheet fit the screen", async ({ page }) => {
       // The scroll reader; book mode is tested in book.e2e.ts.
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
-      await page.goto("/?demo");
+      await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       // The level's separator has room on both sides ("A1 · Start here").
       await expect(page.locator(".lib-story-sep").first()).toBeVisible();
       expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
@@ -864,8 +864,8 @@ for (const size of SIZES) {
     test("phone type: 16px text, 14px supporting lines, nothing wider than the screen", async ({
       page,
     }) => {
-      await page.goto("/?demo");
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+      await page.goto("/library?demo");
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       const fontOf = (sel: string) =>
         page
           .locator(sel)

@@ -210,7 +210,7 @@ test.describe("look", () => {
 
       test(`menu-text-${setup.width}-${setup.theme}`, async ({ page }) => {
         await start(page, undefined);
-        await h1(page, "Read");
+        await h1(page, /^(Today|Read)$/);
         await settle(page, setup);
         // Grown first, so opening the menu scrolls nothing.
         await growToContent(page, setup);

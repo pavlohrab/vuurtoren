@@ -171,7 +171,7 @@ async function openStory(
   await page.goto("/");
   await finishOnboarding(page);
   if (title) {
-    await page.goto("/");
+    await page.goto("/library");
     await page
       .getByRole("button", { name: new RegExp(title) })
       .first()
