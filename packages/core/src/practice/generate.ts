@@ -276,9 +276,10 @@ function genderExplanation(word: WordData): string {
 
 /**
  * Nouns "de or het?" is not asked for. blog, figuur, tablet, omslag, soort, commentaar, icoon (the
- * sign on a screen) and weblog (as blog) take both articles: nl.wiktionary gives blog m/n, figuur
- * and tablet m/f/n and omslag m/n. They were not checked in the Woordenlijst, whose service gave no
- * gender. The others have a plural only.
+ * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
+ * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
+ * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
+ * gave no gender. The others have a plural only.
  */
 export const NOT_ASKED: ReadonlySet<string> = new Set([
   "blog",
@@ -289,6 +290,10 @@ export const NOT_ASKED: ReadonlySet<string> = new Set([
   "weblog",
   "soort",
   "commentaar",
+  "schilderij",
+  "eigendom",
+  "personage",
+  "label",
   "data",
   "financiën",
   "hersenen",

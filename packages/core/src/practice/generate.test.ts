@@ -174,7 +174,8 @@ describe("gender", () => {
       );
   });
   it("does not ask a noun with two right articles or a plural", () => {
-    const nouns = "blog figuur tablet omslag icoon weblog soort commentaar data kleren hersenen";
+    const nouns =
+      "blog figuur tablet omslag icoon weblog soort commentaar schilderij eigendom personage label data kleren hersenen";
     for (const lemma of nouns.split(" "))
       expect(generate("gender", word(lemma, { article: "de" }), pool, rng()), lemma).toBeNull();
     expect(generate("gender", word("Data", { article: "de" }), pool, rng())).toBeNull();
