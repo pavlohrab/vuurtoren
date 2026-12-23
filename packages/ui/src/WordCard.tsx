@@ -30,7 +30,9 @@ const indexOf = (tab: CardTab) => ALL.indexOf(tab);
 
 export interface WordCardProps {
   entry: InspectorEntry | null;
-  /** Names the word that was asked for. With a new one, the entry of the word before is dropped. */
+  /** The `wordId` that `entry` was asked for with. Under another one it is not shown. */
+  entryFor: string | null;
+  /** Names the word that was asked for. */
   wordId: string;
   /** The caller sets it back to `"word"` with each new word. */
   tab: CardTab;
@@ -88,11 +90,7 @@ export function WordCard(p: WordCardProps) {
   const ownTitle = useId();
   const title = sheet?.title ?? ownTitle;
 
-  // A new word while the caller still has the last one's entry: that one is not shown.
-  const [asked, setAsked] = useState({ wordId, entry: p.entry, old: null as typeof p.entry });
-  if (asked.wordId !== wordId) setAsked({ wordId, entry: p.entry, old: asked.entry });
-  else if (asked.entry !== p.entry) setAsked({ ...asked, entry: p.entry });
-  const late = p.entry !== null && p.entry === (asked.wordId === wordId ? asked.old : asked.entry);
+  const late = p.entry !== null && p.entryFor !== wordId;
   const entry = late ? null : p.entry;
 
   // The panes that are on the page for this word: in a sheet none at the peek and then all, in a

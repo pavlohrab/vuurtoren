@@ -124,6 +124,7 @@ function useCard(first: string) {
     },
     props: {
       entry,
+      entryFor: entry ? said : null,
       wordId: said,
       said,
       failed: load === "failed",

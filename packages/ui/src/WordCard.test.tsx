@@ -101,8 +101,19 @@ const parts = (entry: InspectorEntry | null, onTab: (t: CardTab) => void) => {
   };
 };
 
-/** A text of two words that open the card. `late`: the entry it has, whatever the word. */
-function Page({ late, more }: { late?: InspectorEntry | null; more?: Partial<WordCardProps> }) {
+/**
+ * A text of two words that open the card. `late`: the entry it has, whatever the word, and
+ * `lateFor` the word it asked for it with.
+ */
+function Page({
+  late,
+  lateFor = "woont",
+  more,
+}: {
+  late?: InspectorEntry | null;
+  lateFor?: string;
+  more?: Partial<WordCardProps>;
+}) {
   const [open, setOpen] = useState(false);
   const [word, setWord] = useState("woont");
   const [tab, setTab] = useState<CardTab>("word");
@@ -128,6 +139,7 @@ function Page({ late, more }: { late?: InspectorEntry | null; more?: Partial<Wor
             as="sheet"
             atPeek={size === "peek"}
             entry={entry}
+            entryFor={late === undefined ? word : lateFor}
             wordId={word}
             tab={tab}
             onTab={setTab}
@@ -531,9 +543,51 @@ describe("what it says", () => {
     rerender(<Page late={null} />);
     rerender(<Page late={wonen} />);
     expect(screen.queryByText("Meaning of wonen")).toBeNull();
-    rerender(<Page late={huis} />);
+    rerender(<Page late={huis} lateFor="huis" />);
     expect(card()).toHaveAccessibleName("het huis");
     expect(screen.getByText("Meaning of huis")).toBeInTheDocument();
+  });
+  /** The column, given what the caller has: the id it shows and the entry it asked for. */
+  const asked = (wordId: string, entry: InspectorEntry | null, entryFor: string | null) => (
+    <WordCard
+      as="region"
+      wordId={wordId}
+      entry={entry}
+      entryFor={entryFor}
+      tab="word"
+      onTab={() => {}}
+      {...parts(entry, () => {})}
+    />
+  );
+  const named = () => document.querySelector("h2")!.textContent;
+  const loading = () => {
+    expect(named()).toBe("Loading the word");
+    expect(screen.queryByText(/^Meaning of/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+  };
+  it("the word before, fetched again, does not show under the next one", () => {
+    const { rerender } = render(asked("a", wonen, "a"));
+    rerender(asked("b", wonen, "a"));
+    rerender(asked("b", { ...wonen }, "a"));
+    loading();
+    rerender(asked("c", null, "c"));
+    rerender(asked("c", { ...wonen }, "a"));
+    loading();
+    rerender(asked("c", huis, "c"));
+    expect(named()).toBe("het huis");
+  });
+  it("back to a word before the next one is here, it shows", () => {
+    const { rerender } = render(asked("a", wonen, "a"));
+    rerender(asked("b", wonen, "a"));
+    rerender(asked("a", wonen, "a"));
+    expect(named()).toBe("wonen");
+    expect(screen.getByRole("button", { name: "I know it" })).toBeInTheDocument();
+  });
+  it("the same word under a new id, from the cache, shows", () => {
+    const { rerender } = render(asked("a#1", wonen, "a#1"));
+    rerender(asked("a#2", wonen, "a#2"));
+    expect(named()).toBe("wonen");
+    expect(screen.getByRole("button", { name: "I know it" })).toBeInTheDocument();
   });
   it("while it loads the tapped form stands for the word, and a failed one has no shape", async () => {
     const more = { said: "woont" };
@@ -579,6 +633,7 @@ describe("as a region", () => {
         <WordCard
           as="region"
           entry={entry}
+          entryFor={word}
           wordId={word}
           tab={tab}
           onTab={setTab}
