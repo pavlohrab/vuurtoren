@@ -197,6 +197,16 @@
   flex: none;
   padding-top: 14px;
 }
+/* Continue is green after a right answer, in the green of the answer's own mark. */
+.k-result[data-tone="right"] .k-btn--primary {
+  background: var(--success);
+  color: var(--sheet);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-result[data-tone="right"] .k-btn--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--success) 88%, var(--ink));
+  }
+}
 
 @keyframes k-result-in {
   from {

@@ -415,6 +415,38 @@ test("the frame: Esc leaves and the focus goes back", async ({ page }) => {
   await expect(page.getByRole("button", { name: "A right answer" })).toBeFocused();
 });
 
+for (const colorScheme of ["light", "dark"] as const)
+  test(`the frame: Continue is green after a right answer only, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    const fill = async (state: string) => {
+      const frame = await openFrame(page, state);
+      const own = await frame.locator(".k-result .k-btn--primary").evaluate((el) => {
+        const probe = el.appendChild(document.createElement("i"));
+        const token = (name: string) => {
+          probe.style.color = `var(${name})`;
+          return getComputedStyle(probe).color;
+        };
+        const { backgroundColor, color } = getComputedStyle(el);
+        const all = {
+          fill: backgroundColor,
+          text: color,
+          green: token("--success"),
+          amber: token("--accent"),
+          paper: token("--sheet"),
+        };
+        probe.remove();
+        return all;
+      });
+      return own;
+    };
+    const right = await fill("A right answer");
+    expect([right.fill, right.text]).toEqual([right.green, right.paper]);
+    const wrong = await fill("A wrong answer");
+    expect(wrong.fill).toBe(wrong.amber);
+  });
+
 test("the frame: under reduced motion the sheet fades and the bar jumps", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const frame = await openFrame(page, "A right answer");
