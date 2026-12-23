@@ -73,6 +73,58 @@ describe("the page", () => {
     expect(go.compareDocumentPosition(lesson) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  /** The page's two cards, from the top. */
+  const cards = () =>
+    [...document.querySelectorAll(".td-plate, .td-reading")].map((c) =>
+      c.matches(".td-plate") ? "lesson" : "reading",
+    );
+  /** todayFirst() that answers when the test says so. */
+  function firstLater() {
+    const say: ((first: "reading") => void)[] = [];
+    return {
+      todayFirst: () => new Promise<"reading">((done) => void say.push(done)),
+      answer: () => act(async () => say.forEach((done) => done("reading"))),
+    };
+  }
+
+  it("the cards never swap: an answer after the lesson showed is for the next visit", async () => {
+    const { todayFirst, answer } = firstLater();
+    const { history } = renderApp("/", { ...demo({ day: "normal" }), todayFirst });
+    await start();
+    expect(cards()).toEqual(["lesson", "reading"]);
+    await answer();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(cards()).toEqual(["lesson", "reading"]);
+    expect(await start()).toHaveClass("k-btn--primary");
+    act(() => history.push("/library"));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    act(() => history.push("/"));
+    await start();
+    expect(cards()).toEqual(["reading", "lesson"]);
+  });
+
+  it("no card has its words before the order is known", async () => {
+    const { todayFirst, answer } = firstLater();
+    const today = () => new Promise<never>(() => {});
+    renderApp("/", { ...demo({ day: "normal" }), today, todayFirst });
+    await waitFor(() => expect(document.querySelector(".td-reading [data-waiting]")).toBeTruthy());
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(document.querySelector(".td-reading [data-waiting]")).toBeTruthy();
+    await answer();
+    await waitFor(() => expect(cards()).toEqual(["reading", "lesson"]));
+    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)/ })).toBeVisible();
+  });
+
+  it("Optional is a column of its own, last for a screen reader", async () => {
+    renderApp("/", demo({ day: "normal" }));
+    await start();
+    const [main, side, ...more] = document.querySelector(".td-cols")!.children;
+    expect(more).toEqual([]);
+    expect(main).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
+    expect(main).toContainElement(document.querySelector<HTMLElement>(".td-reading"));
+    expect(side).toBeEmptyDOMElement();
+  });
+
   it("does not wait for what is asked apart", async () => {
     const never = () => new Promise<never>(() => {});
     renderApp("/", {

@@ -65,7 +65,7 @@ export function PlateRows({
       {...(title ? { "aria-labelledby": id } : {})}
     >
       <Plate as="div">
-        <Beam {...beam} />
+        <Beam {...beam} holds={view?.holds ?? []} />
         {title ? (
           <h2 className="td-title" id={id}>
             {title}

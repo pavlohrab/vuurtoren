@@ -454,7 +454,7 @@ export function createMockServices(
     demoLibrary?: boolean;
     /** Start in native mode (Vuurtoren holds the cards); connected to Anki by default. */
     native?: boolean;
-    /** Which day Today shows; a development build reads `?day=` when none is given. */
+    /** Which day Today shows; a build with the element gallery reads `?day=` when none is given. */
     day?: MockDay;
   } = {},
 ): AppServices {
@@ -876,7 +876,9 @@ export function createMockServices(
     ];
   };
 
-  const day = options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal");
+  const day =
+    options.day ??
+    (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
   const services: AppServices = {
     ...profile.services,
     ...native,

@@ -1,9 +1,18 @@
-/** The day as Today shows it, and when it is read again. */
+/** The day as Today shows it, which of its two cards stands first, and when it is read again. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
+import type { TodayView } from "../../services/types.js";
 import { TODAY_KEY, TODAY_KEYS, todayQuery, voiceChanged } from "../../todayQuery.js";
+
+/** How often numbers that are not there yet are asked for in a row, and the time between, ms. */
+const LOOKS = 5;
+const LATER_MS = 3000;
+
+/** Nothing to open and not finished: the server is still asked about the words that are left. */
+const unsure = (view: TodayView) => view.next === null && !view.counting && !view.progress.finished;
+const isOpen = (view: TodayView | null | undefined) => !!view && (view.counting || unsure(view));
 
 export function useTodayView() {
   const services = useServices();
@@ -17,23 +26,40 @@ export function useTodayView() {
     if (voice !== undefined && voiceChanged(qc)) void qc.invalidateQueries({ queryKey: TODAY_KEY });
   }, [voice, qc]);
 
-  // The numbers that are not known yet come with a new look.
+  // What is not known yet comes with a new look. A look can start a question of its own, so one
+  // is not always enough; after a few the page waits for its next show.
+  const open = isOpen(view);
+  const [shows, setShows] = useState(0);
   useEffect(() => {
-    if (!view?.counting) return;
+    if (!open) return;
     let here = true;
-    const again = () => {
-      if (here) void qc.invalidateQueries({ queryKey: TODAY_KEY });
-    };
-    services.todayCounted().then(again, again);
+    void (async () => {
+      for (let look = 0; look < LOOKS; look++) {
+        const now = qc.getQueryData<TodayView | null>(TODAY_KEY);
+        if (!isOpen(now)) return;
+        if (now?.counting) await services.todayCounted().catch(() => undefined);
+        if (look > 0 || !now?.counting) await new Promise((done) => setTimeout(done, LATER_MS));
+        if (!here) return;
+        await qc.invalidateQueries({ queryKey: TODAY_KEY });
+        if (!here) return;
+      }
+    })();
     return () => {
       here = false;
     };
-  }, [view, services, qc]);
+  }, [open, shows, services, qc]);
+
+  // An unsure day keeps what the page showed of it last.
+  const [kept, setKept] = useState<TodayView | null>(null);
+  if (view && view !== kept && !unsure(view)) setKept(view);
+  const sameDay = kept?.plan.dayEnd === view?.plan.dayEnd;
+  const shown = view && unsure(view) ? (sameDay ? kept! : undefined) : view;
 
   const dayEnd = view?.plan.dayEnd;
   useEffect(() => {
     const readAll = () => {
       for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey });
+      setShows((n) => n + 1);
     };
     const onShow = () => {
       if (document.visibilityState === "visible") readAll();
@@ -50,5 +76,39 @@ export function useTodayView() {
     };
   }, [qc, dayEnd]);
 
-  return query;
+  const failed = query.isError && view === undefined;
+  return {
+    /** Null without a list (words in Anki); undefined while there is nothing to show of the day. */
+    view: shown,
+    failed,
+    loading: !failed && shown === undefined,
+    first: useFirst(query.isFetchedAfterMount),
+    refetch: query.refetch,
+  };
+}
+
+type First = "lesson" | "reading";
+const FIRST_KEY = ["todayFirst"];
+
+/**
+ * Which card stands first, set once for each visit, so that the cards never swap in front of
+ * someone. Null until it is known. The day does not wait for it: with `dayRead` it is the lesson,
+ * and a later answer is for the next visit.
+ */
+function useFirst(dayRead: boolean): First | null {
+  const services = useServices();
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: FIRST_KEY, queryFn: () => services.todayFirst() });
+  const [first, setFirst] = useState<First | null>(() => {
+    // The answer of an earlier visit, but "reading" ends with a finished lesson.
+    const before = qc.getQueryState<First>(FIRST_KEY);
+    const old = before?.isInvalidated && before.data === "reading";
+    return old ? null : (before?.data ?? null);
+  });
+  if (first !== null) return first;
+  const now =
+    (query.isFetchedAfterMount ? query.data : undefined) ??
+    (query.isError || dayRead ? "lesson" : null);
+  if (now !== null) setFirst(now);
+  return now;
 }

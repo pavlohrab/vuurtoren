@@ -237,8 +237,11 @@ async function boot(): Promise<Boot> {
   // The demo data loads only for the demo, not on every start.
   if (isDemo()) {
     const { createMockServices } = await import("./services/mock.js");
-    // A day of Today (`?day=`, development builds) is one with Vuurtoren's own cards.
-    const native = import.meta.env.DEV && new URLSearchParams(location.search).has("day");
+    // A day of Today (`?day=`) is one with Vuurtoren's own cards. Only in the builds that also have
+    // the element gallery (router.tsx): development, and the one of the browser tests.
+    const native =
+      (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1") &&
+      new URLSearchParams(location.search).has("day");
     return {
       kind: "app",
       services: createMockServices({ synced: true, demoLibrary: true, native }),

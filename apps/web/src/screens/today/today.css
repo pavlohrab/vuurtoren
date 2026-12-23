@@ -1,11 +1,41 @@
 /* The page Today: the lesson card with its beam. Sizes are those of the mock (today-nat-0). */
 .td-plate,
-.td-reading {
-  max-width: 44rem;
+.td-reading,
+:root .td-page .today-continue {
+  max-width: 704px;
 }
 .td-plate + .td-reading,
 .td-reading + .td-plate {
   margin-top: 32px;
+}
+
+/* On a computer the page is 1200 px wide at most with its padding. What you can also do today is a
+   second column from 1080 px of content, and stands under the rest below that. The page's own width
+   decides, so a narrow or a wide sidebar gives the same answer as the window. */
+.td-page {
+  container: td / inline-size;
+}
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .td-page {
+    max-width: 1200px;
+    margin-left: max(0px, (100% - 1200px) / 2);
+    padding: 36px 40px 48px;
+  }
+}
+@container td (min-width: 1080px) {
+  .td-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 704px) minmax(376px, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+}
+
+/* On the narrowest phones "Continue" at 200% text does not fit beside the cover: it goes under it. */
+@media (max-width: 359px) {
+  .td-page .today-go {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- The card ---------- */
@@ -100,7 +130,6 @@ div.td-count > .td-bar {
   right: 0;
   left: 50px;
   display: flex;
-  gap: 3px;
   height: 6px;
 }
 .td-beam-seg {
@@ -108,6 +137,17 @@ div.td-count > .td-bar {
   flex: 1 1 0;
   min-width: 6px;
   background: var(--line-strong);
+}
+/* The sizes of the lessons can come a moment after the card: the pieces slide to them. */
+@media (prefers-reduced-motion: no-preference) {
+  .td-beam-seg {
+    transition:
+      flex-grow var(--dur) var(--ease-out),
+      margin-left var(--dur) var(--ease-out);
+  }
+  .td-beam-cone {
+    transition: width var(--dur) var(--ease-out);
+  }
 }
 .td-beam-fill {
   position: absolute;

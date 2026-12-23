@@ -46,27 +46,24 @@ export function sectionsOf(
 export function Today() {
   const services = useServices();
   const today = useTodayView();
-  const view = today.data ?? null;
+  const view = today.view ?? null;
   const native = useNativeMode();
   const anki = useNativeModeKnown() && !native;
-  const first =
-    useQuery({ queryKey: ["todayFirst"], queryFn: () => services.todayFirst() }).data ?? "lesson";
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],
     queryFn: () => services.route(),
-    enabled: today.data === null,
+    enabled: today.view === null,
   });
   const stop = view?.plan.stop ?? route.data?.state.place;
 
-  const sections = sectionsOf(first, view, anki);
-  const failed = today.isError && today.data === undefined;
-  const lessonFirst = first === "lesson";
+  const sections = sectionsOf(today.first ?? "lesson", view, anki);
+  const lessonFirst = today.first !== "reading";
   // One filled button: the lesson's, else the book's.
-  const lessonFilled = lessonFirst && (today.isPending || sections.includes("LessonPlate"));
+  const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
 
   const card = (part: ReactNode): ReactNode => {
-    if (failed)
+    if (today.failed)
       return (
         <NoticeLine
           tone="problem"
@@ -75,7 +72,7 @@ export function Today() {
           {NEW_TEXTS.todayFailed}
         </NoticeLine>
       );
-    return today.isPending ? <TodaySkeleton /> : part;
+    return today.loading || today.first === null ? <TodaySkeleton /> : part;
   };
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => (
@@ -88,7 +85,9 @@ export function Today() {
     DoneCard: () => card(view && <DoneCard view={view} />),
     NothingToday: () => card(<NothingToday view={view} />),
     SetupCard: () => card(<SetupCard view={view} />),
-    ContinueReading: () => <ContinueReading quiet={!anki && lessonFilled} />,
+    ContinueReading: () => (
+      <ContinueReading quiet={!anki && lessonFilled} waiting={!anki && today.first === null} />
+    ),
     Coast: () => <Coast view={view} />,
     Optional: () => <Optional view={view} />,
   };
@@ -101,9 +100,14 @@ export function Today() {
         line={stop ? `On your way to ${stop}` : <Bar width="132px" />}
         action={<WeekMarks view={view} />}
       />
-      {sections.map((name) => (
-        <Fragment key={name}>{parts[name]()}</Fragment>
-      ))}
+      <div className="td-cols">
+        <div>
+          {sections.map((name) =>
+            name === "Optional" ? null : <Fragment key={name}>{parts[name]()}</Fragment>,
+          )}
+        </div>
+        <div>{parts.Optional()}</div>
+      </div>
     </div>
   );
 }

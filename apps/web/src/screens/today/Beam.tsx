@@ -1,5 +1,6 @@
 /** The day as light: the lighthouse, and a segment for each lesson that fills as it is done. */
 import type { CSSProperties } from "react";
+import type { TodayView } from "../../services/types.js";
 
 /** The tower's walls lean, so its bands are cut to them. */
 const left = (y: number) => (14.5 - (y - 27) * 0.0909).toFixed(2);
@@ -41,16 +42,53 @@ function Tower({ lit }: { lit: boolean }) {
   );
 }
 
-/** Between two segments, px. */
-const GAP = 3;
+type Holds = TodayView["holds"];
 
-/** `done` counts lessons: 2.5 is two and a half. */
-export function Beam({ lessons, done, lit }: { lessons: number; done: number; lit: boolean }) {
-  const share = lessons > 0 ? Math.min(1, done / lessons) : 0;
+/** Before a segment, px: in one step of the list, and where another step begins. */
+const GAP = 3;
+const STEP_GAP = 7;
+/** A shorter lesson is drawn as long as this many items. */
+const LEAST = 3;
+
+/** How long each segment is, and the room before it. All equal while a lesson's size is not known. */
+function piecesOf(lessons: number, holds: Holds): { size: number; gap: number }[] {
+  const known = holds.flatMap((h) => (h ? [h] : []));
+  if (known.length !== lessons)
+    return Array.from({ length: lessons }, (_, i) => ({ size: 1, gap: i ? GAP : 0 }));
+  return known.map((h, i) => {
+    const before = known[i - 1];
+    const sameStep = before && before.grammar > 0 === h.grammar > 0;
+    return {
+      size: Math.max(LEAST, h.cards + h.newWords + h.exercises + h.checks + h.grammar),
+      gap: !before ? 0 : sameStep ? GAP : STEP_GAP,
+    };
+  });
+}
+
+const sum = (numbers: number[]) => numbers.reduce((a, n) => a + n, 0);
+
+/** `done` counts lessons: 2.5 is two and a half. `holds` is what today() says of each lesson. */
+export function Beam({
+  lessons,
+  done,
+  lit,
+  holds = [],
+}: {
+  lessons: number;
+  done: number;
+  lit: boolean;
+  holds?: Holds;
+}) {
+  const pieces = piecesOf(lessons, holds);
+  const fills = pieces.map((_, i) => Math.max(0, Math.min(1, done - i)));
+  const share =
+    lessons > 0
+      ? sum(pieces.map((p, i) => p.size * fills[i]!)) / sum(pieces.map((p) => p.size))
+      : 0;
   // The cone starts at the lantern (26 px before the track) and ends where the fill ends, so it
   // counts the gaps it has passed.
-  const passed = GAP * Math.max(0, Math.ceil(done) - 1);
-  const gaps = GAP * Math.max(0, lessons - 1);
+  const passed = sum(pieces.map((p, i) => (fills[i]! > 0 ? p.gap : 0)));
+  const gaps = sum(pieces.map((p) => p.gap));
   const half = 4 + 4 * share;
   return (
     <div className="td-beam" aria-hidden="true">
@@ -66,12 +104,9 @@ export function Beam({ lessons, done, lit }: { lessons: number; done: number; li
       ) : null}
       <Tower lit={lit} />
       <span className="td-beam-track">
-        {Array.from({ length: lessons }, (_, i) => (
-          <span className="td-beam-seg" key={i}>
-            <i
-              className="td-beam-fill"
-              style={{ "--f": String(Math.max(0, Math.min(1, done - i))) } as CSSProperties}
-            />
+        {pieces.map(({ size, gap }, i) => (
+          <span className="td-beam-seg" key={i} style={{ flexGrow: size, marginLeft: gap }}>
+            <i className="td-beam-fill" style={{ "--f": String(fills[i]) } as CSSProperties} />
           </span>
         ))}
       </span>

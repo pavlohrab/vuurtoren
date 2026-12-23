@@ -44,8 +44,17 @@ export function FinishSetup() {
   );
 }
 
-/** The text to continue, else a story at the learner's level, filled unless the lesson is (`quiet`). */
-export function ContinueCard({ quiet = false }: { quiet?: boolean }) {
+/**
+ * The text to continue, else a story at the learner's level, filled unless the lesson is (`quiet`).
+ * `waiting`: its place on the page is not known yet, so it shows as loading.
+ */
+export function ContinueCard({
+  quiet = false,
+  waiting = false,
+}: {
+  quiet?: boolean;
+  waiting?: boolean;
+}) {
   const services = useServices();
   const texts = useQuery({
     queryKey: ["texts"],
@@ -69,7 +78,7 @@ export function ContinueCard({ quiet = false }: { quiet?: boolean }) {
       ? pickOpened(quick.data, readLastText(), readLastTextAt())
       : null;
 
-  if (!cont && texts.isPending) return <ContinueWaiting />;
+  if (waiting || (!cont && texts.isPending)) return <ContinueWaiting />;
   if (cont) {
     const t = cont.text;
     const done = readShare(t);
