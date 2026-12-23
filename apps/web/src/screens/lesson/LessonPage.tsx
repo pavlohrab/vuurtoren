@@ -16,7 +16,7 @@ import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { answersSaved } from "../answerSaves.js";
-import { isPlanned } from "../lessonCounts.js";
+import { isPlanned, lessonCounts, rightFirst } from "../lessonCounts.js";
 import { readStartOptions } from "../practiceOptions.js";
 import {
   cameBackToLesson,
@@ -69,8 +69,16 @@ type DayPhase =
       view: TodayView | null | undefined;
       counted: boolean;
       countedNow: boolean;
+      ahead: TodayView | null;
     }
-  | { name: "summary"; answered: Answered[]; skipped: number; ms: number };
+  | {
+      name: "summary";
+      answered: Answered[];
+      skipped: number;
+      unchecked: number;
+      counts: { total: number; right: number };
+      ms: number;
+    };
 
 /** Its own exercises without an answer. One that is open for Try again has had its answer. */
 const openOf = ({ exercises, index, answered }: Kept) =>
@@ -238,7 +246,7 @@ function Lesson({ which }: { which: Which }) {
     } as const;
     let shown = false;
     const show = (view: TodayView | null | undefined, counts: boolean) => {
-      const next = { ...done, view, countedNow: !counted && counts };
+      const next = { ...done, view, countedNow: !counted && counts, ahead: ahead.current };
       if (!shown) setPhase(next);
       else setPhase((p) => (p.name === "day-done" && p.state === state ? next : p));
       shown = true;
@@ -298,6 +306,8 @@ function Lesson({ which }: { which: Which }) {
               name: "summary",
               answered,
               skipped,
+              unchecked: state.unchecked,
+              counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
               ms: Date.now() - startedAt.current,
             });
           }}
@@ -313,7 +323,7 @@ function Lesson({ which }: { which: Which }) {
             state={phase.state}
             lesson={phase.lesson}
             view={phase.view}
-            ahead={ahead.current}
+            ahead={phase.ahead}
             counted={phase.counted}
             countedNow={phase.countedNow}
             onNext={make}
@@ -326,12 +336,12 @@ function Lesson({ which }: { which: Which }) {
             inspector={inspector}
             answered={phase.answered}
             skipped={phase.skipped}
+            unchecked={phase.unchecked}
+            counts={phase.counts}
             empty={false}
             origin={from}
             ms={phase.ms}
             onAgain={() => void navigate({ to: "/practice", search: {} })}
-            onContinueDue={() => void navigate({ to: "/practice", search: { start: "1" } })}
-            reviewSkills={readStartOptions().skills}
           />
           {which === "due" ? <NextDue onStart={make} /> : null}
         </div>

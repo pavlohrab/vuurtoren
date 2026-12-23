@@ -60,7 +60,7 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   );
   await page.goto("/?demo");
   await page.goto("/practice?demo");
-  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);

@@ -200,7 +200,13 @@ export function DaySummary({
         {number(words, 0, lesson.lesson.step === "grammar" ? "exercises done" : "words practiced")}
         {number(right, 80, "right the first time")}
       </div>
-      {line ? <p>{line}</p> : room ? <p className="ld-room" aria-hidden>{room}</p> : null}
+      {line ? (
+        <p>{line}</p>
+      ) : room ? (
+        <p className="ld-room" aria-hidden>
+          {room}
+        </p>
+      ) : null}
       {state.unchecked > 0 && right === words ? (
         <p>
           You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.

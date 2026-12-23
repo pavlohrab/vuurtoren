@@ -542,62 +542,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
     await expect(card.locator(".ex-ask")).toHaveText("A new word");
     // From here on nothing can be reached, and the lesson still finishes.
     await page.context().route("**/*", (route) => route.abort());
-    const bar = page.getByTestId("lesson-foot");
-    const field = card.getByRole("textbox");
-    const tile = (name: string) =>
-      card.getByRole("group", { name: "Words" }).getByRole("button", { name });
-    const check = () => bar.getByRole("button", { name: /^Check/ }).click();
-    const tiles = async (...words: string[]) => {
-      for (const w of words) await tile(w).click();
-      await check();
-    };
-    const typed = async (text: string) => {
-      await expect(field).toBeFocused();
-      await field.fill(text);
-      await expect(bar.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
-      await field.press("Enter");
-    };
-    const steps: [task: string, answer: () => Promise<unknown>][] = [
-      [
-        "A new word",
-        async () => {
-          await expect(bar.getByRole("button", { name: "I know it" })).toBeVisible();
-          await bar.getByRole("button", { name: "I know it" }).click();
-          await bar.getByRole("button", { name: "Undo" }).click();
-          await bar.getByRole("button", { name: /Got it/ }).click();
-        },
-      ],
-      ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
-      ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
-      [
-        "Tap the pairs",
-        async () => {
-          for (const [nl, en] of [
-            ["het huis", "house"],
-            ["de tuin", "garden"],
-            ["de trein", "train"],
-          ] as const) {
-            await card.getByRole("button", { name: nl, exact: true }).click();
-            await card.getByRole("button", { name: en, exact: true }).click();
-          }
-          await bar.getByRole("button", { name: /^Continue/ }).click();
-        },
-      ],
-      ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
-      ["Type the missing word", () => typed("brug")],
-      ["Write what you hear", () => typed("het huis")],
-      ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
-      ["Write your own sentence", () => typed("Mijn reis was lang.")],
-      [
-        "Say this sentence",
-        async () => {
-          const talk = bar.getByRole("button", { name: "Hold to speak" });
-          await expect(talk).toBeInViewport({ ratio: 1 });
-          await expect(bar.getByRole("button", { name: "Skip" })).toBeInViewport({ ratio: 1 });
-          await bar.getByRole("button", { name: /talk now/ }).click();
-        },
-      ],
-    ];
+    const steps = kindsSteps(page);
     for (const [task, answer] of steps) {
       const ask = card.locator(".ex-ask");
       await expect(ask).toHaveText(task);
@@ -609,6 +554,102 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       await goOn(page);
     }
   });
+});
+
+/** The lesson with one exercise of each kind (`?day=kinds`): each task and how to answer it. */
+function kindsSteps(page: Page): [task: string, answer: () => Promise<unknown>][] {
+  const card = page.locator(".practice-card");
+  const bar = page.getByTestId("lesson-foot");
+  const field = card.getByRole("textbox");
+  const tile = (name: string) =>
+    card.getByRole("group", { name: "Words" }).getByRole("button", { name });
+  const check = () => bar.getByRole("button", { name: /^Check/ }).click();
+  const tiles = async (...words: string[]) => {
+    for (const w of words) await tile(w).click();
+    await check();
+  };
+  const typed = async (text: string) => {
+    await expect(field).toBeFocused();
+    await field.fill(text);
+    await expect(bar.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
+    await field.press("Enter");
+  };
+  return [
+    [
+      "A new word",
+      async () => {
+        await expect(bar.getByRole("button", { name: "I know it" })).toBeVisible();
+        await bar.getByRole("button", { name: "I know it" }).click();
+        await bar.getByRole("button", { name: "Undo" }).click();
+        await bar.getByRole("button", { name: /Got it/ }).click();
+      },
+    ],
+    ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
+    ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
+    [
+      "Tap the pairs",
+      async () => {
+        for (const [nl, en] of [
+          ["het huis", "house"],
+          ["de tuin", "garden"],
+          ["de trein", "train"],
+        ] as const) {
+          await card.getByRole("button", { name: nl, exact: true }).click();
+          await card.getByRole("button", { name: en, exact: true }).click();
+        }
+        await bar.getByRole("button", { name: /^Continue/ }).click();
+      },
+    ],
+    ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
+    ["Type the missing word", () => typed("brug")],
+    ["Write what you hear", () => typed("het huis")],
+    ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
+    ["Write your own sentence", () => typed("Mijn reis was lang.")],
+    [
+      "Say this sentence",
+      async () => {
+        const talk = bar.getByRole("button", { name: "Hold to speak" });
+        await expect(talk).toBeInViewport({ ratio: 1 });
+        await expect(bar.getByRole("button", { name: "Skip" })).toBeInViewport({ ratio: 1 });
+        await bar.getByRole("button", { name: /talk now/ }).click();
+      },
+    ],
+  ];
+}
+
+test("a day's end: the second lesson starts from the first one's end (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await movement(page, false);
+  await dutchVoice(page);
+  await page.goto("/lesson?demo&day=kinds");
+  const done = page.getByRole("heading", { level: 1, name: /^Lesson \d+ of \d+ is done$/ });
+  const lesson = async () => {
+    for (const [task, answer] of kindsSteps(page)) {
+      await expect(page.locator(".practice-card .ex-ask")).toHaveText(task);
+      await finishAll(page);
+      await page.waitForTimeout(350);
+      await answer();
+      if (!["A new word", "Tap the pairs", "Say this sentence"].includes(task)) await goOn(page);
+    }
+    // One word was missed and comes back.
+    const again = page.getByRole("button", { name: /^(1 )?reis$/ });
+    await expect(again.or(done)).toBeVisible();
+    if (await again.isVisible()) {
+      await page.waitForTimeout(350);
+      await again.click();
+      await goOn(page);
+    }
+    await expect(done).toBeFocused();
+  };
+  await lesson();
+  const next = page.getByRole("link", { name: /^Next lesson/ });
+  await expect(next).toHaveClass(/k-btn--primary/);
+  await expect(page.getByRole("link", { name: "Stop here" })).toHaveClass(/k-btn--secondary/);
+  await page.waitForTimeout(350);
+  await next.click();
+  await expect(done).toHaveCount(0);
+  await lesson();
+  await expect(page.getByRole("link", { name: /^(Stop here|Back to Today)/ })).toBeVisible();
 });
 
 /* ---------- The parts that a lesson and Review share, on the gallery (/elements) ---------- */

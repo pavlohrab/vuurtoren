@@ -218,18 +218,16 @@ describe("Practice start view", () => {
     };
   }
 
-  it("ends with Continue at once; it says left today only when that is all", async () => {
-    const { user, finishCount, startPractice } = await slowCount({ due: 10, more: true });
+  it("ends a lesson by choice without Continue, with the way back at once", async () => {
+    const { user, finishCount } = await slowCount({ due: 10, more: true });
     const e = MOCK_EXERCISES[0]!;
     await screen.findByText(e.instruction);
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await onPanel(user, "Finish");
-    expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Back to Practice" })).toBeEnabled();
     finishCount();
-    const go = await screen.findByRole("button", { name: "Continue · 10 exercises" });
-    await user.click(go);
-    await waitFor(() => expect(startPractice).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
   });
 
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
@@ -386,7 +384,7 @@ describe("Practice start view", () => {
 });
 
 describe("Practice session", () => {
-  it("refreshes Today after a review and continues with the remaining review", async () => {
+  it("ends a review with the way back and a link to Today, not Continue", async () => {
     const base = createMockServices({ latencyMs: 0 });
     let due = 2;
     const e = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
@@ -416,19 +414,10 @@ describe("Practice session", () => {
     await beginRested(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await onPanel(user, "Finish");
-    expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
-    expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
-    expect(screen.getByRole("button", { name: /^Back to Practice/ })).not.toHaveClass(
+    expect(await screen.findByRole("button", { name: "Back to Practice" })).toHaveClass(
       "k-btn--primary",
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
-    );
-    expect(startPractice).toHaveBeenCalledTimes(2);
-    expect(startPractice.mock.lastCall).toEqual([
-      expect.objectContaining({ dueOnly: true, noVoice: true }),
-    ]);
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
   });
   it("a lesson left for a grammar page goes on without a Dutch voice, as it was counted", async () => {
     const base = createMockServices({ latencyMs: 0 });
@@ -449,13 +438,9 @@ describe("Practice session", () => {
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await onPanel(user, "Finish");
-    await user.click(
-      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
-    );
-    expect(startPractice).toHaveBeenCalledTimes(2);
-    const { size, skills, noVoice } = practiceOverview.mock.lastCall![0]!;
-    expect(noVoice).toBe(true);
-    expect(startPractice.mock.lastCall![0]).toMatchObject({ size, skills, noVoice, dueOnly: true });
+    await screen.findByRole("heading", { level: 1, name: "Lesson done" });
+    expect(startPractice).toHaveBeenCalledTimes(1);
+    expect(practiceOverview.mock.lastCall![0]!.noVoice).toBe(true);
   });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
@@ -498,6 +483,8 @@ describe("Practice session", () => {
     expect(document.querySelector(".done-ring")).toBeInTheDocument();
     expect(document.querySelectorAll(".done-ring i")).toHaveLength(0);
     expect(screen.queryByText(/Practice again/)).not.toBeInTheDocument();
+    // The end takes no press that came with the last Continue.
+    await new Promise((r) => setTimeout(r, 450));
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
     // Back on the page, which has no lesson of its own to start.
     expect(await screen.findByText("Tap the pairs")).toBeInTheDocument();
@@ -656,6 +643,8 @@ describe("Practice session", () => {
     expect(await screen.findByText("0 of 1 correct.")).toBeInTheDocument();
     expect(screen.getByText("Practice again")).toBeInTheDocument();
     // A word to look at again opens the inspector here, not another page.
+    // The end takes no press that came with the last Continue.
+    await new Promise((r) => setTimeout(r, 450));
     await user.click(screen.getByRole("button", { name: "gracht" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
@@ -667,7 +656,7 @@ describe("Practice session", () => {
       "/words/all?source=practice-again",
     );
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveTextContent(
-      /^See these words in Words\d+ to look at again$/,
+      /^See these words in Words ?\d+ to look at again$/,
     );
     expect(within(next).getByRole("link", { name: /Talk about these words/ })).toHaveAttribute(
       "href",

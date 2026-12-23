@@ -1,3 +1,4 @@
+import { lessonCounts, rightFirst } from "./lessonCounts.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { LadderBlock } from "./PracticeLadder.js";
 import {
@@ -44,7 +45,7 @@ import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { NEW_TEXTS } from "../texts050.js";
-import { type Answered } from "./practiceSession.js";
+import { type Answered, type SessionState } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
@@ -111,7 +112,7 @@ function PracticeSession({
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const [lastOptions, setLastOptions] = useState<
+  const [, setLastOptions] = useState<
     StartOptions & { size?: number; noVoice?: boolean }
   >(readStartOptions);
   const [reviewOnly, setReviewOnly] = useState(false);
@@ -238,13 +239,15 @@ function PracticeSession({
   }, [ended, router]);
   const leave = useLeaveLesson();
   const saved = useLessonSaved();
-  const finish = (answered: Answered[], skipped: number) => {
+  const finish = (answered: Answered[], skipped: number, state: SessionState) => {
     clearLesson();
     saved(answered);
     setPhase({
       name: "summary",
       answered,
       skipped,
+      unchecked: state.unchecked,
+      counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
       empty: false,
       // A lesson that went on has no start here.
       ...(startedAt.current ? { ms: Date.now() - startedAt.current } : {}),
@@ -321,19 +324,8 @@ function PracticeSession({
                 setPhase({ name: "start" });
               }
             }}
-            reviewSkills={lastOptions.skills}
-            onContinueDue={() => {
-              if (focus) void navigate({ to: "/practice", search: { start: "1" } });
-              else {
-                const { size, skills, ai } = lastOptions;
-                // As it was counted: the options of a lesson that was left do not say it.
-                const noVoice =
-                  lastOptions.noVoice ||
-                  voiceNow(client.getQueryData<boolean>(["dutch-voice"])) === false;
-                const asked = noVoice ? skills.filter((s) => s !== "listening") : skills;
-                void start(size, asked, ai, true, noVoice);
-              }
-            }}
+            unchecked={phase.unchecked}
+            counts={phase.counts}
             {...(focus
               ? {
                   emptyTitle: "Nothing to practice for these words",

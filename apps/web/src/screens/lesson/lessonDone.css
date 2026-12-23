@@ -100,3 +100,16 @@
   flex: 1 1 9rem;
   min-height: 48px;
 }
+/* The topic of a topic session, under "Practice done". */
+.ld .ld-topic {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+/* A lesson by choice has its ring in the place of the two numbers. */
+.ld .done-head {
+  margin-bottom: 0;
+}
+.ld-acts > .done-back {
+  margin: 0;
+}
