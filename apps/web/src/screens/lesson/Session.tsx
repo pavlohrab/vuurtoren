@@ -302,6 +302,7 @@ export function Session({
           exercise={current}
           feedback={feedback}
           checking={busy && (current.kind === "use" || current.kind === "meet")}
+          saving={busy}
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
           onEdit={edited}

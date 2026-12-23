@@ -52,6 +52,8 @@ export interface ExerciseFeedback {
 }
 
 export interface ExerciseCardProps {
+  /** The answer is being saved: the field and the tiles take no change. */
+  saving?: boolean;
   exercise: Exercise;
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
@@ -211,6 +213,7 @@ export function ExerciseCard({
   exercise: e,
   feedback,
   checking = false,
+  saving = false,
   topicBack,
   saveError,
   onEdit,
@@ -292,6 +295,7 @@ export function ExerciseCard({
     setPicked,
     missed,
     answered,
+    saving,
     motion,
     sayDutch,
     say,
@@ -308,7 +312,7 @@ export function ExerciseCard({
   const maxHints = Math.max(0, e.answer.length - 1);
   const lastStep = hints >= maxHints;
   const revealHint = () => {
-    if (answered || checking || e.kind === "use") return;
+    if (answered || checking || saving || e.kind === "use") return;
     if (lastStep) onSubmit({ answer: "", hintsUsed: hints });
     else {
       setHints((h) => h + 1);
@@ -399,6 +403,7 @@ export function ExerciseCard({
     setText,
     answered,
     checking,
+    saving,
     keys: keys && e.kind !== "use",
     revealHint,
   };
@@ -619,6 +624,7 @@ export function ExerciseCard({
             setHints={setHints}
             setText={setText}
             inputRef={inputRef}
+            saving={saving}
           />
           <AnswerFoot
             e={e}
