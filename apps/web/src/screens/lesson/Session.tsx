@@ -60,8 +60,10 @@ interface SessionProps {
   inspector: WordInspectorHandle;
 }
 
-/** The next question takes no tap while it comes in (ms); useArmed adds its own 100. */
-const NEXT_ARRIVES = 200;
+/** A question takes no tap while it comes in (ms); useArmed adds its own 100. */
+const ARRIVES = 200;
+/** A finger that was down before the question came is up again by now (ms). */
+const OLD_PRESS = 1000;
 
 export function Session({
   exercises: planned,
@@ -238,7 +240,6 @@ export function Session({
     >
       <Arriving
         key={current.id}
-        wait={current.id === firstCard ? null : NEXT_ARRIVES}
         ref={cardRef}
         className={`practice-card${moving(feel) ? " practice-move" : ""}${current.id === firstCard ? " practice-first" : ""}${leaving ? " practice-leaving" : ""}`}
         style={{ "--leave-ms": `${LEAVE_MS}ms` } as React.CSSProperties}
@@ -335,22 +336,26 @@ function CheckFailedNotice({
   );
 }
 
-/** The place of one question. It takes no tap until `wait` ms (and useArmed's own) after it came. */
-function Arriving({
-  wait,
-  ...rest
-}: Omit<ComponentProps<"div">, "onPointerDownCapture" | "onClickCapture"> & {
-  /** Null: takes taps at once. */
-  wait: number | null;
-}) {
+/**
+ * The place of one question. It takes no tap until `ARRIVES` ms (and useArmed's own) after it came,
+ * and no tap that began before it. Keys and a screen reader's press answer at once.
+ */
+function Arriving(rest: Omit<ComponentProps<"div">, "onPointerDownCapture" | "onClickCapture">) {
   const [cameAt] = useState(() => performance.now());
-  const armed = useArmed(wait === null ? -Infinity : cameAt + wait);
+  const armed = useArmed(cameAt + ARRIVES);
+  /** A press began on this question. */
+  const pressed = useRef(false);
   return (
     <div
       {...rest}
-      onPointerDownCapture={armed.onPointerDownCapture}
+      onPointerDownCapture={() => {
+        pressed.current = true;
+        armed.onPointerDownCapture();
+      }}
       onClickCapture={(e) => {
-        if (armed.take()) return;
+        const old = !pressed.current && e.detail > 0 && performance.now() < cameAt + OLD_PRESS;
+        pressed.current = false;
+        if (armed.take() && !old) return;
         e.preventDefault();
         e.stopPropagation();
       }}

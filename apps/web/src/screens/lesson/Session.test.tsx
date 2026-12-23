@@ -86,6 +86,9 @@ function slow() {
   return { saved, answerExercise, done: () => act(async () => done()) };
 }
 
+/** The question on the screen takes taps, 300 ms after it came. */
+const rested = () => act(() => new Promise<void>((r) => setTimeout(r, 310)));
+
 const LEAVE = {
   "×": (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: "Close the lesson" })),
@@ -173,6 +176,7 @@ describe("where leaving goes", () => {
     const app = await run(WORDS);
     await app.user.keyboard("1");
     await next();
+    await rested();
     await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
@@ -301,6 +305,7 @@ describe("keys", () => {
 
 it("a tap within 200 ms of the next question does nothing", async () => {
   const app = await run(WORDS);
+  await rested();
   await app.user.click(screen.getByRole("button", { name: /een-en/ }));
   await app.user.click(await next());
   await asked("twee");
@@ -313,6 +318,64 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   await app.user.click(screen.getByRole("button", { name: /twee-en/ }));
   clock.mockRestore();
   expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+});
+
+describe("a question nobody could have read", () => {
+  const choice = (word: string) => screen.getByRole("button", { name: new RegExp(`${word}-en`) });
+  /** The lesson with the clock held; `after` ms from now it stands still again. */
+  async function held(exercises?: Exercise[]) {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const more = exercises ? { startPractice: async () => exercises } : {};
+    const app = await run(WORDS, { more });
+    return { ...app, after: (ms: number) => clock.mockReturnValue(1000 + ms) };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("the first one takes no tap in its first 300 ms", async () => {
+    const app = await held();
+    app.after(290);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    app.after(301);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a press that began before it came is no answer, however long it lasts", async () => {
+    const app = await held();
+    // Its pointerdown was on what stood there before.
+    for (const ms of [50, 299, 700]) {
+      app.after(ms);
+      fireEvent.click(choice("een"), { detail: 1 });
+    }
+    expect(app.services.answerExercise).not.toHaveBeenCalled();
+    app.after(1100);
+    await app.user.click(choice("een"));
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a double tap on Continue does not answer the next one", async () => {
+    const app = await held();
+    await app.user.keyboard("1");
+    app.after(1000);
+    await app.user.click(await next());
+    await asked("twee");
+    app.after(1120);
+    await app.user.click(choice("twee"));
+    fireEvent.click(choice("twee"), { detail: 2 });
+    expect(app.services.answerExercise).toHaveBeenCalledOnce();
+  });
+
+  it("a key and a screen reader's press answer at once", async () => {
+    const app = await held();
+    await app.user.keyboard("1");
+    expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
+    await next();
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+    fireEvent.click(choice("twee"));
+    expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+  });
 });
 
 it("a new question opens at its top", async () => {

@@ -291,6 +291,13 @@ function held<A extends unknown[], R>(save: (...a: A) => Promise<R>, day: { left
   return { call, open: () => act(async () => open()) };
 }
 
+/** A lesson's question once it takes taps, 300 ms after it came. */
+async function choice(name: RegExp) {
+  const button = await screen.findByRole("button", { name });
+  await act(() => new Promise((r) => setTimeout(r, 310)));
+  return button;
+}
+
 describe("the badge after an answer", () => {
   it("is read again after a lesson, a review or practice", async () => {
     computer();
@@ -342,7 +349,7 @@ describe("the badge after an answer", () => {
         startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
         answerExercise: save.call,
       });
-      await userEvent.click(await screen.findByRole("button", { name: /canal/ }));
+      await userEvent.click(await choice(/canal/));
       await waitFor(() => expect(save.call).toHaveBeenCalled());
       act(() => history.push("/library"));
       await screen.findByLabelText("40 left today");
@@ -368,7 +375,7 @@ describe("the badge after an answer", () => {
       await user.keyboard(" ");
       await user.keyboard("2");
       await screen.findByText("gezellig");
-    } else await user.click(await screen.findByRole("button", { name: /canal/ }));
+    } else await user.click(await choice(/canal/));
     await waitFor(() =>
       expect(url === "/review" ? answerReview : answerExercise).toHaveBeenCalled(),
     );

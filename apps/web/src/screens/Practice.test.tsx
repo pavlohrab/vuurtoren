@@ -79,6 +79,12 @@ async function begin(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(start).toBeEnabled());
   await user.click(start);
 }
+/** Begins, and waits until the first question takes taps. */
+async function beginRested(user: ReturnType<typeof userEvent.setup>) {
+  await begin(user);
+  await screen.findByRole("region", { name: "Exercise" });
+  arrived();
+}
 const fed = (re: RegExp) => screen.findByText(re);
 
 function stubSpeech(voices: { lang: string }[]) {
@@ -330,7 +336,7 @@ describe("Practice session", () => {
       <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
     );
     const user = userEvent.setup();
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Finish" }));
     expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
@@ -544,7 +550,7 @@ describe("Practice session", () => {
       prompt: { ...ex.prompt, text: "Een andere zin met ____." },
     };
     const { user } = setup(list, "/practice", { another: async () => more });
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     // The last question: the extra one comes, the lesson doesn't end.
@@ -557,7 +563,7 @@ describe("Practice session", () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const ex = list[0]!;
     const { user } = setup(list, "/practice", { another: async () => null });
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
@@ -709,7 +715,7 @@ describe("Practice session", () => {
       answer: "",
     } as Exercise;
     const { answers, user } = setup([meet, pairs, gender]);
-    await begin(user);
+    await beginRested(user);
     expect(await screen.findByText("canal")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Got it/ }));
     const dutch = await screen.findByRole("group", { name: "Dutch" });
@@ -780,7 +786,7 @@ describe("Practice session", () => {
       } as Exercise;
       const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
       const { answers, user } = setup([say, gender]);
-      await begin(user);
+      await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Start talking" }));
       expect(
         await screen.findByText(/Settings → Apps → Vuurtoren → Permissions → Microphone/),
@@ -825,7 +831,7 @@ describe("Practice session", () => {
         />,
       );
       const user = userEvent.setup();
-      await begin(user);
+      await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Start talking" }));
       await user.click(await screen.findByRole("button", { name: "I said it right" }));
       await waitFor(() =>
@@ -852,7 +858,7 @@ describe("Practice session", () => {
     const { user } = setup(twice, "/practice", {
       another: () => new Promise((r) => (found = r)),
     });
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
     await user.click(await screen.findByRole("button", { name: "Another example" }));
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
@@ -960,7 +966,7 @@ describe("Practice session", () => {
     const speak = stubSpeech([{ lang: "en-US" }, { lang: "nl-BE" }]);
     const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
     const { user } = setup(list);
-    await begin(user);
+    await beginRested(user);
     await user.click(await screen.findByRole("button", { name: "Play audio" }));
     expect(speak).toHaveBeenCalled();
     expect(speak.mock.calls[0]![0]).toMatchObject({ text: "het huis" });
@@ -972,7 +978,7 @@ describe("Practice session", () => {
 
     it("goes on after an answer picked with the mouse (focus is left on that answer)", async () => {
       const { user } = setup(choices);
-      await begin(user);
+      await beginRested(user);
       await place("1 of 2");
       const answers = screen.getByRole("group", { name: "Answers" });
       const picked = within(answers).getByRole("button", { name: /canal$/ });
@@ -1019,7 +1025,7 @@ describe("Practice session", () => {
     it("checks a typed answer after Hint was clicked", async () => {
       const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
       const { answers, user } = setup([typed]);
-      await begin(user);
+      await beginRested(user);
       await screen.findByLabelText("Your answer");
       await user.click(screen.getByRole("button", { name: "Reveal a letter" }));
       expect(screen.getByLabelText("Your answer")).toHaveFocus();
@@ -1051,7 +1057,7 @@ describe("Practice session", () => {
         answer: "",
       } as Exercise;
       const { user } = setup([meet, pairs, choices[0]!]);
-      await begin(user);
+      await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Play de gracht" }));
       await user.keyboard("{Enter}");
       const dutch = await screen.findByRole("group", { name: "Dutch" });
@@ -1125,7 +1131,7 @@ describe("I know it on a new word", () => {
     };
     const history = createMemoryHistory({ initialEntries: ["/practice?words=kat"] });
     const view = render(<App services={services} history={history} />);
-    await begin(userEvent.setup());
+    await beginRested(userEvent.setup());
     await screen.findByRole("button", { name: /Got it/ });
     return { services, history, ...view };
   }
@@ -1425,7 +1431,7 @@ describe("a sentence the AI can't check", () => {
       return graded(exercise, attempt);
     });
     app.services.answerExercise = check;
-    await begin(app.user);
+    await beginRested(app.user);
     return { ...app, check };
   }
   const field = () => screen.getByRole("textbox", { name: "Your answer" });
@@ -1434,7 +1440,9 @@ describe("a sentence the AI can't check", () => {
       await screen.findByRole("textbox", { name: "Your answer" }),
       "Ik fiets.{Enter}",
     );
-    return screen.findByRole("alert");
+    const alert = await screen.findByRole("alert");
+    arrived();
+    return alert;
   }
 
   it("says so once, keeps the sentence, and Check sends it again", async () => {

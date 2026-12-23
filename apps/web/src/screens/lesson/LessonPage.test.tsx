@@ -424,6 +424,8 @@ it("back from a grammar page, a second go that is all that is left still comes",
   });
   await inLesson();
   await app.user.keyboard("1");
+  // The question takes no tap in the first 300 ms after it came.
+  await act(() => new Promise((r) => setTimeout(r, 310)));
   await app.user.click(await screen.findByRole("button", { name: /^More about/ }));
   await waitFor(() => expect(app.at()).toBe("/grammar/de-het"));
   await app.user.click(await screen.findByRole("link", { name: /^Back/ }));
