@@ -1576,6 +1576,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return new Set(keys.filter((key) => can.has(moved.get(key) ?? key)));
   }
 
+  /** The words of `keys` as a slip shows them: a noun with its article, as far as this device knows. */
+  async function wordNames(keys: readonly string[]): Promise<string[]> {
+    const infos = await repo.wordsByKeys(await deps.lang(), [...keys]);
+    const infoOf = new Map(infos.map((w) => [w.key, w]));
+    const described = await describeWords(
+      keys.map((key) => ({ key, info: infoOf.get(key) ?? null })),
+      new Map(),
+      async (lemmas) => (await deps.dictionaryHere?.(lemmas))?.found ?? {},
+    );
+    return described.map(({ lemma, pos, article }) =>
+      article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+    );
+  }
+
   /**
    * The words and cards among `refs` that a lesson of the day would ask on this device now. A grammar
    * ref is never in it, and neither is a card without a word, which is answered on Review. What the
@@ -3474,6 +3488,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     freshCount,
     countTopics,
     askableKeys,
+    wordNames,
     askableRefs,
     /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
     englishAsked: () => firstEnglish,

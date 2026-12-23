@@ -265,6 +265,8 @@ export function createLiveServices(
     buildWordData,
     lessonFromRefs,
     grammarAhead,
+    askableKeys,
+    wordNames,
     askableRefs,
     englishAsked,
     englishOpen,
@@ -359,6 +361,8 @@ export function createLiveServices(
     practice: {
       lessonFromRefs,
       grammarAhead,
+      askableKeys,
+      wordNames,
       askableRefs,
       englishAsked,
       englishOpen,

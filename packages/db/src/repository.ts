@@ -161,6 +161,11 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
    * lookup. Reads only WordLookedUp events of that text, not the whole log.
    */
   lookedUpKeys(lang: string, textId: string): Promise<string[]>;
+  /**
+   * The words looked up in each text on any device, once per word and text with the last time (ms),
+   * oldest first.
+   */
+  lookups(lang: string): Promise<{ key: string; textId: string; at: number }[]>;
   /** When (ms) and from which sources the current Anki snapshot of `lang` was imported. */
   lastSnapshot(lang: string): Promise<{ at: number; sources: string[] } | null>;
   /** Number of events in the log. */
@@ -1918,6 +1923,23 @@ export async function createRepository(
           [textId, lang],
         );
         return rows.map((r) => String(r["key"]));
+      }),
+
+    lookups: (lang) =>
+      read(async () => {
+        const rows = await driver.exec(
+          `SELECT json_extract(payload, '$.key') AS key,
+                  json_extract(payload, '$.textId') AS text_id, MAX(hlc) AS last
+             FROM events
+            WHERE type = 'WordLookedUp' AND json_extract(payload, '$.lang') = ?
+            GROUP BY 1, 2 ORDER BY last`,
+          [lang],
+        );
+        return rows.map((r) => ({
+          key: String(r["key"]),
+          textId: String(r["text_id"]),
+          at: parseHlc(String(r["last"])).ms,
+        }));
       }),
 
     lastSnapshot: (lang) =>

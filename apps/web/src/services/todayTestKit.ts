@@ -462,6 +462,8 @@ export async function todaySetup(o: Kit = {}) {
       },
       freshCount: async (id) => counts[id] ?? 0,
       grammarAhead: practice.grammarAhead,
+      askableKeys: practice.askableKeys,
+      wordNames: practice.wordNames,
       askableRefs: practice.askableRefs,
       englishAsked: practice.englishAsked,
       englishOpen: practice.englishOpen,
