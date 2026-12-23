@@ -137,11 +137,18 @@ const lastBefore = <T extends Practiced>(answers: readonly T[], end: number): T 
  * device only, so it stays open here; the device that saw its list finished wrote that down
  * (`noteDone` in liveToday.ts).
  */
-export async function doneAtEnd(
+export const doneAtEnd = async (
   repo: VuurtorenRepository,
   lang: string,
   plans: readonly DayPlan[],
-): Promise<DoneFacts[]> {
+): Promise<DoneFacts[]> => (await factsAtEnd(repo, lang, plans)).map((f) => f.done);
+
+/** `doneAtEnd`, with what the answers and marks of the day did themselves (`given`). */
+export async function factsAtEnd(
+  repo: VuurtorenRepository,
+  lang: string,
+  plans: readonly DayPlan[],
+): Promise<{ given: DoneFacts; done: DoneFacts }[]> {
   if (plans.length === 0) return [];
   const parsed = plans.flatMap(itemsOf).map(parseRef);
   const planCards = [...new Set(parsed.flatMap((p) => (p.type === "c" ? [p.cardId] : [])))];
@@ -191,27 +198,27 @@ export async function doneAtEnd(
     const words = [...new Set(mine.flatMap((p) => ("key" in p ? [p.key] : [])))];
     const reviewed = (id: number) => (reviews.get(id) ?? []).some((r) => r.own && inDay(r));
     const items = new Set<string>();
-    const done = new Set<string>();
+    const answered = new Set<string>();
     for (const key of words) {
       for (const a of (answersOf.get(key) ?? []).filter(inDay)) {
         items.add(`${key}\u0000${a.skill}`);
-        done.add(key);
+        answered.add(key);
       }
       // A word planned as an exercise before it had a card is done by the card's review.
       if (!(cardsOfKey.get(key) ?? []).some(reviewed)) continue;
-      done.add(key);
+      answered.add(key);
       for (const p of mine)
         if (p.type === "x" && p.key === key) items.add(`${key}\u0000${p.skill}`);
     }
     const given: DoneFacts = {
       items,
-      keys: done,
+      keys: answered,
       cards: new Set(mine.flatMap((p) => (p.type === "c" && reviewed(p.cardId) ? [p.cardId] : []))),
       planRefs: new Set(history.planRefs.filter(inDay).flatMap((a) => a.refs)),
       marked: new Set(words.filter((key) => markAtEnd(key, end))),
     };
     const last = (id: number) => lastBefore(schedules.get(id) ?? [], end);
-    return withoutGone(plan, given, {
+    const done = withoutGone(plan, given, {
       card: (id) => {
         const c = facts.get(id);
         // When a card was put on hold is not known: it may have been later.
@@ -234,5 +241,6 @@ export async function doneAtEnd(
           return l ? [{ ...l, skill }] : [];
         }),
     });
+    return { given, done };
   });
 }

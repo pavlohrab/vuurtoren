@@ -86,10 +86,15 @@ interface ReadDay {
 
 /**
  * The ranges oldest first, so that words count on the day they were first seen, and a text on the
- * day it was first finished. A text read again after Mark as not read is no new one.
+ * day it was first finished. A text read again after Mark as not read is no new one. `finishes`
+ * holds when each text was finished.
  */
-function readByDay(ranges: readonly ReadRange[]): Map<number, ReadDay> {
+function readByDay(ranges: readonly ReadRange[]): {
+  days: Map<number, ReadDay>;
+  finishes: Map<string, number>;
+} {
   const days = new Map<number, ReadDay>();
+  const finishes = new Map<string, number>();
   const texts = new Map<string, SeenParts>();
   for (const r of ranges) {
     const day = studyDayStart(r.at);
@@ -99,17 +104,24 @@ function readByDay(ranges: readonly ReadRange[]): Map<number, ReadDay> {
     if (!text) texts.set(r.textId, (text = seenParts()));
     const before = text.share();
     d.words += r.words * text.add(r, r.chars);
-    d.finished ||= before < FINISH_SHARE && text.share() >= FINISH_SHARE;
+    if (before >= FINISH_SHARE || text.share() < FINISH_SHARE) continue;
+    d.finished = true;
+    finishes.set(r.textId, r.at);
   }
-  return days;
+  return { days, finishes };
+}
+
+/** The same for every copy of one built-in story. */
+function oneTextId({ textId, sourceRef }: Pick<TextSeen, "textId" | "sourceRef">): string {
+  const slug = storySlugOf(sourceRef);
+  return slug ? `story ${slug}` : `text ${textId}`;
 }
 
 /** The copies of one built-in story as one text: the most that was seen, the first finish. */
 function onePerStory(texts: readonly TextSeen[]): TextSeen[] {
   const out = new Map<string, TextSeen>();
   for (const t of texts) {
-    const slug = storySlugOf(t.sourceRef);
-    const id = slug ? `story ${slug}` : `text ${t.textId}`;
+    const id = oneTextId(t);
     const had = out.get(id);
     if (!had) {
       out.set(id, t);
@@ -122,6 +134,28 @@ function onePerStory(texts: readonly TextSeen[]): TextSeen[] {
     });
   }
   return [...out.values()];
+}
+
+/**
+ * When each text was finished that was finished for the first time on `day` or later, by the rule
+ * of `readByDay`: Mark as not read takes no finish away, and the next one is no first one.
+ */
+export async function firstFinishes(
+  repo: VuurtorenRepository,
+  lang: string,
+  day: number,
+): Promise<number[]> {
+  const { finishes } = readByDay(await repo.readRanges(lang, day));
+  if (![...finishes.values()].some((at) => at >= day)) return [];
+  const texts = await repo.textsSeen(lang);
+  const ids = new Map(texts.map((t) => [t.textId, oneTextId(t)]));
+  const first = new Map<string, number>();
+  const note = (id: string, at: number) => first.set(id, Math.min(at, first.get(id) ?? Infinity));
+  // A copy of a story that was finished before has no range since then.
+  for (const t of texts) if (t.finishedAt !== null) note(oneTextId(t), t.finishedAt);
+  for (const [textId, at] of finishes)
+    note(ids.get(textId) ?? oneTextId({ textId, sourceRef: null }), at);
+  return [...first.values()].filter((at) => at >= day);
 }
 
 export function createTodayDays(
@@ -158,7 +192,7 @@ export function createTodayDays(
     ]);
     // Not written yet, or by a clock that ran ahead: this is the day the learner starts.
     const start = Math.min(today, startDay === null ? today : studyDayHere(startDay));
-    const read = readByDay(ranges);
+    const read = readByDay(ranges).days;
     const days = new Map<number, { answers: number; pages: number }>();
     for (const day of [today, ...read.keys(), ...written]) days.set(day, { answers: 0, pages: 0 });
     for (const [day, d] of stored) days.set(day, d);
