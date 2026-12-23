@@ -26,7 +26,7 @@
   min-height: 0;
   box-sizing: border-box;
   border-right: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--sheet);
   color: var(--ink);
   font-family: var(--font-ui);
   visibility: hidden;
@@ -66,15 +66,23 @@
 .contents-head {
   display: flex;
   flex: none;
-  gap: var(--s-2);
+  gap: 4px;
   align-items: center;
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  padding: 10px 8px 0 16px;
 }
 .contents-head-space {
   flex: 1;
 }
+:root .contents-panel[data-look] .k-btn.k-btn--icon.k-btn--ghost {
+  border-color: transparent;
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
 /* Search this text (annotations/SearchBox.tsx): a .k-input with the icon inside on the left
-   and Clear on the right, as the mock has it. */
+   and Clear on the right. look050.css keeps the input's room for both. */
 .contents-search {
   position: relative;
   flex: 1;
@@ -83,28 +91,24 @@
 .contents-search-icon {
   position: absolute;
   top: 50%;
-  left: 10px;
+  left: 12px;
   translate: 0 -50%;
   color: var(--ink-muted);
   pointer-events: none;
-}
-.contents-search .k-input {
-  padding: 0 34px;
 }
 .contents-search .k-input::-webkit-search-cancel-button {
   display: none;
 }
 .contents-search-clear {
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: 6px;
+  right: 4px;
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
   background: none;
   color: var(--ink-muted);
   cursor: pointer;
@@ -118,37 +122,21 @@
     color: var(--ink);
   }
 }
-/* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
-   site look's ruled tabs (siteLook.css) do not apply here. */
-.contents-panel .contents-tabs .k-tabs-list {
-  display: flex;
+/* The tabs are the ruled ones of look050.css: the two halves of the panel. */
+.contents-panel[data-look] .contents-tabs .k-tabs-list.k-tabs-list--ruled {
   flex: none;
   width: auto;
-  gap: 0;
-  padding: 0 var(--s-4);
-  border: 0;
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.contents-panel .contents-tabs .k-tabs-trigger {
-  flex: 1;
-  min-height: 40px;
+  margin: 8px 16px 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: inset 0 -2px 0 transparent;
-  color: var(--ink-muted);
-  font-size: 14px;
+}
+.contents-panel[data-look] .contents-tabs .k-tabs-trigger {
   font-weight: 500;
 }
-.contents-panel .contents-tabs .k-tabs-trigger[data-state="active"] {
-  background: transparent;
-  box-shadow: inset 0 -2px 0 var(--accent);
-  color: var(--ink);
+.contents-panel[data-look] .contents-tabs .k-tabs-trigger[data-state="active"] {
   font-weight: 600;
+}
+.contents-panel[data-look] .contents-tabs .k-tabs-count {
+  font-weight: 500;
 }
 /* The tabs' panel scrolls; the head and the tabs stay. The tabs' root (Radix) is a column that
    fills what the head leaves. */
@@ -159,12 +147,16 @@
   flex-direction: column;
   min-height: 0;
 }
+/* The tabs' panel starts right under the tabs. */
+.contents-panel .k-tabs-content {
+  margin-top: 0;
+}
 .contents-panel [role="tabpanel"] {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s-2) 0 var(--s-5);
+  padding: 0 0 8px;
   scrollbar-width: thin;
 }
 .contents-panel [role="tabpanel"][hidden] {
@@ -179,7 +171,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s-2) 0 var(--s-5);
+  padding: 0 0 8px;
   scrollbar-width: thin;
 }
 .contents-panel [role="tabpanel"]:focus-visible {
@@ -189,10 +181,12 @@
 .contents-row {
   display: flex;
   align-items: baseline;
-  gap: var(--s-3);
+  gap: 12px;
   width: 100%;
-  padding: var(--s-3) var(--s-4);
+  min-height: 48px;
+  padding: 12px 16px;
   border: 0;
+  border-bottom: 1px solid var(--hairline);
   background: none;
   color: var(--ink);
   text-align: left;
@@ -207,7 +201,10 @@
 .contents-row-text {
   flex: 1;
   min-width: 0;
-  font: 16px/1.35 var(--font-reading);
+  font: 17px/1.35 var(--font-reading);
+  text-align: start;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .contents-row[data-level="1"] .contents-row-text,
 .contents-row[aria-current] .contents-row-text {
@@ -216,40 +213,45 @@
 .contents-row[aria-current] {
   background: var(--accent-soft);
 }
-.contents-here {
-  /* The accent, a little darker, so it holds 4.5:1 on the row's tint. */
-  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
+.contents-here,
 .contents-page {
   flex: none;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.contents-here {
+  /* The accent, a little darker, so it holds 4.5:1 on the row's tint. */
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-weight: 600;
 }
 .contents-bm {
   display: flex;
   align-items: center;
-  padding: 0 var(--s-4) 0 var(--s-5);
+  min-height: 48px;
+  /* The ribbon stands at 24 px and its words at 46 px; its button is 44 px. */
+  padding: 0 16px 0 7px;
+  border-bottom: 1px solid var(--hairline);
 }
 .contents-bm-ribbon.ribbon {
   flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: -5px;
 }
 .contents-bm-ribbon .ribbon-icon {
-  width: 12px;
-  height: 20px;
+  width: 10px;
+  height: 17px;
 }
 .contents-bm-jump {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  min-height: 40px;
-  padding: 0 0 0 2px;
+  min-height: 47px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
@@ -261,6 +263,7 @@
   min-width: 0;
   overflow: hidden;
   font: 15px/1.35 var(--font-reading);
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -276,18 +279,19 @@
   }
 }
 .contents-empty {
-  max-width: 34ch;
-  margin: var(--s-4);
-  color: var(--ink-muted);
-  font-size: 14px;
+  max-width: 40ch;
+  margin: 0;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 1.5;
 }
 /* The Highlights tab (HighlightsTab.tsx): the count and Export on top, then each heading's
    highlights. The quote shows in its color, the app theme's --hl-* (the panel keeps it). */
 .hl-tools {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-4) var(--s-3);
+  gap: 12px;
+  padding: 10px 16px 6px;
 }
 .hl-count,
 .hl-export-none {
@@ -295,16 +299,22 @@
   min-width: 0;
   color: var(--ink-muted);
   font-size: 13px;
+  line-height: 1.4;
+}
+.search-results .hl-tools {
+  padding: 14px 16px 4px;
 }
 .hl-group {
-  margin: var(--s-4) var(--s-4) var(--s-1);
+  margin: 0;
+  padding: 16px 16px 4px;
   color: var(--ink-muted);
-  font: 600 12px/1.3 var(--font-ui);
+  font: 500 12px/1.3 var(--font-ui);
+  text-align: start;
 }
 .hl-item {
   display: block;
   width: 100%;
-  padding: var(--s-3) var(--s-4);
+  padding: 10px 16px 12px;
   border: 0;
   border-bottom: 1px solid var(--hairline);
   background: none;
@@ -316,7 +326,8 @@ button.hl-item {
 }
 .hl-quote {
   display: block;
-  font: 16px/1.45 var(--font-reading);
+  font: 16px/1.5 var(--font-reading);
+  text-align: start;
   overflow-wrap: anywhere;
 }
 .hl-quote mark {
@@ -343,24 +354,26 @@ button.hl-item {
 .search-hit {
   display: flex;
   align-items: baseline;
-  gap: var(--s-3);
+  gap: 12px;
+  padding-top: 8px;
 }
 .search-snippet {
   flex: 1;
   min-width: 0;
-  font: 16px/1.45 var(--font-reading);
+  font: 15px/1.5 var(--font-reading);
+  text-align: start;
   overflow-wrap: anywhere;
 }
 .search-snippet mark {
   padding: 0 1px;
-  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: inherit;
   box-decoration-break: clone;
 }
 .search-page {
   flex: none;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -368,15 +381,17 @@ button.hl-item {
   background: var(--accent-soft);
 }
 .hl-note {
-  display: flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
   gap: 6px;
   margin-top: 6px;
   font-size: 14px;
+  line-height: 1.45;
+  text-align: start;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .hl-note svg {
-  flex: none;
   margin-top: 3px;
   color: var(--ink-muted);
 }
@@ -387,6 +402,15 @@ button.hl-item:focus-visible {
 @media (hover: hover) and (pointer: fine) {
   button.hl-item:hover {
     background: var(--surface-2);
+  }
+}
+/* A finger on a computer's layout (a tablet). */
+@media (pointer: coarse) {
+  .contents-search-clear {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
   }
 }
 .contents-scrim {
@@ -406,9 +430,9 @@ button.hl-item:focus-visible {
     height: min(88dvh, calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5)));
     padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     border-right: 0;
-    border-top: 1px solid var(--hairline);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    box-shadow: var(--shadow-pop);
+    border-top: 1px solid var(--line-strong);
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--shadow-sheet);
     transform: translateY(102%);
     transition:
       transform var(--dur) var(--ease-out),
@@ -417,7 +441,7 @@ button.hl-item:focus-visible {
   .contents-panel[data-open] {
     transform: none;
     transition:
-      transform var(--spring-sheet-d) var(--spring-sheet),
+      transform var(--dur-slow) var(--ease-out),
       visibility 0s;
   }
   .contents-in {
@@ -431,28 +455,20 @@ button.hl-item:focus-visible {
     display: grid;
     flex: none;
     place-items: center;
-    height: 32px;
+    height: 28px;
+  }
+  .contents-grip .sheet-grip-bar {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--ink-muted);
   }
   .contents-head {
     padding-top: 0;
   }
-  .contents-search .k-input {
-    height: 44px;
-  }
   .contents-search-clear {
     top: 0;
     right: 0;
-    width: 44px;
-    height: 44px;
-  }
-  .contents-panel .contents-tabs .k-tabs-trigger {
-    min-height: 44px;
-  }
-  .contents-row,
-  .contents-bm-jump {
-    min-height: 44px;
-  }
-  .contents-bm-ribbon.ribbon {
     width: 44px;
     height: 44px;
   }
@@ -461,8 +477,22 @@ button.hl-item:focus-visible {
     inset: 0;
     z-index: 40;
     display: block;
-    background: color-mix(in srgb, var(--ink) 24%, transparent);
+    background: var(--scrim);
     animation: k-fade-in var(--dur) var(--ease);
+  }
+}
+/* A phone on its side with the keyboard up: the grip and the room above the sheet go, so the
+   field and the first result stay in sight. */
+@media (max-height: 300px) {
+  .contents-panel {
+    height: var(--contents-vv-h, 100dvh);
+  }
+  .contents-grip {
+    display: none;
+  }
+  .contents-panel .search-results .hl-tools,
+  .contents-panel .search-results .hl-group {
+    padding-block: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

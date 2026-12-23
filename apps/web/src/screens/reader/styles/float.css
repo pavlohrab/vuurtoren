@@ -39,8 +39,9 @@
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
+/* Full strength: the muted ink holds 4.5:1 on every page, and no more than that on the app's. */
 :root[data-book-bare] :is(.book-margin-back, .book-margin-title) {
-  opacity: 0.7;
+  opacity: 1;
 }
 /* Only a phone has the way back here: a computer's sidebar has Library. */
 .book-margin-back {

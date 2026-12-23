@@ -203,6 +203,7 @@ export function ContentsPanel({
       ref={ref}
       id="reader-contents"
       className="contents-panel"
+      data-look="0.5"
       aria-label="Contents"
       inert={!open}
       aria-hidden={!open}
@@ -215,8 +216,8 @@ export function ContentsPanel({
         </div>
         <div className="contents-head">
           {search ?? <span className="contents-head-space" />}
-          <Button variant="ghost" size="sm" icon aria-label="Close Contents" onClick={onClose}>
-            <X size={16} aria-hidden />
+          <Button variant="ghost" icon aria-label="Close Contents" onClick={onClose}>
+            <X size={20} aria-hidden />
           </Button>
         </div>
         {/* One status, there all along, so its changes are read out. */}
@@ -229,6 +230,7 @@ export function ContentsPanel({
         <div className="contents-tabs" hidden={!!results}>
           <Tabs
             aria-label="Contents"
+            ruled
             items={tabs.map((t) => ({
               value: t.id,
               label: t.label,

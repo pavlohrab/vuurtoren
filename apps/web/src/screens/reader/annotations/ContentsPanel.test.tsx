@@ -32,6 +32,7 @@ import {
 } from "../fakeFlowLayout.js";
 import { ContentsPanel } from "./ContentsPanel.js";
 import { ContentsTab } from "./ContentsTab.js";
+import { HighlightsTab } from "./HighlightsTab.js";
 import { useJump } from "./useJump.js";
 
 const SLOW = { timeout: 4000 };
@@ -206,6 +207,25 @@ describe("ContentsTab", () => {
 });
 
 describe("the rows of the new look", () => {
+  it("a Hebrew title and note run from the right", () => {
+    const outline: OutlineEntry[] = [{ level: 1, text: "שלום", char: 10 }];
+    tab({ outline, bookmarks: [mark(20, "בוקר טוב")] });
+    expect(screen.getByText("שלום")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("בוקר טוב")).toHaveAttribute("dir", "auto");
+    render(
+      <HighlightsTab
+        outline={outline}
+        highlights={[{ ...mark(12, "תודה"), kind: "highlight", end: 16, note: "הערה" }]}
+        content={"0123456789  תודה"}
+        lang="nl"
+        onJump={() => {}}
+      />,
+    );
+    expect(screen.getByText("תודה").closest(".hl-quote")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("הערה")).toHaveAttribute("dir", "auto");
+    expect(screen.getByRole("heading", { name: "שלום" })).toHaveAttribute("dir", "auto");
+  });
+
   it("the count is on the tab", () => {
     render(
       <ContentsPanel

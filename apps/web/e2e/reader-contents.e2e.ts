@@ -157,7 +157,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await tickX(page)) + off);
           expect(await scrubPage(page)).toBe(marked);
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
 
           // A larger text size lays the pages out again: the tick moves to its page's new number.
@@ -172,7 +172,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await track(page)).first);
           await dragScrubTo(page, await tickX(page));
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
           await shot(page, SHOTS, `${size.viewport.width}-${mode}-tick-after-size`);
         } else {
