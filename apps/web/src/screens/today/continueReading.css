@@ -41,7 +41,8 @@
 :is(.cr-cover, .opt-cover) > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
   position: relative;
   margin: 0;
-  padding: 0 8px 9px 11px;
+  /* 8 px at the right in the mock: where letters get whole pixels, "De verloren" needs 2 more. */
+  padding: 0 5px 9px 11px;
   border: 0;
   background: none;
   box-shadow: none;

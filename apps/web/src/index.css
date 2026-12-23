@@ -1876,10 +1876,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
    answer takes half of the room at most (@app/ui result.css). */
 @media (max-height: 559px) and (pointer: coarse) {
   body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
-    .k-lesson-counts {
+    & .k-lesson-counts {
       display: none;
     }
-    .k-lesson-head {
+    & .k-lesson-head {
       padding-bottom: 4px;
     }
   }
