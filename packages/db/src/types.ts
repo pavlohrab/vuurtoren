@@ -1405,7 +1405,7 @@ export interface Repository {
   planAt(lang: string, now: number): Promise<HeldPlan | null>;
   /**
    * The plans that hold for the days from `sinceDay` on, oldest first. With `days`, only those of
-   * these days, also when the day began in another time zone (less than 12 hours apart).
+   * these days, also when the day began in another time zone (at most 12 hours apart).
    */
   todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
   /** How cards and words were practiced, to tell how they stood on a day that is over. */
@@ -1436,6 +1436,13 @@ export interface Repository {
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /** Words that are ignored, with the time they were. */
+  ignoredMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * The days whose list was seen finished on any device (SettingChanged `done:<lang>:<day>`), by
+   * the start each had there, oldest first.
+   */
+  doneDays(lang: string): Promise<number[]>;
   /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
   reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
   /** The plan refs carried by answers given from `since` up to `until`. */

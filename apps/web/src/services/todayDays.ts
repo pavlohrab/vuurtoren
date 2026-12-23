@@ -50,8 +50,6 @@ async function levelsOf(texts: readonly TextSeen[]): Promise<Map<string, StopLev
   return own;
 }
 
-const totalOf = (plan: DayPlan) => plan.steps.reduce((n, s) => n + s.items.length, 0);
-
 /** What was read on each study day. */
 interface ReadDay {
   /** Words on screen for the first time. */
@@ -121,14 +119,18 @@ export function createTodayDays(
   /** The study days from `since` on, and whether each counts; with the list of today. */
   async function daysSince(since: number, today: number) {
     const lang = await deps.lang();
-    const [settings, startDay, stored, ranges] = await Promise.all([
+    const [settings, startDay, stored, ranges, noted, list] = await Promise.all([
       deps.settings(),
       repo.startDay(lang),
       // A day of another time zone can begin up to 12 hours earlier.
       repo.studyDays(lang, since - DAY_MS / 2),
       repo.readRanges(lang, since),
+      repo.doneDays(lang),
+      deps.list.listNow(),
     ]);
-    const size = lessonSizeOf(settings);
+    /** A setting changed since takes no day away: the smaller size holds (S30). */
+    const sizeOf = (plan: DayPlan) => Math.min(plan.lessonSize ?? Infinity, lessonSizeOf(settings));
+    const finished = new Set(noted.map(studyDayHere));
     // Not written yet, or by a clock that ran ahead: this is the day the learner starts.
     const start = Math.min(today, startDay === null ? today : studyDayHere(startDay));
     const read = readByDay(ranges);
@@ -148,7 +150,7 @@ export function createTodayDays(
         const r = read.get(day);
         const facts = {
           answers,
-          size,
+          size: day === today && list ? sizeOf(list.plan) : lessonSizeOf(settings),
           finishedText: r?.finished ?? false,
           wordsRead: Math.round(r?.words ?? 0),
         };
@@ -156,36 +158,45 @@ export function createTodayDays(
         const counts =
           day < start
             ? answers > 0 || pages > 0 || r !== undefined
-            : dayCounts({ ...facts, plan: null });
+            : dayCounts({ ...facts, plan: null }) ||
+              (answers > 0 && (finished.has(day) || (day === today && !!list?.finished)));
         return { day, facts, counts };
       });
 
-    // The list matters only for a day with fewer answers than a lesson. Today's is always read, for
-    // what the day needs.
-    const open = all.filter(
-      ({ day, facts, counts }) => day === today || (day >= start && !counts && facts.answers > 0),
+    // What a list gave: for the days that are over without enough answers of their own.
+    const open = new Map(
+      all.flatMap((d) =>
+        d.day !== today && d.day >= start && !d.counts && d.facts.answers > 0 ? [[d.day, d]] : [],
+      ),
     );
     const plans = (
-      await repo.todayPlans(
-        lang,
-        Math.min(...open.map((d) => d.day)) - DAY_MS / 2,
-        open.map((d) => d.day),
-      )
-    ).map((plan) => ({ plan, day: studyDayHere(plan.day), total: totalOf(plan) }));
-    const small = plans.filter((p) => p.total > 0 && p.total < size);
+      open.size === 0
+        ? []
+        : await repo.todayPlans(lang, Math.min(...open.keys()) - DAY_MS / 2, [...open.keys()])
+    ).flatMap((plan) => {
+      const d = open.get(studyDayHere(plan.day));
+      if (d) d.counts ||= dayCounts({ ...d.facts, size: sizeOf(plan), plan: null });
+      return d && !d.counts ? [{ plan, d }] : [];
+    });
     const done = await doneAtEnd(
       repo,
       lang,
-      small.map((p) => p.plan),
+      plans.map((p) => p.plan),
     );
-    const byDay = new Map(all.map((d) => [d.day, d]));
-    for (const [i, { plan, day }] of small.entries()) {
-      const d = byDay.get(day);
-      if (!d || day < start) continue;
-      d.counts ||= dayCounts({ ...d.facts, plan: planProgress(plan, done[i]!, size) });
-    }
-    const list = small.findLast((p) => p.day === today)?.total;
-    return { days: all, size: list ?? size, settings };
+    const found = plans.filter(({ plan, d }, i) =>
+      dayCounts({ ...d.facts, plan: planProgress(plan, done[i]!, 1) }),
+    );
+    for (const { d } of found) d.counts = true;
+
+    const now = all.find((d) => d.day === today)!;
+    if (list?.finished && now.facts.answers > 0) found.push({ plan: list.plan, d: now });
+    deps.list.noteDone(
+      lang,
+      found.map((f) => f.plan.day).filter((day) => !noted.includes(day)),
+    );
+    const need = now.facts.size;
+    const size = list && list.total > 0 && list.total < need ? list.total : need;
+    return { days: all, size, settings };
   }
 
   return {

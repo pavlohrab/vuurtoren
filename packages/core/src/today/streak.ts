@@ -100,8 +100,8 @@ export function weekMarks(
 }
 
 /**
- * Whether a day counts (decision 180): as many answers as one lesson has, a smaller list that is
- * done with at least one answer, a finished text, or 500 words read.
+ * Whether a day counts (decision 180): as many answers as one lesson has, a list that is done
+ * with at least one answer, a finished text, or 500 words read.
  */
 export function dayCounts(o: {
   answers: number;
@@ -111,8 +111,7 @@ export function dayCounts(o: {
   wordsRead: number;
 }): boolean {
   const { answers, size, plan } = o;
-  const listDone =
-    answers > 0 && plan !== null && plan.total > 0 && plan.total < size && plan.done === plan.total;
+  const listDone = answers > 0 && plan !== null && plan.total > 0 && plan.done === plan.total;
   return answers >= size || listDone || o.finishedText || o.wordsRead >= READ_WORDS_DAY;
 }
 

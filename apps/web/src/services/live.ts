@@ -339,7 +339,7 @@ export function createLiveServices(
   const waiting = new Set<() => void>();
   /** No sync of this study day is on its way that Today has to wait for. */
   const syncEnded = (day: number) => !sync.configured() || syncedAt >= day;
-  const todayDeps: Omit<TodayDataDeps, "services"> = {
+  const todayDeps: Omit<TodayDataDeps, "services" | "list"> = {
     repo,
     storage: platform.storage,
     lang,
@@ -474,7 +474,7 @@ export function createLiveServices(
     ...native.services,
     today: today.today,
     startToday: today.startToday,
-    ...createTodayServices({ ...todayDeps, services: () => services }),
+    ...createTodayServices({ ...todayDeps, list: today, services: () => services }),
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,

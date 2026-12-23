@@ -11,7 +11,7 @@ import type {
   StopLevel,
   TextRead,
 } from "@app/core";
-import type { LiveTodayDeps } from "./liveToday.js";
+import type { LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import type { AppServices } from "./types.js";
 
 /** @public */
@@ -136,5 +136,7 @@ export interface TodayDataServices {
 /** What each of the files behind Today's data gets. */
 export type TodayDataDeps = LiveTodayDeps & {
   services: () => AppServices;
+  /** The list as Today sees it. */
+  list: Pick<ReturnType<typeof createLiveToday>, "listNow" | "noteDone">;
   storage: KeyValueStorage;
 };

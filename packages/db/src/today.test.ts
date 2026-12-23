@@ -1306,6 +1306,8 @@ describe("what the day's plan is made from and read by", () => {
     expect(all.reads).toBe(one.reads);
     // A day of another time zone is the same day.
     expect((await count([days[4]! + 7 * HOUR, days[6]!])).plans).toEqual([held(4), held(6)]);
+    // Auckland in summer is 12 hours ahead of Amsterdam.
+    expect((await count([days[4]! + 12 * HOUR])).plans).toContainEqual(held(4));
   });
 
   it("the texts with seen ranges", async () => {
@@ -1338,6 +1340,37 @@ describe("what the day's plan is made from and read by", () => {
         finishedAt: null,
       },
     ]);
+  });
+
+  it("the days whose list was finished, and the words ignored, with when", async () => {
+    let now = DAY + HOUR;
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => now++,
+    });
+    const setting = (key: string, value: unknown): AppEvent => ({
+      type: "SettingChanged",
+      key,
+      value,
+    });
+    await repo.appendAll([
+      setting(`done:nl:${DAY + DAYMS}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:x`, true),
+      setting(`done:nl:${DAY - DAYMS}`, false),
+      setting(`done:de:${DAY + 2 * DAYMS}`, true),
+      setting("start:nl", DAY),
+    ]);
+    expect(await repo.doneDays("nl")).toEqual([DAY, DAY + DAYMS]);
+    const at = now;
+    for (const key of ["kat", "hond"])
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "ignored" });
+    await repo.append({ type: "WordStateCleared", lang: "nl", key: "hond" });
+    const marks = await repo.ignoredMarks("nl");
+    expect(marks).toEqual([{ key: "kat", at: expect.any(Number) }]);
+    expect(Math.abs(marks[0]!.at - at)).toBeLessThan(10);
+    await repo.close();
   });
 
   it("the newest study days with answers", async () => {

@@ -34,7 +34,7 @@ import {
   windowOf,
 } from "./todayInput.js";
 import { topicOrder } from "./topicOrder.js";
-import { type Practiced, withoutGone } from "./todayDone.js";
+import { type Practiced, answersOnDay, withoutGone } from "./todayDone.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
 
@@ -201,6 +201,68 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return withGone(lang, plan, (await givenFacts(lang, plan)).facts);
   }
 
+  /** The days this run of the app wrote down as finished. */
+  const noted = new Set<string>();
+
+  /**
+   * Writes down that the lists of these days were finished, so that the days count from now on,
+   * whatever happens to the lists or their words. Nobody waits for it.
+   */
+  function noteDone(lang: string, days: readonly number[]): void {
+    const fresh = days.map((day) => `done:${lang}:${day}`).filter((key) => !noted.has(key));
+    if (fresh.length === 0) return;
+    for (const key of fresh) noted.add(key);
+    void takeTurn(deps.repo, () => "later")
+      .appendAll(fresh.map((key) => ({ type: "SettingChanged" as const, key, value: true })))
+      // The next look tries again.
+      .catch(() => fresh.forEach((key) => noted.delete(key)));
+  }
+
+  /** After a look at a list that is finished: the day counts when something was answered in it. */
+  async function noteFinished(lang: string, { day }: DayPlan): Promise<void> {
+    if (noted.has(`done:${lang}:${day}`)) return;
+    const later = takeTurn(deps.repo, () => "later");
+    if ((await answersOnDay(later, lang, day)) === 0) return;
+    if (!(await later.doneDays(lang)).includes(day)) noteDone(lang, [day]);
+  }
+
+  /** The list of now and whether Today shows it as finished, for the days that count. Makes none. */
+  async function listNow(): Promise<{ plan: DayPlan; total: number; finished: boolean } | null> {
+    if (!wordsHere(await deps.profile())) return null;
+    const lang = await deps.lang();
+    const plan = (await repo.planAt(lang, clock()))?.plan;
+    if (!plan) return null;
+    const total = itemsOf(plan).length;
+    const { facts } = await givenFacts(lang, plan);
+    if (await cardsLeft(lang, plan, facts)) return { plan, total, finished: false };
+    const done = await withGone(lang, plan, facts);
+    return { plan, total, finished: total > 0 && itemsOf(plan).every((r) => isDone(r, done)) };
+  }
+
+  /** Whether a card of the list still needs an answer: told in two reads, and often enough. */
+  async function cardsLeft(lang: string, plan: DayPlan, facts: DoneFacts): Promise<boolean> {
+    const open = itemsOf(plan).filter((r) => !isDone(r, facts) && parseRef(r).type === "c");
+    if (open.length === 0) return false;
+    const ids = open.flatMap((r) => {
+      const p = parseRef(r);
+      return p.type === "c" ? [p.cardId] : [];
+    });
+    const [there, marks] = await Promise.all([
+      repo.nativeCardFacts(lang, ids),
+      repo.ignoredMarks(lang),
+    ]);
+    const byId = new Map(there.map((c) => [c.id, { ...c, last: c.schedule }]));
+    const ignored = new Set(marks.map((m) => m.key));
+    const cards: DayPlan = { ...plan, steps: [{ kind: "words", items: open }] };
+    const done = withoutGone(cards, facts, {
+      card: (id) => byId.get(id),
+      state: (key) => (ignored.has(key) ? "ignored" : undefined),
+      cardsOf: () => [],
+      itemsOf: () => [],
+    });
+    return !open.every((r) => isDone(r, done));
+  }
+
   async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
     // The words come from a file and are needed after most reads: loaded while those run.
     void orElse(async () => deps.starterWords(), []);
@@ -307,6 +369,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const done = fresh ? facts : await withGone(lang, plan, facts);
     const progress = planProgress(plan, done, size);
     countLater(lang, plan);
+    if (progress.finished && progress.total > 0)
+      void noteFinished(lang, plan).catch(() => undefined);
     return {
       plan,
       progress,
@@ -319,7 +383,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     };
   }
 
-  const startToday: TodayServices["startToday"] = async (opts) => {
+  const nextLesson: TodayServices["startToday"] = async (opts) => {
     const now = await currentPlan();
     if (!now) return null;
     const { lang, plan } = now;
@@ -341,7 +405,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const facts = await doneFacts(now.lang, now.plan);
     const refs = [...new Set(itemsOf(now.plan))];
-    return { plan: now.plan, open: refs.filter((r) => !isDone(r, facts)) };
+    const open = refs.filter((r) => !isDone(r, facts));
+    if (refs.length > 0 && open.length === 0)
+      void noteFinished(now.lang, now.plan).catch(() => undefined);
+    return { plan: now.plan, open };
   }
 
   let countedDay = 0;
@@ -369,11 +436,15 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }, 0);
   }
 
+  const startToday: TodayServices["startToday"] = (opts) =>
+    waitingFor("first", () => nextLesson(opts));
+
   return {
     today: () => waitingFor("first", today),
-    startToday: ((opts) =>
-      waitingFor("first", () => startToday(opts))) as TodayServices["startToday"],
+    startToday,
     doneFacts,
+    listNow: () => waitingFor("normal", listNow),
+    noteDone,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
       opts?.later ? openRefs() : waitingFor("normal", openRefs),

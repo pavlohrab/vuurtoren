@@ -883,7 +883,7 @@ export async function createRepository(
           lang,
           await driver.exec(
             `SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ?
-              ${days ? "AND EXISTS (SELECT 1 FROM json_each(?) d WHERE abs(d.value - day) < 43200000)" : ""}
+              ${days ? "AND EXISTS (SELECT 1 FROM json_each(?) d WHERE abs(d.value - day) <= 43200000)" : ""}
               ORDER BY day`,
             [lang, sinceDay, ...(days ? [JSON.stringify(days)] : [])],
           ),
@@ -933,6 +933,31 @@ export async function createRepository(
           ])
         ).map((r) => ({ key: String(r["key"]), at: Number(r["at"]) })),
       ),
+
+    ignoredMarks: (lang) =>
+      read(async () => {
+        const rows = await driver.exec(
+          "SELECT key, updated_hlc FROM word_overrides WHERE lang = ? AND state = 'ignored' ORDER BY key",
+          [lang],
+        );
+        return rows.map((r) => ({
+          key: String(r["key"]),
+          at: parseHlc(String(r["updated_hlc"])).ms,
+        }));
+      }),
+
+    doneDays: (lang) =>
+      read(async () => {
+        const [row] = await driver.exec(
+          `SELECT json_group_array(substr(key, length(?1) + 1)) AS days FROM settings
+            WHERE key >= ?1 AND key < ?1 || ';' AND value = 'true'`,
+          [`done:${lang}:`],
+        );
+        return json<string[]>(row?.["days"] ?? "[]")
+          .map(Number)
+          .filter(Number.isFinite)
+          .sort((a, b) => a - b);
+      }),
 
     reviewedCardIds: (lang, since, until) =>
       read(async () =>

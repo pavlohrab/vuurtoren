@@ -31,6 +31,7 @@ import {
   HOUR,
   MIN,
   type Kit,
+  type TodayKit,
   answerRef,
   answered,
   cards,
@@ -38,6 +39,7 @@ import {
   dueCards,
   itemsOf,
   plansMade,
+  saved,
   sync,
   todaySetup as setup,
   usedApp,
@@ -50,7 +52,7 @@ afterEach(async () => {
 
 const NEGATION = "negation";
 /** A plan of `day` with these items. */
-const planned = (day: number, items: ItemRef[]): AppEvent => {
+const planned = (day: number, items: ItemRef[], lessonSize?: number): AppEvent => {
   const dayEnd = nextStudyDayStart(day);
   const plan: DayPlan = {
     day,
@@ -61,6 +63,7 @@ const planned = (day: number, items: ItemRef[]): AppEvent => {
     steps: [{ kind: "words", items }],
     spread: 0,
     grammarSaved: 0,
+    ...(lessonSize ? { lessonSize } : {}),
   };
   return { type: "TodayPlanned", lang: "nl", day, dayEnd, plan };
 };
@@ -241,15 +244,36 @@ describe("what counts as a day", () => {
     expect((await services.todayHistory()).marks[D1]).toBe(mark);
   });
 
-  it("the lesson size of now decides, for the days before too", async () => {
+  it("a larger lesson size takes no day with a plan away, a smaller one can add days", async () => {
+    const list = Array.from({ length: 20 }, (_, i) => ref.item(`x${i}`, "recall"));
     const { services } = await setup({
-      now: D2 + 9 * HOUR,
-      events: [...startDayOn(D1), ...topicAnswersOn(NEGATION, 10, D1)],
+      now: D4 + 9 * HOUR,
+      events: [
+        ...startDayOn(D1),
+        planned(D1, list, 10),
+        ...topicAnswersOn(NEGATION, 10, D1),
+        planned(D2, list, 15),
+        ...topicAnswersOn(NEGATION, 10, D2),
+        // No plan: only the size of now is known.
+        ...topicAnswersOn(NEGATION, 10, D3),
+      ],
       settings: { lessonSize: 15 },
     });
-    expect((await services.todayHistory()).marks[D1]).toBe("missed");
-    await services.saveSettings({ lessonSize: 5 });
-    expect((await services.todayHistory()).marks[D1]).toBe("counted");
+    const marks = async () => {
+      const h = (await services.todayHistory()).marks;
+      return [D1, D2, D3].map((d) => h[d] === "counted");
+    };
+    expect(await marks()).toEqual([true, false, false]);
+    await services.saveSettings({ lessonSize: 10 });
+    expect(await marks()).toEqual([true, true, true]);
+  });
+
+  it("a larger lesson size does not take today away either", async () => {
+    const kit = await setup({ events: [...usedApp(), dueCards(12)] });
+    for (const r of itemsOf((await kit.services.today())!.plan).slice(0, 10))
+      await answerRef(kit, r);
+    await kit.services.saveSettings({ lessonSize: 15 });
+    expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 10, size: 10 });
   });
 
   it("500 words in three unfinished texts count the day", async () => {
@@ -408,6 +432,158 @@ describe("a list smaller than a lesson", () => {
     } as AppEvent);
     const { marks } = await kit.services.todayHistory();
     expect([marks[D1], marks[D2]]).toEqual(["missed", "counted"]);
+  });
+});
+
+describe("a finished list of any size", () => {
+  const doneEvents = async ({ repo }: TodayKit) =>
+    (await repo.events()).flatMap(({ event: e }) =>
+      e.type === "SettingChanged" && e.key.startsWith("done:") ? [[e.key, e.value]] : [],
+    );
+  const known = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "known",
+  });
+  const ignored = (key: string): AppEvent => ({ ...known(key), state: "ignored" }) as AppEvent;
+  const cleared = (key: string): AppEvent => ({ type: "WordStateCleared", lang: "nl", key });
+  /** The days before it are over, so a day that does not count is missed, not free. */
+  const withCards = async (n: number, over: Kit = {}) => {
+    const kit = await setup({
+      starter: [],
+      ...over,
+      events: [...startDayOn(D1), dueCards(n), ...(over.events ?? [])],
+    });
+    const items = itemsOf((await kit.services.today())!.plan);
+    return { kit, items };
+  };
+  const view = async (kit: TodayKit) => {
+    const { progress } = (await kit.services.today())!;
+    return [progress.total, progress.left];
+  };
+
+  it("counts with nine answers and a word marked known, and is written once", async () => {
+    const { kit, items } = await withCards(9, { events: [saved(["fiets"])] });
+    expect(items).toHaveLength(10);
+    for (const r of items.filter((x) => x.startsWith("c:"))) await answerRef(kit, r);
+    await kit.repo.append(known("fiets"));
+    expect(await view(kit)).toEqual([10, 0]);
+    expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 9, size: 10 });
+    for (let i = 0; i < 3; i++) {
+      await view(kit);
+      await kit.services.todayCounts();
+      await kit.today.reviewPlan();
+    }
+    expect(await doneEvents(kit)).toEqual([[`done:nl:${D1}`, true]]);
+    kit.clock.set(D2 + 9 * HOUR);
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+  });
+
+  it("is written by Today and by Review alone", async () => {
+    for (const look of [
+      (kit: TodayKit) => kit.services.today(),
+      (kit: TodayKit) => kit.today.reviewPlan(),
+      (kit: TodayKit) => kit.services.todayCounts(),
+    ]) {
+      const { kit, items } = await withCards(2);
+      for (const r of items) await answerRef(kit, r);
+      await look(kit);
+      await vi.waitFor(async () => expect(await doneEvents(kit)).toHaveLength(1));
+    }
+  });
+
+  it("counts with an item that this device had no exercise for", async () => {
+    const { kit, items } = await withCards(3, {
+      events: [answered("vis", D1 - 3 * DAY, { due: D1 - DAY })],
+      deps: { practice: { lessonFromRefs: async () => [], freshCount: async () => 0 } },
+    });
+    expect(items).toHaveLength(4);
+    for (const r of items.filter((x) => x.startsWith("c:"))) await answerRef(kit, r);
+    expect(await kit.services.startToday()).toBeNull();
+    expect(await view(kit)).toEqual([4, 0]);
+    expect(await kit.services.todayCounts()).toEqual({ counts: true, answers: 3, size: 4 });
+    // Another device could ask it, and gives the same days.
+    const other = await setup({ deviceId: "b", starter: [], now: D2 + 9 * HOUR });
+    await sync(kit, other);
+    kit.clock.set(D2 + 9 * HOUR);
+    for (const { services } of [kit, other])
+      expect((await services.todayHistory()).marks[D1]).toBe("counted");
+  });
+
+  it("does not count when nothing was answered", async () => {
+    const { kit } = await withCards(1);
+    await kit.repo.append(ignored("card0"));
+    expect(await view(kit)).toEqual([1, 0]);
+    expect((await kit.services.todayCounts()).counts).toBe(false);
+    expect(await doneEvents(kit)).toEqual([]);
+    // One answer elsewhere in the app is enough.
+    await kit.repo.appendAll(topicAnswersOn(NEGATION, 1, D1));
+    expect((await kit.services.todayCounts()).counts).toBe(true);
+  });
+
+  it("stays counted when it grows again, that day and later", async () => {
+    const { kit, items } = await withCards(3);
+    for (const r of items.slice(0, 2)) await answerRef(kit, r);
+    await kit.repo.append(ignored("card2"));
+    expect((await kit.services.todayCounts()).counts).toBe(true);
+    await kit.repo.append(cleared("card2"));
+    expect(await view(kit)).toEqual([3, 1]);
+    expect((await kit.services.todayCounts()).counts).toBe(true);
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+    await kit.repo.append(ignored("card2"));
+    await view(kit);
+    kit.clock.set(D1 + 8 * DAY);
+    await kit.repo.append(cleared("card2"));
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+    expect(await doneEvents(kit)).toHaveLength(1);
+    await kit.repo.rebuild();
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+  });
+
+  it("two devices that finish it together count one day", async () => {
+    const { kit: a, items } = await withCards(4);
+    const b = await setup({ deviceId: "b", starter: [], events: [] });
+    await sync(a, b);
+    for (const kit of [a, b]) {
+      for (const r of items) await answerRef(kit, r);
+      expect((await kit.services.todayCounts()).counts).toBe(true);
+    }
+    await sync(a, b);
+    await sync(a, b);
+    for (const kit of [a, b]) {
+      expect(await kit.services.todayCounts()).toMatchObject({ counts: true, answers: 8 });
+      expect(await kit.repo.doneDays("nl")).toEqual([D1]);
+      expect(await doneEvents(kit)).toHaveLength(2);
+    }
+  });
+
+  it("a list finished on 0.4.9, that no look saw, is found later and kept", async () => {
+    const { kit, items } = await withCards(3);
+    for (const r of items) await kit.services.answerReview(Number(r.slice(2)), 3, 2000);
+    expect(await doneEvents(kit)).toEqual([]);
+    kit.clock.set(D2 + 9 * HOUR);
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+    await vi.waitFor(async () => expect(await doneEvents(kit)).toHaveLength(1));
+  });
+
+  const onHold: AppEvent = {
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "reverse",
+    changes: [{ cardId: 102, suspended: true }],
+  };
+  it.each([
+    ["ignored on a later day", ignored("card2"), D2, "missed"],
+    ["put on hold on a later day", onHold, D2, "missed"],
+    ["ignored on the day itself, and no look since", ignored("card2"), D1, "counted"],
+  ])("the last word of a list, %s", async (_, event, on, mark) => {
+    const { kit, items } = await withCards(3);
+    for (const r of items.slice(0, 2)) await answerRef(kit, r);
+    kit.clock.set(on + 10 * HOUR);
+    await kit.repo.append(event);
+    kit.clock.set(D2 + 11 * HOUR);
+    expect((await kit.services.todayHistory()).marks[D1]).toBe(mark);
   });
 });
 

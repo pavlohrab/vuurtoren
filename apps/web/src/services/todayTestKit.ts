@@ -348,6 +348,7 @@ export async function todaySetup(o: Kit = {}) {
     ...createTodayServices({
       ...todayDeps,
       storage,
+      list: today,
       services: () => all.services!,
     }),
     today: today.today,
