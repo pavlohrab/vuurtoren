@@ -59,10 +59,27 @@
   gap: 10px;
   max-width: 40ch;
   padding: 18px 0 8px;
+  font-size: 16px;
   color: var(--ink-muted);
 }
 .lib-none p {
   margin: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+/* What was typed is Dutch or a text's own words: the reading font, as in a title. */
+.lib-none p span {
+  font-family: var(--font-reading);
+}
+
+/* 12px under the chips, as above the shelves. */
+.library .lib-picker + .lib-tools {
+  margin-top: calc(8px - var(--s-5));
+}
+
+/* On a phone the selection bar runs to the screen's edges. */
+@media (max-width: 599px) {
+  .library .k-selectbar {
+    margin-inline: calc(-1 * var(--s-4));
+  }
 }

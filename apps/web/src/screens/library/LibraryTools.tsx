@@ -1,6 +1,6 @@
 // The tools of Your texts (view, search, sort, source, new shelf, select), the line of a search
 // with no match, and the bar of a selection.
-import { Search } from "lucide-react";
+import { Search, SearchX } from "lucide-react";
 import { useEffect } from "react";
 import { Button, Select, SelectBar, Tabs } from "@app/ui";
 import { plural } from "../../format.js";
@@ -62,7 +62,7 @@ export function LibraryTools({
         ]}
       />
       <div className="lib-search">
-        <Search size={16} aria-hidden />
+        <Search size={18} aria-hidden />
         <input
           id="lib-search"
           className="k-input"
@@ -88,7 +88,7 @@ export function LibraryTools({
             label="Source"
             value={source}
             onValueChange={(v) => onSource(v as SourceId)}
-            options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
+            options={SOURCES.map((s) => ({ value: s.id, label: s.id === "all" ? "All" : s.name }))}
           />
         ) : null}
       </div>
@@ -115,7 +115,7 @@ export function LibraryTools({
 export function NoMatch({ query, onClear }: { query: string; onClear: () => void }) {
   return (
     <div className="lib-none">
-      <Search size={24} aria-hidden />
+      <SearchX size={20} aria-hidden />
       <p role="status">
         No text matches “<span lang="nl">{query}</span>”.
       </p>
