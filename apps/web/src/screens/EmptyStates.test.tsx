@@ -51,7 +51,7 @@ describe("empty states", () => {
 
   it("the sidebar: the five places, then the quieter ones; Talk only with AI", async () => {
     setup("/library", { listTexts: async () => [] });
-    await screen.findByRole("heading", { name: "No texts of your own yet" });
+    await screen.findByText(/^You have no texts of your own yet/);
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = () =>
       within(nav)

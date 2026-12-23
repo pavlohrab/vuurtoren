@@ -59,6 +59,9 @@ export function useAutoSync(services: AppServices, queryClient: QueryClient): vo
         if (await autoSync(why)) {
           await learnerChanged(queryClient);
           await queryClient.invalidateQueries();
+        } else {
+          // Nothing came in, or it failed: how it ended is still news (Library's away line).
+          await queryClient.invalidateQueries({ queryKey: ["sync", "status"] });
         }
       } catch {
         // A failed sync shows in the degraded indicator and Settings → Your devices.

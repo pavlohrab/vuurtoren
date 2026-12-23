@@ -32,8 +32,8 @@ import {
   rootDeck,
 } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
-import { Button, Spinner, Logo, TextCover } from "@app/ui";
-import { storyCoverUrl } from "../../services/storyCovers.js";
+import { Button, Spinner, Logo } from "@app/ui";
+import { StoryCover } from "../library/LibraryTextCover.js";
 import { plural, savedBefore } from "../../format.js";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
@@ -1027,12 +1027,13 @@ export function Welcome() {
                 {story.data ? (
                   <div className="ob-story">
                     <span className="ob-story-cover" aria-hidden>
-                      <TextCover
+                      <StoryCover
+                        slug={story.data.slug}
+                        textId={story.data.textId}
                         title={story.data.title}
-                        kind="paste"
+                        kind="story"
                         showLabel={false}
                         size="sm"
-                        imageUrl={storyCoverUrl(story.data.slug) ?? null}
                       />
                     </span>
                     <div className="ob-story-main">

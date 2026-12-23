@@ -206,8 +206,9 @@ test("a short window scrolls the sidebar and squeezes nothing in it", async ({ p
 
 test("the top bar has no Collapse where the sidebar is a rail", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto("/library?demo");
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  // Words has a top bar; Today and Library have none.
+  await page.goto("/words?demo");
+  await expect(page.locator(".topbar")).toBeVisible();
   await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
 });
 

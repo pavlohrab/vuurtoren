@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { shelfDrop } from "../Library.js";
+import { shelfDrop } from "./shelfDrop.js";
 import { DRAG_TYPE, FROM_SHELF_TYPE, STORY_TYPE } from "./LibraryItem.js";
 
 /** A drop event as the browser gives it, with the drag's data. */

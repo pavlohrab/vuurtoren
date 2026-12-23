@@ -147,15 +147,13 @@
 :root .k-cover .k-cover-kind,
 :root .lib-shelf,
 :root .lib-open,
-:root .lib-bulk,
 :root .lib-check,
 :root .lib-cover-stage,
 :root .lib-crop,
 :root .lib-move-pick {
   border-radius: 0;
 }
-:root .lib-stories-title,
-:root .lib-own-title {
+:root .lib-stories-title {
   font-family: var(--font-title);
   font-size: 28px;
   font-weight: 800;
@@ -167,15 +165,11 @@
 }
 :root .lib-level,
 :root .lib-chip,
-:root .lib-seg,
-:root .lib-seg-btn,
 :root .lib-search input,
-:root .lib-menu-btn,
-:root .lib-menu {
+:root .lib-menu-btn {
   border-radius: 0;
 }
-:root :where(.shell[data-frame="phone"]) .lib-stories-title,
-:root :where(.shell[data-frame="phone"]) .lib-own-title {
+:root :where(.shell[data-frame="phone"]) .lib-stories-title {
   font-size: 24px;
 }
 

@@ -144,7 +144,10 @@ describe("the stylesheets", () => {
         ].map((m) => m[1]!.trim()),
       ),
     );
-    // How much of a wide row one story takes is a matter of width.
-    expect(left).toEqual([".lib-story-row"]);
+    expect(left).toEqual([]);
+    // How much of a row one story takes: the covers' width, set by the frame.
+    expect(readFileSync("src/screens/library/storiesShelf.css", "utf8")).toMatch(
+      /:where\(\.shell\[data-frame="phone"\]\) \{\s*\.lib-stories \{\s*--lib-cover-w:/,
+    );
   });
 });

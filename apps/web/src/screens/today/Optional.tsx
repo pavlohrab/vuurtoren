@@ -6,15 +6,16 @@ import { grammarTopic } from "@app/content";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef } from "react";
-import { RowLink, SectionHead, Skeleton, Slip, TextCover } from "@app/ui";
+import { RowLink, SectionHead, Skeleton, Slip } from "@app/ui";
 import { dayMonth } from "../../format.js";
 import { useServices } from "../../services/context.js";
+import { newsTextId } from "../../services/news.js";
 import type { LastPart, ShelfEntry, Slips } from "../../services/todayTypes.js";
 import type { TodayView } from "../../services/types.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { awayLine } from "../../todayText.js";
 import { noVoiceNow, useDutchVoice } from "../../practice/speech.js";
-import { CoverArtwork } from "../library/LibraryTextCover.js";
+import { StoryCover } from "../library/LibraryTextCover.js";
 import { answersSaved } from "../answerSaves.js";
 import { useReaderPrefs } from "../reader/readerPrefs.js";
 import { useLocalDay, useOpenDaily } from "./useOpenDaily.js";
@@ -174,7 +175,6 @@ function Book({
   const id = useId();
   const sources = [...new Set(e.sources)];
   const facts = `${e.words} words, you know ${Math.floor(e.known * 100 + 1e-6)}%`;
-  const art = e.coverArtwork;
   return (
     <button
       type="button"
@@ -184,20 +184,21 @@ function Book({
       onClick={onOpen}
     >
       <span className="opt-cover" aria-hidden>
-        <TextCover
+        <StoryCover
+          slug={null}
+          // The news is Dutch only, and so is the id of the text it becomes.
+          textId={e.opened ? newsTextId("nl", e.date, e.slug) : null}
+          own={e.coverArtwork}
           title={e.title}
           kind="paste"
           showLabel={false}
           size="sm"
-          {...(art === undefined ? {} : { className: "lib-illustrated-cover" })}
           titleSlot={
             <span className="k-cover-title" lang="nl" id={`${id}t`}>
               {e.title}
             </span>
           }
-        >
-          {art === undefined ? null : <CoverArtwork artwork={art} />}
-        </TextCover>
+        />
       </span>
       <span className="opt-kind" id={`${id}k`}>
         {label}

@@ -1,0 +1,66 @@
+/* A text being added: one row first in Your texts (the mock's frame library-adding). */
+.lib-adding {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Under the shelf chips the row's line stands right after them, with the chips' own room. */
+.lib-picker + .lib-adding {
+  margin-top: calc(-1 * var(--s-3));
+}
+.lib-adding > li:first-child {
+  border-top: 1px solid var(--line);
+}
+.adding-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.adding-mark,
+.adding-go {
+  display: flex;
+  flex: none;
+  justify-content: center;
+}
+.adding-mark {
+  width: 18px;
+}
+.adding-mark .k-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+}
+.adding-go,
+.adding-say,
+.adding-step {
+  color: var(--ink-muted);
+}
+.adding-main {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adding-main > b {
+  font-weight: 500;
+}
+.adding-main > span {
+  font-size: var(--fs-13);
+}
+[data-adding="failed"] .adding-mark,
+[data-adding="failed"] .adding-say {
+  color: var(--danger);
+}
+/* Waiting for the learner, not for Vuurtoren. */
+[data-adding="check"] .adding-mark,
+[data-adding="check"] .adding-say {
+  color: var(--accent);
+  font-weight: 600;
+}

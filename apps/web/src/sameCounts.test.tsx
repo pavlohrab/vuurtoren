@@ -138,7 +138,7 @@ describe("how far you are in a text", () => {
     open("/library", { ...s, listTexts: async () => [book] });
     const yours = await screen.findByRole("heading", { level: 2, name: "Your texts" });
     const shelf = yours.closest("section")!;
-    expect(await within(shelf as HTMLElement).findByText("17 min left")).toBeVisible();
+    expect(await within(shelf as HTMLElement).findByText("17 minutes left")).toBeVisible();
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
   });
 

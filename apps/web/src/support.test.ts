@@ -1,56 +1,83 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  ASK_AGAIN_DAYS,
-  FIRST_ASK_DAYS,
-  countDay,
-  dayOf,
+  answerSupport,
+  countOpening,
   readSupport,
+  countStart,
   recordUse,
   shouldAsk,
   type SupportState,
 } from "./support.js";
 
-const fresh: SupportState = { days: 0, lastDay: null, askedAt: null, never: false };
+const fresh: SupportState = { opens: 0, askedAt: null, never: false };
+
+const open = (times: number) => {
+  for (let i = 0; i < times; i++) recordUse();
+};
 
 describe("support ask", () => {
-  beforeEach(() => localStorage.clear());
-
-  it("counts each day once", () => {
-    let s = countDay(fresh, "2026-11-23");
-    s = countDay(s, "2026-11-23");
-    s = countDay(s, "2026-11-24");
-    expect(s.days).toBe(2);
-    expect(s.lastDay).toBe("2026-11-24");
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
   });
 
-  it("asks first after 10 days of use", () => {
-    expect(shouldAsk({ ...fresh, days: FIRST_ASK_DAYS - 1 })).toBe(false);
-    expect(shouldAsk({ ...fresh, days: FIRST_ASK_DAYS })).toBe(true);
+  it("counts each opening of the app", () => {
+    open(3);
+    expect(readSupport().opens).toBe(3);
+    expect(countOpening(fresh).opens).toBe(1);
   });
 
-  it("asks again only after 60 more days", () => {
-    const asked = { ...fresh, days: 12, askedAt: 12 };
-    expect(shouldAsk({ ...asked, days: 12 + ASK_AGAIN_DAYS - 1 })).toBe(false);
-    expect(shouldAsk({ ...asked, days: 12 + ASK_AGAIN_DAYS })).toBe(true);
+  it("counts a start once for the session of a tab", () => {
+    countStart();
+    countStart();
+    expect(readSupport().opens).toBe(1);
+    sessionStorage.clear();
+    countStart();
+    expect(readSupport().opens).toBe(2);
   });
 
-  it("never asks after Don't ask again", () => {
-    expect(shouldAsk({ ...fresh, days: 500, never: true })).toBe(false);
+  it("Support asks at the 10th and the 20th opening", () => {
+    open(9);
+    expect(shouldAsk(readSupport())).toBe(false);
+    open(1);
+    expect(shouldAsk(readSupport())).toBe(true);
+    answerSupport(false);
+    open(9);
+    expect(shouldAsk(readSupport())).toBe(false);
+    open(1);
+    expect(shouldAsk(readSupport())).toBe(true);
   });
 
-  it("records a day of use in storage", () => {
-    recordUse(new Date(2026, 10, 23, 9));
-    recordUse(new Date(2026, 10, 23, 22));
-    recordUse(new Date(2026, 10, 25, 8));
-    expect(readSupport()).toMatchObject({ days: 2, lastDay: "2026-11-25" });
+  it("an answer given late still waits for the next 10", () => {
+    open(19);
+    answerSupport(false);
+    open(9);
+    expect(shouldAsk(readSupport())).toBe(false);
+    open(1);
+    expect(shouldAsk(readSupport())).toBe(true);
+  });
+
+  it("does not ask at once because of days counted before", () => {
+    localStorage.setItem(
+      "vuurtoren-support",
+      '{"days":500,"lastDay":"2026-12-01","askedAt":480,"never":false}',
+    );
+    expect(readSupport()).toEqual(fresh);
+    open(1);
+    expect(shouldAsk(readSupport())).toBe(false);
+  });
+
+  it("Don't ask again of 0.4 still holds", () => {
+    localStorage.setItem(
+      "vuurtoren-support",
+      '{"days":12,"lastDay":"2026-12-01","askedAt":null,"never":true}',
+    );
+    open(30);
+    expect(shouldAsk(readSupport())).toBe(false);
   });
 
   it("treats a malformed value as a fresh start", () => {
-    localStorage.setItem("vuurtoren-support", '{"days":"x","never":"yes"}');
+    localStorage.setItem("vuurtoren-support", '{"opens":"x","never":"yes"}');
     expect(readSupport()).toEqual(fresh);
-  });
-
-  it("formats the local day", () => {
-    expect(dayOf(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 });

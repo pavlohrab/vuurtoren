@@ -8,15 +8,14 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Dumbbell, MessagesSquare, RotateCcw } from "lucide-react";
-import { Button, formatNumber as fmt, Skeleton, TextCover, useNativeMode } from "@app/ui";
+import { Button, formatNumber as fmt, Skeleton, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { isFinished, pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
-import { LibraryTextCover } from "./library/LibraryTextCover.js";
+import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { nextStory, readStartLevel } from "../services/stories.js";
-import { storyCoverUrl } from "../services/storyCovers.js";
 import { coverLine } from "./library/coverLine.js";
 import { plural } from "../format.js";
 import { UpLink } from "../shell/UpLink.js";
@@ -99,12 +98,13 @@ export function TextComplete({
         <div className="text-done-nextcard">
           <span className="text-done-cover" aria-hidden>
             {story ? (
-              <TextCover
+              <StoryCover
+                slug={story.slug}
+                textId={story.textId}
                 title={story.title}
-                kind="paste"
+                kind="story"
                 showLabel={false}
                 size="sm"
-                imageUrl={storyCoverUrl(story.slug) ?? null}
               />
             ) : (
               <LibraryTextCover text={next!.text} showLabel={false} size="sm" />

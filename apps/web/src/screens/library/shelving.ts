@@ -6,9 +6,10 @@ import { pickContinue, readingNow, readingState } from "../../textPages.js";
 
 export { readingState };
 
-export type SortKey = "recent" | "title" | "coverage";
+export type SortKey = "opened" | "recent" | "title" | "coverage";
 
 export const SORT_LABEL: Record<SortKey, string> = {
+  opened: "Last opened",
   recent: "Recently added",
   title: "Title",
   coverage: "Coverage",
@@ -30,12 +31,14 @@ export function searchTexts(texts: readonly TextListItem[], query: string): Text
 
 const collator = new Intl.Collator("nl", { sensitivity: "base", numeric: true });
 
-/** Sorted copy: newest first, by title (Dutch collation), or best coverage first (unanalysed last). */
+/** Sorted copy: last opened first (then the newest), newest first, by title (Dutch collation), or best coverage first (unanalysed last). */
 export function sortTexts(texts: readonly TextListItem[], key: SortKey): TextListItem[] {
   const out = [...texts];
   if (key === "title") out.sort((a, b) => collator.compare(a.title, b.title));
   else if (key === "coverage") {
     out.sort((a, b) => (b.coverage ?? -1) - (a.coverage ?? -1) || b.createdAt - a.createdAt);
+  } else if (key === "opened") {
+    out.sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0) || b.createdAt - a.createdAt);
   } else out.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
   return out;
 }

@@ -226,12 +226,28 @@ for (const size of SIZES) {
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
+      // The top bar on a page that has one: Library has none.
+      await page.goto("/words?demo");
+      await expect(page.locator(".topbar")).toBeVisible();
+      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
       await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
-      // The level's separator has room on both sides ("A1 · Start here").
-      await expect(page.locator(".lib-story-sep").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
+      // The away line and Connect Anki leave 20px under them, against the shared notice's margin
+      // (look050.css). Neither shows in the demo, so one is put there.
+      expect(
+        await page.evaluate(() => {
+          const line = document.createElement("div");
+          line.className = "k-notice k-noteline";
+          document.querySelector(".library")!.append(line);
+          const room = getComputedStyle(line).marginBottom;
+          line.remove();
+          return room;
+        }),
+      ).toBe("20px");
+      // The level and its count stand in the head of Stories for you, inside the screen.
+      await expect(page.locator(".stories-level").first()).toBeVisible();
+      expect(await overflowing(page, ".k-pagehead *, .stories-head *, .lib-card *")).toEqual([]);
       await shot(page, SHOTS, `read-${size.width}`);
 
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
@@ -916,7 +932,8 @@ for (const size of SIZES) {
           .first()
           .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(await fontOf("body")).toBe(16);
-      expect(await fontOf(".lib-item-meta")).toBe(14);
+      // The one exception: the line under a cover is 13px, as in the mock.
+      expect(await fontOf(".lib-item-meta")).toBe(13);
       for (const path of [
         "/",
         "/settings?section=reading",

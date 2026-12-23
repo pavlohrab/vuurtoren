@@ -8,7 +8,7 @@ export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   /**
    * For a dialog that confirms a loss: an alertdialog with the focus on the button marked
    * `data-dialog-cancel`, so Enter does not confirm.

@@ -56,6 +56,8 @@ export interface TextImport {
   canRetry: boolean;
   /** Saved to Your texts already, and being finished (a cover): too late to cancel, only Remove. */
   saved: boolean;
+  /** The id of the saved text. */
+  textId?: string;
   startedAt: number;
   /** The recognized text waiting for the learner to check it (in the tab that runs it). */
   review?: OcrReviewDoc;
@@ -233,6 +235,8 @@ export function createTextImports({
   owners?.hold(lockName(me));
   let jobs: Stored[] = load();
   let view: TextImport[] = [];
+  // Saved texts that left the list, kept until Library's list of texts has been read.
+  let landed: TextImport[] = [];
   // Whether the last write of the list got through, so the stored list holds this tab's texts.
   let synced = true;
   // Texts removed in this tab, kept out even while the stored list still has them.
@@ -318,6 +322,8 @@ export function createTextImports({
   }
 
   function publish() {
+    const left = view.filter((v) => v.textId && !jobs.some((j) => j.id === v.id));
+    if (left.length) landed = [...landed, ...left];
     view = jobs.map((j) => {
       const r = reviews.get(j.id);
       return {
@@ -330,6 +336,7 @@ export function createTextImports({
         startedAt: j.startedAt,
         canRetry: inputs.has(j.id) || storage.read(inputKey(j.id)) !== null,
         saved: j.textId !== undefined,
+        ...(j.textId === undefined ? {} : { textId: j.textId }),
         ...(r ? { review: r.doc } : {}),
       };
     });
@@ -531,6 +538,13 @@ export function createTextImports({
 
   return {
     list: (): TextImport[] => view,
+    landed: (): TextImport[] => landed,
+    /** The list of texts has been read since: the saved text needs no row any more. */
+    settle(id: string): void {
+      if (!landed.some((j) => j.id === id)) return;
+      landed = landed.filter((j) => j.id !== id);
+      publish();
+    },
     /** What a text was added from, while this visit lasts (or kept for a pasted text or link). */
     input: (id: string): ImportInput | undefined => inputs.get(id) ?? readInput(id),
     /** The error a failed import ended with, while this visit lasts. */
@@ -614,4 +628,9 @@ export const textImports = createTextImports();
 /** The texts being added, kept current. */
 export function useTextImports(): TextImport[] {
   return useSyncExternalStore(textImports.subscribe, textImports.list, textImports.list);
+}
+
+/** The saved texts whose row stays until the list of texts has them. */
+export function useLandedTexts(): TextImport[] {
+  return useSyncExternalStore(textImports.subscribe, textImports.landed, textImports.landed);
 }

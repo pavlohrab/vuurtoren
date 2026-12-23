@@ -29,6 +29,7 @@ import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
 import { watchKeyboard } from "./keyboardHints.js";
+import { countStart } from "./support.js";
 
 initTheme();
 initPwa();
@@ -265,6 +266,9 @@ function show(b: Boot): Promise<void> {
   switch (b.kind) {
     case "app": {
       if (b.notice) console.warn(b.notice);
+      // For the support card's rule, before the first paint. Not the demo, and no screen that
+      // only says why the app did not open.
+      if (!isDemo()) countStart();
       node = (
         <App
           services={b.services}

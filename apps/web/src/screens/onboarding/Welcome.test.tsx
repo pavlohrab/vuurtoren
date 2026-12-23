@@ -334,6 +334,17 @@ describe("onboarding", () => {
     expect(screen.getByText(/^about A2 ·/)).toBeVisible();
   });
 
+  it("the first story card has the story's drawing", async () => {
+    localStorage.setItem(
+      "vuurtoren.onboarding",
+      JSON.stringify({ step: "first", usesAnki: false }),
+    );
+    setup();
+    const card = (await screen.findByText(/Tap a word you don/)).closest(".ob-story")!;
+    expect(card.querySelector(".lib-cover-artwork")).not.toBeNull();
+    expect(card.querySelector("img")).toBeNull();
+  });
+
   it("the level from Anki reviews is the start level too", async () => {
     const words = vi.fn(async (q: { keys?: string[] }) =>
       (q.keys ?? []).map((key) => ({ key, state: "known" })),

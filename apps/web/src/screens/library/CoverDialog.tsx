@@ -19,6 +19,7 @@ const FRAME_H = 250;
 export function CoverDialog({ text, onClose }: { text: TextListItem | null; onClose: () => void }) {
   return (
     <Dialog
+      look="0.5"
       open={text !== null}
       onOpenChange={(o) => {
         if (!o) onClose();

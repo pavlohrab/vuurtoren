@@ -62,3 +62,22 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.k-menu-item[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The label over the choices of a value row. */
+.k-menu-label {
+  padding: 8px 10px 2px;
+  font-size: var(--fs-12);
+  color: var(--ink-muted);
+}
+.k-menu-tick,
+.k-menu-switch {
+  margin-left: auto;
+  flex: none;
+}
+.k-menu-switch {
+  display: inline-flex;
+  pointer-events: none;
+}

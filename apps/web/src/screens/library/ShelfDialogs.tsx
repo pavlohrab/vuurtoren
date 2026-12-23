@@ -25,6 +25,7 @@ export function ShelfNameDialog({
 }) {
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -83,7 +84,6 @@ function ShelfNameForm({
         label="Name"
         value={name}
         maxLength={80}
-        autoFocus
         placeholder="De Opmaat, News, Stories…"
         onChange={(e) => setName(e.target.value)}
       />
@@ -112,7 +112,7 @@ export function MoveToShelfDialog({
 }: {
   /** Texts to move; empty = closed. */
   textIds: string[];
-  /** What is being moved, for the title ("Het weer", "3 texts"). */
+  /** What is being moved, for the title: a title in quotes, or “3 texts” without them. */
   label: string;
   shelves: Shelf[];
   onClose: () => void;
@@ -120,11 +120,12 @@ export function MoveToShelfDialog({
   const open = textIds.length > 0;
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={`Move “${label}” to`}
+      title={`Move ${label} to`}
     >
       {open ? <MoveToShelfForm textIds={textIds} shelves={shelves} onClose={onClose} /> : null}
     </Dialog>
