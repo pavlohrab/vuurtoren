@@ -1,0 +1,23 @@
+/* The layout of Practice's groups. The parts' own look is in packages/ui (pageParts.css). */
+.pg-group {
+  min-width: 0;
+}
+.pg-games .k-slip {
+  min-height: 72px;
+}
+.pg-said {
+  margin: 0;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+/* The page's column starts its children at the left; these fill it. */
+.practice-main > .pg-day,
+.practice-main > .pg-group {
+  align-self: stretch;
+}
+.practice .pg-group .k-section-head .k-link.k-link--sm {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+}

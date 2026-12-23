@@ -5,6 +5,7 @@ import {
   makeLesson,
   type Phase,
   resumed,
+  offSkills,
   useLessonSaved,
   voiceLater,
 } from "./lesson/prepare.js";
@@ -13,38 +14,36 @@ import { Session } from "./lesson/Session.js";
 import { Summary } from "./lesson/Summary.js";
 import { BackTomorrow } from "./practice/BackTomorrow.js";
 import { NamedWords } from "./practice/NamedWords.js";
-import { PracticeEmpty } from "./practice/PracticeEmpty.js";
 import { PracticeOptions } from "./practice/PracticeOptions.js";
-import { dueFor, hasDue, NumberPlace, Place, PracticeToday, sumOf } from "./practice/overview.js";
 import {
-  readStartOptions,
-  saveStartOptions,
-  SKILLS,
-  type StartOptions,
-} from "./practiceOptions.js";
+  type ChosenLesson,
+  DayRow,
+  type Failed,
+  PracticeGroups,
+} from "./practice/PracticeGroups.js";
+import { dueFor, hasDue } from "./practice/overview.js";
+import { readStartOptions, saveStartOptions, type StartOptions } from "./practiceOptions.js";
 import { usePracticeOverview } from "./practiceOverview.js";
 import { plural } from "../format.js";
+import { answersSaved } from "./answerSaves.js";
+import { useTodayView } from "./today/useTodayView.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BookOpen, ChevronRight, Dumbbell, ListChecks, MessagesSquare } from "lucide-react";
+import { ChevronRight, MessagesSquare } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { useTopicReady } from "./grammar/GrammarCommon.js";
 import { clearLesson } from "./practiceReturn.js";
-import { Button, shortcutBlocked } from "@app/ui";
-import { dutchVoiceAvailable, useDutchVoice, voiceNow } from "../practice/speech.js";
+import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { readLastText } from "../lastText.js";
-import { countLessonToday, readToday } from "./lessonToday.js";
+import { countLessonToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
-import { readStartLevel, storyToStart } from "../services/stories.js";
-import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
-
 import { useWordInspector } from "./useWordInspector.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
@@ -149,6 +148,51 @@ function PracticeSession({
     }
   };
 
+  // A slip or a row of this page: its lesson is made here, and the page stays until it is there.
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  const preparing = useRef(false);
+  const startChosen = async (chosen: ChosenLesson, from: string) => {
+    if (preparing.current) return;
+    preparing.current = true;
+    setBusy(from);
+    setFailed(null);
+    try {
+      await dutchVoiceAvailable();
+      const noVoice = noVoiceNow();
+      const { skills, ai } = readStartOptions();
+      const off = offSkills();
+      const aiSentences = ai && (await services.aiStatus().catch(() => null))?.configured === true;
+      const fill = aiSentences ? { aiSentences } : {};
+      const voice = noVoice ? { noVoice } : {};
+      const exercises = await (chosen === "more"
+        ? services.startMoreWords({ ...voice, ...fill, ...(off.length ? { off } : {}) })
+        : services.startPractice(
+            chosen.keys
+              ? {
+                  ...chosen,
+                  ...voice,
+                  ...fill,
+                  skills: skills.filter((s) => !(noVoice && s === "listening")),
+                }
+              : { ...chosen, ...voice },
+          ));
+      if (exercises.length === 0) {
+        setFailed({ from, error: null });
+        void client.invalidateQueries({ queryKey: ["slips"] });
+        return;
+      }
+      setReviewOnly(false);
+      startedAt.current = Date.now();
+      setPhase({ name: "session", exercises, listening: !noVoice });
+    } catch (e) {
+      setFailed({ from, error: e ?? new Error("The lesson could not be prepared.") });
+    } finally {
+      preparing.current = false;
+      setBusy(null);
+    }
+  };
+
   const leave = useLeaveLesson();
   // The address opened the lesson (?start=1, or one that goes on), not Start on this page.
   const [opened, setOpened] = useState(() => phase.name === "session");
@@ -168,12 +212,20 @@ function PracticeSession({
   };
 
   return (
-    <div className="page page--list practice">
+    <div
+      className="page page--list practice"
+      {...(!focus && (phase.name === "start" || phase.name === "loading")
+        ? { "data-look": "0.5" }
+        : {})}
+    >
       {phase.name === "start" || phase.name === "loading" ? (
         <StartView
           loading={phase.name === "loading"}
           error={error}
           onStart={start}
+          onChoose={(o, from) => void startChosen(o, from)}
+          busy={busy}
+          failed={failed}
           focus={focus}
           autoStart={autoStart}
           onAutoStart={() => {
@@ -261,6 +313,9 @@ function StartView({
   loading,
   error,
   onStart,
+  onChoose,
+  busy,
+  failed,
   focus,
   autoStart,
   onAutoStart,
@@ -274,6 +329,9 @@ function StartView({
     dueOnly?: boolean,
     noVoice?: boolean,
   ) => void;
+  onChoose: (o: ChosenLesson, from: string) => void;
+  busy: string | null;
+  failed: Failed | null;
   /** Practise only these words. */
   focus: string[] | null;
   /** Start with the remembered options as soon as there is something to practise (?start=1). */
@@ -298,6 +356,15 @@ function StartView({
     staleTime: 60_000,
   });
   const voice = useDutchVoice();
+  // Today's own day, so the row never says another number.
+  const day = useTodayView();
+  // Asked after the day, with what is known about a Dutch voice, so the words named are asked.
+  const slips = useQuery({
+    queryKey: ["slips", "practice", voice],
+    queryFn: () => answersSaved().then(() => services.slips("practice", { noVoice: noVoiceNow() })),
+    enabled: !focus && voice !== undefined && !day.loading,
+    refetchOnMount: "always",
+  });
   const sources = useQuery({
     queryKey: ["practice", "sources"],
     queryFn: () => services.lessonSources?.(readLastText()) ?? null,
@@ -307,22 +374,12 @@ function StartView({
     saveStartOptions({ skills, size, ai: aiFill });
   }, [skills, size, aiFill]);
   const o = overview.data;
-  const stories = useStoryShelf();
-  const openStory = useOpenStory();
-  const story = stories.data ? storyToStart(stories.data, readStartLevel()) : null;
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
   // Undefined while the lesson is still made: Start works all the same.
   const due = dueFor(o, effective);
   const startReviews = !focus && hasDue(o, effective);
-  const offCounted = !o?.counting || o.dueSkillOff !== undefined;
-  const skillOff = offCounted
-    ? (o?.dueSkillOff ?? 0)
-    : sumOf(
-        o?.waitingBySkill ?? {},
-        SKILLS.map((s) => s.skill).filter((s) => !effective.includes(s)),
-      );
 
   // ?start=1 (the command palette's "Start lesson" and Enter on Today): start once, then drop the
   // flag so "Practise again" from the summary shows this view instead of starting by itself.
@@ -330,7 +387,9 @@ function StartView({
   const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!autoStart || autoStarted.current || !ready || loading || effective.length === 0) return;
+    // Named words are asked also with no kind left on.
+    if (!autoStart || autoStarted.current || !ready || loading) return;
+    if (!focus && effective.length === 0) return;
     autoStarted.current = true;
     onAutoStart();
     onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
@@ -353,38 +412,6 @@ function StartView({
   // While the check runs, an invisible copy holds the card's place (nothing below moves when it
   // comes). A no takes the place away.
   const weakChecking = !!weakTopic && weakCheck.isPending;
-  const practise = (keys: string[]) =>
-    void navigate({ to: "/practice", search: { words: keys.join(","), start: "1" } });
-  // Enter starts the first lesson (the main card) on a computer.
-  useEffect(() => {
-    if (focus) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || shortcutBlocked(e)) return;
-      if (e.target instanceof HTMLElement && e.target.closest("button,a,input,summary")) return;
-      e.preventDefault();
-      if (src?.page && !startReviews) practise(src.page.keys);
-      else if (canStart && !loading && effective.length > 0)
-        onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
-  // Nothing due, nothing new and no lesson to offer: no Start, one next step instead.
-  // (Wait for the lesson list, so a page lesson doesn't flash "All caught up" first.)
-  const sourcesKnown = sources.isSuccess || !services.lessonSources;
-  if (
-    o &&
-    o.due === 0 &&
-    !skillOff &&
-    o.newAvailable === 0 &&
-    !focus &&
-    sourcesKnown &&
-    !src?.page &&
-    !src?.mistakes.length
-  ) {
-    return <PracticeEmpty o={o} story={story} stories={stories} openStory={openStory} />;
-  }
-
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
     <PracticeOptions
@@ -400,7 +427,6 @@ function StartView({
       setAIFill={setAIFill}
     />
   );
-  const skillOffLine = `${plural(skillOff, "more exercise")} ${skillOff === 1 ? "needs" : "need"} a skill that’s off or a Dutch voice.`;
   const startLabel = loading
     ? "Preparing…"
     : focus
@@ -408,118 +434,37 @@ function StartView({
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
-  // The Done card below: a lesson done today, nothing due and no page lesson waiting.
-  const doneToday = !src?.page && !!o && due === 0 && readToday() > 0;
-
   if (!focus)
     return (
       <>
-        <PageHeader title="Practice" />
-        {o ? <PracticeToday overview={o} done={doneToday} /> : null}
+        <PageHeader
+          title="Practice"
+          lede={
+            day.view === null
+              ? "Practice anything you like here."
+              : "Practice anything you like here. Your lessons for today are on Today."
+          }
+        />
         <div className="practice-start">
           <div className="practice-form practice-main">
+            {day.view === null ? null : <DayRow view={day.view} />}
             {o?.degraded && !quiet ? (
               <p className="k-hint practice-note">
                 Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds
                 of exercise today.
               </p>
             ) : null}
-            {skillOff ? (
-              <p className="k-hint practice-note">
-                {offCounted ? skillOffLine : <Place>{skillOffLine}</Place>}
-              </p>
-            ) : null}
+            {/* A lesson of the options (?start=1), which the address starts. */}
+            {loading ? <p className="k-hint practice-note">Preparing…</p> : null}
             {error ? (
               <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
             ) : null}
-            {/* Today's lesson big on top, then what else waits. */}
-            {src?.page && !startReviews ? (
-              <LessonHero
-                title={src.page.title}
-                sub={`${plural(src.page.keys.length, "word")} you tapped`}
-                label="Start"
-                onClick={() => practise(src.page!.keys)}
-              />
-            ) : o && due === 0 && readToday() > 0 ? (
-              // A lesson done today and nothing due: done, and when the exercises come back. New
-              // words stay offered below, under Also, not as today's work.
-              <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-                <h2 id="lesson-hero-h" className="lesson-hero-title">
-                  Done for today
-                </h2>
-                <span className="lesson-hero-sub">
-                  {o.counting && o.tomorrow === undefined ? (
-                    <NumberPlace />
-                  ) : o.tomorrow ? (
-                    `${plural(o.tomorrow, "exercise")} tomorrow.`
-                  ) : (
-                    "Nothing is due tomorrow."
-                  )}
-                </span>
-              </section>
-            ) : o && (o.due !== 0 || o.newAvailable > 0) ? (
-              <LessonHero
-                title={startReviews ? "Today’s exercises" : "Your new words"}
-                sub={
-                  loading ? (
-                    "Preparing…"
-                  ) : !startReviews ? (
-                    `${plural(o.newAvailable, "word")} you haven’t practiced yet`
-                  ) : due === undefined ? (
-                    <NumberPlace />
-                  ) : (
-                    // A lesson holds at most `size` of them (algorithms.md 5.7.8).
-                    plural(Math.min(due, size), "exercise")
-                  )
-                }
-                label={startLabel}
-                disabled={loading || !canStart || effective.length === 0}
-                onClick={go}
-              />
-            ) : null}
-            {(src?.page && o && (o.due !== 0 || o.newAvailable > 0)) ||
-            (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
-            src?.mistakes.length ||
-            weak ||
-            weakChecking ? (
+            <PracticeGroups slips={slips.data} onStart={onChoose} busy={busy} failed={failed} />
+            {weak || weakChecking ? (
               <div className="lessons" role="group" aria-labelledby="lessons-also-h">
                 <h2 id="lessons-also-h" className="lessons-h">
                   Also
                 </h2>
-                {src?.page && startReviews ? (
-                  <LessonCard
-                    icon={<BookOpen size={18} aria-hidden />}
-                    title={src.page.title}
-                    sub={`${plural(src.page.keys.length, "word")} you tapped`}
-                    onClick={() => practise(src.page!.keys)}
-                  />
-                ) : !src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0 ? (
-                  <LessonCard
-                    icon={<Dumbbell size={18} aria-hidden />}
-                    title="New words"
-                    sub={`${plural(o.newAvailable, "word")} you haven’t practiced yet · optional`}
-                    label={startLabel}
-                    disabled={loading || !canStart || effective.length === 0}
-                    onClick={go}
-                  />
-                ) : src?.page && o && (o.due !== 0 || o.newAvailable > 0) ? (
-                  <LessonCard
-                    icon={<Dumbbell size={18} aria-hidden />}
-                    title="Your new words"
-                    sub={loading ? "Preparing…" : `${o.due ?? 0} due · ${o.newAvailable} new`}
-                    label={startLabel}
-                    disabled={loading || !canStart || effective.length === 0}
-                    onClick={go}
-                  />
-                ) : null}
-                {src?.mistakes.length ? (
-                  <LessonCard
-                    icon={<ListChecks size={18} aria-hidden />}
-                    title="Mistakes"
-                    sub={`${plural(src.mistakes.length, "word")} you got wrong this week`}
-                    onClick={() => practise(src.mistakes)}
-                  />
-                ) : null}
                 {weak ? (
                   <LessonCard
                     icon={<MessagesSquare size={18} aria-hidden />}
@@ -532,7 +477,7 @@ function StartView({
                       })
                     }
                   />
-                ) : weakChecking ? (
+                ) : (
                   <div
                     className="lesson-card-wait"
                     aria-hidden="true"
@@ -540,12 +485,12 @@ function StartView({
                   >
                     <LessonCard
                       icon={<MessagesSquare size={18} aria-hidden />}
-                      title={weakTopic.title}
+                      title={weakTopic!.title}
                       sub={weakSub}
                       onClick={() => undefined}
                     />
                   </div>
-                ) : null}
+                )}
               </div>
             ) : null}
             <LadderBlock />
@@ -603,7 +548,6 @@ function StartView({
       focus={focus}
       o={o}
       loading={loading}
-      effective={effective}
       go={go}
       startLabel={startLabel}
       quiet={quiet}
@@ -615,57 +559,19 @@ function StartView({
   );
 }
 
-/** Today's lesson: what it is, and one big Start. */
-function LessonHero({
-  title,
-  sub,
-  label,
-  disabled = false,
-  onClick,
-}: {
-  title: string;
-  sub: ReactNode;
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <section className="lesson-hero" aria-labelledby="lesson-hero-h">
-      <h2 id="lesson-hero-h" className="lesson-hero-title">
-        {title}
-      </h2>
-      <span className="lesson-hero-sub">{sub}</span>
-      <Button variant="primary" className="lesson-hero-start" disabled={disabled} onClick={onClick}>
-        {label}
-      </Button>
-    </section>
-  );
-}
-
 function LessonCard({
   icon,
   title,
   sub,
-  label,
-  disabled = false,
   onClick,
 }: {
   icon: ReactNode;
   title: string;
   sub: string;
-  /** The accessible name, when it should say more than the title. */
-  label?: string;
-  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className="lesson-card"
-      onClick={onClick}
-      disabled={disabled}
-      {...(label ? { "aria-label": label } : {})}
-    >
+    <button type="button" className="lesson-card" onClick={onClick}>
       <span className="lesson-icon">{icon}</span>
       <span className="lesson-text">
         <b>{title}</b>

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AIError } from "@app/ai";
@@ -39,13 +39,13 @@ async function lesson(exercises: Exercise[]) {
   const answerExercise = vi.fn(mock.answerExercise);
   const services: AppServices = { ...mock, startPractice: async () => exercises, answerExercise };
   render(
-    <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    <App
+      services={services}
+      history={createMemoryHistory({ initialEntries: ["/practice?start=1"] })}
+    />,
   );
   const user = userEvent.setup();
-  const start = await screen.findByRole("button", { name: /^(Start|Practice)/ });
-  await waitFor(() => expect(start).toBeEnabled());
-  await user.click(start);
-  await screen.findByRole("region", { name: "Exercise" });
+  await screen.findByRole("region", { name: "Exercise" }, { timeout: 4000 });
   // Past the rest a new question takes before it listens to taps.
   await new Promise((ok) => setTimeout(ok, 350));
   return { user, answerExercise };
