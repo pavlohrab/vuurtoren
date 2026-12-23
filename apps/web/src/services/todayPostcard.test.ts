@@ -264,6 +264,17 @@ describe("the sentence of the postcard", () => {
     expect((await kit.services.weekPostcard(MON1))!.sentence!.text).toBe("Dit las je vrijdag.");
   });
 
+  it("never starts with a small letter, as a story cut after a quote would", async () => {
+    // Opened on another device only, so there is no analysis of it here.
+    const content = `"Kom je?" vraagt Anna.\n's Avonds komt ze.`;
+    const story: AppEvent = {
+      ...{ type: "TextImported", textId: "a", title: "Anna", lang: "nl", content },
+      source: { kind: "paste", ref: `story:${SLUG}` },
+    };
+    const kit = await setup({ events: [...topicDay, story, ...seen("a", [[9, 40]], SAT1)] });
+    expect((await kit.services.weekPostcard(MON1))!.sentence!.text).toBe("'s Avonds komt ze.");
+  });
+
   it("starts inside the range, not before it", async () => {
     const events = [ownText("a", TWO), ...seen("a", [[10, 60]], SAT1)];
     expect(await sentence(events)).toEqual({

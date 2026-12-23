@@ -39,8 +39,9 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
           title: t.title,
           chars: t.content.length,
           headings: new Set(t.outline?.map((o) => o.char)),
-          // Without an analysis the text is cut after "Dhr." and at line breaks. Only our own
-          // stories are cut right that way.
+          // Without an analysis the text is cut after "Dhr." and at line breaks, so only our own
+          // stories are taken. They can still be cut after a quote, and the piece that follows
+          // starts with a small letter.
           all: t.tokens?.length || storySlugOf(t.sourceRef) ? sentencesOf(t) : [],
         };
         texts.set(r.textId, text);
@@ -53,6 +54,7 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
           s.start < r.end &&
           !headings.has(s.start) &&
           /\p{L}/u.test(s.text) &&
+          !/^\p{Ll}/u.test(s.text) &&
           SENTENCE_END.test(s.text.trimEnd()),
       );
       if (first) return { text: first.text.trim().replace(/\s+/g, " "), title: text.title };
