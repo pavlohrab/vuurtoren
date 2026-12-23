@@ -698,7 +698,7 @@ describe("/delete", () => {
     expect(all("SELECT reply_to FROM reports")).toEqual([{ reply_to: BEN }]);
   });
 
-  it("is never sent to the tester's app", async () => {
+  it("is never sent to the sender's app", async () => {
     await report(ANNA);
     for (const t of ["/delete", "/delete@bot", "/Delete now", "/deleteme", "/delete a b@c.nl"])
       await pavlo(t, { topic: topicOf(ANNA) });
@@ -986,7 +986,7 @@ describe("/delete", () => {
     expect(f.telegram.left()).toEqual([]);
   });
 
-  it("an answer to a preview reaches the tester in a chat without topics", async () => {
+  it("an answer to a preview reaches the sender in a chat without topics", async () => {
     f.env.TG_CHAT_ID = "555";
     const id = await report(ANNA);
     await pressAt(`issue:${id}`, 1);

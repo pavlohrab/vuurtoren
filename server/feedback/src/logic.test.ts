@@ -66,14 +66,14 @@ describe("the feedback Worker's logic", () => {
     expect(body).not.toContain("dev-5678efgh");
   });
 
-  it("labels the issue: from a tester, desktop or phone, and the platform", () => {
+  it("labels the issue: from a sender, desktop or phone, and the platform", () => {
     const phone = readReport(sent);
     const desk = readReport({ ...sent, kind: "computer", device: "Linux, desktop app" });
     const mac = readReport({ ...sent, kind: "computer", device: "Safari on macOS" });
     if (!("report" in phone) || !("report" in desk) || !("report" in mac)) throw new Error("refused");
-    expect(issueLabels(phone.report)).toEqual(["from a tester", "phone", "android"]);
-    expect(issueLabels(desk.report)).toEqual(["from a tester", "desktop", "linux"]);
-    expect(issueLabels(mac.report)).toEqual(["from a tester", "desktop", "macos"]);
+    expect(issueLabels(phone.report)).toEqual(["from a sender", "phone", "android"]);
+    expect(issueLabels(desk.report)).toEqual(["from a sender", "desktop", "linux"]);
+    expect(issueLabels(mac.report)).toEqual(["from a sender", "desktop", "macos"]);
   });
 
   it("takes the contact form, quietly drops a bot, and needs an email and a message", () => {
@@ -90,12 +90,12 @@ describe("the feedback Worker's logic", () => {
     );
   });
 
-  it("names a tester's topic by their name, else Tester, and the device", () => {
+  it("names a sender's topic by their name, else Sender, and the device", () => {
     const r = readReport({ ...sent, name: "Sanne" });
     const anon = readReport(sent);
     if (!("report" in r) || !("report" in anon)) throw new Error("refused");
     expect(topicTitle(r.report)).toBe("Sanne · Android 15, Pixel 8");
-    expect(topicTitle(anon.report)).toBe("Tester · Android 15, Pixel 8");
+    expect(topicTitle(anon.report)).toBe("Sender · Android 15, Pixel 8");
   });
 });
 
@@ -264,7 +264,7 @@ describe("the public issue", () => {
     const body = issueBody({ ...report, text, device: "@device", errors: ["```\n@error"] }, text);
     expect(body).toContain(text);
     expect(markdown(body)).not.toMatch(/@|<|#|\[|http/);
-    expect(markdown(body)).toContain("_From a tester, through the feedback button._");
+    expect(markdown(body)).toContain("_From a sender, through the feedback button._");
   });
 });
 

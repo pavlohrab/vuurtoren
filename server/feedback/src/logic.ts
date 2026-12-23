@@ -20,9 +20,9 @@ export interface Report {
   errors: string[];
   /** Desktop "Point at it": the element's name. */
   picked?: string;
-  /** A random id of this device: the tester's conversation, and where replies go. */
+  /** A random id of this device: the sender's conversation, and where replies go. */
   replyTo?: string;
-  /** The name the tester gave once (Settings → Data → Feedback), for their topic in Telegram. */
+  /** The name the sender gave once (Settings → Data → Feedback), for their topic in Telegram. */
   name?: string;
 }
 
@@ -259,7 +259,7 @@ export function issueBody(report: Report, transcript: string | null): string {
     `Errors: ${report.errors.length ? report.errors.map(withoutQuoted).join(" | ") : "none"}`,
   ];
   parts.push(codeBlock(facts.join("\n")));
-  parts.push("_From a tester, through the feedback button._");
+  parts.push("_From a sender, through the feedback button._");
   return parts.join("\n\n");
 }
 
@@ -283,7 +283,7 @@ export function platform(device: string): "android" | "windows" | "macos" | "lin
 /** Labels for the issue: who sent it, desktop or phone, and the platform. */
 export function issueLabels(report: Report): string[] {
   const where = platform(report.device);
-  return ["from a tester", report.kind === "computer" ? "desktop" : "phone", ...(where ? [where] : [])];
+  return ["from a sender", report.kind === "computer" ? "desktop" : "phone", ...(where ? [where] : [])];
 }
 
 /** 24 hex characters that stand for a text. */
@@ -340,7 +340,7 @@ export function contactCaption(c: Contact): string {
 /** The pages that may send the form. */
 export const CONTACT_ORIGINS = ["https://vuurtoren.app", "https://www.vuurtoren.app"];
 
-/** The Telegram topic of a tester: their name if they gave one, else "Tester", and the device. */
+/** The Telegram topic of a sender: their name if they gave one, else "Sender", and the device. */
 export function topicTitle(report: Report): string {
-  return cut(`${report.name || "Tester"} · ${report.device}`, 120);
+  return cut(`${report.name || "Sender"} · ${report.device}`, 120);
 }

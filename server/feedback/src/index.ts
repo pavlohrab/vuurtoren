@@ -2,7 +2,7 @@
  * The feedback Worker at issue.vuurtoren.app. The app sends a report (text, a voice note, a
  * screenshot, device facts); it is stored (D1; the files in R2 when a bucket is bound) and sent to Pavlo's Telegram with two
  * buttons. "Make issue" shows him the exact GitHub issue, and only "Make it public" under it makes
- * that issue. "Done" closes the report. Pavlo's reply to the message goes back to the tester's app.
+ * that issue. "Done" closes the report. Pavlo's reply to the message goes back to the sender's app.
  *
  *   POST /v1/report            multipart: report (JSON), screenshot?, voice?   (x-vuurtoren-key)
  *   GET  /v1/replies?to=<id>   Pavlo's replies for this device, once each      (x-vuurtoren-key)
@@ -264,8 +264,8 @@ async function report(req: Request, env: Env): Promise<Response> {
 }
 
 /**
- * The tester's own topic in Pavlo's Telegram group: made the first time a device writes, renamed
- * when the tester gives a name. In a chat without topics (Pavlo's private chat) there
+ * The sender's own topic in Pavlo's Telegram group: made the first time a device writes, renamed
+ * when the sender gives a name. In a chat without topics (Pavlo's private chat) there
  * is none, and everything goes there as before.
  */
 async function topicFor(env: Env, r: Report): Promise<number | null> {
@@ -486,8 +486,8 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
     return ok;
   }
 
-  // Pavlo writes to a tester: in their topic, or as a reply to a message of a report. It goes to
-  // the tester's app, but a /delete never does.
+  // Pavlo writes to a sender: in their topic, or as a reply to a message of a report. It goes to
+  // the sender's app, but a /delete never does.
   const m = u.message;
   if (m && String(m.chat.id) === env.TG_CHAT_ID) {
     const about = await aboutOf(env, m);

@@ -26,7 +26,7 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
    `https://api.telegram.org/bot<TOKEN>/getUpdates` and note `"chat":{"id":…}`. That's your chat id.
 2. **The GitHub token.** github.com → Settings → Developer settings → Fine-grained tokens → new
    token, only the Vuurtoren repository, permission **Issues: Read and write**. Also make the
-   labels `from a tester`, `desktop`, `phone`, `android`, `windows`, `macos` and `linux` in the
+   labels `from a sender`, `desktop`, `phone`, `android`, `windows`, `macos` and `linux` in the
    repository.
 3. **Storage.** From this folder:
    ```sh
@@ -56,7 +56,7 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
    ```
    Without it the app doesn't show the feedback button.
 
-## One topic per tester
+## One topic per sender
 
 Each sender gets their own topic in a Telegram group, and what you write in that topic goes back
 to their app. Only text goes back. A photo or a file stays in Telegram, and the bot tells you so.
