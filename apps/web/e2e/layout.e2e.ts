@@ -298,28 +298,44 @@ for (const [name, use] of [
     test("Esc halfway turns the fade back from where it is", async ({ page }) => {
       await page.goto("/?demo");
       await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-      const paper = () =>
-        page.locator(".sidebar").evaluate((el) => Number(getComputedStyle(el, "::before").opacity));
-      const hold = () =>
-        page.evaluate(() => {
-          for (const a of document.getAnimations()) {
-            a.pause();
-            a.currentTime = 30;
-          }
-        });
-      await page.getByRole("button", { name: "Expand the sidebar" }).click();
-      await hold();
-      const half = await paper();
-      expect(half).toBeGreaterThan(0.05);
-      expect(half).toBeLessThan(0.95);
-      await page.evaluate(() => {
+      // All in the page, so that a slow machine cannot let the fade end between two steps.
+      const seen = await page.evaluate(async () => {
+        const shell = document.querySelector(".shell")!;
+        const paper = () =>
+          Number(getComputedStyle(document.querySelector(".sidebar")!, "::before").opacity);
+        const becomes = (state: string) =>
+          new Promise<void>((done) => {
+            const look = new MutationObserver(() => {
+              if (shell.getAttribute("data-over") !== state) return;
+              look.disconnect();
+              done();
+            });
+            look.observe(shell, { attributes: true });
+          });
+        const open = becomes("open");
+        document.querySelector<HTMLElement>(".side-collapse")!.click();
+        await open;
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 30;
+        }
+        const half = paper();
+        const closing = becomes("closing");
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await closing;
+        return {
+          half,
+          after: paper(),
+          scrim: getComputedStyle(document.querySelector(".side-scrim")!).pointerEvents,
+          inert: document.querySelector(".main")!.hasAttribute("inert"),
+        };
       });
-      await expect(page.locator(".shell")).toHaveAttribute("data-over", "closing");
-      // It never goes up again on its way out, and the page takes clicks at once.
-      expect(await paper()).toBeLessThanOrEqual(half + 0.01);
-      await expect(page.locator(".side-scrim")).toHaveCSS("pointer-events", "none");
-      await expect(page.locator(".main")).not.toHaveAttribute("inert");
+      expect(seen.half).toBeGreaterThan(0.05);
+      expect(seen.half).toBeLessThan(0.95);
+      // It goes on from where it was, and the page takes clicks at once.
+      expect(seen.after).toBeLessThanOrEqual(seen.half + 0.01);
+      expect(seen.after).toBeGreaterThan(0);
+      expect(seen).toMatchObject({ scrim: "none", inert: false });
       await expect(page.locator(".shell")).not.toHaveAttribute("data-over");
     });
   });
