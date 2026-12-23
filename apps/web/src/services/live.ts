@@ -26,7 +26,7 @@ import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
-import { firstLevelOf } from "./startStop.js";
+import { firstLevelOf, startStop } from "./startStop.js";
 import { createLiveToday } from "./liveToday.js";
 import { createNewsSource, newsBaseUrl } from "./news.js";
 import { createLiveProfile } from "./liveProfile.js";
@@ -276,6 +276,10 @@ export function createLiveServices(
     canListen: () => androidListenAvailable(),
     canHear: () => dutchVoiceAvailable(),
     topicMaterial: grammar.topicMaterial,
+    starter: {
+      words: loadStarterWords,
+      stop: async () => startStop(await profile.current()),
+    },
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
     optimizer: workerOptimizer,

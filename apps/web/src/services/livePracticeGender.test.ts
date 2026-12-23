@@ -1,0 +1,280 @@
+/** "de or het?" also from the starter nouns, for a learner without texts of their own (S14). */
+import { type StarterWord, starterLevelOfRank } from "@app/anki";
+import { type Exercise, type StopLevel, ref } from "@app/core";
+import type { AppEvent } from "@app/db";
+import { afterEach, describe, expect, it } from "vitest";
+import type { LivePracticeDeps } from "./livePractice.js";
+import { starterNouns } from "./starterNouns.js";
+import { loadStarterWords } from "./starterWords.js";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  type Kit,
+  answer,
+  cards,
+  closeAll,
+  todaySetup,
+  topicAnswered,
+  usedApp,
+} from "./todayTestKit.js";
+
+afterEach(closeAll);
+
+const noun = (rank: number, word = `n${rank}`, o: Partial<StarterWord> = {}): StarterWord => ({
+  rank,
+  word,
+  pos: "noun",
+  article: rank % 2 ? "de" : "het",
+  gloss: `english ${rank}`,
+  ...o,
+});
+const nouns = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => noun(from + i));
+const keys = (from: number, to: number) => nouns(from, to).map((w) => w.word);
+
+/** Cards of these words that were answered. */
+const started = (words: readonly string[]) =>
+  cards(
+    words.map((key, i) => ({ key, id: 100 + i, due: DAY0 + 30 * DAY, lastReview: DAY0 - DAY })),
+  );
+
+/** A learner's texts with a hit on each of these nouns. */
+const texts =
+  (words: readonly string[]): NonNullable<LivePracticeDeps["topicMaterial"]> =>
+  async () => ({
+    sentences: [],
+    words: words.map((key) => ({
+      key,
+      lemma: key,
+      pos: "NOUN",
+      zipf: 4,
+      sentence: { text: `Ik zie de ${key}.`, target: [10, 10 + key.length], source: "text" },
+    })),
+  });
+
+async function setup(
+  o: {
+    list?: StarterWord[];
+    started?: readonly string[];
+    stop?: StopLevel;
+    events?: AppEvent[];
+    practice?: Partial<LivePracticeDeps>;
+    kit?: Kit;
+  } = {},
+) {
+  const list = o.list ?? nouns(1, 60);
+  return todaySetup({
+    starter: [],
+    events: [...usedApp(), ...(o.started?.length ? [started(o.started)] : []), ...(o.events ?? [])],
+    practice: {
+      starter: { words: async () => list, stop: async () => o.stop ?? "A1" },
+      ...o.practice,
+    },
+    ...o.kit,
+  });
+}
+
+const lesson = (kit: Awaited<ReturnType<typeof setup>>, size = 8, topicId = "de-het") =>
+  kit.services.startTopicPractice({ topicId, detects: ["diminutives"], kinds: ["gender"], size });
+const asked = (xs: readonly Exercise[]) => xs.map((x) => x.key);
+const withArticles: Partial<LivePracticeDeps> = {
+  dictionary: async (lemmas) =>
+    Object.fromEntries(lemmas.map((l) => [l, [{ pos: "noun", glosses: ["x"], article: "de" }]])),
+};
+
+describe("de-het from the starter nouns", () => {
+  it("no texts and 30 started nouns give a lesson of 8 of them", async () => {
+    const kit = await setup({ started: keys(21, 50) });
+    const xs = await lesson(kit);
+    expect(xs).toHaveLength(8);
+    expect(asked(xs).filter((k) => !keys(21, 50).includes(k))).toEqual([]);
+    expect(new Set(asked(xs)).size).toBe(8);
+    for (const x of xs) {
+      const n = Number(x.key.slice(1));
+      expect(x).toMatchObject({
+        kind: "gender",
+        skill: "gender",
+        topic: "de-het",
+        fromTopic: true,
+        answer: n % 2 ? "de" : "het",
+        choices: ["de", "het"],
+        prompt: { text: x.key, hint: `english ${n}` },
+      });
+      expect(x.explanation).toContain(`${x.answer} ${x.key}`);
+    }
+  });
+
+  it("fills with the open stop's nouns, most common first, after the started ones", async () => {
+    const kit = await setup({ started: keys(41, 43) });
+    const xs = await lesson(kit);
+    expect(asked(xs).slice(0, 3).sort()).toEqual(keys(41, 43));
+    expect(asked(xs).slice(3)).toEqual(keys(1, 5));
+  });
+
+  it("takes the unmet nouns of the open stop only", async () => {
+    const list = [...nouns(1, 10), ...nouns(1001, 1010), ...nouns(2001, 2010)];
+    expect(starterLevelOfRank(1001)).toBe(3);
+    const kit = await setup({ list, stop: "A2" });
+    expect(asked(await lesson(kit))).toEqual(keys(1001, 1008));
+  });
+
+  it("asks no noun the learner never met while the started ones make a lesson", async () => {
+    const kit = await setup({ started: keys(21, 30) });
+    const first = asked(await lesson(kit));
+    const second = asked(await lesson(kit));
+    // The two not shown yet come first, then others that were.
+    const left = keys(21, 30).filter((k) => !first.includes(k));
+    expect(second.slice(0, 2).sort()).toEqual(left);
+    expect(second.filter((k) => !keys(21, 30).includes(k))).toEqual([]);
+  });
+
+  it("counts a noun marked known as one the learner knows", async () => {
+    const kit = await setup({
+      events: [{ type: "WordStateSet", lang: "nl", key: "n50", state: "known" }],
+    });
+    expect(asked(await lesson(kit))[0]).toBe("n50");
+  });
+
+  it("takes the learner's own words first, and no starter noun when they are enough", async () => {
+    const own = ["kat", "hond", "boek", "raam", "deur", "stoel", "tafel", "bed", "pen", "tas"];
+    const kit = await setup({
+      started: keys(1, 30),
+      practice: { topicMaterial: texts(own), ...withArticles },
+    });
+    const xs = await lesson(kit);
+    expect(xs).toHaveLength(8);
+    expect(asked(xs).filter((k) => !own.includes(k))).toEqual([]);
+  });
+
+  it("puts the learner's own words before the starter nouns, none twice", async () => {
+    const kit = await setup({
+      started: keys(1, 30),
+      practice: { topicMaterial: texts(["kat", "n1", "n2"]), ...withArticles },
+    });
+    const xs = asked(await lesson(kit));
+    expect(xs.slice(0, 3).sort()).toEqual(["kat", "n1", "n2"]);
+    expect(new Set(xs).size).toBe(8);
+  });
+
+  it("leaves out both articles, a plural without a singular, a name and an ignored word", async () => {
+    const list = [
+      noun(1, "soort", { article: "de/het" }),
+      noun(2, "kleren", { article: "de" }),
+      noun(3, "Jan", { pos: "proper noun", article: "de" }),
+      noun(4, "iets", { pos: "pronoun" }),
+      noun(5, "weg"),
+      ...nouns(6, 20),
+    ];
+    const kit = await setup({
+      list,
+      started: ["soort", "kleren", "Jan", "iets", "weg"],
+      events: [{ type: "WordStateSet", lang: "nl", key: "weg", state: "ignored" }],
+    });
+    expect(asked(await lesson(kit))).toEqual(keys(6, 13));
+  });
+
+  it("adds none to another topic of the gender kind", async () => {
+    const kit = await setup();
+    expect(await lesson(kit, 8, "diminutives")).toEqual([]);
+    expect(await kit.practice.freshCount("diminutives")).toBe(0);
+  });
+
+  it("makes the topic page ready, and a missed noun gets another one", async () => {
+    const kit = await setup({ started: keys(1, 30) });
+    expect(
+      await kit.practice.topicPracticeReady({
+        topicId: "de-het",
+        detects: ["diminutives"],
+        kinds: ["gender"],
+      }),
+    ).toBe(true);
+    const xs = await lesson(kit);
+    await answer(kit, xs[0]!, false);
+    const again = (await kit.services.comeBack!(xs[0]!))!;
+    expect(asked(xs)).not.toContain(again.key);
+    expect(keys(1, 30)).toContain(again.key);
+  });
+
+  it("counts them as fresh, less the topic's answers, and builds what it counts", async () => {
+    const list = nouns(1, 12);
+    const kit = await setup({
+      list,
+      events: Array.from({ length: 7 }, (_, i) => topicAnswered("de-het", DAY0 - DAY + i)),
+    });
+    expect(await kit.practice.freshCount("de-het")).toBe(5);
+    expect(await lesson(kit)).toHaveLength(8);
+  });
+
+  it("counts 0 and makes no lesson where the starter list has no noun to ask", async () => {
+    const kit = await setup({ list: [] });
+    expect(await kit.practice.freshCount("de-het")).toBe(0);
+    expect(await lesson(kit)).toEqual([]);
+  });
+
+  it("gives the day's lesson without the server, also after a topic that needed it", async () => {
+    const kit = await setup({
+      kit: {
+        now: AT_9,
+        starter: [],
+        events: [
+          ...usedApp(),
+          {
+            type: "TodayPlanned",
+            lang: "nl",
+            day: DAY0,
+            dayEnd: DAY0 + DAY,
+            plan: {
+              day: DAY0,
+              dayEnd: DAY0 + DAY,
+              stop: "A1",
+              minutes: 20,
+              pace: 30,
+              lessonSize: 10,
+              steps: [
+                {
+                  kind: "grammar",
+                  topic: "negation",
+                  items: Array.from({ length: 8 }, (_, i) => ref.grammar("negation", i)),
+                },
+              ],
+              spread: 0,
+              grammarSaved: 0,
+            },
+          },
+        ],
+      },
+      practice: {
+        topicMaterial: async () => ({ sentences: [], words: [], unreachable: true }),
+      },
+    });
+    const { exercises } = (await kit.services.startToday())!;
+    expect(exercises.map((e) => e.topic)).toEqual(Array(8).fill("de-het"));
+  });
+});
+
+describe("the starter list's nouns", () => {
+  it("has 393 nouns at A1, each with one article but 'soort', which is not asked", async () => {
+    const words = await loadStarterWords();
+    const a1 = words.filter((w) => w.pos === "noun" && starterLevelOfRank(w.rank) <= 2);
+    expect(a1).toHaveLength(393);
+    expect(a1.filter((w) => w.article !== "de" && w.article !== "het").map((w) => w.word)).toEqual([
+      "soort",
+    ]);
+    expect(starterNouns(a1)).toHaveLength(392);
+  });
+
+  it("leaves out the plurals without a singular of the higher levels", async () => {
+    const asked = new Set(starterNouns(await loadStarterWords()).map((n) => n.key));
+    for (const plural of [
+      "kleren",
+      "hersenen",
+      "financiën",
+      "inkomsten",
+      "middeleeuwen",
+      "strijdkrachten",
+      "manschappen",
+    ])
+      expect(asked.has(plural)).toBe(false);
+  });
+});
