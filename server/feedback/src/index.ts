@@ -965,13 +965,20 @@ async function contact(req: Request, env: Env): Promise<Response> {
   const about = { contact: row?.id };
   const text = contactMessage(c);
   // Telegram takes 4096 characters. A longer one comes as a file, like a long report.
-  if (text.length <= 4096) await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text }, about);
+  let sent;
+  if (text.length <= 4096)
+    sent = await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text }, about).catch(() => null);
   else {
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
     f.set("caption", contactCaption(c));
     f.set("document", new Blob([text], { type: "text/plain" }), `${row?.id}-message.txt`);
-    await send(env, "sendDocument", f, about);
+    sent = await send(env, "sendDocument", f, about).catch(() => null);
+  }
+  // Refused or broken: nothing stays, so that the visitor can send it again.
+  if (!sent?.ok) {
+    await env.DB.prepare("DELETE FROM contacts WHERE id = ?").bind(row?.id ?? null).run();
+    return answer(503, { error: "We could not send your message. Try again later." });
   }
   return answer(200, { ok: true });
 }

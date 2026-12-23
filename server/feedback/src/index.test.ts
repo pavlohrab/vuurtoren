@@ -484,3 +484,27 @@ describe("an answer that Telegram brings twice", () => {
     },
   );
 });
+
+describe("a form message that Telegram refuses", () => {
+  const post = (message: string) =>
+    worker.fetch(
+      new Request("https://feedback.example/v1/contact", {
+        method: "POST",
+        headers: { origin: "https://vuurtoren.app" },
+        body: JSON.stringify({ name: "n".repeat(100), email: "a@b.nl", message }),
+      }),
+      f.env,
+    );
+
+  it.each([400, 429, 500, 0])("%i: the visitor reads that it was not sent, and nothing stays", async (code) => {
+    for (const method of ["sendMessage", "sendDocument"]) f.telegram.down.set(method, code);
+    for (const message of ["Hello", "a".repeat(4000)]) {
+      // The second one is over 4096 characters with its frame, and goes as a file.
+      const res = await post(message);
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "We could not send your message. Try again later." });
+    }
+    expect(f.telegram.calls.map((c) => c.method)).toEqual(expect.arrayContaining(["sendMessage", "sendDocument"]));
+    expect(f.db.prepare("SELECT COUNT(*) AS n FROM contacts").get()).toEqual({ n: 0 });
+  });
+});
