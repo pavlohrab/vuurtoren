@@ -83,3 +83,44 @@ describe("Progress numbers", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("Progress charts", () => {
+  const open = (over: Partial<AppServices>) => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const services: AppServices = {
+      ...base,
+      // Enough known words for the line of added cards.
+      learnerSummary: async () => ({ ...(await base.learnerSummary()), known: 30 }),
+      ...over,
+    };
+    const history = createMemoryHistory({ initialEntries: ["/progress"] });
+    render(<App services={services} history={history} />);
+  };
+  const day = { pages: 0, exercises: 0, added: 0, reviews: 0 };
+
+  it("each chart is also a table", async () => {
+    open({
+      activity: async () => [
+        ...Array.from({ length: 83 }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 8, 23 + i)).toISOString().slice(0, 10),
+          ...day,
+        })),
+        { date: "2026-12-15", ...day, reviews: 1811 },
+      ],
+      knownOverTime: async () => [
+        { date: "2026-12-08", known: 2 },
+        { date: "2026-12-15", known: 1204 },
+      ],
+    });
+    const reviews = await screen.findByRole("table", { name: "Reviews per week" });
+    expect(reviews.querySelectorAll("tbody tr")).toHaveLength(12);
+    expect(reviews.querySelector("tbody tr:last-child td:last-child")).toHaveTextContent("1,811");
+    const known = await screen.findByRole("table", {
+      name: "Cards added in the last 12 weeks that you know today",
+    });
+    expect([...known.querySelectorAll("tbody td:last-child")].map((c) => c.textContent)).toEqual([
+      "2",
+      "1,204",
+    ]);
+  });
+});
