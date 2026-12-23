@@ -835,6 +835,43 @@ describe("what Today said and what Start asks", () => {
       expect(searchDictionary).toHaveBeenCalledTimes(2);
       await vi.waitFor(async () => expect(await doneDays(kit)).toHaveLength(1));
     });
+
+    it.each([
+      ["hangs until the client gives up", 2 * MIN],
+      ["takes 3 seconds", 3000],
+    ])("the day ends once and stays finished when each question %s", async (_how, ms) => {
+      const found = await bare(empty).dictionary!(six);
+      const searchDictionary = vi.fn(
+        () => new Promise<never>((_done, fail) => setTimeout(() => fail(new Error("away")), ms)),
+      );
+      const kit = await setup({
+        events,
+        practice: { searchDictionary, dictionaryHere: async () => ({ found, pack: false }) },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await waited(() => look(kit));
+        await waited(() => kit.services.todayCounted());
+        const { result } = await waited(async () => (await kit.services.startToday())!);
+        for (const e of graded(result.exercises)) await waited(() => answer(kit, e));
+        const ends: [boolean, number][] = [];
+        for (let i = 1; i <= 4; i++) {
+          kit.clock.set(kit.clock.now() + 3 * MIN);
+          await vi.advanceTimersByTimeAsync(3 * MIN);
+          const v = await waited(() => look(kit));
+          ends.push([v.result.progress.finished, v.ms]);
+        }
+        expect(ends).toEqual(Array.from({ length: 4 }, () => [true, 0]));
+        expect(searchDictionary.mock.calls.length).toBeGreaterThan(2);
+      } finally {
+        vi.useRealTimers();
+      }
+      await vi.waitFor(async () => expect(await doneDays(kit)).toHaveLength(1));
+      const written = (await kit.repo.events()).filter(
+        ({ event }) => event.type === "SettingChanged" && event.key.startsWith("done:"),
+      );
+      expect(written).toHaveLength(1);
+    });
   });
 
   describe("a sync, on a device without a pack", () => {

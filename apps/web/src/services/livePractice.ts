@@ -312,6 +312,8 @@ interface NamedWords {
 export interface OpenQuestion {
   /** Resolves with its answer, or shortly after it was asked. */
   soon: Promise<void>;
+  /** It has a word in it that was not asked about before. */
+  isFirst: boolean;
 }
 
 /** What is known about the words and cards of a list. */
@@ -1136,7 +1138,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const l of missing) englishAskedAt.set(l, now);
     const end = () => void (askingEnglish = null);
     const asked = deps.searchDictionary(missing).then(end, end);
-    askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined) };
+    askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined), isFirst };
     if (isFirst)
       firstEnglish = serverLimit(SILENT_MS)
         .wait(() => asked, undefined)
@@ -3147,8 +3149,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     englishAsked: () => firstEnglish,
     /** A limit for a wait on the server, short after a silence. */
     serverLimit,
-    /** The question to the server that has no answer yet, also when nothing waits for it any more. */
-    englishOpen: () => askingEnglish,
+    /**
+     * The question to the server that has no answer yet, also when nothing waits for it any more. One
+     * that only asks again is not given: it is sent at most looks, and the day would never end.
+     */
+    englishOpen: () => (askingEnglish?.isFirst ? askingEnglish : null),
     grammarAhead,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),

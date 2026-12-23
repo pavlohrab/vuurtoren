@@ -91,7 +91,7 @@ export interface LiveTodayDeps {
     ): Promise<Set<ItemRef>>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
-    /** The question for English that has no answer yet, also when no number waits for it any more. */
+    /** That question for as long as it has no answer, also when no number waits for it any more. */
     englishOpen?(): OpenQuestion | null;
     /** A limit for a wait on the server, short when it was silent less than a minute ago. */
     serverLimit?(ms: number): TimeLimit;
