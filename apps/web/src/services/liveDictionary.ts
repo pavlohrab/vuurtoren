@@ -7,6 +7,7 @@
  * translation of its sentence. Order: derivation ("from woord + -loos"), a confident alignment
  * ("in this sentence"), compound, then a less confident alignment.
  */
+import { unlessStopped } from "./timeLimit.js";
 import {
   formOfTarget,
   meaningSenses,
@@ -246,11 +247,11 @@ export function createLiveDictionary({
    * Dictionary entries: from the pack on the device when it is there (words it does not know,
    * such as compounds, from the server when it can be reached), else from the server.
    */
-  async function gloss(words: string[]): Promise<Dictionary> {
+  async function gloss(words: string[], stop?: AbortSignal): Promise<Dictionary> {
     const local = localGloss ? await localGloss(words).catch(() => null) : null;
     if (!local) {
       try {
-        return await (await nlp()).gloss("nl", words);
+        return await unlessStopped(stop, async () => (await nlp()).gloss("nl", words), {});
       } catch (e) {
         // No server: a text's bundle may still have brought the meanings built from parts.
         const seeded = fromSeeded(words);
@@ -263,7 +264,8 @@ export function createLiveDictionary({
     const unknown = words.filter((w) => !local[w]?.length);
     if (unknown.length) {
       try {
-        Object.assign(local, await (await nlp()).gloss("nl", unknown));
+        const more = async () => (await nlp()).gloss("nl", unknown);
+        Object.assign(local, await unlessStopped(stop, more, {}));
       } catch {
         // The pack answered; the server would only have added the words it does not know.
       }
@@ -489,12 +491,15 @@ export function createLiveDictionary({
     return out;
   }
 
-  /** Dictionary entries for lemmas in one request; empty when the dictionary is unavailable. */
-  async function dictionaryFor(lemmas: string[]): Promise<Dictionary> {
+  /**
+   * Dictionary entries for lemmas in one request; empty when the dictionary is unavailable. After
+   * `stop` only what the device knows.
+   */
+  async function dictionaryFor(lemmas: string[], stop?: AbortSignal): Promise<Dictionary> {
     if (lemmas.length === 0) return {};
     try {
-      const dict = await gloss(lemmas);
-      clearDegraded("translate");
+      const dict = await gloss(lemmas, stop);
+      if (!stop?.aborted) clearDegraded("translate");
       return dict;
     } catch (e) {
       // The dictionary is optional (503 when not built): words show without meanings.

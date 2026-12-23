@@ -222,6 +222,10 @@ export interface PracticeOverview {
    */
   due: number;
   dueBySkill?: Partial<Record<Skill, number>>;
+  /** More is due than this lesson holds. */
+  more?: boolean;
+  /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
+  waitingBySkill?: Partial<Record<Skill, number>>;
   /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
   dueSkillOff?: number;
   laterToday?: number;
@@ -238,6 +242,20 @@ export interface PracticeOverview {
   lastSession: number | null;
   /** The language server was unreachable on the last request (fewer exercise types). */
   degraded?: boolean;
+}
+/** The counts while the lessons are made: a number that isn't known yet is left out. */
+export type CountedOverview = Omit<PracticeOverview, "due"> & {
+  due?: number;
+  counting?: boolean;
+};
+/** How the lessons are made while they are counted, in the background. */
+export interface CountWatch {
+  /** What is known so far, called before each wait for a lesson. */
+  onPart?: (part: CountedOverview) => void;
+  /** The first lesson waits for this (the screen is drawn). Start never does. */
+  when?: () => Promise<void>;
+  /** No next lesson is made after this. */
+  signal?: AbortSignal;
 }
 /** Your words by Practice stage: Understand, Build, Write, Use (core `STAGE_NAMES`). */
 export interface PracticeLadder {
@@ -607,7 +625,7 @@ export interface AppServices
   /** Known words at the end of each of the last `weeks` (default 12) weeks, oldest first. */
   knownOverTime(weeks?: number): Promise<KnownPoint[]>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
-  practiceOverview(ask?: LessonAsk): Promise<PracticeOverview>;
+  practiceOverview(ask?: LessonAsk, watch?: CountWatch): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
   /**

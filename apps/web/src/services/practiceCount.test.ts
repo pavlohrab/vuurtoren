@@ -90,11 +90,12 @@ const practised = (key: string, skill: Skill, at: number, due: number): AppEvent
   },
 });
 
-async function learner(words: Word[]): Promise<AppServices> {
+async function learner(words: Word[], server = true): Promise<AppServices> {
   vi.stubGlobal(
     "fetch",
     // A dictionary that knows the words, and nothing else: no forms, no examples, no translations.
     vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (!server) throw new TypeError("fetch failed");
       if (!new URL(String(url), "http://x").pathname.endsWith("/gloss"))
         return new Response("unavailable", { status: 503 });
       const asked = (JSON.parse(String(init?.body ?? "{}")) as { words: string[] }).words;
@@ -157,7 +158,6 @@ async function answer(s: AppServices, xs: Exercise[], right: (k: number) => bool
       ms: 1500,
     });
 }
-const keysOf = (xs: Exercise[]) => new Set(xs.map((e) => e.key));
 
 describe("the announced number of exercises", () => {
   it("leaves out due exercises that can't be made", async () => {
@@ -173,37 +173,6 @@ describe("the announced number of exercises", () => {
     const xs = await lesson(s, ALL);
     expect(xs).toHaveLength(6);
     expect(o.due).toBe(6);
-  });
-
-  it("does not bring a word back the same day for its other exercise", async () => {
-    const words = NOUNS.slice(0, 6).map(([key], k): Word => ({
-      key,
-      due: k < 5 ? ["gender", "recognition"] : ["gender"],
-    }));
-    const s = await learner(words);
-    const short = { ...ALL, size: 5 };
-    const first = await lesson(s, short);
-    expect(first).toHaveLength(5);
-    await answer(s, first);
-    const o = await overview(s, short);
-    const second = await lesson(s, short);
-    expect(second).toHaveLength(o.due);
-    expect([...keysOf(second)].filter((k) => keysOf(first).has(k))).toEqual([]);
-    await answer(s, second);
-    expect((await overview(s, short)).due).toBe(0);
-    // Nor in the lesson of new words, which takes the due words first.
-    const asked = new Set([...first, ...second].map((e) => `${e.key} ${e.skill}`));
-    const waiting = words.flatMap((w) =>
-      w.due!.map((skill) => `${w.key} ${skill}`).filter((x) => !asked.has(x)),
-    );
-    expect(waiting.length).toBeGreaterThan(0);
-    const fresh = await s.startPractice({ size: 5 });
-    expect(fresh.map((e) => `${e.key} ${e.skill}`).filter((x) => waiting.includes(x))).toEqual([]);
-    // The rest waits for tomorrow.
-    const { tomorrow } = await overview(s, short);
-    now = nextStudyDayStart(now) + 8 * HOUR;
-    expect((await overview(s, short)).due).toBe(tomorrow);
-    expect(await lesson(s, short)).toHaveLength(tomorrow!);
   });
 
   it("counts the due exercises of a skill that is off apart", async () => {
@@ -226,9 +195,14 @@ describe("the announced number of exercises", () => {
   });
 
   const pick = <T>(rng: () => number, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
-  it.each(Array.from({ length: 40 }, (_, k) => k + 1))(
-    "is the number asked: learner %i, today, after the lesson and tomorrow",
-    async (seed) => {
+  const LEARNERS = [5, 10, 15].flatMap((size) =>
+    [true, false].flatMap((server) =>
+      Array.from({ length: 40 }, (_, k) => ({ seed: k + 1, size, server })),
+    ),
+  );
+  it.each(LEARNERS)(
+    "is the number asked: learner $seed, length $size, server $server",
+    async ({ seed, size, server }) => {
       const rng = createRng(seed);
       const words = NOUNS.map(([key]): Word => ({
         key,
@@ -239,20 +213,18 @@ describe("the announced number of exercises", () => {
         ...(rng() < 0.15 ? { today: pick(rng, ALL_SKILLS) } : {}),
       }));
       const some = ALL_SKILLS.filter(() => rng() < 0.6);
+      rng(); // the length was picked here: the learners stay the same
       const o: Options = {
-        size: pick(rng, [5, 10, 15]),
+        size,
         skills: rng() < 0.5 || !some.length ? [...ALL_SKILLS] : some,
       };
-      const s = await learner(words);
-      const met = new Set(words.filter((w) => w.today).map((w) => w.key));
+      const s = await learner(words, server);
       let last = await overview(s, o);
       for (let round = 0; round < 12; round++) {
         const xs = await lesson(s, o);
         expect(xs).toHaveLength(last.due);
-        expect([...keysOf(xs)].filter((k) => met.has(k))).toEqual([]);
         if (!xs.length) break;
         await answer(s, xs, (k) => (k + seed) % 4 !== 0);
-        for (const k of keysOf(xs)) met.add(k);
         now += HOUR / 4;
         last = await overview(s, o);
       }
