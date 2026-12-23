@@ -100,6 +100,11 @@ export function useTiles({
       right.push(k);
     }
     if (right.join() === picked.join()) return sayOnly();
+    // Movement off: the right order stands at once, and the sentence is still said.
+    if (!motion) {
+      setPicked(right);
+      return sayOnly();
+    }
     const t = window.setTimeout(() => {
       const map = new Map<number, DOMRect>();
       for (const el of builtRef.current?.querySelectorAll<HTMLElement>("[data-piece]") ?? [])

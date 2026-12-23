@@ -1,13 +1,17 @@
-import type { Dispatch, FormEvent, RefObject, SetStateAction } from "react";
+import type {
+  CSSProperties,
+  Dispatch,
+  FormEvent,
+  ReactNode,
+  RefObject,
+  SetStateAction,
+} from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
-import type { Mode } from "./shared.js";
+import { cn } from "../cn.js";
+import { type Mode, useFoot } from "./shared.js";
 
-interface TypedProps {
-  e: Exercise;
-  onTypedSubmit: (ev: FormEvent) => void;
-  hintText: string;
-  blocksShown: boolean;
+interface FieldProps {
   inputRef: RefObject<HTMLInputElement | null>;
   text: string;
   setText: (text: string) => void;
@@ -18,12 +22,8 @@ interface TypedProps {
   revealHint: () => void;
 }
 
-/** The field of a typed answer, with the letters and words given as help. */
-export function Typed({
-  e,
-  onTypedSubmit,
-  hintText,
-  blocksShown,
+/** The field a typed answer goes in: under the question, or in the blank of its sentence. */
+export function AnswerField({
   inputRef,
   text,
   setText,
@@ -31,6 +31,64 @@ export function Typed({
   checking,
   keys,
   revealHint,
+  form,
+  className,
+  style,
+  state,
+}: FieldProps & {
+  /** The form it belongs to, when it stands outside of it. */
+  form?: string;
+  className?: string;
+  style?: CSSProperties;
+  state?: "right" | "wrong" | undefined;
+}) {
+  return (
+    <input
+      ref={inputRef}
+      form={form}
+      className={cn("k-input ex-input ex-dutch", className)}
+      style={style}
+      data-s={state}
+      lang="nl"
+      aria-label="Your answer"
+      autoComplete="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      value={text}
+      readOnly={answered || checking}
+      onChange={(ev) => setText(ev.target.value)}
+      onKeyDown={(ev) => {
+        if (checking) return;
+        if (keys && ev.key === "?") {
+          ev.preventDefault();
+          revealHint();
+        } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
+          // Submit explicitly rather than relying on implicit form submission.
+          ev.preventDefault();
+          ev.currentTarget.form?.requestSubmit();
+        }
+      }}
+    />
+  );
+}
+
+interface TypedProps extends FieldProps {
+  e: Exercise;
+  onTypedSubmit: (ev: FormEvent) => void;
+  hintText: string;
+  blocksShown: boolean;
+  /** The field stands in the sentence's blank. */
+  inSentence: boolean;
+}
+
+/** The form of a typed answer, with the letters and words given as help. */
+export function Typed({
+  e,
+  onTypedSubmit,
+  hintText,
+  blocksShown,
+  inSentence,
+  ...field
 }: TypedProps) {
   return (
     <form className="ex-typed" id={`ex-form-${e.id}`} onSubmit={onTypedSubmit}>
@@ -49,29 +107,7 @@ export function Typed({
           ))}
         </p>
       ) : null}
-      <input
-        ref={inputRef}
-        className="k-input ex-input ex-dutch"
-        lang="nl"
-        aria-label="Your answer"
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        value={text}
-        readOnly={answered || checking}
-        onChange={(ev) => setText(ev.target.value)}
-        onKeyDown={(ev) => {
-          if (checking) return;
-          if (keys && ev.key === "?") {
-            ev.preventDefault();
-            revealHint();
-          } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
-            // Submit explicitly rather than relying on implicit form submission.
-            ev.preventDefault();
-            ev.currentTarget.form?.requestSubmit();
-          }
-        }}
-      />
+      {inSentence ? null : <AnswerField {...field} />}
     </form>
   );
 }
@@ -95,9 +131,10 @@ interface AnswerFootProps {
   scrambleAnswer: () => string;
   checking: boolean;
   text: string;
+  onFoot: ((foot: ReactNode) => void) | undefined;
 }
 
-/** Hint and Check, under tiles or a typed answer. */
+/** Hint and Check, under tiles or a typed answer: in a lesson in the bottom bar. */
 export function AnswerFoot({
   e,
   mode,
@@ -117,9 +154,11 @@ export function AnswerFoot({
   scrambleAnswer,
   checking,
   text,
+  onFoot,
 }: AnswerFootProps) {
-  return (
-    <div className="ex-foot">
+  return useFoot(
+    onFoot,
+    <div className="ex-foot ex-foot--answer">
       {mode === "scramble" ? (
         <Button
           variant="secondary"
@@ -199,6 +238,6 @@ export function AnswerFoot({
           </kbd>
         </Button>
       )}
-    </div>
+    </div>,
   );
 }

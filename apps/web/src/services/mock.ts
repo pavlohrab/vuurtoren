@@ -462,6 +462,13 @@ export function createMockServices(
   const wait = () => (latency > 0 ? delay(latency) : Promise.resolve());
 
   const lexicon = new Map<string, LexEntry>();
+  /** What a word was before "I know it", for its Undo. */
+  const undos = new Map<number, { key: string; before: LexEntry }>();
+  const rememberUndo = (key: string, before: LexEntry) => {
+    const noteId = undos.size + 1;
+    undos.set(noteId, { key, before });
+    return { noteId };
+  };
   // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
   const suggestions = new Map<string, SuggestedWord>(
     [
@@ -1238,6 +1245,7 @@ export function createMockServices(
       const e = lexicon.get(entry.key);
       if (!e) throw new Error("Unknown word");
       const added = e.anki.status === "absent";
+      const before = { ...e, decks: [...e.decks] };
       e.state = "known";
       e.pKnown = 0.95;
       e.overridden = true;
@@ -1253,7 +1261,21 @@ export function createMockServices(
         e.decks = [...new Set([...e.decks, deck])];
       }
       delete e.planLabel;
-      return added ? { addedToDeck: deck } : {};
+      return {
+        ...(added ? { addedToDeck: deck } : {}),
+        // Vuurtoren's own cards can take "I know it" back.
+        ...(options.native ? { undo: rememberUndo(entry.key, before) } : {}),
+      };
+    },
+
+    async undoKnown(undo) {
+      await wait();
+      if (!("noteId" in undo)) return;
+      const back = undos.get(undo.noteId);
+      const e = back && lexicon.get(back.key);
+      if (!e) return;
+      delete e.planLabel;
+      Object.assign(e, back.before);
     },
 
     // The demo has no answers and no starter ranks: a known word counts as Understand.

@@ -71,6 +71,10 @@ export function SayIt({
   micPlace: MicPlace;
   /** Speaking cannot work here, and why. */
   onBlocked?: (cause: MicCause) => void;
+  /** Not drawn yet: leave out this sentence, or all speaking, and what a missing server says. */
+  onSkip?: () => void;
+  onSkipAll?: () => void;
+  serverLine?: string;
 }) {
   const [state, setState] = useState<"idle" | "on" | "listening">("idle");
   const [why, setWhy] = useState<string | null>(null);

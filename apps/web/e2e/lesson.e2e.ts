@@ -35,6 +35,15 @@ test("G11: the lesson count rolls to the next number (412)", async ({ page }, in
   await expect(place(page)).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
 });
 
+/** A Dutch voice that says nothing, so that the hearing exercises come. */
+const dutchVoice = (page: Page) =>
+  page.addInitScript(() => {
+    const voice = { lang: "nl-NL", name: "Test", default: true, localService: true, voiceURI: "t" };
+    window.SpeechSynthesisUtterance = class {} as unknown as typeof SpeechSynthesisUtterance;
+    speechSynthesis.getVoices = () => [voice];
+    speechSynthesis.speak = () => undefined;
+  });
+
 /** Practice's Movement setting, before the page loads. */
 const movement = (page: Page, on: boolean) =>
   page.addInitScript(
@@ -434,6 +443,78 @@ test.describe("a lesson with the keyboard open at 412 x 915", () => {
       expect(hit).toBe(true);
     }
     await still(page, info, "lesson-fill-keyboard");
+  });
+});
+
+test.describe("the lesson of every kind at 412 x 915", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("each kind starts at the same place and can be finished", async ({ page }) => {
+    await movement(page, false);
+    await dutchVoice(page);
+    await page.goto("/lesson?demo&day=kinds");
+    const card = page.locator(".practice-card");
+    const bar = page.getByTestId("lesson-foot");
+    const field = card.getByRole("textbox", { name: "Your answer" });
+    const tile = (name: string) =>
+      card.getByRole("group", { name: "Words" }).getByRole("button", { name });
+    const check = () => bar.getByRole("button", { name: /^Check/ }).click();
+    const tiles = async (...words: string[]) => {
+      for (const w of words) await tile(w).click();
+      await check();
+    };
+    const typed = async (text: string) => {
+      await expect(field).toBeFocused();
+      await field.fill(text);
+      await expect(bar.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
+      await field.press("Enter");
+    };
+    const steps: [task: string, answer: () => Promise<unknown>][] = [
+      [
+        "New word",
+        async () => {
+          await expect(bar.getByRole("button", { name: "I know it" })).toBeVisible();
+          await bar.getByRole("button", { name: "I know it" }).click();
+          await bar.getByRole("button", { name: "Undo" }).click();
+          await bar.getByRole("button", { name: /Got it/ }).click();
+        },
+      ],
+      ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
+      ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
+      [
+        "Tap the pairs",
+        async () => {
+          for (const [nl, en] of [
+            ["het huis", "house"],
+            ["de tuin", "garden"],
+            ["de trein", "train"],
+          ] as const) {
+            await card.getByRole("button", { name: nl, exact: true }).click();
+            await card.getByRole("button", { name: en, exact: true }).click();
+          }
+          await bar.getByRole("button", { name: /^Continue/ }).click();
+        },
+      ],
+      ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
+      ["Type the missing word", () => typed("brug")],
+      ["Listen and type what you hear", () => typed("het huis")],
+      ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
+      ["Write your own sentence", () => typed("Mijn reis was lang.")],
+      ["Say this sentence", () => bar.getByRole("button", { name: /talk now/ }).click()],
+    ];
+    for (const [task, answer] of steps) {
+      const ask = card.locator(".ex-ask");
+      await expect(ask).toHaveText(task);
+      await finishAll(page);
+      expect((await box(ask)).y, task).toBeCloseTo(228, 0);
+      await page.waitForTimeout(350);
+      await answer();
+      if (["New word", "Tap the pairs", "Say this sentence"].includes(task)) continue;
+      const next = card.locator(".ex-continue");
+      await expect(card.locator(".ex-strip")).toBeVisible();
+      await page.waitForTimeout(350);
+      await next.click();
+    }
   });
 });
 

@@ -26,7 +26,7 @@ import { grammarTopic } from "@app/content";
 import type { Slips, TodayDataServices } from "./todayTypes.js";
 import type { AppServices, TodayServices } from "./types.js";
 
-const DAYS = ["normal", "half", "done", "first", "none", "back"] as const;
+const DAYS = ["normal", "half", "done", "first", "none", "back", "kinds"] as const;
 export type MockDay = (typeof DAYS)[number];
 
 /** The day `?day=` asks for; the normal day without one. */
@@ -34,6 +34,81 @@ export function dayFromAddress(): MockDay {
   const asked = new URLSearchParams(globalThis.location?.search).get("day");
   return DAYS.find((d) => d === asked) ?? "normal";
 }
+
+const kind = (
+  kind: Exercise["kind"],
+  key: string,
+  instruction: string,
+  rest: Pick<Exercise, "prompt" | "answer"> & Partial<Exercise>,
+): Exercise => ({ id: `kinds-${kind}`, kind, skill: "recognition", key, instruction, ...rest });
+
+/** `?day=kinds`: a lesson with one exercise of each kind, for the browser tests and the shots. */
+export const KINDS: readonly Exercise[] = [
+  kind("meet", "gracht", "New word", {
+    prompt: {
+      text: "de gracht",
+      sentence: "Wij wonen aan een gracht.",
+      translation: "We live on a canal.",
+      hint: "canal",
+    },
+    answer: "canal",
+  }),
+  kind("meaning-choice", "brug", "Choose the meaning", {
+    prompt: { text: "de brug" },
+    choices: ["canal", "garden", "bridge", "shed"],
+    answer: "bridge",
+  }),
+  kind("gender", "schuur", "de or het?", {
+    prompt: { text: "schuur" },
+    choices: ["de", "het"],
+    answer: "de",
+  }),
+  kind("pairs", "huis", "Tap the pairs", {
+    prompt: { text: "" },
+    pairs: [
+      { nl: "het huis", en: "house" },
+      { nl: "de tuin", en: "garden" },
+      { nl: "de trein", en: "train" },
+    ],
+    answer: "",
+  }),
+  kind("scramble", "fiets", "Put the words in order", {
+    prompt: { text: "The bike is red.", sentence: "De fiets is rood." },
+    pieces: ["rood", "is", "De", "fiets"],
+    answer: "De fiets is rood.",
+  }),
+  kind("cloze-typed", "brug", "Type the missing word", {
+    prompt: {
+      text: "Wij lopen over de ____ naar het station.",
+      sentence: "Wij lopen over de brug naar het station.",
+      translation: "We walk across the bridge to the station.",
+      hint: "bridge",
+    },
+    answer: "brug",
+  }),
+  kind("dictation", "huis", "Listen and type what you hear", {
+    prompt: { text: "", speak: "het huis" },
+    answer: "het huis",
+  }),
+  kind("listen-build", "trein", "Put what you hear in order", {
+    prompt: { text: "", speak: "De trein komt zo." },
+    pieces: ["komt", "De", "zo.", "trein"],
+    answer: "De trein komt zo.",
+  }),
+  kind("use", "reis", "Write your own sentence", {
+    prompt: { text: "de reis", starter: "Mijn reis was", blocks: ["lang", "mooi"] },
+    answer: "reis",
+  }),
+  kind("say", "trein", "Say this sentence", {
+    prompt: {
+      text: "De trein komt zo.",
+      sentence: "De trein komt zo.",
+      speak: "De trein komt zo.",
+      translation: "The train is coming soon.",
+    },
+    answer: "De trein komt zo.",
+  }),
+];
 
 /** Seconds an item, so that 40 items are 20 minutes. */
 const PACE = 30;
@@ -147,6 +222,7 @@ export function createMockToday(
       first: [words(0, 10)],
       none: [],
       back: [words(28, 4), grammar],
+      kinds: [words(22, 10), grammar],
     };
     return {
       day: studyDayStart(now),
@@ -259,10 +335,14 @@ export function createMockToday(
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
-        exercises: fill(
-          (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
-          lesson.refs.length,
-        ),
+        // The lesson of kinds is as long as its list; the others as their card says.
+        exercises:
+          day === "kinds"
+            ? KINDS.filter((e) => !opts?.noVoice || !isListening(e))
+            : fill(
+                (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
+                lesson.refs.length,
+              ),
         before: {
           done: lessonsOf(p).next!.done,
           right: lessonsOf(p).next!.done,

@@ -1552,10 +1552,6 @@
   border: 0;
   padding: 0;
 }
-/* Check, Got it and I know it are the large button: 48 px, as before the frame. */
-:root [data-look="0.5"] .practice-card .ex-foot :is(.ex-check, .ex-known) {
-  min-height: 48px;
-}
 /* It takes the focus when it comes, so that Tab and a screen reader start there. It is no control. */
 .practice-card .ex-ask:focus {
   outline: none;
@@ -1597,7 +1593,6 @@
     min-height: 44px;
   }
 }
-.practice-card .ex-foot,
 .practice-card .ex-strip {
   position: sticky;
   bottom: 0;
@@ -1609,7 +1604,6 @@
   /* 1 px above the band stays visible: its top line, drawn by ::before. */
   clip-path: inset(-1px -100vmax 0);
 }
-.practice-card .ex-foot::before,
 .practice-card .ex-strip::before {
   content: "";
   position: absolute;
@@ -1618,14 +1612,6 @@
   height: 1px;
   background: var(--line);
   pointer-events: none;
-}
-/* Hint and Check stand on the frame itself, as Review's answers do. */
-.practice-card .ex-foot {
-  background: var(--bg);
-  box-shadow: 0 0 0 100vmax var(--bg);
-}
-.practice-card .ex-foot::before {
-  content: none;
 }
 .practice-card .ex-strip[data-writing-feedback] {
   position: relative;
@@ -1725,11 +1711,9 @@
     padding: 8px 14px;
   }
   /* The band (above, for every screen) is a little taller here. */
-  .practice-card .ex-foot,
   .practice-card .ex-strip {
     padding: 18px 0 calc(22px + var(--safe-bottom));
   }
-  .practice-card .ex-foot .ex-check,
   .practice-card .ex-strip .ex-continue {
     flex: none;
     min-width: 220px;
@@ -1738,14 +1722,7 @@
   .practice-card .ex-strip .ex-continue {
     align-self: flex-end;
   }
-  /* What the keys do, beside Hint and after the Dutch. */
-  .practice-card .ex-foot-keys {
-    display: block;
-    flex: 1;
-    margin: 0 0 0 6px;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
+  /* What the keys do, after the Dutch. */
   .practice-card .ex-space-key {
     display: inline-block;
   }

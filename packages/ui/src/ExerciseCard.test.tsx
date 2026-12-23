@@ -982,7 +982,7 @@ describe("ExerciseCard tiles: the meaning, the right order and the hint (L18, L1
     expect(placed()).toEqual([]);
   });
 
-  it.each([true])("after a wrong order the tiles stand right (movement %s)", (motion) => {
+  it.each([true, false])("after a wrong order the tiles stand right (movement %s)", (motion) => {
     Element.prototype.animate = vi.fn() as never;
     vi.useFakeTimers();
     const { rerender } = render(<ExerciseCard {...props} motion={motion} />);
@@ -1007,4 +1007,67 @@ describe("ExerciseCard tiles: the meaning, the right order and the hint (L18, L1
     fireEvent.click(hint());
     expect(placed()).toEqual(["Ik", "bel"]);
   });
+});
+
+describe("ExerciseCard: the main button of tiles, typed answers and speaking", () => {
+  const base = { skill: "form", key: "brug", instruction: "Do it" };
+  it.each([
+    [{ ...base, id: "f1", kind: "scramble", prompt: { text: "" }, pieces: ["a"], answer: "a" }],
+    [cloze],
+    [{ ...base, id: "f3", kind: "dictation", prompt: { text: "" }, answer: "brug" }],
+    [{ ...base, id: "f4", kind: "use", prompt: { text: "de brug" }, answer: "brug" }],
+  ] as unknown as [Exercise][])("goes to the bottom bar, and goes after the answer (%#)", (e) => {
+    const onFoot = vi.fn();
+    const props = { exercise: e, onSubmit: vi.fn(), onContinue: vi.fn(), onFoot };
+    const { rerender, container } = render(<ExerciseCard {...props} feedback={null} />);
+    expect(within(container).queryByRole("button", { name: /^Check/ })).toBeNull();
+    const bar = render(<>{onFoot.mock.lastCall?.[0] as ReactNode}</>);
+    expect(within(bar.container).getByRole("button", { name: /^Check/ })).toBeInTheDocument();
+    bar.unmount();
+    rerender(<ExerciseCard {...props} feedback={{ correct: true }} />);
+    expect(onFoot.mock.lastCall?.[0]).toBeNull();
+  });
+
+  it("de or het has an ellipsis before the noun, which a screen reader skips", () => {
+    const gender = {
+      ...base,
+      id: "g9",
+      kind: "gender",
+      prompt: { text: "huis" },
+      answer: "het",
+    } as unknown as Exercise;
+    const { container } = render(
+      <ExerciseCard
+        exercise={gender}
+        onSubmit={vi.fn()}
+        onContinue={vi.fn()}
+        onSpeak={vi.fn()}
+        feedback={null}
+      />,
+    );
+    const dots = screen.getByText("…", { exact: false, selector: "[aria-hidden]" });
+    expect(dots.closest(".ex-prompt")).toHaveTextContent("… huis");
+    expect(container.querySelector(".ex-say")).not.toBeNull();
+  });
+});
+
+describe("ExerciseCard: the field of a missing word stands in its sentence", () => {
+  it("is in the sentence, keeps the focus and checks on Enter", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <ExerciseCard exercise={cloze} onSubmit={onSubmit} onContinue={vi.fn()} feedback={null} />,
+    );
+    const field = screen.getByRole("textbox", { name: "Your answer" });
+    expect(field.closest(".ex-prompt")).toHaveTextContent("Wij lopen over de");
+    expect(field).toHaveFocus();
+    await userEvent.keyboard("brug{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith({ answer: "brug", hintsUsed: 0 });
+  });
+});
+
+it("a sentence with two blanks keeps one field under it", () => {
+  const two = { ...cloze, id: "two", prompt: { text: "Hij ____ ____ naar huis." } };
+  render(<ExerciseCard exercise={two} onSubmit={vi.fn()} onContinue={vi.fn()} feedback={null} />);
+  expect(screen.getAllByRole("textbox", { name: "Your answer" })).toHaveLength(1);
 });

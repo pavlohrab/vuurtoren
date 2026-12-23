@@ -25,10 +25,10 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import { type Mode, shortcutBlocked, SpeakButton, useFoot } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
-import { AnswerFoot, Typed } from "./exercise/Typed.js";
+import { AnswerField, AnswerFoot, Typed } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
 
@@ -79,6 +79,11 @@ export interface ExerciseCardProps {
   onSkipSpeaking?: () => void;
   /** "Say this sentence" was misheard: count it as right. */
   onSaidRight?: () => void;
+  /** "Say this sentence": leave out this one, or all speaking of the lesson. */
+  onSkip?: () => void;
+  onSkipAll?: () => void;
+  /** Said when speaking needs a server that is not there. */
+  serverLine?: string;
   /** "Say this sentence" missed: the mic again, for the same sentence. */
   onTryAgain?: () => void;
   /** Say Dutch by itself: the word when it appears, the right answer after answering. */
@@ -146,7 +151,13 @@ function PromptText({
   word,
   choices = [],
   filled,
+  article = false,
+  field,
 }: {
+  /** The answer's field, which stands for the blank. */
+  field?: ReactNode;
+  /** de or het is asked: "…" stands where the article goes. */
+  article?: boolean;
   text: string;
   dutch: boolean;
   /** The prompt is one word, which is set larger than a sentence. */
@@ -161,10 +172,13 @@ function PromptText({
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
       lang={dutch ? "nl" : undefined}
     >
+      {article ? <span aria-hidden>… </span> : null}
       {parts.map((p, i) => (
         <span key={i}>
           {p}
-          {i < parts.length - 1 ? (
+          {i < parts.length - 1 && field ? (
+            field
+          ) : i < parts.length - 1 ? (
             <span
               className="ex-blank"
               style={wide ? ({ "--blank": `${wide}ch` } as CSSProperties) : undefined}
@@ -178,6 +192,18 @@ function PromptText({
         </span>
       ))}
     </p>
+  );
+}
+
+/** The way past "Say this sentence": in a lesson in the bottom bar. */
+function SkipFoot({ onSkip, onFoot }: { onSkip: () => void; onFoot: ExerciseCardProps["onFoot"] }) {
+  return useFoot(
+    onFoot,
+    <div className="ex-foot">
+      <Button variant="ghost" onClick={onSkip}>
+        I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
+      </Button>
+    </div>,
   );
 }
 
@@ -202,6 +228,9 @@ export function ExerciseCard({
   onSaidRight,
   onSkipSpeaking,
   onTryAgain,
+  onSkip,
+  onSkipAll,
+  serverLine,
   sayDutch = false,
   onTick,
   onMiss,
@@ -354,6 +383,10 @@ export function ExerciseCard({
   };
 
   const dutchPrompt = !ENGLISH_PROMPT.has(e.kind);
+  // One blank takes the field. Two words (the perfect tense) are typed in one field under them.
+  const inSentence =
+    mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
+  const fieldProps = { inputRef, text, setText, answered, checking, keys, revealHint };
   const hintText =
     hints > 0 ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}` : "";
   const hintLabel = lastStep ? "Show answer" : "Hint";
@@ -454,6 +487,19 @@ export function ExerciseCard({
           <PromptText
             text={e.prompt.text}
             dutch={dutchPrompt}
+            article={mode === "gender"}
+            field={
+              inSentence ? (
+                <AnswerField
+                  {...fieldProps}
+                  form={`ex-form-${e.id}`}
+                  className="ex-blank-field"
+                  // As wide as what is typed, never as the answer, which would give it away.
+                  style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
+                  state={feedback ? (feedback.correct ? "right" : "wrong") : undefined}
+                />
+              ) : undefined
+            }
             word={e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"}
             choices={e.choices}
             filled={
@@ -523,30 +569,22 @@ export function ExerciseCard({
             live={listenLive}
             onHeard={(heard) => submit(heard)}
             micPlace={micPlace}
+            {...(onSkip ? { onSkip } : {})}
+            {...(onSkipAll ? { onSkipAll } : {})}
+            {...(serverLine ? { serverLine } : {})}
           />
-          {onSkipSpeaking ? (
-            <div className="ex-foot">
-              <Button variant="ghost" onClick={onSkipSpeaking}>
-                I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
-              </Button>
-            </div>
-          ) : null}
+          {onSkipSpeaking ? <SkipFoot onSkip={onSkipSpeaking} onFoot={onFoot} /> : null}
         </>
       ) : null}
 
       {mode === "typed" || mode === "dictation" ? (
         <Typed
+          {...fieldProps}
           e={e}
           onTypedSubmit={onTypedSubmit}
           hintText={hintText}
           blocksShown={blocksShown}
-          inputRef={inputRef}
-          text={text}
-          setText={setText}
-          answered={answered}
-          checking={checking}
-          keys={keys}
-          revealHint={revealHint}
+          inSentence={inSentence}
         />
       ) : null}
       {!answered ? notice : null}
@@ -571,6 +609,7 @@ export function ExerciseCard({
           scrambleAnswer={scrambleAnswer}
           checking={checking}
           text={text}
+          onFoot={onFoot}
         />
       ) : null}
 

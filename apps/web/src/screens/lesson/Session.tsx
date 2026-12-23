@@ -46,6 +46,7 @@ import { lessonCounts } from "../lessonCounts.js";
 import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
+import { NEW_TEXTS } from "../../texts050.js";
 
 interface SessionProps {
   exercises: Exercise[];
@@ -129,6 +130,7 @@ export function Session({
     another,
     tryAgain,
     skipSpeaking,
+    skipOne,
   } = usePracticeSession(planned, resume, { before, focusKey, listening, feel, onFinish, onLeft });
   const {
     exercises,
@@ -307,6 +309,9 @@ export function Session({
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}
+          onSkip={skipOne}
+          onSkipAll={skipSpeaking}
+          serverLine={NEW_TEXTS.sayServer}
           micPlace={micPlace()}
           {...(phoneListens
             ? { listenLive: { start: androidListen, stop: androidStopListening } }
@@ -452,7 +457,7 @@ function Foot({
   );
 }
 
-const BAND = ".k-lesson :is(.k-lesson-pinned, .practice-card .ex-foot, .practice-card .ex-strip)";
+const BAND = ".k-lesson :is(.k-lesson-pinned, .practice-card .ex-strip)";
 
 /** Tells the toasts how high the band with Check or the result is, so they stand above it. */
 function useBand() {
