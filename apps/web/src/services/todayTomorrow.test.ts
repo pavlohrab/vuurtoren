@@ -218,10 +218,26 @@ describe("Tomorrow's count", () => {
     expect((await kit.services.tomorrowDue())!.items).toBe(20);
   });
 
+  it.each([10, 20, 45] as const)(
+    "says exactly tomorrow's list without a server, at %i minutes",
+    async (minutesPerDay) => {
+      const kit = await setup({
+        now: D1 + 20 * HOUR,
+        events: [dueCards(90)],
+        settings: { minutesPerDay },
+        offline: true,
+      });
+      const said = (await kit.services.tomorrowDue())!.items;
+      expect(await countOfTomorrow(kit)).toBe(said);
+    },
+  );
+
   it("takes a topic as counted once the server was asked about it", async () => {
     const topic = "word-order-v2";
     const storage = memoryStorage();
     const kit = await setup({ storage });
+    // This device has reached the server before.
+    rememberServerExamples(storage, "perfect-tense", { count: 0, capped: false }, D1);
     expect(kit.practice.topicCounted(topic)).toBe(false);
     rememberServerExamples(storage, topic, { count: 0, capped: false }, D1);
     expect(kit.practice.topicCounted(topic)).toBe(true);

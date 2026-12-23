@@ -343,7 +343,10 @@ export type AppEvent =
        * second go of a missed one has no `topic`, so it counts for no score.
        */
       fromTopic?: true;
-      /** The refs of the day's plan this answer stands for (a grammar extra's `g:` refs). */
+      /**
+       * The refs of the day's plan this answer stands for: a grammar lesson's `g:` refs, or the
+       * word's own ref in a lesson of more due words.
+       */
       planRefs?: ItemRef[];
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;

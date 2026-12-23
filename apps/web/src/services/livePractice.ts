@@ -59,6 +59,7 @@ import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
+  neverCounted,
   rememberServerExamples,
   rememberUsed,
   serverExamples,
@@ -2209,7 +2210,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ]);
     let begun: string | undefined;
     for (const a of await repo.answersBetween(lang, plan.day, plan.dayEnd)) {
-      if (!a.topic || !a.planRefs?.length) continue;
+      // A word of a more-due lesson asked as a grammar kind has both, and is no grammar lesson.
+      if (!a.fromTopic || !a.topic || !a.planRefs?.length) continue;
       if (a.planRefs.some((r) => topicOfRef(r) === own)) begun ??= a.topic;
       else others.add(a.topic);
     }
@@ -2902,10 +2904,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return Math.max(0, there - (answered.get(topicId) ?? 0));
   }
 
-  /** Whether there is nothing left to ask the server for the count of a topic. */
+  /**
+   * Whether there is nothing left to ask the server for the count of a topic. A device that never
+   * had a count of any topic has no server to ask.
+   */
   function topicCounted(topicId: string): boolean {
     const kinds = (grammarTopic(topicId)?.practice ?? []) as ExerciseKind[];
-    return !kinds.some((k) => SENTENCE_KINDS.has(k)) || countedAt(deps.storage, topicId) !== null;
+    return (
+      !kinds.some((k) => SENTENCE_KINDS.has(k)) ||
+      countedAt(deps.storage, topicId) !== null ||
+      neverCounted(deps.storage)
+    );
   }
 
   /**
