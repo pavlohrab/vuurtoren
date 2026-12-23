@@ -58,7 +58,7 @@ describe("an answer that is being saved", () => {
       instruction: "Type it in Dutch",
       prompt: { text: "one" },
       answer: "een",
-    } as Exercise);
+    } as unknown as Exercise);
     const field = () => screen.getByRole<HTMLInputElement>("textbox");
     await app.user.type(field(), "fout{Enter}");
     await app.user.type(field(), "{Backspace>4}");
@@ -80,7 +80,7 @@ describe("an answer that is being saved", () => {
       prompt: { text: "I see one." },
       pieces: ["zie", "Ik", "een."],
       answer: "Ik zie een.",
-    } as Exercise);
+    } as unknown as Exercise);
     const built = () =>
       [...document.querySelectorAll("[data-piece]")].map((el) => el.textContent).join(" ");
     await app.user.keyboard("123");
