@@ -800,7 +800,11 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
   if (q && q.newest > newest) {
     const asked = await askQuestion(env, at, q);
     if (asked) await noButtons();
-    await answer(asked ? "The sender wrote again. Read the new question." : "The sender wrote again.");
+    await answer(
+      asked
+        ? "The sender wrote again. Read the new question."
+        : "The sender wrote again, but Telegram did not show the new question. Press Delete everything again.",
+    );
     return;
   }
   // A confirmed question deletes nothing more. A newer one does: Pavlo's newer answers go too.
@@ -920,7 +924,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       return;
     }
     if (!url) {
-      await answer("GitHub refused the issue. Check if the GitHub token is still valid, and then press again.");
+      await answer("GitHub refused the issue. Check if the GitHub token is still valid, and then press Make it public again.");
       return;
     }
     await setButtons(at.message_id, made(url));

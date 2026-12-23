@@ -862,7 +862,7 @@ describe("/delete", () => {
     await report(ANNA);
     f.telegram.refused.add("sendMessage");
     await pressAt(old, 4);
-    expect(toast()).toBe("The sender wrote again.");
+    expect(toast()).toBe("The sender wrote again, but Telegram did not show the new question. Press Delete everything again.");
     expect(f.telegram.all("editMessageReplyMarkup")).toEqual([]);
     f.telegram.refused.clear();
     await pressAt(old, 4);

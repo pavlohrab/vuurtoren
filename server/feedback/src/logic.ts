@@ -221,7 +221,7 @@ export function message(report: Report, transcript: string | null): string {
   if (report.picked) lines.push(`Pointed at: ${report.picked}`);
   lines.push(report.device);
   lines.push(report.errors.length ? `Last error: ${report.errors[0]}` : "No errors");
-  if (report.replyTo) lines.push("Write in this topic (or reply here) to answer.");
+  if (report.replyTo) lines.push("Reply to this message to answer the sender.");
   return lines.join("\n");
 }
 

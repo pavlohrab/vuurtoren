@@ -59,7 +59,7 @@ describe("the feedback Worker's logic", () => {
     expect(headline(r.report)).toBe("Phone · 26e · Read");
     const m = message(r.report, "it says verb");
     expect(m).toContain("🎙 it says verb");
-    expect(m).toContain("Write in this topic");
+    expect(m).toContain("Reply to this message to answer the sender.");
     expect(issueTitle(r.report, null)).toBe(sent.text);
     const body = issueBody(r.report, null);
     expect(body).toContain("Version: 26e (b7c1d68)");

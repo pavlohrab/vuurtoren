@@ -332,7 +332,7 @@ describe("Pavlo reads the issue before it is public", () => {
     f.github.refuses = true;
     await press(data);
     expect(row()).toEqual({ status: "new", issue: null });
-    expect(f.telegram.last("answerCallbackQuery").body.text).toBe("GitHub refused the issue. Check if the GitHub token is still valid, and then press again.");
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe("GitHub refused the issue. Check if the GitHub token is still valid, and then press Make it public again.");
     f.github.refuses = false;
     await press(data);
     expect(row().status).toBe("issue");
