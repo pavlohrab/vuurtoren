@@ -369,3 +369,40 @@ describe("the update from 0.4.9", () => {
     expect(await updated.nativeReviews("nl")).toHaveLength(1);
   });
 });
+
+describe("the route on a 0.4.9 device", () => {
+  it("is kept without being applied, and is there after one rebuild of the update", async () => {
+    let t = NOON;
+    const now = () => t++;
+    const old = await openRepository049(now);
+    const current = await createRepository(await createNodeDriver(), { deviceId: "new", now });
+    await current.appendAll([
+      { type: "RouteStopReached", lang: "nl", stop: "A1", at: AT },
+      { type: "RouteStopSheetSeen", lang: "nl", stop: "A1", at: AT },
+      { type: "RouteMovedOn", lang: "nl", from: "A1", to: "A2", at: AT },
+    ]);
+    await old.repo.append(notes);
+    await old.repo.append({ ...answer, key: "kat", skill: "recall", kind: "say", at: AT, state });
+    const log = await current.exportEvents();
+    expect(log.filter((e) => old.canApply(e.event.type, e.v))).toEqual([]);
+
+    await expect(old.repo.importEvents(log)).resolves.toMatchObject({ added: 3, failed: [] });
+    await old.repo.rebuild();
+    expect(await old.repo.hasNewerEvents()).toBe(true);
+    const answers = await old.repo.practiceAnswers("nl");
+    expect(answers.map((a) => a.key)).toEqual(["kat"]);
+
+    let replays = 0;
+    const probe = { replayed: () => void replays++ };
+    const start = () => createRepository(old.driver, { deviceId: "old", now, probe });
+    const updated = await start();
+    expect(await updated.routeReached("nl")).toEqual({ A1: AT });
+    expect(await updated.routeSheetsSeen("nl")).toEqual(new Set(["A1"]));
+    expect(await updated.routeMoves("nl")).toEqual([{ from: "A1", to: "A2", at: AT }]);
+    expect(await updated.practiceAnswers("nl")).toEqual(answers);
+    expect(await updated.nativeCard("nl", 101)).not.toBeNull();
+    expect(await updated.eventCount()).toBe(5);
+    await start();
+    expect(replays).toBe(1);
+  });
+});

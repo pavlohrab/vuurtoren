@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(24);
+    expect(PROJECTION_VERSION).toBe(25);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "24" },
+      { value: "25" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],
@@ -1051,9 +1051,12 @@ describe("the upgrade from 0.4.8", () => {
       const migration = list.indexOf(MIGRATIONS[23]![0]!);
       const migrated24 = list.indexOf("PRAGMA user_version = 24");
       const migrated25 = list.indexOf("PRAGMA user_version = 25");
+      const migrated26 = list.indexOf("PRAGMA user_version = 26");
       const last = list.indexOf(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
-      expect([migration, migrated24, migrated25, last, firstDelete].every((n) => n > 0)).toBe(true);
+      expect(
+        [migration, migrated24, migrated25, migrated26, last, firstDelete].every((n) => n > 0),
+      ).toBe(true);
       // Every statement of the migrations, then every 3rd up to the last one of the rebuild.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
         (n) => (n >= migration && n <= last + 1) || (n > last && n % 3 === 0),
@@ -1066,7 +1069,15 @@ describe("the upgrade from 0.4.8", () => {
           before.tables["events"],
         );
         expect(halfway.version).toBe(
-          stop <= migrated24 + 1 ? 23 : stop <= migrated25 + 1 ? 24 : stop <= last + 1 ? 25 : 26,
+          stop <= migrated24 + 1
+            ? 23
+            : stop <= migrated25 + 1
+              ? 24
+              : stop <= migrated26 + 1
+                ? 25
+                : stop <= last + 1
+                  ? 26
+                  : 27,
         );
         const driver = await createNodeDriver(path);
         await (await start(driver)).repo.close();

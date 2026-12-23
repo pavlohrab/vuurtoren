@@ -34,6 +34,7 @@ import type {
   Unit,
   UnitWord,
   WordState,
+  StopLevel,
 } from "@app/core";
 import type { HoldState } from "./cards-hold.js";
 
@@ -367,6 +368,31 @@ export type AppEvent =
       /** Start of the next study day, ms. */
       dayEnd: number;
       plan: DayPlan;
+    }
+  | {
+      /** The learner went on to the next lighthouse of the route (spec S38). It never goes back. */
+      type: "RouteMovedOn";
+      lang: string;
+      from: StopLevel;
+      to: StopLevel;
+      at: number;
+    }
+  | {
+      /**
+       * The goals of a lighthouse were seen done (S37). The earliest of a lighthouse holds, so
+       * a goal that drops later does not take it away.
+       */
+      type: "RouteStopReached";
+      lang: string;
+      stop: StopLevel;
+      at: number;
+    }
+  | {
+      /** The sheet of a lighthouse whose goals are done was shown; it shows once (S38). */
+      type: "RouteStopSheetSeen";
+      lang: string;
+      stop: StopLevel;
+      at: number;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -759,6 +785,9 @@ export const EVENT_VERSIONS = {
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
   TodayPlanned: 1,
+  RouteMovedOn: 1,
+  RouteStopReached: 1,
+  RouteStopSheetSeen: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -1438,6 +1467,12 @@ export interface Repository {
    * these days, also when the day began in another time zone (at most 12 hours apart).
    */
   todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
+  /** The moves on along the route, oldest first, in the same order on every device. */
+  routeMoves(lang: string): Promise<{ from: StopLevel; to: StopLevel; at: number }[]>;
+  /** The lighthouses reached, each with the first time its goals were seen done. */
+  routeReached(lang: string): Promise<Partial<Record<StopLevel, number>>>;
+  /** The lighthouses whose sheet was shown, on any device. */
+  routeSheetsSeen(lang: string): Promise<Set<StopLevel>>;
   /** How cards and words were practiced, to tell how they stood on a day that is over. */
   practiceHistory(
     lang: string,

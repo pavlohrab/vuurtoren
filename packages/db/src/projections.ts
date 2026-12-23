@@ -4,6 +4,7 @@
  * `composeWord` is the pure rule for the effective state of a word.
  */
 import {
+  STOPS,
   type AppEvidence,
   type DayPlan,
   type StaircaseState,
@@ -471,6 +472,18 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
 }
 
 /**
+ * A route event of another device is left out when a field of it is broken, or names a level this
+ * version does not know. It stays in the log.
+ */
+function isRouteEvent(e: { lang: unknown; at: unknown }, ...stops: unknown[]): boolean {
+  return (
+    typeof e.lang === "string" &&
+    Number.isFinite(e.at) &&
+    stops.every((s) => (STOPS as readonly unknown[]).includes(s))
+  );
+}
+
+/**
  * Apply one of several events to every table but those of studyTables.ts. What it adds there comes
  * in `facts`, for `writeStudyTables` after the last event.
  */
@@ -651,6 +664,28 @@ export async function applyOne(
           ctx.hlc,
         ],
       );
+      return;
+    case "RouteMovedOn":
+      if (!isRouteEvent(e, e.from, e.to)) return;
+      await driver.exec(
+        "INSERT OR IGNORE INTO route_moves (id, lang, from_stop, to_stop, at) VALUES (?,?,?,?,?)",
+        [ctx.id, e.lang, e.from, e.to, e.at],
+      );
+      return;
+    case "RouteStopReached":
+      if (!isRouteEvent(e, e.stop)) return;
+      await driver.exec(
+        `INSERT INTO route_reached (lang, stop, at) VALUES (?,?,?)
+         ON CONFLICT(lang, stop) DO UPDATE SET at = excluded.at WHERE excluded.at < at`,
+        [e.lang, e.stop, e.at],
+      );
+      return;
+    case "RouteStopSheetSeen":
+      if (!isRouteEvent(e, e.stop)) return;
+      await driver.exec("INSERT OR IGNORE INTO route_sheets (lang, stop) VALUES (?,?)", [
+        e.lang,
+        e.stop,
+      ]);
       return;
     case "WordStateSet":
       await setOverride(driver, ctx.hlc, e.lang, e.key, e.state, false);
