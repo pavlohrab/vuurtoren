@@ -1,0 +1,181 @@
+import { type RefObject, useEffect, useRef, useState } from "react";
+import type { SegmentPlan } from "@app/core";
+import { pageShift } from "./heldPage.js";
+
+/** On a phone the reading controls go again after this long without a touch on them. */
+const CONTROLS_IDLE_MS = 4000;
+/** On a computer the bar's reading tools fade after this long without the mouse or a key. */
+const TOOLS_IDLE_MS = 3000;
+const READING_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  " ",
+  "PageUp",
+  "PageDown",
+]);
+/** A phone-sized window: the reader opens there with its controls hidden. */
+export const phoneWide = () =>
+  window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
+
+/** The reader's bars: whether they show, where the floats stand without them, and their timers. */
+export function useBars({
+  flow,
+  book,
+  complete,
+  readingFocus,
+  canBookmark,
+  toolbarEl,
+  plan,
+  pageRef,
+  toolsInUse,
+}: {
+  /** The text shows as a flow (Book or Scroll), not plain while it is analyzed. */
+  flow: boolean;
+  book: boolean;
+  /** The finish screen shows. */
+  complete: boolean;
+  readingFocus: boolean;
+  canBookmark: boolean;
+  toolbarEl: HTMLElement | null;
+  plan: SegmentPlan | undefined;
+  pageRef: RefObject<HTMLDivElement | null>;
+  /** A menu or a sheet is open, so the bar stays. The same function at each render. */
+  toolsInUse: () => boolean;
+}) {
+  /**
+   * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
+   * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin
+   * rows: the title with Reading controls (⋯), and the page with the time left.
+   */
+  const [bare, setBare] = useState(phoneWide);
+  // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
+  // Scroll has the book's margin row and quiet controls too.
+  useEffect(() => {
+    if (!flow || complete) return;
+    const root = document.documentElement;
+    root.dataset["book"] = "";
+    if (bare) root.dataset["bookBare"] = "";
+    return () => {
+      delete root.dataset["book"];
+      delete root.dataset["bookBare"];
+    };
+  }, [flow, bare, complete]);
+  // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
+  // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
+  // so its buttons are measured there, its slide taken off.
+  const marginRef = useRef<HTMLDivElement>(null);
+  const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!flow || !bare || complete) return;
+    /** How far an element is moved by its slide or fade-in right now. */
+    const shift = (el: Element) => {
+      const t = getComputedStyle(el).transform;
+      const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : null;
+      return { x: m?.m41 ?? 0, y: m?.m42 ?? 0 };
+    };
+    const place = () => {
+      const el = marginRef.current;
+      const bar = document.querySelector<HTMLElement>(".topbar");
+      if (!el || !bar) return;
+      const s = shift(el);
+      const box = el.getBoundingClientRect();
+      // The page moved up for the keyboard (heldPage.ts) takes the margin row with it, not the bar.
+      const margin = { left: box.left - s.x, top: box.top - s.y + pageShift(pageRef.current) };
+      const slide = shift(bar);
+      const vars: Record<string, string> = {};
+      let leftmost = box.width;
+      for (const [name, selector] of [
+        ["more", '.rbar-tools [aria-label="More reading options"]'],
+        ["ribbon", ".rbar-tools > .ribbon"],
+      ] as const) {
+        const button = bar.querySelector(selector);
+        // No ribbon without bookmarks on this device.
+        if (!button) continue;
+        const r = button.getBoundingClientRect();
+        // Not laid out (focus mode, no layout): the float keeps its own corner.
+        if (!r.width) {
+          setFloatAt(null);
+          return;
+        }
+        vars[`--float-${name}-x`] = `${r.left - slide.x - margin.left}px`;
+        vars[`--float-${name}-y`] = `${r.top - slide.y - margin.top}px`;
+        vars[`--float-${name}-w`] = `${r.width}px`;
+        vars[`--float-${name}-h`] = `${r.height}px`;
+        leftmost = Math.min(leftmost, r.left - slide.x - margin.left);
+      }
+      // The title's room ends 8 px before the float's first button.
+      vars["--float-reserve"] = `${box.width - leftmost + 8}px`;
+      setFloatAt(vars);
+    };
+    place();
+    // Again when the bar's buttons settle: the window or the bar resized, the fonts loaded.
+    window.addEventListener("resize", place);
+    const bar = document.querySelector(".topbar");
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (bar) seen?.observe(bar);
+    let live = true;
+    void document.fonts?.ready.then(() => live && place());
+    return () => {
+      live = false;
+      window.removeEventListener("resize", place);
+      seen?.disconnect();
+    };
+  }, [flow, bare, complete, book, readingFocus, canBookmark, toolbarEl, plan, pageRef]);
+  // On a phone the controls go again after a few seconds without a touch on them, unless a menu
+  // or a sheet of theirs is open.
+  useEffect(() => {
+    if (!flow || bare || !phoneWide()) return;
+    let timer = 0;
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (toolsInUse()) later();
+        else setBare(true);
+      }, CONTROLS_IDLE_MS);
+    };
+    later();
+    const bar = document.querySelector(".topbar");
+    bar?.addEventListener("pointerdown", later);
+    return () => {
+      window.clearTimeout(timer);
+      bar?.removeEventListener("pointerdown", later);
+    };
+  }, [flow, bare, toolsInUse]);
+  // On a computer the bar's reading tools fade after a few seconds of reading and come back on
+  // a mouse move near the top or any key; Back to library stays.
+  useEffect(() => {
+    if (phoneWide()) return;
+    const root = document.documentElement;
+    let timer = 0;
+    const calm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (toolsInUse()) calm();
+        else root.dataset["readerCalm"] = "";
+      }, TOOLS_IDLE_MS);
+    };
+    const wake = () => {
+      delete root.dataset["readerCalm"];
+      calm();
+    };
+    // The keys that turn pages are reading, not asking for the tools.
+    const key = (e: KeyboardEvent) => {
+      if (!READING_KEYS.has(e.key)) wake();
+    };
+    const move = (e: MouseEvent) => {
+      if (e.clientY < 120 || !("readerCalm" in root.dataset)) wake();
+    };
+    calm();
+    window.addEventListener("mousemove", move);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("keydown", key);
+      delete root.dataset["readerCalm"];
+    };
+  }, [toolsInUse]);
+  return { bare, setBare, floatAt, marginRef };
+}

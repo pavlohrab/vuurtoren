@@ -7,20 +7,23 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HighlightColor } from "@app/db";
 import { createPortal } from "react-dom";
-import { ModeMenu } from "./reader/ModeMenu.js";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
-import { BookScrub } from "./reader/BookScrub.js";
 import { minutesLeft } from "../textPages.js";
 import { type FlowAnchor, wordAtChar } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { takeVolumeKeys } from "../platform/volumeKeys.js";
 import { useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
+import { phoneWide, useBars } from "./reader/useBars.js";
+import { type ReaderLayer, useReaderKeys } from "./reader/useReaderKeys.js";
+import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
+import { ReaderEnd, ReaderFinish } from "./reader/ReaderEnd.js";
+import { ReaderFoot } from "./reader/ReaderFoot.js";
+import { ClozeEmpty, HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
 import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js";
 import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
 import { ContentsTab } from "./reader/annotations/ContentsTab.js";
@@ -33,10 +36,9 @@ import {
   useTextSearch,
 } from "./reader/annotations/SearchBox.js";
 import { useJump } from "./reader/annotations/useJump.js";
-import { pageShift, useHeldPage } from "./reader/heldPage.js";
+import { useHeldPage } from "./reader/heldPage.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
-import { Ribbon } from "./reader/annotations/Ribbon.js";
 import { useAnnotations } from "./reader/annotations/useAnnotations.js";
 import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
 import { HighlightBar } from "./reader/annotations/HighlightBar.js";
@@ -64,8 +66,6 @@ import {
   formLine,
   glossTargets,
   headingMap,
-  type HelpLevel,
-  helpLevel,
   hitsInSentence,
   paragraphStarts,
   relabelKey,
@@ -78,16 +78,11 @@ import {
 import { type GrammarTopic, grammarTopic } from "@app/content";
 import {
   AnchoredPopover,
-  Button,
-  EmptyState,
   Reader,
   readingThemeStyle,
-  type ReaderMode,
   scrollBehavior,
   SideBySide,
-  Skeleton,
   type StructureNote,
-  Tabs,
   WordInspector,
   useToast,
 } from "@app/ui";
@@ -105,12 +100,9 @@ import {
   suggestTopics,
   topicsInText,
 } from "./reader/grammarMarks.js";
-import { FocusChip, MarkCard } from "./reader/ReaderGrammar.js";
-import { type MenuView, ReaderMenu, ShortcutsDialog } from "./reader/ReaderMenu.js";
+import { MarkCard } from "./reader/ReaderGrammar.js";
+import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
-import { ReadingSettings } from "./reader/ReadingSettings.js";
-import { NewsCredit } from "./reader/NewsCredit.js";
-import { StoryCredit } from "./reader/StoryCredit.js";
 import { WordGrammar } from "./reader/WordGrammar.js";
 import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
 import "./reader/reader.css";
@@ -120,7 +112,6 @@ import { writeLastText } from "../lastText.js";
 import { useDebounced } from "../useDebounced.js";
 import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
-import { TextComplete } from "./TextComplete.js";
 import { errorText, underlyingError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
 import { usePageHeader, useShell } from "../shell/ShellContext.js";
@@ -128,7 +119,7 @@ import { liftAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
-import { isWord, type PageView, useReadingSession } from "./readingSession.js";
+import { type PageView, useReadingSession } from "./readingSession.js";
 import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
@@ -141,32 +132,10 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
-import { UpLink, useGoUp } from "../shell/UpLink.js";
+import { useGoUp } from "../shell/UpLink.js";
 import { topicsReadyChanged } from "./grammar/topicReady.js";
 
-/** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
-const throughLine = (pct: number, minutes: number) =>
-  `You are at ${pct}% of the text · ${minutes} min left`;
-/** From this many tapped words, the end of the text offers to practice them. */
-const PRACTICE_FROM = 2;
 const HARD_SEEN = "vuurtoren-hard-seen:";
-/** On a phone the reading controls go again after this long without a touch on them. */
-const CONTROLS_IDLE_MS = 4000;
-/** On a computer the bar's reading tools fade after this long without the mouse or a key. */
-const TOOLS_IDLE_MS = 3000;
-const READING_KEYS = new Set([
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-  " ",
-  "PageUp",
-  "PageDown",
-]);
-/** A phone-sized window: the reader opens there with its controls hidden. */
-const phoneWide = () =>
-  window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
-
 /** No search spans: one array, so the layer is not drawn again for an empty one. */
 const NO_SPANS: readonly { first: number; last: number }[] = [];
 
@@ -191,48 +160,8 @@ function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): numbe
   );
 }
 
-const HELP_LABEL: Record<HelpLevel, string> = {
-  off: "Off",
-  new: "New words",
-  shaky: "New words and words you're learning",
-  most: "Most words",
-};
 /** Gloss mode translates at least this many words on a page (unless the dial is off). */
 const GLOSS_MIN = 2;
-const MODES = [
-  { value: "read", label: "Read" },
-  { value: "cloze", label: "Cloze" },
-  { value: "gloss", label: "Gloss" },
-  { value: "side", label: "Side by side", short: "Side" },
-] as const;
-
-/**
- * Elements that use the arrow keys themselves, so ← → do not turn the page there. A plain button
- * (the ribbon, ⋯, Contents, a row in it) does not: after a click on one the arrows still turn.
- */
-const WIDGET_SELECTOR = [
-  "input",
-  "textarea",
-  "select",
-  "[contenteditable=true]",
-  "[data-tok]",
-  "[role=dialog]",
-  "[role=alertdialog]",
-  "[role=slider]",
-  "[role=tab]",
-  "[role=radio]",
-  "[role=menuitem]",
-  "[role=menuitemradio]",
-  "[role=menuitemcheckbox]",
-  "[role=listbox]",
-  "[role=option]",
-  "[role=combobox]",
-  "[role=spinbutton]",
-].join(",");
-/** Overlays that own Esc (closing them must not also clear the selection). */
-const OVERLAY_SELECTOR =
-  "[role=dialog],[role=alertdialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
-
 /**
  * Where a margin mark's popover goes: under the line of the last marked word, from the reading
  * column's left edge, so the underlined words stay visible above it.
@@ -570,165 +499,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       wpm,
     );
   }, [data, wpm, seenBefore.data, visitSeen]);
-  // Book's one line, the only counter there: the screen on show and the minutes left.
-  const timeLeft = useMemo(() => {
-    if (!book || !data || minutes === null) return null;
-    return {
-      page: `${bookAt.screen + 1} of ${Math.max(1, bookAt.screens)}`,
-      left: `${minutes} min left`,
-    };
-  }, [book, data, minutes, bookAt.screen, bookAt.screens]);
-  // Scroll mode's one line: the share of the words before the first word on screen (the place,
-  // not what was read), and the minutes left.
   const flowChar = at?.char ?? flowStart?.char;
-  const scrollLeft = useMemo(() => {
-    if (book || !data || flowChar === undefined || minutes === null) return null;
-    let words = 0;
-    let before = 0;
-    for (const p of flowPlans)
-      for (const t of p.tokens) {
-        if (!isWord(t)) continue;
-        words++;
-        if ((data.tokens[t.i]?.start ?? 0) < flowChar) before++;
-      }
-    const pct = words > 0 ? Math.round((before / words) * 100) : 0;
-    return throughLine(pct, minutes);
-  }, [book, data, flowPlans, flowChar, minutes]);
-  /**
-   * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
-   * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin
-   * rows: the title with Reading controls (⋯), and the page with the time left.
-   */
-  const [bare, setBare] = useState(phoneWide);
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
-  // Not on the finish screen: it is a normal page that scrolls, with the credit at its end.
-  // Scroll has the book's margin row and quiet controls too.
-  useEffect(() => {
-    if (!flow || complete) return;
-    const root = document.documentElement;
-    root.dataset["book"] = "";
-    if (bare) root.dataset["bookBare"] = "";
-    return () => {
-      delete root.dataset["book"];
-      delete root.dataset["bookBare"];
-    };
-  }, [flow, bare, complete]);
-  // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
-  // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
-  // so its buttons are measured there, its slide taken off.
-  const marginRef = useRef<HTMLDivElement>(null);
-  const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
-  useEffect(() => {
-    if (!flow || !bare || complete) return;
-    /** How far an element is moved by its slide or fade-in right now. */
-    const shift = (el: Element) => {
-      const t = getComputedStyle(el).transform;
-      const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : null;
-      return { x: m?.m41 ?? 0, y: m?.m42 ?? 0 };
-    };
-    const place = () => {
-      const el = marginRef.current;
-      const bar = document.querySelector<HTMLElement>(".topbar");
-      if (!el || !bar) return;
-      const s = shift(el);
-      const box = el.getBoundingClientRect();
-      // The page moved up for the keyboard (heldPage.ts) takes the margin row with it, not the bar.
-      const margin = { left: box.left - s.x, top: box.top - s.y + pageShift(pageRef.current) };
-      const slide = shift(bar);
-      const vars: Record<string, string> = {};
-      let leftmost = box.width;
-      for (const [name, selector] of [
-        ["more", '.rbar-tools [aria-label="More reading options"]'],
-        ["ribbon", ".rbar-tools > .ribbon"],
-      ] as const) {
-        const button = bar.querySelector(selector);
-        // No ribbon without bookmarks on this device.
-        if (!button) continue;
-        const r = button.getBoundingClientRect();
-        // Not laid out (focus mode, no layout): the float keeps its own corner.
-        if (!r.width) {
-          setFloatAt(null);
-          return;
-        }
-        vars[`--float-${name}-x`] = `${r.left - slide.x - margin.left}px`;
-        vars[`--float-${name}-y`] = `${r.top - slide.y - margin.top}px`;
-        vars[`--float-${name}-w`] = `${r.width}px`;
-        vars[`--float-${name}-h`] = `${r.height}px`;
-        leftmost = Math.min(leftmost, r.left - slide.x - margin.left);
-      }
-      // The title's room ends 8 px before the float's first button.
-      vars["--float-reserve"] = `${box.width - leftmost + 8}px`;
-      setFloatAt(vars);
-    };
-    place();
-    // Again when the bar's buttons settle: the window or the bar resized, the fonts loaded.
-    window.addEventListener("resize", place);
-    const bar = document.querySelector(".topbar");
-    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-    if (bar) seen?.observe(bar);
-    let live = true;
-    void document.fonts?.ready.then(() => live && place());
-    return () => {
-      live = false;
-      window.removeEventListener("resize", place);
-      seen?.disconnect();
-    };
-  }, [flow, bare, complete, book, readingFocus, canBookmark, toolbarEl, plan]);
-  // On a phone the controls go again after a few seconds without a touch on them, unless a menu
-  // or a sheet of theirs is open.
-  useEffect(() => {
-    if (!flow || bare || !phoneWide()) return;
-    let timer = 0;
-    const later = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (toolsInUse()) later();
-        else setBare(true);
-      }, CONTROLS_IDLE_MS);
-    };
-    later();
-    const bar = document.querySelector(".topbar");
-    bar?.addEventListener("pointerdown", later);
-    return () => {
-      window.clearTimeout(timer);
-      bar?.removeEventListener("pointerdown", later);
-    };
-  }, [flow, bare]);
-  // On a computer the bar's reading tools fade after a few seconds of reading and come back on
-  // a mouse move near the top or any key; Back to library stays.
-  useEffect(() => {
-    if (phoneWide()) return;
-    const root = document.documentElement;
-    let timer = 0;
-    const calm = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (toolsInUse()) calm();
-        else root.dataset["readerCalm"] = "";
-      }, TOOLS_IDLE_MS);
-    };
-    const wake = () => {
-      delete root.dataset["readerCalm"];
-      calm();
-    };
-    // The keys that turn pages are reading, not asking for the tools.
-    const key = (e: KeyboardEvent) => {
-      if (!READING_KEYS.has(e.key)) wake();
-    };
-    const move = (e: MouseEvent) => {
-      if (e.clientY < 120 || !("readerCalm" in root.dataset)) wake();
-    };
-    calm();
-    window.addEventListener("mousemove", move);
-    window.addEventListener("keydown", key);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("keydown", key);
-      delete root.dataset["readerCalm"];
-    };
-  }, []);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const { bare, setBare, floatAt, marginRef } = useBars({
+    flow,
+    book,
+    complete,
+    readingFocus,
+    canBookmark,
+    toolbarEl,
+    plan,
+    pageRef,
+    toolsInUse,
+  });
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");
@@ -766,126 +551,44 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // Android's back gesture leaves focus mode first.
   useBackClose(readingFocus, () => setReadingFocus(false));
 
-  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
-  // j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
-  // toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
-  // are left alone.
-  const keyState = useRef({
-    selected,
-    focusTopic,
-    readingFocus,
-    size: prefs.size,
-    stacked: stack.length,
-  });
+  /** The word chosen, as the page last showed it. */
+  const selectedRef = useRef(selected);
   useEffect(() => {
-    keyState.current = {
-      selected,
-      focusTopic,
-      readingFocus,
-      size: prefs.size,
-      stacked: stack.length,
-    };
+    selectedRef.current = selected;
   });
   /** Turns the page (set below, once the page's navigation is known). */
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
   /** The / key: the search field, in Contents (set below). */
   const searchKeyRef = useRef<() => void>(() => {});
-  /** The ribbon's tap, for the B key: only while the text is open, not on the finish screen. */
-  const bookmarkRef = useRef(toggleBookmark);
-  useEffect(() => {
-    bookmarkRef.current = flow && !complete ? toggleBookmark : () => {};
+  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
+  const layers: ReaderLayer[] = [
+    {
+      id: "grammar",
+      open: selected === null && focusTopic !== null,
+      close: () => {
+        setFocusTopic(null);
+        setHitIndex(null);
+      },
+    },
+    { id: "focus", open: selected === null && readingFocus, close: () => setReadingFocus(false) },
+    {
+      id: "card",
+      // Always open: Esc comes here when no layer above took it.
+      open: true,
+      // A word opened from the card: back one word first. Then the card closes.
+      close: () => (stack.length > 0 ? backWord() : setInspectorOpen(false)),
+    },
+  ];
+  useReaderKeys({
+    layers,
+    onSize: (d) => setPrefs({ size: d === 0 ? 2 : prefs.size + d }),
+    onFocusMode: () => setReadingFocus((v) => !v),
+    // The ribbon's tap: only while the text is open, not on the finish screen.
+    onBookmark: flow && !complete ? toggleBookmark : () => {},
+    onShortcuts: () => setShortcutsOpen(true),
+    onSearch: () => searchKeyRef.current(),
+    onStep: (dir) => stepRef.current(dir),
   });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const t = e.target instanceof Element ? e.target : null;
-      const st = keyState.current;
-      if (e.key === "Escape") {
-        if (t?.closest(OVERLAY_SELECTOR)) return;
-        if (st.selected === null && st.focusTopic) {
-          setFocusTopic(null);
-          setHitIndex(null);
-          return;
-        }
-        if (st.selected === null && st.readingFocus) {
-          setReadingFocus(false);
-          return;
-        }
-        // A word opened from the card: back one word first.
-        if (st.stacked > 0) {
-          backWord();
-          return;
-        }
-        // Then the card closes.
-        setInspectorOpen(false);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && ["+", "=", "-", "0"].includes(e.key)) {
-        e.preventDefault();
-        setPrefs({ size: e.key === "0" ? 2 : st.size + (e.key === "-" ? -1 : 1) });
-        return;
-      }
-      const typing = t?.closest("input, textarea, select, [contenteditable=true]");
-      if (
-        (e.key === "f" || e.key === "F") &&
-        !typing &&
-        !t?.closest(OVERLAY_SELECTOR) &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        setReadingFocus((v) => !v);
-        return;
-      }
-      if (
-        (e.key === "b" || e.key === "B") &&
-        !typing &&
-        !t?.closest(OVERLAY_SELECTOR) &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        // Held down, the key repeats: one press is one toggle.
-        if (!e.repeat) bookmarkRef.current();
-        return;
-      }
-      if (e.key === "?" && !typing && !t?.closest(OVERLAY_SELECTOR)) {
-        e.preventDefault();
-        setShortcutsOpen(true);
-        return;
-      }
-      if (
-        e.key === "/" &&
-        !typing &&
-        !t?.closest(OVERLAY_SELECTOR) &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        searchKeyRef.current();
-        return;
-      }
-      if (t?.closest(WIDGET_SELECTOR) || e.metaKey || e.ctrlKey || e.altKey) return;
-      // ← → from outside the text turn the page; inside it they move word by word.
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        stepRef.current(e.key === "ArrowRight" ? 1 : -1);
-        return;
-      }
-      if (e.key === "j" || e.key === "k") {
-        const el = document.querySelector<HTMLElement>('[data-tok][tabindex="0"]');
-        if (el) {
-          e.preventDefault();
-          el.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [setInspectorOpen, setPrefs, backWord]);
 
   // Closing the word panel (Esc or its close button) clears the selection and gives the focus
   // back to the word, so reading continues where it was.
@@ -896,7 +599,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     }
     // Back from grammar: the sheet is about to open again for the restored word.
     if (restoring.current) return;
-    const i = keyState.current.selected;
+    const i = selectedRef.current;
     if (i === null) return;
     setSelected(null);
     closeCard();
@@ -1348,7 +1051,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   }, [flow, selected, inspectorOpen]);
 
   // Contents: a column on the left on a computer, a sheet on a phone.
-  const pageRef = useRef<HTMLDivElement>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
   /** The room the text would have beside Contents and the word card, on a computer. */
   const roomForBoth = () => {
@@ -1914,99 +1616,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setSel(null);
     setHlHeld(null);
   }
-  if (reading.isError && !reading.data && waitingForComputer) {
+  if (!data || !plan || data.analysisPending)
     return (
-      <div className="page">
-        <EmptyState
-          title="Waiting for your computer to prepare this text"
-          description="It opens here when it's ready."
-          action={
-            <UpLink to="/library" className="k-btn k-btn--secondary">
-              Back to library
-            </UpLink>
-          }
-        />
-      </div>
+      <ReaderStates
+        reading={reading}
+        plan={plan}
+        waiting={waitingForComputer}
+        errorDetails={readingErrorDetails}
+      />
     );
-  }
-  // A failed background refetch keeps the text on screen; only a failed first load is an error page.
-  if (reading.isError && !data) {
-    return (
-      <div className="page">
-        <EmptyState
-          title="This text could not be opened"
-          description={
-            <>
-              {errorText(reading.error)}
-              {readingErrorDetails ? (
-                <small className="reader-error-details">{readingErrorDetails}</small>
-              ) : null}
-            </>
-          }
-          action={
-            <div className="row">
-              <Button variant="primary" onClick={() => void reading.refetch()}>
-                Try again
-              </Button>
-              <UpLink to="/library" className="k-btn">
-                Back to Library
-              </UpLink>
-            </div>
-          }
-        />
-      </div>
-    );
-  }
-  if (reading.isPending || (data && !plan && plans && plans.length > 0)) {
-    return (
-      <div className="reader-page">
-        <div style={{ maxWidth: "var(--measure)", margin: "0 auto" }} className="stack">
-          <Skeleton style={{ height: 24 }} />
-          <Skeleton style={{ height: 24 }} />
-          <Skeleton style={{ height: 24, width: "70%" }} />
-        </div>
-      </div>
-    );
-  }
-  if (data?.analysisPending) {
-    return (
-      <div className="reader-page">
-        <article className="reader-plain">
-          <UpLink to="/library">Back to library</UpLink>
-          <h1>{data.text.title}</h1>
-          <p className="k-hint" role="status">
-            {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
-          </p>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={reading.isFetching}
-            onClick={() => void reading.refetch()}
-          >
-            Try word help again
-          </Button>
-          <div lang={data.text.lang} className="reader-plain-content">
-            {data.text.content}
-          </div>
-        </article>
-      </div>
-    );
-  }
-  if (!data || !plan) {
-    return (
-      <div className="page">
-        <EmptyState
-          title={data ? "There is nothing to read here yet" : "This text was not found"}
-          description={data ? "The text has no readable words." : "It may have been deleted."}
-          action={
-            <UpLink to="/library" className="k-btn k-btn--primary">
-              Back to Library
-            </UpLink>
-          }
-        />
-      </div>
-    );
-  }
 
   // Show answers opens the blanks on screen, or the current page's until Book or Scroll has
   // reported its words. An opened blank counts as missed, so the ones further on stay hidden.
@@ -2024,32 +1642,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const known = Math.round(difficulty.coverage * 100);
   const knownTitle = `${known}% of this text known`;
 
-  const credit = (
-    <>
-      <StoryCredit sourceRef={data.text.sourceRef} />
-      <NewsCredit sourceRef={data.text.sourceRef} />
-    </>
-  );
-
   if (complete) {
     return (
-      <div className="reader-page">
-        <TextComplete
-          textId={textId}
-          title={data.text.title}
-          wordCount={data.text.wordCount}
-          onReadAgain={() => {
-            setComplete(false);
-            // From the first word: not where this visit opened, nor where it ended.
-            setAt(null);
-            setStartPlace(null);
-            goTo(0);
-            savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
-          }}
-        />
-        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
-        {book ? credit : null}
-      </div>
+      <ReaderFinish
+        textId={textId}
+        text={data.text}
+        book={book}
+        onReadAgain={() => {
+          setComplete(false);
+          // From the first word: not where this visit opened, nor where it ended.
+          setAt(null);
+          setStartPlace(null);
+          goTo(0);
+          savePlaceSoon(plans?.[0]?.segment.charStart ?? 0);
+        }}
+      />
     );
   }
 
@@ -2070,47 +1677,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setHardOffered(true);
   const helpNote =
     hardOffered && mode !== "gloss" && !hardSeen ? (
-      <div className="reader-hard" role="note">
-        {/* The two modes that help with a hard text, by their full names. */}
-        <span>
-          This text has many new words. Side by side shows the English of each sentence, and Gloss
-          shows the English under the words you may not know.
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            closeHard();
-            setMode("side");
-          }}
-        >
-          Side by side
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            closeHard();
-            setMode("gloss");
-          }}
-        >
-          Gloss
-        </Button>
-        <Button size="sm" variant="ghost" onClick={closeHard}>
-          Dismiss
-        </Button>
-      </div>
+      <HardTextNote onMode={setMode} onClose={closeHard} />
     ) : null;
-  // The words to practice at the end: all of the text's taps.
-  const endTaps = [...new Set([...pageTaps.values()].flat())];
   const pageBody = (
     <>
       {/* Every page shows as one flow, so the notice is for the whole text. */}
-      {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? (
-        <p className="reader-cloze-empty" role="status">
-          Cloze hides only words you know well, and this text has none yet.
-        </p>
-      ) : null}
+      {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? <ClozeEmpty /> : null}
       <div key="flow" ref={setTurnEl} className="reader-turn">
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
         <HighlightLayer
@@ -2166,59 +1738,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {/* Last, so the note marks come after the text in the focus order. */}
         <NoteMarks highlights={placedHighlights} onNote={openNote} />
       </div>
-      {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
-          credits on the finish screen instead. */}
-      {book ? null : credit}
-      {endTaps.length >= PRACTICE_FROM ? (
-        <section className="page-end" aria-label="Practice the words you tapped">
-          <div className="page-end-chips" lang="nl">
-            {/* The same list as the count and the link: in one flow a page with no taps of its
-                own still shows the text's words. */}
-            {endTaps.slice(0, 6).map((k) => (
-              <span key={k} className="page-end-chip">
-                {k}
-              </span>
-            ))}
-            {endTaps.length > 6 ? (
-              <span className="page-end-chip">+{endTaps.length - 6}</span>
-            ) : null}
-          </div>
-          <Link
-            to="/practice"
-            search={{ words: endTaps.join(","), start: "1", from: `text:${textId}` }}
-            className="k-btn k-btn--secondary"
-          >
-            Practice these {endTaps.length} words
-          </Link>
-        </section>
-      ) : null}
-      {book ? null : (
-        <div className="scroll-end">
-          {/* Only this ends the text: a fling to the bottom does not. */}
-          <Button variant="primary" disabled={finishing} onClick={() => void session.finishFlow()}>
-            Finish
-          </Button>
-        </div>
-      )}
+      <ReaderEnd
+        textId={textId}
+        sourceRef={data.text.sourceRef}
+        book={book}
+        pageTaps={pageTaps}
+        finishing={finishing}
+        onFinish={() => void session.finishFlow()}
+      />
     </>
   );
 
   const showContents = flow && !complete;
-  const contentsButton = (where: "desk" | "phone") => (
-    <Button
-      variant="ghost"
-      size="sm"
-      icon
-      className={`rbar-contents rbar-contents--${where}`}
-      aria-label="Contents"
-      title="Contents"
-      aria-expanded={contentsOpen}
-      aria-controls="reader-contents"
-      onClick={() => toggleContents()}
-    >
-      <TableOfContents size={16} aria-hidden />
-    </Button>
-  );
+  const ribbon = canBookmark
+    ? { marked: bookmarksHere.length > 0, label: ribbonLabel, onToggle: toggleBookmark }
+    : null;
 
   return (
     <ReaderLeave.Provider value={leaveFor}>
@@ -2232,179 +1766,75 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {...(helpNote ? { "data-help-note": "" } : {})}
         {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
       >
-        {toolbarEl
-          ? createPortal(
-              <>
-                {/* Contents: on a computer first, right after the sidebar button. */}
-                {showContents ? contentsButton("desk") : null}
-                {/* The reader on a phone has no tab bar: the way back to Library. */}
-                {flow ? (
-                  <UpLink
-                    to="/library"
-                    className="rbar-back"
-                    aria-label="Back to library"
-                    title="Back to library"
-                  >
-                    <ChevronLeft size={20} aria-hidden />
-                  </UpLink>
-                ) : null}
-                {flow ? <h1 className="rbar-title">{data.text.title}</h1> : null}
-                <span className="rbar-known" title={knownTitle}>
-                  {known}% known
-                </span>
-                {focusTopic ? (
-                  <FocusChip
-                    topic={focusTopic}
-                    count={screenHits.length}
-                    current={hitOnScreen < 0 ? null : hitOnScreen}
-                    canStep={focusHits.length > 0}
-                    onStep={stepHit}
-                    onClear={() => chooseFocus(null)}
-                    onChange={() => {
-                      setMenuView("grammar");
-                      setMenuOpen(true);
-                    }}
-                  />
-                ) : null}
-                <span className="rbar-spacer" />
-                <span className="rbar-modes">
-                  <Tabs
-                    aria-label="Reading mode"
-                    items={MODES}
-                    value={mode}
-                    onValueChange={(v) => setMode(v as ReaderMode)}
-                  />
-                </span>
-                <ModeMenu modes={MODES} value={mode} onChange={(v) => setMode(v as ReaderMode)} />
-                {/* On a phone beside the mode menu. */}
-                {showContents ? contentsButton("phone") : null}
-                <span className="rbar-tools">
-                  {/* Focus mode (full screen), easy to find. */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon
-                    className="rbar-focus"
-                    aria-label="Focus mode (F)"
-                    title="Focus mode (F)"
-                    onClick={() => setReadingFocus(true)}
-                  >
-                    <Maximize2 size={16} aria-hidden />
-                  </Button>
-                  <ReadingSettings
-                    prefs={prefs}
-                    onChange={setPrefs}
-                    settings={{
-                      mode,
-                      ...(mode === "gloss"
-                        ? {
-                            help: {
-                              value: Math.round(help * 100),
-                              label: HELP_LABEL[helpLevel(help)],
-                              onChange: (v: number) => setHelpDraft(v / 100),
-                              onCommit: (v: number) => saveSettings.mutate({ help: v / 100 }),
-                            },
-                          }
-                        : {}),
-                      ...(mode === "gloss" && plan.clozes.length > 0
-                        ? {
-                            blanks: {
-                              on: blanks,
-                              onToggle: () => saveSettings.mutate({ glossClozes: !blanks }),
-                            },
-                          }
-                        : {}),
-                      newWords: {
-                        value: String(settingsQ.data?.newWords ?? "auto"),
-                        onChange: (v: string) =>
-                          saveSettings.mutate({ newWords: v === "auto" ? "auto" : Number(v) }),
-                      },
-                      marks: {
-                        on: marksOn,
-                        onToggle: () => saveSettings.mutate({ grammarMarks: !marksOn }),
-                      },
-                    }}
-                  />
-                  <ReaderMenu
-                    open={menuOpen}
-                    onOpenChange={setMenuOpen}
-                    view={menuView}
-                    onViewChange={setMenuView}
-                    textId={textId}
-                    summary={knownTitle}
-                    about={aboutText}
-                    grammar={{
-                      value: focusTopic,
-                      topics: pickerTopics,
-                      suggested: suggestedTopics,
-                      onChange: chooseFocus,
-                      unavailable: grammarQ.isError,
-                    }}
-                    readingFocus={readingFocus}
-                    onFocusMode={() => setReadingFocus((v) => !v)}
-                    onShowAnswers={
-                      blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined
-                    }
-                    onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
-                    onEditDetails={() => setDetailsOpen(true)}
-                    onMarkNotRead={
-                      services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
-                        ? () => {
-                            forgetPlace();
-                            void session
-                              .markNotRead()
-                              .then(async () => {
-                                await qc.invalidateQueries();
-                                toast(
-                                  "Marked as not read",
-                                  "Its reviews and words stay as they are.",
-                                );
-                                // Up a level: the library slides in from the left.
-                                goUp("/library");
-                              })
-                              .catch((e: unknown) =>
-                                toast("Could not mark this text as not read", errorText(e)),
-                              );
-                          }
-                        : undefined
-                    }
-                    onShortcuts={() => setShortcutsOpen(true)}
-                  />
-                  {flow && canBookmark ? (
-                    <Ribbon
-                      marked={bookmarksHere.length > 0}
-                      label={ribbonLabel}
-                      onToggle={toggleBookmark}
-                    />
-                  ) : null}
-                </span>
-                {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
-                <UpLink to="/library" className="rbar-home">
-                  Back to library
-                </UpLink>
-              </>,
-              toolbarEl,
-            )
-          : null}
+        <ReaderBar
+          toolbarEl={toolbarEl}
+          textId={textId}
+          title={data.text.title}
+          flow={flow}
+          known={known}
+          knownTitle={knownTitle}
+          about={aboutText}
+          showContents={showContents}
+          contentsOpen={contentsOpen}
+          onContents={() => toggleContents()}
+          mode={mode}
+          onMode={setMode}
+          grammar={{
+            value: focusTopic,
+            topics: pickerTopics,
+            suggested: suggestedTopics,
+            onChange: chooseFocus,
+            unavailable: grammarQ.isError,
+            count: screenHits.length,
+            current: hitOnScreen < 0 ? null : hitOnScreen,
+            canStep: focusHits.length > 0,
+            onStep: stepHit,
+          }}
+          readingFocus={readingFocus}
+          onReadingFocus={setReadingFocus}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          help={help}
+          onHelpDraft={setHelpDraft}
+          onSaveSettings={(patch) => saveSettings.mutate(patch)}
+          newWords={settingsQ.data?.newWords ?? "auto"}
+          marksOn={marksOn}
+          blanks={blanks}
+          hasBlanks={plan.clozes.length > 0}
+          menuOpen={menuOpen}
+          onMenuOpen={setMenuOpen}
+          menuView={menuView}
+          onMenuView={setMenuView}
+          onShowAnswers={blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined}
+          onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
+          onEditDetails={() => setDetailsOpen(true)}
+          onMarkNotRead={
+            services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
+              ? () => {
+                  forgetPlace();
+                  void session
+                    .markNotRead()
+                    .then(async () => {
+                      await qc.invalidateQueries();
+                      toast("Marked as not read", "Its reviews and words stay as they are.");
+                      // Up a level: the library slides in from the left.
+                      goUp("/library");
+                    })
+                    .catch((e: unknown) =>
+                      toast("Could not mark this text as not read", errorText(e)),
+                    );
+                }
+              : undefined
+          }
+          onShortcuts={() => setShortcutsOpen(true)}
+          ribbon={ribbon}
+        />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <TextDetailsDialog
           text={detailsOpen ? data.text : null}
           onClose={() => setDetailsOpen(false)}
         />
-        {readingFocus ? (
-          <div className="reader-focus-exits">
-            <UpLink to="/library" className="reader-focus-exit">
-              Back to library
-            </UpLink>
-            <button
-              type="button"
-              className="reader-focus-exit"
-              onClick={() => setReadingFocus(false)}
-            >
-              Leave focus mode <kbd>Esc</kbd>
-            </button>
-          </div>
-        ) : null}
+        {readingFocus ? <FocusExits onLeave={() => setReadingFocus(false)} /> : null}
         {book || flowStart ? helpNote : null}
         {book ? (
           <BookPages
@@ -2571,68 +2001,25 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           ) : null}
         </AnchoredPopover>
         {flow ? (
-          <div
-            ref={marginRef}
-            className="book-margin"
-            aria-hidden={!bare}
-            {...(floatAt ? { "data-placed": "", style: floatAt } : {})}
-          >
-            {/* The phone's way back while the controls are hidden. */}
-            <UpLink to="/library" className="book-margin-back" tabIndex={bare ? 0 : -1}>
-              <span aria-hidden>‹</span> Library
-            </UpLink>
-            <span className="book-margin-title">{data.text.title}</span>
-            <button
-              type="button"
-              className="book-margin-more"
-              aria-label="Reading controls"
-              title="Reading controls"
-              tabIndex={bare ? 0 : -1}
-              onClick={() => setBare(false)}
-            >
-              <MoreHorizontal size={18} aria-hidden />
-            </button>
-            {canBookmark ? (
-              <Ribbon
-                className="book-margin-ribbon"
-                marked={bookmarksHere.length > 0}
-                label={ribbonLabel}
-                onToggle={toggleBookmark}
-                tabIndex={bare ? 0 : -1}
-              />
-            ) : null}
-          </div>
+          <ReaderFloats
+            marginRef={marginRef}
+            bare={bare}
+            floatAt={floatAt}
+            title={data.text.title}
+            onControls={() => setBare(false)}
+            ribbon={ribbon}
+          />
         ) : null}
-        {book ? (
-          <div className="book-chrome">
-            {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
-            <BookScrub
-              pages={bookAt.screens}
-              current={bookAt.screen}
-              onJump={(n) => bookRef.current?.go(n)}
-              label={(n) => `Page ${n + 1} of ${Math.max(1, bookAt.screens)}`}
-              ticks={ticks}
-            />
-            {timeLeft ? (
-              <p className="book-left" aria-live="polite">
-                {/* "2 of 11" on the left, "1 min left" on the right, read as one line;
-                    "Page 2 of 11" while the controls show. */}
-                <span>
-                  <span className="book-left-page">Page </span>
-                  {timeLeft.page}
-                </span>
-                <span>
-                  <span className="book-left-dot"> · </span>
-                  {timeLeft.left}
-                </span>
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="book-chrome">
-            <p className="book-left scroll-left">{scrollLeft}</p>
-          </div>
-        )}
+        <ReaderFoot
+          book={book}
+          data={data}
+          flowPlans={flowPlans}
+          flowChar={flowChar}
+          minutes={minutes}
+          bookAt={bookAt}
+          ticks={ticks}
+          onJump={(n) => bookRef.current?.go(n)}
+        />
         {inspectorEl
           ? createPortal(
               <>
