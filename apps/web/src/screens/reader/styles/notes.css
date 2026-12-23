@@ -30,12 +30,13 @@
 :root .reader-notes[data-look] .k-noteline {
   padding-inline: 16px;
 }
-/* A toast stands above them. */
+/* A toast stands above them, and above the word card. */
 :root:has(.reader-bottom) .k-toast-viewport {
   bottom: max(
     calc(16px + var(--safe-bottom, 0px)),
     calc(16px + var(--reader-foot, 0px)),
-    calc(8px + var(--reader-bottom, 0px))
+    calc(8px + var(--reader-bottom, 0px)),
+    calc(8px + var(--reader-card, 0px))
   );
 }
 /* The choices of a note sit a finger apart. */

@@ -1,7 +1,7 @@
 /**
  * What floats over the foot of the reader's page: the notes, and under them Show grammar's chip.
- * It takes no room, so no line moves. A toast stands above it (--reader-bottom), and above the
- * reader's foot (--reader-foot).
+ * It takes no room, so no line moves. A toast stands above it (--reader-bottom), above the
+ * reader's foot (--reader-foot) and above a word card that is a sheet (--reader-card).
  */
 import { useEffect, useRef } from "react";
 import type { ReaderMode } from "@app/ui";
@@ -57,6 +57,31 @@ export function ReaderBottom({
       window.removeEventListener("resize", measure);
       root.style.removeProperty("--reader-bottom");
       root.style.removeProperty("--reader-foot");
+    };
+  }, []);
+  useEffect(() => {
+    const shell = body.current?.closest<HTMLElement>(".shell");
+    const card = shell?.querySelector<HTMLElement>(".inspector-panel");
+    if (!shell || !card) return;
+    const root = document.documentElement;
+    const measure = () => {
+      // Its peek is written when the finger lets go.
+      if (card.dataset["dragging"] !== undefined) return;
+      const sheet =
+        shell.dataset["inspector"] === "open" && window.matchMedia("(max-width: 899px)").matches;
+      const peek = card.style.getPropertyValue("--sheet-peek") || "30dvh";
+      const height = card.dataset["sheet"] === "full" ? `${card.offsetHeight}px` : peek;
+      root.style.setProperty("--reader-card", sheet ? height : "0px");
+    };
+    measure();
+    const seen = new MutationObserver(measure);
+    seen.observe(shell, { attributeFilter: ["data-inspector"] });
+    seen.observe(card, { attributeFilter: ["style", "data-sheet", "data-dragging"] });
+    window.addEventListener("resize", measure);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--reader-card");
     };
   }, []);
   return (

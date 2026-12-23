@@ -763,6 +763,30 @@ for (const [name, use] of [
       expect(Math.abs(middle(words!) - middle(undo!))).toBeLessThanOrEqual(1);
     });
 
+    test("the toast covers nothing of the word card", async ({ page }) => {
+      await openStory(page, { pages: "turn" });
+      const [a, b, c, d] = (await wordsOnScreen(page, 4)) as [Word, Word, Word, Word];
+      await highlight(page, input, a, c);
+      await hold(page, input, b);
+      await press(hlBar(page).getByRole("button", { name: "Remove the highlight" }), input);
+      const toast = page.locator(".k-toast[data-state=open]");
+      await expect(toast).toBeVisible();
+      if (input === "touch") await page.touchscreen.tap(d.x, d.y);
+      else await page.mouse.click(d.x, d.y);
+      const card = page.locator(".inspector-panel");
+      await expect(card).toBeInViewport();
+      const over = async () => {
+        const [t, k] = [(await toast.boundingBox())!, (await card.boundingBox())!];
+        const x = Math.min(t.x + t.width, k.x + k.width) - Math.max(t.x, k.x);
+        const y = Math.min(t.y + t.height, k.y + k.height) - Math.max(t.y, k.y);
+        return x > 0 && y > 0;
+      };
+      // Risen, and measured while the toast still shows.
+      await page.waitForTimeout(1500);
+      expect(await over()).toBe(false);
+      await expect(toast).toBeInViewport({ ratio: 1 });
+    });
+
     test("a tap goes through a closing bar", async ({ page }) => {
       await openStory(page, { pages: "turn", turn: "none" });
       const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
