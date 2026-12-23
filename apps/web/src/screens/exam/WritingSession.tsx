@@ -190,11 +190,12 @@ export function WritingSession({
         onOpenChange={(open) => {
           if (!open) stay();
         }}
+        alert
         title="Leave the timed exam?"
         description="The clock stops and this attempt ends without a score. Your answers stay here as a draft for next time."
       >
         <div className="k-dialog-actions">
-          <Button variant="ghost" onClick={stay}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={stay}>
             Keep writing
           </Button>
           <Button variant="primary" onClick={go}>

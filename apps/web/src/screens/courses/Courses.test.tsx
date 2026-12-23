@@ -41,9 +41,9 @@ describe("Courses", () => {
     const { user } = setup("/courses");
     await screen.findByRole("link", { name: "Nederlands voor beginners" });
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "More for Nederlands voor beginners" }));
+    await user.click(screen.getByRole("button", { name: "Menu of Nederlands voor beginners" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete course…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete this course" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete this course" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Nederlands voor beginners" })).toBeNull(),
@@ -70,7 +70,7 @@ describe("Courses", () => {
     await user.click(screen.getByRole("button", { name: "Continue the unit" }));
     expect(screen.getByRole("tab", { name: /Exercises/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: /Learn next in Anki/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "More for this unit" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this unit" }));
     expect(await screen.findByRole("menuitem", { name: "Talk about this unit" })).toBeVisible();
     await user.keyboard("{Escape}");
     // No Practice tab: practice is one link away from the words and the exercises.
@@ -119,7 +119,7 @@ describe("Courses", () => {
     expect(await within(ex).findByText("Correct")).toBeInTheDocument();
     expect(within(ex).getByText(/Not quite\. Expected: komen/)).toBeInTheDocument();
 
-    await user.click(within(ex).getByRole("button", { name: "More for item 4" }));
+    await user.click(within(ex).getByRole("button", { name: "Menu of item 4" }));
     await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
     const fix = within(ex).getByLabelText("Correct answer");
     await user.clear(fix);

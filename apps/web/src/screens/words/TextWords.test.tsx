@@ -325,9 +325,7 @@ describe("routing to the review", () => {
     expect(history.location.pathname).toBe("/read/t-markt/words");
 
     history.push("/library");
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: "More for Het weer" }))[0]!,
-    );
+    await userEvent.click((await screen.findAllByRole("button", { name: "Menu of Het weer" }))[0]!);
     await userEvent.click(await screen.findByRole("menuitem", { name: "Words from this text" }));
     await screen.findByRole("heading", { name: "Words from this text" });
     expect(history.location.pathname).toBe("/read/t-weer/words");

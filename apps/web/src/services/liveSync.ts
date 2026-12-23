@@ -284,7 +284,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
   let lastFailed = false;
   /**
    * The place asked to wait (a 429's Retry-After, a WebDAV 403): nothing is sent by itself before
-   * this, also not on leaving. `waitError` is why, said again when Retry asks during the wait.
+   * this, also not on leaving. `waitError` is why, said again when Try again asks during the wait.
    */
   let waitUntil = 0;
   let waitError: unknown = null;
@@ -1127,7 +1127,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
       return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
     }
-    // The place asked to wait: Retry gets the reason again and nothing is sent, unless the wait
+    // The place asked to wait: Try again gets the reason again and nothing is sent, unless the wait
     // lets a start go first.
     const waiting = now() < waitUntil && !(why === "start" && startSkipsWait);
     if (saved && waiting) {

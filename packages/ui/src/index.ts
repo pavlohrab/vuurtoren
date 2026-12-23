@@ -3,8 +3,14 @@ export * from "./Button.js";
 export * from "./Field.js";
 export * from "./Select.js";
 export * from "./Slider.js";
+export * from "./StepSlider.js";
 export * from "./Tabs.js";
 export * from "./Overlay.js";
+export * from "./Sheet.js";
+export * from "./DropdownMenu.js";
+export * from "./Switch.js";
+export * from "./Checkbox.js";
+export * from "./PageHead.js";
 export * from "./Toast.js";
 export * from "./Chip.js";
 export * from "./CoverageMeter.js";
@@ -22,6 +28,11 @@ export * from "./Logo.js";
 export * from "./TextCover.js";
 export * from "./readingThemes.js";
 export * from "./motion.js";
+export * from "./spring.js";
+export * from "./gesture.js";
+export * from "./springTo.js";
+export * from "./useSwipeCard.js";
+export * from "./useArmed.js";
 export {
   NativeModeContext,
   NativeModeKnownContext,
@@ -29,3 +40,5 @@ export {
   useNativeModeKnown,
 } from "./mode.js";
 export * from "./Count.js";
+export * from "./numbers.js";
+export { usePlayName } from "./usePlayName.js";

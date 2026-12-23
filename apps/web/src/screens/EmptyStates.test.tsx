@@ -209,7 +209,7 @@ describe("empty states", () => {
 });
 
 describe("plain errors", () => {
-  it("Import: plain cause, Retry and details; no stale progress", async () => {
+  it("Import: plain cause, Try again and details; no stale progress", async () => {
     const user = setup("/import", {
       importText: async (_input, onProgress) => {
         onProgress?.("Analyzing the text…");
@@ -221,7 +221,7 @@ describe("plain errors", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("This text could not be added.");
     expect(alert).toHaveTextContent(/can't reach the server that prepares texts/);
-    expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(within(alert).getByText("Technical details")).toBeInTheDocument();
     expect(screen.queryByText("Analyzing the text…")).toBeNull();
   });

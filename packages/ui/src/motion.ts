@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { SPRING, type Spring } from "./spring.js";
+
+/** A spring for Motion's animate(), in stiffness and damping. */
+const motionSpring = (s: Spring) =>
+  ({ type: "spring", stiffness: s.stiffness, damping: s.damping, mass: 1 }) as const;
 
 /**
  * The motion tokens of styles.css for code that animates with WAAPI. motion.test.ts keeps the
@@ -10,11 +15,16 @@ export const MOTION = {
   slow: 300,
   fill: 700,
   pair: 180,
+  reward: 500,
   easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
   easeFill: "cubic-bezier(0.2, 0.7, 0.2, 1)",
   easeInOut: "cubic-bezier(0.45, 0, 0.2, 1)",
-  easePop: "cubic-bezier(0.3, 1.4, 0.5, 1)",
-  easeSpring: "cubic-bezier(0.25, 1.12, 0.4, 1)",
+  /** The springs of spring.ts for Motion's animate(), with `velocity` in px/s. */
+  spring: {
+    sheet: motionSpring(SPRING.sheet),
+    card: motionSpring(SPRING.card),
+    pop: motionSpring(SPRING.pop),
+  },
 } as const;
 
 const LESS = "(prefers-reduced-motion: reduce)";

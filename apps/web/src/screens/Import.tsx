@@ -250,7 +250,7 @@ function usePagePictures(doc: OcrReviewDoc | undefined) {
 
 /**
  * The texts being added that were started with careful mode ticked, and the provider the tick
- * named. Retry keeps careful mode only while that provider still offers it.
+ * named. Try again keeps careful mode only while that provider still offers it.
  */
 const carefulJobs = new Map<string, string>();
 
@@ -370,7 +370,7 @@ export function ImportScreen() {
       retry: false,
     }).data === true;
   const [careful, setCareful] = useState(false);
-  // The texts whose Retry went without careful mode: each says so under its status.
+  // The texts whose Try again went without careful mode: each says so under its status.
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");

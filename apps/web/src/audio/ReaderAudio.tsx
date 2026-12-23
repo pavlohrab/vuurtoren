@@ -21,7 +21,7 @@ export function useReaderAudio() {
   const wordButton = (entry: InspectorEntry | null) =>
     entry ? (
       <PlayButton
-        label={`Play “${entry.surface}”`}
+        word={wordClipText(entry.lemma, entry.article)}
         playing={playing === `word:${entry.tokenIndex}`}
         check={{ key: `word:${entry.lemma}:${entry.surface}`, what: () => wordSaying(entry) }}
         autoPlay={`word:${entry.tokenIndex}`}

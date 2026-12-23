@@ -3,12 +3,17 @@
  * two layouts differ (the full card has its tabs and the IPA above, and its buttons at the end),
  * so the switch is a shared-element morph: each part is measured in the old layout, the layout
  * changes, and the part is moved back to where it was with a transform that eases off as the
- * card travels, in the card's own curve and time. Nothing is laid out while it plays.
+ * card travels on the sheet spring. Nothing is laid out while it plays.
  *
  * A part that would move against the card (it moves further inside the card than the card
  * travels) fades out with the card and fades in at its new place. Parts only one layout has fade
  * and slide in or out with the card. Under reduced motion the card's content cross-fades.
  */
+
+import { rubber, SHEET_MAX_SPEED, SPRING, springSettled, stepSpring } from "@app/ui";
+
+/** The card's spring: the sheet's (stiffness 273.4, damping 29.76). */
+const SHEET = SPRING.sheet;
 
 /** A part's box, from the sheet's top (px). */
 export interface Box {
@@ -24,8 +29,6 @@ export type Part =
 
 /** How far (px) a part that comes or goes slides with the card. */
 const SLIDE = 12;
-/** The most (px) the card gives way past its top. */
-const RUBBER = 48;
 
 /**
  * What a part does: `first` and `last` its box in the old and the new layout (null where it does
@@ -68,11 +71,6 @@ export function partStyle(part: Part, p: number): { transform: string; opacity: 
   }
 }
 
-/** Past the card's top: the finger's way in, giving way less and less, never past RUBBER. */
-export function rubber(over: number): number {
-  return over <= 0 ? 0 : (RUBBER * over) / (over + RUBBER);
-}
-
 /** The card's offset (px below its full place) for a drag `dy` from its peek, `rest` below. */
 export function sheetYForDrag(rest: number, dy: number): number {
   const y = rest + dy;
@@ -95,53 +93,6 @@ export function loadingPeek(
   return last === null ? null : Math.min(last, lastCap);
 }
 
-/**
- * How long (ms) the card's spring takes over `dist` px so it leaves at the finger's `speed`
- * (px/ms, toward where it goes): a flick carries on at its speed after the let-go. Within the
- * motion tokens `min` and `max`; a slow finger gets `max`.
- */
-export function springMs(
-  dist: number,
-  speed: number,
-  ease: (t: number) => number,
-  min: number,
-  max: number,
-): number {
-  // The curve's slope at its start: how fast it leaves, per unit of time and distance.
-  const slope = ease(0.001) / 0.001;
-  if (!(speed > 0) || dist <= 0) return max;
-  return Math.max(min, Math.min(max, (dist * slope) / speed));
-}
-
-/** A CSS timing function (`cubic-bezier(…)`, `linear`, or one of the keywords) as a function. */
-export function cubicBezier(css: string): (t: number) => number {
-  const named: Record<string, number[]> = {
-    ease: [0.25, 0.1, 0.25, 1],
-    "ease-in": [0.42, 0, 1, 1],
-    "ease-out": [0, 0, 0.58, 1],
-    "ease-in-out": [0.42, 0, 0.58, 1],
-  };
-  const m = /cubic-bezier\(([^)]+)\)/.exec(css);
-  const pts = m ? m[1]!.split(",").map(Number) : named[css.trim()];
-  if (!pts || pts.length !== 4 || pts.some((v) => !Number.isFinite(v))) return (t) => t;
-  const [x1, y1, x2, y2] = pts as [number, number, number, number];
-  const at = (a: number, b: number, s: number) =>
-    3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
-  return (t) => {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    // The curve's parameter for this x, by halving (x is monotonic in it).
-    let lo = 0;
-    let hi = 1;
-    for (let k = 0; k < 30; k++) {
-      const mid = (lo + hi) / 2;
-      if (at(x1, x2, mid) < t) lo = mid;
-      else hi = mid;
-    }
-    return at(y1, y2, (lo + hi) / 2);
-  };
-}
-
 type Size = "peek" | "full";
 
 export interface Morph {
@@ -157,9 +108,9 @@ export interface Morph {
   /** End now, in the new layout (`done`) or the old one, with nothing left over. */
   end(done: boolean): void;
   /**
-   * Play on to the new layout (`done`) or back to the old one, in the card's curve, then tidy up.
+   * Play on to the new layout (`done`) or back to the old one on the sheet spring, then tidy up.
    * `speed` is the finger's at the let-go (px/ms, down positive): moving toward the end, the card
-   * leaves at it where it can.
+   * leaves at it.
    */
   finish(done: boolean, speed?: number): Promise<boolean>;
 }
@@ -425,29 +376,35 @@ export function startMorph(panel: HTMLElement, to: Size): Morph | null {
           });
         return Promise.resolve(true);
       }
-      const css = getComputedStyle(panel);
-      const ease = cubicBezier(css.getPropertyValue("--ease-spring") || "ease-out");
-      const ms = springMs(
-        Math.abs(goal - y),
-        speed * Math.sign(goal - y),
-        ease,
-        msOf(css.getPropertyValue("--dur-fast"), 150),
-        msOf(css.getPropertyValue("--dur-slow"), 300),
-      );
-      const y0 = y;
+      // The finger's speed (px/ms, down positive) carries on only when it moves toward the end,
+      // and at most SHEET_MAX_SPEED. The spring runs in px/s.
+      const toward = Math.sign(goal - y);
+      const carried = speed * toward > 0 ? Math.min(Math.abs(speed), SHEET_MAX_SPEED) * toward : 0;
+      let state = { x: y, v: carried * 1000 };
       // The time counts from the let-go: the next frame already moves the card.
-      const t0 = performance.now();
+      let last = performance.now();
       const mine = run;
       return new Promise<boolean>((resolve) => {
         pending = resolve;
         const step = () => {
           if (mine !== run) return;
-          const k = Math.min(1, (performance.now() - t0) / ms);
-          y = y0 + (goal - y0) * ease(k);
+          const now = performance.now();
+          state = stepSpring(
+            state,
+            goal,
+            Math.max(0, now - last) / 1000,
+            SHEET.stiffness,
+            SHEET.damping,
+          );
+          last = now;
+          const settled = springSettled(state, goal);
+          // Past its place the card gives way as under the finger: never more than 48 px.
+          const past = (state.x - goal) * toward;
+          y = settled ? goal : past > 0 ? goal + toward * rubber(past) : state.x;
           // The card may spring past its place; its parts stay within their two places.
           p = clamp01(at(y));
           paint();
-          if (k < 1) {
+          if (!settled) {
             frame(step);
             return;
           }

@@ -77,11 +77,12 @@ export function SavedScans({
         onOpenChange={(o) => {
           if (!o) setToDelete(null);
         }}
+        alert
         title="Delete this scan?"
         description="Its pages are removed from your phone."
       >
         <div className="k-dialog-actions">
-          <Button variant="ghost" onClick={() => setToDelete(null)}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setToDelete(null)}>
             Cancel
           </Button>
           <Button

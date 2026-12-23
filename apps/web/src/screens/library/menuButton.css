@@ -1,4 +1,4 @@
-/* The quiet "…" button and its menu (MenuButton): Your texts covers and shelves, OCR review, Courses. */
+/* The quiet "…" button (MenuButton): Your texts covers and shelves, OCR review, Courses. */
 .lib-menu-btn {
   all: unset;
   box-sizing: border-box;
@@ -24,40 +24,6 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.lib-menu {
-  min-width: 200px;
-  padding: 4px;
-}
-.lib-menu-item {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 14px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.lib-menu-item svg {
-  color: var(--ink-muted);
-}
-.lib-menu-item:focus-visible {
-  background: var(--surface-2);
-  outline: none;
-}
-@media (hover: hover) {
-  .lib-menu-item:hover {
-    background: var(--surface-2);
-    outline: none;
-  }
-}
-.lib-menu-item[data-danger],
-.lib-menu-item[data-danger] svg {
-  color: var(--danger);
-}
 
 /* A finger needs a larger target than the quiet 28px button shows. */
 @media (pointer: coarse) {
@@ -65,13 +31,4 @@
     width: 44px;
     height: 44px;
   }
-  .lib-menu-item {
-    min-height: 48px;
-  }
-}
-
-/* Keyboard focus that shows: the fill alone is 1.16:1. */
-.lib-menu-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }

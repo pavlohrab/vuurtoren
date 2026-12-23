@@ -23,4 +23,12 @@ describe("Tabs", () => {
       screen.getByRole("tab", { name: "Highlights" }).querySelector(".k-tabs-count"),
     ).toBeNull();
   });
+
+  it("only ruled tabs have the ruled class", () => {
+    const items = [{ value: "a", label: "Paste" }];
+    const { rerender } = render(<Tabs value="a" onValueChange={() => undefined} items={items} />);
+    expect(screen.getByRole("tablist")).not.toHaveClass("k-tabs-list--ruled");
+    rerender(<Tabs ruled value="a" onValueChange={() => undefined} items={items} />);
+    expect(screen.getByRole("tablist")).toHaveClass("k-tabs-list--ruled");
+  });
 });

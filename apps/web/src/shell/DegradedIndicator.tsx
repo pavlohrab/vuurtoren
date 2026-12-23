@@ -104,7 +104,7 @@ export function DegradedIndicator() {
       ) : null}
       {entries.some((e) => !e.stopped) ? (
         <Button size="sm" variant="secondary" onClick={retryDegraded}>
-          Retry
+          Try again
         </Button>
       ) : null}
     </Popover>

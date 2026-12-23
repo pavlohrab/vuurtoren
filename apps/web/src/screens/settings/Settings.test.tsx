@@ -39,6 +39,20 @@ describe("Settings", () => {
     expect(screen.queryByRole("button", { name: /Save settings/ })).toBeNull();
   });
 
+  it("links to the element gallery only in a test build that has it", async () => {
+    setup("/settings");
+    await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(screen.queryByRole("link", { name: "Elements" })).toBeNull();
+  });
+
+  it("a phone has no address bar, so a test build opens the gallery from here", async () => {
+    vi.stubEnv("VITE_ELEMENTS", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const { user } = setup("/settings");
+    await user.click(await screen.findByRole("link", { name: "Elements" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Elements" })).toBeInTheDocument();
+  });
+
   it("opens old section links in their new home", async () => {
     setup("/settings?section=sync");
     expect(await screen.findByRole("heading", { level: 2, name: "Your devices" })).toBeVisible();
