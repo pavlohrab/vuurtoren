@@ -667,14 +667,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The words that have something to count, or only `only`, with the rung each counts at. */
   async function rungRows(only?: readonly string[]): Promise<WordRungRow[]> {
     const lang = await deps.lang();
-    const [rows, infos, moved, marked, startDay, starter] = await Promise.all([
+    const moved = await repo.nativeWordsNow(lang);
+    /** The word of a key, by the name it has now: `bank` of `bank~bench`. */
+    const wordOf = (key: string): string => {
+      const { lemma } = splitMeaningKey(key);
+      return moved.get(lemma) ?? lemma;
+    };
+    const [rows, infos, marked, startDay, starter] = await Promise.all([
       only === undefined
         ? repo.practiceAnswers(lang)
         : Promise.all(only.map((key) => repo.practiceAnswers(lang, key))).then((of) => of.flat()),
       only === undefined
         ? repo.words(lang, { statesOnly: true })
-        : repo.wordsByKeys(lang, [...only]),
-      repo.nativeWordsNow(lang),
+        : repo.wordsByKeys(lang, [...new Set(only.flatMap((key) => [key, wordOf(key)]))]),
       knownCredit(repo, lang),
       repo.startDay(lang),
       deps.starter?.words() ?? [],
@@ -703,13 +708,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const word = splitMeaningKey(to).lemma;
       if (went !== undefined) ranks.set(word, Math.min(went, ranks.get(word) ?? Infinity));
     }
-    // An ignored word is in no count and no goal.
-    const ignored = new Set(
-      infos.flatMap((w) => (w.state === "ignored" && !moved.has(w.key) ? [w.key] : [])),
-    );
+    // An ignored word is in no count and no goal, and neither are its meanings.
+    const ignored = new Set(infos.flatMap((w) => (w.state === "ignored" ? [w.key] : [])));
     const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
     return [...keys]
-      .filter((key) => !ignored.has(key))
+      .filter((key) => !ignored.has(key) && !ignored.has(wordOf(key)))
       .map((key) => {
         const of = answers.get(key) ?? [];
         return {

@@ -1803,6 +1803,70 @@ describe("one credit rung for every word count", () => {
     expect(await kit.services.creditRung("huis")).toBe(0);
   });
 
+  const ignore = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "ignored",
+  });
+
+  it("leaves out the known meanings of an ignored word", async () => {
+    const kit = await setup([knownCard("huis~home", 7000), ignore("huis")]);
+    const rows = await kit.services.wordRungs();
+    expect(levelKnown(rows, "A1")).toBe(0);
+    expect(rows).toEqual([]);
+    expect(await kit.services.creditRung("huis")).toBe(0);
+    expect(await kit.services.creditRung("huis~home")).toBe(0);
+  });
+
+  it("counts a word that was ignored and taken back at the rung it had", async () => {
+    const kit = await setup([
+      right("w1", DAY0 - DAY, "cloze-typed"),
+      knownCard("brug", 7000),
+      ignore("w1"),
+      ignore("brug"),
+    ]);
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["w1", "brug"])
+      await kit.repo.append({ type: "WordStateCleared", lang: "nl", key });
+    expect(await rowOf(kit, "w1")).toMatchObject({ credit: 3 });
+    expect(await rowOf(kit, "brug")).toMatchObject({ credit: 1 });
+    expect(await kit.services.creditRung("w1")).toBe(3);
+  });
+
+  /** "fiets" and "fietsen" with a known meaning each, made one word: "fietsen" goes. */
+  async function joined() {
+    const kit = await setup([
+      knownCard("fiets", 7000),
+      todayKit.cards([{ key: "fietsen", id: 7001 }]),
+      knownCard("fiets~bike", 7002),
+      knownCard("fietsen~cycle", 7003),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    expect((await kit.repo.nativeWordsNow("nl")).get("fietsen")).toBe("fiets");
+    return kit;
+  }
+
+  it("leaves out a merged word that is ignored, under all its names", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fiets"));
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(0);
+  });
+
+  it("counts a merged word whose other name was ignored", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fietsen"));
+    expect((await kit.services.wordRungs()).map((r) => r.key).sort()).toEqual([
+      "fiets",
+      "fietsen~cycle",
+      "fiets~bike",
+    ]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(1);
+  });
+
   it("gives a merged word the best rank of its names, and so each of its meanings", async () => {
     const card = (key: string, id: number) => knownCard(key, id);
     const kit = await setup([
