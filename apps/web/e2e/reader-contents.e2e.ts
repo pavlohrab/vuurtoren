@@ -457,6 +457,19 @@ for (const pages of ["turn", "scroll"] as const) {
   test.describe(`phone 360px, ${pages === "turn" ? "book" : "scroll"}: the keyboard over the search`, () => {
     test.use(PHONE);
 
+    test("the sheet keeps its height from Contents to a search with no hits", async ({ page }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await openContents(page);
+      const sheet = page.locator(".contents-panel");
+      await page.waitForTimeout(500);
+      const open = (await sheet.boundingBox())!;
+      await sheet.getByRole("tab", { name: "Highlights" }).click();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+      await searchField(page).fill("xyzzy");
+      await expect(sheet.locator(".contents-empty")).toBeVisible();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+    });
+
     test("the sheet fits above the keyboard, and its results still scroll to the last", async ({
       page,
     }) => {

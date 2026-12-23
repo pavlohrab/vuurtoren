@@ -205,6 +205,22 @@ describe("ContentsTab", () => {
   });
 });
 
+describe("the rows of the new look", () => {
+  it("the count is on the tab", () => {
+    render(
+      <ContentsPanel
+        open
+        onClose={() => {}}
+        tabs={[
+          { id: "contents", label: "Contents", panel: null },
+          { id: "highlights", label: "Highlights", count: 5, panel: null },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Highlights 5" })).toBeInTheDocument();
+  });
+});
+
 describe("ContentsPanel", () => {
   const two = [
     { id: "contents" as const, label: "Contents", panel: <p>The headings</p> },
@@ -686,6 +702,33 @@ describe("Contents in the reader", () => {
     expect((await services.annotations!(id)).map((a) => a.start)).toEqual(
       [2, 4, 5].map((p) => starts[p]),
     );
+  });
+
+  it("a bookmark taken away from its row comes back with Undo", async () => {
+    const services = createMockServices({ latencyMs: 0, demoLibrary: true });
+    await services.addAnnotation!({
+      textId: "t-trein",
+      kind: "bookmark",
+      start: 0,
+      end: 0,
+      segment: 0,
+      quote: "De trein",
+    });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/read/t-trein"] })}
+      />,
+    );
+    await userEvent.click(await contentsButton());
+    await userEvent.click(
+      await within(panel()).findByRole("button", { name: /^Remove the bookmark/ }),
+    );
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect(panel().querySelectorAll(".contents-bm")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(panel().querySelectorAll(".contents-bm")).toHaveLength(1));
+    expect((await services.annotations!("t-trein")).map((a) => a.kind)).toEqual(["bookmark"]);
   });
 
   it("Book: a jump forward records none of the pages it skips; reading on from there records as before", async () => {
