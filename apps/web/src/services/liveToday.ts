@@ -25,6 +25,7 @@ import {
   parseRef,
   planProgress,
   ref,
+  reviewRefs,
   splitMeaningKey,
   studyDayHere,
   studyDayStart,
@@ -158,6 +159,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return {
       answers,
       reviews,
+      /** The word of each card that was answered. */
+      cardKeys: new Map(cards.map((c) => [c.id, c.key])),
       facts: {
         items,
         keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
@@ -229,6 +232,26 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** What was answered of the plan: a mark "I know it" is no answer. */
   const answeredOf = (facts: DoneFacts): DoneFacts => ({ ...facts, marked: new Set() });
+
+  /**
+   * What a lesson's slot had before this Start: its refs with an answer, and those whose first
+   * answer of the day was right, on a card from Hard up.
+   */
+  function beforeOf(refs: readonly ItemRef[], given: Awaited<ReturnType<typeof givenFacts>>) {
+    const answered = answeredOf(given.facts);
+    const had = [...new Set(refs)].filter((r) => isDone(r, answered));
+    const all = [
+      ...given.answers.map((a) => ({ at: a.at, right: !a.wrong, refs: answerRefs(a) })),
+      ...given.reviews.map((v) => {
+        const key = given.cardKeys.get(v.cardId) ?? null;
+        const done = reviewRefs({ cardId: v.cardId, key, first: true });
+        return { at: v.at, right: v.rating >= 2, refs: done };
+      }),
+      // At one time the exercise's own answer comes before the card's.
+    ].sort((a, b) => a.at - b.at);
+    const right = had.filter((r) => all.find((a) => a.refs.includes(r))?.right);
+    return { done: had.length, right: right.length };
+  }
 
   /** The starter words of a stop, and their second meanings. */
   async function levelWords(stop: StopLevel): Promise<Set<string>> {
@@ -547,13 +570,15 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const { lang, plan } = now;
     const size = lessonSizeOf(await deps.settings());
-    for (const lesson of openLessons(plan, await doneFacts(lang, plan), size)) {
+    const given = await givenFacts(lang, plan);
+    for (const lesson of openLessons(plan, await withGone(lang, plan, given.facts), size)) {
       const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
       noteNotAsked(plan.day, lesson.refs, exercises);
       // Nothing to ask here: the lesson waits, and the next one opens.
       if (exercises.length === 0) continue;
       const stepName = lesson.step === "grammar" ? topicTitle(exercises[0]!.topic) : YOUR_WORDS;
-      return { lesson, stepName, exercises, before: { done: 0, right: 0 } };
+      const before = beforeOf(lessonSlots(plan, size)[lesson.index - 1]!.refs, given);
+      return { lesson, stepName, exercises, before };
     }
     return null;
   };

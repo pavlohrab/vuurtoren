@@ -4,6 +4,8 @@
  */
 import { type Exercise, type Rng, UNGRADED, createRng, holdsLine, lessonHolds } from "@app/core";
 import type { PracticeData } from "@app/nlp-client";
+import { lessonCounts } from "../screens/lessonCounts.js";
+import { initSession } from "../screens/practiceSession.js";
 import { practicableTopics } from "./grammarLevels.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -205,7 +207,11 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     const line = `${where}, lesson ${at + 1}: ${holdsLine(holds)}`;
     expect(view.next, line).toMatchObject({ index: at + 1, left: asked.length });
     expect(start.before.done + asked.length, line).toBe(total(holds));
-    const answered = asked;
+    // The counts of the lesson's screen say the same.
+    const counts = lessonCounts(initSession(start.exercises, undefined, start.before));
+    expect([counts.total, counts.answered], line).toEqual([total(holds), start.before.done]);
+    // Now and then a lesson is left halfway: the next Start goes on with the rest of it.
+    const answered = rng() < 0.3 ? asked.slice(0, Math.ceil(asked.length / 2)) : asked;
     for (const e of answered) await answer(on, e, rng() > 0.2);
     const after = (await on.services.today())!;
     expect(view.progress.left - after.progress.left, line).toBe(answered.length);

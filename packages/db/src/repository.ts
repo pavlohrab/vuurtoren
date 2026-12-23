@@ -1103,7 +1103,7 @@ export async function createRepository(
         const words = await wordsNow(driver, lang);
         return (
           await driver.exec(
-            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs,
+            `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs, a.result,
                     json_extract(e.payload, '$.skill') AS skill, json_extract(e.payload, '$.ms') AS ms
                FROM practice_answers a JOIN events e ON e.id = a.id
               WHERE a.lang = ? AND a.at >= ? AND a.at < ? ORDER BY a.at, a.id`,
@@ -1117,6 +1117,7 @@ export async function createRepository(
             skill: String(r["skill"]) as Skill,
             at: Number(r["at"]),
             ms: Number(r["ms"] ?? 0),
+            ...(Number(r["result"]) > 0 ? {} : { wrong: true as const }),
             ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
             ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
             ...(refs.length ? { planRefs: refs } : {}),

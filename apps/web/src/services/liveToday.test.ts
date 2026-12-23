@@ -582,6 +582,24 @@ describe("what is done", () => {
     expect((await look(kit)).spentMinutes).toBe(1);
   });
 
+  it("before holds the answers of the slot", async () => {
+    const kit = await setup({ events: [...usedApp(), dueCards(10)] });
+    const refs = (await kit.services.startToday())!.lesson.refs;
+    for (const [i, r] of refs.slice(0, 6).entries()) await answerRef(kit, r, i !== 2);
+    expect((await kit.services.startToday())!.before).toEqual({ done: 6, right: 5 });
+  });
+
+  it("before reads the first answer of the day, also of an exercise", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), ...dueItems(4, DAY0)] });
+    const [first, second] = (await kit.services.startToday())!.exercises.filter(
+      (e) => !UNGRADED.has(e.kind),
+    );
+    await answer(kit, first!, false);
+    await answer(kit, first!, true);
+    await answer(kit, second!, true);
+    expect((await kit.services.startToday())!.before).toEqual({ done: 2, right: 1 });
+  });
+
   it("a planned card that was deleted or taken out does not keep the day open", async () => {
     const kit = await setup({ starter: [], events: [dueCards(3)] });
     expect((await look(kit)).progress).toMatchObject({ total: 3, done: 0 });

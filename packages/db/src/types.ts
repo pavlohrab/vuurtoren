@@ -1279,6 +1279,8 @@ export interface GivenAnswer {
   skill: Skill;
   at: number;
   ms: number;
+  /** The answer was wrong. */
+  wrong?: true;
   fromTopic?: true;
   topic?: string;
   planRefs?: ItemRef[];

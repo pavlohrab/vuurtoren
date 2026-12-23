@@ -1238,7 +1238,7 @@ describe("what the day's plan is made from and read by", () => {
     );
     await repo.append(answered({ key: "kat", kind: "scramble", correct: true, at: DAY + DAYMS }));
     expect(await repo.answersBetween("nl", DAY, DAY + DAYMS)).toEqual([
-      { key: "kat", skill: "recall", at: DAY, ms: 4000, topic: "word-order-v2" },
+      { key: "kat", skill: "recall", at: DAY, ms: 4000, wrong: true, topic: "word-order-v2" },
       {
         key: "in",
         skill: "recall",

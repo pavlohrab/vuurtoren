@@ -244,7 +244,10 @@ export function createMockToday(
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
         exercises: await deps.lesson(lesson.step),
-        before: { done: 0, right: 0 },
+        before: {
+          done: lessonsOf(p).next!.done,
+          right: lessonsOf(p).next!.done,
+        },
       };
     },
     async answerExercise(exercise, attempt) {
