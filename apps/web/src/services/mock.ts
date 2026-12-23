@@ -888,6 +888,7 @@ export function createMockServices(
       lesson: () => practice.startPractice({}),
       answer: practice.answerExercise,
       shelf: demoShelf,
+      daysInARow: () => settings.daysInARow,
       day,
     }),
     ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),

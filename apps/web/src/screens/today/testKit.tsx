@@ -7,12 +7,15 @@ import type { AppServices, TodayView } from "../../services/types.js";
 
 type Day = NonNullable<Parameters<typeof createMockServices>[0]>["day"];
 
-export const demo = (p: { mode?: "connected"; day?: Day } = {}) =>
-  createMockServices({
+export function demo(p: { mode?: "connected"; day?: Day; daysInARow?: boolean } = {}) {
+  const services = createMockServices({
     latencyMs: 0,
     native: p.mode !== "connected",
     ...(p.day ? { day: p.day } : {}),
   });
+  if (p.daysInARow === false) void services.saveSettings({ daysInARow: false });
+  return services;
+}
 
 export const viewOf = async (day: Day): Promise<TodayView> => (await demo({ day }).today())!;
 

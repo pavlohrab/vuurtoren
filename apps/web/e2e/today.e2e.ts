@@ -176,6 +176,10 @@ for (const [width, height] of PAGE_SIZES) {
     const start = page.getByRole("link", { name: "Start lesson" });
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "40 to practice today" })).toBeVisible();
+    // The week beside the title is a link that a finger can hit.
+    const week = page.getByRole("link", { name: "Days in a row: 12. Open Progress" });
+    const hit = (await week.boundingBox())!;
+    expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(44);
     // The order of the page's parts is the same at every size.
     expect(
       await page
