@@ -46,7 +46,7 @@ function CountRow({ view }: { view: TodayView }) {
         <Bar width="170px" />
       </div>
     );
-  const [, number, words] = /^(\d+(?: of \d+)?)(.*)$/.exec(line)!;
+  const [, number, of, words] = /^(\d+)( of \d+)?(.*)$/.exec(line)!;
   return (
     <>
       <button
@@ -57,7 +57,10 @@ function CountRow({ view }: { view: TodayView }) {
         onClick={() => setOpen(!open)}
       >
         <span>
-          <b>{number}</b>
+          <b>
+            <span>{number}</span>
+            {of}
+          </b>
           {words}
         </span>
         <ChevronDown size={16} aria-hidden />
@@ -110,7 +113,8 @@ function useBeamPlay(view: TodayView | null) {
   useLayoutEffect(() => {
     const plate = card.current;
     return () => {
-      if (stood && plate) stood = { ...stood, read: quietWayOn(plate) };
+      // A skeleton that goes has no link under it: what stood on the card before is kept.
+      if (stood && plate) stood = { ...stood, read: quietWayOn(plate) ?? stood.read };
     };
   }, []);
   const stands = view !== null;
