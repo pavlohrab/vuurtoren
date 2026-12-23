@@ -60,10 +60,27 @@ function sheetTop(): number | null {
   return bottom - slide - Math.min(sheet.offsetHeight, peekHeight(sheet));
 }
 
+/** Where the lesson stood before the card opened, and the result that was on it. */
+let stood: { lesson: HTMLElement; band: HTMLElement | null; top: number } | null = null;
+
+/** The card closed: the lesson goes back to where it stood, unless it went on to a new question. */
+export function standBack(): void {
+  const was = stood;
+  stood = null;
+  if (!was?.lesson.isConnected || was.band?.isConnected === false) return;
+  const back = () => void (was.lesson.scrollTop = was.top);
+  back();
+  // A smooth scroll that still ran takes one more step after this one.
+  requestAnimationFrame(() => {
+    if (stood === null) back();
+  });
+}
+
 export function revealAboveSheet(target: Element | null): void {
   if (!target) return;
   const lesson = target.closest<HTMLElement>(".k-lesson-scroll");
   const band = lesson?.querySelector<HTMLElement>(".ex-strip") ?? null;
+  if (lesson && stood?.lesson !== lesson) stood = { lesson, band, top: lesson.scrollTop };
   const was = band?.getBoundingClientRect();
   requestAnimationFrame(() => {
     if (lesson) {

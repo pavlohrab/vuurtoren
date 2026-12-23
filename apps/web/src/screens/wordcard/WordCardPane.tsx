@@ -3,15 +3,7 @@
  * them to `WordCard`. In a `WordCardSheet` on a phone, else a column.
  */
 import { useQuery } from "@tanstack/react-query";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { type InspectorEntry, normalizeKey, splitMeaningKey } from "@app/core";
 import {
   AddToAnki,
@@ -76,6 +68,13 @@ export interface WordCardPaneProps {
   onDone?(act: CardAct, key: string): void;
 }
 
+/** The entry with the exercise's English, when it has none and is of the exercise's word. */
+function withEnglish(entry: InspectorEntry, about: AboutWord | undefined, isAsked: boolean) {
+  if (!about?.meaning || entry.glosses.length || entry.sentenceGloss) return entry;
+  const same = splitMeaningKey(entry.key).lemma === splitMeaningKey(about.key).lemma;
+  return same || isAsked ? { ...entry, glosses: [about.meaning] } : entry;
+}
+
 /** A word opened from the card, and the word it was opened from. */
 type Step = { key: string; from: string };
 
@@ -110,15 +109,10 @@ export function WordCardPane(p: WordCardPaneProps) {
     queryKey: ["inspect-word", "card", key, byForm, byForm ? (sentence ?? null) : null, asks],
     queryFn: () =>
       byForm ? services.inspectForm(word, sentence, asks) : services.inspectWord(key),
+    select: (e) => withEnglish(e, byForm ? about : undefined, isAsked),
   });
   // A failed read leaves no old copy to act on.
-  const read: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
-  const entry = useMemo(() => {
-    if (!read || !byForm || !about?.meaning || read.glosses.length || read.sentenceGloss)
-      return read;
-    const same = splitMeaningKey(read.key).lemma === splitMeaningKey(about.key).lemma;
-    return same || isAsked ? { ...read, glosses: [about.meaning] } : read;
-  }, [read, byForm, isAsked, about]);
+  const entry: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
   // The text that the word's own sentence is from.
   const texts = useQuery({
     queryKey: ["texts"],

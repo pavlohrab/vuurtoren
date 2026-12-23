@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { WordCardSheet } from "@app/ui";
 import type { AddSource } from "../services/profileTypes.js";
 import { useIsComputer } from "../shell/isComputer.js";
-import { revealAboveSheet } from "../shell/revealAboveSheet.js";
+import { revealAboveSheet, standBack } from "../shell/revealAboveSheet.js";
 import { useShell } from "../shell/ShellContext.js";
 import type { AboutWord } from "./lesson/aboutWord.js";
 import { WordCardPane, type WordCardPaneProps } from "./wordcard/WordCardPane.js";
@@ -66,6 +66,21 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     [show],
   );
   const close = useCallback(() => setInspectorOpen(false), [setInspectorOpen]);
+
+  // While the card is open: a phone that is turned keeps the word over the card. Then the lesson
+  // stands where it stood.
+  useEffect(() => {
+    if (!isOpen) return;
+    const turned = () => {
+      standBack();
+      revealAboveSheet(from.current);
+    };
+    window.addEventListener("resize", turned);
+    return () => {
+      window.removeEventListener("resize", turned);
+      standBack();
+    };
+  }, [isOpen]);
 
   // The panel closed with the focus in it: back to the word. The sheet does this itself.
   const was = useRef(false);

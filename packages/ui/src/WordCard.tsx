@@ -5,6 +5,7 @@ import {
   type ReactNode,
   startTransition,
   useContext,
+  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -142,15 +143,43 @@ export function WordCard(p: WordCardProps) {
     card.setAttribute("data-short", String(whole));
     card.style.setProperty("--wc-lines", String(whole || 1));
   };
+  /**
+   * Large text makes the foot too tall for the peek. The word and its meaning then come first, as
+   * far as Word details stays in sight; the buttons are under it.
+   */
+  const wordFirst = () => {
+    const [card, pane, end] = [root.current, panes()[0], foot.current];
+    if (!card || !pane || !end) return;
+    card.style.removeProperty("--wc-first");
+    if (card.scrollHeight <= card.clientHeight + 1) return;
+    const bottom = (el: Element, from: Element) =>
+      el.getBoundingClientRect().bottom - from.getBoundingClientRect().top;
+    const details = end.querySelector("button.k-card-details");
+    const most = card.clientHeight - (details ? bottom(details, end) : 0);
+    const word = pane.querySelector("h2");
+    const meaning = pane.querySelector(".card-meaning") ?? word;
+    if (!word || !meaning) return;
+    const want = Math.max(bottom(word, pane), Math.min(bottom(meaning, pane), most));
+    card.style.setProperty("--wc-first", `${Math.ceil(want)}px`);
+  };
   /** Resting at the peek with more than fits over the foot: an edge says that the text goes on. */
   const markCut = () => {
     const pane = panes()[0];
     if (!atPeek || !pane) return;
+    wordFirst();
     fit();
     root.current?.toggleAttribute("data-cut", pane.scrollHeight > pane.clientHeight + 16);
   };
   const landed = useEffectEvent(markCut);
   const fitted = useEffectEvent(fit);
+
+  // A phone that is turned has another peek.
+  useEffect(() => {
+    if (as !== "sheet") return;
+    const turned = () => landed();
+    window.addEventListener("resize", turned);
+    return () => window.removeEventListener("resize", turned);
+  }, [as]);
 
   // The sheet moves as one piece, laid out at full. The word keeps its place from the peek, the
   // tabs come in over it, and the foot stays at the screen's bottom.

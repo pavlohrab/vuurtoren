@@ -384,7 +384,7 @@
 /* The peek at rest: the top of the Word tab and the foot. On a short phone the word and its meaning
    keep their place over the foot. */
 .k-sheet[data-size="peek"]:not([data-moving]) .k-wc {
-  --wc-least: 96px;
+  --wc-least: max(96px, var(--wc-first, 0px));
 }
 .k-sheet[data-size="peek"]:not([data-moving]) :is(.k-wc-tabs, .k-wc-more) {
   display: none;
@@ -423,6 +423,9 @@
 @media (max-height: 500px) and (min-width: 560px) {
   .k-sheet[data-size] .k-wc.k-wc {
     --wc-least: 64px;
+  }
+  .k-sheet[data-size="peek"]:not([data-moving]) .k-wc.k-wc {
+    --wc-least: max(64px, var(--wc-first, 0px));
   }
   .k-sheet .k-card-foot {
     padding-bottom: calc(8px + var(--safe-bottom));

@@ -48,6 +48,7 @@ async function real() {
           words.map((w) => [w, [{ pos: "noun", article: null, glosses: [`${w}-en`] }]]),
         );
       },
+      baseHere: async () => null,
     },
     texts: { view: async () => null },
     profile: async () => profile,
