@@ -10,6 +10,7 @@ import { createNodeDriver } from "@app/db/node";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { takesTaps } from "./motionStills.js";
 
 const PROVIDER = "https://ai.example.test";
 const LEAD =
@@ -175,12 +176,16 @@ for (const [device, use] of [
         await page.route(`${PROVIDER}/**`, refused(401, { message: "bad key" }));
         await page.goto("/practice?words=huis&start=1");
         const field = page.getByRole("textbox", { name: "Your answer" });
+        await takesTaps(page, field);
         await field.fill(SENTENCE);
         await field.press("Enter");
         await page.getByRole("link", { name: "AI settings →" }).click();
         await expect(page.getByRole("button", { name: "Test connection" })).toBeVisible();
         await page.goBack();
-        await expect(page.getByText("1 of 1")).toBeVisible();
+        await expect(page.getByRole("progressbar", { name: "This lesson" })).toHaveAttribute(
+          "aria-valuetext",
+          "1 of 1",
+        );
         await expect(field).toBeVisible();
       });
     });
