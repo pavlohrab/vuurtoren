@@ -1,0 +1,100 @@
+/* The text to continue, or the next story: the cover beside its title, time, first line and the way
+   on. Sizes are those of the mock (today-nat-0, .cr). */
+.td-reading {
+  container: cr / inline-size;
+}
+.cr {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.cr-cover {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.cr-cover > .k-cover {
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: 0;
+}
+.cr-cover.k-skeleton {
+  aspect-ratio: 4 / 5;
+}
+.cr-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--done);
+  height: 3px;
+  background: var(--accent);
+}
+.cr-text {
+  min-width: 0;
+}
+.cr-t,
+.cr-q {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+}
+.cr-t {
+  margin: 0;
+  font: 600 20px/1.2 var(--font-reading);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.cr-meta {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.cr-meta b {
+  color: var(--ink);
+  font-weight: 700;
+}
+/* Two lines' room, also for a short line and for none. */
+.cr-q {
+  box-sizing: content-box;
+  height: 2lh;
+  margin: 6px 0 0;
+  font: italic 400 16px/1.45 var(--font-reading);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* The link and the button are both 44 px, so a done day changes no height. */
+:root .td-page .cr-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 10px;
+}
+.cr-none p {
+  margin: 0 0 4px;
+  color: var(--ink-muted);
+}
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .cr {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}
+/* A narrow page or large text: the words need the whole width, so the cover stands above them, and
+   its own title, which the words say again, goes. */
+@container cr (max-width: 18rem) {
+  .cr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-cover {
+    width: 92px;
+  }
+  .cr-cover .k-cover-title {
+    display: none;
+  }
+}

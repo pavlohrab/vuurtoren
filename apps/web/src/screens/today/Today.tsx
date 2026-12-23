@@ -70,7 +70,7 @@ export function Today() {
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
   const lessonFirst = today.first !== "reading";
-  // One filled button: the lesson's, else the book's.
+  // One filled button: the lesson's, else the book's, also with words in Anki.
   const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
 
   const card = (part: ReactNode): ReactNode => {
@@ -94,7 +94,7 @@ export function Today() {
     NothingToday: () => card(<NothingToday view={view} />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
-      <ContinueReading quiet={!anki && lessonFilled} waiting={!anki && today.first === null} />
+      <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
     ),
     Coast: () => <Coast view={view} />,
     Optional: () => <Optional view={view} />,

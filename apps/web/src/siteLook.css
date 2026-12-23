@@ -112,46 +112,7 @@
   }
 }
 
-/* ---------- Today: Continue is a mounted sheet ---------- */
-:root .today-continue {
-  max-width: 44rem;
-  border: 2px solid var(--tower);
-  border-radius: 0;
-  background: var(--sheet);
-  box-shadow: var(--chart-rule);
-}
-:root .today-cover,
-:root .today-cover > .k-cover,
-:root .today-icon {
-  border-radius: 0;
-}
-/* The cover keeps a book's shape (4:5) instead of stretching to the card's height. */
-:root .today-continue {
-  grid-template-columns: 112px minmax(0, 1fr);
-  padding: 20px;
-}
-:root .today-cover {
-  width: 112px;
-  align-self: center;
-}
-:root .today-cover > .k-cover {
-  height: auto;
-  min-height: 0;
-  aspect-ratio: 4 / 5;
-}
-@media (max-width: 699px) {
-  :root .today-continue {
-    grid-template-columns: 84px minmax(0, 1fr);
-    padding: 14px;
-  }
-  :root .today-cover {
-    width: 84px;
-  }
-}
-:root .today-progress {
-  height: 4px;
-  border-radius: 0;
-}
+/* ---------- Notes of Today and Library ---------- */
 :root .today-setup,
 :root .support-card,
 :root .ios-install,

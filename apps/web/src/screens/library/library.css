@@ -705,3 +705,16 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+@media (max-width: 699px) {
+  /* Read's header keeps Add text beside the title. */
+  .library .page-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title actions"
+      "lede lede";
+  }
+  .library .page-actions {
+    margin-top: 0;
+  }
+}

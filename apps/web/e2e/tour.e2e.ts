@@ -88,14 +88,14 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
   // A reload stays where the learner was, with no tour.
   const before = new URL(page.url()).pathname;
   await page.reload();
-  await expect(page.locator(".k-reader, .today-continue").first()).toBeVisible();
+  await expect(page.locator(".k-reader, .td-reading").first()).toBeVisible();
   await expect(card).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(before);
 
   // A new start lands on Read, not in the story, with no tour.
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await expect(page.locator(".today-continue")).toBeVisible();
+  await expect(page.locator(".td-reading")).toBeVisible();
   await expect(card).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe("/");
 });

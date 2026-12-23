@@ -59,7 +59,7 @@ describe("the page", () => {
     expect(await start()).toHaveClass("k-btn--primary");
     expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(screen.getByText("On your way to A2")).toBeVisible();
-    const reading = await screen.findByRole("region", { name: "Continue reading" });
+    const reading = await screen.findByRole("region", { name: "Next to read" });
     await within(reading).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
   });

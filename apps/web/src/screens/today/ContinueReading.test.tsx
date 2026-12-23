@@ -1,13 +1,14 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
+import { NEW_TEXTS } from "../../texts050.js";
+import { demo, renderApp } from "./testKit.js";
 import { libraryCoverage } from "../Progress.js";
 import { shelfRows } from "../library/shelving.js";
-import { reviewMinutes } from "../library/TodayStrip.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
 function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}) {
@@ -38,11 +39,6 @@ const text = (over: Partial<TextListItem>): TextListItem => ({
 });
 
 describe("Today helpers", () => {
-  it("times the reviews: four cards a minute, at least a minute", () => {
-    expect(reviewMinutes(24)).toBe(6);
-    expect(reviewMinutes(1)).toBe(1);
-  });
-
   it("continues the text opened last while unfinished, never a finished one; else the next", () => {
     const a = text({ id: "a", coverage: 0.8 });
     const b = text({ id: "b", coverage: 0.95 });
@@ -108,7 +104,7 @@ describe("Today helpers", () => {
   });
 });
 
-describe("Today: the Today strip", () => {
+describe("Today: Continue reading", () => {
   it("opens on Today with the text to continue and one primary action", async () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
@@ -136,7 +132,7 @@ describe("Today: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(await within(today).findByText("Continue reading")).toBeVisible();
-    expect(within(today).getByText("2 min left")).toBeVisible();
+    expect(within(today).getByText(/2 minutes left/)).toBeVisible();
   });
 
   it("shows the text opened last, not started yet, before the reading plans are made", async () => {
@@ -146,9 +142,9 @@ describe("Today: the Today strip", () => {
       listTexts: (opts) =>
         opts?.quick ? Promise.resolve([{ ...opened, coverage: null }]) : new Promise(() => {}),
     });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByText("3 min")).toBeVisible();
+    const today = await screen.findByRole("region", { name: "Next to read" });
+    expect(await within(today).findByRole("link", { name: "Start reading" })).toBeVisible();
+    expect(within(today).getByText("3 minutes")).toBeVisible();
   });
 
   it("waits for the plans when the text to start is the one the learner knows best", async () => {
@@ -167,7 +163,7 @@ describe("Today: the Today strip", () => {
     expect(within(today).queryByText("Next to read")).toBeNull();
     answer([a, b]);
     expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByRole("link", { name: "Tekst B" })).toBeVisible();
+    expect(within(today).getByRole("heading", { level: 3, name: "Tekst B" })).toBeVisible();
   });
 
   it("the cover of a text read to 55% has the line at 55%", async () => {
@@ -175,7 +171,7 @@ describe("Today: the Today strip", () => {
     setup({ listTexts: async () => [book] });
     const today = await screen.findByRole("region", { name: "Continue reading" });
     await within(today).findByText("Continue reading");
-    const line = today.querySelector<HTMLElement>(".today-progress")!;
+    const line = today.querySelector<HTMLElement>(".cr-line")!;
     expect(line.style.getPropertyValue("--done")).toBe("55%");
   });
 
@@ -189,12 +185,14 @@ describe("Today: the Today strip", () => {
     expect(cover).toHaveAttribute("tabindex", "-1");
   });
 
-  it("with no text and no story: today's line", async () => {
+  it("with no story left: the line and the way to Library", async () => {
     setup({ listTexts: async () => [], storyShelf: async () => [] });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(
-      await within(today).findByText("Pick a story below, or add a text of your own."),
-    ).toBeVisible();
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    expect(await within(today).findByText(NEW_TEXTS.noStory)).toBeVisible();
+    expect(within(today).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
   });
 
   it("on an iPhone in Safari: add it to the Home Screen, once", async () => {
@@ -212,13 +210,68 @@ describe("Today: the Today strip", () => {
   });
 
   it("offers a story at the learner's level when there is nothing to continue", async () => {
-    const { history } = setup({ listTexts: async () => [] });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(
-      await within(today).findByText(/A story at your level · about [ABC][12]/),
-    ).toBeInTheDocument();
+    const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
+    const { history } = setup({ listTexts: async () => [done] });
+    const today = await screen.findByRole("region", { name: "A story at your level" });
+    expect(today).toHaveTextContent(/[ABC][12], \d+ minutes?/);
     await userEvent.click(within(today).getByRole("button", { name: /Start reading/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("on the first day the story is the first one, with its first line", async () => {
+    setup({ listTexts: async () => [] });
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    await waitFor(() => expect(today.querySelector(".cr-q")?.textContent).toMatch(/\S.*[.!?…]/));
+  });
+
+  it("the open text, with where you are", async () => {
+    const book = text({ id: "b", level: "A2", wordCount: 800, lastSegment: 1, pages: 2 });
+    setup({ listTexts: async () => [book] });
+    const s = await screen.findByRole("region", { name: "Continue reading" });
+    await waitFor(() => expect(s).toHaveTextContent(/A2, \d+ minutes left/));
+    expect(s.textContent).not.toContain("·");
+    expect(within(s).getByRole("link", { name: /Continue/ })).toBeVisible();
+  });
+
+  it("the first unread line is the one at the reader's place, and the screen reader has one link", async () => {
+    const book = text({
+      id: "b",
+      title: "Het boek",
+      lastSegment: 1,
+      pages: 2,
+      place: { segment: 1, char: 5 },
+    });
+    const services = createMockServices({ latencyMs: 0 });
+    const view = (await services.getReading("t-utrecht"))!;
+    setup({
+      listTexts: async () => [book],
+      getReading: async () => ({
+        ...view,
+        text: { ...view.text, content: "Een. Twee. Drie staat hier. Vier.", place: book.place! },
+      }),
+    });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    expect(await within(today).findByText("Twee.")).toHaveAttribute("lang", "nl");
+    expect(within(today).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("is filled when reading stands first and on a done day, and quiet under a lesson", async () => {
+    const link = async () =>
+      within(
+        await screen.findByRole("region", { name: /^(Continue reading|Next to read)$/ }),
+      ).findByRole("link", { name: /^(Continue|Start reading)/ });
+    renderApp("/", demo({ day: "normal" }));
+    await screen.findByRole("link", { name: "Start lesson" });
+    expect(await link()).toHaveClass("k-link");
+    cleanup();
+    renderApp("/", { ...demo({ day: "normal" }), todayFirst: async () => "reading" });
+    await screen.findByRole("link", { name: "Start lesson" });
+    expect(await link()).toHaveClass("k-btn--primary");
+    expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
+    cleanup();
+    renderApp("/", demo({ day: "done" }));
+    await screen.findByRole("heading", { name: "Done for today" });
+    expect(await link()).toHaveClass("k-btn--primary");
   });
 
   it("asks to finish setting up while there is no language profile", async () => {
