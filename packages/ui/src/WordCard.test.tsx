@@ -644,14 +644,17 @@ describe("what it says", () => {
     rerender(<Page late={of("gemeentehuizen")} />);
     expect(word()).not.toHaveAttribute("data-long");
   });
-  it.each([false, true])("with no entry there are no details to open (failed: %s)", async (failed) => {
-    const { rerender } = await atPeek({ late: null, more: { failed } });
-    expect(screen.queryByRole("button", { name: "Word details" })).toBeNull();
-    expect(document.querySelector(".k-wc")).toHaveAttribute("data-bare");
-    rerender(<Page late={wonen} />);
-    expect(button("Word details")).toBeInTheDocument();
-    expect(document.querySelector(".k-wc")).not.toHaveAttribute("data-bare");
-  });
+  it.each([false, true])(
+    "with no entry there are no details to open (failed: %s)",
+    async (failed) => {
+      const { rerender } = await atPeek({ late: null, more: { failed } });
+      expect(screen.queryByRole("button", { name: "Word details" })).toBeNull();
+      expect(document.querySelector(".k-wc")).toHaveAttribute("data-bare");
+      rerender(<Page late={wonen} />);
+      expect(button("Word details")).toBeInTheDocument();
+      expect(document.querySelector(".k-wc")).not.toHaveAttribute("data-bare");
+    },
+  );
   it("with no entry, pulled all the way up, a swipe finds no other tab", async () => {
     await atPeek({ late: null });
     fire("pointerDown", 200, 500, "touch", card());
@@ -802,12 +805,11 @@ describe("the sentence at the peek", () => {
 
 describe("what a fault would go unnoticed in", () => {
   afterEach(() => vi.restoreAllMocks());
-  const left = [
+  const rightwards = [
     [100, 300],
     [160, 300],
     [300, 300],
   ] as [number, number][];
-  const right = [...left].reverse();
   const onSentence = async () => {
     const r = await atFull();
     await r.user.click(tabOf("Sentence"));
@@ -821,13 +823,15 @@ describe("what a fault would go unnoticed in", () => {
 
   it("a swipe to the right goes to the tab before, at the finger's speed", async () => {
     await onSentence();
-    drag(left, { ms: 40 });
+    drag(rightwards, { ms: 40 });
     expect(chosen()).toBe("Word");
     expect(springs.at(-1)!.opts.velocity).toBeGreaterThan(0);
   });
   it("no swipe starts in an input", async () => {
     await onSentence();
-    const input = screen.getByText("Structure of wonen").appendChild(document.createElement("input"));
+    const input = screen
+      .getByText("Structure of wonen")
+      .appendChild(document.createElement("input"));
     swipeOn(input);
     expect(track().style.transform).toBe("");
   });
