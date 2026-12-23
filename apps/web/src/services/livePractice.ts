@@ -1577,18 +1577,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    const asked = new Set(exercises.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.key));
-    if (!plan && exercises.length < size) {
+    const gradedOnes = exercises.filter((e) => !UNGRADED.has(e.kind));
+    const asked = new Set(gradedOnes.map((e) => e.key));
+    if (!plan && gradedOnes.length < size) {
       // Too short: words without an exercise took the places of others that may have one.
       const total = ranked.filter((key) => !others.has(key));
       const dueKeys = total.filter((key) => due.has(key));
       const dueOwn = own.filter((w) => due.has(w.key));
-      const more = opts.dueOnly
-        ? dueKeys.length > dueOwn.length
-        : total.length > own.length || (!focus && own.length > size * 2);
-      const none = opts.dueOnly
-        ? dueOwn.filter((w) => !asked.has(w.key))
-        : own.filter((w) => !canAsk(w, words, ask));
+      const more = opts.dueOnly ? dueKeys.length > dueOwn.length : total.length > own.length;
+      // A word can have only an exercise that this lesson does not give, as one in a skill that is
+      // not due yet.
+      const none = focus
+        ? own.filter((w) => !canAsk(w, words, ask))
+        : (opts.dueOnly ? dueOwn : own).filter((w) => !asked.has(w.key));
       if (more && none.length > 0) {
         const past = new Set([...skip, ...none.map((w) => w.key)]);
         const rest = { ...(byName ? { named: byName } : {}), skip: past };

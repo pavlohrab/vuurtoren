@@ -1274,7 +1274,7 @@ describe("a lesson of named words", () => {
     expect(keys(3)).toEqual(["fiets", "huis", "huis"]);
   });
 
-  it("looks past the words that cannot be asked", () => {
+  it.each(["named", "ordinary"])("looks past the words that cannot be asked: %s", (kind) => {
     const empty = Array.from({ length: 9 }, (_, i) =>
       word(`leeg${i}`, { glosses: [], state: "learning" }),
     );
@@ -1283,7 +1283,7 @@ describe("a lesson of named words", () => {
         ...input,
         words: [...words, ...empty],
         signals: [...empty.map((w) => sig(w.key, { taps: 5 })), sig("huis", { pKnown: 0.99 })],
-        only: new Set([...empty.map((w) => w.key), "huis"]),
+        ...(kind === "named" ? { only: new Set([...empty.map((w) => w.key), "huis"]) } : {}),
         size: 2,
         cannot: () => new Set(["dictation", "listen-build"] as const),
       },

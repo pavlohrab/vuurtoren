@@ -510,6 +510,37 @@ describe("words that cannot be asked do not hold up the ones after them", () => 
     expect(keysOf(lesson).size).toBe(10);
   });
 
+  /** `none` were missed, so an ordinary lesson wants them most. */
+  const wanted = (none: string[], some: string[]) => [
+    ...usedApp(),
+    ...[...none, ...some].map((k) => stateSet(k, "learning")),
+    ...none.map((k) => answered(k, DAY0 - 3 * DAY, { correct: false, due: AT_9 + 5 * DAY })),
+  ];
+
+  it.each([30, 90])("an ordinary lesson after %i words that can only be heard", async (n) => {
+    // Their only exercise is of Listening, which they have not due yet.
+    const heard = list("leeg", n);
+    const kit = await todaySetup({
+      starter: [],
+      events: wanted(heard, some),
+      practice: { ...bare(heard), canHear: async () => true },
+    });
+    expect(graded(await kit.services.startPractice({ size: 10 }))).toHaveLength(10);
+  });
+
+  it("an ordinary lesson is as long as was asked, besides its pairs and new word cards", async () => {
+    const few = list("leeg", 11);
+    const kit = await todaySetup({
+      starter: [],
+      events: wanted(few, list("nieuw", 30)),
+      practice: bare(few),
+    });
+    const skills = ALL_SKILLS.filter((k) => k !== "listening");
+    const lesson = await kit.services.startPractice({ size: 10, skills, noVoice: true });
+    expect(graded(lesson)).toHaveLength(10);
+    expect(lesson.length).toBeGreaterThan(10);
+  });
+
   it("a day with nothing but such words is finished", async () => {
     const kit = await todaySetup({
       starter: [],
