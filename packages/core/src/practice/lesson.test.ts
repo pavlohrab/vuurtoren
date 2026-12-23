@@ -420,6 +420,17 @@ describe("a lesson (5.7)", () => {
     expect(made(["big", "big, large", "house"])).toBeUndefined();
   });
 
+  it("compares the English on the warm-up with every meaning of both words", () => {
+    const made = (...glosses: string[][]) =>
+      pairsCard(
+        glosses.map((g, i) => word(`w${i}`, { glosses: g })),
+        createRng(1),
+      )?.pairs!.map((p) => p.en);
+    const [two, one] = [["bench", "bank"], ["bank"]];
+    expect(made(two, one, ["house"], ["tree"])).toEqual(["bench", "house", "tree"]);
+    expect(made(one, two, ["house"], ["tree"])).toEqual(["bank", "house", "tree"]);
+  });
+
   it("uses your own sentence first, and keeps gap sentences within your reading level", () => {
     const deur = word("deur", {
       state: "learning",
@@ -1196,6 +1207,36 @@ describe("kinds that are switched off (`avoid`)", () => {
       comeBack(missed, { ...input, avoid: new Set(avoid) }, createRng(1));
     expect(SKILL_OF[back(["recognition"])!.kind]).not.toBe("recognition");
     expect(back(ALL_SKILLS)).not.toBeNull();
+    // Whatever it would be with every switch on gives way once its skill is off.
+    const first = SKILL_OF[back([])!.kind];
+    expect(SKILL_OF[back([first])!.kind]).not.toBe(first);
+  });
+
+  it("another example is of a kind that is on, and of any when there is none", () => {
+    const two = {
+      ...huis,
+      sentences: [
+        ...huis.sentences,
+        sentence("Wij zien het huis niet.", "huis", { translation: "We do not see the house." }),
+      ],
+    };
+    const more = (avoid: readonly Skill[]) =>
+      anotherExample(
+        shown,
+        // The kind that was shown cannot be asked again, so another one is looked for.
+        {
+          ...input,
+          words: [two, ...pool],
+          speaking: true,
+          cannot: () => new Set([shown.kind]),
+          avoid: new Set(avoid),
+        },
+        createRng(1),
+      );
+    const shown = generate("cloze-typed", two, words, createRng(1))!;
+    const first = SKILL_OF[more([])!.kind];
+    expect(SKILL_OF[more([first])!.kind]).not.toBe(first);
+    expect(more(ALL_SKILLS)).not.toBeNull();
   });
 });
 
@@ -1228,6 +1269,16 @@ describe("which words can be asked", () => {
     ],
   ])("%s", (_name, w, input, can) => {
     expect(canAsk(w, [], input)).toBe(can);
+  });
+
+  it("a word that has only a sentence of your own to write cannot", () => {
+    const but = (...kinds: ExerciseKind[]) => ({
+      writing: true,
+      cannot: () =>
+        new Set((Object.keys(STEP_OF) as ExerciseKind[]).filter((k) => !kinds.includes(k))),
+    });
+    expect(canAsk(huis, [], but("use"))).toBe(false);
+    expect(canAsk(huis, [], but("use", "write"))).toBe(true);
   });
 
   it("a beginner's verb with past and present forms is asked in the present, on every try", () => {

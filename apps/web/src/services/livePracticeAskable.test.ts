@@ -290,6 +290,24 @@ describe("what is kept about a word follows what changes", () => {
     expect(await look()).toEqual(new Set([leeg]));
   });
 
+  it("a card that is suspended is not asked by the day, its word can be named", async () => {
+    const of = async (suspended: boolean) => {
+      const kit = await todaySetup({
+        starter: [],
+        events: [...usedApp(), cards([{ key: "markt", id: 9, due: DAY0 - HOUR, suspended }])],
+        practice: bare([]),
+      });
+      const card = [ref.card(9)];
+      return {
+        said: (await kit.practice.askableRefs(card)).size,
+        asked: graded(await kit.practice.lessonFromRefs(card, planOf(card))).length,
+        named: (await kit.practice.askableKeys(["markt"])).size,
+      };
+    };
+    expect(await of(false)).toEqual({ said: 1, asked: 1, named: 1 });
+    expect(await of(true)).toEqual({ said: 0, asked: 0, named: 1 });
+  });
+
   it("a word of its sentence that is not known any more", async () => {
     const { kit, look } = await start();
     expect(await look()).toEqual(new Set([markt]));
