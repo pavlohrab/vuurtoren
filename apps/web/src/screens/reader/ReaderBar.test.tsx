@@ -296,4 +296,20 @@ describe("focus mode", () => {
     await waitFor(() => expect(html).not.toHaveAttribute("data-reading-focus"));
     expect(screen.getByRole("button", { name: "Focus mode (F)" })).toHaveFocus();
   });
+
+  it("on a phone the bar stays under an open menu", async () => {
+    phone();
+    await open();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Reading controls" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Reading mode:/ }));
+      // The menu has the focus and stands outside the bar: only its being open holds the bar.
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(screen.getByRole("radio", { name: /^Gloss/ })).toBeInTheDocument();
+      expect(html).not.toHaveAttribute("data-book-bare");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
