@@ -60,7 +60,7 @@ describe("the coast", () => {
   });
 
   it("keeps its room with bars while it loads, and empty when the route fails", async () => {
-    let fail = (_: Error) => {};
+    let fail: (e: Error) => void = () => {};
     const late = new Promise<RouteView>((_, reject) => (fail = reject));
     renderApp("/", { ...demo({ day: "normal" }), route: () => late });
     await screen.findByRole("link", { name: "Start lesson" });

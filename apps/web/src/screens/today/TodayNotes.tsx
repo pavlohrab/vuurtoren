@@ -77,7 +77,7 @@ function Keeps({ on, children }: { on: boolean; children: ReactNode }) {
   const [tall, setTall] = useState<number>();
   useLayoutEffect(() => {
     if (on && box.current) setTall(box.current.offsetHeight);
-  });
+  }, [on, children]);
   if (on)
     return (
       <div ref={box} className="td-keeps">
