@@ -1411,6 +1411,18 @@ describe("the check of a word marked known", () => {
     expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w9"), ref.known("w3")]);
   });
 
+  it("a check that was not asked on the last day waits behind the others", async () => {
+    const kit = await setup({ events: fromToday(), settings: { minutesPerDay: 5 } });
+    await look(kit);
+    await markNow(kit, mark("w1"), mark("w2"));
+    kit.clock.set(kit.clock.now() + MIN);
+    await markNow(kit, mark("w3"));
+    nextDay(kit);
+    expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w1"), ref.known("w2")]);
+    nextDay(kit);
+    expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w3"), ref.known("w1")]);
+  });
+
   it("a word answered since its mark gets no check", async () => {
     const kit = await setup({ events: fromToday() });
     await look(kit);

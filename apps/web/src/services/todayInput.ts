@@ -133,7 +133,8 @@ export async function dayPlanInput(
     ),
   ]);
 
-  const knownChecks = waitingChecks({ marks, startDay, day, items, started, doneToday });
+  const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
+  const knownChecks = waitingChecks({ marks, startDay, day, items, started, doneToday, listed });
   const checked = new Set(knownChecks);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.
@@ -253,7 +254,9 @@ export async function dayPlanInput(
 
 /**
  * The words marked I know it that wait for their check (S20), oldest mark first: marked on or after
- * the start day and before this day, and not answered since, in an exercise or on a card.
+ * the start day and before this day, and not answered since, in an exercise or on a card. A check
+ * that the last plan listed and that still waits goes behind the others: a word that cannot be
+ * asked would hold its place every day.
  */
 function waitingChecks(o: {
   /** Oldest first, ties by key. */
@@ -263,6 +266,8 @@ function waitingChecks(o: {
   items: Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>;
   started: readonly NativeCardFacts[];
   doneToday: ReadonlySet<string>;
+  /** The refs of the last day's plan. */
+  listed: ReadonlySet<string>;
 }): string[] {
   const { startDay, day } = o;
   if (startDay === null) return [];
@@ -271,12 +276,12 @@ function waitingChecks(o: {
   for (const i of o.items) note(i.key, i.lastReview ?? 0);
   // The mark's own schedule of a card is not later than the mark.
   for (const c of o.started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
-  return o.marks
-    .filter(
-      ({ key, at }) =>
-        at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
-    )
-    .map((m) => m.key);
+  const waiting = o.marks.filter(
+    ({ key, at }) =>
+      at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
+  );
+  const last = (m: { key: string }) => Number(o.listed.has(ref.known(m.key)));
+  return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);
 }
 
 /** The words never practiced, by where they come from; no word is in two lists (S13). */
