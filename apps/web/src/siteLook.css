@@ -147,7 +147,6 @@
 :root .k-cover .k-cover-kind,
 :root .lib-shelf,
 :root .lib-open,
-:root .lib-bulk,
 :root .lib-check,
 :root .lib-cover-stage,
 :root .lib-crop,
@@ -166,8 +165,6 @@
 }
 :root .lib-level,
 :root .lib-chip,
-:root .lib-seg,
-:root .lib-seg-btn,
 :root .lib-search input,
 :root .lib-menu-btn {
   border-radius: 0;

@@ -31,7 +31,12 @@ import { LibraryNotes } from "./library/LibraryNotes.js";
 import type { DropHow } from "./library/shelfDrop.js";
 import { ShelfRowView } from "./library/ShelfRow.js";
 import { ShelfPicker } from "./library/ShelfPicker.js";
-import { LibrarySelectionBar, LibraryTools, type LibraryView } from "./library/LibraryTools.js";
+import {
+  LibrarySelectionBar,
+  LibraryTools,
+  type LibraryView,
+  NoMatch,
+} from "./library/LibraryTools.js";
 import { DeleteDialogs } from "./library/DeleteDialogs.js";
 import { type TextMenuActions, shelfMenu, textMenu } from "./library/textMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
@@ -277,6 +282,8 @@ export function Library() {
 
   // In the All texts grid the tools stay open: the switch back to the shelves is there.
   const toolsShown = toolsOpen || selecting || searching || view === "all";
+  // The picker on top: all shelves, or just one, so Library does not scroll so far.
+  const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
   let body: ReactNode;
   if (texts.isPending) {
     body = <LibraryLoading />;
@@ -314,15 +321,21 @@ export function Library() {
         </div>
       );
   } else if (searching) {
-    body = (
+    body = found.length ? (
       <>
         <p className="lib-count" role="status">
-          {found.length === 0
-            ? "No texts match."
-            : `${plural(found.length, "text matches", "texts match")}`}
+          {plural(found.length, "text matches", "texts match")}
         </p>
-        {found.length ? grid(found) : null}
+        {grid(found)}
       </>
+    ) : (
+      <NoMatch
+        query={query.trim()}
+        onClear={() => {
+          setQuery("");
+          document.getElementById("lib-search")?.focus();
+        }}
+      />
     );
   } else if (view === "all") {
     const shown = bySource(all, source);
@@ -334,26 +347,6 @@ export function Library() {
       </p>
     );
   } else {
-    // The picker on top: all shelves, or just one, so Library does not scroll so far.
-    const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
-    // The shelf row: always there, + New shelf last. A chip shows only its shelf. The built-in
-    // stories have their own section above, not a chip.
-    const picker = (
-      <ShelfPicker
-        rows={rows}
-        shelves={ownShelves}
-        picked={picked}
-        onPick={pickShelf}
-        onMove={(shelf, ids, how) => moveTo.mutate({ shelf, ids, how })}
-        onNewShelf={() => setNaming({ open: true })}
-        onNewShelfDrop={(ids, how) =>
-          void droppedIds(ids, how).then(
-            (textIds) => setNaming({ open: true, textIds }),
-            (e: unknown) => toast("Could not add the story", errorText(e)),
-          )
-        }
-      />
-    );
     const shownRows = picked === "all" ? rows : rows.filter((r) => r.id === picked);
     const shelfViews = shownRows.map((row) => {
       const shelf = ownShelves.find((s) => s.id === row.id);
@@ -376,8 +369,37 @@ export function Library() {
       );
     });
     // A text being added stands under the chips, above the shelves it will join.
-    body = [picker, <AddingShelf key="adding" />, ...shelfViews];
+    body = [<AddingShelf key="adding" />, ...shelfViews];
   }
+
+  // The shelf row: always there, + New shelf last. A chip shows only its shelf, and ends a search.
+  // The built-in stories have their own section above, not a chip.
+  const picker =
+    texts.data?.length && view !== "all" ? (
+      <ShelfPicker
+        rows={rows}
+        shelves={ownShelves}
+        picked={picked}
+        onPick={(id) => {
+          setQuery("");
+          pickShelf(id);
+        }}
+        onMove={(shelf, ids, how) => moveTo.mutate({ shelf, ids, how })}
+        onNewShelf={() => setNaming({ open: true })}
+        onNewShelfDrop={(ids, how) =>
+          void droppedIds(ids, how).then(
+            (textIds) => setNaming({ open: true, textIds }),
+            (e: unknown) => toast("Could not add the story", errorText(e)),
+          )
+        }
+      />
+    ) : null;
+
+  const closeTools = () => {
+    setToolsOpen(false);
+    setQuery("");
+    stopSelecting();
+  };
 
   // In every other view of Your texts the row of a text being added stands first.
   const onShelves = Boolean(texts.data?.length) && !searching && view !== "all";
@@ -418,15 +440,15 @@ export function Library() {
               <h2 id="lib-own-h" className="k-section-title lib-own-title">
                 Your texts
               </h2>
-              {/* Where the shelves are on screen: in All texts and in a search the tools stay. */}
-              {texts.data?.length && !searching && view !== "all" ? (
+              {/* In All texts the tools stay: the switch back to the shelves is in them. */}
+              {texts.data?.length && view !== "all" ? (
                 <button
                   type="button"
                   className="lib-find"
                   aria-label="Search, sort and select"
                   aria-expanded={toolsShown}
                   aria-controls="lib-tools"
-                  onClick={() => setToolsOpen((o) => !o)}
+                  onClick={() => (toolsShown ? closeTools() : setToolsOpen(true))}
                 >
                   <Search size={16} aria-hidden />
                 </button>
@@ -435,7 +457,8 @@ export function Library() {
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. */}
             {onShelves ? null : <AddingShelf />}
-            {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
+            {picker}
+            {/* Search, sort and select open from the button at the end of the title row. */}
             {texts.data && texts.data.length > 0 && toolsShown ? (
               <LibraryTools
                 view={view}
@@ -453,6 +476,10 @@ export function Library() {
                 source={source}
                 onSource={setSource}
                 onNewShelf={() => setNaming({ open: true })}
+                onClose={() => {
+                  closeTools();
+                  document.querySelector<HTMLElement>(".lib-find")?.focus();
+                }}
                 selecting={selecting}
                 onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
               />
@@ -477,7 +504,7 @@ export function Library() {
         />
       ) : null}
 
-      <TextDetailsDialog text={details} onClose={() => setDetails(null)} />
+      <TextDetailsDialog look="0.5" text={details} onClose={() => setDetails(null)} />
       <CoverDialog text={coverFor} onClose={() => setCoverFor(null)} />
       <MoveToShelfDialog
         textIds={shelving.ids}

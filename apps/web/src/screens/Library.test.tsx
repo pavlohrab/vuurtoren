@@ -283,7 +283,7 @@ describe("Library screen", () => {
     const toRead = screen.getByRole("region", { name: "To read" });
     await user.click(within(toRead).getByRole("button", { name: "Het weer" }));
     await user.click(within(toRead).getByRole("button", { name: "Op de markt" }));
-    expect(screen.getByText("2 texts selected")).toBeInTheDocument();
+    expect(screen.getByText("2 texts")).toBeInTheDocument();
     const bar = screen.getByRole("region", { name: "Selection" });
     await user.click(within(bar).getByRole("button", { name: /Move to/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move “2 texts” to" });
@@ -309,7 +309,7 @@ describe("Library screen", () => {
     expect(document.activeElement).toBe(covers[covers.length - 1]);
 
     await user.click(screen.getByRole("button", { name: "Search, sort and select" }));
-    await user.click(screen.getByRole("radio", { name: "All texts" }));
+    await user.click(screen.getByRole("tab", { name: "All texts" }));
     const grid = await screen.findByRole("list", { name: "All texts" });
     // Where a text came from is a filter here, not more shelves.
     expect(screen.queryByText("By source")).toBeNull();

@@ -1,8 +1,8 @@
-// The tools of Your texts (view, search, sort, source, new shelf, select) and the bar of a
-// selection.
-import { FolderPlus, SquareCheck } from "lucide-react";
-import type { KeyboardEvent } from "react";
-import { Button, Input, Select } from "@app/ui";
+// The tools of Your texts (view, search, sort, source, new shelf, select), the line of a search
+// with no match, and the bar of a selection.
+import { Search } from "lucide-react";
+import { useEffect } from "react";
+import { Button, Select, SelectBar, Tabs } from "@app/ui";
 import { plural } from "../../format.js";
 import { SORT_LABEL, SOURCES, type SortKey, type SourceId } from "./shelving.js";
 import "./libraryTools.css";
@@ -19,6 +19,7 @@ export function LibraryTools({
   source,
   onSource,
   onNewShelf,
+  onClose,
   selecting,
   onToggleSelecting,
 }: {
@@ -31,75 +32,96 @@ export function LibraryTools({
   source: SourceId;
   onSource: (s: SourceId) => void;
   onNewShelf: () => void;
+  /** Esc with nothing selected. */
+  onClose: () => void;
   selecting: boolean;
   onToggleSelecting: () => void;
 }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // An Esc that closed a menu or a dialog is not for the tools.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // The selection bar ends the selection itself.
+      if (e.target instanceof Element && e.target.closest(".k-selectbar")) return;
+      if (selecting) onToggleSelecting();
+      else onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
     <div className="lib-tools" id="lib-tools">
-      <div className="lib-toolbar" role="group" aria-label="View of your texts">
-        <div className="lib-seg" role="radiogroup" aria-label="View">
-          {(["shelves", "all"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={view === v}
-              className="lib-seg-btn"
-              onClick={() => onView(v)}
-            >
-              {v === "shelves" ? "Shelves" : "All texts"}
-            </button>
-          ))}
-        </div>
-        <div className="lib-toolbar-fields">
-          <div className="lib-search">
-            <Input
-              label="Search"
-              type="search"
-              value={query}
-              placeholder="Title, author, note"
-              onChange={(e) => onQuery(e.target.value)}
-            />
-          </div>
-          <div className="lib-sort">
-            <Select
-              label="Sort"
-              value={sort}
-              onValueChange={(v) => onSort(v as SortKey)}
-              options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({
-                value: k,
-                label: SORT_LABEL[k],
-              }))}
-            />
-          </div>
-          {view === "all" ? (
-            <div className="lib-sort">
-              <Select
-                label="Source"
-                value={source}
-                onValueChange={(v) => onSource(v as SourceId)}
-                options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-              />
-            </div>
-          ) : null}
-          <div className="lib-toolbar-buttons">
-            {/* On the shelves, + New shelf is in the shelf row. */}
-            {view === "all" ? (
-              <Button variant="ghost" aria-label="New shelf" onClick={onNewShelf}>
-                <FolderPlus size={16} aria-hidden /> <span className="lib-wide">New shelf</span>
-              </Button>
-            ) : null}
-            <button
-              type="button"
-              className="k-toggle"
-              aria-pressed={selecting}
-              onClick={onToggleSelecting}
-            >
-              <SquareCheck size={14} aria-hidden /> Select
-            </button>
-          </div>
-        </div>
+      <Tabs
+        aria-label="View"
+        value={view}
+        onValueChange={(v) => onView(v as LibraryView)}
+        items={[
+          { value: "shelves", label: "Shelves" },
+          { value: "all", label: "All texts" },
+        ]}
+      />
+      <div className="lib-search">
+        <Search size={16} aria-hidden />
+        <input
+          id="lib-search"
+          className="k-input"
+          type="search"
+          aria-label="Search"
+          value={query}
+          placeholder="Title, author, note"
+          onChange={(e) => onQuery(e.target.value)}
+        />
       </div>
+      <div className="lib-tr">
+        <Select
+          label="Sort"
+          value={sort}
+          onValueChange={(v) => onSort(v as SortKey)}
+          options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({
+            value: k,
+            label: SORT_LABEL[k],
+          }))}
+        />
+        {view === "all" ? (
+          <Select
+            label="Source"
+            value={source}
+            onValueChange={(v) => onSource(v as SourceId)}
+            options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        ) : null}
+      </div>
+      <div className="lib-tools-acts">
+        <button
+          type="button"
+          className="k-link k-link--sm"
+          aria-pressed={selecting}
+          onClick={onToggleSelecting}
+        >
+          Select texts
+        </button>
+        {/* On the shelves, New shelf is in the shelf row. */}
+        {view === "all" ? (
+          <button type="button" className="k-link k-link--sm" onClick={onNewShelf}>
+            New shelf
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function NoMatch({ query, onClear }: { query: string; onClear: () => void }) {
+  return (
+    <div className="lib-none">
+      <Search size={24} aria-hidden />
+      <p role="status">
+        No text matches “<span lang="nl">{query}</span>”.
+      </p>
+      <button type="button" className="k-link k-link--sm" onClick={onClear}>
+        Clear the search
+      </button>
     </div>
   );
 }
@@ -114,23 +136,13 @@ export function LibrarySelectionBar({
   onDone: () => void;
 }) {
   return (
-    <div
-      className="lib-bulk"
-      role="region"
-      aria-label="Selection"
-      onKeyDown={(e: KeyboardEvent) => {
-        if (e.key === "Escape") onDone();
-      }}
+    <SelectBar
+      count={count === 0 ? "Tap covers to select them" : plural(count, "text", "texts")}
+      onCancel={onDone}
     >
-      <span className="lib-bulk-count" role="status">
-        {count === 0 ? "Tap covers to select them" : `${plural(count, "text", "texts")} selected`}
-      </span>
-      <Button variant="primary" size="sm" disabled={count === 0} onClick={onMove}>
-        <FolderPlus size={16} aria-hidden /> Move to
+      <Button variant="primary" disabled={count === 0} onClick={onMove}>
+        Move to a shelf
       </Button>
-      <Button variant="ghost" size="sm" onClick={onDone}>
-        Done
-      </Button>
-    </div>
+    </SelectBar>
   );
 }

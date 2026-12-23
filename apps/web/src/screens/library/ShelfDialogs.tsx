@@ -25,6 +25,7 @@ export function ShelfNameDialog({
 }) {
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -120,6 +121,7 @@ export function MoveToShelfDialog({
   const open = textIds.length > 0;
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();

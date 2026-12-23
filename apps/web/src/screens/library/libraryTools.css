@@ -1,114 +1,68 @@
 /* The tools of Your texts and the bar of a selection. */
 
-.lib-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s-3) var(--s-5);
-  margin-bottom: var(--s-6);
+.lib-tools {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 4px;
+  padding: 12px 0;
+  border-block: 1px solid var(--hairline);
 }
-.lib-toolbar-fields {
-  display: flex;
+/* The title row keeps its height in All texts, where the button is not there. */
+.library .lib-own-head {
+  min-height: 44px;
+}
+.lib-tools .k-tabs-list {
+  justify-self: start;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-3);
+  max-width: 100%;
 }
 .lib-search {
-  width: 220px;
+  position: relative;
+  max-width: 420px;
 }
-.lib-sort {
-  width: 170px;
+.lib-search > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--ink-muted);
+  pointer-events: none;
 }
-.lib-toolbar-buttons {
+.lib-search > .k-input {
+  width: 100%;
+}
+.lib-tr {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
-  min-height: 38px;
+  gap: 8px;
+}
+.lib-tr .k-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.lib-tools-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.lib-tools-acts .k-link {
+  justify-self: start;
 }
 
-/* View switch: a quiet segmented control (same look as the Words state filter). */
-.lib-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-}
-.lib-seg-btn {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
+/* A search with no match: the line takes the shelves' place. */
+.lib-none {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 40ch;
+  padding: 18px 0 8px;
   color: var(--ink-muted);
 }
-@media (hover: hover) {
-  .lib-seg-btn:hover {
-    color: var(--ink);
-  }
-}
-.lib-seg-btn[aria-checked="true"] {
-  background: var(--surface);
+.lib-none p {
+  margin: 0;
   color: var(--ink);
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.lib-seg-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* Your texts on Read: covers first; view, search, sort, shelves and select behind one control. */
-.lib-tools {
-  margin-bottom: var(--s-3);
-}
-
-/* ---------- Selection bar ---------- */
-.lib-bulk {
-  position: sticky;
-  bottom: var(--s-5);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  width: fit-content;
-  max-width: 100%;
-  margin: var(--s-6) auto 0;
-  padding: 8px 8px 8px 16px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 0 0 1px var(--hairline),
-    var(--shadow-pop);
-  animation: k-fade-in var(--dur) var(--ease-out);
-}
-.lib-bulk-count {
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-:where(.shell[data-frame="phone"]) {
-  .lib-toolbar {
-    align-items: stretch;
-    margin-bottom: var(--s-5);
-  }
-  .lib-toolbar-fields {
-    width: 100%;
-  }
-  .lib-search {
-    flex: 1 1 100%;
-    width: auto;
-  }
-  .lib-sort {
-    flex: 1;
-    width: auto;
-  }
-  .lib-wide {
-    display: none;
-  }
-  .lib-bulk {
-    bottom: calc(var(--s-4) + 64px);
-  }
+  overflow-wrap: anywhere;
 }

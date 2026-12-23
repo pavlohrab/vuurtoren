@@ -20,12 +20,16 @@ const LEVELS = ["", "A1", "A2", "B1", "B2", "C1", "C2"];
 export function TextDetailsDialog({
   text,
   onClose,
+  look,
 }: {
   text: EditableText | null;
   onClose: () => void;
+  /** Library's dialog has the new look; the reader's keeps its own. */
+  look?: "0.5";
 }) {
   return (
     <Dialog
+      {...(look ? { look } : {})}
       open={text !== null}
       onOpenChange={(o) => {
         if (!o) onClose();
