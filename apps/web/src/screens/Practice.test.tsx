@@ -1042,6 +1042,26 @@ describe("Practice session", () => {
     }
   });
 
+  it("Skip under the mic leaves out that sentence only", async () => {
+    const say = (id: string, sentence: string) =>
+      ({
+        id,
+        kind: "say",
+        skill: "recall",
+        key: id,
+        instruction: "Say this sentence",
+        prompt: { text: sentence, sentence },
+        answer: sentence,
+      }) as Exercise;
+    const { user } = setup([say("say-1", "De deur is open."), say("say-2", "Het huis is oud.")]);
+    await beginRested(user);
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("button", { name: "Play the sentence" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Exercise" })).toHaveTextContent("huis"),
+    );
+  });
+
   it('"I said it right" marks its answer as a correction, and the exercise counts as right', async () => {
     Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
       value: { home: true, os: "android" },

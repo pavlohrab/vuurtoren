@@ -57,10 +57,21 @@ function useMicAgain(off: boolean, onBack: () => void) {
   }, [off]);
 }
 
-/** The mic for "Say this sentence": tap to talk, tap to stop; then what was heard is sent. */
 /** A press shorter than this is a tap: it starts, and the next one stops. */
 const TAP_MS = 300;
+/** A click without a pointer this soon after one belongs to the same press (TalkBack). */
+const SAME_PRESS_MS = 500;
+const NOTHING_HEARD = "Nothing heard. Try again.";
 
+interface Recording {
+  stop: () => Promise<Blob>;
+  cancel: () => void;
+}
+
+/**
+ * The mic for "Say this sentence": hold and let go, or tap to start and tap to stop; then what was
+ * heard is sent.
+ */
 export function SayIt({
   onHear,
   live,
@@ -103,7 +114,7 @@ export function SayIt({
   useEffect(() => {
     if (noServer) tellBlocked.current?.("server");
   }, [noServer]);
-  const rec = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null);
+  const rec = useRef<Recording | null>(null);
   const alive = useRef(true);
   // The browser is still asking about the microphone: asking again would open a second one.
   const asking = useRef(false);
@@ -115,6 +126,12 @@ export function SayIt({
   const run = useRef(0);
   // The finger or the space bar that is down now, and since when.
   const press = useRef<number | null>(null);
+  // Which finger or mouse that is; the space bar has none.
+  const finger = useRef<number | undefined>(undefined);
+  const pointed = useRef(0);
+  // The press has lasted long enough to be a hold: letting go will stop it.
+  const [held, setHeld] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Held and let go before the microphone was ready, as during the system's question.
   const letGo = useRef(false);
   useEffect(() => {
@@ -122,6 +139,7 @@ export function SayIt({
     alive.current = true;
     return () => {
       alive.current = false;
+      clearTimeout(holdTimer.current);
       rec.current?.cancel();
       if (listeningLive.current) liveRef.current?.stop();
     };
@@ -134,7 +152,8 @@ export function SayIt({
       // Not while typing, or while a dialog (the word card) owns the keys.
       if (shortcutBlocked(ev)) return;
       ev.preventDefault();
-      toggle.current();
+      // A key held down repeats, and the first repeat would stop it again.
+      if (!ev.repeat) toggle.current();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -158,7 +177,7 @@ export function SayIt({
       if (!alive.current || mine !== run.current) return;
       if (heard.trim()) onHeard(heard);
       else {
-        setWhy("Nothing heard. Try again.");
+        setWhy(NOTHING_HEARD);
         setState("idle");
       }
     } catch (err) {
@@ -170,9 +189,11 @@ export function SayIt({
     }
   };
   const start = async () => {
-    if (asking.current || rec.current || listeningLive.current) return;
+    if (rec.current || listeningLive.current) return;
     setWhy(null);
+    // A new try, also while the browser still asks: the microphone it gives is for this one.
     letGo.current = false;
+    if (asking.current) return;
     if (live) return startLive(live);
     const mine = ++run.current;
     let stream: MediaStream | null = null;
@@ -186,6 +207,8 @@ export function SayIt({
       // Left, let go or gone elsewhere while the browser asked: nothing would close this one later.
       if (!alive.current || letGo.current || mine !== run.current) {
         stream.getTracks().forEach((t) => t.stop());
+        if (alive.current && letGo.current)
+          setWhy("The microphone is ready now. Hold the button and speak.");
         return;
       }
       const mr = new MediaRecorder(stream);
@@ -194,10 +217,8 @@ export function SayIt({
       mr.start();
       const open = stream;
       const done = () => open.getTracks().forEach((t) => t.stop());
-      // A recorder can stop by itself, on an error.
-      mr.onstop = done;
       const sound = () => new Blob(parts, { type: mr.mimeType });
-      rec.current = {
+      const recording: Recording = {
         stop: () =>
           new Promise<Blob>((ok, fail) => {
             // Stopped already: it won't say so again.
@@ -214,6 +235,8 @@ export function SayIt({
             }
           }),
         cancel: () => {
+          // Given up on purpose: nothing to say about it.
+          mr.onstop = done;
           try {
             if (mr.state !== "inactive") mr.stop();
           } catch {
@@ -221,6 +244,15 @@ export function SayIt({
           }
           done();
         },
+      };
+      rec.current = recording;
+      // A recorder can stop by itself, as when the microphone is unplugged.
+      mr.onstop = () => {
+        done();
+        if (!alive.current || rec.current !== recording) return;
+        rec.current = null;
+        setWhy(NOTHING_HEARD);
+        setState("idle");
       };
       setState("on");
     } catch (err) {
@@ -231,6 +263,8 @@ export function SayIt({
   };
   const stop = async () => {
     if (live) {
+      // It may have stopped by itself while the button was still held.
+      if (!listeningLive.current) return;
       setState("listening");
       live.stop();
       return;
@@ -243,24 +277,38 @@ export function SayIt({
     try {
       const heard = await onHear!(await r.stop());
       // Gone meanwhile (the lesson ended): the answer belongs to no exercise now.
-      if (alive.current && mine === run.current) onHeard(heard);
+      if (!alive.current || mine !== run.current) return;
+      if (heard.trim()) return onHeard(heard);
+      // Silence, as from a muted microphone, is not an answer.
+      setWhy(NOTHING_HEARD);
+      setState("idle");
     } catch {
       if (!alive.current) return;
       setWhy("Couldn't hear that. Try again.");
       setState("idle");
     }
   };
+  const release = () => {
+    press.current = null;
+    clearTimeout(holdTimer.current);
+    setHeld(false);
+  };
   /** A finger or the space bar goes down: start, or stop what a tap started. */
-  const down = () => {
-    if (off || state === "listening") return;
+  const down = (id?: number) => {
+    // A second finger while one is down is left alone.
+    const other = id !== undefined && finger.current !== undefined && id !== finger.current;
+    if (off || state === "listening" || (press.current !== null && other)) return;
+    release();
     if (state === "on") return void stop();
     press.current = Date.now();
+    finger.current = id;
+    holdTimer.current = setTimeout(() => setHeld(true), TAP_MS);
     void start();
   };
   /** It comes up, wherever it is by then. A tap leaves the microphone open. */
   const up = () => {
     const since = press.current;
-    press.current = null;
+    release();
     if (since === null || Date.now() - since < TAP_MS) return;
     if (live || rec.current) void stop();
     else letGo.current = true;
@@ -273,7 +321,7 @@ export function SayIt({
   toggle.current = tap;
   /** A call, another app or a touch taken away: close the microphone and send nothing. */
   const giveUp = () => {
-    press.current = null;
+    release();
     if (!rec.current && !listeningLive.current) {
       letGo.current = true;
       return;
@@ -288,9 +336,17 @@ export function SayIt({
   events.current = { up, giveUp };
   const onPhone = !!live;
   useEffect(() => {
-    const lift = () => events.current.up();
-    const cancel = () => {
-      if (press.current !== null) events.current.giveUp();
+    const lift = (ev: PointerEvent) => {
+      if (ev.pointerId === finger.current) events.current.up();
+    };
+    const cancel = (ev: PointerEvent) => {
+      if (press.current !== null && ev.pointerId === finger.current) events.current.giveUp();
+    };
+    // The space bar may come up after the focus has moved away.
+    const keyUp = (ev: KeyboardEvent) => {
+      if (ev.key !== " " || press.current === null || finger.current !== undefined) return;
+      ev.preventDefault();
+      events.current.up();
     };
     const hidden = () => {
       if (document.visibilityState === "hidden") events.current.giveUp();
@@ -301,18 +357,26 @@ export function SayIt({
     };
     window.addEventListener("pointerup", lift);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keyup", keyUp);
     window.addEventListener("blur", away);
     document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("pointerup", lift);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", away);
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [onPhone]);
   const line =
     (noServer ? (serverLine ?? micLine("server", micPlace)) : why) ??
-    (state === "on" ? "Talking… tap to stop." : state === "listening" ? "Listening…" : "");
+    (state === "on"
+      ? held
+        ? "Talking… let go to stop."
+        : "Talking… tap to stop."
+      : state === "listening"
+        ? "Listening…"
+        : "");
   return useFoot(
     onFoot,
     <div className="ex-foot ex-say-it">
@@ -326,7 +390,8 @@ export function SayIt({
         aria-disabled={off || state === "listening" || undefined}
         aria-describedby={off ? lineId : undefined}
         onPointerDown={(ev) => {
-          if (ev.button === 0) down();
+          pointed.current = Date.now();
+          if (ev.button === 0) down(ev.pointerId);
         }}
         onKeyDown={(ev) => {
           // Enter is a click. Held down, it would start and stop over and over.
@@ -336,12 +401,11 @@ export function SayIt({
           if (!ev.repeat) down();
         }}
         onKeyUp={(ev) => {
-          if (ev.key !== " ") return;
-          ev.preventDefault();
-          up();
+          // Or the button would click as well.
+          if (ev.key === " ") ev.preventDefault();
         }}
         onClick={(ev) => {
-          if (ev.detail === 0) tap();
+          if (ev.detail === 0 && Date.now() - pointed.current > SAME_PRESS_MS) tap();
         }}
         onContextMenu={(ev) => ev.preventDefault()}
       >

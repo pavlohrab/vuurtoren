@@ -574,3 +574,8 @@ describe("I know it on a new word", () => {
     ]);
   });
 });
+
+it("skip-one is not counted as a listening exercise without a voice", () => {
+  const s = practiceSession(initSession([ex("a", "say"), ex("b")]), { type: "skip-one" });
+  expect(s.skipped).toBe(0);
+});

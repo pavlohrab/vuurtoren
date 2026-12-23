@@ -361,14 +361,14 @@ describe("SayIt closes every microphone it opens", () => {
     expect(m.track.stop).toHaveBeenCalled();
   });
 
-  it("one whose recorder stopped by itself, and Stop still sends what it has", async () => {
+  it("one whose recorder stopped by itself, and says that nothing was heard", async () => {
     const onHear = vi.fn(async () => "hallo");
-    const onHeard = vi.fn();
-    const m = await recording(say({ onHear, onHeard }));
+    const m = await recording(say({ onHear }));
     act(() => Recorder.last.stop());
     expect(m.track.stop).toHaveBeenCalled();
-    await userEvent.click(stopButton());
-    expect(onHeard).toHaveBeenCalledWith("hallo");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing heard. Try again.");
+    expect(button()).toHaveAttribute("aria-pressed", "false");
+    expect(onHear).not.toHaveBeenCalled();
   });
 });
 
@@ -428,7 +428,7 @@ describe("SayIt, holding and tapping", () => {
     expect(m.onHeard).toHaveBeenCalledOnce();
   });
 
-  it("let go while the system still asks: nothing is recorded, sent or said", async () => {
+  it("let go while the system still asks: nothing is recorded or sent, and it says it is ready", async () => {
     const m = await open();
     down();
     await wait(1500);
@@ -437,7 +437,9 @@ describe("SayIt, holding and tapping", () => {
     expect(m.track.stop).toHaveBeenCalled();
     expect(pressed()).toBe(false);
     expect(m.onHear).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The microphone is ready now. Hold the button and speak.",
+    );
   });
 
   it.each([
@@ -512,5 +514,164 @@ describe("SayIt's ways past and its lines", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Vuurtoren can't use a microphone on this computer. Check that a microphone is connected, or skip this exercise.",
     );
+  });
+});
+
+/** A phone's recognizer that hears until it is stopped, or ends when the test says so. */
+function recognizer() {
+  let end!: (heard: string) => void;
+  const start = vi.fn(() => new Promise<string>((ok) => (end = ok)));
+  const stop = vi.fn(() => end("hallo"));
+  return { live: { start, stop }, end: (heard: string) => act(async () => end(heard)) };
+}
+
+describe("SayIt on a phone and with fingers", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const line = () => screen.getByRole("status");
+  const pressed = () => button().getAttribute("aria-pressed") === "true";
+  const open = () => {
+    const m = asking();
+    const onHear = vi.fn(async () => "hallo");
+    const onHeard = vi.fn();
+    render(say({ onHear, onHeard }));
+    return { ...m, onHear, onHeard };
+  };
+
+  it("holding and letting go stops the phone's listening", async () => {
+    const r = recognizer();
+    const onHeard = vi.fn();
+    render(say({ live: r.live, onHeard }));
+    down();
+    await wait(800);
+    up();
+    await settled();
+    expect(r.live.stop).toHaveBeenCalledOnce();
+    expect(onHeard).toHaveBeenCalledWith("hallo");
+  });
+
+  it("a phone that stops listening while you still hold leaves the button on", async () => {
+    const r = recognizer();
+    render(say({ live: r.live }));
+    down();
+    await wait(800);
+    await r.end("");
+    up();
+    await settled();
+    expect(line()).toHaveTextContent("Nothing heard. Try again.");
+    expect(isOff()).toBe(false);
+    down();
+    expect(r.live.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("silence heard by the server is not an answer", async () => {
+    const m = asking();
+    const onHeard = vi.fn();
+    render(say({ onHear: vi.fn(async () => " "), onHeard }));
+    down();
+    await m.allow();
+    await wait(800);
+    up();
+    await settled();
+    expect(onHeard).not.toHaveBeenCalled();
+    expect(line()).toHaveTextContent("Nothing heard. Try again.");
+    expect(isOff()).toBe(false);
+  });
+
+  it("holding again while the browser still asks records when it is ready", async () => {
+    const m = open();
+    down();
+    await wait(800);
+    up();
+    down();
+    await wait(800);
+    await m.allow();
+    expect(m.getUserMedia).toHaveBeenCalledOnce();
+    expect(pressed()).toBe(true);
+    up();
+    await settled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
+  });
+
+  it("another finger neither ends nor stops the hold", async () => {
+    const m = open();
+    fireEvent.pointerDown(button(), { button: 0, pointerId: 1 });
+    await m.allow();
+    await wait(800);
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    fireEvent.pointerCancel(window, { pointerId: 2 });
+    fireEvent.pointerDown(button(), { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(button(), { pointerId: 2 });
+    await settled();
+    expect(pressed()).toBe(true);
+    expect(m.onHear).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await settled();
+    expect(m.onHear).toHaveBeenCalledOnce();
+  });
+
+  it("a click that follows its own pointer, as TalkBack sends it, does not stop", async () => {
+    const r = recognizer();
+    render(say({ live: r.live }));
+    down();
+    up();
+    fireEvent.click(button(), { detail: 0 });
+    await settled();
+    expect(r.live.stop).not.toHaveBeenCalled();
+    expect(pressed()).toBe(true);
+  });
+
+  it("a click without a pointer (Enter, a screen reader) starts and stops", async () => {
+    const m = open();
+    fireEvent.click(button(), { detail: 0 });
+    await m.allow();
+    expect(pressed()).toBe(true);
+    fireEvent.click(button(), { detail: 0 });
+    await settled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
+  });
+
+  it("a held M key does not stop what it started", async () => {
+    const m = open();
+    fireEvent.keyDown(window, { key: "m" });
+    await m.allow();
+    fireEvent.keyDown(window, { key: "m", repeat: true });
+    await settled();
+    expect(pressed()).toBe(true);
+    expect(m.onHear).not.toHaveBeenCalled();
+  });
+
+  it("the line says let go while a press is held, and tap after a tap", async () => {
+    const m = asking();
+    // Nothing heard: the button is ready for the next press.
+    render(say({ onHear: vi.fn(async () => "") }));
+    down();
+    await m.allow();
+    await wait(299);
+    expect(line()).toHaveTextContent("Talking… tap to stop.");
+    await wait(1);
+    expect(line()).toHaveTextContent("Talking… let go to stop.");
+    up();
+    await settled();
+    down();
+    await wait(100);
+    up();
+    await m.allow();
+    await wait(800);
+    expect(line()).toHaveTextContent("Talking… tap to stop.");
+  });
+
+  it("the space bar let go elsewhere ends the hold", async () => {
+    const m = open();
+    fireEvent.keyDown(button(), { key: " " });
+    await m.allow();
+    await wait(800);
+    fireEvent.keyUp(document.body, { key: " " });
+    await settled();
+    expect(m.track.stop).toHaveBeenCalled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
   });
 });

@@ -374,7 +374,16 @@ export function ExerciseCard({
   // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
   const inSentence =
     !!onFoot && mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
-  const fieldProps = { inputRef, text, setText, answered, checking, keys, revealHint };
+  // In your own sentence `?` is punctuation: that exercise has no hint on the key.
+  const fieldProps = {
+    inputRef,
+    text,
+    setText,
+    answered,
+    checking,
+    keys: keys && e.kind !== "use",
+    revealHint,
+  };
   const hintText =
     hints > 0 ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}` : "";
   // A Dutch word on its own can be heard before answering; a sentence only after (it would

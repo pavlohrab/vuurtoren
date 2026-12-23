@@ -1153,6 +1153,21 @@ describe("ExerciseCard: the exercises as the mock has them", () => {
     expect(onSpeak).toHaveBeenCalledWith("het huis");
   });
 
+  it("? in your own sentence is typed", async () => {
+    show(card({ id: "u1", kind: "use", prompt: { text: "huis" }, answer: "huis" }));
+    const field = screen.getByRole("textbox", { name: "Your answer" });
+    await userEvent.type(field, "Waar?");
+    expect(field).toHaveValue("Waar?");
+  });
+
+  it("? in a dictation gives a hint and is not typed", async () => {
+    show(dictation);
+    const field = screen.getByRole("textbox", { name: "The Dutch sentence" });
+    await userEvent.type(field, "?");
+    expect(field).toHaveValue("");
+    expect(screen.getByText(/^h/)).toHaveClass("ex-letters");
+  });
+
   it("the blank of a sentence is named The missing word", () => {
     show(cloze, { onFoot: vi.fn() });
     screen.getByRole("textbox", { name: "The missing word" });
