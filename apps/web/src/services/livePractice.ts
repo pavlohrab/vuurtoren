@@ -295,6 +295,8 @@ interface LessonRules {
   named?: NamedWords;
   /** Words that were found to have nothing to ask: the ones after them get their place. */
   skip?: ReadonlySet<string>;
+  /** Of all the looks after the first together: what the server did not say by then is left out. */
+  later?: TimeLimit;
 }
 /** The words that a lesson by choice names. */
 interface NamedWords {
@@ -397,7 +399,8 @@ const ENOUGH_CHOICES = 6;
 const LOOKUP_BATCH = 500;
 /**
  * How long a lesson of named words waits for the other words' data, which only give wrong choices, and
- * how long a lesson of chosen kinds waits for the server in all.
+ * how long a lesson of chosen kinds waits for the server in all. Every other lesson looks for more
+ * words, when the first ones do not fill it, within the same time.
  */
 const CHOICES_MS = 5000;
 
@@ -1362,7 +1365,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: PracticeOptions,
     lang: string,
     now: number,
-    { plan, named: byName, skip = NO_WORDS }: LessonRules = {},
+    { plan, named: byName, skip = NO_WORDS, later }: LessonRules = {},
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
@@ -1412,6 +1415,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const waiting = states.sort((a, b) => a.due - b.due);
       const poolSize = Math.max(30, size * 4);
       const startDay = await repo.startDay(lang);
+      let more: TimeLimit | undefined;
       for (let left = waiting, pool = poolSize; ; pool *= 2) {
         const first = left.slice(0, pool);
         const keys = first.map((i) => i.key);
@@ -1419,9 +1423,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         const words = { items: first, checks: NO_WORDS, fresh: NO_WORDS, below, startDay };
         const lesson = await startLesson({ ...opts, dueOnly: false, keys, size }, lang, now, {
           plan: words,
+          ...(more ? { later: more } : {}),
         });
         const asked = lesson.filter((e) => !UNGRADED.has(e.kind));
         if (asked.length >= size || left.length <= pool) return lesson;
+        more ??= timeLimit(CHOICES_MS);
         // The others of this pool have nothing to ask.
         const had = new Set(asked.map((e) => itemId(e.key, e.skill)));
         left = left.filter((i, at) => at >= pool || had.has(itemId(i.key, i.skill)));
@@ -1472,6 +1478,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
       texts,
+      later ? { limit: later } : {},
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));
@@ -1480,7 +1487,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    await addTranslations(words);
+    await addTranslations(words, later ? { limit: later } : {});
     // A grammar topic answer is not word practice.
     const practisedKeys = new Set(answers.filter((a) => !a.fromTopic).map((a) => a.key));
     markSentences(words, model, practisedKeys);
@@ -1543,7 +1550,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const again = new Set(nothing().flatMap((w) => (handed?.allowAgain(w.key) ? [w.key] : [])));
     if (again.size > 0) await lookAgain(nothing().filter((w) => again.has(w.key)));
     const own = words.filter((w) => !others.has(w.key));
-    const limit = focus ? timeLimit(CHOICES_MS) : null;
+    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : null);
     if (focus && limit) {
       const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
       // They have no signals, so the lesson does not ask them.
@@ -1592,8 +1599,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : (opts.dueOnly ? dueOwn : own).filter((w) => !asked.has(w.key));
       if (more && none.length > 0) {
         const past = new Set([...skip, ...none.map((w) => w.key)]);
-        const rest = { ...(byName ? { named: byName } : {}), skip: past };
-        return startLesson(opts, lang, now, rest);
+        return startLesson(opts, lang, now, {
+          ...(byName ? { named: byName } : {}),
+          skip: past,
+          later: later ?? timeLimit(CHOICES_MS),
+        });
       }
     }
     // Asked with what a later look may not find: the server's English or sentences.
@@ -2175,13 +2185,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return lessonOfSkills(opts, skills, lang, now);
   }
 
-  /** A lesson in some skills only: the due words in them, or any. `skip` as in startLesson. */
+  /** A lesson in some skills only: the due words in them, or any. `skip`, `later` as in startLesson. */
   async function lessonOfSkills(
     opts: PracticeOptions,
     skills: Skill[],
     lang: string,
     now: number,
-    skip: ReadonlySet<string> = NO_WORDS,
+    { skip = NO_WORDS, later }: Pick<LessonRules, "skip" | "later"> = {},
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
@@ -2231,6 +2241,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       chosen.filter((w) => !isAlong(w)).map((info) => ({ key: info.key, info })),
       model,
       texts,
+      later ? { limit: later } : {},
     );
 
     if (opts.aiSentences) {
@@ -2240,7 +2251,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    const limit = focus ? timeLimit(CHOICES_MS) : null;
+    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : null);
     if (focus && limit) {
       const along = chosen.filter(isAlong);
       words.push(
@@ -2273,7 +2284,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const tried = new Set(chosen.map((w) => w.key));
       const none = [...tried].filter((key) => isDue.has(key) && !asked.has(key));
       if (none.length > 0 && own.some((w) => isDue.has(w.key) && !tried.has(w.key)))
-        return lessonOfSkills(opts, skills, lang, now, new Set([...skip, ...none]));
+        return lessonOfSkills(opts, skills, lang, now, {
+          skip: new Set([...skip, ...none]),
+          later: later ?? timeLimit(CHOICES_MS),
+        });
     }
     const padded = () => padWordChoices(exercises, words, lang);
     return limit ? limit.wait(padded, exercises) : padded();

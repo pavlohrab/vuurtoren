@@ -32,6 +32,7 @@ import {
   sync,
   todaySetup,
   usedApp,
+  waited,
 } from "./todayTestKit.js";
 import { tapped } from "./todayEvents.js";
 
@@ -553,6 +554,62 @@ describe("words that cannot be asked do not hold up the ones after them", () => 
     expect(await kit.practice.askableRefs(refs)).toEqual(new Set());
     expect(await kit.services.startToday()).toBeNull();
     expect((await kit.services.today())!.progress).toMatchObject({ finished: true, left: 0 });
+  });
+});
+
+describe("a server that takes every question and stays silent", () => {
+  afterEach(() => vi.useRealTimers());
+  const TIMEOUT = 120_000;
+  const words = list("leeg", 400);
+  /** The dictionary, the forms with the sentences, and the translator: each once in the first pass. */
+  const FIRST = 3 * TIMEOUT;
+  const LIMIT = 5000;
+  const skills = ALL_SKILLS.filter((k) => k !== "listening");
+  const silent = <T>(late: T) => new Promise<T>((done) => setTimeout(() => done(late), TIMEOUT));
+
+  it.each([
+    ["an ordinary lesson", {}, false],
+    ["the due words", { dueOnly: true }, false],
+    ["the due words on a day with a plan", { dueOnly: true }, true],
+    [
+      "the due words in some skills",
+      { dueOnly: true, skills: ["recall", "form"] as Skill[] },
+      false,
+    ],
+  ])("does not hold up %s with each further look for words", async (_name, opts, planned) => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        ...words.map((k) => stateSet(k, "learning")),
+        ...dueItems(words.length, DAY0 - DAY, words),
+      ],
+      practice: {
+        ...bare(words),
+        dictionary: () => silent({}),
+        translate: () => silent(new Map()),
+        data: {
+          degraded: () => true,
+          forms: () => silent({}),
+          sentences: () => silent({}),
+          similar: () => silent({}),
+        },
+      },
+    });
+    if (planned)
+      await kit.repo.append({
+        type: "TodayPlanned",
+        lang: "nl",
+        day: DAY0,
+        dayEnd: DAY0 + DAY,
+        plan: planOf([]),
+      });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { ms, result } = await waited(() =>
+      kit.services.startPractice({ size: 10, skills, noVoice: true, ...opts }),
+    );
+    expect(result).toEqual([]);
+    expect(ms).toBeLessThanOrEqual(FIRST + LIMIT);
   });
 });
 
