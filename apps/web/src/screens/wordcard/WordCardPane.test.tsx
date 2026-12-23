@@ -350,7 +350,7 @@ describe("the word card outside the reader", () => {
       await button("Undo");
       await user.click(word("fiets"));
       await region("fiets");
-      await says("Not in your words");
+      // At once: a wait would last until Undo's own time is over.
       expect(within(foot()).queryByRole("button", { name: "Undo" })).toBeNull();
     }
   });
