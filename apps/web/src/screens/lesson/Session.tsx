@@ -44,6 +44,7 @@ import { lessonCounts } from "../lessonCounts.js";
 import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
+import { aboutWord } from "./aboutWord.js";
 
 interface SessionProps {
   exercises: Exercise[];
@@ -289,7 +290,7 @@ export function Session({
           keys={feel.keysForAnswers}
           onSpeak={speak}
           continueLabel={last ? "Finish" : "Continue"}
-          onWord={(form, sentence, el) => inspector.open(form, sentence, el)}
+          onWord={(form, sentence, el) => inspector.open(form, sentence, el, aboutWord(current))}
           {...(topic ? { topic } : {})}
           onSaidRight={() => void saidRight()}
           sayDutch={feel.sayDutch}

@@ -11,13 +11,14 @@ import type { AddSource } from "../services/profileTypes.js";
 import { useIsComputer } from "../shell/isComputer.js";
 import { revealAboveSheet } from "../shell/revealAboveSheet.js";
 import { useShell } from "../shell/ShellContext.js";
+import type { AboutWord } from "./lesson/aboutWord.js";
 import { WordCardPane, type WordCardPaneProps } from "./wordcard/WordCardPane.js";
 
-type Target = Pick<WordCardPaneProps, "word" | "written" | "sentence"> & { tap: number };
+type Target = Pick<WordCardPaneProps, "word" | "written" | "sentence" | "about"> & { tap: number };
 
 export interface WordInspectorHandle {
-  /** Open a word as written, with the sentence it stands in. */
-  open: (form: string, sentence?: string, el?: Element | null) => void;
+  /** Open a word as written, with the sentence it stands in and the word its exercise is about. */
+  open: (form: string, sentence?: string, el?: Element | null, about?: AboutWord) => void;
   /** Open a word by its lemma key. */
   openKey: (key: string, el?: Element | null) => void;
   /** The form or key shown now (to mark the chosen word), or null. */
@@ -56,8 +57,8 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     [setInspectorOpen],
   );
   const open = useCallback(
-    (form: string, sentence?: string, el?: Element | null) =>
-      show({ word: form, written: true, sentence }, el),
+    (form: string, sentence?: string, el?: Element | null, about?: AboutWord) =>
+      show({ word: form, written: true, sentence, about }, el),
     [show],
   );
   const openKey = useCallback(

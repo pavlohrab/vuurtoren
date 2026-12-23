@@ -780,7 +780,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     inspectWord,
 
-    async inspectForm(form: string, sentence?: string): Promise<InspectorEntry> {
+    async inspectForm(form, sentence, word): Promise<InspectorEntry> {
       const wanted = normalizeKey(form);
       let key = wanted;
       const l = await lang();
@@ -797,9 +797,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           away = true;
         }
       }
-      // No language server: the dictionary on the device says which word the form is of, unless
-      // the form is a word of the learner's own.
-      if ((away || !sentence) && !(await isOwn(l, wanted))) {
+      // No language server: the exercise says which word the form is of, else the dictionary on the
+      // device, unless the form is a word of the learner's own.
+      if (away && word) key = word;
+      else if ((away || !sentence) && !(await isOwn(l, wanted))) {
         const base = await dictionary.baseHere(wanted, sentence);
         if (base && (away || !(await serverThere(l as NlpLang, form)))) key = base;
       }

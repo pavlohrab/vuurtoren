@@ -1,6 +1,6 @@
 /** The frame of a running lesson: leaving, saving, keys, focus and taps. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
@@ -189,6 +189,66 @@ describe("where leaving goes", () => {
     expect(frame()).not.toBeNull();
     await leave(app.user);
     await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card of a lesson's word that has no English", () => {
+  const SENTENCE = "Een boot vaart door de grachten.";
+  const asks = (over: object) => ({
+    startPractice: async () => [
+      {
+        id: "q",
+        kind: "cloze-typed",
+        skill: "recall",
+        key: "gracht",
+        instruction: "Fill in the missing word",
+        prompt: {
+          text: "Een boot vaart door de ____.",
+          sentence: SENTENCE,
+          blank: [23, 31],
+          hint: "canal",
+        },
+        answer: "grachten",
+        ...over,
+      } as Exercise,
+    ],
+  });
+  /** The entry of a word that no dictionary here knows. */
+  const inspectForm = vi.fn<AppServices["inspectForm"]>(async (form, sentence) => ({
+    ...(await createMockServices({ latencyMs: 0 }).inspectForm("onbekendwoord", sentence)),
+    key: form,
+    lemma: form,
+    surface: form,
+    glosses: [],
+  }));
+  const tap = async (name: string, over = {}) => {
+    const own = createMockServices({ latencyMs: 0, native: true });
+    delete own.comeBack;
+    const { user } = await run(WORDS, { more: { ...own, ...asks(over), inspectForm } });
+    await rested();
+    await user.type(screen.getByRole("textbox"), "grachten{Enter}");
+    await next();
+    const word = document.querySelector<HTMLElement>(`.ex-strip-dutch [data-word="${name}"]`);
+    await user.click(word ?? screen.getByRole("button", { name }));
+    return screen.findByRole("region", { name });
+  };
+
+  it("says the exercise's meaning, on the button too", async () => {
+    const card = await tap("grachten");
+    expect(card.querySelector(".card-meaning")).toHaveTextContent("canal");
+    expect(within(card).getByRole("button", { name: "Learn “canal”" })).toBeInTheDocument();
+    expect(inspectForm).toHaveBeenLastCalledWith("grachten", SENTENCE, "gracht");
+  });
+
+  it("another word of the sentence does not get it", async () => {
+    const card = await tap("boot");
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("canal");
+    expect(inspectForm).toHaveBeenLastCalledWith("boot", SENTENCE, undefined);
+  });
+
+  it("a grammar topic's word does not get it", async () => {
+    expect(await tap("grachten", { fromTopic: true })).toHaveTextContent("No meaning yet");
   });
 });
 

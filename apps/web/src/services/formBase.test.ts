@@ -159,6 +159,16 @@ describe("a form without the language server", () => {
     expect((await live.inspectForm("grachten", "De grachten.")).key).toBe("grachten");
   });
 
+  it.each([true, false])(
+    "the exercise that asks for a word names it (dictionary: %s)",
+    async (dict) => {
+      const { live } = await app(["zijn"], { dict });
+      const entry = await live.inspectForm("was", "Ik was ziek.", "zijn");
+      expect(entry).toMatchObject({ key: "zijn", surface: "was" });
+      expect(entry.anki.noteIds).toHaveLength(1);
+    },
+  );
+
   it("Learn, I know it and Undo act on the word, and no second card is made", async () => {
     const { repo, live } = await app(["gracht"]);
     const look = () => live.inspectForm("grachten", "De grachten zijn mooi.");
@@ -171,7 +181,7 @@ describe("a form without the language server", () => {
     // A new word: the card is the word's, under every form.
     const { noteId } = await live.addToAnki(await live.inspectForm("mooie", "Een mooie stad."));
     expect((await live.inspectForm("mooiere", "Een mooiere stad.")).anki.noteIds).toEqual([noteId]);
-    await live.removeWord(noteId);
+    await live.removeWord!(noteId);
     expect((await repo.words("nl")).map((w) => w.key)).toEqual(["gracht"]);
   });
 
@@ -185,5 +195,6 @@ describe("a form without the language server", () => {
     );
     expect((await live.inspectForm("grachten", "Grachten.")).key).toBe("grachten");
     expect((await live.inspectForm("grachten")).key).toBe("grachten");
+    expect((await live.inspectForm("grachten", "Grachten.", "gracht")).key).toBe("grachten");
   });
 });

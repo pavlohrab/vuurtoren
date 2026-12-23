@@ -3,8 +3,16 @@
  * them to `WordCard`. In a `WordCardSheet` on a phone, else a column.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { type InspectorEntry, splitMeaningKey } from "@app/core";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type InspectorEntry, normalizeKey, splitMeaningKey } from "@app/core";
 import {
   AddToAnki,
   type CardAct,
@@ -18,6 +26,7 @@ import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import { useServices } from "../../services/context.js";
 import type { AddSource } from "../../services/profileTypes.js";
 import { useBackClose } from "../../shell/backStack.js";
+import type { AboutWord } from "../lesson/aboutWord.js";
 import { useWordActions } from "../useWordActions.js";
 import { SentenceTab } from "./SentenceTab.js";
 import { WordPeek, WordTab } from "./WordTab.js";
@@ -52,8 +61,8 @@ export interface WordCardPaneProps {
   word: string;
   written?: boolean;
   sentence?: string | undefined;
-  /** The English that Learn names when the word's entry has none. */
-  meaning?: string | undefined;
+  /** The word the exercise is about: when it is this one, its English stands in for a missing one. */
+  about?: AboutWord | undefined;
   /** The deck that a new card goes to. */
   source: AddSource;
   as: "sheet" | "region";
@@ -71,7 +80,7 @@ export interface WordCardPaneProps {
 type Step = { key: string; from: string };
 
 export function WordCardPane(p: WordCardPaneProps) {
-  const { word, written = false, sentence, as, onClose } = p;
+  const { word, written = false, sentence, about, as, onClose } = p;
   const services = useServices();
   const native = useNativeMode();
   const audio = useReaderAudio();
@@ -94,13 +103,22 @@ export function WordCardPane(p: WordCardPaneProps) {
 
   const byForm = written && !step;
   const key = step?.key ?? word;
+  const isAsked = byForm && !!about?.form && normalizeKey(about.form) === normalizeKey(word);
+  const asks = isAsked ? about.key : undefined;
   const inspect = useQuery({
     // "inspect-word" first: the word actions refresh it after Add, Mark known…
-    queryKey: ["inspect-word", "card", key, byForm, byForm ? (sentence ?? null) : null],
-    queryFn: () => (byForm ? services.inspectForm(word, sentence) : services.inspectWord(key)),
+    queryKey: ["inspect-word", "card", key, byForm, byForm ? (sentence ?? null) : null, asks],
+    queryFn: () =>
+      byForm ? services.inspectForm(word, sentence, asks) : services.inspectWord(key),
   });
   // A failed read leaves no old copy to act on.
-  const entry: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
+  const read: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
+  const entry = useMemo(() => {
+    if (!read || !byForm || !about?.meaning || read.glosses.length || read.sentenceGloss)
+      return read;
+    const same = splitMeaningKey(read.key).lemma === splitMeaningKey(about.key).lemma;
+    return same || isAsked ? { ...read, glosses: [about.meaning] } : read;
+  }, [read, byForm, isAsked, about]);
   // The text that the word's own sentence is from.
   const texts = useQuery({
     queryKey: ["texts"],
@@ -254,7 +272,7 @@ export function WordCardPane(p: WordCardPaneProps) {
               native,
               busy,
               canUndo: !does.onUndo ? null : does.undoLabel ? "known" : "added",
-              meaning: p.meaning ?? entry?.glosses[0],
+              meaning: entry?.glosses[0],
               deck: addDeck?.deck,
             })}
             stateKey={wordId}
