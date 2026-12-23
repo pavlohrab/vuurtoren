@@ -5,12 +5,11 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { type GrammarHit, hitsInSentence, type SegmentPlan } from "@app/core";
+import { type GrammarHit, type SegmentPlan } from "@app/core";
 import { type GrammarTopic, grammarTopic } from "@app/content";
 import { scrollBehavior } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { ReadingView } from "../../services/types.js";
-import { notesFor } from "../GrammarNotes.js";
 import { topicsReadyChanged } from "../grammar/topicReady.js";
 import {
   hitsForTopic,
@@ -115,19 +114,6 @@ export function useReaderGrammar({
   markContext: MarkContext;
   setRecent: (topics: string[]) => void;
 } & ReturnType<typeof useGrammarChoice>) {
-  const selectedSent = selected !== null ? data?.tokens[selected]?.sent : undefined;
-  const sentenceGrammar = useMemo(
-    () =>
-      selectedSent === undefined
-        ? []
-        : notesFor(hitsInSentence(hits, selectedSent)).map(({ topic, note }) => ({
-            id: topic.id,
-            title: topic.title,
-            note,
-          })),
-    [hits, selectedSent],
-  );
-
   // The pages whose grammar shows: the same ones as the English, in Book too (a spread shows two
   // pages, and a mark sits in the margin, so it does not move the text).
   const grammarPages = useMemo(
@@ -250,7 +236,6 @@ export function useReaderGrammar({
     goToWord(focusHits[next]?.tokens[0]);
   };
   return {
-    sentenceGrammar,
     markLabels,
     openMarkData,
     spotlights,

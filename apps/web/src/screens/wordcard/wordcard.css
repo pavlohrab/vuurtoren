@@ -437,41 +437,41 @@
   height: 44px;
   transform: translateY(-50%);
 }
-/* The reader's Sentence tab: the Dutch as on the tab outside it, its English 15 px. */
+/* The reader's Sentence tab, while the card shows a word opened from it. */
 .k-wc .sentence-panel-text [lang="en"] {
   margin-top: 2px;
   font-size: 15px;
 }
 /* The grammar of the sentence, as on the Word tab. */
-.k-wc .sentence-panel > section > h3 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
+.k-wc .sentence-panel:has(> .wc-section) {
+  gap: 20px;
+  margin-top: 0;
+}
+.k-wc .sentence-panel > .sentence-chat.wc-section {
+  margin-top: 8px;
+}
+.k-wc .sentence-panel > .sentence-chat.wc-section:first-child {
+  margin-top: 28px;
 }
 .k-wc .sentence-grammar {
   gap: 18px;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: 15px;
 }
-.k-wc .sentence-grammar-actions {
-  gap: 0 24px;
+.k-wc .sentence-grammar p {
+  margin: 0;
 }
-:root .k-wc[data-look="0.5"] .sentence-grammar-actions .k-link {
-  position: relative;
-  min-height: 32px;
-  font-size: 13px;
-  font-weight: 600;
-}
-:root .k-wc[data-look="0.5"] .sentence-grammar-actions button.k-link {
+.k-wc .sentence-frequent {
+  display: grid;
+  gap: 4px;
   color: var(--ink-muted);
-  font-weight: 400;
 }
-.k-wc .sentence-grammar-actions .k-link::before {
-  content: "";
-  position: absolute;
-  inset: 50% 0 auto;
-  height: 44px;
-  transform: translateY(-50%);
+.k-wc .sentence-grammar + .sentence-frequent {
+  margin-top: 16px;
+}
+.k-wc .sentence-frequent > p {
+  margin: 0;
+  font-size: 13px;
 }

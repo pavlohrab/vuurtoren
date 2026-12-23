@@ -1,22 +1,48 @@
 /**
- * The word card's Sentence tab outside the reader: the sentence, its English, the text it is from
- * and "Explain this sentence". The word pairs and the grammar need the reader's page.
+ * The word card's Sentence tab: the sentence, its English, the text it is from and "Explain this
+ * sentence". In the reader (`reader`) a tap colors a word with its English, and Structure and
+ * Grammar in this sentence follow.
  */
-import type { InspectorEntry } from "@app/core";
-import { SentencePanel } from "../ReaderAI.js";
+import type { AnalyzedToken, InspectorEntry, SentencePairs } from "@app/core";
+import { useCallback, useMemo, useState } from "react";
+import { type SentenceGrammar, SentencePanel } from "../ReaderAI.js";
+import { SentenceFrameView } from "../reader/SentenceFrameView.js";
+import { PairedSentence } from "./PairedSentence.js";
+import { type PairMark, pairedDutch, TAB_COLORS, tapPair, usePick } from "./pairMarks.js";
 import "./wordcard.css";
+
+/** The sentence as the reader has it. */
+export interface ReaderSentence {
+  tokens: readonly AnalyzedToken[];
+  sent: number;
+  /** The text's content: words are slices of it. */
+  text: string;
+  /** The card's word, colored with its English when the tab opens. */
+  word?: number | undefined;
+  pairs: SentencePairs | null;
+  grammar: SentenceGrammar[];
+  onShowInText(topic: string): void;
+}
 
 export function SentenceTab({
   entry,
   sentence = entry.sentence,
   english = sentence === entry.sentence ? entry.sentenceTranslation : undefined,
   from,
+  reader,
 }: {
   entry: InspectorEntry;
   sentence?: string | undefined;
   english?: string | undefined;
   from?: { title: string; textId: string } | undefined;
+  reader?: ReaderSentence | undefined;
 }) {
+  if (reader)
+    return (
+      <div className="wc-sentence">
+        <InReader sentence={sentence} english={english} reader={reader} />
+      </div>
+    );
   const [start, end] = sentence === entry.sentence ? entry.sentenceHighlight : [0, 0];
   return (
     <div className="wc-sentence">
@@ -49,5 +75,77 @@ export function SentenceTab({
         }
       />
     </div>
+  );
+}
+
+function InReader({
+  sentence,
+  english,
+  reader: { tokens, sent, text, word, pairs: given, grammar, onShowInText },
+}: {
+  sentence: string;
+  english: string | undefined;
+  reader: ReaderSentence;
+}) {
+  // A late answer for another sentence is not this one's.
+  const pairs = given?.sent === sent ? given : null;
+  const start = (): PairMark[] =>
+    word === undefined ? [] : [{ c: TAB_COLORS[0]!, tokens: [word] }];
+  const [kept, setKept] = useState({ word, sent, marks: start(), tapped: false });
+  if (kept.word !== word || kept.sent !== sent)
+    setKept({ word, sent, marks: start(), tapped: false });
+  // The pairs can come after a word was colored: its partners join it then.
+  const marks = useMemo(
+    () =>
+      kept.marks.map((m) => ({
+        ...m,
+        tokens: [...new Set(m.tokens.flatMap((i) => [i, ...pairedDutch(pairs, "nl", i)]))],
+      })),
+    [kept.marks, pairs],
+  );
+  const mark = useCallback(
+    (picked: number[], add: boolean) =>
+      setKept({ word, sent, marks: tapPair(marks, picked, add, TAB_COLORS), tapped: true }),
+    [marks, word, sent],
+  );
+  const bind = usePick(mark);
+  // Structure takes the colors of a tap. Until then the card's word is colored in the sentence only.
+  const colors = useMemo(
+    () => new Map(kept.tapped ? marks.flatMap((m) => m.tokens.map((i) => [i, m.c] as const)) : []),
+    [marks, kept.tapped],
+  );
+  const bindWord = (i: number) => {
+    const own = pairedDutch(pairs, "nl", i);
+    return bind(own.length ? own : [i]);
+  };
+  const dutchOf = (i: number) => text.slice(tokens[i]?.start, tokens[i]?.end);
+  return (
+    <SentencePanel
+      sentence={sentence}
+      grammar={grammar}
+      onFocusTopic={onShowInText}
+      text={
+        <PairedSentence
+          tokens={tokens}
+          sent={sent}
+          text={text}
+          dutchOf={dutchOf}
+          pairs={pairs}
+          english={english ?? null}
+          marked={marks}
+          onMark={mark}
+        />
+      }
+      frame={
+        <SentenceFrameView
+          key={sent}
+          tokens={tokens}
+          sent={sent}
+          text={text}
+          marked={colors}
+          bindWord={bindWord}
+        />
+      }
+    />
   );
 }

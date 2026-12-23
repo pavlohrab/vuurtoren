@@ -1,14 +1,16 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import type { GrammarHit } from "@app/core";
+import { type GrammarHit, hitsInSentence } from "@app/core";
 import { WordCardSheet } from "@app/ui";
 import type { ReadingView } from "../../services/types.js";
 import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
+import { notesFor } from "../GrammarNotes.js";
 import { SentencePanel } from "../ReaderAI.js";
 import type { useWordActions } from "../useWordActions.js";
+import { SentenceTab } from "../wordcard/SentenceTab.js";
 import { WordCardBody } from "../wordcard/WordCardBody.js";
+import { isFrequent } from "./grammarMarks.js";
 import { pulseSaved } from "./savedPulse.js";
-import { SentenceTab } from "./SentenceTab.js";
 import type { useReaderEnglish } from "./useReaderEnglish.js";
 import type { useReaderGrammar } from "./useReaderGrammar.js";
 import { useCardWords, type useWordCard } from "./useWordCard.js";
@@ -44,7 +46,7 @@ export function ReaderCard({
   changed,
   hits,
   english: { tabSent, tabPairs },
-  grammar: { sentenceGrammar, showInText },
+  grammar: { showInText },
 }: {
   /** The shell's place for the card on a computer. */
   inspectorEl: HTMLElement | null;
@@ -61,7 +63,7 @@ export function ReaderCard({
   hits: readonly GrammarHit[];
   /** The sentence of the Sentence tab, and its word pairs. */
   english: Pick<ReturnType<typeof useReaderEnglish>, "tabSent" | "tabPairs">;
-  grammar: Pick<ReturnType<typeof useReaderGrammar>, "sentenceGrammar" | "showInText">;
+  grammar: Pick<ReturnType<typeof useReaderGrammar>, "showInText">;
 }) {
   const phone = usePhoneWindow();
   // On its way out the card still shows its word.
@@ -75,6 +77,19 @@ export function ReaderCard({
     i,
     stack,
     open,
+  );
+
+  // Of the sentence shown, which is the entry's and not yet that of a word just tapped.
+  const sent = entry ? data.tokens[entry.tokenIndex]?.sent : undefined;
+  const sentenceGrammar = useMemo(
+    () =>
+      notesFor(sent === undefined ? [] : hitsInSentence(hits, sent)).map(({ topic, note }) => ({
+        id: topic.id,
+        title: topic.title,
+        note,
+        frequent: isFrequent(topic),
+      })),
+    [hits, sent],
   );
 
   // A tap on plain text closes the sheet, and the page neither turns nor shows its bars for it.
@@ -140,28 +155,29 @@ export function ReaderCard({
         ) : undefined
       }
       sentence={
-        <div className="wc-sentence">
-          {entry?.sentence && tabSent !== undefined ? (
-            <SentenceTab
-              key={tabSent}
-              tokens={data.tokens}
-              sent={tabSent}
-              text={data.text.content}
-              sentence={entry.sentence}
-              translation={entry.sentenceTranslation}
-              pairs={tabPairs}
-              grammar={sentenceGrammar}
-              onFocusTopic={showInText}
-            />
-          ) : (
+        entry?.sentence && tabSent !== undefined ? (
+          <SentenceTab
+            entry={entry}
+            reader={{
+              tokens: data.tokens,
+              sent: tabSent,
+              text: data.text.content,
+              word: entry.tokenIndex,
+              pairs: tabPairs ?? null,
+              grammar: sentenceGrammar,
+              onShowInText: showInText,
+            }}
+          />
+        ) : (
+          <div className="wc-sentence">
             <SentencePanel
               sentence={entry?.sentence}
               translation={entry?.sentenceTranslation}
               grammar={sentenceGrammar}
               onFocusTopic={showInText}
             />
-          )}
-        </div>
+          </div>
+        )
       }
     />
   );

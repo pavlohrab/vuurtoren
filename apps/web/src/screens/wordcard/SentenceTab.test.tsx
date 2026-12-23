@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import type { InspectorEntry } from "@app/core";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { AnalyzedToken, InspectorEntry, SentencePairs } from "@app/core";
 import { describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
-import { SentenceTab } from "./SentenceTab.js";
+import { TranslatePop } from "../reader/annotations/TranslatePop.js";
+import { type ReaderSentence, SentenceTab } from "./SentenceTab.js";
 
 const ENTRY = {
   sentence: "Ik woon in Utrecht.",
@@ -58,8 +60,222 @@ describe("the Sentence tab", () => {
     expect(screen.queryByText("I live in Utrecht.")).toBeNull();
   });
 
+  it("outside the reader the tab has no Structure", () => {
+    show(ENTRY, false);
+    expect(screen.queryByRole("heading", { name: "Structure" })).toBeNull();
+    expect(screen.queryByText("Word types")).toBeNull();
+  });
+
   it("the title takes its direction from its own letters", () => {
     show(ENTRY, false);
     expect(screen.getByText("Een dag in Utrecht")).toHaveAttribute("dir", "auto");
+  });
+});
+
+const TEXT = "Na een tijdje doet ze haar mond open.";
+const ROWS: [string, string, string, number, string, number?][] = [
+  ["Na", "ADP", "case", 2, ""],
+  ["een", "DET", "det", 2, ""],
+  ["tijdje", "NOUN", "obl", 3, ""],
+  ["doet", "VERB", "ROOT", 3, "Fin"],
+  ["ze", "PRON", "nsubj", 3, ""],
+  ["haar", "PRON", "nmod:poss", 6, ""],
+  ["mond", "NOUN", "obj", 3, ""],
+  ["open", "ADJ", "compound:prt", 3, "", 3],
+  [".", "PUNCT", "punct", 3, ""],
+];
+const TOKENS: AnalyzedToken[] = (() => {
+  let from = 0;
+  return ROWS.map(([text, pos, dep, head, form, prt], i) => {
+    const start = TEXT.indexOf(text, from);
+    from = start + text.length;
+    return {
+      i,
+      text,
+      lemma: text.toLowerCase(),
+      alt_lemmas: [],
+      pos,
+      morph: form ? `VerbForm=${form}` : "",
+      dep,
+      head,
+      sent: 0,
+      start,
+      end: start + text.length,
+      is_word: pos !== "PUNCT",
+      is_propn: false,
+      is_num: false,
+      particle_of: prt ?? null,
+      zipf: 5,
+    } as AnalyzedToken;
+  });
+})();
+
+const PAIRS: SentencePairs = {
+  sent: 0,
+  english: "After a while she opens her mouth.",
+  englishTokens: [
+    { start: 0, end: 5, text: "After" },
+    { start: 6, end: 7, text: "a" },
+    { start: 8, end: 13, text: "while" },
+    { start: 14, end: 17, text: "she" },
+    { start: 18, end: 23, text: "opens" },
+    { start: 24, end: 27, text: "her" },
+    { start: 28, end: 33, text: "mouth" },
+    { start: 33, end: 34, text: "." },
+  ],
+  pairs: [
+    { nl: [3, 7], en: [4], confidence: 0.9 },
+    { nl: [4], en: [3], confidence: 0.9 },
+    { nl: [6], en: [6], confidence: 0.9 },
+  ],
+  source: "story",
+};
+
+const READER: ReaderSentence = {
+  tokens: TOKENS,
+  sent: 0,
+  text: TEXT,
+  pairs: PAIRS,
+  grammar: [],
+  onShowInText: () => undefined,
+};
+
+function showInReader(over: Partial<ReaderSentence> = {}) {
+  const services = createMockServices({ latencyMs: 0 });
+  const client = new QueryClient();
+  const entry = { sentence: TEXT, sentenceTranslation: "After a while." } as InspectorEntry;
+  const tab = (more: Partial<ReaderSentence>) => (
+    <ServicesProvider services={services}>
+      <QueryClientProvider client={client}>
+        <SentenceTab entry={entry} reader={{ ...READER, ...more }} />
+      </QueryClientProvider>
+    </ServicesProvider>
+  );
+  const view = render(tab(over));
+  return { ...view, again: (more: Partial<ReaderSentence>) => view.rerender(tab(more)) };
+}
+
+const colours = (name: string) =>
+  screen.getAllByRole("button", { name }).map((b) => b.getAttribute("data-c"));
+
+describe("the Sentence tab in the reader", () => {
+  it("has no hint about marking more words", () => {
+    showInReader();
+    expect(screen.queryByText(/add it to this phrase/)).toBeNull();
+  });
+
+  it("a tap lights a word and its partners; Ctrl-click adds the next colour", async () => {
+    const user = userEvent.setup();
+    showInReader();
+    // in the parts: "doet" lights up with "open" and the English "opens"
+    await user.click(screen.getAllByRole("button", { name: "doet" }).at(-1)!);
+    expect(colours("doet")).toEqual(["yellow", "yellow"]);
+    expect(colours("open")).toEqual(["yellow", "yellow"]);
+    expect(colours("opens")).toEqual(["yellow"]);
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByRole("button", { name: "mouth" }));
+    await user.keyboard("{/Control}");
+    expect(colours("mond")).toEqual(["green", "green"]);
+    expect(colours("doet")).toEqual(["yellow", "yellow"]);
+    // a plain tap starts over
+    await user.click(screen.getAllByRole("button", { name: "ze" })[0]!);
+    expect(colours("ze")).toEqual(["yellow", "yellow"]);
+    expect(colours("she")).toEqual(["yellow"]);
+    expect(colours("mond")).toEqual([null, null]);
+  });
+
+  it("a colored word says its partner to a screen reader", async () => {
+    showInReader();
+    const opens = screen.getByRole("button", { name: "opens" });
+    expect(opens).not.toHaveAttribute("aria-description");
+    await userEvent.click(opens);
+    expect(opens).toHaveAttribute("aria-pressed", "true");
+    expect(opens).toHaveAttribute("aria-description", "doet open");
+    expect(screen.getAllByRole("button", { name: "open" })[0]).toHaveAttribute(
+      "aria-description",
+      "opens",
+    );
+  });
+
+  it("the word of the card is colored with its English, also when the pairs come later", async () => {
+    const { again } = showInReader({ word: 7, pairs: null });
+    expect(screen.getByText("After a while.")).toBeVisible();
+    // In the sentence, and not in Structure before a tap.
+    expect(colours("open")).toEqual(["yellow", null]);
+    again({ word: 7 });
+    expect(colours("opens")).toEqual(["yellow"]);
+    expect(colours("doet")).toEqual(["yellow", null]);
+    // Another word of the same sentence.
+    again({ word: 4 });
+    expect(colours("she")).toEqual(["yellow"]);
+    expect(colours("opens")).toEqual([null]);
+  });
+
+  it("a tap just beside a word goes to the nearest one, and one on a word without English to none", async () => {
+    showInReader();
+    const box = (el: HTMLElement, x: number) =>
+      vi
+        .spyOn(el, "getClientRects")
+        .mockReturnValue([new DOMRect(x, 0, 30, 18)] as unknown as DOMRectList);
+    box(screen.getByRole("button", { name: "she" }), 100);
+    box(screen.getByRole("button", { name: "opens" }), 140);
+    const english = document.querySelector('.wc-pairs [lang="en"]')!;
+    fireEvent.click(screen.getByText("while"), { clientX: 98, clientY: 9 });
+    expect(colours("she")).toEqual([null]);
+    fireEvent.click(english, { clientX: 133, clientY: 24 });
+    expect(colours("she")).toEqual(["yellow"]);
+    fireEvent.click(english, { clientX: 137, clientY: 24, ctrlKey: true });
+    expect(colours("opens")).toEqual(["green"]);
+    // Too far from every word.
+    fireEvent.click(english, { clientX: 300, clientY: 9 });
+    expect(colours("she")).toEqual(["yellow"]);
+  });
+
+  it("a full stop stays on the line of its word", () => {
+    showInReader();
+    const [dutch, english] = [...document.querySelectorAll(".wc-pairs .tr-hold")].map(
+      (e) => e.textContent,
+    );
+    expect(dutch).toBe("open.");
+    expect(english).toBe("mouth.");
+  });
+
+  it("pairs of another sentence never show under this one", () => {
+    showInReader({ pairs: { ...PAIRS, sent: 1 } });
+    expect(screen.queryByText("mouth")).toBeNull();
+    expect(screen.getByText("After a while.")).toBeVisible();
+  });
+
+  it("Translate and the tab give the same pair the same color", async () => {
+    const user = userEvent.setup();
+    const { container } = showInReader();
+    const services = {
+      ...createMockServices({ latencyMs: 0 }),
+      sentencePairs: async () => [PAIRS],
+    };
+    const translate = render(
+      <ServicesProvider services={services}>
+        <QueryClientProvider client={new QueryClient()}>
+          <TranslatePop
+            textId="t"
+            sents={[0]}
+            sentenceText={() => TEXT}
+            onMarks={() => undefined}
+          />
+        </QueryClientProvider>
+      </ServicesProvider>,
+    );
+    const tab = within(container);
+    const pop = within(translate.container);
+    await pop.findByRole("button", { name: "mouth" });
+    await user.keyboard("{Control>}");
+    for (const name of ["mouth", "opens", "she"]) {
+      await user.click(tab.getByRole("button", { name }));
+      await user.click(pop.getByRole("button", { name }));
+      const color = pop.getByRole("button", { name }).dataset["c"];
+      expect(color).toBeTruthy();
+      expect(tab.getByRole("button", { name }).dataset["c"]).toBe(color);
+    }
+    await user.keyboard("{/Control}");
   });
 });

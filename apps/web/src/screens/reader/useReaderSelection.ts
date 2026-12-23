@@ -136,6 +136,10 @@ export function useReaderSelection({
     const ts = data?.tokens.filter((t) => t.sent === n) ?? [];
     return ts.length ? data!.text.content.slice(ts[0]!.start, ts[ts.length - 1]!.end) : "";
   };
+  const wordText = (i: number) => {
+    const t = data?.tokens[i];
+    return t ? data.text.content.slice(t.start, t.end) : "";
+  };
   /** The colors of the highlights over these tokens. */
   const colorsUnder = (tokens: number[]) =>
     placedHighlights
@@ -351,6 +355,7 @@ export function useReaderSelection({
     highlighted,
     selSents,
     sentenceText,
+    wordText,
     colorsUnder,
     hlHeld,
     onSelBarSide,

@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../services/context.js";
 import { createMockAI } from "../services/mockAI.js";
 import { createMockServices } from "../services/mock.js";
-import { SentencePanel } from "./ReaderAI.js";
+import { type SentenceGrammar, SentencePanel } from "./ReaderAI.js";
 
 function renderExplain(configured: boolean) {
   const services = {
@@ -50,37 +50,60 @@ describe("the Sentence tab", () => {
   });
 });
 
+const SEPARABLE = { id: "separable-verbs", title: "Separable verbs", note: "bel … op" };
+const PRONOUNS = {
+  id: "personal-pronouns",
+  title: "Personal pronouns",
+  note: "Ik is the subject.",
+  frequent: true,
+};
+
+async function showGrammar(grammar: SentenceGrammar[]) {
+  const onFocusTopic = vi.fn();
+  const services = {
+    ...createMockServices({ latencyMs: 0 }),
+    ...createMockAI(() => Promise.resolve(), { configured: false }),
+  };
+  const Panel = () => (
+    <SentencePanel sentence="Ik bel je op." grammar={grammar} onFocusTopic={onFocusTopic} />
+  );
+  const router = createRouter({
+    routeTree: createRootRoute({ component: Panel }),
+    history: createMemoryHistory(),
+  });
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider services={services}>
+        <RouterProvider router={router} />
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { name: "Grammar in this sentence" });
+  return { ...view, onFocusTopic };
+}
+
 describe("grammar in the Sentence tab", () => {
   it("each topic can be focused and opened, also on a phone with no margin marks", async () => {
-    const onFocusTopic = vi.fn();
-    const services = {
-      ...createMockServices({ latencyMs: 0 }),
-      ...createMockAI(() => Promise.resolve(), { configured: false }),
-    };
-    const Panel = () => (
-      <SentencePanel
-        sentence="Ik bel je op."
-        grammar={[{ id: "separable-verbs", title: "Separable verbs", note: "bel … op" }]}
-        onFocusTopic={onFocusTopic}
-      />
-    );
-    const router = createRouter({
-      routeTree: createRootRoute({ component: Panel }),
-      history: createMemoryHistory(),
-    });
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ServicesProvider services={services}>
-          <RouterProvider router={router} />
-        </ServicesProvider>
-      </QueryClientProvider>,
-    );
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Show in the text" }));
+    const { onFocusTopic } = await showGrammar([SEPARABLE]);
+    // The topic's name is its link, and comes before Show in the text.
+    const link = screen.getByRole("link", { name: "Open the topic: Separable verbs" });
+    expect(link).toHaveTextContent(/^Separable verbs$/);
+    expect(link).toHaveAttribute("href", "/grammar/separable-verbs");
+    const show = screen.getByRole("button", { name: "Show in the text: Separable verbs" });
+    expect(link.compareDocumentPosition(show)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.setup().click(show);
     expect(onFocusTopic).toHaveBeenCalledWith("separable-verbs");
-    expect(screen.getByRole("link", { name: "Open the topic" })).toHaveAttribute(
-      "href",
-      "/grammar/separable-verbs",
+  });
+
+  it("frequent topics are last under their label", async () => {
+    const { container } = await showGrammar([PRONOUNS, SEPARABLE]);
+    expect(container.querySelector(".sentence-panel")!.textContent).toMatch(
+      /bel … op.*Common in every text.*Ik is the subject/,
     );
+  });
+
+  it("no label without frequent topics", async () => {
+    await showGrammar([SEPARABLE]);
+    expect(screen.queryByText("Common in every text")).toBeNull();
   });
 });

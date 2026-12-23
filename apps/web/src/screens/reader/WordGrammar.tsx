@@ -1,6 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, Highlighter } from "lucide-react";
-import { useReaderLeave } from "./readerReturn.js";
+import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import {
   type AnalyzedToken,
@@ -13,6 +11,7 @@ import { type GrammarTopic, grammarTopic } from "@app/content";
 import { notesFor } from "../GrammarNotes.js";
 import { inline } from "../Markdown.js";
 import { hitsForTopic } from "./grammarMarks.js";
+import { TopicActions } from "./TopicActions.js";
 
 /** Lines shown before "More about this word". */
 const VISIBLE = 3;
@@ -67,7 +66,6 @@ export function WordGrammar({
   article?: string | undefined;
   onFocus: (topic: GrammarTopic) => void;
 }) {
-  const leave = useReaderLeave();
   const { lines, order } = useMemo(
     () => wordGrammarLines(tokens, index, hits, article),
     [tokens, index, hits, article],
@@ -83,27 +81,13 @@ export function WordGrammar({
     <li key={l.key} className={`word-grammar-line ${cls}`}>
       <p>{l.text}</p>
       {l.topic ? (
-        <div className="word-grammar-actions">
-          <Link
-            to="/grammar/$topic"
-            params={{ topic: l.topic.id }}
-            className="k-link"
-            onClick={() => leave?.(l.topic!.id)}
-            aria-label={`Open the topic: ${l.topic.title}`}
-          >
-            {l.topic.title}
-          </Link>
-          {hitsForTopic(hits, l.topic).length > 0 ? (
-            <button
-              type="button"
-              className="word-grammar-focus"
-              aria-label={`Show in the text: ${l.topic.title}`}
-              onClick={() => l.topic && onFocus(l.topic)}
-            >
-              <Highlighter size={14} aria-hidden /> Show in the text
-            </button>
-          ) : null}
-        </div>
+        <TopicActions
+          id={l.topic.id}
+          title={l.topic.title}
+          onShow={
+            hitsForTopic(hits, l.topic).length > 0 ? () => l.topic && onFocus(l.topic) : undefined
+          }
+        />
       ) : null}
     </li>
   );

@@ -1,130 +1,196 @@
-/* The Sentence tab's frame (SentenceFrameView.tsx): one row per clause, a label under each part;
-   a clause inside another sits under it, indented, and shows as […] where it belongs. */
-.sframe-scroll {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  padding-bottom: 4px;
+/* Structure on the Sentence tab (SentenceFrameView.tsx): one row per clause, a label under each
+   part; a clause inside another sits under it, indented, and shows as […] where it belongs. */
+.sframe-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
 }
-.sframe-rows {
-  width: max-content;
-  min-width: 100%;
+.k-wc .wc-section .sframe-head h3 {
+  margin: 0;
 }
-.sframe-row {
-  display: grid;
-  gap: 4px;
+.sframe-types {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--ink-muted);
+  font: 500 13px/1.3 var(--font-ui);
+  cursor: pointer;
+}
+.sframe-types[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--tower);
+  color: var(--ink);
+  font-weight: 600;
 }
 .sframe-row + .sframe-row {
-  margin-top: 6px;
+  margin-top: 16px;
 }
 .sframe-rowlabel {
-  justify-self: start;
+  position: relative;
+  display: block;
+  margin-bottom: 8px;
   padding: 0;
   border: 0;
   background: none;
-  font-size: 12px;
   color: var(--ink-muted);
+  font: 400 13px/1.45 var(--font-ui);
+  text-align: left;
   cursor: pointer;
 }
-.sframe-rowlabel[aria-pressed="true"] {
+/* Drawn as high as their line and pressed on 44 px. */
+:is(.sframe-types, .sframe-rowlabel)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateY(-50%);
+}
+:is(.sframe-rowlabel, .sframe-label)[aria-pressed="true"] {
   color: var(--accent);
-}
-.sframe-nested {
-  color: var(--ink-muted);
-}
-.sframe-none {
-  margin: 0;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.sframe {
-  display: grid;
-  gap: 8px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--hairline);
 }
 .sframe-line {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 4px 14px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   font-family: var(--font-reading);
   font-size: 17px;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 .sframe-part {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  justify-content: flex-end;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 2px 2px 6px;
+  border-bottom: 2px solid var(--line-strong);
 }
-.sframe-words {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  gap: 0 0.3em;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 2px;
+.sframe-part[data-verb] {
+  border-color: var(--accent);
 }
 .sframe-part[data-verb] .sframe-words {
   color: var(--accent);
-  border-bottom-color: var(--accent);
+}
+.sframe-words {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 0 0.27em;
 }
 .sframe-word {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .sframe-word[aria-pressed="true"] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.sframe-kind {
-  font-family: var(--font-ui);
-  font-size: 10.5px;
+:is(.sframe-types, .sframe-rowlabel, .sframe-label, .sframe-word):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sframe-nested {
   color: var(--ink-muted);
-  line-height: 1.2;
+}
+.sframe-nested sup {
+  margin-inline-start: 1px;
+  font-size: 0.6em;
+}
+.sframe-kind {
+  color: var(--ink-muted);
+  font: 400 13px/1.2 var(--font-ui);
 }
 .sframe-label {
   padding: 0;
   border: 0;
   background: none;
-  font: 500 11.5px var(--font-ui);
   color: var(--ink-muted);
+  font: 400 13px/1.45 var(--font-ui);
   cursor: pointer;
 }
-.sframe-label[aria-pressed="true"] {
-  color: var(--accent);
-}
-.sframe-by {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-muted);
-}
+.sframe-none,
 .sframe-doubt {
   margin: 0;
-  font-size: 13px;
   color: var(--ink-muted);
-  font-style: italic;
+  font-size: 13px;
+}
+.sframe-none {
+  margin-bottom: 8px;
+}
+.sframe-doubt {
+  margin-top: 4px;
 }
 .sframe-why {
-  margin: 0;
-  font-size: 14px;
-  min-height: 1.4em;
+  margin: 10px 0 0;
+  font-size: 15px;
 }
-.sframe-types {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+.sframe-why[data-hint] {
   color: var(--ink-muted);
+  font-size: 13px;
+}
+/* A clause about a word: the word lights up when its row's label is tapped. */
+.sframe-word[data-about] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The sentence with its English (PairedSentence.tsx). Its colors are Translate's (select.css),
+   then four more. */
+.k-wc .wc-sentence:has(> .wc-pairs) {
+  margin-top: 4px;
+}
+.wc-pairs p {
+  margin: 0;
+}
+.wc-pairs [lang="en"] {
+  color: var(--ink-muted);
+  font-size: 15px;
+}
+.wc-pairs .tr-w[data-c] {
+  color: var(--ink);
+}
+.wc-pairs .tr-w[data-c] .tr-ink {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.sframe-word[data-c] {
+  color: var(--ink);
+}
+.tr-w[data-c="teal"] .tr-ink,
+.sframe-word[data-c="teal"] {
+  background-color: color-mix(in srgb, var(--pair-hue-6) 34%, var(--sheet));
+}
+.tr-w[data-c="amber"] .tr-ink,
+.sframe-word[data-c="amber"] {
+  background-color: color-mix(in srgb, var(--pair-hue-1) 44%, var(--sheet));
+}
+.tr-w[data-c="brown"] .tr-ink,
+.sframe-word[data-c="brown"] {
+  background-color: color-mix(in srgb, var(--pair-hue-8) 40%, var(--sheet));
+}
+.tr-w[data-c="slate"] .tr-ink,
+.sframe-word[data-c="slate"] {
+  background-color: color-mix(in srgb, var(--pair-hue-9) 40%, var(--sheet));
 }
 /* The card's order: the buttons right after the related words, Full entry and
    the rest after them (the old layout put the buttons last). */
@@ -133,25 +199,14 @@
   margin-top: var(--s-3);
 }
 
-/* The Sentence tab's words (SentenceTab.tsx): a long press marks one more word, so the phone must
-   not select the text or open its copy menu there. */
-.k-pairs .k-sbs-w,
+/* A long press marks one more word, so the phone must not select the text or open its copy menu
+   there. */
+.wc-pairs .tr-w,
 .sframe-word {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
-}
-
-/* A clause about a word: the word lights up when its row's label is tapped. */
-.sframe-word[data-about] {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 1px;
-  border-radius: 3px;
-}
-.sframe-nested sup {
-  font-size: 0.6em;
-  margin-inline-start: 1px;
 }
 
 /* The card as a dictionary entry. */
@@ -365,36 +420,4 @@
 }
 .k-sent-short {
   display: none;
-}
-/* Under the Dutch–English pair: how to mark more than one word. */
-.k-pairs-hint {
-  margin: var(--s-1) 0 0;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-@media (max-width: 699px), (max-height: 559px) {
-  .k-pairs-hint {
-    font-size: 14px;
-  }
-}
-/* "Show in the text" and "Open the topic" after a grammar note in the Sentence tab. */
-.sentence-grammar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-  margin-top: 2px;
-}
-.sentence-grammar-actions .k-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-@media (max-width: 699px), (max-height: 559px) {
-  .sentence-grammar-actions .k-link {
-    font-size: 14px;
-    min-height: 32px;
-  }
 }
