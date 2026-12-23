@@ -64,8 +64,9 @@ export async function androidListenAvailable(): Promise<boolean> {
 }
 
 /**
- * Listen once in Dutch. Resolves with what was heard, or "" when nothing was. Rejects with an
- * MicError when another try can't help, else with an Error whose message can be shown as it is. A new listen ends the one before it with "".
+ * Listen once in Dutch. Resolves with what was heard, or "" when nothing was. Rejects with a
+ * MicError when another try can't help, else with an Error whose message can be shown as it is.
+ * A new listen ends the one before it with "".
  */
 export function androidListen(): Promise<string> {
   const bridge = typeof window === "undefined" ? undefined : window.VuurtorenListen;

@@ -123,6 +123,17 @@ describe("SayIt when speaking cannot work", () => {
     expect(onBlocked.mock.calls).toEqual([["server"]]);
   });
 
+  it("the button has a description only while it is off", async () => {
+    const start = vi.fn().mockRejectedValueOnce(new MicError("denied"));
+    render(say({ live: { start, stop: vi.fn() } }));
+    expect(button()).not.toHaveAttribute("aria-describedby");
+    await userEvent.click(button());
+    expect(button()).toHaveAccessibleDescription(NOT_ALLOWED);
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    expect(button()).not.toHaveAttribute("aria-describedby");
+  });
+
   it("a screen reader hears the reason once", async () => {
     mic(new DOMException("", "NotAllowedError"));
     const { container } = render(say());
@@ -132,6 +143,8 @@ describe("SayIt when speaking cannot work", () => {
     watch.observe(region, { childList: true, characterData: true, subtree: true });
     await userEvent.click(button());
     await userEvent.click(button());
+    // A press on the off button isn't silent: the reason is its description.
+    expect(button()).toHaveAccessibleDescription(NOT_ALLOWED);
     fireEvent.blur(window);
     fireEvent.focus(window);
     await act(async () => {});
@@ -140,7 +153,6 @@ describe("SayIt when speaking cannot work", () => {
     expect(container.querySelectorAll('[role="status"],[role="alert"],[aria-live]')).toHaveLength(
       1,
     );
-    expect(button()).not.toHaveAttribute("aria-describedby");
   });
 });
 

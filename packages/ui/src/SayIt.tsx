@@ -1,5 +1,5 @@
 import { Mic, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "./cn.js";
 import { shortcutBlocked } from "./ExerciseCard.js";
 import { micCause, micLine, type MicCause, type MicPlace } from "./microphone.js";
@@ -79,6 +79,7 @@ export function SayIt({
   useMicAgain(blocked, () => setBlocked(false));
   const noServer = !onHear && !live;
   const off = blocked || noServer;
+  const lineId = useId();
   const tellBlocked = useRef(onBlocked);
   tellBlocked.current = onBlocked;
   useEffect(() => {
@@ -231,12 +232,13 @@ export function SayIt({
         className={cn("ex-mic", state === "on" && "on")}
         disabled={state === "listening"}
         aria-disabled={off || undefined}
+        aria-describedby={off ? lineId : undefined}
         onClick={press}
         aria-label={state === "on" ? "Stop and check" : "Start talking"}
       >
         {state === "on" ? <Square size={22} aria-hidden /> : <Mic size={26} aria-hidden />}
       </button>
-      <span className="ex-hint" role="status">
+      <span id={lineId} className="ex-hint" role="status">
         {(noServer ? micLine("server", micPlace) : why) ??
           (state === "on"
             ? "Talking… tap to stop."
