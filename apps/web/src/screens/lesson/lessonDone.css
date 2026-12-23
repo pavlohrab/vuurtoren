@@ -44,6 +44,7 @@
 }
 .ld-nums b {
   height: 1em;
+  margin-bottom: 8px;
   display: block;
   font: 800 2.35rem/1 var(--font-title);
   letter-spacing: -0.02em;
