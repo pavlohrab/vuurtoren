@@ -187,6 +187,7 @@ export function CardForms({
   all: showAll = false,
   commas = false,
   word,
+  title,
 }: {
   entry: Entry;
   surface: string;
@@ -197,21 +198,49 @@ export function CardForms({
   commas?: boolean;
   /** Said with "All forms", so the button names its word. */
   word?: string | undefined;
+  /** The new card: the title over the table, with "All forms" beside it. */
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [tapped, setTapped] = useState<Row | null>(null);
   const { short, all } = formRows(entry);
   const rows = showAll || open ? all : short;
-  if (!rows.length) return null;
-  const here = surface.toLowerCase();
+  const heading = title ? <h3>{title}</h3> : null;
+  if (!rows.length) return heading;
+  // Whole words: "afspraak" is not the "afspraakje" that contains it.
+  const words = (s: string) =>
+    ` ${
+      s
+        .toLowerCase()
+        .match(/[\p{L}'’-]+/gu)
+        ?.join(" ") ?? ""
+    } `;
+  const here = words(surface);
+  const toggle =
+    !showAll && all.length > short.length ? (
+      <button
+        type="button"
+        className="k-link card-forms-all"
+        onClick={() => setOpen(!open)}
+        {...(word ? { "aria-label": `${open ? "Fewer forms" : "All forms"} of ${word}` } : {})}
+      >
+        {open ? "Fewer forms" : "All forms"}
+      </button>
+    ) : null;
   return (
     <div className="card-forms">
+      {title ? (
+        <div className="card-forms-head">
+          {heading}
+          {toggle}
+        </div>
+      ) : null}
       <table>
         <tbody>
           {rows.map((r) => (
             <tr
               key={r.label}
-              {...(r.form.toLowerCase().includes(here) ? { "data-here": "" } : {})}
+              {...(words(r.form).includes(here) ? { "data-here": "" } : {})}
               {...(tapped?.label === r.label ? { "data-tapped": "" } : {})}
             >
               <th scope="row">{r.label}</th>
@@ -238,16 +267,7 @@ export function CardForms({
           {tapped.what}
         </p>
       ) : null}
-      {!showAll && all.length > short.length ? (
-        <button
-          type="button"
-          className="k-link card-forms-all"
-          onClick={() => setOpen(!open)}
-          {...(word ? { "aria-label": `${open ? "Fewer forms" : "All forms"} of ${word}` } : {})}
-        >
-          {open ? "Fewer forms" : "All forms"}
-        </button>
-      ) : null}
+      {title ? null : toggle}
     </div>
   );
 }
@@ -340,7 +360,8 @@ function SenseAction({
 }: { row: SenseCard; word: InspectorEntry; named?: boolean } & SenseStudy) {
   const own = row.key === word.key;
   if (row.state === "learning" || row.state === "known")
-    return (
+    // The new card's foot says the state of the meaning it acts on.
+    return own && named ? null : (
       <span className="card-sense-act">
         <WordStateChip state={row.state} />
       </span>

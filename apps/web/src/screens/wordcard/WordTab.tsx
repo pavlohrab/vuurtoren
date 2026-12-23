@@ -2,7 +2,7 @@
  * The word card's Word tab. `WordPeek` is its top, which the peek shows too: the form, the meaning
  * here and the sentence. `WordTab` is the rest, from the dictionary.
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { InspectorEntry } from "@app/core";
 import { posName, WordCardSentence } from "@app/ui";
 import { DictionaryMissing } from "../reader/DictionaryMissing.js";
@@ -20,10 +20,10 @@ import {
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import "./wordcard.css";
 
-const HELPER: Record<string, string> = {
-  heeft: "hebben",
-  is: "zijn",
-  "heeft / is": "hebben or zijn",
+const HELPER: Record<string, string[]> = {
+  heeft: ["hebben"],
+  is: ["zijn"],
+  "heeft / is": ["hebben", "zijn"],
 };
 
 /** The word as the page has it and what kind of form it is, where the caller knows. */
@@ -96,28 +96,48 @@ export function WordTab({
   const audio = useReaderAudio();
   const dictionary = useWordEntry(entry.lemma, entry.pos);
   const helper = dictionary ? HELPER[helperOf(dictionary.forms ?? {}) ?? ""] : undefined;
-  const meta = [
+  const meta: ReactNode[] = [
     dictionary?.ipa,
-    helper ? `with ${helper}` : null,
+    helper ? (
+      <>
+        with{" "}
+        {helper.map((verb, i) => (
+          <Fragment key={verb}>
+            {i ? " or " : null}
+            <span lang="nl">{verb}</span>
+          </Fragment>
+        ))}
+      </>
+    ) : null,
     levelLine(zipf, dictionary?.level, ", "),
-  ]
-    .filter(Boolean)
-    .join(", ");
+  ].filter(Boolean);
   return (
     <div className="wc-word">
-      {meta ? <p className="wc-meta">{meta}</p> : null}
+      {meta.length ? (
+        <p className="wc-meta">
+          {meta.map((part, i) => (
+            <Fragment key={i}>
+              {i ? ", " : null}
+              {part}
+            </Fragment>
+          ))}
+        </p>
+      ) : null}
       {dictionary ? (
         <>
           <CardSenses word={entry} entry={dictionary} onOpen={onOpenWord} card {...study} />
-          <Section title="Forms" when={!!dictionary.forms}>
-            <CardForms
-              entry={dictionary}
-              surface={entry.surface}
-              onSay={audio.say}
-              word={entry.lemma}
-              commas
-            />
-          </Section>
+          {dictionary.forms ? (
+            <section className="wc-section">
+              <CardForms
+                title="Forms"
+                entry={dictionary}
+                surface={entry.surface}
+                onSay={audio.say}
+                word={entry.lemma}
+                commas
+              />
+            </section>
+          ) : null}
           <Section
             title="Related words"
             when={

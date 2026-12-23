@@ -105,6 +105,16 @@ describe("the word card outside the reader", () => {
     }
   });
 
+  it("the tapped word is marked while its card is open", async () => {
+    const user = open(store().services);
+    await user.click(word("gracht"));
+    await says("Not in your words");
+    expect(word("gracht")).toHaveAttribute("data-wc-word");
+    expect(word("fiets")).not.toHaveAttribute("data-wc-word");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(word("gracht")).not.toHaveAttribute("data-wc-word"));
+  });
+
   it("Add, then Undo within 5 s, leaves no card", async () => {
     const { services, now } = store();
     const user = open(services);

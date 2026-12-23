@@ -82,6 +82,14 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     };
   }, [isOpen]);
 
+  // The word the card is about has a frame while the card is open.
+  useEffect(() => {
+    const el = from.current;
+    if (!isOpen || !el) return;
+    el.setAttribute("data-wc-word", "");
+    return () => el.removeAttribute("data-wc-word");
+  }, [isOpen, target]);
+
   // The panel closed with the focus in it: back to the word. The sheet does this itself.
   const was = useRef(false);
   useEffect(() => {

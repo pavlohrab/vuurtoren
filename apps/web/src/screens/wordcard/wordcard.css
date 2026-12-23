@@ -8,11 +8,17 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
-.k-wc .wc-form [lang="nl"] {
+/* 18 px, so the English under a sentence of two lines shows at the peek. */
+.k-wc .wc-form {
+  line-height: 18px;
+}
+.k-wc .wc-form [lang="nl"],
+.k-wc .wc-meta [lang="nl"] {
   color: var(--ink);
   font-family: var(--font-reading);
   font-style: italic;
   font-size: 15px;
+  line-height: 1;
 }
 .k-wc .wc-mean .card-meaning {
   margin: 14px 0 0;
@@ -75,6 +81,7 @@
   overflow-wrap: anywhere;
 }
 .k-wc .card-senses li > .card-sense-act {
+  font-size: 13px;
   grid-column: 2;
   grid-row: auto;
   justify-self: start;
@@ -86,12 +93,43 @@
   padding: 0;
   text-align: left;
 }
+/* Drawn as high as its line and pressed on 44 px. */
 :root .k-wc[data-look="0.5"] .card-sense-act .k-link {
-  min-height: 44px;
+  position: relative;
+  min-height: 0;
   font-size: 13px;
 }
+.k-wc .card-sense-act .k-link::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* One small size: the "Same meaning" line and the English under an example. */
 .k-wc .card-sense-same {
+  font-family: var(--font-ui);
+  font-size: 13px;
   overflow-wrap: anywhere;
+}
+.k-wc .card-sense-en {
+  font-size: 13px;
+}
+.k-wc .card-sense-same .card-sense-label {
+  margin-inline-end: 0;
+}
+/* A word you can press is amber, as on the rest of the card. */
+.k-wc :is(.card-sense-same, .card-related) .card-word {
+  font-family: var(--font-reading);
+  font-size: 15px;
+  font-style: italic;
+}
+.k-wc :is(.card-sense-same, .card-related) button.card-word {
+  color: var(--accent);
+  text-decoration: underline 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
 }
 /* A word in a line is 44 px to tap, its look unchanged. */
 .k-wc :is(.card-sense-same, .card-related) button.card-word {
@@ -118,6 +156,10 @@
   font-size: 17px;
   font-weight: 600;
 }
+/* Stripes, no mark: the accent stands for the form on the page. */
+.k-wc .card-forms tr:nth-child(even) {
+  background: var(--surface-2);
+}
 .k-wc .card-forms table {
   width: 100%;
   font-size: 15px;
@@ -125,6 +167,47 @@
 .k-wc .card-forms th {
   width: 42%;
   white-space: normal;
+  font-size: 13px;
+}
+.k-wc .card-forms-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+  margin-bottom: 12px;
+}
+.k-wc .card-forms-head h3 {
+  margin: 0;
+}
+:root .k-wc[data-look="0.5"] .card-forms-head .card-forms-all {
+  position: relative;
+  min-height: 0;
+  margin: 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.k-wc .card-forms-head .card-forms-all::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* The page's own form: amber, under it the line that marks the word in the sentence. */
+:root .k-wc[data-look="0.5"] .card-forms tr[data-here] td button {
+  color: var(--accent);
+  font-weight: 400;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
+:root .k-wc[data-look="0.5"] .card-related button.card-more.k-link {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
 }
 .k-wc .card-forms td button {
   width: 100%;
@@ -165,6 +248,9 @@
 .k-wc .wc-sentence .wc-meta {
   margin-top: 2px;
 }
+.k-wc .wc-sentence .wc-meta[lang="en"] {
+  font-size: 15px;
+}
 .k-wc .sentence-panel {
   margin-top: 20px;
 }
@@ -199,12 +285,18 @@
 }
 .k-wc .wc-reviews li {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 6px 0;
+  grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.k-wc .wc-reviews li:first-child {
+  border-top: 1px solid var(--hairline);
 }
 .k-wc .wc-reviews li :last-child {
   color: var(--ink-muted);
+  font-size: 13px;
 }
 .k-wc .wc-reviews [data-rating="1"] {
   color: var(--danger);
@@ -230,6 +322,11 @@
 
 .k-wc .card-here {
   color: var(--ink-muted);
+}
+/* The frame on the tapped word, where the page has no mark of its own. An outline moves no text. */
+:is(.k-tok, .ex-piece)[data-wc-word]:not([data-selected="true"]) {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 0;
 }
 .k-wc .card-here,
 .k-wc .card-sense-label {
