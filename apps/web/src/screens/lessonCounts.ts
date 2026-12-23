@@ -3,7 +3,8 @@ import { type Exercise, UNGRADED } from "@app/core";
 import { type SessionState, isAgain, withoutMarked } from "./practiceSession.js";
 
 /** An exercise of the lesson itself: not a new word's card, the pairs or an extra one. */
-const isPlanned = (x: Exercise) => !UNGRADED.has(x.kind) && !isAgain(x) && !x.id.endsWith("-more");
+export const isPlanned = (x: Exercise) =>
+  !UNGRADED.has(x.kind) && !isAgain(x) && !x.id.endsWith("-more");
 
 export function lessonCounts(state: SessionState): {
   answered: number;
@@ -16,7 +17,7 @@ export function lessonCounts(state: SessionState): {
   const s = withoutMarked(state);
   const answeredIds = new Set(s.answered.map((a) => a.exercise.id));
   // What is behind without an answer was passed over.
-  const over = s.ended !== null && s.ended.left === 0;
+  const over = s.ended !== null;
   const open = s.exercises.filter((x, i) => !over && i >= s.index && !answeredIds.has(x.id));
   const planned = s.exercises.filter(isPlanned);
   const answered = s.before.done + planned.filter((x) => answeredIds.has(x.id)).length;

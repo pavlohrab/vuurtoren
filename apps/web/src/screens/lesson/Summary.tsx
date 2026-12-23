@@ -135,8 +135,6 @@ export function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolea
 interface SummaryProps {
   /** A topic session: its title, under "Practice done". */
   topicTitle?: string;
-  /** Exercises left open when the lesson was ended early. */
-  left?: number;
   /** Where the lesson began: text:<id> leads back to the text, library to Library. */
   origin?: string | undefined;
   /** How long the lesson took. */
@@ -168,7 +166,6 @@ export function Summary({
   inspector,
   ms,
   origin,
-  left = 0,
   topicTitle,
 }: SummaryProps) {
   const native = useNativeMode();
@@ -250,18 +247,9 @@ export function Summary({
                 ? "No exercises were answered."
                 : again.length
                   ? `${plural(again.length, "word")} to practice again`
-                  : left > 0
-                    ? "No mistakes"
-                    : "Every word right"}
+                  : "Every word right"}
             </p>
           )}
-          {left > 0 ? (
-            <p className="done-left">
-              {topicTitle
-                ? `You stopped with ${plural(left, "exercise")} left.`
-                : `${plural(left, "exercise")} left in this lesson`}
-            </p>
-          ) : null}
         </div>
       </header>
       {back ? <BackLink back={back} /> : null}

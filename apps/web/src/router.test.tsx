@@ -53,8 +53,8 @@ describe("addresses", () => {
   });
 
   it("/lesson starts the day's lesson and stays at its own address", async () => {
-    const services = createMockServices({ latencyMs: 0 });
-    const start = vi.spyOn(services, "startPractice");
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const start = vi.spyOn(services, "startToday");
     const { history } = renderApp("/lesson", services);
     expect(await screen.findByRole("button", { name: /^(Close|End)/ })).toBeVisible();
     expect(start).toHaveBeenCalledOnce();

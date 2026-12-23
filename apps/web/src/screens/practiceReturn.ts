@@ -41,6 +41,17 @@ export function clearLesson(): void {
   live = null;
 }
 
+/** The history entry of the lesson that a grammar page was opened from. */
+let topicFrom: string | undefined;
+
+export function rememberTopicEntry(entry: string | undefined): void {
+  topicFrom = entry;
+}
+
+/** Whether the lesson at this entry was left for a grammar page: Back brings the same entry. */
+export const cameBackFromTopic = (entry: string | undefined): boolean =>
+  entry !== undefined && entry === topicFrom;
+
 /** Following a lesson's grammar link: Back on that topic comes back to Practice. */
 export function rememberPracticeReturn(
   topic: string,

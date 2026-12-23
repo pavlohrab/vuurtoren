@@ -168,9 +168,9 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           title={`Practice: ${topic.title}`}
           onLeft={(answered) => saved(answered.length)}
           onLeave={leave}
-          onFinish={(answered, skipped, left) => {
+          onFinish={(answered, skipped) => {
             saved(answered.length);
-            setPhase({ name: "summary", answered, skipped, empty: false, left: left ?? 0 });
+            setPhase({ name: "summary", answered, skipped, empty: false });
           }}
           inspector={inspector}
         />
@@ -179,7 +179,6 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           inspector={inspector}
           answered={phase.answered}
           skipped={phase.skipped}
-          left={phase.left ?? 0}
           empty={phase.empty}
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}

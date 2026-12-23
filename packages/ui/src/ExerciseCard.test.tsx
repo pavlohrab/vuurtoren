@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, ExerciseKind } from "@app/core";
-import { ExerciseCard, ExerciseProgress } from "./ExerciseCard.js";
+import { ExerciseCard } from "./ExerciseCard.js";
 
 const cloze: Exercise = {
   id: "e1",
@@ -311,22 +311,6 @@ describe("ExerciseCard de or het", () => {
     expect(strip).not.toHaveTextContent("Answer:");
     await user.click(screen.getByRole("button", { name: "Play het jaar" }));
     expect(onSpeak).toHaveBeenLastCalledWith("het jaar", undefined);
-  });
-});
-
-describe("ExerciseProgress (G9, G10)", () => {
-  it("the lesson bar says where you are, as the count beside it does", () => {
-    const { container } = render(<ExerciseProgress done={2} at={3} total={10} />);
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "3 of 10");
-    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
-    expect(bar.style.getPropertyValue("--p")).toBe("0.2");
-  });
-  it("the progress bar scales to its share and has no shine", () => {
-    const { container } = render(<ExerciseProgress done={3} at={4} total={10} />);
-    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
-    expect(bar.style.getPropertyValue("--p")).toBe("0.3");
-    expect(bar.style.width).toBe("");
-    expect(container.querySelector(".ex-progress-shine")).toBeNull();
   });
 });
 

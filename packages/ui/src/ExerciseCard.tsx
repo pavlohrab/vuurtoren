@@ -566,29 +566,3 @@ export function ExerciseCard({
     </section>
   );
 }
-
-export interface ExerciseProgressProps {
-  done: number;
-  /** The exercise the learner is on, from 1, as the count beside the bar says it. */
-  at: number;
-  total: number;
-}
-
-/** Thin session progress bar with an accessible label. */
-export function ExerciseProgress({ done, at, total }: ExerciseProgressProps) {
-  const share = total > 0 ? Math.min(1, done / total) : 0;
-  return (
-    <div
-      className="ex-progress"
-      role="progressbar"
-      aria-label="Session progress"
-      aria-valuemin={0}
-      aria-valuemax={total}
-      aria-valuenow={done}
-      aria-valuetext={`${at} of ${total}`}
-    >
-      {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
-      <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />
-    </div>
-  );
-}

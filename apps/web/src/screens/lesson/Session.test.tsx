@@ -43,6 +43,12 @@ async function run(
   const services: AppServices = {
     ...mock,
     startPractice: vi.fn(async () => exercises),
+    startToday: async () => ({
+      lesson: { step: "words", refs: [], index: 1, of: 1 } as never,
+      stepName: "Your words",
+      exercises,
+      before: { done: 0, right: 0 },
+    }),
     startTopicPractice: vi.fn(async () => exercises),
     answerExercise,
     ...more,

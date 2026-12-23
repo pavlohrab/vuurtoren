@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type ComponentProps,
   useCallback,
@@ -25,13 +25,14 @@ import { speakDutch } from "../../practice/speech.js";
 import { toWav16k } from "../../practice/wav.js";
 import { useServices } from "../../services/context.js";
 import type { SettingsPlace } from "../../services/errors.js";
+import type { Before } from "../../services/todayTypes.js";
 import { useHoldFreshness } from "../../services/freshness.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { useNoMenus } from "../../shell/pages.js";
 import { SettingsButton } from "../../shell/SettingsButton.js";
 import { useShell } from "../../shell/ShellContext.js";
 import { lessonCounts } from "../lessonCounts.js";
-import { rememberPracticeReturn } from "../practiceReturn.js";
+import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 
@@ -39,11 +40,15 @@ interface SessionProps {
   exercises: Exercise[];
   listening: boolean;
   resume?: Resume | undefined;
+  /** What of the lesson was answered before this Start, as Today's card says it. */
+  before?: Before | undefined;
+  /** Said once at the start: this device has no Dutch voice. */
+  noVoice?: boolean | undefined;
   /** The daily lesson or Practice these words: kept for coming back. Others: not kept. */
   focusKey?: string | undefined;
   /** The page's heading, for screen readers. */
   title: string;
-  onFinish: (answered: Answered[], skipped: number, left?: number) => void;
+  onFinish: (answered: Answered[], skipped: number) => void;
   /**
    * The lesson was left before its end, with the answers so far. It comes again when an answer
    * was saved after the page was gone.
@@ -67,11 +72,14 @@ export function Session({
   onLeave,
   inspector,
   resume,
+  before,
+  noVoice = false,
   focusKey,
 }: SessionProps) {
   const services = useServices();
   const native = useNativeMode();
   const navigate = useNavigate();
+  const router = useRouter();
   // On the phone, its own recogniser hears "Say this sentence" (no server needed).
   const phoneListens = useQuery({
     queryKey: ["android-listen"],
@@ -108,7 +116,7 @@ export function Session({
     another,
     tryAgain,
     skipSpeaking,
-  } = usePracticeSession(planned, resume, { focusKey, listening, feel, onFinish, onLeft });
+  } = usePracticeSession(planned, resume, { before, focusKey, listening, feel, onFinish, onLeft });
   const {
     exercises,
     index,
@@ -186,10 +194,12 @@ export function Session({
         title: page.title,
         onOpen: () => {
           // Back on the topic comes back here, to this exercise.
+          const { pathname, search, state } = router.state.location;
+          rememberTopicEntry(state.__TSR_key);
           rememberPracticeReturn(
             page.id,
-            Object.fromEntries(new URLSearchParams(location.search)),
-            location.pathname === "/lesson" ? "/lesson" : "/practice",
+            search as Record<string, string>,
+            pathname === "/lesson" ? "/lesson" : "/practice",
           );
           void navigate({ to: "/grammar/$topic", params: { topic: page.id } });
         },
@@ -217,6 +227,12 @@ export function Session({
             quiet={playing !== null}
             motion={moving(feel)}
           />
+          {noVoice && current.id === firstCard ? (
+            <p className="k-hint practice-novoice" role="status">
+              This device has no Dutch voice, so the listening exercises are left out of this
+              lesson.
+            </p>
+          ) : null}
         </>
       }
     >

@@ -1536,6 +1536,10 @@
 .k-lesson-room:has(.practice-card) {
   overflow-x: clip;
 }
+/* Under the counts, in the room above the task. */
+.practice-novoice {
+  margin: 12px 0 0;
+}
 .practice-card {
   flex: 1;
   display: flex;
@@ -3094,12 +3098,6 @@
 .done-sub {
   margin: 0;
   color: var(--ink-muted);
-}
-/* A lesson ended early says what it left, quieter than the result. */
-.done-left {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 14px;
 }
 .done-back {
   align-self: stretch;

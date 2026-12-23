@@ -232,7 +232,7 @@ it("a lesson that could not be prepared still has a way out, without menus", asy
   layout("phone");
   renderApp("/lesson?from=library", {
     ...demo({ day: "normal" }),
-    startPractice: async () => {
+    startToday: async () => {
       throw new Error("no lesson");
     },
   });
@@ -339,6 +339,7 @@ describe("the badge after an answer", () => {
       const history = renderApp(url, {
         ...services,
         startPractice: async () => MOCK_EXERCISES,
+        startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
         answerExercise: save.call,
       });
       await userEvent.click(await screen.findByRole("button", { name: /canal/ }));
@@ -359,7 +360,7 @@ describe("the badge after an answer", () => {
       ...services,
       answerReview,
       answerExercise,
-      startPractice: async () => MOCK_EXERCISES,
+      startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
     });
     const user = userEvent.setup();
     if (url === "/review") {
