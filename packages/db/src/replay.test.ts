@@ -195,6 +195,28 @@ const history: AppEvent[] = [
   }),
   { type: "NativeNotesRemoved", lang: "nl", noteIds: [3] },
 ];
+/** Two words come together, one of them gets its meaning, and answers to both follow. */
+const together: AppEvent[] = [
+  answer("card1", D1),
+  answer("card2", D1 + DAY),
+  {
+    type: "NativeCardsMerged",
+    lang: "nl",
+    merges: [
+      {
+        keep: 1,
+        from: [2],
+        fill: {},
+        more: {},
+        moves: [],
+        cards: [{ card: 1, from: [2], before: [null, null], schedule: null, suspended: false }],
+      },
+    ],
+  },
+  answer("card2", D1 + 4 * DAY),
+  { type: "NativeNoteMeaningSet", lang: "nl", noteId: 1, key: "card1~b", gloss: "b" },
+  review(2, D1 + 5 * DAY),
+];
 /** Its evidence cannot be written, after the answer itself was. */
 const broken = answer("fiets", D1, { used: [{}] });
 
@@ -245,6 +267,7 @@ describe.each([
 ])("a replay $how", ({ to }) => {
   it.each([
     { what: "a log of every part of the app", events: history },
+    { what: "a log with words that come together", events: [...history, ...together] },
     { what: "a log with an event that fails", events: [...history, broken, answer("hond", D1)] },
   ])("$what: the same tables, statements and counts", async ({ events }) => {
     const log = logOf(events);
@@ -255,6 +278,8 @@ describe.each([
     // The same in the same order, so a stop leaves what it would leave there (today.test.ts).
     expect(two.statements).toEqual(one.statements);
     expect(dump(two.db)).toEqual(dump(one.db));
+    const rungs = await two.repo.passedRungs("nl");
+    expect(rungs.has("card1~b")).toBe(events.includes(together[0]!));
     // Nothing was lost on the way, and it works on after it.
     await two.repo.append(answer("kat", NOW));
     await one.repo.append(answer("kat", NOW));

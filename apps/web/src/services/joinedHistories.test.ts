@@ -76,6 +76,10 @@ const TABLES = {
   practice_items: "*",
   practice_answers: "*",
   start_days: "*",
+  word_rung: "*",
+  topic_score: "*",
+  study_day: "*",
+  last_active: "*",
 };
 async function tables({ driver }: Device) {
   const out: Record<string, string[]> = {};
