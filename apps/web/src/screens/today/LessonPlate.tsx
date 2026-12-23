@@ -5,7 +5,7 @@ import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { holdsLine } from "@app/core";
 import type { TodayView } from "../../services/types.js";
 import { TODAY_KEY } from "../../todayQuery.js";
-import { nextLine } from "../../todayText.js";
+import { awayLine, nextLine } from "../../todayText.js";
 import { answersSaved, isSaving } from "../answerSaves.js";
 import { Bar, PlateRows } from "./PlateRows.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
@@ -76,6 +76,7 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
         view={view}
         title="Review"
         line={capital(holdsLine({ ...holds, from: null }))}
+        note={awayLine(view)}
         action={
           <Link to="/review" search={{ from: "today" }} className={button}>
             Start
@@ -99,6 +100,7 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
     <PlateRows
       view={view}
       title={stepName(view, index)}
+      note={awayLine(view)}
       line={
         <>
           <span>{nextLine(view) ?? <Bar width="60%" />}</span>

@@ -52,6 +52,15 @@ describe("the lesson card", () => {
     expect(screen.getByText("On your way to A1")).toBeVisible();
   });
 
+  it("on a day back it says how long you were away, above the button", async () => {
+    const view = await viewOf("normal");
+    show({ ...view, plan: { ...view.plan, away: { days: 16 } } });
+    const plate = await card(view.stepNames[0]!);
+    const line = within(plate).getByText(/^You were away for 16 days\./);
+    const start = within(plate).getByRole("link", { name: "Start lesson" });
+    expect(line.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("only cards for Review are left: the button opens Review", async () => {
     const view = await viewOf("half");
     show({ ...view, next: { review: 3 } });

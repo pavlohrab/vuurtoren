@@ -1,7 +1,7 @@
 import { type DayPlan, ref, studyDayStart } from "@app/core";
 import { describe, expect, it } from "vitest";
 import type { TodayView } from "./services/types.js";
-import { countLine, doneLine, lessonsLine, nextLine } from "./todayText.js";
+import { awayLine, countLine, doneLine, lessonsLine, nextLine } from "./todayText.js";
 
 interface Of {
   total: number;
@@ -112,5 +112,27 @@ describe("the lines about the day", () => {
       null,
     ]);
     expect(lessonsLine(view({ total: 3, done: 3, lessons: 0 }))).toBeNull();
+  });
+});
+
+describe("the line about the days away", () => {
+  const FIRST = "You were away for 16 days.";
+  const BOTH = `${FIRST} Your words come back little by little, with only a few new ones at first.`;
+  const back = (days: number, items: string[]): TodayView => {
+    const v = view({ total: items.length, done: 0, lessons: 1 });
+    return { ...v, plan: { ...v.plan, away: { days }, steps: [{ kind: "words", items }] } };
+  };
+  it("nothing on a day that is no day back", () => {
+    expect(awayLine(view({ total: 4, done: 0, lessons: 1 }))).toBeNull();
+  });
+  it("both sentences when a word is due", () => {
+    expect(awayLine(back(16, [ref.card(1), ref.newWord("huis")]))).toBe(BOTH);
+    expect(awayLine(back(16, [ref.item("huis", "recall")]))).toBe(BOTH);
+  });
+  it("only the first when no word is due", () => {
+    expect(awayLine(back(16, [ref.newWord("huis"), ref.known("kat")]))).toBe(FIRST);
+  });
+  it("one day", () => {
+    expect(awayLine(back(1, []))).toBe("You were away for 1 day.");
   });
 });

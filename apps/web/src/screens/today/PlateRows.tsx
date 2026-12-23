@@ -45,6 +45,7 @@ export function PlateRows({
   view,
   title,
   line,
+  note,
   action,
   beam,
   busy = false,
@@ -53,6 +54,8 @@ export function PlateRows({
   view: TodayView | null;
   title: string | null;
   line: ReactNode;
+  /** A line of its own above the button, under a thin rule. */
+  note?: string | null;
   action: ReactNode;
   beam: { lessons: number; done: number; lit: boolean };
   busy?: boolean;
@@ -76,6 +79,7 @@ export function PlateRows({
           </div>
         )}
         <div className="td-line">{line}</div>
+        {note ? <p className="td-note">{note}</p> : null}
         {view ? <Lighthouse view={view} /> : null}
         {action ? <div className="td-act">{action}</div> : null}
         {view ? (
