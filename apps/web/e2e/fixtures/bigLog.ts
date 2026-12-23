@@ -47,7 +47,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // Not under test-results/, which Playwright empties before each run.
 const CACHE = join(HERE, "../../node_modules/.cache/big-log");
 /** Raise it when `write` makes another database from the same options. */
-const FIXTURE = 2;
+const FIXTURE = 3;
 const STARTER = join(HERE, "../../../../content/starter/nl-5000.json");
 
 const MIN = 60_000;
@@ -85,12 +85,17 @@ const BACK_TO_049 = [
     "word_rung",
     "topic_score",
     "study_day",
+    "native_note_moves",
+    "native_card_moves",
   ].map((t) => `DROP TABLE ${t}`),
   ...["practice_answers_key", "practice_answers_topic", "events_type"].map(
     (i) => `DROP INDEX ${i}`,
   ),
   "ALTER TABLE practice_answers DROP COLUMN plan_refs",
   "ALTER TABLE native_reviews DROP COLUMN not_before",
+  ...["held", "joined", "again_at", "in_anki"].map(
+    (c) => `ALTER TABLE native_cards DROP COLUMN ${c}`,
+  ),
   "ALTER TABLE practice_items DROP COLUMN due",
   "ALTER TABLE practice_items DROP COLUMN last_review",
   "ALTER TABLE practice_items DROP COLUMN stability",

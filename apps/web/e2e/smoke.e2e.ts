@@ -179,8 +179,13 @@ test("native mode: a word added while reading waits for the next daily plan", as
   // The first day lasts until the learner does something: answer one card.
   const firstWord = await page.locator(".review-word").innerText();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: /Easy/ }).click();
-  await expect(page.locator(".review-word")).not.toHaveText(firstWord);
+  const easy = page.getByRole("button", { name: /Easy/ });
+  await expect(easy).toBeVisible();
+  // A press does not count while the buttons come in and 100 ms after (GRADES_ARRIVE, useArmed).
+  await page.waitForTimeout(500);
+  await easy.click();
+  // Not the word on the copy of the card that flies off.
+  await expect(page.locator(".review-word:not(.k-swipe-copy *)")).not.toHaveText(firstWord);
   // The next card shows before the answer is saved; the count moves after it.
   await expect(page.locator(".review-progress")).toContainText("1 answered");
   const nextDay = await page.evaluate(() => {
