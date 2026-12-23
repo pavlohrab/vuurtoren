@@ -417,7 +417,7 @@ describe("the reader bar and word panel", () => {
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
     expect(within(pop).getByText("New words to learn per 150 words")).toBeInTheDocument();
     expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
-    await userEvent.click(within(pop).getByRole("button", { name: "Grammar marks" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
     await userEvent.keyboard("{Escape}");
 
@@ -426,17 +426,17 @@ describe("the reader bar and word panel", () => {
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Gloss mode" })).toBeInTheDocument();
     expect(within(pop).getByRole("slider", { name: "Translations" })).toBeInTheDocument();
-    await userEvent.click(within(pop).getByRole("button", { name: "Blanks" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Blanks" }));
     expect(save).toHaveBeenCalledWith({ glossClozes: true });
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(screen.getByRole("tab", { name: "Cloze" }));
     await userEvent.click(aa);
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const meaning = within(pop).getByRole("button", { name: "Meaning above blanks" });
-    expect(meaning).toHaveAttribute("aria-pressed", "true");
+    const meaning = within(pop).getByRole("switch", { name: "Meaning above blanks" });
+    expect(meaning).toBeChecked();
     await userEvent.click(meaning);
-    expect(meaning).toHaveAttribute("aria-pressed", "false");
+    expect(meaning).not.toBeChecked();
   });
 
   it("… offers focus mode, Words from this text and the shortcuts as a keyboard menu", async () => {
@@ -1795,8 +1795,8 @@ describe("ReaderPage: Scroll's controls", () => {
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeDefined());
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const keys = within(pop).getByRole("button", { name: "Volume keys scroll the text" });
-    expect(keys).toHaveAttribute("aria-pressed", "true");
+    const keys = within(pop).getByRole("switch", { name: "Volume keys scroll the text" });
+    expect(keys).toBeChecked();
     await userEvent.click(keys);
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeUndefined());
   });

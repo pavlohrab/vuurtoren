@@ -1251,7 +1251,7 @@ test.describe("the place through a reflow", () => {
         );
       const was = await line();
       await page.getByRole("button", { name: "Reading settings" }).click();
-      await page.getByRole("button", { name: /^Justify/ }).click();
+      await page.getByRole("switch", { name: /^Justify/ }).click();
       await page.keyboard.press("Escape");
       await settled(page);
       expect(await line(), "after Justify").toBe(was);
