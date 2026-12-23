@@ -241,12 +241,8 @@ export async function deleteSent(
       ? ["sent.created <= ?", where.before]
       : "contact" in where
         ? ["sent.contact = ?", where.contact]
-        : [
-            // While a deletion runs, only what was there when Pavlo confirmed it.
-            `sent.device = ? AND (sent.created = 0
-             OR NOT EXISTS (SELECT 1 FROM deleting WHERE who = 'device:' || sent.device))`,
-            where.device,
-          ];
+        : // Only what is marked to go. No row in `deleting` can mean that another run just finished.
+          ["sent.device = ? AND sent.created = 0", where.device];
   let deleted = 0;
   const chats = await env.DB.prepare(`SELECT DISTINCT chat FROM sent WHERE ${which}`)
     .bind(value)
@@ -363,18 +359,22 @@ export async function confirmSender(env: Env, device: string, newest: number): P
   ]);
 }
 
-/** Deletes a sender, at Cloudflare and in Telegram, or goes on with a deletion that was cut short. */
+/**
+ * Deletes a sender, at Cloudflare and in Telegram, or goes on with a deletion that was cut short.
+ * Only after confirmSender: without its row there is nothing to do, also when another run has just
+ * finished and the sender has written again.
+ */
 export async function deleteSender(plain: Env, device: string): Promise<{ reports: number; left: number }> {
   const env = plain.used ? plain : counted(plain);
   const who = `device:${device}`;
   let reports = 0;
+  let confirmed: number | null = null;
   try {
-    const row = await env.DB.prepare(
-      "SELECT (SELECT created FROM deleting WHERE who = ?) AS confirmed, (SELECT MAX(created) FROM reports WHERE reply_to = ?) AS newest",
-    )
-      .bind(who, device)
-      .first<{ confirmed: number | null; newest: number | null }>();
-    if (row?.confirmed == null) await confirmSender(env, device, row?.newest ?? 0);
+    const row = await env.DB.prepare("SELECT created AS confirmed FROM deleting WHERE who = ?")
+      .bind(who)
+      .first<{ confirmed: number }>();
+    if (row?.confirmed == null) return { reports: 0, left: 0 };
+    confirmed = row.confirmed;
     while (room(env, 0, 2)) {
       const { results } = await env.DB.prepare(
         "SELECT id FROM reports WHERE reply_to = ? AND created <= (SELECT created FROM deleting WHERE who = ?) ORDER BY created LIMIT 100",
@@ -398,14 +398,21 @@ export async function deleteSender(plain: Env, device: string): Promise<{ report
     .bind(device, who)
     .first<{ n: number }>();
   const all = left + (rest?.n ?? 0);
-  await finish(env, who, all);
+  await finish(env, who, confirmed, all);
   return { reports, left: all };
 }
 
-/** The deletion is over, or it goes after the others in the next hour. */
-async function finish(env: Env, who: string, left: number): Promise<void> {
+/**
+ * The deletion is over, or it goes after the others in the next hour. Only the row that this run
+ * worked for is removed: Pavlo can have confirmed a newer one in the meantime.
+ */
+async function finish(env: Env, who: string, confirmed: number | null, left: number): Promise<void> {
   if (left) await refused(env, [who]).run();
-  else await env.DB.batch([env.DB.prepare("DELETE FROM deleting WHERE who = ?").bind(who), forget(env, [who])]);
+  else
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM deleting WHERE who = ? AND created = ?").bind(who, confirmed),
+      forget(env, [who]),
+    ]);
 }
 
 /** The same for an address. It goes at once: its messages stay known under its newest row. */
@@ -421,7 +428,8 @@ export async function confirmContacts(env: Env, newest: number, ids: number[]): 
 /** The messages in Telegram of an address. Its rows in `contacts` went when Pavlo confirmed. */
 export async function deleteContact(env: Env, id: number): Promise<{ left: number }> {
   const { left } = await deleteSent(env, { contact: id });
-  await finish(env, `contact:${id}`, left);
+  // The row of an address has its newest row in `contacts` as its time.
+  await finish(env, `contact:${id}`, id, left);
   return { left };
 }
 

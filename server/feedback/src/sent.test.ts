@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonsOf, fakes } from "./fakes.js";
 import worker, { type Env } from "./index.js";
-import { deleteSent } from "./sent.js";
+import { confirmSender, deleteSent } from "./sent.js";
 
 const DAY = 86_400_000;
 const START = Date.UTC(2026, 11, 24, 9);
@@ -875,6 +875,123 @@ describe("a server that runs since November", () => {
   });
 });
 
+/** Holds the first one that comes here until `open`, and tells when it has come. */
+function gate() {
+  let open!: () => void;
+  let reached!: () => void;
+  const shut = new Promise<void>((done) => (open = done));
+  const held = new Promise<void>((done) => (reached = done));
+  let first = true;
+  const wait = async () => {
+    if (!first) return;
+    first = false;
+    reached();
+    await shut;
+  };
+  return { held, open, wait };
+}
+
+describe("two runs at the same moment", () => {
+  /** A deletion that Pavlo confirmed and that Telegram did not answer to. */
+  async function cutShort() {
+    await report(ANNA);
+    await pavlo("/delete", { topic: topicOf(ANNA) });
+    f.telegram.down.set("deleteMessages", 500).set("deleteForumTopic", 500);
+    await press("Delete everything");
+    f.telegram.down.clear();
+    day(0.01);
+  }
+
+  /** The new report is at Cloudflare and in Telegram, in its topic. */
+  async function stays(id: string) {
+    expect(all("SELECT id, status FROM reports")).toEqual([{ id, status: "new" }]);
+    expect(all("SELECT report_id FROM sent")).toEqual([{ report_id: id }]);
+    expect(f.telegram.left()).toEqual([expect.any(String), `topic -100123:${topicOf(ANNA)}`]);
+    expect(all("SELECT device FROM testers")).toEqual([{ device: ANNA }]);
+  }
+
+  it("one held at a query takes nothing of what the sender wrote after the other finished", async () => {
+    await cutShort();
+    const query = gate();
+    const prepare = f.env.DB.prepare;
+    // The first run has read what it has to delete, and waits.
+    f.env.DB.prepare = (sql) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith("SELECT who FROM deleting")) return statement;
+      return {
+        ...statement,
+        all: async <T>() => {
+          const read = await statement.all<T>();
+          await query.wait();
+          return read;
+        },
+      };
+    };
+    const first = worker.scheduled(null, f.env);
+    await query.held;
+    await worker.scheduled(null, f.env);
+    expect(count("deleting")).toBe(0);
+    const id = await report(ANNA);
+    query.open();
+    await first;
+    await stays(id);
+  });
+
+  it("one held at Telegram takes nothing of what the sender wrote after the other finished", async () => {
+    await cutShort();
+    const call = gate();
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/getChatMember")) await call.wait();
+      return f.fetch(url, init);
+    });
+    const first = worker.scheduled(null, f.env);
+    await call.held;
+    await worker.scheduled(null, f.env);
+    expect(count("deleting")).toBe(0);
+    const id = await report(ANNA);
+    call.open();
+    await first;
+    await stays(id);
+  });
+
+  it("one that is finishing does not take away what Pavlo confirms at that moment", async () => {
+    await cutShort();
+    const finishing = gate();
+    const pressed = gate();
+    const { batch, prepare } = f.env.DB;
+    // The hourly run has counted nothing left, and waits before it removes its row.
+    f.env.DB.batch = async (statements) => {
+      if ((statements[0] as unknown as { sql: string }).sql.startsWith("DELETE FROM deleting"))
+        await finishing.wait();
+      return batch(statements);
+    };
+    const first = worker.scheduled(null, f.env);
+    await finishing.held;
+    await report(ANNA);
+    await pavlo("/delete", { topic: topicOf(ANNA) });
+    // The press has written down the new confirmation, and waits before it reads it.
+    f.env.DB.prepare = (sql) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith("SELECT created AS confirmed FROM deleting")) return statement;
+      return {
+        ...statement,
+        bind: (...v) => {
+          const bound = statement.bind(...v);
+          return { ...bound, first: async <T>() => (await pressed.wait(), bound.first<T>()) };
+        },
+      };
+    };
+    const second = press("Delete everything");
+    await pressed.held;
+    finishing.open();
+    await first;
+    pressed.open();
+    await second;
+    expect(toast()).toBe(DONE);
+    expect([count("reports"), count("testers"), count("deleting")]).toEqual([0, 0, 0]);
+  });
+});
+
 describe("deleteSent", () => {
   it("counts what is gone and what is left", async () => {
     const env: Env = f.env;
@@ -882,6 +999,7 @@ describe("deleteSent", () => {
     await report(BEN);
     const ids = all<{ message: number }>("SELECT message FROM sent WHERE device = ?", ANNA);
     f.telegram.stuck.add(`-100123:${ids[1]!.message}`);
+    await confirmSender(env, ANNA, START);
     expect(await deleteSent(env, { device: ANNA })).toEqual({ deleted: ids.length - 1, left: 1 });
     expect(all("SELECT device FROM sent ORDER BY message")).toEqual([{ device: ANNA }, { device: BEN }]);
   });
