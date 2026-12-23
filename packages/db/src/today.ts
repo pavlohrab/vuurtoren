@@ -254,7 +254,8 @@ export async function answerDays(
 
 /**
  * The marks "I know it" of `keys` and what took them away, oldest first. From the log, since
- * `known_marks` keeps only the newest mark a word has now.
+ * `known_marks` keeps only the newest mark a word has now. That one comes first: the log has no
+ * entry of its own for a word added as known.
  */
 async function markChanges(
   driver: SqlDriver,
@@ -283,6 +284,8 @@ async function markChanges(
         AND json_extract(e.payload, '$.reason') IN ('known', 'undo')
         AND json_extract(e.payload, '$.lang') = ?1
         AND n.key IN (SELECT key FROM names)
+     UNION ALL
+     SELECT '', at, key, 1 FROM known_marks WHERE lang = ?1 AND key IN (SELECT key FROM names)
       ORDER BY 1`,
     [lang, JSON.stringify([...withMerged(words, keys)])],
   );

@@ -188,11 +188,12 @@ describe("a day that counts", () => {
     expect([499, 500].map((wordsRead) => dayCounts({ ...none, wordsRead }))).toEqual([false, true]);
     expect(dayCounts({ ...none, finishedText: true })).toBe(true);
   });
-  it("a smaller list needs all of it done, with at least one answer", () => {
+  it("a list of any size needs all of it done, with at least one answer", () => {
     const plan = { total: 8, done: 8 };
     expect(dayCounts({ ...none, answers: 1, plan })).toBe(true);
     expect(dayCounts({ ...none, answers: 0, plan })).toBe(false);
     expect(dayCounts({ ...none, answers: 7, plan: { total: 8, done: 7 } })).toBe(false);
+    expect(dayCounts({ ...none, answers: 9, plan: { total: 30, done: 30 } })).toBe(true);
   });
 });
 

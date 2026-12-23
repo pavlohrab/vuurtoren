@@ -540,10 +540,17 @@ export function createLiveSettings({
       const patch = { ...given };
       delete patch.minutesNotice;
       const before = await settings();
-      const next = { ...before, ...patch };
+      // A screen may save the whole object: only what changed is a choice.
+      for (const k of Object.keys(patch) as (keyof Settings)[])
+        if (patch[k] === before[k]) delete patch[k];
       // English from AI is for texts added from the moment it is turned on.
-      if (next.translationSource !== "ai") delete next.translationSourceSince;
-      else if (before.translationSource !== "ai") next.translationSourceSince = Date.now();
+      const since =
+        patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
+      const lay = <T extends Partial<Settings>>(over: T): T => {
+        const next = { ...over, ...patch, ...since };
+        if ("translationSource" in patch && !since) delete next.translationSourceSince;
+        return next;
+      };
       // Secrets never go into the append-only (later: synced) event log.
       if ("ankiKey" in patch) {
         try {
@@ -553,27 +560,18 @@ export function createLiveSettings({
           // storage full or blocked: the key lasts for this session only
         }
       }
-      // A screen may save the whole object: only what changed is a choice.
-      const own = KEYS_050.filter((k) => k in patch && patch[k] !== before[k]);
+      const own = KEYS_050.filter((k) => k in patch);
       if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
-      if (Object.keys(patch).some((k) => !(KEYS_050 as readonly string[]).includes(k))) {
-        const persisted: Partial<Settings> = { ...next };
-        delete persisted.ankiKey;
-        for (const k of KEYS_050) delete persisted[k];
-        // 0.5.0 makes up no number of new words: it would be turned into minutes (carryOver.ts).
-        if (
-          next.newWordsPerDay === before.newWordsPerDay &&
-          (await stored()).newWordsPerDay === undefined
-        )
-          delete persisted.newWordsPerDay;
+      const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
+      if (Object.keys(patch).some((k) => !isOwn(k))) {
+        // Laid over what is in the data now: a sync may have brought other settings since `before`.
+        const persisted = Object.fromEntries(
+          Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
+        );
         await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
       }
       // What a sync or another save brought meanwhile stays: only this change is laid over it.
-      if (cache) {
-        cache = { ...cache, ...patch };
-        if (next.translationSourceSince === undefined) delete cache.translationSourceSince;
-        else cache.translationSourceSince = next.translationSourceSince;
-      }
+      if (cache) cache = lay(cache);
       if ("newWords" in patch || "lang" in patch) changed();
     },
 

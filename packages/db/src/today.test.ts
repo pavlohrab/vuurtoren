@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(22);
+    expect(PROJECTION_VERSION).toBe(23);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "22" },
+      { value: "23" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],
@@ -1286,6 +1286,25 @@ describe("what the day's plan is made from and read by", () => {
     expect(await read()).toEqual(live);
   });
 
+  it("the mark a word has now is in the history, before what the log says", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([{ note: 10, key: "kat", known: true }], { cards: [card(11, 10, true)] }),
+    );
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "hond", state: "known" });
+    const marks = async () =>
+      (await repo.practiceHistory("nl", { cards: [], keys: ["kat", "hond"], since: DAY })).marks;
+    const live = await marks();
+    const at = new Map((await repo.knownMarks("nl")).map((m) => [m.key, m.at]));
+    // Added as known: only the mark itself. Marked by an event: that entry is the last one.
+    expect(live.filter((m) => m.key === "kat")).toEqual([
+      { key: "kat", at: at.get("kat"), known: true },
+    ]);
+    expect(live.at(-1)).toEqual({ key: "hond", at: at.get("hond"), known: true });
+    await repo.rebuild();
+    expect(await marks()).toEqual(live);
+  });
+
   it("the plans of some days only, in as many reads for many days as for one", async () => {
     let reads = 0;
     const base = await createNodeDriver();
@@ -1316,6 +1335,8 @@ describe("what the day's plan is made from and read by", () => {
     expect(all.reads).toBe(one.reads);
     // A day of another time zone is the same day.
     expect((await count([days[4]! + 7 * HOUR, days[6]!])).plans).toEqual([held(4), held(6)]);
+    // Auckland in summer is 12 hours ahead of Amsterdam.
+    expect((await count([days[4]! + 12 * HOUR])).plans).toContainEqual(held(4));
   });
 
   it("the texts with seen ranges", async () => {
@@ -1348,6 +1369,37 @@ describe("what the day's plan is made from and read by", () => {
         finishedAt: null,
       },
     ]);
+  });
+
+  it("the days whose list was finished, and the words ignored, with when", async () => {
+    let now = DAY + HOUR;
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => now++,
+    });
+    const setting = (key: string, value: unknown): AppEvent => ({
+      type: "SettingChanged",
+      key,
+      value,
+    });
+    await repo.appendAll([
+      setting(`done:nl:${DAY + DAYMS}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:x`, true),
+      setting(`done:nl:${DAY - DAYMS}`, false),
+      setting(`done:de:${DAY + 2 * DAYMS}`, true),
+      setting("start:nl", DAY),
+    ]);
+    expect(await repo.doneDays("nl")).toEqual([DAY, DAY + DAYMS]);
+    const at = now;
+    for (const key of ["kat", "hond"])
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "ignored" });
+    await repo.append({ type: "WordStateCleared", lang: "nl", key: "hond" });
+    const marks = await repo.ignoredMarks("nl");
+    expect(marks).toEqual([{ key: "kat", at: expect.any(Number) }]);
+    expect(Math.abs(marks[0]!.at - at)).toBeLessThan(10);
+    await repo.close();
   });
 
   it("the newest study days with answers", async () => {

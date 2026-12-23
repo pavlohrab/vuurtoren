@@ -339,7 +339,7 @@ export function createLiveServices(
   const waiting = new Set<() => void>();
   /** No sync of this study day is on its way that Today has to wait for. */
   const syncEnded = (day: number) => !sync.configured() || syncedAt >= day;
-  const todayDeps: Omit<TodayDataDeps, "services" | "coverageOf"> = {
+  const todayDeps: Omit<TodayDataDeps, "services" | "list" | "coverageOf"> = {
     repo,
     storage: platform.storage,
     lang,
@@ -476,6 +476,7 @@ export function createLiveServices(
     startToday: today.startToday,
     ...createTodayServices({
       ...todayDeps,
+      list: today,
       services: () => services,
       coverageOf: stories.newsKnown,
     }),
