@@ -828,6 +828,28 @@ describe("starter words", () => {
     expect((await repo!.nativeStats("nl")).cards).toBe(5270);
   });
 
+  it("a card knows where its word stands in its sentence", async () => {
+    const { live } = await setup(native());
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [
+        {
+          rank: 178,
+          word: "zeker",
+          pos: "adverb",
+          gloss: "probably",
+          sentence: "Ze is zeker al thuis.",
+          translation: "She's probably home already.",
+          mark: [6, 11],
+        },
+      ],
+      levels: [1],
+      held: new Map(),
+    });
+    const [card] = (await live.reviewQueue()).cards;
+    expect(card!.sentence!.slice(...card!.sentenceHighlight!)).toBe("zeker");
+  });
+
   it("brings starter cards made from the list as it shipped up to date, once", async () => {
     const { live } = await setup(native());
     const shipped = {

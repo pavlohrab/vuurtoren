@@ -56,6 +56,7 @@ import {
   profileMode,
   renderTemplate,
   replayReviews,
+  boldRange,
   stripHtml,
   splitMeaningKey,
   studyDayStart,
@@ -272,6 +273,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
       }
       if (note.gloss) out.gloss = note.gloss;
       if (note.sentence) out.sentence = note.sentence;
+      const marked = boldRange(fields[vocab.sentence ?? ""] ?? "", note.sentence ?? "");
+      if (marked) out.sentenceHighlight = marked;
       if (note.sentenceTranslation) out.sentenceTranslation = note.sentenceTranslation;
     }
     const sentence = note.key ? own.get(note.key) : undefined;

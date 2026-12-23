@@ -92,6 +92,23 @@ async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[]
 }
 
 describe("Review", () => {
+  it("the word is underlined in the card's own sentence, before the answer too", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+    setup("/review", {
+      reviewQueue: async (...args) => {
+        const queue = await base.reviewQueue(...args);
+        const [first, ...rest] = queue.cards;
+        return { ...queue, cards: [{ ...first!, sentenceHighlight: [13, 18] }, ...rest] };
+      },
+    });
+    const sentence = await waitFor(() => {
+      const el = document.querySelector(".review-sentence");
+      expect(el).toHaveTextContent("Ik ga met de fiets naar mijn werk.");
+      return el!;
+    });
+    expect(sentence.querySelector("mark")).toHaveTextContent(/^fiets$/);
+  });
+
   it("keeps the last answer in the review flow while learning retries are loaded", async () => {
     const full = await createMockServices({
       latencyMs: 0,

@@ -5,6 +5,14 @@ export function stripHtml(s: string): string {
   return s.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ");
 }
 
+/** Where the bold word of a sentence field stands in `plain`, the same sentence without tags. */
+export function boldRange(html: string, plain: string): [number, number] | undefined {
+  const [, before, bold] = /^(.*?)<b>(.+?)<\/b>/s.exec(html) ?? [];
+  if (!bold || stripHtml(html).trim() !== plain) return undefined;
+  const from = stripHtml(before ?? "").trimStart().length;
+  return [from, from + stripHtml(bold).length];
+}
+
 /** Escape `&`, `<`, `>` and `"` for use in HTML text and attribute values. */
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
