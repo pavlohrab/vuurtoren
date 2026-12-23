@@ -576,7 +576,7 @@ describe("dictation", () => {
     const w = word("hond", { sentences: [sentence("De hond slaapt in de mand.", "hond")] });
     const e = generate("dictation", w, [], rng())!;
     expect(e.skill).toBe("listening");
-    expect(e.instruction).toBe("Type what you hear");
+    expect(e.instruction).toBe("Write what you hear");
     expect(e.prompt.speak).toBe("De hond slaapt in de mand.");
     expect(e.answer).toBe("De hond slaapt in de mand.");
     expect(checkAnswer(e, "de hond slaapt in de mand").correct).toBe(true);
@@ -657,5 +657,19 @@ describe("use: a sentence starter on request", () => {
       sentences: [sentence("De fiets is van mij.", "fiets")],
     });
     expect(generate("use", short, nounPool(), createRng(1))!.prompt.blocks).toBeUndefined();
+  });
+});
+
+describe("listen-build", () => {
+  it("has its own title, apart from writing what you hear", () => {
+    const w = word("hond", {
+      sentences: [
+        sentence("De hond slaapt in de mand.", "hond", {
+          translation: "The dog sleeps in the basket.",
+        }),
+      ],
+    });
+    const e = generate("listen-build", w, [], rng());
+    expect(e?.instruction).toBe("Put what you hear in order");
   });
 });

@@ -161,3 +161,15 @@ describe("the data of Today in demo mode", () => {
     expect((await demo().today())!.progress).toMatchObject({ total: 40, done: 40 });
   });
 });
+
+it("the lesson of kinds has one exercise of each kind", async () => {
+  const { KINDS } = await import("./mockToday.js");
+  const kinds = KINDS.map((e) => e.kind);
+  expect(new Set(kinds).size).toBe(kinds.length);
+  expect(kinds).toEqual(
+    expect.arrayContaining(["meet", "meaning-choice", "gender", "pairs", "scramble"]),
+  );
+  expect(kinds).toEqual(
+    expect.arrayContaining(["cloze-typed", "dictation", "listen-build", "use", "say"]),
+  );
+});

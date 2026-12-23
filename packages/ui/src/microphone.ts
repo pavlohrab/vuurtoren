@@ -2,9 +2,10 @@
 
 /**
  * `denied`: the microphone isn't allowed. `none`: there is no microphone. `stt`: the device can't
- * turn Dutch speech into text. `server`: nothing here can listen without a server.
+ * turn speech into text. `dutch`: a phone that can, without Dutch yet. `server`: nothing here
+ * can listen without a server.
  */
-export type MicCause = "denied" | "none" | "stt" | "server";
+export type MicCause = "denied" | "none" | "stt" | "dutch" | "server";
 
 /** Where the app runs, because each place has its own way to allow the microphone. */
 export type MicPlace = "phone" | "desktop" | "linux" | "browser";
@@ -52,10 +53,16 @@ const DENIED: Record<MicPlace, string> = {
 const OTHER: Record<Exclude<MicCause, "denied">, string> = {
   none: "No microphone was found on this device. You can skip this one.",
   stt: "This device cannot turn speech into text. You can skip this one.",
+  dutch:
+    "This phone can't turn Dutch speech into text yet. Open your phone's settings, search for “speech” and download Dutch. You can skip this one.",
   server: "Speaking needs the server that prepares texts. You can skip this one.",
 };
 
-/** The line for a cause. Only a refusal differs from place to place. */
+const LINUX_NONE =
+  "Vuurtoren can't use a microphone on this computer. Check that a microphone is connected, or skip this exercise.";
+
+/** The line for a cause. A refusal differs from place to place, and Linux has its own. */
 export function micLine(cause: MicCause, place: MicPlace): string {
-  return cause === "denied" ? DENIED[place] : OTHER[cause];
+  if (cause === "denied") return DENIED[place];
+  return cause === "none" && place === "linux" ? LINUX_NONE : OTHER[cause];
 }

@@ -1,0 +1,72 @@
+/* "Say this sentence": why it cannot work, the button, and the ways past. In a lesson all three
+   are in the bottom bar. */
+:root :is(.k-lesson .k-lesson-pinned, .ex-card) .ex-foot.ex-say-it {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.ex-mic-line {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ex-mic-line:empty {
+  margin: 0;
+}
+:root .ex-say-it .ex-mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: auto;
+  min-height: 48px;
+  /* Holding it must not select the words or open a menu. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Listening: a second ring beside the color. */
+:root .ex-say-it .ex-mic.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent);
+}
+:root .ex-say-it .ex-mic[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.ex-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 28px;
+  margin-top: 8px;
+}
+:root .ex-say-it .ex-way {
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font: 600 16px/1.3 var(--font-ui);
+}
+/* A phone on its side: the ways past stand beside the button, so the sentence keeps its room. */
+@media (max-height: 500px) {
+  :root :is(.k-lesson .k-lesson-pinned, .ex-card) .ex-foot.ex-say-it {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: 16px;
+  }
+  .ex-mic-line {
+    flex: 0 0 100%;
+    margin-bottom: 4px;
+  }
+  :root .ex-say-it .ex-mic {
+    flex: 1 1 12em;
+  }
+  .ex-ways {
+    margin-top: 0;
+  }
+}

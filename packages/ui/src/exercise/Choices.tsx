@@ -1,7 +1,7 @@
 import type { Exercise } from "@app/core";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
-import { type Mode, SpeakButton } from "./shared.js";
+import { Mark, type Mode, SpeakButton } from "./shared.js";
 
 interface ChoicesProps {
   e: Exercise;
@@ -45,12 +45,17 @@ export function Choices({
             type="button"
             className={cn("ex-choice", state && `ex-choice--${state}`)}
             disabled={answered}
+            aria-pressed={answered && c === submitted ? true : undefined}
             onClick={() => submit(c)}
           >
             <kbd className="ex-key">{i + 1}</kbd>
-            <span className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}>
+            <span
+              className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}
+              lang={dutchChoice(e) ? "nl" : undefined}
+            >
               {c}
             </span>
+            {state === "right" || state === "wrong" ? <Mark right={state === "right"} /> : null}
           </button>
         );
         return e.kind === "word-choice" && onSpeak ? (

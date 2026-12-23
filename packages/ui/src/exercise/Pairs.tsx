@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
-import { shortcutBlocked, useTabbed } from "./shared.js";
+import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { Mark, shortcutBlocked, useFoot, useTabbed } from "./shared.js";
 
 /** Match pairs: tap a Dutch word, then its meaning. A warm-up, so misses only flash. */
 export function Pairs({
@@ -10,6 +11,7 @@ export function Pairs({
   onSay,
   onTick,
   onMiss,
+  onFoot,
 }: {
   pairs: readonly { nl: string; en: string }[];
   onDone: () => void;
@@ -19,6 +21,7 @@ export function Pairs({
   onTick?: (() => void) | undefined;
   /** The not-quite sound on a pair that doesn't match. */
   onMiss?: (() => void) | undefined;
+  onFoot: ExerciseCardProps["onFoot"];
 }) {
   // The meanings in a fixed shuffled order (by length, then text), so they don't line up.
   const [meanings] = useState(() =>
@@ -85,8 +88,20 @@ export function Pairs({
       }, 500);
     }
   };
+  const foot = useFoot(
+    onFoot,
+    <div className="ex-foot">
+      <Button variant="primary" className="ex-check" disabled={!all} onClick={onDone}>
+        Continue{" "}
+        <kbd className="ex-key" aria-hidden>
+          Enter
+        </kbd>
+      </Button>
+    </div>,
+  );
   return (
     <>
+      <p className="ex-en">This warm-up is not counted.</p>
       <div className="ex-pairs" ref={boxRef}>
         {link ? (
           <svg className="ex-pair-link" aria-hidden>
@@ -115,6 +130,7 @@ export function Pairs({
               }}
             >
               {p.nl}
+              {done.has(p.nl) ? <Mark right /> : missNl === p.nl ? <Mark right={false} /> : null}
             </button>
           ))}
         </div>
@@ -133,18 +149,12 @@ export function Pairs({
               onClick={(ev) => tryMeaning(p.en, ev.currentTarget)}
             >
               {p.en}
+              {done.has(p.nl) ? <Mark right /> : miss === p.en ? <Mark right={false} /> : null}
             </button>
           ))}
         </div>
       </div>
-      <div className="ex-foot">
-        <Button variant="primary" className="ex-check" disabled={!all} onClick={onDone}>
-          Continue{" "}
-          <kbd className="ex-key" aria-hidden>
-            Enter
-          </kbd>
-        </Button>
-      </div>
+      {foot}
     </>
   );
 }

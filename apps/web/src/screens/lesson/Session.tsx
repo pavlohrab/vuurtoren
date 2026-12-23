@@ -2,11 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type ComponentProps,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { Exercise } from "@app/core";
 import { grammarTopic } from "@app/content";
@@ -16,6 +18,7 @@ import {
   GESTURE,
   LessonFrame,
   LessonTop,
+  PinnedBar,
   useArmed,
   useNativeMode,
 } from "@app/ui";
@@ -44,6 +47,7 @@ import { lessonCounts } from "../lessonCounts.js";
 import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
+import { NEW_TEXTS } from "../../texts050.js";
 
 interface SessionProps {
   exercises: Exercise[];
@@ -127,6 +131,7 @@ export function Session({
     another,
     tryAgain,
     skipSpeaking,
+    skipOne,
   } = usePracticeSession(planned, resume, { before, focusKey, listening, feel, onFinish, onLeft });
   const {
     exercises,
@@ -151,7 +156,8 @@ export function Session({
   if (current && firstCard === null) setFirstCard(current.id);
   const answered = feedback !== null;
   const shownId = current?.id;
-  useBand(cardRef);
+  useBand();
+  const [foot] = useState(footPlace);
   useFieldInSight(cardRef);
   // The focus goes to the task (a field has taken it already), and to Continue after an answer.
   // A dialog, a toast or the word panel keeps it.
@@ -160,7 +166,7 @@ export function Session({
     const at = document.activeElement;
     if (!card || (at && at !== document.body && !at.closest(".k-lesson"))) return;
     if (answered) card.querySelector<HTMLElement>(".ex-continue")?.focus({ preventScroll: true });
-    else if (!(at instanceof HTMLInputElement && card.contains(at))) {
+    else if (!(at instanceof Element && at.matches("input, textarea") && card.contains(at))) {
       const task = card.querySelector<HTMLElement>(".ex-ask");
       if (task) task.tabIndex = -1;
       task?.focus({ preventScroll: true });
@@ -251,6 +257,13 @@ export function Session({
           ) : null}
         </>
       }
+      bottom={
+        <Foot
+          place={foot}
+          question={current.id}
+          data-keys={feel.keysForAnswers ? undefined : "off"}
+        />
+      }
     >
       <Arriving
         key={current.id}
@@ -287,6 +300,7 @@ export function Session({
           streak={streak}
           motion={moving(feel)}
           keys={feel.keysForAnswers}
+          onFoot={foot.put}
           onSpeak={speak}
           continueLabel={last ? "Finish" : "Continue"}
           onWord={(form, sentence, el) => inspector.open(form, sentence, el)}
@@ -297,6 +311,9 @@ export function Session({
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}
+          onSkip={skipOne}
+          onSkipAll={skipSpeaking}
+          serverLine={NEW_TEXTS.sayServer}
           micPlace={micPlace()}
           {...(phoneListens
             ? { listenLive: { start: androidListen, stop: androidStopListening } }
@@ -406,20 +423,71 @@ function useFieldInSight(card: React.RefObject<HTMLElement | null>) {
   );
 }
 
+/**
+ * Holds the main button that the exercise gives to the bottom bar. Only the bar draws again when it
+ * changes: the exercise gives it at every render, and with a state of Session that would not end.
+ */
+function footPlace() {
+  let foot: ReactNode = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => foot,
+    put: (next: ReactNode) => {
+      foot = next;
+      for (const l of listeners) l();
+    },
+    listen: (l: () => void) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+  };
+}
+
+/** The bottom bar with the exercise's main button, which rests as the question does. */
+function Foot({
+  place,
+  question,
+  "data-keys": keys,
+}: {
+  place: ReturnType<typeof footPlace>;
+  question: string;
+  "data-keys": string | undefined;
+}) {
+  const foot = useSyncExternalStore(place.listen, place.get);
+  useBand();
+  if (!foot) return null;
+  return (
+    <PinnedBar>
+      <Arriving
+        key={question}
+        meet={false}
+        className="practice-foot"
+        data-testid="lesson-foot"
+        data-keys={keys}
+      >
+        {foot}
+      </Arriving>
+    </PinnedBar>
+  );
+}
+
+const BAND = ".k-lesson :is(.k-lesson-pinned, .practice-card .ex-strip)";
+
 /** Tells the toasts how high the band with Check or the result is, so they stand above it. */
-function useBand(card: React.RefObject<HTMLElement | null>) {
+function useBand() {
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     const measure = () => {
-      const band = card.current?.querySelector<HTMLElement>(".ex-foot, .ex-strip");
-      if (band) root.setProperty("--lesson-band", `${band.offsetHeight}px`);
+      const band = document.querySelector<HTMLElement>(BAND);
+      // On a computer the bottom bar floats over the window's edge.
+      const under = band ? parseFloat(getComputedStyle(band).marginBottom) || 0 : 0;
+      if (band) root.setProperty("--lesson-band", `${band.offsetHeight + under}px`);
       else root.removeProperty("--lesson-band");
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
-    for (const band of card.current?.querySelectorAll(".ex-foot, .ex-strip") ?? [])
-      ro.observe(band);
+    for (const band of document.querySelectorAll(BAND)) ro.observe(band);
     return () => ro.disconnect();
   });
   useLayoutEffect(

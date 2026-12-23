@@ -1,6 +1,6 @@
 /** The frame of a running lesson: leaving, saving, keys, focus and taps. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
@@ -31,9 +31,9 @@ const lesson = (n: number): Exercise[] =>
 /** The app, on `before` first, with a lesson of these questions at `path`. */
 async function run(
   path: string,
-  { items = 3, before = "/words", more = {} as Partial<AppServices> } = {},
+  { items = 3, before = "/words", native = false, more = {} as Partial<AppServices> } = {},
 ) {
-  const mock = createMockServices({ latencyMs: 0 });
+  const mock = createMockServices({ latencyMs: 0, native });
   delete mock.comeBack;
   const exercises = lesson(items);
   const answerExercise = vi.fn<AppServices["answerExercise"]>(async (x, a) => ({
@@ -383,7 +383,7 @@ describe("a question nobody could have read", () => {
       kind: "meet",
       skill: "recognition",
       key: "vier",
-      instruction: "New word",
+      instruction: "A new word",
       prompt: { text: "vier" },
       answer: "vier",
     } as Exercise;
@@ -452,4 +452,70 @@ it("a lesson that could not be prepared says so, with a way to try again", async
   expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+});
+
+describe("the bottom bar", () => {
+  const word = {
+    id: "meet-vier",
+    kind: "meet",
+    skill: "recognition",
+    key: "vier",
+    instruction: "A new word",
+    prompt: { text: "vier" },
+    answer: "vier",
+  } as Exercise;
+  const pairs = {
+    id: "pairs-1",
+    kind: "pairs",
+    skill: "recognition",
+    key: "een",
+    instruction: "Tap the pairs",
+    prompt: { text: "" },
+    pairs: [{ nl: "een", en: "one" }],
+    answer: "",
+  } as Exercise;
+  const of = (...exercises: Exercise[]) =>
+    run(WORDS, {
+      native: true,
+      more: {
+        startPractice: vi.fn(async () => exercises),
+        undoKnown: vi.fn(async () => {}),
+      } as Partial<AppServices>,
+    });
+  const bar = () => within(screen.getByTestId("lesson-foot"));
+
+  it("a new word: both buttons are in it, and a choice has none", async () => {
+    const app = await of(word, lesson(1)[0]!);
+    expect(bar().getByRole("button", { name: /Got it/ })).toBeVisible();
+    expect(bar().getByRole("button", { name: "I know it" })).toBeVisible();
+    await rested();
+    await app.user.click(bar().getByRole("button", { name: /Got it/ }));
+    await asked("een");
+    expect(screen.queryByTestId("lesson-foot")).toBeNull();
+  });
+
+  it("takes no tap in its first 300 ms", async () => {
+    const app = await of(word, lesson(1)[0]!);
+    await app.user.click(bar().getByRole("button", { name: /Got it/ }));
+    expect(document.querySelector(".ex-meet-word")).toBeInTheDocument();
+  });
+
+  it("the pairs: Continue is in it, off until the last pair", async () => {
+    const app = await of(pairs, lesson(1)[0]!);
+    const go = () => bar().getByRole("button", { name: /^Continue/ });
+    expect(go()).toBeDisabled();
+    await rested();
+    await app.user.click(screen.getByRole("button", { name: "een" }));
+    await app.user.click(screen.getByRole("button", { name: "one" }));
+    expect(go()).toBeEnabled();
+    await app.user.click(go());
+    await asked("een");
+  });
+
+  it("a held Enter presses no button of a new word in it", async () => {
+    await of(word, lesson(1)[0]!);
+    // False: the browser does not press the button.
+    const held = { key: "Enter", repeat: true };
+    expect(fireEvent.keyDown(bar().getByRole("button", { name: /Got it/ }), held)).toBe(false);
+  });
 });
