@@ -7,9 +7,11 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { A2_EXAM, type ExamPart } from "@app/content";
 import { Chip, Skeleton } from "@app/ui";
+import { useEffect } from "react";
 import { currentDevice } from "../../platform/index.js";
 import { useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
+import { rememberPart } from "../../services/todayFacts.js";
 import type { ExamAttemptRecord } from "../../services/examTypes.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
@@ -62,6 +64,7 @@ export function NoDutchVoice() {
 
 export function Exam() {
   usePageHeader("Exam");
+  useEffect(() => rememberPart({ kind: "exam", part: null }), []);
   const attempts = useExamAttempts();
   const noVoice = useDutchVoice() === false;
   const inBrowser = currentDevice().kind === "browser";

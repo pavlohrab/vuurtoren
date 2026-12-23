@@ -10,6 +10,7 @@ import {
 import {
   AWAY_DAYS,
   DEFAULT_FSRS_PARAMS,
+  type DayPlan,
   type DayPlanInput,
   type DueEntry,
   FIRST_DAY_NEW_WORDS,
@@ -79,6 +80,9 @@ export const minutesOf = (s: Settings): Minutes =>
   MINUTES.find((m) => m === s.minutesPerDay) ?? MINUTES_DEFAULT;
 export const lessonSizeOf = (s: Settings): LessonSize =>
   LESSON_SIZES.find((n) => n === s.lessonSize) ?? LESSON_SIZE;
+/** The lesson size a day is judged by. A setting changed since takes no day away (S30). */
+export const lessonSizeOn = (plan: Pick<DayPlan, "lessonSize">, s: Settings): number =>
+  Math.min(plan.lessonSize ?? Infinity, lessonSizeOf(s));
 
 export async function dayPlanInput(
   o: PlanSources & {
@@ -286,16 +290,50 @@ function waitingChecks(o: {
   return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);
 }
 
-/** The words never practiced, by where they come from; no word is in two lists (S13). */
-function newWordLists(o: {
+/** What tells which cards are of words never practiced. */
+interface NewCards {
+  /** By position: saved words first, the newest one lowest, then the starter words by rank. */
   fresh: readonly { key: string | null; deck: string; position: number }[];
   info: ReadonlyMap<string, WordInfo>;
   practiced: ReadonlySet<string>;
   cardKeys: ReadonlySet<string>;
-  doneToday: ReadonlySet<string>;
-  stop: StopLevel;
-  starterFrom: number;
-}) {
+}
+
+/** The cards of words never practiced, known or ignored, by the whole key: a meaning is its own. */
+function neverPracticed({ fresh, info, practiced, cardKeys }: NewCards) {
+  return fresh.flatMap(({ key, deck, position }) => {
+    if (key === null || practiced.has(key) || cardKeys.has(key)) return [];
+    const state = info.get(key)?.state;
+    if (state === "known" || state === "ignored") return [];
+    return [{ key, deck, state, saved: position < 0 }];
+  });
+}
+
+/** The words saved while reading and never practiced, as the day's list takes them (S13). */
+export async function savedWords(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+  const [fresh, infos, items, started] = await Promise.all([
+    repo.nativeFresh(lang),
+    repo.words(lang, { statesOnly: true }),
+    repo.practiceDue(lang),
+    repo.nativeCardFacts(lang),
+  ]);
+  const cards = neverPracticed({
+    fresh: fresh.filter((c) => c.position < 0),
+    info: new Map(infos.map((w) => [w.key, w])),
+    practiced: new Set(items.map((i) => i.key)),
+    cardKeys: new Set(started.flatMap((c) => (c.key ? [c.key] : []))),
+  });
+  return new Set(cards.map((c) => c.key));
+}
+
+/** The words never practiced, by where they come from; no word is in two lists (S13). */
+function newWordLists(
+  o: NewCards & {
+    doneToday: ReadonlySet<string>;
+    stop: StopLevel;
+    starterFrom: number;
+  },
+) {
   const listed = new Set<string>();
   const at = STOPS.indexOf(o.stop);
   const saved: string[] = [];
@@ -303,16 +341,12 @@ function newWordLists(o: {
   const fromAnki: string[] = [];
   /** The stop's words of levels under the chosen one. */
   const under: string[] = [];
-  // By position: saved words first, the newest one lowest, then the starter words by rank.
-  for (const c of o.fresh) {
-    const { key } = c;
-    if (key === null || listed.has(key)) continue;
-    if (o.practiced.has(key) || o.cardKeys.has(key) || o.doneToday.has(key)) continue;
-    const state = o.info.get(key)?.state;
-    if (state === "known" || state === "ignored") continue;
+  for (const c of neverPracticed(o)) {
+    const { key, state } = c;
+    if (listed.has(key) || o.doneToday.has(key)) continue;
     const starter = starterLevelOf(c.deck);
     // A word the learner saved counts as "learning" from the start, before its first answer.
-    if (c.position < 0) saved.push(key);
+    if (c.saved) saved.push(key);
     else if (state === "learning" && starter !== null) continue;
     else if (starter !== null) {
       const band = starterBand(starter);

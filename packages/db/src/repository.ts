@@ -48,7 +48,14 @@ import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from
 import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
-import { OWN_REVIEWS, answerDays, planAt, plansOfDays, practiceHistory } from "./today.js";
+import {
+  OWN_REVIEWS,
+  answerDays,
+  lastUsed,
+  planAt,
+  plansOfDays,
+  practiceHistory,
+} from "./today.js";
 import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
@@ -991,6 +998,8 @@ export async function createRepository(
         )) as [string, number, number][];
         return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
       }),
+
+    lastUsed: (lang) => read(() => lastUsed(driver, lang)),
 
     knownMarks: (lang) =>
       read(async () =>

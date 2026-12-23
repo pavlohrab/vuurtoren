@@ -1300,6 +1300,16 @@ export interface PracticeHistory {
   marks: { key: string; at: number; known: boolean }[];
 }
 
+/** The newest use of each part that the learner opens by choice, on any device. */
+export interface LastUsed {
+  /** `part` as in `ExamAttempt`: "lezen" and so on. */
+  exam: { part: string; at: number } | null;
+  /** When the last conversation began. */
+  talk: number | null;
+  /** The last answer in a topic session that was not the day's own grammar. */
+  topic: { topic: string; at: number } | null;
+}
+
 /** A card without its text. No `schedule`: never answered. */
 export interface NativeCardFacts {
   id: number;
@@ -1442,6 +1452,8 @@ export interface Repository {
     lang: string,
     after?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /** The last exam attempt, conversation and grammar topic, each with its time. */
+  lastUsed(lang: string): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
   /** Words that are ignored, with the time they were. */

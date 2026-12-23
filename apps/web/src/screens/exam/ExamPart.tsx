@@ -6,7 +6,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles, Timer } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   EXAM_PARTS,
   type ExamPart,
@@ -20,6 +20,7 @@ import {
 } from "@app/content";
 import { Button, Chip, EmptyState } from "@app/ui";
 import { useServices } from "../../services/context.js";
+import { rememberPart } from "../../services/todayFacts.js";
 import type { ExamItemPart, GeneratedExamView } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
 import { PageHeader } from "../../shell/PageHeader.js";
@@ -101,6 +102,7 @@ function ExamPartScreen({
   const navigate = useNavigate();
   const noVoice = useDutchVoice() === false && part === "luisteren";
   usePageHeader(info.nl, { parent: { label: "Exam", to: "/exam" } });
+  useEffect(() => rememberPart({ kind: "exam", part: info.nl }), [info.nl]);
   const [generated, setGenerated] = useState<{ group: McGroup } | null>(null);
   const exit = () => {
     setGenerated(null);

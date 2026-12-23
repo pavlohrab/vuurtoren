@@ -1461,3 +1461,81 @@ describe("what the day's plan is made from and read by", () => {
     ]);
   });
 });
+
+describe("what was used last", () => {
+  const exam = (part: string, when: number, lang = "nl"): AppEvent => ({
+    type: "ExamAttempt",
+    lang,
+    exam: "nl-a2",
+    part,
+    mode: "practice",
+    setId: "set:1",
+    correct: 1,
+    total: 2,
+    passMark: 1,
+    durationMs: 1,
+    at: when,
+  });
+  const talk = (id: string): AppEvent => ({
+    type: "ConversationStarted",
+    conversationId: id,
+    lang: "nl",
+    topic: "wonen",
+    targetWords: [],
+  });
+  const topic = (id: string, when: number, over: Partial<Answered> = {}) =>
+    answered({
+      key: "k",
+      kind: "scramble",
+      correct: true,
+      topic: id,
+      fromTopic: true,
+      at: when,
+      ...over,
+    });
+
+  it("nothing was used at first", async () => {
+    expect(await (await memRepo()).lastUsed("nl")).toEqual({
+      exam: null,
+      talk: null,
+      topic: null,
+    });
+  });
+
+  it("the newest of each, whatever the order they came in", async () => {
+    only(
+      await everyOrder(
+        [
+          at(1, exam("lezen", DAY + 9)),
+          at(2, exam("knm", DAY + 5)),
+          at(3, talk("a")),
+          at(4, topic("negation", DAY + 8)),
+        ],
+        (r) => r.lastUsed("nl"),
+      ),
+      {
+        exam: { part: "lezen", at: DAY + 9 },
+        talk: DAY + 3,
+        topic: { topic: "negation", at: DAY + 8 },
+      },
+    );
+  });
+
+  it("a topic counts only when it was practiced by choice", async () => {
+    const repo = await memRepo();
+    await repo.append(topic("negation", DAY));
+    // The day's own grammar, a second go, and a word exercise about a grammar page.
+    await repo.append(topic("modal-verbs", DAY + 1, { planRefs: [ref.grammar("modal-verbs", 0)] }));
+    await repo.append(
+      answered({ key: "k", kind: "scramble", correct: true, fromTopic: true, at: DAY + 2 }),
+    );
+    await repo.append(answered({ key: "kat", kind: "gender", correct: true, at: DAY + 3 }));
+    expect((await repo.lastUsed("nl")).topic).toEqual({ topic: "negation", at: DAY });
+  });
+
+  it("another language has its own", async () => {
+    const repo = await memRepo();
+    await repo.append(exam("lezen", DAY, "de"));
+    expect((await repo.lastUsed("nl")).exam).toBeNull();
+  });
+});

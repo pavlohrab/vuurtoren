@@ -21,6 +21,7 @@ import {
   useToast,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { rememberPart } from "../services/todayFacts.js";
 import type { ChatMessageView, ConversationView, NewWord } from "../services/aiTypes.js";
 import { useDeckChoice } from "./useDeckChoice.js";
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
@@ -211,6 +212,7 @@ export function Converse() {
   const inspector = useWordInspector("converse");
   const native = useNativeMode();
 
+  useEffect(() => rememberPart({ kind: "talk" }), []);
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [conv?.messages.length, pending]);

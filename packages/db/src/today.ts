@@ -14,7 +14,14 @@ import {
 } from "@app/core";
 import { BEFORE_MERGE, WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
 import { packedRows } from "./driver-core.js";
-import type { HeldPlan, PracticeHistory, Repository, SqlDriver, SqlValue } from "./types.js";
+import type {
+  HeldPlan,
+  LastUsed,
+  PracticeHistory,
+  Repository,
+  SqlDriver,
+  SqlValue,
+} from "./types.js";
 
 /** Writes the start day once per language: the study day of `now`, when none is there yet. */
 export async function ensureStartDay(repo: Repository, lang: string, now: number): Promise<void> {
@@ -341,5 +348,29 @@ export async function practiceHistory(
     }),
     planRefs: refs.map(([at, list]) => ({ at, refs: list.filter(isItemRef) })),
     marks: await markChanges(driver, lang, words, of.keys),
+  };
+}
+
+/** See `Repository.lastUsed`. */
+export async function lastUsed(driver: SqlDriver, lang: string): Promise<LastUsed> {
+  const newest = async (sql: string) => (await driver.exec(sql, [lang]))[0];
+  const exam = await newest(
+    `SELECT json_extract(payload, '$.part') AS part, json_extract(payload, '$.at') AS at FROM events
+      WHERE type = 'ExamAttempt' AND json_extract(payload, '$.lang') = ?
+      ORDER BY 2 DESC, id DESC LIMIT 1`,
+  );
+  const talk = await newest(
+    `SELECT max(created_at) AS at FROM events
+      WHERE type = 'ConversationStarted' AND json_extract(payload, '$.lang') = ?`,
+  );
+  const topic = await newest(
+    `SELECT topic, at FROM practice_answers
+      WHERE lang = ? AND from_topic = 1 AND topic IS NOT NULL AND plan_refs IS NULL
+      ORDER BY at DESC, id DESC LIMIT 1`,
+  );
+  return {
+    exam: exam ? { part: String(exam["part"]), at: Number(exam["at"]) } : null,
+    talk: talk?.["at"] == null ? null : Number(talk["at"]),
+    topic: topic ? { topic: String(topic["topic"]), at: Number(topic["at"]) } : null,
   };
 }
