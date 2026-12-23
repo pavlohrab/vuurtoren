@@ -159,6 +159,48 @@ describe("the fake Telegram is no kinder than Telegram", () => {
   });
 });
 
+describe("a long message from the form on the site", () => {
+  async function contact(message: string) {
+    const res = await worker.fetch(
+      new Request("https://feedback.example/v1/contact", {
+        method: "POST",
+        headers: { origin: "https://vuurtoren.app" },
+        body: JSON.stringify({ name: "Sanne", email: "a@b.nl", message }),
+      }),
+      f.env,
+    );
+    expect(res.status).toBe(200);
+  }
+
+  it("comes whole, as a file, when it does not fit in one message", async () => {
+    // 4,000 units, as many as the form takes, with an emoji over the place of the old cut.
+    const message = `${"a".repeat(3950)}${"👨‍👩‍👧".repeat(5)}Tail`.padEnd(4000, "b");
+    const long = "n".repeat(100);
+    const res = await worker.fetch(
+      new Request("https://feedback.example/v1/contact", {
+        method: "POST",
+        headers: { origin: "https://vuurtoren.app" },
+        body: JSON.stringify({ name: long, email: "a@b.nl", message }),
+      }),
+      f.env,
+    );
+    expect(res.status).toBe(200);
+    expect(f.telegram.all("sendMessage")).toEqual([]);
+    const file = f.telegram.last("sendDocument");
+    expect(file.body.caption).toBe(
+      `✉️ From the website: ${long} <a@b.nl>\n\nThe full message is in the file.\n\nAnswer by email.`,
+    );
+    expect(await (file.body.document as File).text()).toContain(`\n\n${message}\n\n`);
+    expect(f.db.prepare("SELECT COUNT(*) AS n FROM sent WHERE contact IS NOT NULL").get()).toEqual({ n: 1 });
+  });
+
+  it("comes as one message when it fits", async () => {
+    await contact("Hoi 👨‍👩‍👧");
+    expect(f.telegram.last("sendMessage").body.text).toContain("Hoi 👨‍👩‍👧");
+    expect(f.telegram.all("sendDocument")).toEqual([]);
+  });
+});
+
 const WARNING =
   "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
 

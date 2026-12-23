@@ -194,6 +194,23 @@ describe("the public issue", () => {
     ["open /Volumes/Sanne/x.db: denied", "open /Volumes/…: denied"],
   ])("keeps what is private out of %s", (error, out) => expect(withoutQuoted(error)).toBe(out));
 
+  it.each([
+    ["a family", "👨‍👩‍👧"],
+    ["a flag", "🇳🇱"],
+    ["a skin color", "👍🏽"],
+    ["a letter with its mark", "e\u0301"],
+  ])("cuts no %s apart", (_, whole) => {
+    const before = (max: number) => "a".repeat(max - 1);
+    const read = readReport({ ...sent, errors: [`${before(300)}${whole}`], name: `${before(60)}${whole}` });
+    if (!("report" in read)) throw new Error("refused");
+    expect(read.report.errors[0]).toBe(before(300));
+    expect(read.report.name).toBe(before(60));
+    expect(issueTitle({ ...report, text: `${before(77)}${whole}${"b".repeat(9)}` }, null)).toBe(`${before(77)}…`);
+    const contact = readContact({ email: "a@b.nl", message: `${before(4000)}${whole}` });
+    if (!("contact" in contact)) throw new Error("refused");
+    expect(contact.contact.message).toBe(before(4000));
+  });
+
   it("cuts no emoji in half", () => {
     const broken = /\p{Surrogate}/u;
     const title = issueTitle({ ...report, text: `${"a".repeat(76)}😀${"b".repeat(9)}` }, null);

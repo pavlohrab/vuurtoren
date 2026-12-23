@@ -16,10 +16,12 @@
 import {
   CONTACT_ORIGINS,
   LIMITS,
+  contactCaption,
   contactMessage,
   isEmail,
   readContact,
   addressHash,
+  cut,
   hasContent,
   headline,
   issueBody,
@@ -340,8 +342,8 @@ async function sendToPavlo(
   let sent;
   if (text.length > 4096) {
     const opening = (r.text || transcript || "").split(/\r?\n\s*\r?\n/, 1)[0]?.trim() ?? "";
-    const characters = Array.from(opening);
-    const preview = characters.length > 300 ? `${characters.slice(0, 300).join("").trimEnd()}…` : opening;
+    const start = cut(opening, 300);
+    const preview = start === opening ? opening : `${start.trimEnd()}…`;
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
     if (topic) f.set("message_thread_id", String(topic));
@@ -907,6 +909,16 @@ async function contact(req: Request, env: Env): Promise<Response> {
   )
     .bind(Date.now(), ip, c.name, c.email, c.message)
     .first<{ id: number }>();
-  await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text: contactMessage(c) }, { contact: row?.id });
+  const about = { contact: row?.id };
+  const text = contactMessage(c);
+  // Telegram takes 4096 characters. A longer one comes as a file, like a long report.
+  if (text.length <= 4096) await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text }, about);
+  else {
+    const f = new FormData();
+    f.set("chat_id", env.TG_CHAT_ID);
+    f.set("caption", contactCaption(c));
+    f.set("document", new Blob([text], { type: "text/plain" }), `${row?.id}-message.txt`);
+    await send(env, "sendDocument", f, about);
+  }
   return answer(200, { ok: true });
 }

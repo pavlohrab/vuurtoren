@@ -38,9 +38,22 @@ export const LIMITS = {
 
 const ID = /^[a-z0-9-]{8,64}$/i;
 
-/** The first `max` characters, without half an emoji: Telegram refuses broken text. */
-const cut = (text: string, max: number) =>
-  Array.from(text).slice(0, max).join("").replace(/\p{Surrogate}/gu, "");
+const characters = new Intl.Segmenter("en");
+
+/**
+ * The first `max` code points, in whole characters: an emoji of several parts stays or goes as one.
+ * Half an emoji that the app sent is left out, because Telegram refuses broken text.
+ */
+export function cut(text: string, max: number): string {
+  let out = "";
+  let left = max;
+  for (const { segment } of characters.segment(text)) {
+    left -= Array.from(segment).length;
+    if (left < 0) break;
+    out += segment;
+  }
+  return out.replace(/\p{Surrogate}/gu, "");
+}
 
 /** The report as sent, checked and trimmed; a reason when it can't be taken. */
 export function readReport(raw: unknown): { report: Report } | { error: string } {
@@ -303,7 +316,7 @@ export function readContact(
 ): { contact: Contact } | { error: string } | { bot: true } {
   if (!raw || typeof raw !== "object") return { error: "Nothing was sent." };
   const r = raw as Record<string, unknown>;
-  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const str = (v: unknown, max: number) => (typeof v === "string" ? cut(v.trim(), max) : "");
   if (str(r.website, 200)) return { bot: true };
   const email = str(r.email, 254);
   const message = str(r.message, 4000);
@@ -312,11 +325,16 @@ export function readContact(
   return { contact: { name: str(r.name, 100), email, message } };
 }
 
+const contactFrom = (c: Contact) => `✉️ From the website: ${c.name ? `${c.name} <${c.email}>` : c.email}`;
+
 /** Pavlo's Telegram message for a contact form. */
 export function contactMessage(c: Contact): string {
-  const who = c.name ? `${c.name} <${c.email}>` : c.email;
-  const out = `✉️ From the website: ${who}\n\n${c.message}\n\nAnswer by email.`;
-  return out.length > 4000 ? `${out.slice(0, 3996)}…` : out;
+  return `${contactFrom(c)}\n\n${c.message}\n\nAnswer by email.`;
+}
+
+/** Under the file, when the message is too long for Telegram. */
+export function contactCaption(c: Contact): string {
+  return `${contactFrom(c)}\n\nThe full message is in the file.\n\nAnswer by email.`;
 }
 
 /** The pages that may send the form. */
