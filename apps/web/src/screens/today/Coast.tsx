@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Fragment } from "react";
 import { STOPS, type StopGoals } from "@app/core";
+import { Skeleton } from "@app/ui";
 import type { RouteView } from "../../services/types.js";
 import { CoastStrip, type CoastStop } from "./CoastStrip.js";
 import { useRoute } from "./useRoute.js";
@@ -21,14 +22,37 @@ function stopsOf({ state }: RouteView): CoastStop[] {
 function goalsOf({ stop, words, grammar, reading }: StopGoals) {
   return [
     ...(words ? [{ name: `Words for ${stop}`, ...words, unit: "" }] : []),
-    { name: "Grammar", ...grammar, unit: " topics" },
-    { name: "Reading", ...reading, unit: " words" },
+    { name: "Grammar", ...grammar, started: undefined, unit: " topics" },
+    { name: "Reading", ...reading, started: undefined, unit: " words" },
   ];
 }
 
+/** Bars of the coast's own size. They stay, unseen, when the route fails: nothing moves then. */
+function CoastRoom({ failed }: { failed: boolean }) {
+  return (
+    <div
+      className="co-row co-wait"
+      aria-hidden="true"
+      style={failed ? { visibility: "hidden" } : undefined}
+    >
+      <Skeleton style={{ height: "96px" }} />
+      <span className="co-goals">
+        {[0, 1, 2].map((i) => (
+          <span key={i}>
+            <small>
+              <Skeleton style={{ width: "70px", height: "0.72em" }} />
+            </small>
+            <Skeleton style={{ width: "90px", height: "0.72em" }} />
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 export function Coast() {
-  const { data } = useRoute();
-  if (!data) return null;
+  const { data, isError } = useRoute();
+  if (!data) return <CoastRoom failed={isError} />;
   const goals = goalsOf(data.current);
   // The way along the coast is the mean of what each goal has.
   const part =
@@ -41,6 +65,12 @@ export function Coast() {
           <Fragment key={g.name}>
             <span>
               <small>{g.name}</small> {`${n(g.have)} of ${n(g.need)}${g.unit}`}
+              {g.started ? (
+                <>
+                  <span className="co-sep">, </span>
+                  <span className="co-more">{g.started} started</span>
+                </>
+              ) : null}
             </span>{" "}
           </Fragment>
         ))}

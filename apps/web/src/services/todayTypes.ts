@@ -37,6 +37,8 @@ export interface WordsGoal {
   have: number;
   need: number;
   parts: GoalPart[];
+  /** The words started, while none of them counts yet. */
+  started?: number;
 }
 
 export interface ShelfEntry {

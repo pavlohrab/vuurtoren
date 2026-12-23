@@ -17,12 +17,13 @@ const PART_PERCENT = 80;
 /**
  * How far the learner is with the words of a stop: in each part the words of its level that count
  * at its rung or higher, never more than the part needs. `levelSizes` are the starter list's.
+ * While none counts, `started` says how many words of those levels have been started.
  */
 export function wordsGoal(
   stop: StopLevel,
   rows: readonly WordRungRow[],
   levelSizes: Record<StopLevel, number>,
-): { have: number; need: number; parts: GoalPart[] } {
+): { have: number; need: number; parts: GoalPart[]; started?: number } {
   const words = byWord(rows);
   const parts = STAGGER[stop].map(({ level, rung }): GoalPart => {
     const need = Math.ceil((levelSizes[level] * PART_PERCENT) / 100);
@@ -30,5 +31,7 @@ export function wordsGoal(
     return { level, rung, have: Math.min(have, need), need };
   });
   const sum = (of: "have" | "need") => parts.reduce((n, p) => n + p[of], 0);
-  return { have: sum("have"), need: sum("need"), parts };
+  const have = sum("have");
+  const started = words.filter((w) => STAGGER[stop].some((s) => s.level === w.level)).length;
+  return { have, need: sum("need"), parts, ...(have === 0 && started > 0 && { started }) };
 }

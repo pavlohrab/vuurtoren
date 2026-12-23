@@ -63,3 +63,12 @@ describe("the words goal of a stop", () => {
     expect([g.parts[1], g.have]).toEqual([{ level: "A1", rung: 2, have: 2, need: 2 }, 2]);
   });
 });
+
+it("says how many words of its levels are started while none counts", () => {
+  const row = (key: string, rank: number, credit: 0 | 1) => ({ key, rank, credit, use: false });
+  const sizes = { A1: 1000, A2: 1000, B1: 1500, B2: 1430 };
+  const two = [row("huis", 1, 0), row("huis~thuis", 1, 0), row("kat", 2, 0), row("ver", 9000, 0)];
+  expect(wordsGoal("A1", two, sizes)).toMatchObject({ have: 0, started: 2 });
+  expect(wordsGoal("A1", [...two, row("boom", 3, 1)], sizes)).not.toHaveProperty("started");
+  expect(wordsGoal("A1", [], sizes)).not.toHaveProperty("started");
+});

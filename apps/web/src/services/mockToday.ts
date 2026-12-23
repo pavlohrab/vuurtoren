@@ -454,6 +454,8 @@ export function createMockToday(
         label: `Words for ${stop}`,
         have: sum("have"),
         need: sum("need"),
+        // The first day's ten words are new: started, and none counts yet.
+        ...(asked === "firstdone" && { started: 10 }),
         parts,
       });
     },

@@ -131,6 +131,23 @@
   font-weight: 400;
   color: var(--ink-muted);
 }
+.co-more {
+  font-weight: 400;
+}
+:where(.shell:not([data-frame="computer"])) .co-sep {
+  display: none;
+}
+:where(.shell:not([data-frame="computer"])) .co-more {
+  display: block;
+}
+.co-wait .co-goals {
+  min-height: 75px;
+}
+/* Inside the way to Anki's words the button stands without the coast's line. */
+.td-move .co-next {
+  padding-top: 0;
+  border-top: 0;
+}
 .co-goals svg {
   align-self: center;
   color: var(--ink-muted);

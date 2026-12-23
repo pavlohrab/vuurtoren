@@ -173,3 +173,10 @@ it("the lesson of kinds has one exercise of each kind", async () => {
     expect.arrayContaining(["cloze-typed", "dictation", "listen-build", "use", "say"]),
   );
 });
+
+it("the first day done stands at A1, with its words started", async () => {
+  const s = demo({ day: "firstdone" });
+  expect((await s.today())!.plan.stop).toBe("A1");
+  expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0, started: 10 });
+  expect((await s.route()).state.place).toBe("A1");
+});

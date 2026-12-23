@@ -53,6 +53,34 @@ describe("the coast", () => {
     expect(document.querySelector(".co-strip")).toBeNull();
   });
 
+  it("marks your own level on the coast", async () => {
+    renderApp("/", demo({ day: "normal" }));
+    const marked = (await coast()).querySelectorAll(".co-lv--next");
+    expect([...marked].map((t) => t.textContent)).toEqual(["A2"]);
+  });
+
+  it("keeps its room with bars while it loads, and empty when the route fails", async () => {
+    let fail = (_: Error) => {};
+    const late = new Promise<RouteView>((_, reject) => (fail = reject));
+    renderApp("/", { ...demo({ day: "normal" }), route: () => late });
+    await screen.findByRole("link", { name: "Start lesson" });
+    const room = () => document.querySelector<HTMLElement>(".co-wait");
+    expect(room()).not.toBeNull();
+    expect(room()).toBeVisible();
+    fail(new Error("x"));
+    await waitFor(() => expect(room()).not.toBeVisible());
+  });
+
+  it("says how many words are started while none has reached the goal", async () => {
+    const view = await routeView();
+    const words = { have: 0, need: 800, parts: [], started: 10 };
+    renderApp("/", {
+      ...demo({ day: "normal" }),
+      route: async () => ({ ...view, current: { ...view.current, words } }),
+    });
+    expect(await coast()).toHaveAccessibleName(/Words for A2 0 of 800\s*,\s*10 started\s+Grammar/);
+  });
+
   it("has one bar for the week marks while the page loads", async () => {
     renderApp("/", { ...demo({ day: "normal" }), today: () => new Promise<never>(() => {}) });
     await screen.findByRole("status");
