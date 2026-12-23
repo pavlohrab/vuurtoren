@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepository, type VuurtorenRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
+import type { Settings } from "./types.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
 import {
   COMPUTER_AWAY,
@@ -909,6 +910,32 @@ it("what arrives while a setting is saved is not lost from the app's copy", asyn
   ]);
   expect(await config.settings()).toMatchObject({ theme: "light", lessonSize: 15 });
   await repo.close();
+});
+
+it("a setting saved while a sync brings settings undoes none of them", async () => {
+  const [repo, other] = await Promise.all(
+    ["a", "b"].map(async (deviceId) => createRepository(await createNodeDriver(), { deviceId })),
+  );
+  const config = createLiveSettings({
+    repo: repo!,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  const held = await config.settings();
+  await other!.append({ type: "SettingChanged", key: "settings", value: { theme: "dark" } });
+  const events = await other!.exportEvents();
+  const save = async (patch: Partial<Settings>) => {
+    const sync = repo!.importEvents(events).then(() => config.invalidate());
+    await Promise.all([sync, config.services.saveSettings(patch)]);
+  };
+  // A screen may save the whole object it holds.
+  await save({ ...held, help: 0.5 });
+  expect(await repo!.setting("settings")).toEqual({ theme: "dark", help: 0.5 });
+  expect(await config.settings()).toMatchObject({ theme: "dark", help: 0.5 });
+  await Promise.all([repo!.close(), other!.close()]);
 });
 
 describe("two devices and what 0.5.0 added", () => {
