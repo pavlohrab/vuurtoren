@@ -481,7 +481,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     now: clock,
   });
   /**
-   * Languages whose skills wait to be checked for tuning, or were in this session. The check reads
+   * Languages whose skills wait to be checked for tuning, or were in this session. The check counts
    * every answer, so it waits until the app has started, or until a lesson has opened.
    */
   const tuneAt = performance.now() + TUNE_AFTER_MS;

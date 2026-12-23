@@ -240,6 +240,16 @@ describe("word_rung", () => {
     ]);
   });
 
+  it("skillAnswers: the answers of each skill, without those of a grammar topic", async () => {
+    const { repo } = await device();
+    await repo.append(right(D1, { key: "kat" }));
+    await repo.append(right(D2, { key: "hond" }));
+    await repo.append(right(D2, { key: "k", fromTopic: true, topic: "negation" }));
+    const { skill } = right(D1) as { skill: string };
+    expect(await repo.skillAnswers("nl")).toEqual(new Map([[skill, 2]]));
+    expect(await repo.skillAnswers("de")).toEqual(new Map());
+  });
+
   it("rungsBefore: the hardest right answer before a time, also with a hint", async () => {
     const { repo } = await device();
     await repo.append(right(D1));

@@ -231,6 +231,18 @@ describe("practice skill tuning", () => {
     expect([...(await tuning.params("nl")).keys()].sort()).toEqual([...tuned].sort());
   });
 
+  it("reads the answers only when a skill is due", async () => {
+    const r = await freshRepo();
+    const last = await answer(r, "recall", 80, 5);
+    const read = vi.spyOn(r, "practiceLog");
+    const { run } = fakeOptimizer({ trained: 0.3, current: 0.4 });
+    const tuning = createPracticeTuning({ repo: r, optimizer: run, now: () => last + DAY });
+    expect(await tuning.autoTune("nl")).toEqual(["recall"]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await tuning.autoTune("nl")).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing without an optimizer", async () => {
     const r = await freshRepo();
     await answer(r, "recall", 80, 5);

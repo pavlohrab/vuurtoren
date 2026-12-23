@@ -972,6 +972,17 @@ export async function createRepository(
           .sort((a, b) => a.at - b.at),
       ),
 
+    skillAnswers: (lang) =>
+      serial(async () => {
+        const rows = await driver.exec(
+          `SELECT json_extract(payload, '$.skill') AS skill, count(*) AS n FROM events
+            WHERE type = 'ExerciseAnswered' AND json_extract(payload, '$.lang') = ?
+              AND json_extract(payload, '$.fromTopic') IS NOT 1 GROUP BY 1`,
+          [lang],
+        );
+        return new Map(rows.map((r) => [String(r["skill"]) as Skill, Number(r["n"])]));
+      }),
+
     practiceLog: (lang, limit) =>
       serial(async () =>
         (

@@ -13,7 +13,7 @@ import {
   trainingReviewCount,
   tuningDue,
 } from "@app/core";
-import type { AppEvent, VuurtorenRepository } from "@app/db";
+import type { AppEvent, PracticeLogEntry, VuurtorenRepository } from "@app/db";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 
@@ -61,9 +61,8 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
   async function autoTune(lang: string): Promise<Skill[]> {
     if (!deps.optimizer) return [];
     // Grammar topic answers have no schedule: they neither train nor count toward tuning.
-    const log = (await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER)).filter((a) => !a.fromTopic);
-    const count = new Map<Skill, number>();
-    for (const a of log) count.set(a.skill, (count.get(a.skill) ?? 0) + 1);
+    const count = await repo.skillAnswers(lang);
+    let log: PracticeLogEntry[] | null = null;
     const offset = -new Date().getTimezoneOffset();
     const tuned: Skill[] = [];
     const events: AppEvent[] = [];
@@ -71,6 +70,8 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
       const key = practiceParamsKey(lang, skill);
       const rec = await repo.fsrsParams(key);
       if (!tuningDue(rec, history, now())) continue;
+      // Every answer of years: read only for a skill that is due.
+      log ??= (await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER)).filter((a) => !a.fromTopic);
       const seqs = practiceTrainingSequences(log, skill, offset);
       if (trainingReviewCount(seqs) < MIN_TRAINING_REVIEWS) continue;
       const r = await deps

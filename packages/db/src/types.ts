@@ -1308,6 +1308,8 @@ export interface Repository {
    * lesson items before `before`, newest first, at most `n`.
    */
   paceDays(lang: string, before: number, n: number): Promise<{ ms: number; items: number }[]>;
+  /** How many answers each skill has, without those of grammar topics. */
+  skillAnswers(lang: string): Promise<Map<Skill, number>>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
