@@ -56,13 +56,16 @@ describe("the contract of Today's data", () => {
     expect([
       await s.weekPostcard(DAY0),
       await s.tomorrowDue(),
-      await s.wordsGoal(),
       await s.savedWaiting(),
       await s.lastPart(),
-    ]).toEqual([null, null, null, null, null]);
+    ]).toEqual([null, null, null, null]);
+    // The goal answers since its task: nothing counted yet.
+    expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0 });
     expect(await s.storyEnd("t1")).toEqual({ knows90: false, levelLine: false });
     expect(await s.todayCounts()).toEqual({ counts: false, answers: 0, size: LESSON_SIZE });
     expect(await s.todayHistory()).toEqual({
+      current: 0,
+      best: 0,
       marks: {},
       display: { kind: "month", days: 0, month: 5 },
     });

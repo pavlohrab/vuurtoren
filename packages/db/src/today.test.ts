@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(22);
+    expect(PROJECTION_VERSION).toBe(25);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "22" },
+      { value: "25" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],
@@ -1051,9 +1051,12 @@ describe("the upgrade from 0.4.8", () => {
       const migration = list.indexOf(MIGRATIONS[23]![0]!);
       const migrated24 = list.indexOf("PRAGMA user_version = 24");
       const migrated25 = list.indexOf("PRAGMA user_version = 25");
+      const migrated26 = list.indexOf("PRAGMA user_version = 26");
       const last = list.indexOf(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
-      expect([migration, migrated24, migrated25, last, firstDelete].every((n) => n > 0)).toBe(true);
+      expect(
+        [migration, migrated24, migrated25, migrated26, last, firstDelete].every((n) => n > 0),
+      ).toBe(true);
       // Every statement of the migrations, then every 3rd up to the last one of the rebuild.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
         (n) => (n >= migration && n <= last + 1) || (n > last && n % 3 === 0),
@@ -1066,7 +1069,15 @@ describe("the upgrade from 0.4.8", () => {
           before.tables["events"],
         );
         expect(halfway.version).toBe(
-          stop <= migrated24 + 1 ? 23 : stop <= migrated25 + 1 ? 24 : stop <= last + 1 ? 25 : 26,
+          stop <= migrated24 + 1
+            ? 23
+            : stop <= migrated25 + 1
+              ? 24
+              : stop <= migrated26 + 1
+                ? 25
+                : stop <= last + 1
+                  ? 26
+                  : 27,
         );
         const driver = await createNodeDriver(path);
         await (await start(driver)).repo.close();
@@ -1234,6 +1245,174 @@ describe("what the day's plan is made from and read by", () => {
     ]);
   });
 
+  it("how the cards and words of past plans were practiced", async () => {
+    const repo = await memRepo();
+    const g = ref.grammar("er", 0);
+    const state = (key: string, lastReview: number, due: number) =>
+      ({ key, skill: "recall", lastReview, due }) as never;
+    await repo.append(
+      added([
+        { note: 10, key: "kat" },
+        { note: 20, key: "hond" },
+      ]),
+    );
+    await repo.append(reviewed(11, DAY + 1));
+    await repo.append(reviewed(11, DAY + DAYMS, false));
+    await repo.append(reviewed(21, DAY + 2));
+    const say = (key: string, t: number, over = {}) =>
+      answered({ key, kind: "word-choice", correct: true, at: t, ...over });
+    await repo.append(say("vis", DAY + 3, { state: state("vis", DAY + 3, DAY + 9 * DAYMS) }));
+    await repo.append(say("boom", DAY + 4));
+    await repo.append(say("in", DAY + 5, { fromTopic: true, topic: "er", planRefs: [g] }));
+    await repo.append(say("in", DAY - 1, { fromTopic: true, topic: "er", planRefs: [g] }));
+    for (const [key, state] of [
+      ["in", "known"],
+      ["boom", "known"],
+      ["in", "learning"],
+    ] as const)
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state });
+    const read = () => repo.practiceHistory("nl", { cards: [11], keys: ["vis", "in"], since: DAY });
+    const { due, lastReview } = card(11, 10, true).schedule!;
+    const live = await read();
+    expect(live).toEqual({
+      reviews: [
+        { cardId: 11, at: DAY + 1, own: true },
+        { cardId: 11, at: DAY + DAYMS, own: true, before: { due, lastReview } },
+      ],
+      answers: [
+        {
+          key: "vis",
+          skill: "recall",
+          at: DAY + 3,
+          after: { due: DAY + 9 * DAYMS, lastReview: DAY + 3 },
+        },
+      ],
+      planRefs: [{ at: DAY + 5, refs: [g] }],
+      marks: [
+        { key: "in", at: expect.any(Number), known: true },
+        { key: "in", at: expect.any(Number), known: false },
+      ],
+    });
+    await repo.rebuild();
+    expect(await read()).toEqual(live);
+  });
+
+  it("the mark a word has now is in the history, before what the log says", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([{ note: 10, key: "kat", known: true }], { cards: [card(11, 10, true)] }),
+    );
+    await repo.append({ type: "WordStateSet", lang: "nl", key: "hond", state: "known" });
+    const marks = async () =>
+      (await repo.practiceHistory("nl", { cards: [], keys: ["kat", "hond"], since: DAY })).marks;
+    const live = await marks();
+    const at = new Map((await repo.knownMarks("nl")).map((m) => [m.key, m.at]));
+    // Added as known: only the mark itself. Marked by an event: that entry is the last one.
+    expect(live.filter((m) => m.key === "kat")).toEqual([
+      { key: "kat", at: at.get("kat"), known: true },
+    ]);
+    expect(live.at(-1)).toEqual({ key: "hond", at: at.get("hond"), known: true });
+    await repo.rebuild();
+    expect(await marks()).toEqual(live);
+  });
+
+  it("the plans of some days only, in as many reads for many days as for one", async () => {
+    let reads = 0;
+    const base = await createNodeDriver();
+    const driver: SqlDriver = { ...base, exec: (sql, p) => (reads++, base.exec(sql, p)) };
+    let t = NOW;
+    const repo = await createRepository(driver, { deviceId: "d", now: () => t++ });
+    const days = Array.from({ length: 30 }, (_, i) => DAY + i * DAYMS);
+    // Two plans a day, and an answer that gives each even day to the first one.
+    for (const [i, day] of days.entries()) {
+      await repo.append(planned(day, planOf([ref.newWord(`a${i}`)])));
+      if (i % 2 === 0)
+        await repo.append(
+          answered({ key: `a${i}`, kind: "meaning-choice", correct: true, at: day + HOUR }),
+        );
+      await repo.append(planned(day, planOf([ref.newWord(`b${i}`)])));
+    }
+    const held = (i: number) => [ref.newWord(`${i % 2 === 0 ? "a" : "b"}${i}`)];
+    const items = (plans: DayPlan[]) => plans.map((p) => p.steps[0]!.items);
+    const count = async (days?: number[]) => {
+      reads = 0;
+      const plans = items(await repo.todayPlans("nl", DAY, days));
+      return { reads, plans };
+    };
+    const one = await count([days[4]!]);
+    expect(one.plans).toEqual([held(4)]);
+    const all = await count();
+    expect(all.plans).toEqual(days.map((_, i) => held(i)));
+    expect(all.reads).toBe(one.reads);
+    // A day of another time zone is the same day.
+    expect((await count([days[4]! + 7 * HOUR, days[6]!])).plans).toEqual([held(4), held(6)]);
+    // Auckland in summer is 12 hours ahead of Amsterdam.
+    expect((await count([days[4]! + 12 * HOUR])).plans).toContainEqual(held(4));
+  });
+
+  it("the texts with seen ranges", async () => {
+    const repo = await memRepo();
+    const text = (textId: string, lang: string): AppEvent => ({
+      type: "TextImported",
+      textId,
+      title: textId,
+      lang,
+      source: { kind: "paste", ref: `ref-${textId}` },
+      content: "woord ".repeat(100),
+    });
+    for (const [id, lang] of [
+      ["t1", "nl"],
+      ["t2", "nl"],
+      ["t3", "de"],
+    ] as const)
+      await repo.append(text(id, lang));
+    await repo.append({ type: "TextMetaUpdated", textId: "t1", patch: { level: "A2" } });
+    for (const textId of ["t1", "t3"])
+      await repo.append({ type: "TextRangeSeen", textId, start: 0, end: 300, at: DAY });
+    expect(await repo.textsSeen("nl")).toEqual([
+      {
+        textId: "t1",
+        level: "A2",
+        sourceRef: "ref-t1",
+        words: 100,
+        chars: 600,
+        share: 0.5,
+        finishedAt: null,
+      },
+    ]);
+  });
+
+  it("the days whose list was finished, and the words ignored, with when", async () => {
+    let now = DAY + HOUR;
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => now++,
+    });
+    const setting = (key: string, value: unknown): AppEvent => ({
+      type: "SettingChanged",
+      key,
+      value,
+    });
+    await repo.appendAll([
+      setting(`done:nl:${DAY + DAYMS}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:${DAY}`, true),
+      setting(`done:nl:x`, true),
+      setting(`done:nl:${DAY - DAYMS}`, false),
+      setting(`done:de:${DAY + 2 * DAYMS}`, true),
+      setting("start:nl", DAY),
+    ]);
+    expect(await repo.doneDays("nl")).toEqual([DAY, DAY + DAYMS]);
+    const at = now;
+    for (const key of ["kat", "hond"])
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "ignored" });
+    await repo.append({ type: "WordStateCleared", lang: "nl", key: "hond" });
+    const marks = await repo.ignoredMarks("nl");
+    expect(marks).toEqual([{ key: "kat", at: expect.any(Number) }]);
+    expect(Math.abs(marks[0]!.at - at)).toBeLessThan(10);
+    await repo.close();
+  });
+
   it("the newest study days with answers", async () => {
     const repo = await memRepo();
     for (const t of [DAY - 40 * DAYMS, DAY - 2 * DAYMS, DAY - 2 * DAYMS + HOUR, DAY + HOUR])
@@ -1291,5 +1470,137 @@ describe("what the day's plan is made from and read by", () => {
     expect(await repo.nativeCardFacts("nl", [21, 99])).toEqual([
       { id: 21, key: "hond", deck: "Words", suspended: false },
     ]);
+  });
+});
+
+describe("what was used last", () => {
+  const exam = (part: string, when: number, lang = "nl"): AppEvent => ({
+    type: "ExamAttempt",
+    lang,
+    exam: "nl-a2",
+    part,
+    mode: "practice",
+    setId: "set:1",
+    correct: 1,
+    total: 2,
+    passMark: 1,
+    durationMs: 1,
+    at: when,
+  });
+  const talk = (id: string): AppEvent => ({
+    type: "ConversationStarted",
+    conversationId: id,
+    lang: "nl",
+    topic: "wonen",
+    targetWords: [],
+  });
+  const topic = (id: string, when: number, over: Partial<Answered> = {}) =>
+    answered({
+      key: "k",
+      kind: "scramble",
+      correct: true,
+      topic: id,
+      fromTopic: true,
+      at: when,
+      ...over,
+    });
+
+  it("nothing was used at first", async () => {
+    expect(await (await memRepo()).lastUsed("nl")).toEqual({
+      exam: null,
+      talk: null,
+      topic: null,
+    });
+  });
+
+  it("the newest of each, whatever the order they came in", async () => {
+    only(
+      await everyOrder(
+        [
+          at(1, exam("lezen", DAY + 9)),
+          at(2, exam("knm", DAY + 5)),
+          at(3, talk("a")),
+          at(4, topic("negation", DAY + 8)),
+        ],
+        (r) => r.lastUsed("nl"),
+      ),
+      {
+        exam: { part: "lezen", at: DAY + 9 },
+        talk: DAY + 3,
+        topic: { topic: "negation", at: DAY + 8 },
+      },
+    );
+  });
+
+  it("a topic counts only when it was practiced by choice", async () => {
+    const repo = await memRepo();
+    await repo.append(topic("negation", DAY));
+    // The day's own grammar, a second go, and a word exercise about a grammar page.
+    await repo.append(topic("modal-verbs", DAY + 1, { planRefs: [ref.grammar("modal-verbs", 0)] }));
+    await repo.append(
+      answered({ key: "k", kind: "scramble", correct: true, fromTopic: true, at: DAY + 2 }),
+    );
+    await repo.append(answered({ key: "kat", kind: "gender", correct: true, at: DAY + 3 }));
+    expect((await repo.lastUsed("nl")).topic).toEqual({ topic: "negation", at: DAY });
+  });
+
+  it("only what was used by the time asked for", async () => {
+    const repo = await memRepo();
+    for (const [when, part] of [
+      [DAY, "knm"],
+      [DAY + 100, "lezen"],
+    ] as const) {
+      await repo.append(exam(part, when));
+      await repo.append(topic(part, when));
+    }
+    expect(await repo.lastUsed("nl", DAY)).toMatchObject({
+      exam: { part: "knm", at: DAY },
+      topic: { topic: "knm", at: DAY },
+    });
+  });
+
+  it("another language has its own", async () => {
+    const repo = await memRepo();
+    await repo.append(exam("lezen", DAY, "de"));
+    expect((await repo.lastUsed("nl")).exam).toBeNull();
+  });
+});
+
+describe("the words practiced in a window", () => {
+  const inTopic = (when: number) =>
+    answered({ key: "k", kind: "scramble", correct: true, topic: "er", fromTopic: true, at: when });
+
+  it("the words with a graded answer or a review in the window, a meaning as its word", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([
+        { note: 10, key: "kat", known: true },
+        { note: 20, key: "hond", known: true },
+        { note: 30, key: "vis", known: true },
+      ]),
+    );
+    for (const [key, when] of [
+      ["bank", DAY],
+      ["bank~bench", DAY + 1],
+      ["huis", DAY + 2],
+      ["huis", DAY + 3],
+      ["vroeg", DAY - 1],
+      ["laat", DAY + DAYMS],
+    ] as const)
+      await repo.append(answered({ key, kind: "cloze-typed", correct: false, at: when }));
+    // Shown without a question, and a grammar answer: neither is a word practiced.
+    await repo.append(answered({ key: "nieuw", kind: "meet", correct: true, at: DAY }));
+    await repo.append(inTopic(DAY));
+    await repo.append(reviewed(11, DAY + HOUR));
+    await repo.append(reviewed(21, DAY - HOUR));
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual(["bank", "huis", "kat"]);
+  });
+
+  it("a review that was taken back is none", async () => {
+    const repo = await memRepo();
+    await repo.append(added([{ note: 10, key: "kat", known: true }]));
+    const { id } = await repo.append(reviewed(11, DAY));
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 11, reviewId: id });
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual([]);
   });
 });

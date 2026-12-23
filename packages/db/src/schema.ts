@@ -6,6 +6,32 @@
  */
 import type { SqlDriver } from "./types.js";
 
+const PRACTICE_ITEMS_DUE = `CREATE INDEX practice_items_due
+       ON practice_items (lang, key, skill, due, last_review, stability)`;
+
+/** What was read in texts that are deleted or marked as not read (counted.ts). */
+const COUNTED = [
+  `CREATE TABLE counted_texts (
+       text_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       level TEXT,
+       source_ref TEXT,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL
+     )`,
+  `CREATE TABLE counted_ranges (
+       text_id TEXT NOT NULL,
+       lang TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL,
+       goal INTEGER NOT NULL
+     )`,
+  `CREATE INDEX counted_ranges_text ON counted_ranges (text_id)`,
+];
+
 /** Each migration is a list of single statements; index + 1 is the schema version it produces. */
 export const MIGRATIONS: readonly (readonly string[])[] = [
   [
@@ -489,6 +515,8 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     "ALTER TABLE practice_items ADD COLUMN due INTEGER",
     "ALTER TABLE practice_items ADD COLUMN last_review INTEGER",
     "ALTER TABLE practice_items ADD COLUMN stability REAL",
+    // Everything that read needs: the row itself has a text of some 200 characters in it.
+    PRACTICE_ITEMS_DUE,
     // An answer reads the other answers of its word and its topic again.
     `CREATE INDEX practice_answers_key
        ON practice_answers (lang, key, at, kind, result, from_topic)`,
@@ -496,8 +524,31 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        WHERE topic IS NOT NULL`,
     // The app looks for a few kinds of events in a log of years.
     `CREATE INDEX events_type ON events (type, id)`,
+    ...COUNTED,
     // A file of a development build can have the projection version already, with these empty.
     `DELETE FROM meta WHERE key = 'projection_version'`,
+  ],
+  [
+    // The route: the moves on, the first time each lighthouse was reached, and the lighthouses
+    // whose sheet was shown.
+    `CREATE TABLE route_moves (
+       id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       from_stop TEXT NOT NULL,
+       to_stop TEXT NOT NULL,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE TABLE route_reached (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
+    `CREATE TABLE route_sheets (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
   ],
 ];
 
@@ -520,6 +571,9 @@ export const PROJECTION_TABLES = [
   "practice_items",
   "practice_answers",
   "today_plans",
+  "route_moves",
+  "route_reached",
+  "route_sheets",
   "known_marks",
   "last_active",
   "talk_langs",
@@ -533,6 +587,8 @@ export const PROJECTION_TABLES = [
   "reading_place",
   "seen_ranges",
   "text_seen",
+  "counted_texts",
+  "counted_ranges",
   "annotations",
   "staircase",
   "settings",
@@ -574,7 +630,10 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
   return err instanceof Error && err.name === "SchemaTooNewError";
 }
 
-/** The schema of 0.4.9, and the one of 0.5.0. No release has a schema between them. */
+/**
+ * The schema of 0.4.9, and the first of 0.5.0 that no development build changes any more. No
+ * release has a schema between them.
+ */
 const V049 = 23;
 const V050 = 26;
 
@@ -587,9 +646,12 @@ async function backToRelease(driver: SqlDriver, version: number): Promise<number
   if (version <= V049 || version >= V050) return version;
   const added = MIGRATIONS.slice(V049, V050).flat();
   await driver.transaction(async () => {
+    // The indexes first: a column in one cannot go.
     for (const sql of added) {
       const index = /^CREATE INDEX (\w+)/.exec(sql)?.[1];
       if (index) await driver.exec(`DROP INDEX IF EXISTS ${index}`);
+    }
+    for (const sql of added) {
       const table = /^CREATE TABLE (\w+)/.exec(sql)?.[1];
       if (table) await driver.exec(`DROP TABLE IF EXISTS ${table}`);
       const [, of, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
@@ -604,6 +666,19 @@ async function backToRelease(driver: SqlDriver, version: number): Promise<number
 }
 
 /**
+ * A development build can have made version 26 before these were in it. The tables of what was read
+ * are filled from the log, also when the file has the projection version of now.
+ */
+async function addMissing(driver: SqlDriver): Promise<void> {
+  const there = await driver.exec("SELECT 1 AS x FROM sqlite_master WHERE name = 'counted_ranges'");
+  await driver.transaction(async () => {
+    for (const sql of [PRACTICE_ITEMS_DUE, ...COUNTED])
+      await driver.exec(sql.replace(/^CREATE (INDEX|TABLE)/, "CREATE $1 IF NOT EXISTS"));
+    if (there.length === 0) await driver.exec("DELETE FROM meta WHERE key = 'projection_version'");
+  });
+}
+
+/**
  * Bring the database to the latest schema. Idempotent: already-applied migrations are
  * skipped, so it is safe to call on every open. Throws if the DB is from a newer version.
  */
@@ -613,6 +688,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
+  if (current >= V050) await addMissing(driver);
   for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);

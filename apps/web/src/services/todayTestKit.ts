@@ -12,6 +12,7 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  DEFAULT_PLANNER,
   type DayPlan,
   type Exercise,
   type ItemRef,
@@ -22,6 +23,7 @@ import {
   UNGRADED,
   defaultProfile,
   parseRef,
+  planText,
   profileMode,
   studyDayStart,
 } from "@app/core";
@@ -29,11 +31,15 @@ import { type AppEvent, type SqlDriver, type VuurtorenRepository, createReposito
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
-import { composeGlosses } from "./liveDictionary.js";
+import { type LiveDictionary, composeGlosses } from "./liveDictionary.js";
+import { createLearnerCache } from "./liveLearner.js";
 import { createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import type { LiveTexts } from "./liveTexts.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
+import { createLiveRoute } from "./liveRoute.js";
+import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import { createTodayServices } from "./todayServices.js";
 import type { AppServices, Settings } from "./types.js";
@@ -233,9 +239,11 @@ export async function todaySetup(o: Kit = {}) {
       levels: [...new Set(starter.map((w) => starterLevelOfRank(w.rank)))],
       held: new Map(),
     });
-  // An event with a time of its own (`tapped`) is appended at that time.
+  // An event with a time of its own (`tapped`, `jumpedAndFinished`) is appended at that time.
   const timed = (e: AppEvent) =>
-    e.type === "WordLookedUp" ? (e as { at?: number }).at : undefined;
+    ["WordLookedUp", "ReadingPlace", "ReadingProgress"].includes(e.type)
+      ? (e as { at?: number }).at
+      : undefined;
   if (o.events) {
     await repo.appendAll(o.events.filter((e) => timed(e) === undefined));
     for (const e of o.events) {
@@ -338,6 +346,20 @@ export async function todaySetup(o: Kit = {}) {
       throw new Error("no files");
     },
   });
+  const { inspectWord, markKnown, undoKnown } = createLiveWords({
+    repo,
+    lang: async () => "nl",
+    learner: createLearnerCache(repo, async () => "nl"),
+    dictionary: { dictionaryFor: async () => ({}) } as unknown as LiveDictionary,
+    texts: { view: async () => null } as unknown as LiveTexts,
+    profile: async () => profile,
+    starterWords: async () => starter,
+    todayWords: async () => [],
+    anki: () => Promise.reject(new Error("no Anki")),
+    ankiSnapshot: () => Promise.reject(new Error("no Anki")),
+    nlp: () => Promise.reject(new Error("no server")),
+    synced: () => undefined,
+  }).services;
   /** `services` below, for the files that ask for all of them. */
   const all: { services?: AppServices } = {};
   const services = {
@@ -346,10 +368,27 @@ export async function todaySetup(o: Kit = {}) {
     ...createTodayServices({
       ...todayDeps,
       storage,
+      list: today,
       services: () => all.services!,
+      coverageOf: async () => 0,
     }),
+    ...createLiveRoute({ ...todayDeps, services: () => all.services! }),
+    inspectWord,
+    markKnown,
+    undoKnown,
+    getReading: async (textId: string) => {
+      const text = await repo.getText(textId);
+      if (!text) return null;
+      const tokens = text.tokens ?? [];
+      return {
+        text,
+        tokens,
+        plans: planText(tokens, await repo.learnerModel("nl"), DEFAULT_PLANNER),
+      };
+    },
     today: today.today,
     startToday: today.startToday,
+    newsShelf: async () => [],
     saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),
   };
   all.services = services as unknown as AppServices;
@@ -395,9 +434,12 @@ export async function answer(
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
 export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {
   const p = parseRef(r);
-  if (p.type === "x") {
+  if (p.type === "x" || p.type === "k") {
     const ex = (await kit.services.startToday())!.exercises.find(
-      (e) => !UNGRADED.has(e.kind) && e.key === p.key && e.skill === p.skill,
+      (e) =>
+        !UNGRADED.has(e.kind) &&
+        e.key === p.key &&
+        (p.type === "x" ? e.skill === p.skill : e.knownCheck),
     );
     if (!ex) throw new Error(`No exercise for ${r}`);
     await answer(kit, ex, correct);

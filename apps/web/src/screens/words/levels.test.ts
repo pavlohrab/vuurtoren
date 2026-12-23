@@ -105,6 +105,22 @@ describe("levelProgress with meanings", () => {
     ]);
     expect(p[0]).toEqual({ level: 1, size: 500, known: 3, learning: 1 });
   });
+  it("counts a merged word once, at the best rank of its names", () => {
+    const p = levelProgress(
+      index,
+      [
+        { key: "w600", state: "known", asked: ["w1"] },
+        { key: "w600~love", state: "learning" },
+        { key: "huis", state: "known", asked: ["w2", "w700"] },
+      ],
+      new Set(["huis"]),
+    );
+    expect(p.map((l) => [l.known, l.learning, l.fromAnki])).toEqual([
+      [2, 0, 1],
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+  });
 });
 
 describe("currentLevel", () => {

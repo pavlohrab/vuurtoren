@@ -24,6 +24,18 @@ vi.mock("../../platform/index.js", async (load) => {
 
 const bank = examBank();
 
+describe("the part used last", () => {
+  const kept = () => JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null") as unknown;
+
+  it("is the exam page, then the part that was opened", async () => {
+    localStorage.removeItem("vuurtoren.lastPart");
+    const { user } = setup("/exam");
+    await waitFor(() => expect(kept()).toMatchObject({ kind: "exam", part: null }));
+    await user.click(await screen.findByRole("link", { name: /Lezen/ }));
+    await waitFor(() => expect(kept()).toMatchObject({ kind: "exam", part: "Lezen" }));
+  });
+});
+
 describe("Exam overview", () => {
   it("lists the five parts with official durations, the check date and official links", async () => {
     setup("/exam");

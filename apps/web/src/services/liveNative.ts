@@ -72,9 +72,11 @@ import {
   type NativeKeyCard,
   mixIn,
   newInImport,
+  takeTurn,
 } from "@app/db";
 import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
+import { withoutMerged } from "./liveLearner.js";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
 import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
@@ -93,11 +95,23 @@ import type {
   TuningResult,
 } from "./nativeTypes.js";
 
+/** A review that an exercise gave a card, with what is needed to replace it. */
+export interface LessonReview {
+  id: string;
+  cardId: number;
+  at: number;
+  ms: number;
+  /** The card before it; none when it was new. */
+  previous?: CardSchedule;
+}
+
 export interface LiveNativeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
   /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
-  plan: () => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
+  plan: (opts?: {
+    later?: boolean | undefined;
+  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
@@ -430,7 +444,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
     let level = 1;
     if (!begun || by !== "import") {
       // The words that move in are Vuurtoren's cards before the profile says that they live here.
-      const model = await repo.learnerModel(lang, { own: by !== "read" });
+      const model = withoutMerged(
+        await repo.learnerModel(lang, { own: by !== "read" }),
+        await repo.nativeWordsNow(lang),
+      );
       level = firstLevelOf(
         foundStart({ knownShare: knownShares(await loadStarterWords(), model) }),
       );
@@ -577,11 +594,23 @@ export function createLiveNative(deps: LiveNativeDeps) {
     prev: CardSchedule | undefined,
     at: number,
     maxInterval: number,
+    /** The card's schedule from the review that this one replaces. */
+    replaced?: CardSchedule,
   ): Promise<CardSchedule> {
     const planned = s.scheduledDays;
     if (planned < 3) return s;
     const today = studyDayStart(at);
     const counts = await repo.nativeDueCounts(lang, today, Math.ceil(planned * 1.3) + 5);
+    // The days as they were before the replaced review.
+    const move = (card: CardSchedule | undefined, by: 1 | -1) => {
+      if (!card || (card.state !== 2 && card.due < nextStudyDayStart(today))) return;
+      const d = Math.floor((card.due - today) / DAY_MS);
+      if (counts[d] !== undefined) counts[d] += by;
+    };
+    if (replaced) {
+      move(replaced, -1);
+      move(prev, 1);
+    }
     const saved = await deps.reviewWeek?.();
     const week = (saved?.length === 7 ? saved : NORMAL_WEEK) as WeekLoad;
     const elapsed = prev ? Math.max(0, Math.round((at - prev.lastReview) / DAY_MS)) : 0;
@@ -600,8 +629,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
    * The cards of today's list that are not done: the due ones, with the new words between them. A
    * new word without a card of its own is not here.
    */
-  async function planned(lang: string): Promise<NativeDayPlan & { day: number }> {
-    const today = await deps.plan();
+  async function planned(
+    lang: string,
+    opts?: { later?: boolean },
+  ): Promise<NativeDayPlan & { day: number }> {
+    const today = await deps.plan(opts);
     if (!today) return { day: studyDayStart(now()), ids: [] };
     const { day } = today.plan;
     const refs = today.open.map(parseRef);
@@ -618,20 +650,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
-  async function todayQueue(limit: number) {
+  async function todayQueue(limit: number, opts?: { later?: boolean }) {
     const lang = await deps.lang();
     await reviseStarter(lang);
     await syncReverse(lang);
-    const plan = await planned(lang);
+    const plan = await planned(lang, opts);
     const q = await repo.nativePlannedQueue(lang, now(), plan.day, plan, limit);
     return { lang, day: plan.day, q };
   }
 
   const services: NativeServices = {
-    async reviewOverview() {
+    async reviewOverview(opts) {
       if (profileMode(await deps.profile()) !== "native")
         return { native: false, due: 0, fresh: 0 };
-      const { lang, day, q } = await todayQueue(0);
+      const { lang, day, q } = await todayQueue(0, opts);
       const [, tomorrow] = await repo.nativeDueCounts(lang, day, 2);
       return {
         native: true,
@@ -1007,8 +1039,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
     async autoTune() {
       if (profileMode(await deps.profile()) !== "native") return null;
       const lang = await deps.lang();
-      const rec = await repo.fsrsParams(lang);
-      const history = (await repo.nativeStats(lang)).reviews;
+      // At the start of the app, and nobody waits for it.
+      const behind = takeTurn(repo, () => "later");
+      const rec = await behind.fsrsParams(lang);
+      const history = (await behind.nativeStats(lang)).reviews;
       // Not within a day of the last tuning (here, or on another device and synced), so two
       // devices do not tune one after the other.
       if (!tuningDue(rec, history, now()) || history < MIN_TRAINING_REVIEWS) return null;
@@ -1239,13 +1273,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
     rating: (card: CardToAnswer) => CardRating,
     durationMs: number,
     via: "practice" | "cloze",
+    saved?: (review: LessonReview) => void,
   ): Promise<boolean> {
     const mine = feeding.then(async () => {
       if (profileMode(await deps.profile()) !== "native") return false;
       const lang = await deps.lang();
       const target = await find(lang);
       if (!target) return false;
-      await answerFor(lang, target, rating(target), durationMs, via);
+      const review = await answerFor(lang, target, rating(target), durationMs, via);
+      saved?.(review);
       return true;
     });
     feeding = mine.catch(() => undefined);
@@ -1258,7 +1294,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     rating: CardRating,
     durationMs: number,
     via: "practice" | "cloze",
-  ): Promise<void> {
+  ): Promise<LessonReview> {
     const at = now();
     const prev = target.card.schedule;
     let schedule = answerCard(prev, rating, at, {
@@ -1271,37 +1307,102 @@ export function createLiveNative(deps: LiveNativeDeps) {
     }
     const notBefore = nextStudyDayStart(at);
     schedule = cardNotBefore(schedule, notBefore);
-    await repo.append({
+    const ms = Math.max(0, Math.round(durationMs));
+    const { id } = await repo.append({
       type: "CardReviewed",
       lang,
       cardId: target.card.id,
       rating,
       at,
-      durationMs: Math.max(0, Math.round(durationMs)),
+      durationMs: ms,
       schedule,
       notBefore,
       ...(prev ? { previous: prev } : {}),
       via,
     });
     deps.changed();
+    return { id, cardId: target.card.id, at, ms, ...(prev ? { previous: prev } : {}) };
+  }
+
+  /**
+   * "I said it right": saves `answer`, and with it a Good in the place of `review`, given to the
+   * card as it was before it. Both in one write.
+   */
+  function correct(lang: string, review: LessonReview, answer: AppEvent): Promise<void> {
+    const mine = feeding.then(async () => {
+      const { at, previous } = review;
+      const v = await repo.nativeCard(lang, await repo.nativeCardNow(lang, review.cardId));
+      if (!v) {
+        await repo.append(answer);
+        return;
+      }
+      let schedule = answerCard(previous, 3, at, {
+        options: v.options,
+        params: await params(lang),
+        fuzz: false,
+      });
+      if (schedule.state === 2)
+        schedule = await balanced(
+          lang,
+          schedule,
+          previous,
+          at,
+          v.options.maxInterval,
+          v.card.schedule,
+        );
+      const notBefore = nextStudyDayStart(at);
+      await repo.appendAll([
+        answer,
+        {
+          type: "CardReviewed",
+          lang,
+          cardId: review.cardId,
+          rating: 3,
+          at,
+          durationMs: review.ms,
+          schedule: cardNotBefore(schedule, notBefore),
+          notBefore,
+          ...(previous ? { previous } : {}),
+          via: "practice",
+          corrects: review.id,
+        },
+      ]);
+      deps.changed();
+    });
+    feeding = mine.catch(() => undefined);
+    return mine;
   }
 
   const evidence = {
     /** An exercise of the day's plan was answered for its `card`. */
-    exercise: (key: string, grade: Grade, ms: number, card: PlannedCard) =>
+    exercise: (
+      key: string,
+      grade: Grade,
+      ms: number,
+      card: PlannedCard,
+      saved?: (review: LessonReview) => void,
+    ) =>
       feedWord(
         (lang) => plannedCard(lang, key, card),
         (c) => planRating(grade, c),
         ms,
         "practice",
+        saved,
       ),
+    correct,
     /** The first answer to a new word of the day's plan starts its card. */
-    introduce: (key: string, grade: "good" | "hard", card?: PlannedCard): Promise<boolean> =>
+    introduce: (
+      key: string,
+      grade: "good" | "hard",
+      card?: PlannedCard,
+      saved?: (review: LessonReview) => void,
+    ): Promise<boolean> =>
       feedWord(
         (lang) => newCard(lang, key, card),
         (c) => planRating(grade, c),
         0,
         "practice",
+        saved,
       ),
     /** A reader blank was answered (first answer per blank). */
     cloze: (key: string, correct: boolean, hinted: boolean) => {

@@ -16,9 +16,14 @@ export interface StopTopic {
 /**
  * The ids of the topics the day's grammar may take, best first (S17). `topics` comes in the order of
  * `GRAMMAR_LEVELS`. A Mastered topic is listed only when it has had no answer for 60 days, or
- * when every practicable topic is Mastered and its refresh is due.
+ * when every practicable topic is Mastered and its refresh is due. `next` are ids from outside
+ * `topics` that come right after the ones without an answer for 60 days.
  */
-export function grammarTopicOrder(topics: readonly StopTopic[], now: number): string[] {
+export function grammarTopicOrder(
+  topics: readonly StopTopic[],
+  now: number,
+  next: readonly string[] = [],
+): string[] {
   const open = topics.filter((t) => t.practicable);
   const oldestFirst = (a: StopTopic, b: StopTopic) => a.score.lastAt! - b.score.lastAt!;
   const mastered = open.filter((t) => t.score.state === "mastered").sort(oldestFirst);
@@ -33,7 +38,8 @@ export function grammarTopicOrder(topics: readonly StopTopic[], now: number): st
     mastered.length === open.length
       ? mastered.filter((t) => t.score.refreshDue && !idle.includes(t))
       : [];
-  return [...idle, ...inProgress, ...notMet, ...refresh].map((t) => t.id);
+  const ids = (list: readonly StopTopic[]) => list.map((t) => t.id);
+  return [...ids(idle), ...next, ...ids([...inProgress, ...notMet, ...refresh])];
 }
 
 /**

@@ -1174,6 +1174,7 @@ describe("a card answered today waits for the next day", () => {
         keys: new Set<string>(),
         cards: new Set(reviews.map((r) => r.cardId)),
         planRefs: new Set(refs),
+        marked: new Set<string>(),
       };
       return isDone(ref.card(20), facts);
     };

@@ -6,9 +6,10 @@
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
 import { noteSync } from "./syncSeen.js";
-import { type VuurtorenRepository, ensureStartDay } from "@app/db";
+import { carryOver050 } from "./carryOver.js";
+import { type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
-import { normalizeKey, profileMode } from "@app/core";
+import { normalizeKey, profileMode, studyDayStart } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
 import { dutchVoiceAvailable } from "../practice/speech.js";
 import { createLiveAI } from "./liveAI.js";
@@ -26,7 +27,9 @@ import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
-import { firstLevelOf, startStop } from "./startStop.js";
+import { firstLevelOf } from "./startStop.js";
+import { createLiveRoute } from "./liveRoute.js";
+import { routePlace } from "./routePlace.js";
 import { createLiveToday } from "./liveToday.js";
 import { createTodayServices } from "./todayServices.js";
 import type { TodayDataDeps } from "./todayTypes.js";
@@ -84,7 +87,8 @@ export function createLiveServices(
   const changed = () => learner.changed();
   // Resolved at call time: sync is created below.
   const config = createLiveSettings({
-    repo,
+    // Every screen waits for the settings.
+    repo: takeTurn(repo, () => "first"),
     platform,
     changed,
     languageServer: () => sync.languageServer(),
@@ -282,7 +286,7 @@ export function createLiveServices(
     topicMaterial: grammar.topicMaterial,
     starter: {
       words: loadStarterWords,
-      stop: async () => startStop(await profile.current()),
+      stop: async () => routePlace(repo, await lang(), await profile.current()),
     },
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
@@ -317,10 +321,27 @@ export function createLiveServices(
 
   const exam = createLiveExam({ repo, lang, changed });
 
+  /** Languages whose start day was seen since the app opened. */
+  const started = new Set<string>();
+  let starting: Promise<void> | null = null;
+  /**
+   * The start day, on the first open. A joining device may get an earlier one by sync first. The
+   * start of the app and Today both ask for it, and one of them writes it.
+   */
+  const startDay = async (): Promise<void> => {
+    if (sync.firstSyncPending()) return;
+    const l = await lang();
+    const first = takeTurn(repo, () => "first");
+    await (starting ??= ensureStartDay(first, l, Date.now()).finally(() => (starting = null)));
+    started.add(l);
+  };
+
   /** Ends of the syncs that a start, a focus or the timer asked for. */
   let syncedAt = 0;
   const waiting = new Set<() => void>();
-  const todayDeps: Omit<TodayDataDeps, "services"> = {
+  /** No sync of this study day is on its way that Today has to wait for. */
+  const syncEnded = (day: number) => !sync.configured() || syncedAt >= day;
+  const todayDeps: Omit<TodayDataDeps, "services" | "list" | "coverageOf"> = {
     repo,
     storage: platform.storage,
     lang,
@@ -350,9 +371,11 @@ export function createLiveServices(
       // A joining device has no plan of its own before the learner's words are here.
       (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
     synced: (day) =>
-      !sync.configured() || syncedAt >= day
-        ? Promise.resolve()
-        : new Promise((done) => waiting.add(done)),
+      syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
+    // Not before a sync that still runs: it can bring the start day of another device.
+    startDay: async () => {
+      if (syncEnded(studyDayStart(Date.now())) && !started.has(await lang())) await startDay();
+    },
   };
   const today = createLiveToday(todayDeps);
 
@@ -411,6 +434,37 @@ export function createLiveServices(
     lanMoved: device.bridge?.lan?.moved ? () => device.bridge!.lan!.moved!() : undefined,
   });
 
+  // 0.4.x's settings are carried over once (carryOver.ts), when the learner is set up and what
+  // the other devices wrote is here. A sync of an earlier run doesn't count: since then another
+  // device may have carried over, and this one writes nothing on top of it.
+  const openedAt = Date.now();
+  let arrive!: () => void;
+  const arrived = new Promise<void>((done) => (arrive = done));
+  let carriedSomething = false;
+  const carrying = carryOver050({
+    stored: config.stored,
+    save: async (s) => {
+      await config.keep050(s);
+      carriedSomething = true;
+    },
+    // localStorage itself where it can be read: 0.4.x's options are there when it is full, too.
+    storage: (options.platform?.storage ?? browserStorage() ?? platform.storage) as Storage,
+    synced: () => arrived,
+  }).catch((e: unknown) => console.warn("Could not carry the settings over:", e));
+  let carried = false;
+  /** True when this call wrote the settings. */
+  const carryOver = async (): Promise<boolean> => {
+    if (carried || !(await studyReady())) return false;
+    if (sync.configured()) {
+      const last = (await sync.services.syncStatus()).last;
+      if (!last || last.at < openedAt) return false;
+    }
+    carried = true;
+    arrive();
+    await carrying;
+    return carriedSomething;
+  };
+
   const services: AppServices = {
     ...profile.services,
     ...library,
@@ -422,7 +476,13 @@ export function createLiveServices(
     ...native.services,
     today: today.today,
     startToday: today.startToday,
-    ...createTodayServices({ ...todayDeps, services: () => services }),
+    ...createTodayServices({
+      ...todayDeps,
+      list: today,
+      services: () => services,
+      coverageOf: stories.newsKnown,
+    }),
+    ...createLiveRoute({ ...todayDeps, services: () => services }),
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,
@@ -442,6 +502,10 @@ export function createLiveServices(
     },
     ...words.services,
     ...config.services,
+    // With words in Anki there are no minutes to point to (decision 197). What the carry-over
+    // wrote stays, for a later move to Vuurtoren.
+    minutesNotice: async () =>
+      profileMode(await profile.current()) === "native" ? config.services.minutesNotice() : null,
 
     ...sync.services,
     async stopSync() {
@@ -471,9 +535,9 @@ export function createLiveServices(
       if (r.error && r.place) reportSyncFailed(r.place, r.error, r.stopped);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
-      // The start day, on the first open. A joining device may get an earlier one by sync first.
-      if (!sync.firstSyncPending()) await ensureStartDay(repo, await lang(), Date.now());
-      return r.changed;
+      await startDay();
+      const wrote = await carryOver();
+      return r.changed || wrote;
     },
   };
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.

@@ -1018,3 +1018,80 @@ test.describe("computer width", () => {
     expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
   });
 });
+
+test.describe("a new word in a lesson at 412px", () => {
+  test.use({ viewport: SIZES[1], hasTouch: true, isMobile: true });
+
+  /** Nothing lies on top of the button: its corners and middle are its own. */
+  const uncovered = (button: Locator) =>
+    button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [
+        [r.left + 3, r.top + 3],
+        [r.right - 3, r.top + 3],
+        [r.left + r.width / 2, r.top + r.height / 2],
+        [r.left + 3, r.bottom - 3],
+        [r.right - 3, r.bottom - 3],
+      ].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)));
+    });
+
+  test("I know it, Undo, I know it, Continue, twice in a row", async ({ page }) => {
+    test.setTimeout(120_000);
+    await fakeNlp(page);
+    await fakeAnki(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    // Three words studied in the story: two to mark, and one that keeps the lesson going.
+    const panel = page.locator(".inspector-panel");
+    for (const studied of [/^straat$/, /^kat$/, /^deur$/]) {
+      await page.locator(".k-reader .k-tok", { hasText: studied }).first().click();
+      await panel
+        .getByRole("button", { name: /^Learn “/ })
+        .last()
+        .click();
+      await page.getByRole("button", { name: /Close the word panel/ }).click();
+    }
+    await page.goto("/practice");
+    await page.getByRole("button", { name: "Start" }).first().click();
+    const know = page.getByRole("button", { name: "I know it" });
+    const got = page.getByRole("button", { name: /^Got it/ });
+    const undo = page.getByRole("button", { name: "Undo" });
+    const next = page.getByRole("button", { name: /^Continue/ });
+    const word = page.locator(".ex-meet-word");
+    const bar = page.getByRole("progressbar", { name: "Session progress" });
+    /** "1 of 5": the count and what the bar says. */
+    const place = () => bar.getAttribute("aria-valuetext");
+    for (const card of ["first", "second"]) {
+      await expect(know).toBeVisible();
+      // The card slides in, and a new route takes no tap while it fades.
+      await expect.poll(() => uncovered(know)).toBe(true);
+      expect(await uncovered(got)).toBe(true);
+      for (const button of [know, got]) {
+        const box = (await button.boundingBox())!;
+        expect([Math.round(box.width), Math.round(box.height)]).toEqual([185, 48]);
+      }
+      const shown = (await word.textContent())!;
+      const before = (await place())!;
+      await shot(page, SHOTS, `meet-${card}`);
+      await know.tap();
+      await expect(page.getByRole("status").filter({ hasText: "marked just now" })).toHaveText(
+        "Known, marked just now",
+      );
+      await expect(next).toBeFocused();
+      expect(await uncovered(next)).toBe(true);
+      expect(await uncovered(undo)).toBe(true);
+      await shot(page, SHOTS, `meet-${card}-known`);
+      await undo.tap();
+      await expect(got).toBeVisible();
+      await expect(know).toBeFocused();
+      await know.tap();
+      await expect(word).toHaveText(shown);
+      expect(await place()).toBe(before);
+      // Continue takes no press in the first 300 ms after the mark.
+      await page.waitForTimeout(300);
+      await next.tap();
+      await expect(word.filter({ hasText: shown })).toHaveCount(0);
+      await expect.poll(place).not.toBe(before);
+    }
+  });
+});

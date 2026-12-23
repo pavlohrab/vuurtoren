@@ -9,21 +9,13 @@ import type {
   RunDisplay,
   Skill,
   StopLevel,
+  TextRead,
 } from "@app/core";
-import type { LiveTodayDeps } from "./liveToday.js";
+import type { LiveTodayDeps, createLiveToday } from "./liveToday.js";
 import type { AppServices } from "./types.js";
 
 /** @public */
-export type { DayMark, GoalPart, LessonHolds, RunDisplay };
-
-/** @public */
-export interface TextRead {
-  textId: string;
-  level: StopLevel | null;
-  words: number;
-  share: number;
-  finishedAt: number | null;
-}
+export type { DayMark, GoalPart, LessonHolds, RunDisplay, TextRead };
 
 /** The planned items of the day answered before a lesson, and how many were right. */
 export interface Before {
@@ -112,12 +104,15 @@ export interface History {
 }
 
 export interface TodayDataServices {
+  /** The texts with seen ranges, by id. */
   textsRead(): Promise<TextRead[]>;
+  /** The texts of which 90% was seen, the first finished first. */
   finishedTexts(): Promise<
     { textId: string; level: StopLevel | null; words: number; at: number }[]
   >;
-  /** 42 days by default. */
+  /** The marks of the last `days` days, 42 by default. The run is the whole run. */
   todayHistory(days?: number): Promise<History>;
+  /** Whether today counts as a day already, the graded answers so far and how many it needs. */
   todayCounts(): Promise<{ counts: boolean; answers: number; size: number }>;
   weekPostcard(weekStart: number): Promise<Postcard | null>;
   tomorrowDue(): Promise<{ items: number; newStory: boolean } | null>;
@@ -141,5 +136,12 @@ export interface TodayDataServices {
 /** What each of the files behind Today's data gets. */
 export type TodayDataDeps = LiveTodayDeps & {
   services: () => AppServices;
+  /** The list as Today sees it. */
+  list: Pick<
+    ReturnType<typeof createLiveToday>,
+    "listNow" | "doneDays" | "noteDone" | "reviewPlan" | "doneFacts"
+  >;
   storage: KeyValueStorage;
+  /** The share of the words known in a stored news item or story of the day. */
+  coverageOf: (date: string, slug: string) => Promise<number>;
 };

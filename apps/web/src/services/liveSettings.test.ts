@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { VuurtorenRepository } from "@app/db";
+import { createRepository, type VuurtorenRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
+import type { Settings } from "./types.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
 import {
   COMPUTER_AWAY,
@@ -27,7 +29,10 @@ const ok = () =>
 
 function setup(saved: Record<string, unknown>, serverFetch: typeof fetch) {
   const local = vi.fn(async () => ok());
-  const repo = { setting: async () => ({ nlpUrl: "http://127.0.0.1:9000", ...saved }) };
+  const repo = {
+    setting: async (key: string) =>
+      key === "settings" ? { nlpUrl: "http://127.0.0.1:9000", ...saved } : undefined,
+  };
   const config = createLiveSettings({
     repo: repo as unknown as VuurtorenRepository,
     platform: {
@@ -779,25 +784,196 @@ describe("English from AI", () => {
   });
 });
 
+/** A device's settings as the data holds them, by key. */
+function device(data: Record<string, unknown> = {}) {
+  const appended: string[] = [];
+  /** The keys of each save of more than one value at once. */
+  const together: string[][] = [];
+  const repo = {
+    setting: async (key: string) => data[key],
+    append: async (e: { key: string; value: unknown }) => {
+      appended.push(e.key);
+      data[e.key] = e.value;
+    },
+    appendAll: async (events: { key: string; value: unknown }[]) => {
+      together.push(events.map((e) => e.key));
+      for (const e of events) await repo.append(e);
+    },
+  };
+  const config = createLiveSettings({
+    repo: repo as unknown as VuurtorenRepository,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  return { config, data, appended, together };
+}
+
 describe("the limits of 0.4.x", () => {
   it("a save keeps them in the data", async () => {
-    let stored: unknown = { reviewsPerDay: 60, newWordsPerDay: 15 };
+    const d = device({ settings: { reviewsPerDay: 60, newWordsPerDay: 15 } });
+    await d.config.services.saveSettings({ lessonSize: 15, help: 0.5 });
+    expect(d.data.settings).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15 });
+    expect(d.data["settings050.lessonSize"]).toBe(15);
+  });
+
+  it("a save makes up no number of new words", async () => {
+    const d = device();
+    // Settings saves the whole object, defaults and all.
+    await d.config.services.saveSettings({ ...(await d.config.settings()), theme: "dark" });
+    expect(d.data.settings).not.toHaveProperty("newWordsPerDay");
+    expect(d.data.settings).not.toHaveProperty("minutesPerDay");
+    expect(Object.keys(d.data).filter((k) => k.startsWith("settings050"))).toEqual([]);
+  });
+
+  it("a number of new words that was chosen is kept", async () => {
+    const d = device();
+    await d.config.services.saveSettings({ newWordsPerDay: 5 });
+    await d.config.services.saveSettings({ help: 0.5 });
+    expect(d.data.settings).toMatchObject({ newWordsPerDay: 5, help: 0.5 });
+  });
+});
+
+describe("what 0.5.0 keeps apart from 0.4.x", () => {
+  it("a 0.4.x save with a copy from before the update leaves the 45 minutes", async () => {
+    const d = device({ settings: { newWordsPerDay: 20 } });
+    const copy = { newWordsPerDay: 20, theme: "dark" };
+    await d.config.services.saveSettings({ minutesPerDay: 45, daysInARow: false });
+    expect(d.together).toEqual([["settings050.minutesPerDay", "settings050.daysInARow"]]);
+    expect(d.appended).toEqual(d.together[0]);
+    d.data.settings = copy;
+    d.config.invalidate();
+    expect(await d.config.settings()).toMatchObject({
+      minutesPerDay: 45,
+      daysInARow: false,
+      theme: "dark",
+    });
+  });
+
+  it("one change keeps the others", async () => {
+    const d = device({ "settings050.minutesPerDay": 45 });
+    await d.config.services.saveSettings({ lessonSize: 5 });
+    expect(d.data).toEqual({ "settings050.minutesPerDay": 45, "settings050.lessonSize": 5 });
+    expect(await d.config.settings()).toMatchObject({ minutesPerDay: 45, lessonSize: 5 });
+  });
+
+  it("the note is not for a screen to save", async () => {
+    const d = device({ "settings050.minutesNotice": "seen" });
+    await d.config.services.saveSettings({ minutesNotice: "open" });
+    expect(d.appended).toEqual([]);
+    expect((await d.config.settings()).minutesNotice).toBe("seen");
+  });
+
+  it("gives what is in the data without the defaults", async () => {
+    const d = device({ settings: { newWordsPerDay: 5 }, "settings050.lessonSize": 15 });
+    expect(await d.config.stored()).toEqual({ newWordsPerDay: 5, lessonSize: 15 });
+    expect(await device().config.stored()).toEqual({});
+  });
+
+  it("the note about the minutes shows until it is seen", async () => {
+    const d = device();
+    await d.config.keep050({ minutesPerDay: 45, minutesNotice: "open" });
+    expect(await d.config.services.minutesNotice()).toBe(45);
+    await d.config.services.minutesNoticeSeen();
+    expect(await d.config.services.minutesNotice()).toBeNull();
+    expect(d.data).toEqual({
+      "settings050.minutesPerDay": 45,
+      "settings050.minutesNotice": "seen",
+    });
+  });
+});
+
+it("what arrives while a setting is saved is not lost from the app's copy", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "computer" });
+  const config = createLiveSettings({
+    repo,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  await config.settings();
+  const append = repo.append.bind(repo);
+  vi.spyOn(repo, "append").mockImplementationOnce(async (e) => {
+    await append({ type: "SettingChanged", key: "settings050.minutesPerDay", value: 45 });
+    config.invalidate();
+    return append(e);
+  });
+  await config.services.saveSettings({ theme: "dark" });
+  expect(await config.settings()).toMatchObject({ minutesPerDay: 45, theme: "dark" });
+  await Promise.all([
+    config.services.saveSettings({ theme: "light" }),
+    config.services.saveSettings({ lessonSize: 15 }),
+  ]);
+  expect(await config.settings()).toMatchObject({ theme: "light", lessonSize: 15 });
+  await repo.close();
+});
+
+it("a setting saved while a sync brings settings undoes none of them", async () => {
+  const [repo, other] = await Promise.all(
+    ["a", "b"].map(async (deviceId) => createRepository(await createNodeDriver(), { deviceId })),
+  );
+  const config = createLiveSettings({
+    repo: repo!,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  const held = await config.settings();
+  await other!.append({ type: "SettingChanged", key: "settings", value: { theme: "dark" } });
+  const events = await other!.exportEvents();
+  const save = async (patch: Partial<Settings>) => {
+    const sync = repo!.importEvents(events).then(() => config.invalidate());
+    await Promise.all([sync, config.services.saveSettings(patch)]);
+  };
+  // A screen may save the whole object it holds.
+  await save({ ...held, help: 0.5 });
+  expect(await repo!.setting("settings")).toEqual({ theme: "dark", help: 0.5 });
+  expect(await config.settings()).toMatchObject({ theme: "dark", help: 0.5 });
+  await Promise.all([repo!.close(), other!.close()]);
+});
+
+describe("two devices and what 0.5.0 added", () => {
+  async function real(deviceId: string) {
+    const repo = await createRepository(await createNodeDriver(), { deviceId });
     const config = createLiveSettings({
-      repo: {
-        setting: async () => stored,
-        append: async (e: { key: string; value: unknown }) => {
-          if (e.key === "settings") stored = e.value;
-        },
-      } as unknown as VuurtorenRepository,
+      repo,
       platform: {
         fetch: (async () => new Response("{}")) as unknown as typeof fetch,
         storage: { getItem: () => null, setItem: () => undefined } as never,
       },
       changed: () => undefined,
     });
-    await config.services.saveSettings({ lessonSize: 15 });
-    expect(stored).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15, lessonSize: 15 });
-  });
+    return { repo, config };
+  }
+
+  it.each(["the account", "the joining device"])(
+    "a change of one setting removes no other, when %s takes the other's data first",
+    async (first) => {
+      const account = await real("account");
+      const joiner = await real("joiner");
+      await account.config.services.saveSettings({ minutesPerDay: 45, lessonSize: 15 });
+      await joiner.config.services.saveSettings({ daysInARow: false });
+      const pair = first === "the account" ? [account, joiner] : [joiner, account];
+      const [a, b] = pair as [typeof account, typeof joiner];
+      await a.repo.importEvents(await b.repo.exportEvents());
+      await b.repo.importEvents(await a.repo.exportEvents());
+      for (const d of pair) {
+        d.config.invalidate();
+        expect(await d.config.settings()).toMatchObject({
+          minutesPerDay: 45,
+          lessonSize: 15,
+          daysInARow: false,
+        });
+        await d.repo.close();
+      }
+    },
+  );
 });
 
 describe("Today's settings", () => {

@@ -17,6 +17,8 @@ export interface PracticeFeel {
   sayOnCard: boolean;
   /** A short buzz on a miss (phone). */
   vibrate: boolean;
+  /** The keys that answer in a lesson and in Review (computer). */
+  keysForAnswers: boolean;
 }
 
 export const DEFAULT_FEEL: PracticeFeel = {
@@ -25,6 +27,7 @@ export const DEFAULT_FEEL: PracticeFeel = {
   movement: true,
   sayOnCard: true,
   vibrate: false,
+  keysForAnswers: true,
 };
 
 const KEY = "vuurtoren.practice.feel";

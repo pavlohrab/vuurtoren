@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayCounts, daysInRow, runDisplay, weekMarks, type DayMark } from "./streak.js";
+import {
+  dayCounts,
+  daysInRow,
+  runDisplay,
+  studyDayHere,
+  weekMarks,
+  type DayMark,
+} from "./streak.js";
 
 const DAY = 86_400_000;
 /** The start of a study day, 4:00 local time. */
@@ -43,6 +50,20 @@ describe("days in a row", () => {
     const days = counted([...weekWithout(SUN1), ...weekWithout(MON2)]);
     expect(daysInRow(days, SUN2).current).toBe(12);
     expect(daysInRow(days, SAT2).current).toBe(11);
+  });
+  it("keeps the free day for a run: none goes on a day before it starts", () => {
+    // Opened on Monday without enough answers, then Wednesday is missed.
+    const r = daysInRow([{ day: MON, counts: false }, ...counted([TUE, THU, FRI])], FRI);
+    expect(r.current).toBe(3);
+    expect([r.marks.get(MON), r.marks.get(WED)]).toEqual(["missed", "free"]);
+  });
+  it("a long absence has no free day on its Mondays", () => {
+    const r = daysInRow(counted([MON, TUE]), dec(30));
+    // The run is still going on Wednesday 9, the first day away.
+    expect(r.marks.get(WED)).toBe("free");
+    expect([MON2, dec(21), dec(28)].map((day) => r.marks.get(day))).toEqual(
+      Array(3).fill("missed"),
+    );
   });
   it("today not counted yet keeps yesterday's run", () => {
     expect(daysInRow(counted([MON, TUE]), WED).current).toBe(2);
@@ -167,11 +188,12 @@ describe("a day that counts", () => {
     expect([499, 500].map((wordsRead) => dayCounts({ ...none, wordsRead }))).toEqual([false, true]);
     expect(dayCounts({ ...none, finishedText: true })).toBe(true);
   });
-  it("a smaller list needs all of it done, with at least one answer", () => {
+  it("a list of any size needs all of it done, with at least one answer", () => {
     const plan = { total: 8, done: 8 };
     expect(dayCounts({ ...none, answers: 1, plan })).toBe(true);
     expect(dayCounts({ ...none, answers: 0, plan })).toBe(false);
     expect(dayCounts({ ...none, answers: 7, plan: { total: 8, done: 7 } })).toBe(false);
+    expect(dayCounts({ ...none, answers: 9, plan: { total: 30, done: 30 } })).toBe(true);
   });
 });
 
@@ -195,5 +217,13 @@ describe("the number on Progress", () => {
       [dec(9), "counted"],
     ]);
     expect(runDisplay(1, m, dec(9))).toEqual({ kind: "month", days: 1, month: 11 });
+  });
+});
+
+it("a study day that began in another time zone is the same date here", () => {
+  const there = inZone("America/New_York", () => dec(10));
+  inZone("Europe/Amsterdam", () => {
+    expect(there).not.toBe(dec(10));
+    expect([studyDayHere(there), studyDayHere(dec(10))]).toEqual([dec(10), dec(10)]);
   });
 });

@@ -324,3 +324,195 @@ describe("the pages counted as read", () => {
     expect(await repo.readPages("t1")).toEqual([0]);
   });
 });
+
+describe("what was read in a text that is deleted or marked as not read", () => {
+  const WORDS = 223;
+  const gone: AppEvent = { type: "TextDeleted", textId: "t1" };
+  const reset: AppEvent = { type: "ReadingReset", textId: "t1" };
+  const range = (start: number, end: number, at: number) => ({
+    textId: "t1",
+    start,
+    end,
+    at,
+    words: WORDS,
+    chars: 1000,
+  });
+  const read = async (repo: VuurtorenRepository) => ({
+    ranges: await repo.readRanges("nl"),
+    texts: await repo.textsSeen("nl"),
+  });
+  /** The same after a rebuild, and after a compaction and a rebuild. */
+  const lasting = async (repo: VuurtorenRepository) => {
+    const live = await read(repo);
+    await repo.rebuild();
+    expect(await read(repo)).toEqual(live);
+    await repo.compact();
+    await repo.rebuild();
+    expect(await read(repo)).toEqual(live);
+    return live;
+  };
+
+  it("a deleted text keeps its words and its ranges", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append({ type: "TextMetaUpdated", textId: "t1", patch: { level: "A2" } });
+    await repo.append(seen(0, 950, T0 + 10));
+    const before = await read(repo);
+    await repo.append(gone);
+    expect(await lasting(repo)).toEqual(before);
+    expect(before.ranges).toEqual([range(0, 950, T0 + 10)]);
+    expect(before.texts).toMatchObject([
+      { textId: "t1", level: "A2", words: WORDS, share: 0.95, finishedAt: T0 + 10 },
+    ]);
+    // The reader has none of it.
+    expect(await repo.seenRanges()).toEqual([]);
+  });
+
+  it("Mark as not read keeps the ranges, and the text has no words until it is read again", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(seen(0, 950, T0 + 10));
+    await repo.append(reset);
+    expect(await lasting(repo)).toEqual({ ranges: [range(0, 950, T0 + 10)], texts: [] });
+    await repo.append(seen(0, 300, T0 + 20));
+    const again = await lasting(repo);
+    expect(again.ranges).toHaveLength(2);
+    expect(again.texts).toMatchObject([{ share: 0.3, finishedAt: null }]);
+    // Deleted after it: only what was read since counts.
+    await repo.append(gone);
+    expect(await lasting(repo)).toEqual(again);
+  });
+
+  it("a story deleted and opened again starts clean, and its words add up", async () => {
+    const { repo } = await device("d");
+    await repo.append(imported);
+    await repo.append(seen(0, 500, T0 + 10));
+    await repo.append(gone);
+    await repo.append(imported);
+    expect((await summary(repo)).seenShare).toBeUndefined();
+    expect((await lasting(repo)).texts).toMatchObject([{ share: 0.5, finishedAt: null }]);
+    await repo.append(seen(400, 900, T0 + 20));
+    expect((await summary(repo)).seenShare).toBe(0.5);
+    expect((await lasting(repo)).texts).toMatchObject([{ share: 0.9, finishedAt: T0 + 20 }]);
+    await repo.append(reset);
+    const after = await lasting(repo);
+    expect(after.texts).toEqual([]);
+    expect(after.ranges).toHaveLength(2);
+  });
+
+  it("Mark as not read takes the words of a deleted copy of the same story too", async () => {
+    const { repo } = await device("d");
+    const copy = (textId: string) =>
+      ({ ...imported, textId, source: { kind: "paste", ref: "story:kat" } }) as AppEvent;
+    await repo.appendAll([
+      copy("t1"),
+      copy("t2"),
+      { ...seen(0, 900, T0), textId: "t2" } as AppEvent,
+    ]);
+    await repo.append({ type: "TextDeleted", textId: "t2" });
+    expect((await lasting(repo)).texts).toHaveLength(1);
+    await repo.append(reset);
+    expect((await lasting(repo)).texts).toEqual([]);
+  });
+
+  it("what an offline device read is kept when it arrives after the delete, in any order", async () => {
+    const a = await device("A", T0);
+    const b = await device("B", T0 + 5);
+    const c = await device("C", T0);
+    await a.repo.append(imported);
+    await b.repo.importEvents(await a.repo.exportEvents());
+    await b.repo.append(seen(0, 400, T0 + 100));
+    await a.repo.append(gone);
+    await b.repo.append(seen(400, 950, T0 + 200));
+    await b.repo.append(progress(0, true));
+    const [ofA, ofB] = [await a.repo.exportEvents(), await b.repo.exportEvents()];
+    await a.repo.importEvents(ofB);
+    await b.repo.importEvents(ofA);
+    await c.repo.importEvents(ofB);
+    await c.repo.importEvents(ofA);
+    const live = await read(a.repo);
+    expect(live.texts).toMatchObject([{ share: 0.95, finishedAt: T0 + 200 }]);
+    for (const { repo } of [a, b, c]) expect(await lasting(repo)).toEqual(live);
+    // Read on after the delete was there: the event comes last in the log.
+    const late = await device("L", T0 + 10_000);
+    await late.repo.append(seen(0, 1000, T0 + 300));
+    await a.repo.importEvents(await late.repo.exportEvents());
+    expect((await lasting(a.repo)).texts).toMatchObject([{ share: 1 }]);
+    // The page counts as read on its day on every device.
+    expect((await a.repo.studyDays("nl", 0)).reduce((n, d) => n + d.pages, 0)).toBe(1);
+  });
+
+  it("a story that is longer in a newer app keeps what was read of the old one", async () => {
+    const { repo } = await device("d");
+    const longer = { ...imported, content: `${CONTENT}${CONTENT}` } as AppEvent;
+    await repo.append(imported);
+    await repo.append(seen(0, 900, T0 + 10));
+    // Another device opened the newer one before it knew of this one.
+    await repo.append(longer);
+    expect((await lasting(repo)).texts).toMatchObject([{ share: 0.9, finishedAt: T0 + 10 }]);
+    await repo.append(gone);
+    await repo.append(longer);
+    await repo.append(seen(1800, 2000, T0 + 20));
+    expect((await lasting(repo)).texts).toMatchObject([{ share: 1, finishedAt: T0 + 10 }]);
+  });
+
+  it("only the texts read since a time, with all their ranges", async () => {
+    const { repo } = await device("d");
+    const other = { ...imported, textId: "t2" } as AppEvent;
+    await repo.appendAll([imported, other, seen(0, 10, T0), seen(20, 30, T0 + 50)]);
+    await repo.append({ ...seen(0, 10, T0), textId: "t2" } as AppEvent);
+    await repo.append({ ...imported, textId: "de", lang: "de" } as AppEvent);
+    await repo.append({ ...seen(0, 10, T0 + 60), textId: "de" } as AppEvent);
+    expect(await repo.readRanges("nl", T0 + 50)).toEqual([
+      range(0, 10, T0),
+      range(20, 30, T0 + 50),
+    ]);
+    await repo.append(gone);
+    expect(await repo.readRanges("nl", T0 + 50)).toHaveLength(2);
+    expect(await repo.readRanges("nl", T0 + 51)).toEqual([]);
+  });
+
+  it("many ranges come over as one row", async () => {
+    let rows = 0;
+    const base = await createNodeDriver();
+    const repo = await createRepository(
+      {
+        ...base,
+        exec: async (sql, params) => {
+          const out = await base.exec(sql, params);
+          rows += out.length;
+          return out;
+        },
+      },
+      { deviceId: "d", now: () => T0 },
+    );
+    open.push(repo);
+    await repo.append(imported);
+    await repo.appendAll(Array.from({ length: 200 }, (_, i) => seen(i, i + 1, T0 + i)));
+    rows = 0;
+    expect(await repo.seenRanges()).toHaveLength(200);
+    expect(await repo.readRanges("nl")).toHaveLength(200);
+    expect(rows).toBe(2);
+  });
+
+  // 24: a build with "I said it right" and without these tables.
+  it.each([22, 24])("a database of version %i without these tables is filled", async (version) => {
+    const { repo, driver } = await device("d");
+    await repo.appendAll([imported, seen(0, 950, T0 + 10), gone]);
+    const wanted = await read(repo);
+    for (const t of ["counted_texts", "counted_ranges"]) await driver.exec(`DROP TABLE ${t}`);
+    await driver.exec("UPDATE meta SET value = ? WHERE key = 'projection_version'", [
+      String(version),
+    ]);
+    let replays = 0;
+    const start = () =>
+      createRepository(driver, {
+        deviceId: "d",
+        now: () => T0,
+        probe: { replayed: () => void replays++ },
+      });
+    expect(await read(await start())).toEqual(wanted);
+    await start();
+    expect(replays).toBe(1);
+  });
+});

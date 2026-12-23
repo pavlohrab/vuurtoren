@@ -48,6 +48,34 @@ export const textOf = (textId: string, chars: number): AppEvent[] => text(textId
 /** A text the learner brought as a file. */
 export const importedText = (id: string, chars: number): AppEvent[] => text(id, chars, "pdf");
 
+/** Ranges of a text's characters, each on screen for 2 s at `at`. */
+export const seen = (
+  textId: string,
+  ranges: readonly (readonly [start: number, end: number])[],
+  at: number,
+): AppEvent[] => ranges.map(([start, end]) => ({ type: "TextRangeSeen", textId, start, end, at }));
+
+/** A text of `of` words, with its first `words` words read. */
+export const readWords = (id: string, words: number, of: number, at: number): AppEvent[] => [
+  ...textOf(id, of * "woord ".length),
+  ...seen(id, [[0, words * "woord ".length]], at),
+];
+
+/** A jump to the end of a text and Finish: the pages in between were not seen. */
+export const jumpedAndFinished = (textId: string, at: number): AppEvent[] =>
+  [
+    { type: "ReadingPlace", textId, segment: 9, char: 990, at },
+    { type: "ReadingProgress", textId, segment: 9, rangesRecorded: true, unseen: true, at },
+  ] as unknown as AppEvent[];
+
+/** `startDayOn(day)`, and ten answers in a topic on each of `n` days from it. */
+export const runOf = (n: number, day: number): AppEvent[] => {
+  const out = startDayOn(day);
+  for (let i = 0, d = day; i < n; i++, d = nextStudyDayStart(d))
+    out.push(...topicAnswersOn("negation", 10, d));
+  return out;
+};
+
 /** On each day a text of its own, seen whole at 9:00. */
 export const readPages = (days: readonly number[]): AppEvent[] =>
   days.flatMap((day): AppEvent[] => [

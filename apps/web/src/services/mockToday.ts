@@ -57,6 +57,7 @@ const facts = (cards: number, fresh: number, grammarDone: boolean) => ({
   keys: new Set(list(fresh, (i) => `woord${i + 1}`)),
   cards: new Set(list(cards, (i) => i + 1)),
   planRefs: new Set(grammarDone ? grammar.items : []),
+  marked: new Set<string>(),
 });
 const DONE: Partial<Record<MockDay, ReturnType<typeof facts>>> = {
   half: facts(14, 0, true),

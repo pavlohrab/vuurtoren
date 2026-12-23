@@ -218,6 +218,60 @@ describe("Settings", () => {
     );
   });
 
+  it("saves only what was touched, so a value written since stays", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const saves: Partial<Settings>[] = [];
+    const services: AppServices = {
+      ...base,
+      saveSettings: async (patch) => {
+        saves.push(patch);
+        return base.saveSettings(patch);
+      },
+    };
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=reading"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    const marks = await screen.findByRole("checkbox", { name: /Grammar marks/ });
+    await user.click(marks);
+    await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
+    expect(Object.keys(saves[0]!).sort()).toEqual(["grammarMarks", "theme"]);
+    // A sync, or the carry-over, writes while the section is still open.
+    await base.saveSettings({ minutesPerDay: 45, lessonSize: 15 });
+    await user.click(screen.getByRole("checkbox", { name: /Say the word/ }));
+    await waitFor(() => expect(saves).toHaveLength(2), { timeout: 2000 });
+    expect(Object.keys(saves[1]!).sort()).toEqual(["autoplayWord", "grammarMarks", "theme"]);
+    expect(await base.getSettings()).toMatchObject({ minutesPerDay: 45, lessonSize: 15 });
+  });
+
+  it("an emptied AnkiConnect key is saved as none", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    await base.saveSettings({ ankiKey: "secret" });
+    const saves: Partial<Settings>[] = [];
+    const services: AppServices = {
+      ...base,
+      saveSettings: async (patch) => {
+        saves.push(patch);
+        return base.saveSettings(patch);
+      },
+    };
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=advanced"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText("AnkiConnect key");
+    await user.clear(field);
+    await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
+    expect(saves[0]!.ankiKey).toBe("");
+    expect(field).toHaveValue("");
+  });
+
   it("keeps the addresses under Advanced", async () => {
     const { saves, user } = setup("/settings?section=advanced");
     const field = await screen.findByLabelText("Language server address");

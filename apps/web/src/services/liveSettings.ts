@@ -26,6 +26,7 @@ import {
   SCAN_WORDS_NO_SCANS_COMPUTER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
+import { minutesOf } from "./todayInput.js";
 import type {
   AnkiStatus,
   AppServices,
@@ -39,6 +40,14 @@ import type {
 import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
+
+/**
+ * The settings 0.5.0 added have a key each, outside the `settings` object: 0.4.x writes that
+ * object whole from the copy it holds, which would take them away. In one object of their own, a
+ * change of one setting on a device would remove the others.
+ */
+const KEYS_050 = ["lessonSize", "minutesPerDay", "daysInARow", "minutesNotice"] as const;
+const key050 = (name: string) => `settings050.${name}`;
 
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
@@ -259,7 +268,8 @@ export function createLiveSettings({
       if (rest.grammarMarks === undefined && rest.grammarSpotlights === true)
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
-      cache = { ...DEFAULT_SETTINGS, ...rest };
+      const own = await read050();
+      cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
     }
@@ -267,6 +277,32 @@ export function createLiveSettings({
   }
 
   const lang = async () => (await settings()).lang;
+
+  /** The settings as the data holds them, without defaults. */
+  const stored = async (): Promise<Partial<Settings>> => ({
+    ...(await repo.setting<Partial<Settings>>("settings")),
+    ...(await read050()),
+  });
+
+  /** 0.5.0's own settings that are in the data. */
+  async function read050(): Promise<Partial<Settings>> {
+    const found = await Promise.all(
+      KEYS_050.map(async (name) => [name, await repo.setting(key050(name))] as const),
+    );
+    return Object.fromEntries(found.filter(([, value]) => value !== undefined));
+  }
+
+  /** Writes these of 0.5.0's own settings, all of them or none. */
+  async function keep050(patch: Partial<Settings>): Promise<void> {
+    await repo.appendAll(
+      Object.entries(patch).map(([name, value]) => ({
+        type: "SettingChanged" as const,
+        key: key050(name),
+        value,
+      })),
+    );
+    if (cache) cache = { ...cache, ...patch };
+  }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
   const connection = async (): Promise<LanguageConnection> => {
@@ -476,8 +512,13 @@ export function createLiveSettings({
   > = {
     getSettings: settings,
 
-    minutesNotice: async () => null,
-    minutesNoticeSeen: async () => {},
+    async minutesNotice() {
+      const s = await settings();
+      return s.minutesNotice === "open" ? minutesOf(s) : null;
+    },
+    async minutesNoticeSeen() {
+      if ((await settings()).minutesNotice === "open") await keep050({ minutesNotice: "seen" });
+    },
 
     async analysisPlace() {
       const c = await connection();
@@ -493,12 +534,23 @@ export function createLiveSettings({
 
     languageHealth,
 
-    async saveSettings(patch: Partial<Settings>): Promise<void> {
+    async saveSettings(given: Partial<Settings>): Promise<void> {
+      // The note about the minutes is not a setting to choose: the carry-over opens it and
+      // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
+      const patch = { ...given };
+      delete patch.minutesNotice;
       const before = await settings();
-      const next = { ...before, ...patch };
+      // A screen may save the whole object: only what changed is a choice.
+      for (const k of Object.keys(patch) as (keyof Settings)[])
+        if (patch[k] === before[k]) delete patch[k];
       // English from AI is for texts added from the moment it is turned on.
-      if (next.translationSource !== "ai") delete next.translationSourceSince;
-      else if (before.translationSource !== "ai") next.translationSourceSince = Date.now();
+      const since =
+        patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
+      const lay = <T extends Partial<Settings>>(over: T): T => {
+        const next = { ...over, ...patch, ...since };
+        if ("translationSource" in patch && !since) delete next.translationSourceSince;
+        return next;
+      };
       // Secrets never go into the append-only (later: synced) event log.
       if ("ankiKey" in patch) {
         try {
@@ -508,10 +560,18 @@ export function createLiveSettings({
           // storage full or blocked: the key lasts for this session only
         }
       }
-      const persisted: Partial<Settings> = { ...next };
-      delete persisted.ankiKey;
-      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
-      cache = next;
+      const own = KEYS_050.filter((k) => k in patch);
+      if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
+      const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
+      if (Object.keys(patch).some((k) => !isOwn(k))) {
+        // Laid over what is in the data now: a sync may have brought other settings since `before`.
+        const persisted = Object.fromEntries(
+          Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
+        );
+        await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+      }
+      // What a sync or another save brought meanwhile stays: only this change is laid over it.
+      if (cache) cache = lay(cache);
       if ("newWords" in patch || "lang" in patch) changed();
     },
 
@@ -612,6 +672,8 @@ export function createLiveSettings({
     invalidate: () => {
       cache = null;
     },
+    stored,
+    keep050,
     services,
   };
 }

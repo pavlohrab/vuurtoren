@@ -39,13 +39,16 @@ function startOf(date: number): number {
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 4).getTime();
 }
 
+/** The start here of a study day that may have begun in another time zone, for the same date. */
+export const studyDayHere = (day: number): number => startOf(dateOf(day));
+
 /** The week of a date, Monday to Sunday. Date 0, 1 January 1970, was a Thursday. */
 const weekOf = (date: number) => Math.floor((date + 3) / 7);
 
 /**
  * The run up to `today`, the longest run, and a mark for each day from the first record on. The
- * first missed day of a week is free and keeps the run. Today has a mark only once it counts, and
- * days after today (a device with a wrong clock) are left out.
+ * first missed day of a week while a run is going is free and keeps the run. Today has a mark only
+ * once it counts, and days after today (a device with a wrong clock) are left out.
  */
 export function daysInRow(
   days: readonly DayRecord[],
@@ -69,7 +72,7 @@ export function daysInRow(
       current += 1;
       best = Math.max(best, current);
     } else if (date < last) {
-      const free = freeWeek !== weekOf(date);
+      const free = current > 0 && freeWeek !== weekOf(date);
       marks.set(startOf(date), free ? "free" : "missed");
       if (free) freeWeek = weekOf(date);
       else current = 0;
@@ -97,8 +100,8 @@ export function weekMarks(
 }
 
 /**
- * Whether a day counts (decision 180): as many answers as one lesson has, a smaller list that is
- * done with at least one answer, a finished text, or 500 words read.
+ * Whether a day counts (decision 180): as many answers as one lesson has, a list that is done
+ * with at least one answer, a finished text, or 500 words read.
  */
 export function dayCounts(o: {
   answers: number;
@@ -108,8 +111,7 @@ export function dayCounts(o: {
   wordsRead: number;
 }): boolean {
   const { answers, size, plan } = o;
-  const listDone =
-    answers > 0 && plan !== null && plan.total > 0 && plan.total < size && plan.done === plan.total;
+  const listDone = answers > 0 && plan !== null && plan.total > 0 && plan.done === plan.total;
   return answers >= size || listDone || o.finishedText || o.wordsRead >= READ_WORDS_DAY;
 }
 

@@ -20,3 +20,42 @@ export function awayStage(days: number): 0 | 1 | 2 | 3 {
   if (days < 7) return 1;
   return days < 14 ? 2 : 3;
 }
+
+/**
+ * The days of `active`, and `today`, that come after 3 or more days without activity, newest first.
+ * All are starts of study days, in any order. A day after `today`, from a clock that ran ahead, is
+ * left out.
+ */
+export function daysBack(
+  active: readonly number[],
+  today: number,
+): { day: number; days: number }[] {
+  const days = [...new Set([...active.filter((d) => d < today), today])].sort((a, b) => a - b);
+  return days
+    .map((day, i) => ({ day, days: awayDays(days[i - 1] ?? null, day) }))
+    .filter((b) => b.days >= AWAY_DAYS)
+    .reverse();
+}
+
+/** The newest of `daysBack`; `first` when there is no earlier one. */
+export function dayBack(
+  active: readonly number[],
+  today: number,
+): { day: number; days: number; first: boolean } | null {
+  const backs = daysBack(active, today);
+  return backs[0] ? { ...backs[0], first: backs.length === 1 } : null;
+}
+
+/** What a lighthouse that weathered for `days` days takes to be lit again: 2, 3 or 4 layers. */
+export const weatherLayers = (days: number): number => awayStage(days) + 1;
+
+/** The lighthouse after `days` days away, with `cleared` layers taken away since. */
+export function weatherState(
+  days: number,
+  cleared: number,
+): { stage: 0 | 1 | 2 | 3; lit: boolean } {
+  return {
+    stage: Math.max(0, awayStage(days) - cleared) as 0 | 1 | 2 | 3,
+    lit: cleared >= weatherLayers(days),
+  };
+}

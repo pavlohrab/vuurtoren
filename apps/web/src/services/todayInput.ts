@@ -1,5 +1,6 @@
 /** What the day's plan is made from (spec S5, S7, S9, S12 to S14), read from the database. */
 import {
+  STARTER_LEVELS,
   type StarterWord,
   starterBand,
   starterKey,
@@ -10,6 +11,7 @@ import {
 import {
   AWAY_DAYS,
   DEFAULT_FSRS_PARAMS,
+  type DayPlan,
   type DayPlanInput,
   type DueEntry,
   FIRST_DAY_NEW_WORDS,
@@ -52,6 +54,8 @@ export interface PlanRead {
   cards: readonly NativeCardFacts[];
   words: readonly WordInfo[];
   stop: StopLevel;
+  /** The database in the turn of the plan, for the count's own reads. */
+  repo?: VuurtorenRepository;
 }
 
 export interface PlanSources {
@@ -77,6 +81,9 @@ export const minutesOf = (s: Settings): Minutes =>
   MINUTES.find((m) => m === s.minutesPerDay) ?? MINUTES_DEFAULT;
 export const lessonSizeOf = (s: Settings): LessonSize =>
   LESSON_SIZES.find((n) => n === s.lessonSize) ?? LESSON_SIZE;
+/** The lesson size a day is judged by. A setting changed since takes no day away (S30). */
+export const lessonSizeOn = (plan: Pick<DayPlan, "lessonSize">, s: Settings): number =>
+  Math.min(plan.lessonSize ?? Infinity, lessonSizeOf(s));
 
 export async function dayPlanInput(
   o: PlanSources & {
@@ -92,19 +99,33 @@ export async function dayPlanInput(
   },
 ): Promise<DayPlanInput> {
   const { repo, lang, day, dayEnd, stop } = o;
-  const [started, fresh, infos, items, dayCards, latest, before, today, reviewed, lastPlan] =
-    await Promise.all([
-      repo.nativeCardFacts(lang),
-      repo.nativeFresh(lang),
-      repo.words(lang, { statesOnly: true }),
-      repo.practiceDue(lang),
-      repo.nativeDayPlan(lang, day, day),
-      repo.lastActiveAt(lang),
-      repo.lastActiveAt(lang, day),
-      repo.answersBetween(lang, day, dayEnd),
-      repo.reviewedCardIds(lang, day, dayEnd),
-      repo.lastPlansBefore(lang, day, 1),
-    ]);
+  const [
+    started,
+    fresh,
+    infos,
+    items,
+    dayCards,
+    latest,
+    before,
+    today,
+    reviewed,
+    lastPlan,
+    marks,
+    startDay,
+  ] = await Promise.all([
+    repo.nativeCardFacts(lang),
+    repo.nativeFresh(lang),
+    repo.words(lang, { statesOnly: true }),
+    repo.practiceDue(lang),
+    repo.nativeDayPlan(lang, day, day),
+    repo.lastActiveAt(lang),
+    repo.lastActiveAt(lang, day),
+    repo.answersBetween(lang, day, dayEnd),
+    repo.reviewedCardIds(lang, day, dayEnd),
+    repo.lastPlansBefore(lang, day, 1),
+    repo.knownMarks(lang),
+    repo.startDay(lang),
+  ]);
   const info = new Map(infos.map((w) => [w.key, w]));
   const ignored = (key: string | null) => key !== null && info.get(key)?.state === "ignored";
   const cardById = new Map(started.map((c) => [c.id, c]));
@@ -118,6 +139,10 @@ export async function dayPlanInput(
       key && schedule && schedule.lastReview >= day && schedule.lastReview < dayEnd ? [key] : [],
     ),
   ]);
+
+  const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
+  const knownChecks = waitingChecks({ marks, startDay, day, items, started, doneToday, listed });
+  const checked = new Set(knownChecks);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.
   const ahead = latest !== null && latest > o.now;
@@ -163,6 +188,7 @@ export async function dayPlanInput(
       ...cards.map((c) => c.key),
       ...dueItems.map((i) => i.key),
       ...doneToday,
+      ...checked,
     ]);
     early = await orElse(() => earlyWords({ ...o, started, items, info, taken, cardKeys }), []);
   }
@@ -186,7 +212,12 @@ export async function dayPlanInput(
       : noWords
         ? Math.max(few, Math.min(most, size - due))
         : few;
-    const busy = new Set([...doneToday, ...cards.map((c) => c.key), ...early.map((e) => e.key)]);
+    const busy = new Set([
+      ...doneToday,
+      ...checked,
+      ...cards.map((c) => c.key),
+      ...early.map((e) => e.key),
+    ]);
     const others = fresh.filter((c) => {
       if (c.key === null) return true;
       if (!cardKeys.has(c.key) || busy.has(c.key) || ignored(c.key)) return false;
@@ -198,7 +229,7 @@ export async function dayPlanInput(
   }
 
   const { order, allMastered } = await topicOrder(repo, lang, stop, day);
-  const read: PlanRead = { cards: started, words: infos, stop };
+  const read: PlanRead = { cards: started, words: infos, stop, repo };
   const topics = await Promise.all(
     // All asked together: the count reads the log once for them all.
     order.map(async (topic) => ({
@@ -218,7 +249,7 @@ export async function dayPlanInput(
     cardKeys,
     cards,
     items: dueItems,
-    knownChecks: [],
+    knownChecks,
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
@@ -228,16 +259,112 @@ export async function dayPlanInput(
   };
 }
 
-/** The words never practiced, by where they come from; no word is in two lists (S13). */
-function newWordLists(o: {
+/**
+ * The words marked I know it that wait for their check (S20), oldest mark first: marked on or after
+ * the start day and before this day, and not answered since, in an exercise or on a card. A check
+ * that the last plan listed and that still waits goes behind the others: a word that cannot be
+ * asked would hold its place every day.
+ */
+function waitingChecks(o: {
+  /** Oldest first, ties by key. */
+  marks: readonly { key: string; at: number }[];
+  startDay: number | null;
+  day: number;
+  items: Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>;
+  started: readonly NativeCardFacts[];
+  doneToday: ReadonlySet<string>;
+  /** The refs of the last day's plan. */
+  listed: ReadonlySet<string>;
+}): string[] {
+  const { startDay, day } = o;
+  if (startDay === null) return [];
+  const answered = new Map<string, number>();
+  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
+  for (const i of o.items) note(i.key, i.lastReview ?? 0);
+  // The mark's own schedule of a card is not later than the mark.
+  for (const c of o.started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  const waiting = o.marks.filter(
+    ({ key, at }) =>
+      at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
+  );
+  const last = (m: { key: string }) => Number(o.listed.has(ref.known(m.key)));
+  return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);
+}
+
+/** What tells which cards are of words never practiced. */
+interface NewCards {
+  /** By position: saved words first, the newest one lowest, then the starter words by rank. */
   fresh: readonly { key: string | null; deck: string; position: number }[];
   info: ReadonlyMap<string, WordInfo>;
   practiced: ReadonlySet<string>;
   cardKeys: ReadonlySet<string>;
-  doneToday: ReadonlySet<string>;
-  stop: StopLevel;
-  starterFrom: number;
-}) {
+}
+
+/** The cards of words never practiced, known or ignored, by the whole key: a meaning is its own. */
+function neverPracticed({ fresh, info, practiced, cardKeys }: NewCards) {
+  return fresh.flatMap(({ key, deck, position }) => {
+    if (key === null || practiced.has(key) || cardKeys.has(key)) return [];
+    const state = info.get(key)?.state;
+    if (state === "known" || state === "ignored") return [];
+    return [{ key, deck, state, saved: position < 0 }];
+  });
+}
+
+/** The cards never answered, with what tells which of them are new words. */
+async function readNewCards(repo: VuurtorenRepository, lang: string): Promise<NewCards> {
+  const [fresh, infos, items, started] = await Promise.all([
+    repo.nativeFresh(lang),
+    repo.words(lang, { statesOnly: true }),
+    repo.practiceDue(lang),
+    repo.nativeCardFacts(lang),
+  ]);
+  return {
+    fresh,
+    info: new Map(infos.map((w) => [w.key, w])),
+    practiced: new Set(items.map((i) => i.key)),
+    cardKeys: new Set(started.flatMap((c) => (c.key ? [c.key] : []))),
+  };
+}
+
+/** The words saved while reading and never practiced, as the day's list takes them (S13). */
+export async function savedWords(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+  const cards = await readNewCards(repo, lang);
+  const saved = cards.fresh.filter((c) => c.position < 0);
+  return new Set(neverPracticed({ ...cards, fresh: saved }).map((c) => c.key));
+}
+
+/**
+ * The learner has the starter words of every level of the stop, the day's list finds no word
+ * among them that was never practiced, and none of them waits among the saved words (S38).
+ */
+export async function stopListUsedUp(
+  repo: VuurtorenRepository,
+  lang: string,
+  stop: StopLevel,
+  day: number,
+): Promise<boolean> {
+  const [cards, decks] = await Promise.all([readNewCards(repo, lang), repo.nativeDecks(lang, day)]);
+  const held = new Set(starterLevelsHeld(decks));
+  const levels = Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1);
+  if (levels.some((l) => starterBand(l) === stop && !held.has(l))) return false;
+  const lists = newWordLists({ ...cards, doneToday: new Set(), stop, starterFrom: 1 });
+  if (lists.stop.length > 0) return false;
+  const fresh = neverPracticed(cards);
+  const waiting = new Set(fresh.filter((c) => c.saved).map((c) => c.key));
+  return !fresh.some((c) => {
+    const level = starterLevelOf(c.deck);
+    return level !== null && starterBand(level) === stop && waiting.has(c.key);
+  });
+}
+
+/** The words never practiced, by where they come from; no word is in two lists (S13). */
+function newWordLists(
+  o: NewCards & {
+    doneToday: ReadonlySet<string>;
+    stop: StopLevel;
+    starterFrom: number;
+  },
+) {
   const listed = new Set<string>();
   const at = STOPS.indexOf(o.stop);
   const saved: string[] = [];
@@ -245,16 +372,12 @@ function newWordLists(o: {
   const fromAnki: string[] = [];
   /** The stop's words of levels under the chosen one. */
   const under: string[] = [];
-  // By position: saved words first, the newest one lowest, then the starter words by rank.
-  for (const c of o.fresh) {
-    const { key } = c;
-    if (key === null || listed.has(key)) continue;
-    if (o.practiced.has(key) || o.cardKeys.has(key) || o.doneToday.has(key)) continue;
-    const state = o.info.get(key)?.state;
-    if (state === "known" || state === "ignored") continue;
+  for (const c of neverPracticed(o)) {
+    const { key, state } = c;
+    if (listed.has(key) || o.doneToday.has(key)) continue;
     const starter = starterLevelOf(c.deck);
     // A word the learner saved counts as "learning" from the start, before its first answer.
-    if (c.position < 0) saved.push(key);
+    if (c.saved) saved.push(key);
     else if (state === "learning" && starter !== null) continue;
     else if (starter !== null) {
       const band = starterBand(starter);

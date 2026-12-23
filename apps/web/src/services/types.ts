@@ -5,6 +5,7 @@ import type {
   Exercise,
   ExerciseKind,
   Grade,
+  GoalTimes,
   GrammarHit,
   ItemState,
   LESSON_SIZES,
@@ -13,11 +14,16 @@ import type {
   NextLesson,
   PlanProgress,
   ReadingOutcome,
+  RouteState,
+  Rung,
   SegmentPlan,
   SentencePairs,
   Skill,
   StaircaseState,
+  StopGoals,
+  StopLevel,
   TopicScore,
+  WordRungRow,
   WordState,
 } from "@app/core";
 import type {
@@ -141,6 +147,31 @@ export interface TodayServices {
    * when everything is done, and when only cards for Review are left.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
+}
+
+/** The route with its goals (spec S33 to S38). */
+export interface RouteView {
+  state: RouteState;
+  /** The goals of the stop where the learner is. */
+  current: StopGoals;
+  /** The stop whose one-time sheet is still to show: reached, and not moved on from. */
+  sheet: StopLevel | null;
+  /** The next stop is offered: no word of this one is new, or in Anki its goals are done. */
+  listUsedUp: boolean;
+  /** How long the goals still take; null as long as nothing can be said. */
+  times: GoalTimes | null;
+}
+
+export interface RouteServices {
+  /** The route as it is now. It writes down when a stop is seen with its goals done, once. */
+  route(): Promise<RouteView>;
+  /** The sheet of a reached stop was shown. It shows once, on all devices together. */
+  sheetSeen(stop: StopLevel): Promise<void>;
+  /**
+   * Goes on to the next stop. Rejects when the goals are not done and the list is not used up, and
+   * after the last stop. Does nothing when the learner is past `from` already.
+   */
+  moveOn(from: StopLevel): Promise<void>;
 }
 
 export interface Settings {
@@ -305,7 +336,13 @@ export interface PracticeLadder {
   stage?: number;
 }
 /** The learner's answer; correctness is decided by the engine, not the caller. */
-export type AttemptInput = Omit<Attempt, "correct">;
+export type AttemptInput = Omit<Attempt, "correct"> & {
+  /**
+   * "I said it right": the misses of this exercise were misheard. This answer takes their place,
+   * and the card review that the first one gave becomes a right one.
+   */
+  saidRight?: true;
+};
 export interface AnswerResult {
   grade: Grade;
   correct: boolean;
@@ -453,7 +490,8 @@ export interface AppServices
     NativeServices,
     SyncServices,
     TodayServices,
-    TodayDataServices {
+    TodayDataServices,
+    RouteServices {
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its
@@ -488,7 +526,7 @@ export interface AppServices
    * The cached daily news and stories, newest day first, each day split into its news and its
    * stories; empty unless the learner learns Dutch, and empty (no fetch) with Daily off.
    */
-  newsShelf(): Promise<NewsDay[]>;
+  newsShelf(opts?: { later?: boolean }): Promise<NewsDay[]>;
   /**
    * The text in Your texts of a news item or story: added on first open with its analysis and put on
    * the Daily shelf, the same text on every later open. Returns the text id.
@@ -673,6 +711,10 @@ export interface AppServices
   practiceOverview(): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
+  /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */
+  wordRungs(): Promise<WordRungRow[]>;
+  /** The rung one word counts at, the same as its row in `wordRungs`. */
+  creditRung(key: string): Promise<Rung>;
   /**
    * Build a session: due items first, then new ones, from words you are learning or know.
    * Never writes to Anki.
@@ -747,14 +789,17 @@ export interface AppServices
   }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
-    /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
+    /**
+     * Only these lemma keys (Words filtered by a text, a course unit or a practice session). For a
+     * word merged into another one comes the word that stayed, once, with the names in `asked`.
+     */
     keys?: string[];
     /** With `keys`: also the meaning rows (`houden~love`) of those words, states only. */
     withMeanings?: boolean;
     query?: string;
     limit?: number;
     offset?: number;
-  }): Promise<WordInfo[]>;
+  }): Promise<(WordInfo & { asked?: string[] })[]>;
   /**
    * Native mode: the words of the cards Due today counts, new ones too, earliest due first
    * (Words → Due).

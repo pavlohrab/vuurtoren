@@ -240,11 +240,16 @@ const dump = (db: SyncDb) =>
       .map((t) => [t, db.exec(`SELECT * FROM "${t}"`).map((r) => JSON.stringify(r))]),
   );
 
-/** A device that holds `log`; `replayed` is what the replay of an older event did. */
-async function device(to: () => Promise<Reached>, log: readonly SyncEvent[]) {
+/**
+ * A device that holds `log`; `replayed` is what the replay of an older event did. The app does not
+ * count the statements of each event (`counted`).
+ */
+async function device(to: () => Promise<Reached>, log: readonly SyncEvent[], counted = true) {
   const at = await to();
   const applied: [string, number][] = [];
-  const probe: RepositoryProbe = { applied: (type, execs) => applied.push([type, execs]) };
+  const probe: RepositoryProbe = counted
+    ? { applied: (type, execs) => applied.push([type, execs]) }
+    : {};
   const repo = await createRepository(at.driver, { deviceId: "d", now: () => NOW, probe });
   await repo.importEvents([...log].slice(1));
   at.statements.length = 0;
@@ -286,10 +291,66 @@ describe.each([
     expect(await two.repo.studyDays("nl", 0)).toEqual(await one.repo.studyDays("nl", 0));
   });
 
+  it("a log with an event that fails, not counted: the same tables and statements", async () => {
+    const log = logOf([...history, ...together, broken, answer("hond", D1)]);
+    const [one, two] = [await device(direct, log, false), await device(to, log, false)];
+    expect(two.result).toEqual(one.result);
+    expect(two.result.failed).toHaveLength(1);
+    expect(two.statements).toEqual(one.statements);
+    expect(dump(two.db)).toEqual(dump(one.db));
+  });
+
   it("takes fewer messages than statements", async () => {
     const { messages, statements } = await device(to, logOf(history));
     expect(statements.length).toBeGreaterThan(100);
     expect(messages).toBeLessThan(statements.length / (to === inWorker ? 10 : 1.5));
+  });
+
+  it("with an event that fails it still takes fewer messages than statements", async () => {
+    const { messages, statements } = await device(to, logOf([...history, broken]), false);
+    expect(messages).toBeLessThan(statements.length / (to === inWorker ? 10 : 1.5));
+  });
+
+  it("an event whose write fails is named with its reason, and the others are applied", async () => {
+    /** The second fails at its write, and would fail again after it. */
+    const log = logOf([...history, answer("vis", D1), { ...broken, key: "vis" } as AppEvent]);
+    const ends = [];
+    for (const how of [direct, to]) {
+      const { db, repo } = await device(how, log, false);
+      db.exec(
+        `CREATE TRIGGER no_fish BEFORE INSERT ON practice_answers WHEN new.key = 'vis'
+         BEGIN SELECT raise(ABORT, 'no fish'); END`,
+      );
+      const { failed } = await repo.importEvents([
+        { ...other(D1 - 1, answer("hond", D1)), id: "01JZZZZZZZZZZZZZZZZZZY0001" },
+      ]);
+      ends.push({ failed, tables: dump(db) });
+    }
+    expect(ends[1]).toEqual(ends[0]);
+    const reason = expect.stringContaining("no fish") as string;
+    expect(ends[1]!.failed).toEqual(log.slice(-2).map((e) => ({ id: e.id, error: reason })));
+  });
+
+  it.each(["study_day", "practice_items"])(
+    "a full disk that ends the transaction at %s is what the replay reports",
+    async (table) => {
+      const { db, repo } = await device(to, logOf(history), false);
+      const before = dump(db);
+      db.exec(
+        `CREATE TRIGGER full BEFORE INSERT ON ${table} BEGIN SELECT raise(ROLLBACK, 'disk is full'); END`,
+      );
+      await expect(repo.rebuild()).rejects.toThrow("disk is full");
+      expect(dump(db)).toEqual(before);
+    },
+  );
+
+  it("a disk that is full only in the second pass is reported too", async () => {
+    const { db, repo } = await device(to, logOf([...history, broken]), false);
+    // The first pass ends at the broken event; the tables of the days come after it.
+    db.exec(
+      "CREATE TRIGGER full BEFORE INSERT ON study_day BEGIN SELECT raise(ROLLBACK, 'disk is full'); END",
+    );
+    await expect(repo.rebuild()).rejects.toThrow("disk is full");
   });
 
   it("a replay that cannot finish leaves the tables and the log as they were", async () => {

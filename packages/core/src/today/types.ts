@@ -54,4 +54,6 @@ export interface DoneFacts {
   cards: ReadonlySet<number>;
   /** Refs carried by answers in the window. */
   planRefs: ReadonlySet<ItemRef>;
+  /** Keys of the words marked "I know it" in the window. */
+  marked: ReadonlySet<string>;
 }

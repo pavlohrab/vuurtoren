@@ -28,13 +28,27 @@ const contextOf = (e: SyncEvent): EventContext => ({
 });
 
 /**
+ * Back to `savepoint` after `err`. A full disk can end the whole transaction, and the savepoint
+ * with it: then `err` is thrown, the reason of it all.
+ */
+async function rollbackTo(driver: SqlDriver, savepoint: string, err: unknown): Promise<void> {
+  try {
+    await driver.exec(`ROLLBACK TO ${savepoint}`);
+  } catch {
+    throw err;
+  }
+}
+
+/**
  * Apply one event inside a savepoint: when a projection throws, what it wrote so far is
- * undone and the reason returned. The event itself stays in the log.
+ * undone and the reason returned. The event itself stays in the log. `flush` sends the writes a
+ * `batched` driver still holds.
  */
 export async function applyGuarded(
   driver: SqlDriver,
   e: SyncEvent,
   facts: StudyFacts,
+  flush: () => Promise<unknown> = () => Promise.resolve(),
 ): Promise<string | null> {
   const before = facts.list.length;
   await driver.exec("SAVEPOINT apply_event");
@@ -42,9 +56,14 @@ export async function applyGuarded(
     await applyOne(driver, contextOf(e), facts);
     await driver.exec("RELEASE apply_event");
     return null;
-  } catch (err) {
+  } catch (thrown) {
+    // A write that waited may have failed before this.
+    const err: unknown = await flush().then(
+      () => thrown,
+      (earlier: unknown) => earlier,
+    );
     facts.list.length = before;
-    await driver.exec("ROLLBACK TO apply_event");
+    await rollbackTo(driver, "apply_event", err);
     await driver.exec("RELEASE apply_event");
     return err instanceof Error ? err.message : String(err);
   }
@@ -58,7 +77,8 @@ const WRITES = /^\s*(INSERT|UPDATE|DELETE)\b(?![^]*\bRETURNING\b)/i;
 
 /**
  * `driver` with its writes kept back until something is read, and then sent with it. The error of
- * a write comes with that later call, so only for work that is undone as a whole.
+ * a write comes with that later call, so only for work that is undone as a whole, or for one event
+ * in its savepoint: its RELEASE sends the last writes.
  */
 function batched(
   driver: SqlDriver,
@@ -93,7 +113,12 @@ function batched(
  * says how many statements each event took.
  */
 export async function replayLog(driver: SqlDriver, counted: boolean): Promise<Replayed> {
-  const pass = async (to: SqlDriver, guarded: boolean): Promise<Replayed> => {
+  const pass = async (guarded: boolean): Promise<Replayed> => {
+    // A batch that fails does not say at which statement, so the count of a guarded event needs
+    // them one by one.
+    const many = guarded && counted ? undefined : driver.execMany;
+    const batch = many && batched(driver, many);
+    const to = batch?.driver ?? driver;
     let execs = 0;
     const db: SqlDriver = counted
       ? {
@@ -115,24 +140,23 @@ export async function replayLog(driver: SqlDriver, counted: boolean): Promise<Re
       const before = execs;
       if (!guarded) await applyOne(db, contextOf(e), facts);
       else {
-        const error = await applyGuarded(db, e, facts);
+        const error = await applyGuarded(db, e, facts, batch?.flush);
         if (error !== null) failed.push({ id: e.id, error });
       }
       if (counted) counts.push([e.event.type, execs - before]);
     }
     await writeStudyTables(db, facts);
+    await batch?.flush();
     return { failed, counts };
   };
   await driver.exec("SAVEPOINT replay");
   try {
-    const batch = driver.execMany && batched(driver, driver.execMany);
-    const done = await pass(batch ? batch.driver : driver, false);
-    await batch?.flush();
+    const done = await pass(false);
     await driver.exec("RELEASE replay");
     return done;
-  } catch {
-    await driver.exec("ROLLBACK TO replay");
-    const done = await pass(driver, true);
+  } catch (err) {
+    await rollbackTo(driver, "replay", err);
+    const done = await pass(true);
     await driver.exec("RELEASE replay");
     return done;
   }

@@ -75,6 +75,9 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   and decks are added when missing. `CardReviewed` sets the card's schedule and logs the answer
   with the schedule before it; `CardReviewUndone` drops the answer and restores the schedule
   before it, then replays any later answers to the card (from another device) on top.
+  With `corrects` ("I said it right") a `CardReviewed` changes the rating of that lesson review in
+  its place, and an `ExerciseAnswered` replaces the misses it names. A mark or an earlier date that
+  the card got since then stays.
   `NativeCardsChanged` (mark known, study first, memory recomputed after tuning, a due date
   moved by reading) sets schedule, suspension or new-queue position; memory and reading changes
   apply to the card as it is then, and only while its last answer is still the one they were
@@ -86,6 +89,11 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   the newest when nothing is answered. `known_marks` keeps the words marked "I know it" until the
   mark is taken back, and `last_active` the time of the last activity per language, also when the
   text read is deleted later.
+- **Route**: `RouteMovedOn` is a move to the next lighthouse (`route_moves`, read by time and then
+  id), `RouteStopReached` the first time a lighthouse was seen with its goals done
+  (`route_reached`, the earliest time holds) and `RouteStopSheetSeen` that its sheet was shown
+  (`route_sheets`). An event with a broken field or an unknown level stays in the log and changes
+  no table.
 - **Merged words**: `NativeCardsMerged` makes the notes of one word one note.
   `native_note_moves` and `native_card_moves` keep where each note and card went, and the word of
   the note. Later events about a card that went reach the card that stayed. Exercises, marks and

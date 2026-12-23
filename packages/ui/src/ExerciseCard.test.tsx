@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, ExerciseKind } from "@app/core";
@@ -465,6 +465,136 @@ describe("ExerciseCard for a screen reader", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Play de gracht" })).toBeInTheDocument();
+  });
+
+  it("a new word has I know it before Got it, and Enter stays Got it", () => {
+    const meet = {
+      ...cloze,
+      kind: "meet",
+      prompt: { text: "de gracht", hint: "canal" },
+    } as Exercise;
+    const onKnown = vi.fn();
+    const onContinue = vi.fn();
+    const props = { feedback: null, onSubmit: noop, onContinue };
+    const card = (exercise: Exercise, more: object = { onKnown }) => (
+      <ExerciseCard exercise={exercise} {...props} {...more} />
+    );
+    const { rerender } = render(card(meet));
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual(["I know it", expect.stringContaining("Got it")]);
+    fireEvent.click(screen.getByRole("button", { name: "I know it" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect([onKnown.mock.calls.length, onContinue.mock.calls.length]).toEqual([1, 1]);
+    // While the mark is saved neither button answers, nor does Enter.
+    rerender(card(meet, { onKnown, checking: true }));
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    rerender(card(meet, {}));
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+    rerender(card(cloze));
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+  });
+
+  it("a new word marked known shows the line, Undo and Continue in place of its buttons", () => {
+    const meet = {
+      ...cloze,
+      kind: "meet",
+      prompt: { text: "de gracht", hint: "canal" },
+    } as Exercise;
+    const onUndo = vi.fn();
+    const onContinue = vi.fn();
+    const onKnown = vi.fn();
+    const card = (more: object = {}) => (
+      <ExerciseCard
+        exercise={meet}
+        feedback={null}
+        onSubmit={noop}
+        onContinue={onContinue}
+        onKnown={onKnown}
+        {...more}
+      />
+    );
+    const { rerender } = render(card());
+    // The line's place is on the page before the mark, so a screen reader hears it filled.
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("");
+    rerender(card({ known: { onUndo } }));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("Known, marked just now");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Undo",
+      expect.stringContaining("Continue"),
+    ]);
+    expect(screen.getByRole("button", { name: /Continue/ })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect([onContinue.mock.calls.length, onUndo.mock.calls.length]).toEqual([1, 1]);
+    // While Undo is saved nothing answers.
+    rerender(card({ known: { onUndo }, checking: true }));
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
+    rerender(card());
+    expect(screen.getByRole("button", { name: "I know it" })).toHaveFocus();
+    expect(status).toHaveTextContent("");
+    // A mark with nothing to undo has no Undo.
+    rerender(card({ known: {} }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("a held Enter presses no button of a new word again", () => {
+    const meet = { ...cloze, kind: "meet", prompt: { text: "de gracht" } } as Exercise;
+    const onContinue = vi.fn();
+    const props = { exercise: meet, feedback: null, onSubmit: noop, onContinue, onKnown: noop };
+    const { rerender } = render(<ExerciseCard {...props} />);
+    // False when the browser is told not to click the button that has the focus.
+    const held = () =>
+      fireEvent.keyDown(document.activeElement!, { key: "Enter", repeat: true, cancelable: true });
+    screen.getByRole("button", { name: "I know it" }).focus();
+    expect(held()).toBe(false);
+    rerender(<ExerciseCard {...props} known={{ onUndo: noop }} />);
+    expect(screen.getByRole("button", { name: /Continue/ })).toHaveFocus();
+    expect(held()).toBe(false);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it("a mark or Undo that was not saved gives the focus back to its button", () => {
+    const meet = { ...cloze, kind: "meet", prompt: { text: "de gracht" } } as Exercise;
+    const card = (more: object = {}) => (
+      <>
+        <button type="button">Elsewhere</button>
+        <ExerciseCard
+          exercise={meet}
+          feedback={null}
+          onSubmit={noop}
+          onContinue={noop}
+          onKnown={noop}
+          {...more}
+        />
+      </>
+    );
+    const { rerender } = render(card());
+    const known = { onUndo: noop };
+    for (const [name, more] of [
+      ["I know it", {}],
+      ["Undo", { known }],
+    ] as const) {
+      rerender(card(more));
+      const pressed = screen.getByRole("button", { name });
+      pressed.focus();
+      fireEvent.click(pressed);
+      rerender(card({ ...more, checking: true }));
+      // A browser takes the focus from a button that goes off; jsdom does not.
+      act(() => pressed.blur());
+      rerender(card(more));
+      expect(pressed).toHaveFocus();
+    }
+    // Someone who went elsewhere meanwhile stays there.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    rerender(card({ known, checking: true }));
+    const other = screen.getByRole("button", { name: "Elsewhere" });
+    act(() => other.focus());
+    rerender(card({ known }));
+    expect(other).toHaveFocus();
   });
 
   it("the speaker before the answer names the word", () => {

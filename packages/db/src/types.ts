@@ -34,6 +34,7 @@ import type {
   Unit,
   UnitWord,
   WordState,
+  StopLevel,
 } from "@app/core";
 import type { HoldState } from "./cards-hold.js";
 
@@ -170,6 +171,9 @@ export type AppEvent =
        * headings, never guess.
        */
       outline?: OutlineEntry[];
+      /** The words and characters of a deleted text whose content `compact` emptied. */
+      words?: number;
+      chars?: number;
     }
   | {
       /**
@@ -345,6 +349,12 @@ export type AppEvent =
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+      /**
+       * "I said it right": the ids of the misses this answer stands in for, the first one and those
+       * of Try again. They count nowhere any more. `at` is the time of the first one. An older app
+       * counts all of them.
+       */
+      corrects?: string[];
     }
   | {
       /**
@@ -358,6 +368,31 @@ export type AppEvent =
       /** Start of the next study day, ms. */
       dayEnd: number;
       plan: DayPlan;
+    }
+  | {
+      /** The learner went on to the next lighthouse of the route (spec S38). It never goes back. */
+      type: "RouteMovedOn";
+      lang: string;
+      from: StopLevel;
+      to: StopLevel;
+      at: number;
+    }
+  | {
+      /**
+       * The goals of a lighthouse were seen done (S37). The earliest of a lighthouse holds, so
+       * a goal that drops later does not take it away.
+       */
+      type: "RouteStopReached";
+      lang: string;
+      stop: StopLevel;
+      at: number;
+    }
+  | {
+      /** The sheet of a lighthouse whose goals are done was shown; it shows once (S38). */
+      type: "RouteStopSheetSeen";
+      lang: string;
+      stop: StopLevel;
+      at: number;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -579,6 +614,12 @@ export type AppEvent =
        * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
        */
       notBefore?: number;
+      /**
+       * "I said it right": the id of the lesson's review this one replaces, in its place and at its
+       * time. Answers given to the card since then count after it. Only a review with `via`
+       * "practice" is replaced. An older app counts both.
+       */
+      corrects?: string;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
@@ -589,8 +630,9 @@ export type AppEvent =
   /**
    * Native mode: cards changed outside a review: marked known, studied first, their memory
    * recomputed with new FSRS parameters, or a due date moved by reading (a word met without a
-   * lookup, or looked up). Memory and reading changes say what to do (`memory`, `due`) and are
-   * applied to the card as it is then, so they never undo an answer from another device.
+   * lookup, or looked up) or by a missed check of "I know it" (reason "reading" too). These two say
+   * what to do (`memory`, `due`) and are applied to the card as it is then, so they never undo an
+   * answer from another device.
    */
   | {
       type: "NativeCardsChanged";
@@ -664,9 +706,10 @@ export interface NativeCardChange {
   /** New place in the new queue. */
   position?: number;
   /**
-   * Reading moves a review card's due date, judged on the card as it is when applied, and only
-   * while its last answer is still `lastReview` (an answer given since wins): "later" moves a
-   * card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd` due at `at`.
+   * Reading or a missed check moves a review card's due date, judged on the card as it is when
+   * applied, and only while its last answer is still `lastReview` (an answer given since wins):
+   * "later" moves a card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd`
+   * due at `at`.
    */
   due?: { to: "later" | "now"; at: number; days: number; dayEnd: number; lastReview: number };
   /**
@@ -742,6 +785,9 @@ export const EVENT_VERSIONS = {
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
   TodayPlanned: 1,
+  RouteMovedOn: 1,
+  RouteStopReached: 1,
+  RouteStopSheetSeen: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -873,6 +919,26 @@ export interface SeenRange {
   end: number;
   /** When the 2 s were up, ms since epoch. */
   at: number;
+}
+
+/** A range that was read, with the words and characters its text had. */
+export interface ReadRange extends SeenRange {
+  words: number;
+  chars: number;
+}
+
+/** A text with seen ranges, from every device. It can be deleted since. */
+export interface TextSeen {
+  textId: string;
+  level: string | null;
+  sourceRef: string | null;
+  words: number;
+  /** UTF-16 units, as the ranges count them. */
+  chars: number;
+  /** The share of its characters that was seen, since the last Mark as not read. */
+  share: number;
+  /** When its ranges first covered 90% of its characters. */
+  finishedAt: number | null;
 }
 
 /** A highlight or bookmark, as projected from the Annotation events. */
@@ -1250,6 +1316,41 @@ export interface StudyDay {
   pages: number;
 }
 
+/** When something is due, and its last answer. */
+export interface Due {
+  due: number;
+  lastReview: number;
+}
+
+/** What was practiced of some cards and words, oldest first. */
+export interface PracticeHistory {
+  /**
+   * `own`: given in Vuurtoren. `before`: the schedule the answer found, absent for a new card, an
+   * answer from Anki and one from before a merge.
+   */
+  reviews: { cardId: number; at: number; own: boolean; before?: Due }[];
+  /** Exercise answers, not those of grammar topics. `after`: the schedule the answer left. */
+  answers: { key: string; skill: Skill; at: number; after?: Due }[];
+  /** The plan refs that answers carried. */
+  planRefs: { at: number; refs: ItemRef[] }[];
+  /**
+   * When each word was marked "I know it" (`known`), and when that mark went: by Undo, a missed
+   * check or another state. The newest mark a word still has comes before all of these, as the one
+   * entry of a word added as known.
+   */
+  marks: { key: string; at: number; known: boolean }[];
+}
+
+/** The newest use of each part that the learner opens by choice, on any device. */
+export interface LastUsed {
+  /** `part` as in `ExamAttempt`: "lezen" and so on. */
+  exam: { part: string; at: number } | null;
+  /** When the last conversation began. */
+  talk: number | null;
+  /** The last answer in a topic session that was not the day's own grammar. */
+  topic: { topic: string; at: number } | null;
+}
+
 /** A card without its text. No `schedule`: never answered. */
 export interface NativeCardFacts {
   id: number;
@@ -1361,8 +1462,27 @@ export interface Repository {
   todayPlan(lang: string, day: number): Promise<DayPlan | null>;
   /** The plan whose window holds `now`; of two, the one with an answer, then the latest day. */
   planAt(lang: string, now: number): Promise<HeldPlan | null>;
-  /** The plans that hold for the days from `sinceDay` on, oldest first. */
-  todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
+  /**
+   * The plans that hold for the days from `sinceDay` on, oldest first. With `days`, only those of
+   * these days, also when the day began in another time zone (at most 12 hours apart).
+   */
+  todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
+  /** The moves on along the route, oldest first, in the same order on every device. */
+  routeMoves(lang: string): Promise<{ from: StopLevel; to: StopLevel; at: number }[]>;
+  /** The lighthouses reached, each with the first time its goals were seen done. */
+  routeReached(lang: string): Promise<Partial<Record<StopLevel, number>>>;
+  /** The lighthouses whose sheet was shown, on any device. */
+  routeSheetsSeen(lang: string): Promise<Set<StopLevel>>;
+  /** How cards and words were practiced, to tell how they stood on a day that is over. */
+  practiceHistory(
+    lang: string,
+    of: {
+      cards: readonly number[];
+      keys: readonly string[];
+      /** For `planRefs`; the reviews and answers are all there. */
+      since: number;
+    },
+  ): Promise<PracticeHistory>;
   /** The plans of the `n` newest planned days before `day`, oldest first. */
   lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
   /**
@@ -1379,8 +1499,20 @@ export interface Repository {
     lang: string,
     after?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /**
+   * The last exam attempt, conversation and grammar topic, each with its time. With `until`, the
+   * last by that time.
+   */
+  lastUsed(lang: string, until?: number): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /** Words that are ignored, with the time they were. */
+  ignoredMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * The days whose list was seen finished on any device (SettingChanged `done:<lang>:<day>`), by
+   * the start each had there, oldest first.
+   */
+  doneDays(lang: string): Promise<number[]>;
   /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
   reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
   /** The plan refs carried by answers given from `since` up to `until`. */
@@ -1393,6 +1525,13 @@ export interface Repository {
   lastActiveAt(lang: string, before?: number): Promise<number | null>;
   /** The answers given from `since` up to `until`, by time and then event id. */
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /**
+   * The words with a graded answer or a card review in Vuurtoren from `since` up to `until`, in
+   * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
+   */
+  wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
+  /** The time of the last exercise answered; null when there is none. */
+  lastAnswerAt(lang: string): Promise<number | null>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**

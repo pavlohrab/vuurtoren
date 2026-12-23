@@ -16,6 +16,7 @@ import {
   type TextExtras,
   type VuurtorenRepository,
   contentHash,
+  takeTurn,
 } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
 import {
@@ -276,6 +277,8 @@ export function createLiveExtras({
   changed = () => undefined,
   openWaitMs = 3000,
 }: LiveExtrasDeps) {
+  /** For looking what is still to be made: after what the open screen reads. */
+  const behind = takeTurn(repo, () => "later");
   /**
    * Texts not to make again this session: every sentence came back rejected, or the stored
    * extras were tried once already. The next session tries them again.
@@ -495,12 +498,12 @@ export function createLiveExtras({
    * only), or with AI English while the offline model is chosen.
    */
   async function nextToMake(): Promise<{ id: string; aiOnly?: boolean } | null> {
-    const states = (await repo.analysisStates()).filter(
+    const states = (await behind.analysisStates()).filter(
       (s) => !notNeeded.has(s.textId) && !skipped.has(s.textId),
     );
     for (const s of states) {
       if (s.extrasAt !== null) continue;
-      const text = await repo.getText(s.textId);
+      const text = await behind.getText(s.textId);
       if (text && (await bundledFor(text.sourceRef))) {
         notNeeded.add(s.textId);
         continue;
@@ -510,7 +513,7 @@ export function createLiveExtras({
     for (const s of states) {
       const key = `${s.textId}:${s.extrasAt}:${s.analyzerVersion}`;
       if (s.extrasAt === null || fine.has(key)) continue;
-      const x = await repo.textExtras(s.textId);
+      const x = await behind.textExtras(s.textId);
       const stale = !!x && (x.analyzerVersion ?? null) !== s.analyzerVersion;
       const noEnglish =
         !!x && !x.englishBy && x.sentences.length > 0 && x.sentences.every((t) => !t.english);
@@ -527,15 +530,15 @@ export function createLiveExtras({
       if (skipped.has(id)) continue;
       if (since !== null && !sent.has(id) && !aiTried.has(id)) {
         aiTried.add(id);
-        const text = await repo.getText(id);
+        const text = await behind.getText(id);
         if (!text || isOpened(text) || !forAI(text, since)) continue;
-        const x = await extrasFor(repo, text);
+        const x = await extrasFor(behind, text);
         if (x && x.englishBy !== "offline+ai") return { id, aiOnly: true };
       }
       if (offline && !fineOffline.has(id)) {
         fineOffline.add(id);
-        if ((await repo.textExtras(id))?.englishBy !== "offline+ai") continue;
-        const text = await repo.getText(id);
+        if ((await behind.textExtras(id))?.englishBy !== "offline+ai") continue;
+        const text = await behind.getText(id);
         if (text && !isOpened(text)) {
           skipped.add(id);
           return { id };

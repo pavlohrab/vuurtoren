@@ -38,6 +38,7 @@ import {
   type TextSource,
   contentHash,
   createUlidGenerator,
+  takeTurn,
 } from "@app/db";
 import {
   type NlpClient,
@@ -270,14 +271,14 @@ export function createLiveTexts({
   const changedAt = new Map<string, number>();
   const inFlight = new Map<string, Promise<ReadingView | null>>();
 
-  async function plannerOptions(m: LearnerModel): Promise<PlannerOptions> {
+  async function plannerOptions(): Promise<PlannerOptions> {
     const s = await settings();
     const st = (await learner.staircase(s.lang)) ?? DEFAULT_STAIRCASE;
     return {
       ...DEFAULT_PLANNER,
       targetCoverage: st.targetCoverage,
       newWordBudget: s.newWords === "auto" ? st.newWordBudget : s.newWords,
-      vocabEstimate: estimateVocabulary(m),
+      vocabEstimate: estimateVocabulary(await learner.counted()),
       ...(st.blankCut !== undefined ? { clozeMinRecall: st.blankCut } : {}),
       ...(assumedFamiliar ? { assumedFamiliar: await assumedFamiliar() } : {}),
     };
@@ -421,7 +422,9 @@ export function createLiveTexts({
     backlog = (async () => {
       for (let i = 0; i < texts.length; i += PLAN_FIRST) {
         const batch = texts.slice(i, i + PLAN_FIRST).filter((t) => !cachedView(t.id));
-        if (batch.length) await computeViews(await fetchTexts(repo, batch));
+        // After what the open screen reads.
+        const behind = takeTurn(repo, () => "later");
+        if (batch.length) await computeViews(await fetchTexts(behind, batch));
       }
     })()
       .catch(() => undefined)
@@ -459,7 +462,7 @@ export function createLiveTexts({
     const version = learner.version();
     const at = new Map(texts.map((t) => [t.id, changedAt.get(t.id) ?? 0]));
     const m = await learner.model();
-    const opts = await plannerOptions(m);
+    const opts = await plannerOptions();
     const staircase = { targetCoverage: opts.targetCoverage, newWordBudget: opts.newWordBudget };
     const views: ReadingView[] = [];
     const englishHere = new Map<string, ReadonlyMap<number, string>>();

@@ -22,7 +22,7 @@ import {
   isLanguageProfile,
   profileMode,
 } from "@app/core";
-import type { VuurtorenRepository } from "@app/db";
+import { type VuurtorenRepository, takeTurn } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
 import type { DeckOption } from "@app/ui";
 import { placementBands } from "./placementWords.js";
@@ -57,12 +57,14 @@ const DEST_HINT: Record<string, string> = {
 export function createLiveProfile(deps: LiveProfileDeps) {
   const { repo } = deps;
   let cache: { lang: string; profile: LanguageProfile | null } | null = null;
+  // Every screen waits for the profile.
+  const first = takeTurn(repo, () => "first");
 
   /** Stored profile, or one migrated from the old target deck and last sync (saved once). */
   async function load(): Promise<LanguageProfile | null> {
     const { lang } = await deps.settings();
     if (cache?.lang === lang) return cache.profile;
-    let profile = await repo.languageProfile(lang);
+    let profile = await first.languageProfile(lang);
     if (profile && !isLanguageProfile(profile)) profile = null;
     if (!profile) {
       const saved = await repo.setting<Partial<Settings>>("settings");

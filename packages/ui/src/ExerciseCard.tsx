@@ -7,7 +7,7 @@
  * continues, Backspace takes the last tile back, ? reveals a letter or places the next tile.
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
-import { Snail, Volume2 } from "lucide-react";
+import { Snail, Undo2, Volume2 } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -52,6 +52,10 @@ export interface ExerciseCardProps {
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
   onContinue: () => void;
+  /** A new word's card: "I know it" before "Got it". */
+  onKnown?: () => void;
+  /** That word is marked known: the line, Undo and Continue stand in the buttons' place. */
+  known?: { onUndo?: () => void };
   /** Speak a text (dictation); `rate` below 1 is slower. */
   onSpeak?: (text: string, rate?: number) => void;
   /** Label of the continue button (e.g. "Finish" on the last exercise). */
@@ -194,6 +198,8 @@ export function ExerciseCard({
   submitted,
   onSubmit,
   onContinue,
+  onKnown,
+  known,
   onSpeak,
   continueLabel = "Continue",
   onWord,
@@ -283,6 +289,22 @@ export function ExerciseCard({
       writingFeedback.current?.scrollIntoView?.({ block: "nearest" });
   }, [e.kind, answered]);
   const cardRef = useRef<HTMLElement>(null);
+  // The focus follows "I know it" to Continue, and its Undo back.
+  const wasKnown = useRef(!!known);
+  useEffect(() => {
+    if (wasKnown.current === !!known) return;
+    wasKnown.current = !!known;
+    cardRef.current?.querySelector<HTMLElement>(known ? ".ex-check" : ".ex-known")?.focus();
+  }, [!!known]);
+  // Not saved: the focus, which the button lost while it was off, goes back to it.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (checking) return;
+    const button = pressed.current;
+    pressed.current = null;
+    const at = document.activeElement;
+    if (button?.isConnected && (!at || at === document.body)) button.focus();
+  }, [checking]);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
@@ -440,7 +462,16 @@ export function ExerciseCard({
   // Keyboard: window-level so it works without focusing a control first.
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      // A held Enter would click the button that gets the focus after "I know it" or Undo.
+      if (
+        ev.repeat &&
+        ev.key === "Enter" &&
+        mode === "meet" &&
+        cardRef.current?.contains(ev.target as Node)
+      )
+        ev.preventDefault();
+      if (ev.repeat) return;
       if (shortcutBlocked(ev, cardRef.current)) return;
       if (checking) return;
       if (mode === "meet") {
@@ -600,9 +631,45 @@ export function ExerciseCard({
           ) : null}
           {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
         </div>
-        <div className="ex-foot">
-          <Button variant="primary" className="ex-check" onClick={onContinue}>
-            Got it <kbd className="ex-key">Enter</kbd>
+        <div className={cn("ex-foot ex-foot--meet", known && "ex-foot--known")}>
+          {/* Always here, so a screen reader hears the line when it is filled. */}
+          <div className="ex-marked">
+            <p role="status">
+              {known ? (
+                <>
+                  <span className="ex-marked-word">Known</span>, marked just now
+                </>
+              ) : null}
+            </p>
+            {known?.onUndo ? (
+              <button
+                type="button"
+                className="ex-undo"
+                disabled={checking}
+                onClick={(ev) => {
+                  pressed.current = ev.currentTarget;
+                  known.onUndo?.();
+                }}
+              >
+                <Undo2 size={14} aria-hidden />
+                Undo
+              </button>
+            ) : null}
+          </div>
+          {onKnown && !known ? (
+            <Button
+              className="ex-known"
+              disabled={checking}
+              onClick={(ev) => {
+                pressed.current = ev.currentTarget;
+                onKnown();
+              }}
+            >
+              I know it
+            </Button>
+          ) : null}
+          <Button variant="primary" className="ex-check" disabled={checking} onClick={onContinue}>
+            {known ? "Continue" : "Got it"} <kbd className="ex-key">Enter</kbd>
           </Button>
         </div>
       </section>
