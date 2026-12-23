@@ -649,7 +649,7 @@ describe("notes of one word become one", () => {
         [PLAN, without(MERGE, "again_at", "in_")],
       ],
       ["of the practice branch", 19, [PLAN, STUDY]],
-      ["of the practice branch, its first", 19, [PLAN, without(STUDY, "TABLE practice_items")]],
+      ["of the practice branch, its first", 19, [PLAN, without(STUDY, "practice_items")]],
     ];
 
     const schema = async (driver: SqlDriver) =>

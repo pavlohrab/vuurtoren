@@ -6,6 +6,9 @@
  */
 import type { SqlDriver } from "./types.js";
 
+const PRACTICE_ITEMS_DUE = `CREATE INDEX practice_items_due
+       ON practice_items (lang, key, skill, due, last_review, stability)`;
+
 /** Each migration is a list of single statements; index + 1 is the schema version it produces. */
 export const MIGRATIONS: readonly (readonly string[])[] = [
   [
@@ -489,6 +492,8 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     "ALTER TABLE practice_items ADD COLUMN due INTEGER",
     "ALTER TABLE practice_items ADD COLUMN last_review INTEGER",
     "ALTER TABLE practice_items ADD COLUMN stability REAL",
+    // Everything that read needs: the row itself has a text of some 200 characters in it.
+    PRACTICE_ITEMS_DUE,
     // An answer reads the other answers of its word and its topic again.
     `CREATE INDEX practice_answers_key
        ON practice_answers (lang, key, at, kind, result, from_topic)`,
@@ -587,9 +592,12 @@ async function backToRelease(driver: SqlDriver, version: number): Promise<number
   if (version <= V049 || version >= V050) return version;
   const added = MIGRATIONS.slice(V049, V050).flat();
   await driver.transaction(async () => {
+    // The indexes first: a column in one cannot go.
     for (const sql of added) {
       const index = /^CREATE INDEX (\w+)/.exec(sql)?.[1];
       if (index) await driver.exec(`DROP INDEX IF EXISTS ${index}`);
+    }
+    for (const sql of added) {
       const table = /^CREATE TABLE (\w+)/.exec(sql)?.[1];
       if (table) await driver.exec(`DROP TABLE IF EXISTS ${table}`);
       const [, of, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
@@ -613,6 +621,9 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
+  // A development build can have made version 26 before this index was in it.
+  if (current === V050)
+    await driver.exec(PRACTICE_ITEMS_DUE.replace("CREATE INDEX", "CREATE INDEX IF NOT EXISTS"));
   for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);
