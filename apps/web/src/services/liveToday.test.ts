@@ -539,12 +539,32 @@ describe("what is done", () => {
       ],
     });
     const { plan } = await look(kit);
-    expect(itemsOf(plan).sort()).toEqual([ref.item("kat~pet", "recall"), ref.item("vis", "recall")]);
+    expect(itemsOf(plan).sort()).toEqual([
+      ref.item("kat~pet", "recall"),
+      ref.item("vis", "recall"),
+    ]);
     // Ignored after the list was made: done, and the answer to the other word ends the day.
     await kit.repo.append(ignore("kat"));
     expect((await look(kit)).progress).toMatchObject({ total: 2, done: 1 });
     await answerRef(kit, ref.item("vis", "recall"));
     expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0 });
+  });
+
+  it("each lesson of the day says what it holds, also when it is done", async () => {
+    const kit = await setup({ events: [...usedApp(), dueCards(12)] });
+    const v = await look(kit);
+    expect(v.holds).toHaveLength(v.progress.lessons);
+    await answerRef(kit, v.plan.steps[0]!.items[0]!);
+    expect((await look(kit)).holds).toEqual(v.holds);
+  });
+
+  it("a word saved while reading is not from the level, also when the list has it", async () => {
+    const fromA1 = async (events: AppEvent[]) =>
+      (
+        await look(await setup({ starter: starterList(1, 20), events: [...usedApp(), ...events] }))
+      ).holds.map((h) => h.from);
+    expect(await fromA1([])).toEqual(["A1", "A1"]);
+    expect(await fromA1([saved(["w1"])])).toEqual([null, "A1"]);
   });
 
   it("a planned card that was deleted or taken out does not keep the day open", async () => {

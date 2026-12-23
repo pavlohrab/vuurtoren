@@ -727,6 +727,14 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     expect(got.map((e) => e.skill)).toEqual(["recognition"]);
   });
 
+  it("a scheduled word with no exercise leaves its place empty, no other word takes it", () => {
+    const got = buildLesson(
+      { ...lessonBase, scheduled: [{ key: "leeg", skill: "recognition" }], size: 1 },
+      createRng(1),
+    );
+    expect(got).toEqual([]);
+  });
+
   it("without scheduled, an item due later is not built and no rung is asked", () => {
     const got = buildLesson(
       {

@@ -2,7 +2,7 @@
  * Today (spec S2 to S14, S26, S64): the day's plan, made at the first look of the day and kept as
  * a synced event, how much of it is done, and the lesson that comes next.
  */
-import type { StarterWord } from "@app/anki";
+import { type StarterWord, starterBand, starterKeys, starterLevelOfRank } from "@app/anki";
 import type { KeyValueStorage } from "@app/ai";
 import {
   type DayPlan,
@@ -16,11 +16,14 @@ import {
   answerRefs,
   buildDayPlan,
   isDone,
+  lessonHolds,
+  lessonSlots,
   minutesFor,
   nextStudyDayStart,
   openLessons,
   parseRef,
   planProgress,
+  ref,
   splitMeaningKey,
   studyDayHere,
   studyDayStart,
@@ -142,6 +145,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     ]);
     const words = answers.filter((a) => !a.fromTopic);
     const cards = await repo.nativeCardFacts(lang, reviewed);
+    noteWordless(plan.day, cards);
     const reviewedKeys = new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
     const items = new Set(words.map((a) => `${a.key}\u0000${a.skill}`));
     // A word planned as an exercise before it had a card is done by the card's review.
@@ -197,6 +201,87 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
   }
 
+  /**
+   * The cards of today's plan without a word, as far as they were read: they are answered on
+   * Review, so no lesson asks them.
+   */
+  let wordless: { day: number; refs: Set<ItemRef> } = { day: 0, refs: new Set() };
+  function wordlessOn(day: number): Set<ItemRef> {
+    if (wordless.day !== day) wordless = { day, refs: new Set() };
+    return wordless.refs;
+  }
+  function noteWordless(day: number, cards: readonly { id: number; key: string | null }[]) {
+    for (const c of cards) if (c.key === null) wordlessOn(day).add(ref.card(c.id));
+  }
+
+  /**
+   * Whether no lesson here can ask this ref, so that it is not in a lesson's number. This is the one
+   * place that says which words can be asked.
+   */
+  function cannotAsk(day: number): (r: ItemRef) => boolean {
+    const none = notAskedOn(day);
+    const cards = wordlessOn(day);
+    return (r) => none.has(r) || cards.has(r);
+  }
+
+  /** What was answered of the plan: a mark "I know it" is no answer. */
+  const answeredOf = (facts: DoneFacts): DoneFacts => ({ ...facts, marked: new Set() });
+
+  /** The starter words of a stop, and their second meanings. */
+  async function levelWords(stop: StopLevel): Promise<Set<string>> {
+    const all = await orElse(async () => deps.starterWords(), []);
+    return new Set(
+      all.filter((w) => starterBand(starterLevelOfRank(w.rank)) === stop).flatMap(starterKeys),
+    );
+  }
+
+  /**
+   * What each lesson holds: what was answered of it, and what is still to ask. The next lesson is
+   * the first with something to ask.
+   */
+  async function lessonsOf(
+    lang: string,
+    plan: DayPlan,
+    size: number,
+    given: DoneFacts,
+    done: DoneFacts,
+  ): Promise<Pick<TodayView, "holds" | "next">> {
+    const answered = answeredOf(given);
+    const cannot = cannotAsk(plan.day);
+    const slots = lessonSlots(plan, size).map((slot) => {
+      const refs = [...new Set(slot.refs)];
+      const open = refs.filter((r) => !isDone(r, done) && !cannot(r));
+      const had = refs.filter((r) => isDone(r, answered));
+      return { open, had };
+    });
+    const fresh = slots.flatMap(({ open, had }) =>
+      [...had, ...open].flatMap((r) => {
+        const p = parseRef(r);
+        return p.type === "n" ? [p.key] : [];
+      }),
+    );
+    const level = fresh.length > 0 ? await levelWords(plan.stop) : new Set<string>();
+    const listed = fresh.filter((key) => level.has(key));
+    if (listed.length > 0)
+      // A word saved while reading has a card before the others.
+      for (const { key, card } of await repo.nativeKeyCards(lang, listed, plan.day))
+        if (card.position < 0) level.delete(key);
+    const from = { stop: plan.stop, levelWords: level };
+    const at = slots.findIndex((s) => s.open.length > 0);
+    return {
+      holds: slots.map(({ open, had }) => lessonHolds([...had, ...open], from)),
+      next:
+        at < 0
+          ? null
+          : {
+              index: at + 1,
+              of: slots.length,
+              left: slots[at]!.open.length,
+              done: slots[at]!.had.length,
+            },
+    };
+  }
+
   /** The facts, with what needs no answer any more counted as done (`withoutGone`). */
   async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
     const open = itemsOf(plan)
@@ -205,15 +290,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (open.length === 0) return facts;
     const ids = open.flatMap(({ p }) => (p.type === "c" ? [p.cardId] : []));
     const there = new Map((await repo.nativeCardFacts(lang, ids)).map((c) => [c.id, c]));
+    noteWordless(plan.day, [...there.values()]);
     const keys = open.flatMap(({ p }) => ("key" in p ? [p.key] : []));
     const cardKeys = [...there.values()].flatMap((c) => (c.key ? [c.key] : []));
     // With the word before the `~`: ignored, it takes its meanings along.
     const asked = [...keys, ...cardKeys].flatMap((key) => [key, splitMeaningKey(key).lemma]);
     const state = new Map(
-      (await repo.wordsByKeys(lang, [...new Set(asked)])).map((w) => [
-        w.key,
-        w.state,
-      ]),
+      (await repo.wordsByKeys(lang, [...new Set(asked)])).map((w) => [w.key, w.state]),
     );
     const words = open.flatMap(({ p }) => (p.type === "x" || p.type === "n" ? [p.key] : []));
     const cardsOf = new Map<string, Practiced[]>();
@@ -350,6 +433,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
       starterWords: deps.starterWords,
       firstStory: deps.firstStory,
     });
+    // A card without a word has the key "".
+    for (const c of input.cards) if (c.key === "") wordlessOn(input.day).add(c.ref);
     return { ...buildDayPlan(input), lessonSize: input.lessonSize };
   }
 
@@ -447,7 +532,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       minutesLeft: minutesFor(progress.left, plan.pace),
       stepNames: plan.steps.map((s) => nameOf(s, answers)),
       spentMinutes: 0,
-      holds: [],
+      ...(await lessonsOf(lang, plan, size, facts, done)),
     };
   }
 

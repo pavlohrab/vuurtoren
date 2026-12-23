@@ -145,7 +145,13 @@ export async function dayPlanInput(
   const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
   const knownChecks = waitingChecks({
     marks: marks.filter((m) => !ignored(m.key)),
-    startDay, day, items, started, doneToday, listed });
+    startDay,
+    day,
+    items,
+    started,
+    doneToday,
+    listed,
+  });
   const checked = new Set(knownChecks);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.

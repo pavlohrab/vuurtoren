@@ -116,8 +116,13 @@ export interface TodayView {
   stepNames: string[];
   /** The minutes the day's answers took. */
   spentMinutes: number;
-  /** What each lesson of the list holds. */
+  /** What each lesson of the list holds: what was asked and what there is still to ask. */
   holds: LessonHolds[];
+  /**
+   * The lesson that Start opens, with how many it has left to ask and how many are done; null when
+   * no lesson has anything to ask.
+   */
+  next: { index: number; of: number; left: number; done: number } | null;
 }
 
 /**

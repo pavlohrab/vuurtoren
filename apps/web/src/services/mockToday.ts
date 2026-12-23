@@ -11,6 +11,9 @@ import {
   type LanguageProfile,
   MINUTES_DEFAULT,
   type PlanStep,
+  isDone,
+  lessonHolds,
+  lessonSlots,
   minutesFor,
   nextLesson,
   nextStudyDayStart,
@@ -151,6 +154,20 @@ export function createMockToday(
   const stepName = (step: PlanStep) =>
     step.kind === "words" ? "Your words" : grammarTopic(step.topic!)!.title;
   const progressOf = (p: DayPlan) => planProgress(p, done, LESSON_SIZE);
+  function lessonsOf(p: DayPlan) {
+    const slots = lessonSlots(p, LESSON_SIZE);
+    const next = nextLesson(p, done, LESSON_SIZE);
+    const words = slots.flatMap((s) => s.refs).map((r) => r.slice(2));
+    return {
+      holds: slots.map((s) => lessonHolds(s.refs, { stop, levelWords: new Set(words) })),
+      next: next && {
+        index: next.index,
+        of: next.of,
+        left: next.refs.length,
+        done: slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length,
+      },
+    };
+  }
 
   /** The days that counted, by how many study days ago each was. */
   function history() {
@@ -214,7 +231,7 @@ export function createMockToday(
         minutesLeft: minutesFor(progress.left, PACE),
         stepNames: p.steps.map(stepName),
         spentMinutes: progress.done ? minutesFor(progress.done, PACE) : 0,
-        holds: [],
+        ...lessonsOf(p),
       };
     },
     async startToday() {

@@ -1,5 +1,6 @@
-/** What a lesson of Today holds. */
-import type { StopLevel } from "./types.js";
+/** What a lesson of Today holds, and the lines that say it. */
+import { parseRef } from "./refs.js";
+import type { ItemRef, StopLevel } from "./types.js";
 
 export interface LessonHolds {
   cards: number;
@@ -9,4 +10,72 @@ export interface LessonHolds {
   grammar: number;
   /** The stop the new words come from. */
   from: StopLevel | null;
+}
+
+const COUNTED = {
+  c: "cards",
+  n: "newWords",
+  x: "exercises",
+  k: "checks",
+  g: "grammar",
+} as const;
+
+/** `from` is the stop when there is a new word and every new word is in `levelWords`. */
+export function lessonHolds(
+  refs: readonly ItemRef[],
+  from?: { stop: StopLevel; levelWords: ReadonlySet<string> },
+): LessonHolds {
+  const holds: LessonHolds = {
+    cards: 0,
+    newWords: 0,
+    exercises: 0,
+    checks: 0,
+    grammar: 0,
+    from: null,
+  };
+  let ofLevel = true;
+  for (const r of refs) {
+    const p = parseRef(r);
+    holds[COUNTED[p.type]]++;
+    if (p.type === "n") ofLevel &&= from?.levelWords.has(p.key) ?? false;
+  }
+  if (from && holds.newWords > 0 && ofLevel) holds.from = from.stop;
+  return holds;
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const listed = (parts: readonly string[]) =>
+  parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+
+/** The parts of a lesson's line; `card` says what the cards are. */
+function partsOf(h: LessonHolds, card: (n: number) => string): string {
+  return listed(
+    [
+      h.cards ? card(h.cards) : "",
+      h.newWords ? count(h.newWords, "new word") + (h.from ? ` from ${h.from}` : "") : "",
+      h.exercises ? count(h.exercises, "exercise") : "",
+      h.checks ? count(h.checks, "check") : "",
+      h.grammar ? count(h.grammar, "grammar exercise") : "",
+    ].filter(Boolean),
+  );
+}
+
+/** "2 cards that are due and 10 new words from A2". */
+export const holdsLine = (h: LessonHolds): string =>
+  partsOf(h, (n) => `${count(n, "card")} that ${n === 1 ? "is" : "are"} due`);
+
+/** The row of a step in the opened list. */
+export function stepLine(
+  h: LessonHolds,
+  p: { done: number; lessons: number; lessonsLeft: number },
+): string {
+  const total = h.cards + h.newWords + h.exercises + h.checks + h.grammar;
+  const grammar = total > 0 && total === h.grammar;
+  if (p.done >= total) return grammar ? `${total} of ${total} exercises done` : `All ${total} done`;
+  if (p.done > 0) return `${p.done} of ${total} done, ${count(p.lessonsLeft, "lesson")}`;
+  const holds = grammar
+    ? count(total, "exercise")
+    : partsOf({ ...h, from: null }, (n) => count(n, "card"));
+  return `${holds}, ${count(p.lessons, "lesson")}`;
 }

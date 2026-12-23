@@ -86,9 +86,10 @@ describe("the contract of Today's data", () => {
     expect(seen[0]).toMatchObject({ noVoice: true, off: ["listening"] });
   });
 
-  it("Today holds the fields that Task 32 fills", async () => {
+  it("Today says what each lesson holds, and nothing is spent before the first answer", async () => {
     const { services } = await todaySetup({ events: [...usedApp(), dueCards(12)] });
-    expect(await services.today()).toMatchObject({ spentMinutes: 0, holds: [] });
+    const v = (await services.today())!;
+    expect([v.spentMinutes, v.holds.length]).toEqual([0, v.progress.lessons]);
   });
 });
 
