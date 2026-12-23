@@ -473,7 +473,9 @@ describe("Practice session", () => {
         await user.click(
           within(screen.getByRole("group", { name: "Answers" })).getByRole("button", {
             // The number key, then the word: its speaker is named "Play {word}".
-            name: new RegExp(`^\\d\\s*${e.answer.replace(".", "\\.")}$`),
+            name: new RegExp(
+              `^\\d\\s*${(e.answer === "canal" ? "the canal" : e.answer).replace(".", "\\.")}$`,
+            ),
           }),
         );
       } else {

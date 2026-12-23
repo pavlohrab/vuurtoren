@@ -144,7 +144,7 @@ test("G9: with Movement off nothing in the lesson moves on an answer (412)", asy
   await movement(page, false);
   await demoLesson(page);
   await expect(page.locator(".k-lesson-bar")).toHaveAttribute("data-motion", "off");
-  await expect(page.getByRole("button", { name: "1 canal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "1 the canal" })).toBeVisible();
   await finishAll(page);
   // Key 1 answers without a press, so only what the answer starts is counted.
   const moved = await animationsDuring(page, ".practice-card, .k-lesson-head", 600, () =>
@@ -249,7 +249,7 @@ for (const w of WIDTHS) {
     await movement(page, true);
     await demoLesson(page);
     await finishAll(page);
-    const wrong = page.getByRole("button", { name: "2 garden" });
+    const wrong = page.getByRole("button", { name: "2 the garden" });
     await holdAnimation(page, "practice-shake", 60, () => wrong.click());
     const x = await wrong.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
     expect(x).toBeLessThan(0);
@@ -272,7 +272,7 @@ test("G8: under reduced motion a miss does not move (412)", async ({ page }) => 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await movement(page, true);
   await demoLesson(page);
-  const wrong = page.getByRole("button", { name: "2 garden" });
+  const wrong = page.getByRole("button", { name: "2 the garden" });
   // Key 2 answers once the exercise is on screen.
   await expect(wrong).toBeVisible();
   await page.keyboard.press("2");
@@ -287,7 +287,7 @@ for (const w of WIDTHS) {
     await movement(page, true);
     await page.goto("/?demo");
     await page.goto("/practice?words=gracht&start=1&demo");
-    const choice = page.getByRole("button", { name: "1 canal" });
+    const choice = page.getByRole("button", { name: "1 the canal" });
     await takesTaps(page, choice);
     await choice.click();
     const cont = page.locator(".ex-strip--right .ex-continue");
