@@ -6,7 +6,7 @@
  * &word=<key>`). Grouped by level, each level shows how many of its words are known. A row
  * opens the shared word inspector; in Select mode a selection goes to Anki, Practice or Talk.
  */
-import { isMeaningKey, metMeaningEntry, splitMeaningKey, calendarDays } from "@app/core";
+import { isMeaningKey, metMeaningEntry, splitMeaningKey, studyDaysBetween } from "@app/core";
 import { starterBand } from "@app/anki";
 import { pct, plural } from "../../format.js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -224,7 +224,7 @@ export function groupMeanings(rows: WordRow[]): WordRow[] {
 const DAY_MS = 86_400_000;
 /** "today", "tomorrow", "in 3 days" for a next review (overdue counts as today). */
 export function nextIn(due: number, now = Date.now()): string {
-  const days = calendarDays(now, due);
+  const days = studyDaysBetween(now, due);
   if (days <= 0) return "today";
   return days === 1 ? "tomorrow" : `in ${days} days`;
 }

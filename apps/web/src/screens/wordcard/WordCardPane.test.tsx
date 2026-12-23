@@ -373,8 +373,8 @@ describe("the word card outside the reader", () => {
     const { services } = store();
     const add = services.addToAnki;
     let saved = () => {};
-    services.addToAnki = vi.fn(
-      (e: InspectorEntry) => new Promise<void>((ok) => (saved = ok)).then(() => add(e)),
+    services.addToAnki = vi.fn((e: InspectorEntry) =>
+      new Promise<void>((ok) => (saved = ok)).then(() => add(e)),
     );
     const user = open(services);
     await user.click(word("gracht"));
@@ -407,8 +407,7 @@ describe("the word card outside the reader", () => {
     await user.click(word("gracht"));
     const learn = await button("Learn “gracht-en”");
     const load = services.inspectForm;
-    services.inspectForm = (form) =>
-      new Promise((ok) => setTimeout(() => ok(load(form)), 5500));
+    services.inspectForm = (form) => new Promise((ok) => setTimeout(() => ok(load(form)), 5500));
     await user.click(learn);
     await waitFor(async () => expect(await button("Undo")).toBeEnabled(), { timeout: 8000 });
   });
