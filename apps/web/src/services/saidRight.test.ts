@@ -1,5 +1,13 @@
 /** "I said it right" after a miss that was misheard: all is as after a right first answer (S9). */
-import { type DayPlan, type Exercise, type ItemRef, UNGRADED, ref } from "@app/core";
+import {
+  type DayPlan,
+  type Exercise,
+  type ItemRef,
+  UNGRADED,
+  knownSchedule,
+  nextStudyDayStart,
+  ref,
+} from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -13,6 +21,7 @@ import {
   answered,
   cards,
   closeAll,
+  joinWords,
   saved,
   sync,
   todaySetup,
@@ -326,6 +335,131 @@ describe("only the lesson's own first review is replaced", () => {
     expect(await card(a)).toEqual(await card(b));
     await b.repo.rebuild();
     expect(await card(b)).toEqual(await card(a));
+  });
+});
+
+describe("a card that went into another one", () => {
+  /** "fiets" is misheard, or right at once, and becomes one card with "boom". */
+  const joined = async (o: { missed: boolean }) => {
+    const kit = await kitOf([DUE], {
+      events: [
+        cards([
+          { key: "boom", id: 40, due: DAY0 + 3 * DAY, stability: 40, lastReview: DAY0 - 2 * DAY },
+        ]),
+      ],
+    });
+    const ex = await say(kit, DUE);
+    await send(kit, ex, { right: !o.missed });
+    wait(kit, 5000);
+    await joinWords(kit.repo, "fiets", "boom");
+    wait(kit, 5000);
+    const id = await kit.repo.nativeCardNow("nl", 7);
+    return { kit, ex, id };
+  };
+  const cardOf = async (kit: TodayKit, id: number) => (await kit.repo.nativeCard("nl", id))!.card;
+  const rebuilt = async (kit: TodayKit, id: number) => {
+    const live = await cardOf(kit, id);
+    await kit.repo.rebuild();
+    expect(await cardOf(kit, id)).toEqual(live);
+    return live.schedule;
+  };
+
+  it("has the memory and the date of a right first answer", async () => {
+    const { kit, ex, id } = await joined({ missed: true });
+    await saidRight(kit, ex);
+    const right = await joined({ missed: false });
+    expect(await rebuilt(kit, id)).toEqual(await rebuilt(right.kit, right.id));
+  });
+
+  it.each(["I know it", "Learn it again"])("keeps what %s made of it since", async (what) => {
+    const { kit, ex, id } = await joined({ missed: true });
+    const { schedule } = await cardOf(kit, id);
+    const merged = (await kit.repo.nativeMerged("nl")).cards.get(id)!;
+    const known = what === "I know it";
+    const now = kit.clock.now();
+    await kit.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: known ? "known" : "undo",
+      ...(known ? { notSooner: true as const } : { again: true as const }),
+      changes: [
+        {
+          cardId: id,
+          schedule: known ? knownSchedule(schedule, now, () => 0.5) : null,
+          suspended: false,
+          merged,
+        },
+      ],
+    });
+    const before = (await cardOf(kit, id)).schedule;
+    wait(kit, 5000);
+    await saidRight(kit, ex);
+    expect(await rebuilt(kit, id)).toEqual(before);
+    expect(await reviewsOf(kit, id)).toEqual([3]);
+  });
+
+  it("keeps what I know it made of it when an answer came after that", async () => {
+    const { kit, ex, id } = await joined({ missed: true });
+    const { schedule } = await cardOf(kit, id);
+    const merged = (await kit.repo.nativeMerged("nl")).cards.get(id)!;
+    await kit.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "known",
+      changes: [
+        { cardId: id, schedule: knownSchedule(schedule, kit.clock.now(), () => 0.5), merged },
+      ],
+    });
+    wait(kit, 5000);
+    await kit.services.answerReview(id, 2, 1000);
+    const before = (await cardOf(kit, id)).schedule;
+    await saidRight(kit, ex);
+    expect(await rebuilt(kit, id)).toEqual(before);
+  });
+
+  it("takes a mark from before it into account", async () => {
+    const make = async (missed: boolean) => {
+      const kit = await kitOf([DUE], {
+        events: [cards([{ key: "boom", id: 40, due: DAY0 + 3 * DAY, stability: 4 }])],
+      });
+      const ex = await say(kit, DUE);
+      await send(kit, ex, { right: !missed });
+      wait(kit, 5000);
+      const { schedule } = await cardOf(kit, 40);
+      await kit.repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "known",
+        changes: [{ cardId: 40, schedule: knownSchedule(schedule, kit.clock.now(), () => 0.5) }],
+      });
+      wait(kit, 5000);
+      await joinWords(kit.repo, "fiets", "boom");
+      wait(kit, 5000);
+      if (missed) await saidRight(kit, ex);
+      return rebuilt(kit, await kit.repo.nativeCardNow("nl", 7));
+    };
+    expect(await make(true)).toEqual(await make(false));
+  });
+
+  it("keeps the earlier date when it was moved since", async () => {
+    const { kit, ex, id } = await joined({ missed: true });
+    const { schedule } = await cardOf(kit, id);
+    const at = nextStudyDayStart(kit.clock.now());
+    await kit.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "reading",
+      changes: [
+        {
+          cardId: id,
+          due: { to: "now", at, days: 0, dayEnd: at, lastReview: schedule!.lastReview },
+        },
+      ],
+    });
+    expect((await cardOf(kit, id)).schedule!.due).toBe(at);
+    await saidRight(kit, ex);
+    const right = await joined({ missed: false });
+    expect(await rebuilt(kit, id)).toEqual({ ...(await rebuilt(right.kit, right.id)), due: at });
   });
 });
 

@@ -30,6 +30,8 @@ import { applyHolds, byCard, importedHold, joinedInAnki } from "./cards-hold.js"
 import {
   deckOptions,
   json,
+  movedSooner,
+  notLater,
   paramsOf,
   readNotes,
   setSchedule,
@@ -715,8 +717,10 @@ async function fromAnswers(
   driver: SqlDriver,
   lang: string,
   cardId: number,
+  without: ReadonlySet<string> = new Set(),
 ): Promise<{ schedule: CardSchedule | null; whole: boolean }> {
-  const answers = answersThatCount((await answersOf(driver, [cardId])).get(cardId)!);
+  const all = (await answersOf(driver, [cardId])).get(cardId)!;
+  const answers = answersThatCount(all.filter((r) => !without.has(r.id)));
   const [card] = await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [cardId]);
   const s = await schedulerOf(driver, lang);
   const schedule = replayReviews(answers, {
@@ -743,49 +747,97 @@ export async function undoOnMerged(
   await workOutMerged(driver, lang, cardId);
 }
 
-/** An answer from before the merge has another rating now: the schedule is worked out with it. */
+/**
+ * An answer from before the merge gets another rating: the schedule is worked out with it. A mark "I
+ * know it" or Learn it again after the merge stays, and so does a date that was moved earlier.
+ */
 export async function correctOnMerged(
   driver: SqlDriver,
   lang: string,
   cardId: number,
-  was: Pick<CardReview, "at" | "rating">,
+  was: Pick<StoredReview, "id" | "at" | "rating">,
   rating: CardReview["rating"],
 ): Promise<void> {
+  const [row] = await driver.exec("SELECT schedule FROM native_cards WHERE id = ?", [cardId]);
+  const now = row?.["schedule"] == null ? null : json<CardSchedule>(row["schedule"]);
+  const before = await scheduleOnMerged(driver, lang, cardId);
+  const byAnswers = now !== null && (await onlyAnswered(driver, lang, cardId, now));
+  await driver.exec("UPDATE native_reviews SET rating = ? WHERE id = ?", [rating, was.id]);
   // The parts know the answer by its time and rating.
   await driver.exec("UPDATE native_cards SET joined = replace(joined, ?, ?) WHERE id = ?", [
     JSON.stringify(sameAnswerId(was)),
     JSON.stringify(sameAnswerId({ at: was.at, rating })),
     cardId,
   ]);
-  await workOutMerged(driver, lang, cardId);
+  if (!byAnswers) return;
+  const schedule = await workOutMerged(driver, lang, cardId);
+  if (before && now.due < before.due && movedSooner(now))
+    await setSchedule(driver, cardId, notLater(schedule, now));
 }
 
-/** The schedule of a merged card from the answers it has now. */
-async function workOutMerged(driver: SqlDriver, lang: string, cardId: number): Promise<void> {
+/**
+ * Whether only answers changed a merged card since the merge: each one, and the card now, starts
+ * from the answer before it.
+ */
+async function onlyAnswered(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  now: CardSchedule,
+): Promise<boolean> {
+  const since = await driver.exec(
+    `SELECT id, at, previous FROM native_reviews
+      WHERE card_id = ? AND rating > 0 AND source NOT IN (SELECT value FROM json_each(?))
+        AND (previous IS NULL OR previous NOT IN (?, ?)) ORDER BY rowid`,
+    [cardId, JSON.stringify([...IMPORTED]), BEFORE_MERGE.studied, BEFORE_MERGE.fresh],
+  );
+  const without = new Set(since.map((r) => String(r["id"])));
+  let last = (await scheduleOnMerged(driver, lang, cardId, without))?.lastReview;
+  for (const r of since) {
+    if (r["previous"] === null || json<CardSchedule>(r["previous"]).lastReview !== last)
+      return false;
+    last = Number(r["at"]);
+  }
+  return now.lastReview === last;
+}
+
+/** Gives a merged card the schedule from the answers it has now. */
+async function workOutMerged(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+): Promise<CardSchedule | null> {
   // What answers after the merge started from had the old answer in it.
   await driver.exec(
     `UPDATE native_reviews SET previous = ?
       WHERE card_id = ? AND previous IS NOT NULL AND previous <> ?`,
     [BEFORE_MERGE.studied, cardId, BEFORE_MERGE.fresh],
   );
+  const schedule = await scheduleOnMerged(driver, lang, cardId);
+  await setSchedule(driver, cardId, schedule);
+  return schedule;
+}
+
+/** What the answers of a merged card make of it, those in `without` left out. */
+async function scheduleOnMerged(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  without: ReadonlySet<string> = new Set(),
+): Promise<CardSchedule | null> {
   const [card] = await driver.exec("SELECT deck, schedule, joined FROM native_cards WHERE id = ?", [
     cardId,
   ]);
-  if (card?.["joined"] == null) {
-    await setSchedule(driver, cardId, (await fromAnswers(driver, lang, cardId)).schedule);
-    return;
-  }
-  const answers = (await answersOf(driver, [cardId])).get(cardId)!;
+  if (card?.["joined"] == null) return (await fromAnswers(driver, lang, cardId, without)).schedule;
+  const answers = (await answersOf(driver, [cardId]))
+    .get(cardId)!
+    .filter((r) => !without.has(r.id));
   const s = await schedulerOf(driver, lang);
   const now = card["schedule"] === null ? undefined : json<CardSchedule>(card["schedule"]);
-  await setSchedule(
-    driver,
-    cardId,
-    scheduleOfPart(
-      partOf(now, answers, json<JoinedPart[]>(card["joined"])),
-      new Map(answers.map((r) => [sameAnswerId(r), r])),
-      { options: s.options(String(card["deck"])), params: s.params },
-    ),
+  return scheduleOfPart(
+    partOf(now, answers, json<JoinedPart[]>(card["joined"])),
+    new Map(answers.map((r) => [sameAnswerId(r), r])),
+    { options: s.options(String(card["deck"])), params: s.params },
   );
 }
 

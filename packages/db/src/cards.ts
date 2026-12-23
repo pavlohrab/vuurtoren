@@ -54,6 +54,8 @@ import {
 import {
   deckOptions,
   json,
+  movedSooner,
+  notLater,
   paramsOf,
   readNotes,
   setSchedule,
@@ -393,7 +395,8 @@ async function replayAnswers(
 /**
  * "I said it right": the lesson's review `id` gets the rating of `e`, in its own place, so the
  * answers since then are given to the card as it is with it. A card that something else than an
- * answer changed since (a mark "I know it", Learn it again) keeps its schedule.
+ * answer changed since (a mark "I know it", Learn it again) keeps its schedule, and one that was
+ * moved to an earlier day keeps that day.
  */
 async function correctReview(
   driver: SqlDriver,
@@ -411,26 +414,26 @@ async function correctReview(
   )[0];
   if (!row) return;
   const at = Number(row["at"]);
-  await driver.exec("UPDATE native_reviews SET rating = ? WHERE id = ?", [e.rating, id]);
   if (row["previous"] === BEFORE_MERGE.studied || row["previous"] === BEFORE_MERGE.fresh) {
-    const was = { at, rating: Number(row["rating"]) as CardRating };
+    const was = { id, at, rating: Number(row["rating"]) as CardRating };
     await correctOnMerged(driver, e.lang, cardId, was, e.rating);
     return;
   }
+  await driver.exec("UPDATE native_reviews SET rating = ? WHERE id = ?", [e.rating, id]);
   const later = await answersAfter(driver, cardId, Number(row["seq"]));
   // Each answer started from the card as the one before it left it.
   const starts = [
     ...later.map((r) => (r["previous"] === null ? null : json<CardSchedule>(r["previous"]))),
     current,
   ];
-  if (![at, ...later.map((r) => Number(r["at"]))].every((t, i) => starts[i]?.lastReview === t))
-    return;
+  const times = [at, ...later.map((r) => Number(r["at"]))];
+  if (!current || !times.every((t, i) => starts[i]?.lastReview === t)) return;
   const before = row["previous"] === null ? undefined : json<CardSchedule>(row["previous"]);
   const first = sameSchedule(before, e.previous)
     ? e.schedule
     : (await schedulerFor(driver, e.lang, cardId))(before, e.rating, at, e.notBefore);
-  const schedule = await replayAnswers(driver, e.lang, cardId, first, later);
-  await setSchedule(driver, cardId, schedule ?? null);
+  const schedule = (await replayAnswers(driver, e.lang, cardId, first, later)) ?? null;
+  await setSchedule(driver, cardId, movedSooner(current) ? notLater(schedule, current) : schedule);
 }
 
 /**

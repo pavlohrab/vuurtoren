@@ -381,6 +381,56 @@ describe("a corrected review", () => {
     }
   });
 
+  /** What a missed check of the word, or its look-up while reading, does to the card's date. */
+  const movedTo = (at: number, lastReview: number): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "reading",
+    changes: [{ cardId: CARD, due: { to: "now", at, days: 0, dayEnd: at, lastReview } }],
+  });
+
+  it.each([
+    ["of the miss", false],
+    ["of an answer after it", true],
+  ])("keeps the earlier date when the card was moved after the date %s", async (_, later) => {
+    const d = await misheard("a");
+    let last = AT;
+    if (later) {
+      last = AT + MIN;
+      const between = review(3, last, after(held, 2, AT));
+      delete between.via;
+      await d.repo.append(between);
+    }
+    const tomorrow = nextStudyDayStart(AT);
+    await d.repo.append(movedTo(tomorrow, last));
+    // It comes twice: the date still stays.
+    for (let i = 0; i < 2; i++) await d.repo.append(rightReview(d.reviewed));
+    const good = after(held, 3, AT);
+    const now = await same(d);
+    expect(now.schedule).toEqual({ ...(later ? after(good, 3, last) : good), due: tomorrow });
+  });
+
+  it("works with the card as another device had answered it before the lesson", async () => {
+    const make = async (id: string, corrected: boolean) => {
+      const a = await (corrected ? misheard(id) : rightFirst(id));
+      const b = await device(`${id}2`, AT - MIN);
+      await b.repo.importEvents((await a.repo.exportEvents()).slice(0, 1));
+      const other = review(3, AT - MIN);
+      delete other.via;
+      b.at(AT - MIN);
+      await b.repo.append(other);
+      if ("reviewed" in a) {
+        a.at(AT + MIN);
+        await a.repo.appendAll([rightAnswer([a.first]), rightReview(a.reviewed)]);
+      }
+      await sync(b, a);
+      return same(a);
+    };
+    const now = await make("a", true);
+    expect(now.schedule).toEqual(after(after(held, 3, AT - MIN), 3, AT));
+    expect(now).toEqual(await make("b", false));
+  });
+
   it("follows its card into another one", async () => {
     const make = async (id: string, corrected: boolean) => {
       const d = await device(id, AT - DAY);
