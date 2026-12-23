@@ -181,7 +181,11 @@ export const SidebarNav = memo(function SidebarNav({
               onClick={onPalette}
             >
               {/* The column of signs has the sign, and with its labels only the key. */}
-              {over ? null : signs ? <Search size={16} /> : isMac ? <CommandIcon size={14} /> : null}
+              {over ? null : signs ? (
+                <Search size={16} />
+              ) : isMac ? (
+                <CommandIcon size={14} />
+              ) : null}
               <kbd className="topbar-kbd">{PALETTE_KEY}</kbd>
             </Button>
             <Button

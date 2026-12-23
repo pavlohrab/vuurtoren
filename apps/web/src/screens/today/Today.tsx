@@ -107,13 +107,7 @@ export function Today() {
         // The app opens here: the first Tab is the link to the page's content.
         focusOnOpen={false}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
-        line={
-          stop ? (
-            `On your way to ${stop}`
-          ) : route.isError ? undefined : (
-            <Bar width="132px" />
-          )
-        }
+        line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={<WeekMarks view={today.view} />}
       />
       <div className="td-cols">
