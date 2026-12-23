@@ -170,7 +170,7 @@ describe("nothing plays", () => {
   });
 
   it("on a tab that did not show the day before", async () => {
-    lessonFinished();
+    lessonFinished(3);
     shown(3);
     await start();
     expect(fills()).toHaveLength(0);
@@ -179,7 +179,7 @@ describe("nothing plays", () => {
   it("when the study day turned after the lesson", async () => {
     const day = await before(2);
     vi.spyOn(Date, "now").mockReturnValueOnce(day - 60_000);
-    lessonFinished();
+    lessonFinished(3);
     shown(3);
     await start();
     expect(fills()).toHaveLength(0);
@@ -187,7 +187,7 @@ describe("nothing plays", () => {
 
   it("and it plays when a lesson ended here", async () => {
     await before(2);
-    lessonFinished();
+    lessonFinished(3);
     shown(3);
     await start();
     expect(fills()).toHaveLength(1);
@@ -197,6 +197,47 @@ describe("nothing plays", () => {
     await start();
     expect(fills()).toHaveLength(0);
   });
+
+  it("when the lesson that ended here was shown before, and another device did the next one", async () => {
+    await before(2);
+    lessonFinished(2);
+    shown(3);
+    await start();
+    expect(fills()).toHaveLength(0);
+  });
+
+  it.each([
+    ["more words", "/lesson?more=1&from=today"],
+    ["Practice", "/practice?words=huis&start=1"],
+    ["a grammar topic", "/grammar/de-het/practice"],
+  ])(
+    "after a lesson of %s, also when the day's count rose meanwhile",
+    async (_name, url) => {
+      writeFeel({ ...DEFAULT_FEEL, sounds: false, sayDutch: false });
+      await before(2);
+      const services = demo({ day: "walkend" });
+      // The same easy exercises in every lesson: which page ends it is what counts here.
+      const start10 = () => services.startMoreWords();
+      const { history } = renderApp(url, {
+        ...services,
+        startPractice: start10,
+        startTopicPractice: start10,
+      });
+      await waitFor(
+        async () => {
+          const go = screen.queryByRole("button", { name: /^(Continue|Finish)/ });
+          if (go) fireEvent.click(go);
+          else fireEvent.keyDown(document.body, { key: "1" });
+          expect(document.querySelector(".ld")).not.toBeNull();
+        },
+        { timeout: 20_000, interval: 60 },
+      );
+      act(() => history.push("/"));
+      await start();
+      expect(fills()).toHaveLength(0);
+    },
+    30_000,
+  );
 
   it("when the lesson was left", async () => {
     renderApp("/", demo({ day: "walk" }));

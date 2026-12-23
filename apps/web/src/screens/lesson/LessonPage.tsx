@@ -17,6 +17,7 @@ import { PageHeader } from "../../shell/PageHeader.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { answersSaved } from "../answerSaves.js";
 import { isPlanned, lessonCounts, rightFirst } from "../lessonCounts.js";
+import { lessonFinished } from "../lessonToday.js";
 import { readStartOptions } from "../practiceOptions.js";
 import {
   cameBackToLesson,
@@ -301,7 +302,10 @@ function Lesson({ which }: { which: Which }) {
           onFinish={(answered, skipped, state) => {
             clearLesson();
             saved(answered);
-            if (phase.day) return void endDay(state, phase.day);
+            if (phase.day) {
+              if (answered.length > 0) lessonFinished(phase.day.day.lesson.index);
+              return void endDay(state, phase.day);
+            }
             setPhase({
               name: "summary",
               answered,

@@ -1,11 +1,14 @@
-/** When a lesson ended in this tab, until Today has shown it. A reload forgets it. */
-let finishedAt: number | null = null;
+/**
+ * The day's lesson that ended in this tab last, until Today has shown it. A lesson by choice and
+ * one of a grammar topic do not come here. A reload forgets it.
+ */
+let finished: { at: number; index: number } | null = null;
 
-/** A lesson went to its end. One that was left does not come here. */
-export function lessonFinished(): void {
-  finishedAt = Date.now();
+/** Lesson `index` of the day went to its end. One that was left does not come here. */
+export function lessonFinished(index: number): void {
+  finished = { at: Date.now(), index };
 }
-export const lessonFinishedAt = (): number | null => finishedAt;
+export const lastFinished = (): { at: number; index: number } | null => finished;
 export function forgetFinished(): void {
-  finishedAt = null;
+  finished = null;
 }

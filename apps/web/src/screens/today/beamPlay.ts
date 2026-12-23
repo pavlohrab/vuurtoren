@@ -6,7 +6,7 @@
  */
 import { MOTION } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
-import { lessonFinishedAt } from "../lessonToday.js";
+import { lastFinished } from "../lessonToday.js";
 import { beamChange } from "./Beam.js";
 
 const SHOWN = "vuurtoren.beam";
@@ -49,14 +49,19 @@ export interface Play {
   last: boolean;
 }
 
-/** What there is to play: a lesson that ended in this tab, on the day that was shown before it. */
+/**
+ * What there is to play: a lesson of the day that ended in this tab, on the day that was shown
+ * before it. It has to be one of the lessons that came since: another device can do some too.
+ */
 export function playOf(view: TodayView | null): Play | null {
-  const at = lessonFinishedAt();
+  const lesson = lastFinished();
   const to = view && lessonsDone(view);
-  if (at === null || !view || to === null) return null;
+  if (!lesson || !view || to === null) return null;
+  const { at, index } = lesson;
   const { day, dayEnd } = view.plan;
   const shown = readShown();
   if (shown?.day !== day || at < day || at >= dayEnd) return null;
+  if (index <= Math.floor(shown.done) || index > Math.floor(to)) return null;
   const change = beamChange(shown.done, to, view.progress.lessons);
   return change === "none" ? null : { from: shown.done, to, last: change === "lit" };
 }
