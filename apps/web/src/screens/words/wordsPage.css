@@ -9,16 +9,20 @@
     max-width: 720px;
   }
 }
+/* Without words there are no columns, and the head runs as far as the computer's page does. */
+:where(.shell[data-frame="computer"]) .wp.wp-none {
+  max-width: 1200px;
+}
 .wp .k-noteline {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 .wp-goal {
   display: grid;
   align-content: start;
   gap: 8px;
   min-height: 72px;
+  /* The rows' own line stands under it. */
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
 }

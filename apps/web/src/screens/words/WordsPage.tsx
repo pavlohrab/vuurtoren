@@ -247,7 +247,7 @@ function NoWords({ stopped }: { stopped: Stop }) {
   const progress = useLevelProgress();
   const level = progress.data ? currentLevel(progress.data) : null;
   return (
-    <div className="page wp" data-look="0.5">
+    <div className="page wp wp-none" data-look="0.5">
       <PageHead title="Words" />
       <Stopped stopped={stopped} />
       <p className="wp-lone">{EMPTY}</p>
