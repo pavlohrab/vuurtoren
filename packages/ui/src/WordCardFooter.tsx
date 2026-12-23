@@ -13,12 +13,6 @@ const TALLEST = [
     acts: ["Learn “to make oneself scarce”", "I know it"],
     under: "New cards go to",
   },
-  // A quote of one long word breaks at another width than a quote of several.
-  {
-    line: "Not in your words",
-    acts: ["Learn “incomprehensibleness”", "I know it"],
-    under: "New cards go to",
-  },
   { line: "Suspended", acts: ["Turn the card on and learn next", "I know it"] },
   {
     line: "This word didn't load because there is no connection. Press Try again.",
