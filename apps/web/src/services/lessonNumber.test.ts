@@ -2,7 +2,16 @@
  * The number that is announced is the number that is asked (Pavlo, 23 Dec: "it said 11
  * exercises, but ended after 6"), over made-up learners with real services.
  */
-import { type Exercise, type Rng, UNGRADED, createRng, holdsLine, lessonHolds } from "@app/core";
+import {
+  type Exercise,
+  type Rng,
+  type Skill,
+  UNGRADED,
+  createRng,
+  holdsLine,
+  lessonHolds,
+} from "@app/core";
+import type { AppEvent } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { lessonCounts } from "../screens/lessonCounts.js";
 import { initSession } from "../screens/practiceSession.js";
@@ -12,16 +21,19 @@ import {
   AT_9,
   DAY,
   DAY0,
+  HOUR,
   MIN,
   type Kit,
   type TodayKit,
   answer,
+  answered,
   cards,
   closeAll,
   dueCards,
   dueItems,
   itemsOf,
   saved,
+  scheduleDue,
   sync,
   todaySetup,
   usedApp,
@@ -50,6 +62,16 @@ interface Learner {
   marked: number;
   ignored: number;
   grammar: boolean;
+  /** Words due in two or three skills while their card waits. */
+  twoSkills: number;
+  /** Words due in two skills without any card. */
+  noCard: number;
+  /** Words due on two cards, one of them in its learning steps. */
+  twoCards: number;
+  /** Words with two meanings, each due or new on its own. */
+  twoMeanings: number;
+  /** Words marked "I know it" that are due as well, as an exercise or on their card. */
+  checkedAndDue: number;
 }
 
 const upTo = (rng: Rng, n: number) => Math.floor(rng() * (n + 1));
@@ -76,10 +98,84 @@ function learner(seed: number): Learner {
     marked: seed % 2 ? upTo(rng, 3) : 0,
     ignored: upTo(rng, 2),
     grammar: seed % 3 !== 2,
+    twoSkills: upTo(rng, 5),
+    noCard: upTo(rng, 2),
+    twoCards: upTo(rng, 2),
+    twoMeanings: upTo(rng, 2),
+    checkedAndDue: upTo(rng, 3),
   };
 }
 
 const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+
+/**
+ * Words that stand on the list in more than one way. One answer to such a word can do them all, so
+ * each of them has to be counted as often as it is asked.
+ */
+function manyWays(l: Learner): AppEvent[] {
+  const at = DAY0 - DAY;
+  const inSkills = (key: string, skills: readonly Skill[], last = at - 2 * DAY) =>
+    skills.map((skill, i) => answered(key, last + i * MIN, { skill, due: at + i * MIN }));
+  // A check waits only when the word was answered before its mark.
+  const beforeMark = DAY0 - 60 * DAY;
+  const known = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "known",
+  });
+  // The starter words w1 and on have a card that waits, and so has a word saved after practice.
+  const waiting = names("w", l.twoSkills).map((_, i) => (i % 3 === 2 ? `later${i}` : `w${i + 1}`));
+  const checked = names("beide", l.checkedAndDue);
+  return [
+    ...waiting.flatMap((key, i) =>
+      inSkills(key, i % 2 ? ["recall", "recognition"] : ["listening", "recognition", "recall"]),
+    ),
+    saved(
+      waiting.filter((key) => key.startsWith("later")),
+      5100,
+    ),
+    ...names("los", l.noCard).flatMap((key) => inSkills(key, ["recognition", "recall"])),
+    cards(
+      names("twee", l.twoCards).flatMap((key, i) =>
+        [0, 1].map((n) => ({ key, id: 1000 + 10 * i + n, noteId: 990_000 + i, due: at + n * MIN })),
+      ),
+    ),
+    ...names("twee", l.twoCards).map((_, i) => learningStep(1000 + 10 * i, at)),
+    ...names("bank", l.twoMeanings).flatMap((key) => [
+      ...inSkills(key, ["recall"]),
+      ...inSkills(`${key}~bench`, ["recall", "recognition"]),
+    ]),
+    saved(
+      names("bank", l.twoMeanings).map((key) => `${key}~bench`),
+      5200,
+    ),
+    cards(
+      checked.flatMap((key, i) =>
+        i % 2 ? [{ key, id: 1100 + i, due: at, lastReview: beforeMark }] : [],
+      ),
+    ),
+    ...checked.flatMap((key, i) =>
+      i % 2 ? [] : inSkills(key, ["recall", "recognition"], beforeMark),
+    ),
+    ...checked.map(known),
+  ];
+}
+
+/** The answer in Vuurtoren that leaves a card in its learning steps. */
+function learningStep(cardId: number, due: number): AppEvent {
+  const schedule = { ...scheduleDue(due, due - HOUR), state: 1 as const };
+  return {
+    type: "CardReviewed",
+    lang: "nl",
+    cardId,
+    rating: 1,
+    at: due - HOUR,
+    durationMs: 3000,
+    schedule,
+  };
+}
+
 const TOPICS = [...practicableTopics("A1"), ...practicableTopics("A2")];
 
 function setUp(l: Learner, o: Partial<Kit> = {}) {
@@ -118,6 +214,7 @@ function setUp(l: Learner, o: Partial<Kit> = {}) {
         key,
         state: "known" as const,
       })),
+      ...manyWays(l),
     ],
     practice: {
       canHear: async () => !l.silent,
@@ -211,10 +308,10 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     const counts = lessonCounts(initSession(start.exercises, undefined, start.before));
     expect([counts.total, counts.answered], line).toEqual([total(holds), start.before.done]);
     // Now and then a lesson is left halfway: the next Start goes on with the rest of it.
-    const answered = rng() < 0.3 ? asked.slice(0, Math.ceil(asked.length / 2)) : asked;
-    for (const e of answered) await answer(on, e, rng() > 0.2);
+    const chosen = rng() < 0.3 ? asked.slice(0, Math.ceil(asked.length / 2)) : asked;
+    for (const e of chosen) await answer(on, e, rng() > 0.2);
     const after = (await on.services.today())!;
-    expect(view.progress.left - after.progress.left, line).toBe(answered.length);
+    expect(view.progress.left - after.progress.left, line).toBe(chosen.length);
     expect(total(after.holds[at]!), line).toBe(total(holds));
     if (++done > 40) throw new Error(`${where}: the day does not end`);
   }

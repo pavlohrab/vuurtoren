@@ -167,16 +167,20 @@ export async function dayPlanInput(
     const recall = () => retrievability((day - lastReview) / DAY_MS, stability, decay);
     return [{ ref: ref.card(id), key: c.key ?? "", due, ...(away ? { recall: recall() } : {}) }];
   });
-  const dueItems: DueEntry[] = items
-    .filter(
-      (i) => i.due < dayEnd && (i.lastReview ?? 0) < day && !cardKeys.has(i.key) && !ignored(i.key),
-    )
-    .map((i) => ({
-      ref: ref.item(i.key, i.skill),
-      key: i.key,
-      due: i.due,
-      ...(away ? { recall: recallAt(i, day) } : {}),
-    }));
+  const dueItems: DueEntry[] = onceWithCard(
+    items
+      .filter(
+        (i) =>
+          i.due < dayEnd && (i.lastReview ?? 0) < day && !cardKeys.has(i.key) && !ignored(i.key),
+      )
+      .map((i) => ({
+        ref: ref.item(i.key, i.skill),
+        key: i.key,
+        due: i.due,
+        ...(away ? { recall: recallAt(i, day) } : {}),
+      })),
+    new Set(fresh.flatMap((c) => c.key ?? [])),
+  );
 
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
@@ -267,6 +271,19 @@ export async function dayPlanInput(
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
   };
+}
+
+/**
+ * Of a word whose card waits, only the skill that came due first: its first answer starts the card,
+ * and a card's review does all exercises of the word (S9), so the list would ask one and count more.
+ */
+function onceWithCard(due: readonly DueEntry[], waiting: ReadonlySet<string>): DueEntry[] {
+  const first = new Map<string, DueEntry>();
+  for (const e of due) {
+    const had = first.get(e.key);
+    if (!had || e.due < had.due || (e.due === had.due && e.ref < had.ref)) first.set(e.key, e);
+  }
+  return due.filter((e) => !waiting.has(e.key) || first.get(e.key) === e);
 }
 
 /**
