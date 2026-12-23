@@ -59,7 +59,7 @@ test("D1: the word sheet rises on the sheet spring; fills use the old curve", as
 test("D2: a dialog fades without moving under reduced motion", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   await page
     .getByRole("button", { name: /^Menu of / })
     .first()
@@ -447,7 +447,7 @@ for (const w of WIDTHS) {
     page,
   }, info) => {
     await page.setViewportSize({ width: w, height: w < 700 ? 915 : 900 });
-    await page.goto("/?demo");
+    await page.goto("/library?demo");
     await expect(page.getByRole("button", { name: /^Menu of / }).first()).toBeVisible({
       timeout: 20000,
     });
@@ -491,7 +491,7 @@ for (const w of WIDTHS) {
 test("D4: under reduced motion a toast fades in where it rests", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   await expect(page.getByRole("button", { name: /^Menu of / }).first()).toBeVisible({
     timeout: 20000,
   });
@@ -629,7 +629,7 @@ const fadingOn = (el: Locator) =>
 for (const w of WIDTHS) {
   test(`E15: a deleted text fades and the rest close up (${w})`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
-    await page.goto("/?demo");
+    await page.goto("/library?demo");
     const { gone, next } = await deleteFirstText(page);
     const id = await gone.getAttribute("data-leave-key");
     await holdNext(page, ".lib-row", 100, () => confirmDelete(page));
@@ -687,7 +687,7 @@ for (const w of WIDTHS) {
 test("E15: under reduced motion the rest do not move (412)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   const { gone, next } = await deleteFirstText(page);
   const id = await gone.getAttribute("data-leave-key");
   const transforms = next.evaluate(

@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test("dragging a cover to a shelf moves it, and Undo puts it back", async ({ page }) => {
   // Tall enough that the drag needs no scrolling: a page scrolled mid-drag loses the drop.
   await page.setViewportSize({ width: 1440, height: 2400 });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   // The story shelves load last and push the shelves under them down: wait, or the drag
@@ -33,7 +33,7 @@ test("dragging a cover to a shelf moves it, and Undo puts it back", async ({ pag
 
 test("a story dragged onto a shelf joins your texts there", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 2400 });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   const a1 = page.getByRole("region", { name: /^A1/ });

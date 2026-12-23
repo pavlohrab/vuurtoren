@@ -24,7 +24,7 @@ test("desktop reader: the word panel snaps open, the book keeps its page", async
 test("a swiped toast follows the finger and comes back if let go early", async ({ page }) => {
   // A drag to a shelf toasts "Moved to ...", as in shelves.e2e.ts.
   await page.setViewportSize({ width: 1440, height: 2400 });
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   const news = page.getByRole("region", { name: "News", exact: true });
   await expect(news).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole("region", { name: /A1/ })).toBeVisible();

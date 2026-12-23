@@ -371,7 +371,7 @@ for (const size of SIZES) {
       await fakeAnki(page);
       await page.goto("/");
       await finishOnboarding(page);
-      await page.goto("/");
+      await page.goto("/library");
       await page
         .getByRole("region", { name: /^A1/ })
         .getByRole("button", { name: "De koe op de toren" })
@@ -498,7 +498,7 @@ for (const size of SIZES) {
       );
       await page.goto("/");
       await finishOnboarding(page);
-      await page.goto("/");
+      await page.goto("/library");
       await page
         .getByRole("button", { name: /De koe op de toren/ })
         .first()
@@ -744,7 +744,7 @@ for (const size of SIZES) {
       page,
     }) => {
       await withInsets(page);
-      await page.goto("/?demo");
+      await page.goto("/library?demo");
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
       const sheet = page.locator(".inspector-panel");
@@ -838,7 +838,7 @@ for (const size of SIZES) {
           },
           [selector, min, which] as const,
         );
-      await page.goto("/?demo");
+      await page.goto("/library?demo");
       // Your texts: the "…" of each cover.
       await expect(page.locator(".lib-menu-btn").first()).toBeVisible();
       expect(await small(".lib-menu-btn", 44)).toEqual([]);
