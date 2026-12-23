@@ -165,8 +165,12 @@ interface SyncState {
   retries?: Record<string, { error: string; since: number }>;
   /** What was left out, newest last. */
   problems?: SyncProblem[];
-  /** The events the other devices refused were sent again, if there were any (`sendRefused`). */
-  refusedSent?: true;
+  /**
+   * The device that sent again what the other devices refused, if there was any (`sendRefused`).
+   * A backup takes this along, so a device restored from it looks once more. `true` is from a
+   * test build.
+   */
+  refusedSent?: string | true;
   /** The other devices' files of refused events taken here, by path. */
   refusedTaken?: string[];
   /** Per text, the bundle sent from or taken into this device (`bundleStamp`). */
@@ -575,9 +579,9 @@ export async function syncOnce(
   };
   const retries = (state.retries ??= {});
 
-  if (!state.refusedSent) {
+  if (state.refusedSent !== me) {
     await sendRefused(repo, store, key, state.sent ?? "", limits);
-    state.refusedSent = true;
+    state.refusedSent = me;
     await repo.setSyncState(state);
   }
 
@@ -836,7 +840,7 @@ async function sendRefused(
 
 /**
  * The events of a file of `sendRefused`, or null when it is tried again on the next sync. One that
- * does not open for an hour is left out (no events).
+ * does not open for an hour is left out (no events); one of a newer format is waited on.
  */
 async function readRefused(
   store: SyncStore,
@@ -851,10 +855,18 @@ async function readRefused(
   if (!bytes) return null;
   try {
     const file = await unpack(key, path, bytes);
+    if (typeof file.format === "number" && file.format > 2) {
+      throw new NewerFileError("This file was written by a newer Vuurtoren. Update Vuurtoren.");
+    }
     if (file.format !== 2 || !Array.isArray(file.events)) throw new Error("This file is damaged.");
     delete retries[path];
-    return file.events;
+    return file.events.filter((e) => !!e && typeof e === "object" && !!e.event);
   } catch (err) {
+    if (err instanceof NewerFileError) {
+      delete retries[path];
+      problems.push({ what: path, error: err.message, leftOut: false });
+      return null;
+    }
     const since = retries[path]?.since ?? at;
     if (at - since < RETRY_FOR_MS) {
       retries[path] = { error: message(err), since };
@@ -980,7 +992,7 @@ export async function seedSyncData(
   }
   state.blobs = [...known].slice(-KNOWN_BLOBS);
   // Every event went out just now, with its own device in its clock.
-  state.refusedSent = true;
+  state.refusedSent = me;
   await repo.setSyncState(state);
   return { devices: filled, events: total };
 }

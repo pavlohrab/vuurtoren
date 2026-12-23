@@ -10,6 +10,7 @@ import {
   type NativeNotetype,
   answerCard,
 } from "@app/core";
+import { gzipSync } from "fflate";
 import { prepareImported } from "./backup.js";
 import type { SyncDb } from "./driver-core.js";
 import { isHlc } from "./ids.js";
@@ -18,7 +19,7 @@ import { type VuurtorenRepository, createRepository } from "./repository.js";
 import { PROJECTION_TABLES } from "./schema.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import type { SyncStore } from "./sync/store.js";
-import type { SyncKey } from "./sync/crypto.js";
+import { type SyncKey, seal } from "./sync/crypto.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
 import type { SqlDriver } from "./types.js";
 
@@ -315,12 +316,19 @@ async function sync049(d: Device) {
       };
     },
   });
+  const before = ((await d.repo.syncState()) as Record<string, unknown> | null)?.["refusedSent"];
   const r = await sync({ ...d, repo });
+  // 0.4.9 keeps the fields it does not know, so what a newer version wrote stays.
   const state = (await d.repo.syncState()) as Record<string, unknown>;
-  delete state["refusedSent"];
+  if (before === undefined) delete state["refusedSent"];
+  else state["refusedSent"] = before;
   await d.repo.setSyncState(state);
   return r;
 }
+
+/** A file of refused events with any content, sealed for its place as a device seals one. */
+const sealedRefused = (path: string, file: object) =>
+  seal(key, gzipSync(new TextEncoder().encode(JSON.stringify(file))), path);
 
 describe("a backup restored with 0.4.9 or older", () => {
   /** `r` restored a backup of `a` with an answer and a mark not sent; `b` refused them. */
@@ -366,6 +374,63 @@ describe("a backup restored with 0.4.9 or older", () => {
     expect(await sync(b)).toMatchObject({ received: 0 });
     await sync(c);
     await same(a, b, c, r);
+  });
+
+  it("a backup made on an updated device and restored with 0.4.9 is repaired too", async () => {
+    // `true` is what a test build left in the sync state.
+    for (const mark049 of [undefined, true]) {
+      store = memoryStore();
+      key = (await openVault(store, "lange zinnen lezen", true, LIGHT_ARGON2)).key;
+      const a = await device("aaaaaaaaaaaa");
+      const b = await device("bbbbbbbbbbbb");
+      await addWord(a, 1, "fiets");
+      await sync(a);
+      await sync(b);
+      if (mark049 !== undefined) {
+        const state = (await a.repo.syncState()) as object;
+        await a.repo.setSyncState({ ...state, refusedSent: mark049 });
+      }
+      await answer(a, 1, 3);
+      await mark(a, "huis");
+      const r = await restore(await backupOf(a), "rrrrrrrrrrrr", prepare049);
+      await sync049(r);
+      await sync(b);
+      clock += DAY + 1;
+      expect(await sync(b)).toMatchObject({ received: 0 });
+      await sync(r);
+      expect(await sync(b)).toMatchObject({ received: 2, problems: [] });
+      await same(r, b);
+      const files = store.files.size;
+      expect(await sync(r)).toMatchObject({ sent: 0, received: 0 });
+      expect(await sync(b)).toMatchObject({ sent: 0, received: 0 });
+      expect(store.files.size).toBe(files);
+    }
+  });
+
+  it("a file of refused events from a newer format is waited on, never left out", async () => {
+    const { b, r } = await refused();
+    await sync(r);
+    const path = [...store.files.keys()].find((p) => p.includes("refused"))!;
+    const good = store.files.get(path)!;
+    store.files.set(path, await sealedRefused(path, { format: 3, events: [] }));
+    await sync(b);
+    clock += DAY;
+    expect((await sync(b)).problems).toMatchObject([{ what: path, leftOut: false }]);
+    store.files.set(path, good);
+    expect(await sync(b)).toMatchObject({ received: 2, problems: [] });
+  });
+
+  it("an entry that is no event in a file of refused events does not stop the sync", async () => {
+    const { b, r } = await refused();
+    await sync(r);
+    const path = [...store.files.keys()].find((p) => p.includes("refused"))!;
+    const events = await r.repo.refusedEvents();
+    store.files.set(
+      path,
+      await sealedRefused(path, { format: 2, events: [null, 7, {}, ...events] }),
+    );
+    expect(await sync(b)).toMatchObject({ received: 2, problems: [] });
+    await same(r, b);
   });
 
   it("events that still wait to be sent go out with a clock the others take", async () => {
