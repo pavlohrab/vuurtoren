@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import { ServicesProvider } from "../../services/context.js";
 import type { TextListItem } from "../../services/types.js";
@@ -22,6 +22,25 @@ async function show(finished: boolean) {
   await waitFor(() => expect(client.isFetching()).toBe(0));
   return container.querySelector<HTMLElement>(".k-cover")!;
 }
+
+describe("LibraryTextCover, today's look", () => {
+  it("does not ask for the finished texts", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const text = (await services.listTexts()).find((t) => t.id === "t-weer") as TextListItem;
+    const asked = vi.fn(async () => []);
+    services.finishedTexts = asked;
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ServicesProvider services={services}>
+          <LibraryTextCover text={text} />
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
 
 describe("LibraryTextCover, mounted", () => {
   it("a text whose text was seen has the band", async () => {
