@@ -44,7 +44,7 @@ const selBar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
 const hlBar = (page: Page) => page.getByRole("dialog", { name: "Highlight" });
 const noteBox = (page: Page) => page.getByRole("textbox", { name: "Note" });
 const marks = (page: Page) => page.getByRole("button", { name: /^Open the note at / });
-/** The note as the highlight bar shows it, over its row. */
+/** The note as the highlight bar shows it, under its row. */
 const shownNote = (page: Page) => hlBar(page).locator(".sel-bar-note");
 
 /** After a finger lifts, the hold takes its click for 400 ms (CLICK_MS, useHoldSelect.ts). */
