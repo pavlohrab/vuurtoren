@@ -103,7 +103,7 @@ export function Today() {
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast view={view} />,
-    Optional: () => <Optional view={view} />,
+    Optional: () => <Optional view={view} known={!today.loading} />,
   };
   return (
     <div className="page td-page" data-look="0.5">

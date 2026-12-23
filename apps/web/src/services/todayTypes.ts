@@ -50,6 +50,8 @@ export interface ShelfEntry {
   known: number;
   sources: string[];
   opened: boolean;
+  /** Its cover artwork, the same Your texts gives its text once opened. */
+  coverArtwork?: number;
 }
 
 /** @public */

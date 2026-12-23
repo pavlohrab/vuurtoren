@@ -16,7 +16,9 @@ export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "
     if (known < KNOWN_FROM) return null;
     const { date, slug, title, level, words, sources, opened } = card;
     const minutes = minutesFor(words, readingWpm());
-    return { kind, date, slug, title, level, words, minutes, known, sources, opened };
+    const { coverArtwork } = card;
+    const art = coverArtwork === undefined ? {} : { coverArtwork };
+    return { kind, date, slug, title, level, words, minutes, known, sources, opened, ...art };
   }
 
   async function todayShelf(): Promise<ShelfEntry[]> {
