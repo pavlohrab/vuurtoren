@@ -73,7 +73,7 @@ export {
   weakPoints,
   type LessonInput,
 } from "./lesson.js";
-export { levelKnown, rungCounts, type WordRungRow } from "./ladder.js";
+export { byWord, levelKnown, rungCounts, type WordRungRow } from "./ladder.js";
 export { FUNCTION_WORDS, formsOf, unknownOthers } from "./known.js";
 export {
   MASTERY_KEEP,

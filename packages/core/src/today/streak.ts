@@ -1,4 +1,5 @@
 /** Days in a row (spec S30). */
+import { studyDayStart } from "../native/text.js";
 
 export type DayMark = "counted" | "free" | "missed";
 
@@ -44,6 +45,9 @@ export const studyDayHere = (day: number): number => startOf(dateOf(day));
 
 /** The week of a date, Monday to Sunday. Date 0, 1 January 1970, was a Thursday. */
 const weekOf = (date: number) => Math.floor((date + 3) / 7);
+
+/** The start of the week that `ms` falls in: Monday at 4:00, local time. */
+export const weekStart = (ms: number): number => startOf(weekOf(dateOf(studyDayStart(ms))) * 7 - 3);
 
 /**
  * The run up to `today`, the longest run, and a mark for each day from the first record on. The

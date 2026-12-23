@@ -5,6 +5,7 @@ import {
   runDisplay,
   studyDayHere,
   weekMarks,
+  weekStart,
   type DayMark,
 } from "./streak.js";
 
@@ -225,5 +226,22 @@ it("a study day that began in another time zone is the same date here", () => {
   inZone("Europe/Amsterdam", () => {
     expect(there).not.toBe(dec(10));
     expect([studyDayHere(there), studyDayHere(dec(10))]).toEqual([dec(10), dec(10)]);
+  });
+});
+
+describe("the week of a time", () => {
+  const time = (month: number, date: number, hour: number) =>
+    new Date(2026, month - 1, date, hour).getTime();
+  it("starts on Monday at 4:00", () => {
+    expect([MON, SUN1, SUN2].map(weekStart)).toEqual([MON, MON, MON2]);
+    expect(weekStart(time(12, 14, 3))).toBe(MON);
+    expect(weekStart(time(12, 14, 4))).toBe(MON2);
+  });
+  it("starts at 4:00 over a clock change and a new year", () => {
+    inZone("Europe/Amsterdam", () => {
+      expect(weekStart(time(3, 29, 12))).toBe(time(3, 23, 4));
+      expect(weekStart(time(10, 25, 23))).toBe(time(10, 19, 4));
+      expect(weekStart(new Date(2027, 0, 1, 2).getTime())).toBe(time(12, 28, 4));
+    });
   });
 });

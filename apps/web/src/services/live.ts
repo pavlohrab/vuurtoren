@@ -29,6 +29,7 @@ import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
 import { firstLevelOf } from "./startStop.js";
 import { createLiveRoute } from "./liveRoute.js";
+import { createProgressData } from "./progressData.js";
 import { routePlace } from "./routePlace.js";
 import { createLiveToday } from "./liveToday.js";
 import { createTodayServices } from "./todayServices.js";
@@ -485,6 +486,7 @@ export function createLiveServices(
       coverageOf: stories.newsKnown,
     }),
     ...createLiveRoute({ ...todayDeps, services: () => services }),
+    ...createProgressData({ ...todayDeps, services: () => services, aiReady: ai.aiReady }),
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,

@@ -36,12 +36,20 @@ import {
   profileMode,
   reviewHistory,
   splitVerbs,
+  studyDayStart,
   tokenKey,
   type WordState,
 } from "@app/core";
 import type { AppEvent, VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
-import { activitySince, groupActivity, knownByWeek, knownLemmaCards } from "./activity.js";
+import {
+  activitySince,
+  groupActivity,
+  groupStudyDays,
+  knownByWeek,
+  knownLemmaCards,
+} from "./activity.js";
+import { CHART_WEEKS, addedAndKnown, weeksFromMonday } from "./progressData.js";
 import { absentAnki, ankiFromStatus, unavailableAnki } from "./ankiState.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import {
@@ -596,6 +604,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
     learner.changed();
   }
 
+  /** The first card of each known word. */
+  async function knownFirstCards(): Promise<(number | null)[]> {
+    const l = await lang();
+    const [all, moved] = await Promise.all([repo.words(l), repo.nativeWordsNow(l)]);
+    return knownLemmaCards(all.filter((w) => !moved.has(w.key)));
+  }
+
   const services: Pick<
     AppServices,
     | "inspect"
@@ -619,6 +634,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     | "nextReviews"
     | "activity"
     | "knownOverTime"
+    | "activityWeeks"
+    | "addedOverTime"
     | "suggestedWords"
     | "addSuggestedToAnki"
     | "dismissSuggestion"
@@ -1125,10 +1142,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const l = await lang();
-      const [all, moved] = await Promise.all([repo.words(l), repo.nativeWordsNow(l)]);
-      const rows = all.filter((w) => !moved.has(w.key));
-      return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
+      return knownByWeek(await knownFirstCards(), Date.now(), weeks);
+    },
+
+    async activityWeeks(weeks = CHART_WEEKS) {
+      const now = Date.now();
+      const days = weeks * 7;
+      const entries = await repo.activity(activitySince(studyDayStart(now), days));
+      return weeksFromMonday(groupStudyDays(entries, now, days), now, weeks);
+    },
+
+    async addedOverTime(weeks = CHART_WEEKS) {
+      return addedAndKnown(await knownFirstCards(), Date.now(), weeks);
     },
 
     async suggestedWords() {

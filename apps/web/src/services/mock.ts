@@ -13,7 +13,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty, updateStaircase, withReadPrefix } from "@app/core";
+import { rungCounts, textDifficulty, updateStaircase, withReadPrefix, wordsHere } from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -22,7 +22,8 @@ import type {
   SuggestedWord,
   WordInfo,
 } from "@app/db";
-import { groupActivity, knownByWeek, localDate } from "./activity.js";
+import { groupActivity, groupStudyDays, knownByWeek, localDate } from "./activity.js";
+import { CHART_WEEKS, addedAndKnown, weeksFromMonday } from "./progressData.js";
 import { suggestionEntry } from "./suggestions.js";
 import { pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
@@ -876,6 +877,42 @@ export function createMockServices(
     ];
   };
 
+  /** A calm, plausible week (nothing yesterday), plus what was done in this session. */
+  const demoActivity = (now: number, days: number): ActivityEntry[] => {
+    const day = 86_400_000;
+    const plan = [
+      [2, 12, 3, 18],
+      [1, 0, 0, 0],
+      [0, 0, 0, 9],
+      [3, 20, 5, 24],
+      [1, 8, 2, 15],
+      [0, 0, 0, 0],
+    ];
+    const entries: ActivityEntry[] = [];
+    plan.forEach(([pages, exercises, added, reviews], k) => {
+      const at = now - (plan.length - k) * day;
+      for (let i = 0; i < pages!; i++) entries.push({ kind: "page", at });
+      for (let i = 0; i < exercises!; i++) entries.push({ kind: "exercise", at });
+      for (let i = 0; i < added!; i++) entries.push({ kind: "added", at });
+      // Native reviews only where Vuurtoren holds the cards.
+      if (options.native) for (let i = 0; i < reviews!; i++) entries.push({ kind: "review", at });
+    });
+    // Earlier weeks (Progress): a few pages on most days.
+    for (let k = plan.length + 1; k < days; k++) {
+      const pages = (k * 7) % 5 === 0 ? 0 : (k % 3) + (k < 40 ? 1 : 0);
+      for (let i = 0; i < pages; i++) entries.push({ kind: "page", at: now - k * day });
+    }
+    return [...entries, ...sessionActivity];
+  };
+  /** The first cards of the known words: a steady climb to today's count. */
+  const demoFirstCards = (now: number, weeks: number): (number | null)[] => {
+    const known = summaryOf().known;
+    const day = 86_400_000;
+    return Array.from({ length: known }, (_, i) =>
+      i < known * 0.7 ? null : now - Math.round(((known - i) / (known * 0.3)) * weeks * 7) * day,
+    );
+  };
+
   const day = options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal");
   const services: AppServices = {
     ...profile.services,
@@ -1446,44 +1483,39 @@ export function createMockServices(
 
     async activity(days = 7) {
       await wait();
-      // Demo: a calm, plausible week (nothing yesterday), plus what was done in this session.
       const now = Date.now();
-      const day = 86_400_000;
-      const plan = [
-        [2, 12, 3, 18],
-        [1, 0, 0, 0],
-        [0, 0, 0, 9],
-        [3, 20, 5, 24],
-        [1, 8, 2, 15],
-        [0, 0, 0, 0],
-      ];
-      const entries: ActivityEntry[] = [];
-      plan.forEach(([pages, exercises, added, reviews], k) => {
-        const at = now - (plan.length - k) * day;
-        for (let i = 0; i < pages!; i++) entries.push({ kind: "page", at });
-        for (let i = 0; i < exercises!; i++) entries.push({ kind: "exercise", at });
-        for (let i = 0; i < added!; i++) entries.push({ kind: "added", at });
-        // Native reviews only where Vuurtoren holds the cards.
-        if (options.native) for (let i = 0; i < reviews!; i++) entries.push({ kind: "review", at });
-      });
-      // Earlier weeks (Progress): a few pages on most days.
-      for (let k = plan.length + 1; k < days; k++) {
-        const pages = (k * 7) % 5 === 0 ? 0 : (k % 3) + (k < 40 ? 1 : 0);
-        for (let i = 0; i < pages; i++) entries.push({ kind: "page", at: now - k * day });
-      }
-      return groupActivity([...entries, ...sessionActivity], now, days);
+      return groupActivity(demoActivity(now, days), now, days);
+    },
+
+    async activityWeeks(weeks = CHART_WEEKS) {
+      await wait();
+      const now = Date.now();
+      const days = weeks * 7;
+      return weeksFromMonday(groupStudyDays(demoActivity(now, days), now, days), now, weeks);
     },
 
     async knownOverTime(weeks = 12) {
       await wait();
-      // Demo: a steady climb to today's count.
-      const known = summaryOf().known;
-      const day = 86_400_000;
       const now = Date.now();
-      const firsts = Array.from({ length: known }, (_, i) =>
-        i < known * 0.7 ? null : now - Math.round(((known - i) / (known * 0.3)) * weeks * 7) * day,
-      );
-      return knownByWeek(firsts, now, weeks);
+      return knownByWeek(demoFirstCards(now, weeks), now, weeks);
+    },
+
+    async addedOverTime(weeks = CHART_WEEKS) {
+      await wait();
+      const now = Date.now();
+      return addedAndKnown(demoFirstCards(now, weeks), now, weeks);
+    },
+
+    async wordSkills() {
+      if (!wordsHere(await profile.current())) return null;
+      const [understand, build, write, use] = rungCounts(await services.wordRungs());
+      return {
+        understand,
+        build,
+        write,
+        use: (await services.aiStatus()).configured ? use : null,
+        week: { understand: Math.min(14, understand), build: 0, write: 0 },
+      };
     },
 
     async inspectWord(key: string): Promise<InspectorEntry> {

@@ -141,7 +141,7 @@ const earliest = (times: readonly (number | null)[]): number | null => {
 };
 
 /** The steps of each word: its meanings are that word once, at the first of them. */
-function stepsByWord(steps: readonly WordSteps[]): Map<string, WordSteps> {
+export function stepsByWord(steps: readonly WordSteps[]): Map<string, WordSteps> {
   const words = new Map<string, WordSteps>();
   for (const s of steps) {
     const { lemma } = splitMeaningKey(s.key);
@@ -155,6 +155,10 @@ function stepsByWord(steps: readonly WordSteps[]): Map<string, WordSteps> {
   }
   return words;
 }
+
+/** When a word got to `rung`: a right answer at a higher rung counts for the lower ones too. */
+export const reachedRung = (s: WordSteps, rung: 1 | 2 | 3): number | null =>
+  earliest(s.reachedAt.slice(rung - 1));
 
 /**
  * What a words goal still asks, and how fast this learner's words get there. The pace is that of
@@ -191,8 +195,7 @@ export function wordsPace(o: {
     startedLeft += Math.min(need - have, coming);
     const days = median(
       fresh.flatMap((s) => {
-        // A right answer at a higher rung counts for the lower ones too.
-        const at = earliest(s.reachedAt.slice(rung - 1));
+        const at = reachedRung(s, rung);
         return at === null ? [] : [(at - s.firstAt) / DAY];
       }),
     );

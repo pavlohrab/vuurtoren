@@ -2,7 +2,7 @@
  * Learning activity over time for Progress: events grouped by local calendar day, by week, and
  * known words by week. Pure, so live and mock services share it and it is easy to test.
  */
-import { splitMeaningKey } from "@app/core";
+import { splitMeaningKey, studyDayStart } from "@app/core";
 import type { ActivityEntry } from "@app/db";
 
 /** What happened on one local day. */
@@ -63,6 +63,18 @@ export function groupActivity(
   }
   return out;
 }
+
+/** The same by study days, which start at 4:00: the last `days` of them, up to that of `now`. */
+export const groupStudyDays = (
+  entries: readonly ActivityEntry[],
+  now: number,
+  days: number,
+): ActivityDay[] =>
+  groupActivity(
+    entries.map((e) => ({ ...e, at: studyDayStart(e.at) })),
+    studyDayStart(now),
+    days,
+  );
 
 /** Days with any activity. */
 export const activeDays = (days: readonly ActivityDay[]): number =>

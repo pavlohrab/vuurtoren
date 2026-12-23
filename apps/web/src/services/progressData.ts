@@ -1,0 +1,205 @@
+/** The numbers of Progress: the weeks from Monday, the month and the words by skill. */
+import {
+  type DayMark,
+  type StopLevel,
+  type WordRungRow,
+  byWord,
+  reachedRung,
+  rungCounts,
+  splitMeaningKey,
+  stepsByWord,
+  studyDayStart,
+  weekStart,
+  wordsHere,
+} from "@app/core";
+import { type ActivityDay, type ActivityWeek, type KnownPoint, localDate } from "./activity.js";
+import { addDays } from "./todayDays.js";
+import type { TodayDataDeps } from "./todayTypes.js";
+
+/** The weeks of a chart. */
+export const CHART_WEEKS = 12;
+
+/** The starts of the last `weeks` weeks, oldest first; the last one is the week of `now`. */
+const weekStarts = (now: number, weeks: number): number[] =>
+  Array.from({ length: weeks }, (_, i) => addDays(weekStart(now), 7 * (i + 1 - weeks)));
+
+/**
+ * The last `weeks` weeks of `days`, which are study days (`groupStudyDays`), oldest first. A week
+ * is Monday to Sunday, and the last one has its days so far.
+ */
+export function weeksFromMonday(
+  days: readonly ActivityDay[],
+  now: number,
+  weeks = CHART_WEEKS,
+): ActivityWeek[] {
+  const today = localDate(studyDayStart(now));
+  return weekStarts(now, weeks).map((monday) => {
+    const start = localDate(monday);
+    const next = localDate(addDays(monday, 7));
+    const week: ActivityWeek = { start, pages: 0, exercises: 0, added: 0, reviews: 0 };
+    for (const d of days) {
+      if (d.date < start || d.date >= next || d.date > today) continue;
+      week.pages += d.pages;
+      week.exercises += d.exercises;
+      week.added += d.added;
+      week.reviews += d.reviews;
+    }
+    return week;
+  });
+}
+
+/**
+ * Of the cards added in the last `weeks` weeks, those known today: 0 on the first Monday, then the
+ * number at the end of each week, and the last point is today. `firstCards` has the first card of
+ * each known word (`knownLemmaCards`); one without a date is in no week.
+ */
+export function addedAndKnown(
+  firstCards: readonly (number | null)[],
+  now: number,
+  weeks = CHART_WEEKS,
+): KnownPoint[] {
+  const starts = weekStarts(now, weeks);
+  const first = starts[0]!;
+  const added = firstCards.filter((t): t is number => t !== null && t >= first && t <= now);
+  return [
+    { date: localDate(first), known: 0 },
+    ...starts.map((monday, i) => {
+      const today = i === weeks - 1;
+      const next = addDays(monday, 7);
+      return {
+        date: localDate(today ? studyDayStart(now) : addDays(monday, 6)),
+        known: today ? added.length : added.filter((t) => t < next).length,
+      };
+    }),
+  ];
+}
+
+export interface MonthDay {
+  /** The day of the month. */
+  day: number;
+  inMonth: boolean;
+  /** Null for a missed day, and for one that is still to come. */
+  mark: "counted" | "free" | "today" | null;
+}
+
+/**
+ * The month of today with the marks of `todayHistory`, from the Monday of the week of the 1st to
+ * the last day of the month.
+ */
+export function monthCalendar(
+  marks: Readonly<Record<number, DayMark>>,
+  now: number,
+  daysInARow: boolean,
+): MonthDay[] {
+  const today = studyDayStart(now);
+  const month = new Date(today).getMonth();
+  const until = new Date(new Date(today).getFullYear(), month + 1, 1, 4).getTime();
+  const out: MonthDay[] = [];
+  for (let day = weekStart(new Date(today).setDate(1)); day < until; day = addDays(day, 1)) {
+    const mark = marks[day];
+    const shown = mark === "counted" || (mark === "free" && daysInARow) ? mark : null;
+    const date = new Date(day);
+    out.push({
+      day: date.getDate(),
+      inMonth: date.getMonth() === month,
+      mark: day === today && mark !== "counted" ? "today" : shown,
+    });
+  }
+  return out;
+}
+
+/**
+ * At most `most` words of `level` that count for Understand and not for Build yet, the most common
+ * first. A word whose meanings have cards is named by the first meaning that is understood.
+ */
+export function wordsToBuild(
+  rows: readonly WordRungRow[],
+  level: StopLevel,
+  most: number,
+): string[] {
+  const keys = new Map<string, string>();
+  for (const { key, credit } of rows) {
+    const { lemma } = splitMeaningKey(key);
+    if (credit === 1 && (key === lemma || !keys.has(lemma))) keys.set(lemma, key);
+  }
+  // `byWord` has the words by their rank.
+  return byWord(rows)
+    .filter((w) => w.level === level && w.credit === 1)
+    .slice(0, most)
+    .map((w) => keys.get(w.lemma)!);
+}
+
+/** The words at least at each skill, and in `week` those that got there since Monday. */
+export interface SkillCounts {
+  understand: number;
+  build: number;
+  write: number;
+  /** Words with a right Use answer; null without an AI. */
+  use: number | null;
+  week: { understand: number; build: number; write: number };
+}
+
+export function createProgressData(
+  deps: Pick<TodayDataDeps, "repo" | "lang" | "profile" | "now"> & {
+    services: () => { wordRungs(): Promise<WordRungRow[]> };
+    aiReady: () => boolean;
+  },
+): { wordSkills(): Promise<SkillCounts | null> } {
+  const { repo } = deps;
+  const clock = deps.now ?? Date.now;
+
+  /** How many of the words that count at each rung did not on Monday. */
+  async function gained(rows: readonly WordRungRow[]): Promise<SkillCounts["week"]> {
+    const lang = await deps.lang();
+    const monday = weekStart(clock());
+    const steps = stepsByWord(await repo.wordSteps(lang));
+    const since = (lemma: string, rung: 1 | 2 | 3) => {
+      const word = steps.get(lemma);
+      const at = word ? reachedRung(word, rung) : null;
+      return at !== null && at >= monday;
+    };
+    const fresh = byWord(rows).filter((w) => ([1, 2, 3] as const).some((r) => since(w.lemma, r)));
+    if (fresh.length === 0) return { understand: 0, build: 0, write: 0 };
+
+    // What a word counted at on Monday without its rungs: by its answers from before the start
+    // day, and for Understand by a known card or "I know it". When a card became known is not
+    // stored. It takes weeks, so a card that is known now was so on Monday.
+    const lemmas = new Set(fresh.map((w) => w.lemma));
+    const keys = rows.flatMap((r) => (lemmas.has(splitMeaningKey(r.key).lemma) ? [r.key] : []));
+    const [startDay, words, marks] = await Promise.all([
+      repo.startDay(lang),
+      repo.wordsByKeys(lang, keys),
+      repo.knownMarks(lang),
+    ]);
+    const before = new Map<string, number>();
+    const note = (key: string, rung: number) => {
+      const { lemma } = splitMeaningKey(key);
+      before.set(lemma, Math.max(rung, before.get(lemma) ?? 0));
+    };
+    const old = await repo.rungsBefore(lang, Math.min(startDay ?? monday, monday), keys);
+    for (const [key, rung] of old) note(key, rung);
+    const markedNow = new Set(marks.flatMap((m) => (m.at >= monday ? [m.key] : [])));
+    for (const w of words) if (w.state === "known" && !markedNow.has(w.key)) note(w.key, 1);
+
+    const count = (rung: 1 | 2 | 3) =>
+      fresh.filter(
+        (w) => w.credit >= rung && since(w.lemma, rung) && (before.get(w.lemma) ?? 0) < rung,
+      ).length;
+    return { understand: count(1), build: count(2), write: count(3) };
+  }
+
+  return {
+    async wordSkills() {
+      if (!wordsHere(await deps.profile())) return null;
+      const rows = await deps.services().wordRungs();
+      const [understand, build, write, use] = rungCounts(rows);
+      return {
+        understand,
+        build,
+        write,
+        use: deps.aiReady() ? use : null,
+        week: await gained(rows),
+      };
+    },
+  };
+}

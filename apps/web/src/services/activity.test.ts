@@ -5,6 +5,7 @@ import {
   activitySince,
   firstCard,
   groupActivity,
+  groupStudyDays,
   groupWeeks,
   knownByWeek,
   knownLemmaCards,
@@ -58,6 +59,25 @@ describe("activity", () => {
     expect(weeks).toHaveLength(2);
     expect(weeks[1]).toMatchObject({ start: localDate(now - 6 * day), pages: 2 });
     expect(weeks[0]).toMatchObject({ pages: 1 });
+  });
+
+  it("groups by study days, which start at 4:00", () => {
+    const at = (date: number, hour: number) => new Date(2026, 11, date, hour).getTime();
+    const days = groupStudyDays(
+      [
+        { kind: "review", at: at(13, 23) },
+        { kind: "review", at: at(14, 3) },
+        { kind: "review", at: at(14, 4) },
+        { kind: "review", at: at(12, 3) }, // the day before the first one
+      ],
+      at(15, 2),
+      3,
+    );
+    expect(days.map((d) => [d.date, d.reviews])).toEqual([
+      ["2026-12-12", 0],
+      ["2026-12-13", 2],
+      ["2026-12-14", 1],
+    ]);
   });
 
   it("counts known words by the week their first card was made", () => {

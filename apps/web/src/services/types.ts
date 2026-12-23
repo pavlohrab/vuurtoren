@@ -41,7 +41,8 @@ import type { CourseServices } from "./courseTypes.js";
 import type { OcrReviewHandler } from "./ocrReview.js";
 import type { AIServices, AISentenceReport } from "./aiTypes.js";
 import type { AddOptions, ProfileServices } from "./profileTypes.js";
-import type { ActivityDay, KnownPoint } from "./activity.js";
+import type { ActivityDay, ActivityWeek, KnownPoint } from "./activity.js";
+import type { SkillCounts } from "./progressData.js";
 import type { ExamServices } from "./examTypes.js";
 import type { LibraryServices } from "./libraryTypes.js";
 import type { AutoSync, SyncServices } from "./syncTypes.js";
@@ -724,6 +725,18 @@ export interface AppServices
   activity(days?: number): Promise<ActivityDay[]>;
   /** Known words at the end of each of the last `weeks` (default 12) weeks, oldest first. */
   knownOverTime(weeks?: number): Promise<KnownPoint[]>;
+  /**
+   * The last `weeks` (default 12) weeks from Monday to Sunday, oldest first; the last one so far.
+   * Unlike in `activity`, a day starts at 4:00.
+   */
+  activityWeeks(weeks?: number): Promise<ActivityWeek[]>;
+  /**
+   * Of the cards added in those weeks, the ones known today: 0 on the first Monday, then the number
+   * at the end of each week.
+   */
+  addedOverTime(weeks?: number): Promise<KnownPoint[]>;
+  /** The words by skill and what they gained since Monday; null with words in Anki. */
+  wordSkills(): Promise<SkillCounts | null>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
   practiceOverview(): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
