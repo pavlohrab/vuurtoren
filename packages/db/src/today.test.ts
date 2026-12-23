@@ -1539,3 +1539,42 @@ describe("what was used last", () => {
     expect((await repo.lastUsed("nl")).exam).toBeNull();
   });
 });
+
+describe("the words practiced in a window", () => {
+  const inTopic = (when: number) =>
+    answered({ key: "k", kind: "scramble", correct: true, topic: "er", fromTopic: true, at: when });
+
+  it("the words with a graded answer or a review in the window, a meaning as its word", async () => {
+    const repo = await memRepo();
+    await repo.append(
+      added([
+        { note: 10, key: "kat", known: true },
+        { note: 20, key: "hond", known: true },
+        { note: 30, key: "vis", known: true },
+      ]),
+    );
+    for (const [key, when] of [
+      ["bank", DAY],
+      ["bank~bench", DAY + 1],
+      ["huis", DAY + 2],
+      ["huis", DAY + 3],
+      ["vroeg", DAY - 1],
+      ["laat", DAY + DAYMS],
+    ] as const)
+      await repo.append(answered({ key, kind: "cloze-typed", correct: false, at: when }));
+    // Shown without a question, and a grammar answer: neither is a word practiced.
+    await repo.append(answered({ key: "nieuw", kind: "meet", correct: true, at: DAY }));
+    await repo.append(inTopic(DAY));
+    await repo.append(reviewed(11, DAY + HOUR));
+    await repo.append(reviewed(21, DAY - HOUR));
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual(["bank", "huis", "kat"]);
+  });
+
+  it("a review that was taken back is none", async () => {
+    const repo = await memRepo();
+    await repo.append(added([{ note: 10, key: "kat", known: true }]));
+    const { id } = await repo.append(reviewed(11, DAY));
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 11, reviewId: id });
+    expect(await repo.wordsPracticed("nl", DAY, DAY + DAYMS)).toEqual([]);
+  });
+});

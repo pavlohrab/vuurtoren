@@ -3,6 +3,7 @@ import {
   type DayPlan,
   type ItemRef,
   type Skill,
+  UNGRADED,
   answerRefs,
   choosePlan,
   parseRef,
@@ -10,6 +11,7 @@ import {
   readablePlan,
   ref,
   reviewRefs,
+  splitMeaningKey,
   studyDayStart,
 } from "@app/core";
 import { BEFORE_MERGE, WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
@@ -373,4 +375,26 @@ export async function lastUsed(driver: SqlDriver, lang: string): Promise<LastUse
     talk: talk?.["at"] == null ? null : Number(talk["at"]),
     topic: topic ? { topic: String(topic["topic"]), at: Number(topic["at"]) } : null,
   };
+}
+
+/** See `Repository.wordsPracticed`. */
+export async function wordsPracticed(
+  driver: SqlDriver,
+  lang: string,
+  since: number,
+  until: number,
+): Promise<string[]> {
+  const words = await wordsNow(driver, lang);
+  const rows = await driver.exec(
+    `SELECT key FROM practice_answers
+      WHERE lang = ?1 AND at >= ?2 AND at < ?3 AND from_topic = 0
+        AND kind NOT IN (SELECT value FROM json_each(?4))
+     UNION
+     SELECT n.key FROM ${OWN_REVIEWS}
+       JOIN native_cards c ON c.id = r.card_id JOIN native_notes n ON n.id = c.note_id
+      WHERE r.lang = ?1 AND r.at >= ?2 AND r.at < ?3 AND r.rating > 0 AND n.key IS NOT NULL`,
+    [lang, since, until, JSON.stringify([...UNGRADED])],
+  );
+  const now = (key: string) => words.get(key) ?? key;
+  return [...new Set(rows.map((r) => now(splitMeaningKey(now(String(r["key"]))).lemma)))].sort();
 }

@@ -1475,6 +1475,11 @@ export interface Repository {
   lastActiveAt(lang: string, before?: number): Promise<number | null>;
   /** The answers given from `since` up to `until`, by time and then event id. */
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /**
+   * The words with a graded answer or a card review in Vuurtoren from `since` up to `until`, in
+   * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
+   */
+  wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**

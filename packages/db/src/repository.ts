@@ -55,6 +55,7 @@ import {
   planAt,
   plansOfDays,
   practiceHistory,
+  wordsPracticed,
 } from "./today.js";
 import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
@@ -1095,6 +1096,8 @@ export async function createRepository(
           };
         });
       }),
+
+    wordsPracticed: (lang, since, until) => read(() => wordsPracticed(driver, lang, since, until)),
 
     answerDays: (lang, before, n) => read(() => answerDays(driver, lang, before, n)),
 
