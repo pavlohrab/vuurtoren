@@ -587,3 +587,40 @@ it("a stop reached ahead of a lowered start level stays reached and blocks no wa
   const { state, sheet } = await kit.services.route();
   expect([state.place, state.stops[2]!.status, sheet]).toEqual(["B1", "current", null]);
 });
+
+describe("the way on when the list is used up", () => {
+  it.each([
+    [0, undefined, true],
+    [0, "A2", true],
+    [40, "A2", false],
+    [40, undefined, false],
+  ] as const)("%i words left, goals done %s: %s", async (listLeft, goalsDone, offer) => {
+    expect(
+      await usedUp(await setup({ place: "A2", listLeft, ...(goalsDone ? { goalsDone } : {}) })),
+    ).toBe(offer);
+  });
+
+  it("is not offered for the old stop after moving on", async () => {
+    const kit = await setup({ place: "A2", listLeft: 0 });
+    await kit.services.moveOn("A2");
+    kit.clock.set(NEXT_DAY);
+    expect(await usedUp(kit)).toBe(false);
+  });
+
+  it("is not offered after B2", async () => {
+    expect(await usedUp(await setup({ place: "B2", listLeft: 0 }))).toBe(false);
+  });
+
+  it("is offered with the rest of the list ignored or marked I know it", async () => {
+    const kit = await setup({ place: "A2", listLeft: 2 });
+    await kit.repo.append(wordState("w1201", "ignored"));
+    expect(await usedUp(kit)).toBe(false);
+    await kit.repo.append(wordState("w1202", "known"));
+    expect(await usedUp(kit)).toBe(true);
+  });
+
+  it("does not wait for saved words that are not of the list", async () => {
+    const kit = await setup({ place: "A2", listLeft: 0, events: [saved(["fiets"], 9000)] });
+    expect(await usedUp(kit)).toBe(true);
+  });
+});
