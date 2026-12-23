@@ -102,7 +102,8 @@ describe("the goals of a stop", () => {
       text("d", null, 1000, 0.5),
     ];
     expect(stopGoals("A2", goalInput({ texts })).reading.have).toBe(1900);
-    expect(stopGoals("A1", goalInput({ texts })).reading.have).toBe(400);
+    // The text without a level also counts at A1, which the learner at A2 left behind.
+    expect(stopGoals("A1", goalInput({ texts })).reading.have).toBe(900);
   });
 
   it("grammar needs every goal topic mastered", () => {

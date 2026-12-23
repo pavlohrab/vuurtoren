@@ -22,11 +22,13 @@ export function countedWords(t: Pick<TextRead, "words" | "share">): number {
 
 /**
  * Words read in texts at or below the level of `stop`, each text once. A text without a level
- * counts at `place`, the stop where the learner is.
+ * counts at `place`, the stop where the learner is, and at every stop left behind, so moving on
+ * never lowers a goal. It does not count at the stops ahead.
  */
 export function wordsRead(texts: readonly TextRead[], stop: StopLevel, place: StopLevel): number {
   const byId = new Map(texts.map((t) => [t.textId, t]));
+  const reached = STOPS.indexOf(stop) <= STOPS.indexOf(place);
   return [...byId.values()]
-    .filter((t) => STOPS.indexOf(t.level ?? place) <= STOPS.indexOf(stop))
+    .filter((t) => (t.level ? STOPS.indexOf(t.level) <= STOPS.indexOf(stop) : reached))
     .reduce((n, t) => n + countedWords(t), 0);
 }
