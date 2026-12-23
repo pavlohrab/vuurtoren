@@ -26,7 +26,7 @@ export function starterNouns(words: readonly StarterWord[]): StarterNoun[] {
 }
 
 const DAY_MS = 86_400_000;
-/** A known noun asked in the last days waits behind the open stop's nouns. */
+/** A noun asked in the last days waits behind others. */
 const WAIT_DAYS = 3;
 /** A learner with this many known nouns meets new ones in at most half of a lesson. */
 const ENOUGH_KNOWN = 8;
@@ -56,34 +56,42 @@ export function nounsToAsk(
   };
 }
 
+/** Asked in the last 3 study days. Rounded: a day with a clock change is not 24 hours long. */
+export const waits = (lastDay: number, today: number): boolean =>
+  Math.round((today - lastDay) / DAY_MS) < WAIT_DAYS;
+
 /**
- * The nouns of one lesson, from those of `nounsToAsk`: the known ones that waited longest, then
- * the open stop's, then the known ones asked in the last 3 days. `lastDay` is the study day a noun
- * was last asked, 0 when it was not.
+ * The nouns that follow the learner's own rested ones in a lesson. First the known starter nouns
+ * that waited longest, then the open stop's, then those asked in the last 3 days, of the learner's
+ * own (`own`) and the known ones, and then the rest of the open stop's. `lastDay` is the study day
+ * a noun was last asked, 0 when it was not.
  */
-export function lessonNouns(
-  pool: { known: readonly StarterNoun[]; open: readonly StarterNoun[] },
+export function lessonNouns<Own extends { key: string }>(
+  pool: {
+    own: readonly Own[];
+    known: readonly StarterNoun[];
+    open: readonly StarterNoun[];
+  },
   o: {
-    /** Nouns in the whole lesson, and how many of them are left for starter nouns. */
+    /** Nouns in the whole lesson, and how many of them are left after the rested own ones. */
     size: number;
     places: number;
     /** The study day of the lesson. */
     today: number;
     lastDay: (key: string) => number;
   },
-): StarterNoun[] {
+): (StarterNoun | Own)[] {
   // A stable sort: among equals the known stay shuffled and the open stay by rank.
-  const oldestFirst = (xs: readonly StarterNoun[]) =>
+  const oldestFirst = <T extends { key: string }>(xs: readonly T[]) =>
     [...xs].sort((a, b) => o.lastDay(a.key) - o.lastDay(b.key));
-  // Rounded: a day with a clock change is not 24 hours long.
-  const waits = (n: StarterNoun) => Math.round((o.today - o.lastDay(n.key)) / DAY_MS) < WAIT_DAYS;
+  const resting = (n: StarterNoun) => waits(o.lastDay(n.key), o.today);
   const known = oldestFirst(pool.known);
   const open = oldestFirst(pool.open);
   const unmet = known.length >= ENOUGH_KNOWN ? Math.floor(o.size / 2) : open.length;
   return [
-    ...known.filter((n) => !waits(n)),
+    ...known.filter((n) => !resting(n)),
     ...open.slice(0, unmet),
-    ...known.filter(waits),
+    ...oldestFirst<StarterNoun | Own>([...pool.own, ...known.filter(resting)]),
     ...open.slice(unmet),
   ].slice(0, o.places);
 }

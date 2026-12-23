@@ -214,6 +214,44 @@ describe("de-het from the starter nouns", () => {
     expect(new Set(all).size).toBe(48);
   });
 
+  const OWN = ["kat", "hond", "boek", "raam", "deur", "stoel", "tafel", "bed"];
+  const withOwn = (o: Parameters<typeof setup>[0] = {}, own: readonly string[] = OWN) =>
+    setup({ ...o, practice: { topicMaterial: texts(own), ...withArticles } });
+
+  it("lets the learner's own nouns wait 3 days behind the starter nouns", async () => {
+    const kit = await withOwn();
+    expect((await onDay(kit, 0)).sort()).toEqual([...OWN].sort());
+    expect(await onDay(kit, 1)).toEqual(keys(1, 8));
+    expect(await onDay(kit, 2)).toEqual(keys(9, 16));
+    // Rested again, so before any starter noun.
+    expect((await onDay(kit, 3)).sort()).toEqual([...OWN].sort());
+  });
+
+  it("asks own nouns that rest when there is nothing else, so no lesson gets shorter", async () => {
+    const kit = await withOwn({ list: nouns(1, 3) });
+    await onDay(kit, 0);
+    const second = await onDay(kit, 1);
+    expect(second.slice(0, 3)).toEqual(keys(1, 3));
+    expect(among(second, OWN)).toHaveLength(5);
+    // Among the resting own nouns the ones that waited longest come first.
+    const third = await onDay(kit, 2);
+    expect(third).toHaveLength(8);
+    expect(third.slice(3, 6).sort()).toEqual(OWN.filter((k) => !second.includes(k)).sort());
+  });
+
+  it("puts resting own nouns behind the rested ones and 4 unmet starter nouns", async () => {
+    const kit = await withOwn({ started: keys(21, 30) });
+    await onDay(kit, 0);
+    const second = await onDay(kit, 1);
+    expect(among(second, keys(21, 30))).toHaveLength(8);
+    const third = await onDay(kit, 2);
+    const left = keys(21, 30).filter((k) => !second.includes(k));
+    expect(third.slice(0, 2).sort()).toEqual(left);
+    expect(third.slice(2, 6)).toEqual(keys(1, 4));
+    // Asked two days ago, so before the known starter nouns of yesterday.
+    expect(among(third.slice(6), OWN)).toHaveLength(2);
+  });
+
   it("asks no noun with two right articles or plural from the learner's texts either", async () => {
     const own = ["kat", "blog", "figuur", "data", "kleren"];
     const kit = await setup({

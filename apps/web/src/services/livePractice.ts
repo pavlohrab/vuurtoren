@@ -61,7 +61,7 @@ import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import { topicOrder } from "./topicOrder.js";
 import type { PlanRead } from "./todayInput.js";
-import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns } from "./starterNouns.js";
+import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
 import {
   STEP_OF,
   stageOf,
@@ -1667,8 +1667,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * "de or het?" of starter nouns, for the places the learner's own words leave. Also the words a
-   * second go may take: the asked ones and those the learner knows.
+   * The "de or het?" lesson of the learner's own exercises and the starter nouns: the own rested
+   * ones first, then as `lessonNouns` says. Also the starter words a second go may take: the asked
+   * ones and those the learner knows.
    */
   async function starterExercises(
     lang: string,
@@ -1681,23 +1682,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const taken = new Set(own.map((x) => splitMeaningKey(x.key).lemma));
     const free = (n: StarterNoun) => !taken.has(n.key);
     const known = pool.known.filter(free);
-    const asked = lessonNouns(
-      { known, open: pool.open.filter(free) },
-      {
-        size,
-        places: Math.max(0, size - own.length),
-        today: studyDayStart(clock()),
-        lastDay,
-      },
+    const today = studyDayStart(clock());
+    const resting = (x: Exercise) => waits(lastDay(x.key), today);
+    const rested = own.filter((x) => !resting(x));
+    const next = lessonNouns(
+      { own: own.filter(resting), known, open: pool.open.filter(free) },
+      { size, places: Math.max(0, size - rested.length), today, lastDay },
     );
-    const words = [...new Set([...asked, ...known])].map(nounData);
+    const asked = next.flatMap((n) => ("kind" in n ? [] : [n]));
     const meanings = new Map([...asked, ...known].map((n) => [n.key, n.gloss]));
-    const exercises = words.slice(0, asked.length).flatMap((w) => {
-      const ex = generate("gender", w, [], rng);
+    const exercises = next.flatMap((n) => {
+      if ("kind" in n) return [n];
+      const ex = generate("gender", nounData(n), [], rng);
       if (!ex) return [];
       return [withMeaning({ ...ex, topic: GENDER_TOPIC, fromTopic: true }, meanings)];
     });
-    return { exercises, words, meanings };
+    const words = [...new Set([...asked, ...known])].map(nounData);
+    return { exercises: [...rested, ...exercises], words, meanings };
   }
 
   /**
@@ -1864,10 +1865,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // Too few unused ones for a lesson the learner chose: old ones again.
     if (used && session.length < least) session = build(material.sentences);
     let meanings: ReadonlyMap<string, string> = new Map<string, string>();
-    if (asksStarterNouns(opts.topicId) && session.length < (opts.size ?? 10)) {
-      const lastDay = lastAsked ?? (() => 0);
-      const more = await starterExercises(lang, opts.size ?? 10, session, lastDay);
-      session = [...session, ...more.exercises];
+    const size = opts.size ?? 10;
+    const lastDay = lastAsked ?? (() => 0);
+    const today = studyDayStart(clock());
+    // The learner's own nouns asked lately give their places to starter nouns.
+    const rested = session.filter((x) => !waits(lastDay(x.key), today));
+    if (asksStarterNouns(opts.topicId) && rested.length < size) {
+      const more = await starterExercises(lang, size, session, lastDay);
+      session = more.exercises;
       const had = new Set(words.map((w) => w.key));
       input.words = [...words, ...more.words.filter((w) => !had.has(w.key))];
       meanings = more.meanings;
