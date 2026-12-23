@@ -9,6 +9,8 @@ import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { fakePhoneSheet, flowWord } from "./fakeFlowLayout.js";
 
+const pulse = vi.hoisted(() => vi.fn());
+vi.mock("./savedPulse.js", () => ({ pulseSaved: pulse }));
 const SLOW = { timeout: 5000 };
 beforeAll(() => import("../ReaderPage.js"), 30_000);
 beforeEach(() => {
@@ -134,6 +136,23 @@ describe("the word card over the text", () => {
     expect(await screen.findByText(/, marked just now$/)).toBeInTheDocument();
     expect(screen.queryByText("Marked as known")).toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [/^(Add to|Learn)/, /^Could not add/],
+    [/^I know it$/, /^Could not mark the word as known$/],
+  ])("a save that fails (%s) says so, and the word and its buttons stay", async (name, title) => {
+    pulse.mockClear();
+    const fail = () => Promise.reject(new Error("no connection"));
+    await open("t-utrecht", (s) => ({ ...s, addToAnki: fail, markKnown: fail }), true);
+    await userEvent.click(flowWord("grachten"));
+    await cardOf(/gracht/);
+    const before = flowWord("grachten").getAttribute("data-label");
+    await userEvent.click(await screen.findByRole("button", { name }, SLOW));
+    expect(await screen.findByText(title, {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name })).toBeEnabled();
+    expect(flowWord("grachten").getAttribute("data-label")).toBe(before);
+    expect(pulse).not.toHaveBeenCalled();
   });
 
   it("Ctrl and a click on a word of Side by side opens the Sentence tab; its English colors the pair", async () => {
