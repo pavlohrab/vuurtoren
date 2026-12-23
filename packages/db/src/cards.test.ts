@@ -104,6 +104,18 @@ describe("when a review card is due", () => {
     expect(await dueText(due, new Date(2026, 11, 26, 1))).toBe("due today");
   });
 
+  it.each([
+    // The study day of 27 March has 23 hours, the one of 30 October 25.
+    ["starts", new Date(2027, 2, 27, 4), new Date(2027, 2, 28, 4, 30), 1],
+    ["ends", new Date(2027, 9, 30, 4), new Date(2027, 9, 31, 3, 30), 0],
+  ])("counts tomorrow's cards when summer time %s", async (_how, today, due, count) => {
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    expect(await repo.nativeDueTomorrow("nl", today.getTime())).toBe(count);
+  });
+
   it("counts study days across a change of the clock", async () => {
     // Summer time starts on 28 March 2027 and ends on 31 October 2027.
     const spring = new Date(2027, 2, 29, 0, 30);

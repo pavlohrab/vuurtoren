@@ -26,7 +26,7 @@ export * from "./merge.js";
 export { type CardHistory, reviewHistory } from "./history.js";
 export {
   boldRange,
-  calendarDays,
+  studyDaysBetween,
   escapeHtml,
   nextStudyDayStart,
   stripHtml,

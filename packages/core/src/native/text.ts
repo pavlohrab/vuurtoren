@@ -36,6 +36,6 @@ export function nextStudyDayStart(ms: number): number {
  * How many study days lie between `from` and `to`, in local time: 0 within the same one. A study
  * day begins at 4:00, as everywhere in the app, and a change of the clock adds no day.
  */
-export function calendarDays(from: number, to: number): number {
+export function studyDaysBetween(from: number, to: number): number {
   return Math.round((studyDayStart(to) - studyDayStart(from)) / 86_400_000);
 }

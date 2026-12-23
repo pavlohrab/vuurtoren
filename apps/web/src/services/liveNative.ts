@@ -667,13 +667,13 @@ export function createLiveNative(deps: LiveNativeDeps) {
       if (profileMode(await deps.profile()) !== "native")
         return { native: false, due: 0, fresh: 0 };
       const { lang, day, q } = await todayQueue(0, opts);
-      const [, tomorrow] = await repo.nativeDueCounts(lang, day, 2);
+      const tomorrow = await repo.nativeDueTomorrow(lang, day);
       return {
         native: true,
         due: q.due,
         fresh: q.fresh,
         waiting: q.waiting ?? 0,
-        tomorrow: tomorrow ?? 0,
+        tomorrow,
       };
     },
 
