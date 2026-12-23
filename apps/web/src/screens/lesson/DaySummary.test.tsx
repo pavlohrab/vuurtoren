@@ -52,6 +52,8 @@ interface Lesson {
   /** The day had not counted when the lesson began. */
   counted?: boolean;
   firstWeek?: boolean;
+  /** The day takes this long to be read (ms). */
+  late?: number;
 }
 
 /** Start the day's lesson and answer all of it. */
@@ -66,6 +68,7 @@ async function finish({
   before = { done: 0, right: 0 },
   counted = false,
   firstWeek = false,
+  late = 0,
 }: Lesson = {}) {
   const mock = createMockServices({ latencyMs: 0, native: true });
   delete mock.comeBack;
@@ -103,7 +106,10 @@ async function finish({
       exercises,
       before,
     }),
-    today: async () => view as never,
+    today: async () => {
+      if (late) await new Promise((r) => setTimeout(r, late));
+      return view as never;
+    },
     todayCounts: async () => ({ counts: counted || looks++ > 0, answers: 10, size: 10 }),
     tomorrowDue: async () => ({ items: 8, newStory: true }),
     firstWeek: async () => firstWeek,
@@ -157,6 +163,37 @@ describe("the end of a day's lesson", () => {
     expect(link("See these words in Words")).toBeVisible();
     expect(link("Talk about these words")).toBeNull();
     expect(link("Change my level")).toBeNull();
+  });
+
+  it("a late day keeps the room of the lines it turns out not to say", async () => {
+    await finish({
+      late: 600,
+      more: { todayCounts: async () => ({ counts: false, answers: 2, size: 10 }) },
+    });
+    const room = () => document.querySelector(".ld-count");
+    expect(room()).toHaveClass("ld-room");
+    // The room holds the same words as the line that comes: wait for the line itself.
+    await waitFor(() =>
+      expect(screen.getByText("Next is lesson 2, with 10 cards that are due.")).not.toHaveClass(
+        "ld-room",
+      ),
+    );
+    expect(room()).toHaveClass("ld-room");
+  });
+
+  it("and the room of tomorrow's line, when there is nothing to say of tomorrow", async () => {
+    await finish({
+      lesson: 4,
+      firstWeek: true,
+      late: 600,
+      more: { tomorrowDue: async () => null },
+    });
+    const small = () => document.querySelector(".ld-small");
+    expect(small()).toHaveClass("ld-room");
+    await waitFor(() =>
+      expect(screen.getByText("Done for today, 4 lessons, 20 minutes")).not.toHaveClass("ld-room"),
+    );
+    expect(small()).toHaveClass("ld-room");
   });
 
   it("the second lesson does not say again that today counts", async () => {

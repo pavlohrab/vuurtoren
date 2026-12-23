@@ -191,7 +191,7 @@ export function DaySummary({
       </h1>
       {countedNow && next ? (
         <p className="ld-count">Today counts, even if you stop here.</p>
-      ) : waited && !counted && !expectsLast && !next ? (
+      ) : waited && !counted && !expectsLast ? (
         <p className="ld-count ld-room" aria-hidden>
           Today counts, even if you stop here.
         </p>
@@ -214,7 +214,7 @@ export function DaySummary({
       ) : null}
       {tomorrowSays ? (
         <p className="ld-small">{tomorrowSays}</p>
-      ) : !settled?.day && waited && expectsLast && firstWeek ? (
+      ) : waited && expectsLast && firstWeek ? (
         <p className="ld-small ld-room" aria-hidden>
           Tomorrow: 8 words come back, and a new story.
         </p>
