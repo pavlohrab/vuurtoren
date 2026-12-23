@@ -418,6 +418,27 @@ describe("a backup restored with 0.4.9 or older", () => {
     await same(a, b, c, r);
   });
 
+  it("the refused events are sent once, also when that sync stops right after them", async () => {
+    const { r } = await refused();
+    await mark(r, "boom");
+    let sent = 0;
+    let down = true;
+    const place: SyncStore = {
+      ...store,
+      put: (path, bytes) => {
+        if (path.includes("refused")) sent++;
+        else if (down) return Promise.reject(new Error("no answer"));
+        return store.put(path, bytes);
+      },
+    };
+    await expect(sync(r, place)).rejects.toThrow("no answer");
+    expect(sent).toBe(1);
+    expect(await r.repo.syncState()).toMatchObject({ refusedSent: "rrrrrrrrrrrr" });
+    down = false;
+    expect(await sync(r, place)).toMatchObject({ sent: 1, problems: [] });
+    expect(sent).toBe(1);
+  });
+
   it("a backup made on an updated device and restored with 0.4.9 is repaired too", async () => {
     // `true` is what a test build left in the sync state.
     for (const mark049 of [undefined, true]) {
