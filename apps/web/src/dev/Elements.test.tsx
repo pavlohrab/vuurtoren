@@ -32,6 +32,7 @@ const HEADINGS = [
   "Slider",
   "Dialog",
   "Notices",
+  "Word card footer",
 ];
 const draw = () =>
   render(

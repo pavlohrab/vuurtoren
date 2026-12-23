@@ -1,0 +1,82 @@
+/* The foot of the word card (element 8). Its buttons get their look from look050.css, on a
+   screen with data-look="0.5". */
+
+/* One cell for the state that shows and the unseen tallest shapes (WordCardFooter.tsx). */
+.k-card-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom))
+    calc(16px + var(--safe-left));
+  border-top: 1px solid var(--hairline);
+  background: var(--sheet);
+}
+.k-card-cell {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.k-card-held {
+  visibility: hidden;
+}
+.k-card-held [data-text]::before {
+  content: attr(data-text);
+}
+
+.k-card-state {
+  display: flow-root;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding-block: 6px;
+  box-sizing: border-box;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.k-card-word {
+  display: inline-block;
+  color: var(--ink);
+  font-weight: 600;
+  transform-origin: left center;
+}
+.k-card-word:is([data-state="Added"], [data-state="Known"], [data-state="Learning"]) {
+  color: var(--known-ink);
+}
+
+.k-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.k-card-acts > .k-btn {
+  flex: 1 1 9rem;
+}
+/* Beside the filled button, I know it takes only its own width. */
+.k-card-acts > .k-btn:first-child:not(:only-child) ~ .k-btn[data-act="know"],
+.k-card-held .k-card-acts > .k-btn:last-child:not(:only-child) {
+  flex: none;
+}
+
+.k-card-under {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+/* The state word pops as it changes (C8). */
+@keyframes k-card-pop {
+  from {
+    transform: scale(0.88);
+  }
+}
+.k-card-word[data-pop] {
+  animation: k-card-pop var(--dur) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-card-word[data-pop] {
+    animation: none;
+  }
+}

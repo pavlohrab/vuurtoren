@@ -55,3 +55,5 @@ export {
 export * from "./Count.js";
 export * from "./numbers.js";
 export { usePlayName } from "./usePlayName.js";
+export * from "./wordCardState.js";
+export * from "./WordCardFooter.js";

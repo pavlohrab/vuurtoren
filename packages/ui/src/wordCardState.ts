@@ -1,0 +1,154 @@
+import { type InspectorEntry, oneMeaning } from "@app/core";
+import { deckName } from "./AddToAnki.js";
+
+/**
+ * What a button of the word card does. `add` makes a card for a word that has none (its label
+ * may say Learn too), `learn` moves a card to the front.
+ */
+export type CardAct =
+  | "learn"
+  | "add"
+  | "know"
+  | "relearn"
+  | "undo"
+  | "unignore"
+  | "followPractice"
+  | "followAnki"
+  | "retry";
+
+export interface CardFooterState {
+  /** The word's state, said once on the card. */
+  line: string;
+  /** The start of `line` that names the state: it pops when the state changes. */
+  word?: string;
+  acts: { act: CardAct; label: string; main?: boolean }[];
+  disabled?: boolean;
+  /** A request is running. */
+  busy?: boolean;
+  /** Loading or failed: there is no state yet, so what comes next is no change of it. */
+  pending?: boolean;
+  /** Under the buttons: the deck a new card goes to. */
+  hint?: string;
+}
+
+type Act = CardFooterState["acts"][number];
+
+/** The most letters of a meaning that a button quotes. */
+const QUOTE_MAX = 24;
+
+const KNOW: Act = { act: "know", label: "I know it" };
+
+/**
+ * The footer of the word card for a word. Which buttons a word has follows `ankiActions` of
+ * WordInspector.tsx, which the reader keeps as it is; WordCardFooter.test.tsx holds the two
+ * against each other.
+ */
+export function wordCardState({
+  entry,
+  error,
+  native,
+  busy,
+  canUndo,
+  meaning,
+  deck,
+}: {
+  entry: InspectorEntry | null;
+  error: boolean;
+  /** The words are in Vuurtoren, not in Anki. */
+  native: boolean;
+  busy: boolean;
+  canUndo: "added" | "known" | null;
+  /** The meaning on the card, for a word whose entry names none to study. */
+  meaning?: string | undefined;
+  deck?: string | undefined;
+}): CardFooterState {
+  if (!entry) {
+    if (!error) return { line: "Loading the word", acts: [], pending: true };
+    return {
+      line: "This word didn't load because there is no connection. Press Try again.",
+      acts: [{ act: "retry", label: "Try again", main: true }],
+      disabled: busy,
+      busy,
+      pending: true,
+    };
+  }
+  const of = (line: string, word: string | undefined, acts: Act[], off = false) => ({
+    line,
+    ...(word ? { word } : {}),
+    acts,
+    disabled: busy || off,
+    busy,
+  });
+  if (canUndo) {
+    const word = canUndo === "added" ? "Added" : "Known";
+    const rest = canUndo === "added" ? ", new card" : ", marked just now";
+    return of(word + rest, word, [{ act: "undo", label: "Undo" }]);
+  }
+
+  const { anki, state } = entry;
+  const { status } = anki;
+  const byHand = anki.markedKnown || anki.overridden;
+  if (native && state === "known" && byHand)
+    return of("Known, marked by you", "Known", [{ act: "relearn", label: "Learn it again" }]);
+  if (state === "ignored")
+    return of("Ignored", "Ignored", [{ act: "unignore", label: "Stop ignoring" }]);
+  const studied = status === "absent" ? entry.studiedMeanings : undefined;
+  if (studied?.length)
+    return of(`You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`, undefined, []);
+
+  const unavailable = status === "unavailable";
+  const inProgress = status === "learning" || status === "review";
+  const met = native && status === "absent" && state === "seen";
+  const gloss = native
+    ? (entry.studyGloss ?? entry.meaning?.gloss ?? meaning)
+    : entry.meaning?.gloss;
+  const quoted = gloss ? oneMeaning(gloss) : "";
+  const learn = `Learn ${entry.lemma}`;
+  const named = quoted.length > QUOTE_MAX ? learn : quoted ? `Learn “${quoted}”` : null;
+
+  const acts: Act[] = [];
+  const isNew = status === "new" || status === "suspended";
+  if (isNew || (unavailable && anki.noteIds.length)) {
+    const label = status === "suspended" ? "Turn the card on and learn next" : (named ?? learn);
+    acts.push({ act: "learn", label, main: true });
+  } else if (status === "absent" || unavailable) {
+    const add = native ? "Add to my words" : "Add to Anki";
+    acts.push({ act: "add", label: met ? learn : (named ?? add), main: true });
+  }
+  if (!anki.markedKnown && !(inProgress && state === "known")) acts.push(KNOW);
+  const follow: Act | null = anki.overridden
+    ? native
+      ? { act: "followPractice", label: "Follow your practice here" }
+      : { act: "followAnki", label: "Follow your Anki card" }
+    : null;
+
+  if (unavailable) {
+    const line = native
+      ? "Card not available"
+      : `Anki not reachable${anki.detail ? `. ${anki.detail}` : ""}`;
+    // Following the card again needs no Anki, so it stays on and the rest, which would be off, goes.
+    if (follow) return of(line, undefined, [follow]);
+    return of(line, undefined, acts, true);
+  }
+  if (follow) acts.push(follow);
+
+  if (status === "absent") {
+    const line = !native ? "Not in Anki" : met ? "Met while reading" : "Not in your words";
+    const made = acts.some((a) => a.act === "add");
+    return {
+      ...of(line, undefined, acts),
+      ...(made && deck ? { hint: `New cards go to ${deckName(deck)}` } : {}),
+    };
+  }
+  if (anki.overridden && state === "known") return of("Known, set by hand", "Known", acts);
+  if (status === "new") {
+    const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
+    return of(`New card${buried}`, "New card", acts);
+  }
+  if (status === "suspended" || anki.detail?.includes("suspended"))
+    return of("Suspended", "Suspended", acts);
+  if (state === "known" && anki.markedKnown) return of("Known, marked by you", "Known", acts);
+  const word = state === "known" ? "Known" : "Learning";
+  const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
+  return of(due ? `${word}, ${due}` : word, word, acts);
+}
