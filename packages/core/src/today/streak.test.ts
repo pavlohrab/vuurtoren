@@ -44,6 +44,20 @@ describe("days in a row", () => {
     expect(daysInRow(days, SUN2).current).toBe(12);
     expect(daysInRow(days, SAT2).current).toBe(11);
   });
+  it("keeps the free day for a run: none goes on a day before it starts", () => {
+    // Opened on Monday without enough answers, then Wednesday is missed.
+    const r = daysInRow([{ day: MON, counts: false }, ...counted([TUE, THU, FRI])], FRI);
+    expect(r.current).toBe(3);
+    expect([r.marks.get(MON), r.marks.get(WED)]).toEqual(["missed", "free"]);
+  });
+  it("a long absence has no free day on its Mondays", () => {
+    const r = daysInRow(counted([MON, TUE]), dec(30));
+    // The run is still going on Wednesday 9, the first day away.
+    expect(r.marks.get(WED)).toBe("free");
+    expect([MON2, dec(21), dec(28)].map((day) => r.marks.get(day))).toEqual(
+      Array(3).fill("missed"),
+    );
+  });
   it("today not counted yet keeps yesterday's run", () => {
     expect(daysInRow(counted([MON, TUE]), WED).current).toBe(2);
   });

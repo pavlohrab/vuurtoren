@@ -44,8 +44,8 @@ const weekOf = (date: number) => Math.floor((date + 3) / 7);
 
 /**
  * The run up to `today`, the longest run, and a mark for each day from the first record on. The
- * first missed day of a week is free and keeps the run. Today has a mark only once it counts, and
- * days after today (a device with a wrong clock) are left out.
+ * first missed day of a week while a run is going is free and keeps the run. Today has a mark only
+ * once it counts, and days after today (a device with a wrong clock) are left out.
  */
 export function daysInRow(
   days: readonly DayRecord[],
@@ -69,7 +69,7 @@ export function daysInRow(
       current += 1;
       best = Math.max(best, current);
     } else if (date < last) {
-      const free = freeWeek !== weekOf(date);
+      const free = current > 0 && freeWeek !== weekOf(date);
       marks.set(startOf(date), free ? "free" : "missed");
       if (free) freeWeek = weekOf(date);
       else current = 0;
