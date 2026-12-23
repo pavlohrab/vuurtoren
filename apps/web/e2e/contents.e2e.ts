@@ -75,10 +75,10 @@ for (const width of [360, 412]) {
       test("the title shows and the ribbon is whole on the screen", async ({ page }) => {
         await openPasted(page, { pages }, withHeadings(3), "Een dag met koppen in Amsterdam");
         await barsUp(page);
-        const ribbon = (await page.locator(".topbar .ribbon").boundingBox())!;
+        const ribbon = (await page.locator(".rbar .ribbon").boundingBox())!;
         expect(ribbon.x).toBeGreaterThanOrEqual(0);
         expect(ribbon.x + ribbon.width).toBeLessThanOrEqual(width);
-        const title = (await page.locator(".topbar .rbar-title").boundingBox())!;
+        const title = (await page.locator(".rbar-title").boundingBox())!;
         expect(title.width).toBeGreaterThanOrEqual(40);
         expect(title.x + title.width).toBeLessThanOrEqual(width);
         await expect(page.locator(".rbar-contents--phone")).toBeInViewport({ ratio: 1 });
@@ -87,7 +87,7 @@ for (const width of [360, 412]) {
           "Een dag met koppen in Amsterdam",
         ]);
         // The way back is the chevron, with its name.
-        await expect(page.getByRole("link", { name: "Back to library" }).first()).toBeVisible();
+        await expect(page.getByRole("link", { name: "Back to Library" }).first()).toBeVisible();
         await shot(page, SHOTS, `phone${width}-${pages}-bar`);
       });
     });
@@ -103,13 +103,13 @@ test.describe("computer 1440px: the bar", () => {
       await openPasted(page, { pages }, withHeadings(3));
       await barsUp(page);
       const x = async (sel: string) => (await page.locator(sel).boundingBox())!.x;
-      const toggle = await x(".topbar-sidebar-toggle");
+      const toggle = await x(".rbar-sidebar");
       const contents = await x(".rbar-contents--desk");
-      const title = await x(".topbar .rbar-title");
+      const title = await x(".rbar-title");
       expect(toggle).toBeLessThan(contents);
       expect(contents).toBeLessThan(title);
-      await expect(page.locator(".topbar-heading")).toBeHidden();
-      await expect(page.locator(".topbar .rbar-title")).toHaveText("Een dag met koppen");
+      await expect(page.locator(".topbar")).toHaveCount(0);
+      await expect(page.locator(".rbar-title")).toHaveText("Een dag met koppen");
       // The title is the page's one h1.
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Een dag met koppen"]);
       await shot(page, SHOTS, `computer-${pages}-bar`);
@@ -199,11 +199,11 @@ for (const width of [1024, 1280, 1440]) {
     test("the mode tabs stay on one line and the bar keeps its height", async ({ page }) => {
       await openPasted(page, { pages: "turn" }, withHeadings(3), "Kort");
       await barsUp(page);
-      const short = (await page.locator(".topbar").boundingBox())!.height;
+      const short = (await page.locator(".rbar").boundingBox())!.height;
       await openPasted(page, { pages: "turn" }, withHeadings(3), LONG_TITLE);
       await barsUp(page);
-      expect((await page.locator(".topbar").boundingBox())!.height).toBe(short);
-      const tabs = page.locator(".topbar .rbar-modes [role=tab]");
+      expect((await page.locator(".rbar").boundingBox())!.height).toBe(short);
+      const tabs = page.locator(".rbar .rbar-modes [role=tab]");
       await expect(tabs).toHaveCount(4);
       // Each tab's label on one line: its text's line boxes share one top.
       const lines = await tabs.evaluateAll((els) =>
@@ -214,10 +214,10 @@ for (const width of [1024, 1280, 1440]) {
         }),
       );
       expect(lines).toEqual([1, 1, 1, 1]);
-      const bar = (await page.locator(".topbar").boundingBox())!;
+      const bar = (await page.locator(".rbar").boundingBox())!;
       for (const b of await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect())))
         expect(b.bottom).toBeLessThanOrEqual(bar.y + bar.height);
-      const title = page.locator(".topbar .rbar-title");
+      const title = page.locator(".rbar-title");
       await expect(title).toHaveText(LONG_TITLE);
       // The title gives way (…), it does not push the tabs.
       const t = (await title.boundingBox())!;
@@ -227,6 +227,68 @@ for (const width of [1024, 1280, 1440]) {
     });
   });
 }
+
+/** The bar's controls that are cut by its edges, or are smaller than 44 px (the modes are 36 high). */
+const badTargets = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector(".rbar")!.getBoundingClientRect();
+    return [...document.querySelectorAll(".rbar button, .rbar h1")]
+      .map((el) => ({ el, b: el.getBoundingClientRect() }))
+      .filter(({ el, b }) => {
+        if (!b.width) return false;
+        const off = b.left < bar.left || b.right > bar.right + 0.5 || b.bottom > bar.bottom + 0.5;
+        const small = el.matches("button:not([role=tab])") && (b.width < 44 || b.height < 44);
+        return off || small;
+      })
+      .map(({ el }) => el.getAttribute("aria-label") ?? el.textContent);
+  });
+
+test.describe("computer 1024px: the bar beside the word card", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: false, isMobile: false });
+
+  test("the bookmark is whole and the title gives way", async ({ page }) => {
+    await openPasted(page, { pages: "turn" }, withHeadings(3), LONG_TITLE);
+    const known = page.locator(".rbar-known");
+    const line = page.locator(".rbar-names");
+    await page.locator(".book .k-tok").nth(3).click();
+    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+    const ribbon = (await page.locator(".rbar .ribbon").boundingBox())!;
+    const card = (await page.locator(".inspector-panel").boundingBox())!;
+    expect(ribbon.width).toBe(44);
+    expect(ribbon.x + ribbon.width).toBeLessThanOrEqual(card.x);
+    await expect(page.locator(".rbar-modes [role=tab]:visible")).toHaveCount(4);
+    const title = page.locator(".rbar-title");
+    expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    // The share known went first: it is out of the line.
+    const names = (await line.boundingBox())!;
+    expect((await known.boundingBox())!.y).toBeGreaterThanOrEqual(names.y + names.height);
+    expect(await badTargets(page)).toEqual([]);
+  });
+});
+
+test.describe("phone 320px: the bar", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  for (const size of ["100%", "200%"])
+    test(`text at ${size}: nothing falls off, with a title in one word`, async ({ page }) => {
+      const word = "Meervoudigepersoonlijkheidsstoornissenonderzoek";
+      await openPasted(page, { pages: "turn" }, withHeadings(3), word);
+      await barsUp(page);
+      await page.evaluate((s) => {
+        const all = [...document.querySelectorAll<HTMLElement>(".rbar, .rbar *")];
+        const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+        all.forEach((el, k) => (el.style.fontSize = `${(px[k]! * parseFloat(s)) / 100}px`));
+      }, size);
+      expect(await badTargets(page)).toEqual([]);
+      // ‹ and the title are one link.
+      const link = await page.locator(".rbar-title").evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return at?.closest("a")?.getAttribute("aria-label");
+      });
+      expect(link).toBe("Back to Library");
+    });
+});
 
 /** The color of an element's text and the background it sits on, blended down to the page. */
 async function textOnBackground(page: import("@playwright/test").Page, selector: string) {
@@ -393,7 +455,7 @@ test.describe("computer 1440px: keys and focus", () => {
       await page.keyboard.press(key);
       await expect(pageLine).not.toHaveText(was!);
     };
-    await page.locator(".topbar .ribbon").click();
+    await page.locator(".rbar .ribbon").click();
     await turns("ArrowRight");
     await page.getByRole("button", { name: "More reading options" }).click();
     await page.keyboard.press("Escape");
@@ -437,7 +499,7 @@ test.describe("computer 1440px: keys and focus", () => {
 test.describe("phone 412px: the sheet is modal", () => {
   test.use(PHONE);
 
-  test("Tab stays in the sheet; a jump closes it and the focus goes back to Contents", async ({
+  test("Tab stays in the sheet; a jump closes it and the focus goes to the heading", async ({
     page,
   }) => {
     await openPasted(page, { pages: "scroll" }, withHeadings(4));
@@ -450,6 +512,12 @@ test.describe("phone 412px: the sheet is modal", () => {
     }
     await page.locator(".contents-row", { hasText: /^Hoofdstuk 3/ }).click();
     await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
-    await expect(page.locator(".rbar-contents--phone")).toBeFocused();
+    // The bars go down with the jump, so the focus goes to the heading (T7).
+    await expect(
+      page
+        .locator(".k-reader .k-head", { hasText: /^Hoofdstuk 3/ })
+        .locator(".k-tok")
+        .first(),
+    ).toBeFocused();
   });
 });

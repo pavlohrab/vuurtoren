@@ -253,9 +253,7 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page).toHaveURL(/\/read\//);
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-${size.width}`);
 
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
@@ -330,9 +328,7 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `tour-word-${size.width}`);
       await page.getByRole("button", { name: "Skip the tour" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
@@ -369,9 +365,9 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       await shot(page, SHOTS, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less of the word panel" }).click();
-      // A tap on the bar's title closes the sheet.
+      // A tap on the line at the foot closes the sheet (the bar's title is the way back).
       await withControls(page, async () => {
-        await page.locator(".topbar .rbar-title").click({ timeout: 2000 });
+        await page.locator(".book-left").click({ timeout: 2000 });
         await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed", {
           timeout: 2000,
         });
@@ -910,8 +906,8 @@ for (const size of SIZES) {
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       // The reader bar's buttons.
       await withControls(page, async () => {
-        expect(await small(".topbar-page button", 44, "height")).toEqual([]);
-        expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
+        expect(await small(".rbar button", 44, "height")).toEqual([]);
+        expect(await small(".rbar .rbar-btn", 44)).toEqual([]);
         // The reader's menu rows.
         await page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 });
       });
@@ -998,11 +994,11 @@ for (const size of SIZES) {
       expect(line).toBe(32);
       expect(lines, "one line").toBeLessThan(line * 1.5);
       await shot(page, SHOTS, `book-row-${size.width}`);
-      // Focus mode hides the row.
+      // A phone has no focus mode: F leaves the row as it is.
       await page.keyboard.press("f");
-      await expect(page.locator(".reader-page")).toHaveAttribute("data-focus", "");
-      await expect(back).toBeHidden();
-      await expect(title).toBeHidden();
+      await expect(page.locator(".reader-page")).not.toHaveAttribute("data-focus", "");
+      await expect(back).toBeVisible();
+      await expect(title).toBeVisible();
     });
   });
 }
@@ -1117,6 +1113,61 @@ test.describe("a new word in a lesson at 412px", () => {
   });
 });
 
+test.describe("phone 412px: the reader's bar", () => {
+  test.use({ viewport: SIZES[1], hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+  test("after a menu closed by touch the bars go again", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      await page.getByRole("button", { name: /^Reading mode:/ }).tap({ timeout: 2000 });
+      await page.getByRole("radio", { name: /^Gloss/ }).tap({ timeout: 2000 });
+    });
+    await expect(page.locator(".mode-pop")).toHaveCount(0);
+    // 4 s without a touch, and some room for a busy machine.
+    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "", { timeout: 8000 });
+  });
+
+  test("a tap on the title while a menu is open only closes the menu", async ({ page }) => {
+    await openDemoStory(page);
+    for (const [button, menu] of [
+      [/^Reading settings/, "[role=dialog]"],
+      [/^Reading mode:/, ".mode-pop"],
+    ] as const) {
+      await withControls(page, async () => {
+        await page.getByRole("button", { name: button }).tap({ timeout: 2000 });
+        await expect(page.locator(menu)).toBeVisible({ timeout: 2000 });
+      });
+      // Left of where the menus reach.
+      const title = (await page.locator(".rbar-title").boundingBox())!;
+      await page.touchscreen.tap(title.x + 8, title.y + title.height / 2);
+      await expect(page.locator(menu)).toHaveCount(0);
+      // A way to Library would have left by now.
+      await page.waitForTimeout(600);
+      await expect(page).toHaveURL(/\/read\//);
+    }
+  });
+});
+
+test.describe("phone 320px with large text: the reader's bar", () => {
+  test.use({ viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("the title has room for a few letters", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      const width = await page.evaluate(() => {
+        // Text at 200%, as a phone's font setting draws it.
+        const all = [...document.querySelectorAll<HTMLElement>(".rbar, .rbar *")];
+        const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+        all.forEach((el, k) => (el.style.fontSize = `${px[k]! * 2}px`));
+        return document.querySelector(".rbar-title")!.getBoundingClientRect().width;
+      });
+      // Three letters of 26 px and the "…".
+      expect(width).toBeGreaterThanOrEqual(50);
+      expect(await overflowing(page, ".rbar, .rbar button, .rbar a")).toEqual([]);
+    });
+  });
+});
+
 test.describe("a phone on its side, 915 x 412", () => {
   test.use({
     viewport: { width: 915, height: 412 },
@@ -1196,11 +1247,12 @@ test.describe("a phone on its side, 915 x 412", () => {
   test("a lesson is 640 px wide in the middle, and turning keeps the answer", async ({ page }) => {
     await turn(page, false);
     await page.goto("/practice?words=brug&start=1&demo");
-    const field = page.getByRole("textbox", { name: "Your answer" });
+    const field = page.getByRole("textbox", { name: "The missing word" });
     await expect(field).toBeVisible({ timeout: 20_000 });
     await field.fill("bru");
     await turn(page, true);
     await expect(field).toHaveValue("bru");
+    await expect(field).toBeFocused();
     const column = (await page.locator(".k-lesson-column").boundingBox())!;
     expect(column.width).toBe(640);
     expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
@@ -1223,7 +1275,7 @@ test.describe("a phone on its side, 915 x 412", () => {
 
   test("with the keyboard open the sentence, the field and Check are in view", async ({ page }) => {
     await page.goto("/practice?words=brug&start=1&demo");
-    const field = page.getByRole("textbox", { name: "Your answer" });
+    const field = page.getByRole("textbox", { name: "The missing word" });
     await expect(field).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(400);
     await field.tap();
@@ -1277,7 +1329,7 @@ test.describe("a phone on its side, 915 x 412", () => {
         await page.setViewportSize({ width, height: low });
         const close = page.getByRole("button", { name: "Close the lesson" });
         // The smaller phone has no room for dictation's instruction above what there is to hear.
-        const shown = word === "huis" && low < 200 ? ".ex-listen button" : task;
+        const shown = word === "huis" && low < 200 ? ".ex-hear button" : task;
         const check = page.getByRole("button", { name: /^Check/ });
         const parts = [close, page.locator(shown).first(), field, check];
         for (const part of parts) {
@@ -1315,15 +1367,97 @@ test.describe("a phone on its side, 915 x 412", () => {
     }
   }
 
+  // Every kind of exercise: the whole question is over the bar or scrolls clear of it, and with the
+  // keyboard ×, what is asked, the field and Check are in sight. The answers are given to go on.
+  for (const [width, high, low] of [
+    [915, 412, 216],
+    [740, 360, 175],
+  ] as const) {
+    test(`every kind of exercise at ${width} x ${high}, and with the keyboard`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+        window.speechSynthesis.getVoices = () => [nl as SpeechSynthesisVoice];
+      });
+      await page.setViewportSize({ width, height: high });
+      await page.goto("/lesson?demo&day=kinds");
+      const card = page.locator(".practice-card");
+      const foot = page.getByTestId("lesson-foot");
+      const field = card.getByRole("textbox");
+      const press = (name: string) => card.getByRole("button", { name, exact: true }).click();
+      const tiles = async (...words: string[]) => {
+        for (const w of words)
+          await card.getByRole("group", { name: "Words" }).getByRole("button", { name: w }).click();
+        await foot.getByRole("button", { name: /^Check/ }).click();
+      };
+      const pairs = async () => {
+        for (const name of ["het huis", "house", "de tuin", "garden", "de trein", "train"])
+          await press(name);
+        await foot.getByRole("button", { name: /^Continue/ }).click();
+      };
+      const typed = (asked: string, text: string) => async () => {
+        await expect(field).toBeFocused();
+        await field.fill(text);
+        await page.setViewportSize({ width, height: low });
+        await expect(page.locator("html")).toHaveAttribute("data-screen-keyboard", "");
+        for (const part of [
+          page.getByRole("button", { name: "Close the lesson" }),
+          card.locator(asked).first(),
+          field,
+          foot.getByRole("button", { name: /^Check/ }),
+        ])
+          await expect(part).toBeInViewport({ ratio: 1 });
+        // Upright and back, with the keyboard up: the answer, the focus and the sight stay.
+        await page.setViewportSize({ width: high, height: 520 });
+        await page.setViewportSize({ width, height: low });
+        await expect(field).toHaveValue(text);
+        await expect(field).toBeFocused();
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await foot.getByRole("button", { name: /^Check/ }).click();
+        await page.setViewportSize({ width, height: high });
+      };
+      const steps: [task: string, answer: (() => Promise<unknown>) | null, goesOn?: true][] = [
+        ["A new word", () => foot.getByRole("button", { name: /Got it/ }).click(), true],
+        ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
+        ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
+        ["Tap the pairs", pairs, true],
+        ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
+        ["Type the missing word", typed(".ex-prompt", "brug")],
+        ["Write what you hear", typed(".ex-hear button", "het huis")],
+        ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
+        ["Write your own sentence", typed(".ex-prompt", "Mijn reis was lang.")],
+        ["Say this sentence", null],
+      ];
+      for (const [task, answer, goesOn] of steps) {
+        await expect(card.locator(".ex-ask")).toHaveText(task);
+        await page.waitForTimeout(400);
+        await expect(card.locator(".ex-ask")).toBeInViewport({ ratio: 1 });
+        const main = foot.locator(".k-btn--primary");
+        if ((await main.count()) > 0) await expect(main).toBeInViewport({ ratio: 1 });
+        const last = card.locator(".ex-card > :not(form:empty)").last();
+        if (width === 740) await last.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+        await expect(last, task).toBeInViewport({ ratio: 0.98 });
+        if (!answer) break;
+        await answer();
+        if (goesOn) continue;
+        await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+        // The panel takes no press in its first 400 ms.
+        await page.waitForTimeout(450);
+        await page.locator(".ex-continue").click();
+      }
+    });
+  }
+
   test("on a low phone on its side the field is not under Check", async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 });
     await page.goto("/practice?words=brug&start=1&demo");
-    const field = page.getByRole("textbox", { name: "Your answer" });
+    const field = page.getByRole("textbox", { name: "The missing word" });
     await expect(field).toBeVisible({ timeout: 20_000 });
     await expect
       .poll(async () => {
         const f = (await field.boundingBox())!;
-        return (await page.locator(".practice-card .ex-foot").boundingBox())!.y - (f.y + f.height);
+        return (await page.getByTestId("lesson-foot").boundingBox())!.y - (f.y + f.height);
       })
       .toBeGreaterThanOrEqual(0);
   });

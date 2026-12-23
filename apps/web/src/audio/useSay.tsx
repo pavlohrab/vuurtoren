@@ -83,6 +83,7 @@ export function PlayButton({
   size = "sm",
   check,
   autoPlay,
+  isNew,
 }: (
   | {
       /** The Dutch word it plays: the button is named "Play {word}". */
@@ -101,6 +102,8 @@ export function PlayButton({
    * Practice says to say the word when a card opens.
    */
   autoPlay?: string;
+  /** False once `autoPlay` was said, for buttons that show the same word: it is said once. */
+  isNew?: ((key: string) => boolean) | undefined;
 }) {
   const name = usePlayName(word);
   const toast = useToast();
@@ -117,8 +120,8 @@ export function PlayButton({
     // Wait for the check to say there is something to play.
     if (check !== undefined && available !== true) return;
     played.current = autoPlay;
-    latestPlay.current();
-  }, [autoPlay, feel.sayOnCard, available, check]);
+    if (isNew?.(autoPlay) ?? true) latestPlay.current();
+  }, [autoPlay, feel.sayOnCard, available, check, isNew]);
   return (
     <Button
       variant="ghost"

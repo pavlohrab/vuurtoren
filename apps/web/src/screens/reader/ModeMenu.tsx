@@ -9,6 +9,8 @@ import { Popover } from "@app/ui";
 export interface ModeOption {
   value: string;
   label: string;
+  /** A shorter label for the narrowest bar; the name stays `label`. */
+  short?: string;
 }
 
 const DESCRIPTION: Record<string, string> = {
@@ -38,7 +40,16 @@ export function ModeMenu({
       className="mode-pop"
       trigger={
         <button type="button" className="rbar-mode" aria-label={`Reading mode: ${current.label}`}>
-          {current.label}
+          <span className="rbar-mode-label">
+            {current.short ? (
+              <>
+                <span className="rbar-mode-long">{current.label}</span>
+                <span className="rbar-mode-short">{current.short}</span>
+              </>
+            ) : (
+              current.label
+            )}
+          </span>
           <ChevronDown size={14} aria-hidden />
         </button>
       }

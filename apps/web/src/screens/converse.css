@@ -143,3 +143,9 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Under the word card's peek the message field stays at the end of the talk: pinned, it would lie
+   over the word that was tapped. */
+body:has(> .k-sheet[data-live="page"][data-state="open"]) .cv-page .cv-compose {
+  position: static;
+}

@@ -122,7 +122,7 @@ for (const w of WIDTHS) {
     await story.click();
     await finishAll(page);
     await goBack(
-      page.locator(w === 412 ? ".book-margin-back" : ".rbar-home"),
+      page.locator(w === 412 ? ".book-margin-back" : ".rbar-back"),
       w === 1440 ? `b2-back-${w}` : undefined,
     );
   });

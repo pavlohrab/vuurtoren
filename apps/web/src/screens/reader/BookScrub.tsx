@@ -57,7 +57,7 @@ export function BookScrub({
     const page = pageAt(e.currentTarget, e.clientX);
     if (page !== null) setDrag(page);
   };
-  const say = (n: number) => (ticks.includes(n) ? `${label(n)} · Bookmark` : label(n));
+  const say = (n: number) => (ticks.includes(n) ? `${label(n)}, bookmark` : label(n));
   const share = (value - 1) / (pages - 1);
   return (
     <div className="book-scrub">
@@ -77,7 +77,6 @@ export function BookScrub({
         value={value}
         aria-label="Where in the text"
         aria-valuetext={say(value - 1)}
-        style={{ "--fill": `${share * 100}%` } as React.CSSProperties}
         onChange={(e) => {
           const page = pointer.current && pageAt(e.currentTarget, pointer.current.x);
           setDrag(page ?? Number(e.target.value));

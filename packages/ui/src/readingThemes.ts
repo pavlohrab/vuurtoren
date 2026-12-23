@@ -11,6 +11,8 @@ export interface ReadingThemeTokens {
   bg: string;
   surface: string;
   surface2: string;
+  /** The brown of an edge around a chosen thing. */
+  tower: string;
   ink: string;
   muted: string;
   line: string;
@@ -41,6 +43,7 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     bg: "#fbf9f4",
     surface: "#f5f1e9",
     surface2: "#ece6db",
+    tower: "#5b4636",
     ink: "#26211c",
     muted: "#655c50",
     line: "#e2dbce",
@@ -68,6 +71,7 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     bg: "#f3ead6",
     surface: "#eee3cb",
     surface2: "#e6d9bd",
+    tower: "#5b4636",
     ink: "#3d3023",
     muted: "#6a5843",
     line: "#dccdb0",
@@ -95,6 +99,7 @@ export const READING_THEME_TOKENS: Record<ReadingThemeName, ReadingThemeTokens> 
     bg: "#0f0e0d",
     surface: "#161412",
     surface2: "#1d1a17",
+    tower: "#a89580",
     ink: "#c9c0b3",
     muted: "#8d8478",
     line: "#27231f",
@@ -127,6 +132,9 @@ export function readingThemeStyle(name: ReadingThemeName): Record<string, string
     "--bg": t.bg,
     "--surface": t.surface,
     "--surface-2": t.surface2,
+    // A field and a pressed button, as on a card.
+    "--sheet": t.surface,
+    "--tower": t.tower,
     "--ink": t.ink,
     "--ink-muted": t.muted,
     "--line": t.line,

@@ -30,7 +30,7 @@ const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMo
 /** Long enough for many Book pages: each heading, then two paragraphs. */
 const LONG = withHeadings(30, `${PARA} ${PARA}\n\n${PARA}`);
 
-const ribbon = (page: Page) => page.locator(".topbar .ribbon");
+const ribbon = (page: Page) => page.locator(".rbar .ribbon");
 /** The scrub bar; with the bars down it is hidden but keeps its place. */
 const scrub = (page: Page) => page.locator('.book-scrub input[aria-label="Where in the text"]');
 const ticks = (page: Page) => page.locator(".book-scrub-tick");
@@ -127,8 +127,8 @@ for (const [name, size] of [
 
         // Bars down: on a computer ⋯ and the filled ribbon float exactly where the bar has them;
         // on a phone they sit in the band at the bar's x centre, clear of the text.
-        const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-        const barRibbon = await boxOf(page, ".topbar .ribbon");
+        const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+        const barRibbon = await boxOf(page, ".rbar .ribbon");
         const spot = await emptyMiddle(page);
         await page.mouse.click(spot.x, spot.y);
         await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
@@ -157,7 +157,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await tickX(page)) + off);
           expect(await scrubPage(page)).toBe(marked);
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
 
           // A larger text size lays the pages out again: the tick moves to its page's new number.
@@ -172,7 +172,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await track(page)).first);
           await dragScrubTo(page, await tickX(page));
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
           await shot(page, SHOTS, `${size.viewport.width}-${mode}-tick-after-size`);
         } else {
@@ -457,6 +457,19 @@ for (const pages of ["turn", "scroll"] as const) {
   test.describe(`phone 360px, ${pages === "turn" ? "book" : "scroll"}: the keyboard over the search`, () => {
     test.use(PHONE);
 
+    test("the sheet keeps its height from Contents to a search with no hits", async ({ page }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await openContents(page);
+      const sheet = page.locator(".contents-panel");
+      await page.waitForTimeout(500);
+      const open = (await sheet.boundingBox())!;
+      await sheet.getByRole("tab", { name: "Highlights" }).click();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+      await searchField(page).fill("xyzzy");
+      await expect(sheet.locator(".contents-empty")).toBeVisible();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+    });
+
     test("the sheet fits above the keyboard, and its results still scroll to the last", async ({
       page,
     }) => {
@@ -497,3 +510,96 @@ for (const pages of ["turn", "scroll"] as const) {
     });
   });
 }
+
+test.describe("phone on its side, 800x200: the keyboard over the search", () => {
+  test.use({ viewport: { width: 800, height: 200 }, hasTouch: true, isMobile: true });
+
+  test("the search field stays clear of the status bar", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--native-safe-top", "24px"),
+    );
+    await searchFor(page, "dorp");
+    await page.waitForTimeout(600);
+    expect((await searchField(page).boundingBox())!.y).toBeGreaterThanOrEqual(24);
+    await expect(hits(page).first()).toBeInViewport({ ratio: 1 });
+    await shot(page, SHOTS, "800x200-search-safe-top");
+  });
+});
+
+test.describe("phone 412px: the sheet, its rows and the found words", () => {
+  test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("with the keyboard the sheet starts 24 px from the top", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await page.setViewportSize({ width: 412, height: 560 });
+    const sheet = page.locator(".contents-panel");
+    await expect.poll(async () => Math.round((await sheet.boundingBox())!.y)).toBe(24);
+    await shot(page, SHOTS, "412-search-keyboard");
+  });
+
+  test("a bookmark stands indented under its heading", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await expect(bookmarkRows(page)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await shot(page, SHOTS, "412-bookmark-row");
+    // How far the ribbon stands past the words of a heading of the same level.
+    for (const level of ["1", "2", "3"]) {
+      const past = await page.evaluate((level) => {
+        const row = document.querySelector<HTMLElement>(".contents-row")!;
+        const mark = document.querySelector<HTMLElement>(".contents-bm")!;
+        row.dataset["level"] = mark.dataset["level"] = level;
+        const x = (el: Element) => el.getBoundingClientRect().x;
+        return x(mark.querySelector(".ribbon-icon")!) - x(row.querySelector(".contents-row-text")!);
+      }, level);
+      expect(past, `level ${level}`).toBe(8);
+    }
+  });
+
+  test("every found word is tinted; the current one is stronger and underlined", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await hits(page).first().click();
+    await expect(marks(page).first()).toBeInViewport();
+    const look = (loc: ReturnType<typeof marks>) =>
+      loc.first().evaluate((el) => {
+        const s = getComputedStyle(el);
+        const alpha = /\/\s*([\d.]+)\)$/.exec(s.backgroundColor)?.[1];
+        return { alpha: Number(alpha), line: s.boxShadow };
+      });
+    expect(await look(tints(page))).toEqual({ alpha: 0.16, line: "none" });
+    const current = await look(marks(page));
+    expect(current.alpha).toBe(0.42);
+    expect(current.line).toMatch(/0px -2px 0px 0px inset$/);
+    await shot(page, SHOTS, "412-found-words");
+  });
+
+  test("F8 and Tab reach Undo while Contents is open, and Tab comes back", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await bookmarkRows(page)
+      .getByRole("button", { name: /^Remove/ })
+      .click();
+    const undo = page.getByRole("button", { name: "Undo" });
+    await expect(undo).toBeVisible();
+    await page.keyboard.press("F8");
+    for (let k = 0; k < 3 && !(await undo.evaluate((el) => el === document.activeElement)); k++)
+      await page.keyboard.press("Tab");
+    await expect(undo).toBeFocused();
+    const inPanel = () =>
+      page.evaluate(() => !!document.activeElement?.closest("#reader-contents"));
+    for (let k = 0; k < 3 && !(await inPanel()); k++) await page.keyboard.press("Tab");
+    expect(await inPanel()).toBe(true);
+    await page.keyboard.press("F8");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+  });
+});

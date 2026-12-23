@@ -83,7 +83,7 @@ describe.each(NAMES)("Practice after fiets went into %s from Anki", (anki) => {
     const soon = due < DAY0 + DAY;
     expect(o).toMatchObject({ due: soon ? 1 : 0, tomorrow: soon ? 0 : 1, newAvailable: 0 });
     expect(o.cardWords).toBe(3);
-    expect((await kit.services.lessonSources!(null)).tomorrow).toEqual(soon ? [] : ["vis"]);
+    expect((await kit.services.lessonSources!()).tomorrow).toEqual(soon ? [] : ["vis"]);
   });
 
   it.each([undefined, SKILLS])("asks neither by choice (skills: %s)", async (skills) => {
@@ -96,10 +96,10 @@ describe.each(NAMES)("Practice after fiets went into %s from Anki", (anki) => {
   it("is one of the mistakes until it is right", async () => {
     const kit = await todaySetup({ starter: [], events: history(DAY0 - HOUR) });
     await joinWords(kit.repo, "fiets", anki);
-    expect((await kit.services.lessonSources!(null)).mistakes).toEqual([anki]);
+    expect((await kit.services.slips("practice")).mistakes?.keys).toEqual([anki]);
     const [ex] = await kit.services.startPractice({ keys: ["fiets"], size: 5 });
     await answer(kit, ex!);
-    expect((await kit.services.lessonSources!(null)).mistakes).toEqual([]);
+    expect((await kit.services.slips("practice")).mistakes).toBeNull();
     // An exercise by choice grades no card (S9).
     expect(await reviewsToday(kit)).toEqual([]);
   });
@@ -145,27 +145,6 @@ describe("a word that was only met, merged into a card", () => {
     const items = (await kit.services.today())!.plan.steps.flatMap((s) => s.items);
     expect(items).toContain(ref.newWord("tas"));
     expect(items.filter((r) => r.includes("fiets"))).toEqual([]);
-  });
-
-  it("the words tapped in a text name it once", async () => {
-    const kit = await todaySetup({
-      starter: [],
-      events: [
-        {
-          type: "TextImported",
-          textId: "t",
-          title: "T",
-          lang: "nl",
-          source: { kind: "paste" },
-          content: "Een fiets.",
-        } as AppEvent,
-        ...both("fietsen", DAY0 + 5 * DAY, DAY0 - DAY),
-        ...met("fiets"),
-        ...met("fietsen"),
-      ],
-    });
-    await joinWords(kit.repo, "fiets", "fietsen");
-    expect((await kit.services.lessonSources!("t")).page!.keys).toEqual(["fietsen"]);
   });
 });
 

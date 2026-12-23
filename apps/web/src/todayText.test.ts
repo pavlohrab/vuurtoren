@@ -1,7 +1,15 @@
 import { type DayPlan, ref, studyDayStart } from "@app/core";
 import { describe, expect, it } from "vitest";
 import type { TodayView } from "./services/types.js";
-import { awayLine, countLine, doneLine, lessonsLine, nextLine } from "./todayText.js";
+import {
+  awayLine,
+  cardsLeft,
+  countLine,
+  doneLine,
+  lessonsLine,
+  nextLine,
+  tomorrowLine,
+} from "./todayText.js";
 
 interface Of {
   total: number;
@@ -134,5 +142,39 @@ describe("the line about the days away", () => {
   });
   it("one day", () => {
     expect(awayLine(back(1, []))).toBe("You were away for 1 day.");
+  });
+});
+
+describe("after the day's list", () => {
+  it("says what comes back tomorrow, and nothing when that is no word", () => {
+    expect(tomorrowLine({ items: 31, newStory: true }, false)).toBe(
+      "Tomorrow: 31 words come back.",
+    );
+    expect(tomorrowLine({ items: 1, newStory: true }, true)).toBe(
+      "Tomorrow: 1 word comes back, and a new story.",
+    );
+    expect(tomorrowLine({ items: 0, newStory: true }, true)).toBeNull();
+  });
+
+  it("cards are left as long as a lesson that is still open has some", () => {
+    const has = (cards: number) => ({
+      cards,
+      newWords: 5,
+      exercises: 0,
+      checks: 0,
+      grammar: 0,
+      from: null,
+    });
+    const day = view({ total: 20, done: 10, lessons: 2 });
+    const second = { index: 2, of: 2, left: 10, done: 0 };
+    expect(cardsLeft({ ...day, next: second, holds: [has(5), has(5)] })).toBe(true);
+    expect(cardsLeft({ ...day, next: second, holds: [has(5), has(0)] })).toBe(false);
+    expect(cardsLeft({ ...day, next: null, holds: [has(5), has(5)] })).toBe(false);
+    // Left halfway with only new words to go.
+    const begun = { ...second, done: 5, left: 5 };
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 0 }, holds: [has(5), has(5)] })).toBe(
+      false,
+    );
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 2 }, holds: [has(5), has(5)] })).toBe(true);
   });
 });

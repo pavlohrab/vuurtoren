@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Exercise } from "@app/core";
+import { type Exercise, correctionLine } from "@app/core";
 import type { Before } from "../services/todayTypes.js";
 import { type ExerciseFeedback, type ExerciseSubmit, useToast } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
@@ -21,6 +21,7 @@ import {
 } from "../services/errors.js";
 import type { AnswerResult, KnownUndo } from "../services/types.js";
 import { saving } from "./answerSaves.js";
+import { isListening } from "./lesson/prepare.js";
 import { countLessonToday } from "./lessonToday.js";
 import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
@@ -45,6 +46,8 @@ export interface Resume {
   skipped: number;
   missed?: ReadonlySet<string> | undefined;
   before?: Before | undefined;
+  retried?: ReadonlySet<string> | undefined;
+  secondGoes?: ReadonlyMap<string, string> | undefined;
 }
 
 export interface CheckFailed {
@@ -59,8 +62,10 @@ export interface SessionState {
   step: number;
   feedback: ExerciseFeedback | null;
   submitted: string | null;
-  /** After a miss, the word comes back at the end of the lesson (comeBack). */
+  /** After a miss, its second go is still ahead (comeBack). */
   comesBack: boolean;
+  /** The second go that each missed exercise brought, by id. */
+  secondGoes: ReadonlyMap<string, string>;
   /** Right answers in a row, for "5 right in a row". */
   streak: number;
   answered: Answered[];
@@ -118,7 +123,11 @@ export type SessionEvent =
   | { type: "left"; step: number }
   | { type: "another-asked" }
   | { type: "another-found"; step: number; more: Exercise | null }
-  | { type: "try-again" | "skip-speaking" | "skip-unheard" };
+  | { type: "try-again" | "skip-speaking" | "skip-one" | "skip-unheard" }
+  /** The answer that could not be saved was changed: Check takes the panel's place again. */
+  | { type: "edited" }
+  /** This device has no Dutch voice, which can be known only after the lesson began. */
+  | { type: "no-voice" };
 
 export function initSession(planned: Exercise[], resume?: Resume, before?: Before): SessionState {
   return {
@@ -128,12 +137,13 @@ export function initSession(planned: Exercise[], resume?: Resume, before?: Befor
     feedback: null,
     submitted: null,
     comesBack: false,
+    secondGoes: resume?.secondGoes ?? new Map(),
     streak: 0,
     answered: resume?.answered ?? [],
     skipped: resume?.skipped ?? 0,
     before: before ?? resume?.before ?? { done: 0, right: 0 },
     missed: resume?.missed ?? new Set(),
-    retried: new Set(),
+    retried: resume?.retried ?? new Set(),
     saidRight: new Set(),
     askedAnother: new Set(),
     busy: false,
@@ -187,9 +197,13 @@ function show(s: SessionState): SessionState {
   };
 }
 
-/** The second go of this word is taken back (a right retry, or said right), if still ahead. */
-function withoutSecondGo(s: SessionState, word: Exercise): Exercise[] {
-  return s.exercises.filter((x, i) => i <= s.index || !(x.key === word.key && isAgain(x)));
+/**
+ * The second go of this exercise is taken back (a right retry, or said right), if still ahead. The
+ * same word missed in another exercise keeps its own.
+ */
+function withoutSecondGo(s: SessionState, missed: Exercise): Exercise[] {
+  const again = s.secondGoes.get(missed.id);
+  return s.exercises.filter((x, i) => i <= s.index || x.id !== again);
 }
 
 /** Fewer pairs than this are no warm-up. */
@@ -226,7 +240,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
   switch (e.type) {
     case "answer-sent": {
       if (!current || s.busy || s.leaving) return s;
-      if (e.saidRight) return { ...s, busy: true, saidRight: new Set(s.saidRight).add(current.id) };
+      if (e.saidRight)
+        return { ...s, busy: true, error: null, saidRight: new Set(s.saidRight).add(current.id) };
       if (s.feedback) return s;
       return { ...s, busy: true, error: null, checkFailed: null };
     }
@@ -250,8 +265,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       let exercises = s.exercises;
       // Right now means no second go.
       if (e.result.correct && retried) exercises = withoutSecondGo(s, current);
-      // One second go per word: not again after a retry, and not for a second go itself.
-      let comesBack = false;
+      let secondGoes = s.secondGoes;
+      // One second go for each miss: not again after a retry, and not for a second go itself.
       const again = e.again;
       if (
         !e.result.correct &&
@@ -260,21 +275,27 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         again &&
         !s.saidRight.has(current.id)
       ) {
-        comesBack = true;
+        secondGoes = new Map(secondGoes).set(current.id, again.id);
         if (!exercises.some((x) => x.id === again.id)) exercises = [...exercises, again];
       }
+      const own = secondGoes.get(current.id);
+      const comesBack = !e.result.correct && exercises.some((x, i) => i > s.index && x.id === own);
+      const line = e.result.correct ? null : correctionLine(current, e.answer);
       return {
         ...s,
         exercises,
         answered,
         missed,
         comesBack,
+        secondGoes,
         streak: e.result.correct ? s.streak + 1 : 0,
         submitted: e.answer,
         feedback: {
           correct: e.result.correct,
           ...(e.result.note ? { note: e.result.note } : {}),
           ...(e.result.better ? { better: e.result.better } : {}),
+          ...(line ? { line } : {}),
+          ...(e.result.movedUp ? { movedUp: e.result.movedUp } : {}),
         },
         busy: false,
       };
@@ -315,6 +336,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         answered,
         missed,
         exercises: withoutSecondGo(s, current),
+        comesBack: false,
         feedback: { correct: true },
         busy: false,
       };
@@ -372,6 +394,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         retried: new Set(s.retried).add(current.id),
         feedback: null,
         submitted: null,
+        comesBack: false,
+        error: null,
       };
     }
 
@@ -382,10 +406,30 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       return advance({ ...s, exercises });
     }
 
+    // Skip: this one goes by unanswered, and later speaking stays.
+    case "skip-one":
+      return advance(s);
+
     case "skip-unheard": {
       // A dictation without a Dutch voice is skipped and counted.
-      if (current?.kind !== "dictation" && current?.kind !== "listen-build") return s;
+      if (!current || !isListening(current) || s.feedback) return s;
       return advance({ ...s, skipped: s.skipped + 1 });
+    }
+
+    case "edited":
+      return s.error && !s.checkFailed && !s.feedback ? { ...s, error: null } : s;
+
+    case "no-voice": {
+      // The later ones go now, so that they do not stand under "to go".
+      const isAhead = (x: Exercise, i: number) => i > s.index && isListening(x);
+      const gone = s.exercises.filter(isAhead);
+      if (!gone.length) return s;
+      return {
+        ...s,
+        exercises: s.exercises.filter((x, i) => !isAhead(x, i)),
+        comesBack: s.comesBack && !gone.some((x) => x.id === s.secondGoes.get(current?.id ?? "")),
+        skipped: s.skipped + gone.filter((x) => !isAgain(x)).length,
+      };
     }
   }
 }
@@ -402,10 +446,11 @@ interface SessionDeps {
   onLeft?: ((answered: Answered[]) => void) | undefined;
 }
 
+export const UNSAVED = "The answer could not be saved.";
+
 /** What a failed answer says, and whether it was the AI check. */
 function failure(e: unknown): { message: string; check?: CheckFailed } {
-  if (!(e instanceof AICheckError))
-    return { message: errorText(e, "The answer could not be saved.") };
+  if (!(e instanceof AICheckError)) return { message: errorText(e, UNSAVED) };
   const { go } = describeError(e);
   return {
     message: `${AI_CHECK_LEAD} ${errorText(e)}`,
@@ -488,7 +533,8 @@ export function usePracticeSession(
   /** Keeps the lesson for coming back: a marked word is out, as after Continue. */
   const keep = (state: SessionState) => {
     if (focusKey === undefined) return;
-    const { exercises, index, feedback, answered, skipped, missed, before } = withoutMarked(state);
+    const now = withoutMarked(state);
+    const { exercises, index, feedback, answered, skipped, missed, before } = now;
     const at = feedback !== null ? index + 1 : index;
     // Nothing left: coming back starts from the day as it is now.
     if (at >= exercises.length) {
@@ -503,6 +549,8 @@ export function usePracticeSession(
       skipped,
       missed,
       before,
+      retried: now.retried,
+      secondGoes: now.secondGoes,
       listening,
     };
     rememberLesson(kept.current);
@@ -547,8 +595,12 @@ export function usePracticeSession(
   };
 
   // Dictation needs a Dutch voice: without one the exercise is skipped and counted once.
-  const skipDictation =
-    (current?.kind === "dictation" || current?.kind === "listen-build") && !listening;
+  // One that was answered before the voice was looked for stays.
+  const skipDictation = !!current && isListening(current) && !listening && !s.feedback && !s.busy;
+  // The later ones go at once, before the next paint.
+  useLayoutEffect(() => {
+    if (!listening) dispatch({ type: "no-voice" });
+  }, [listening]);
   const skippedAt = useRef("");
   useEffect(() => {
     if (!skipDictation || skippedAt.current === shown) return;
@@ -556,9 +608,19 @@ export function usePracticeSession(
     dispatch({ type: "skip-unheard" });
   }, [skipDictation, shown]);
 
+  /** The answer sent last, for sending it again. */
+  const unsent = useRef<{ step: number; sub: ExerciseSubmit; ms: number } | null>(null);
+
   const submit = async (sub: ExerciseSubmit) => {
     if (!current || s.busy || s.feedback || s.leaving) return;
     const step = s.step;
+    // The same answer once more after a failed save took as long as it did the first time.
+    const before = unsent.current;
+    const ms =
+      before?.step === step && before.sub.answer === sub.answer
+        ? before.ms
+        : Date.now() - shownAt.current;
+    unsent.current = { step, sub, ms };
     dispatch({ type: "answer-sent" });
     // Leaving stops an AI check, and that sentence stays unanswered.
     sending.current = current.kind !== "use";
@@ -572,7 +634,7 @@ export function usePracticeSession(
             exerciseId: current.id,
             answer: sub.answer,
             hintsUsed: sub.hintsUsed,
-            ms: Date.now() - shownAt.current,
+            ms,
           },
           left.current?.signal,
         ),
@@ -593,8 +655,13 @@ export function usePracticeSession(
       sending.current = false;
       const failed = failure(e);
       settle({ type: "answer-failed", step, ...failed });
-      if (unsaved) toast("The answer could not be saved.", errorText(e));
+      if (unsaved) toast(UNSAVED, errorText(e));
     }
+  };
+
+  /** After a failed save: the same answer again. */
+  const sendAgain = () => {
+    if (unsent.current?.step === s.step) void submit(unsent.current.sub);
   };
 
   /**
@@ -618,10 +685,13 @@ export function usePracticeSession(
       refreshAfterAnswer(client);
       settle({ type: "said-right", step, exercise: current, result });
     } catch (e) {
+      const why = errorText(e, UNSAVED);
+      // The page or the exercise is gone, and with it the panel that would say it.
+      if (left.current?.signal.aborted || latestRef.current.step !== step) toast(UNSAVED, why);
       dispatch({
         type: "answer-failed",
         step,
-        message: errorText(e, "The answer could not be saved."),
+        message: why === UNSAVED ? UNSAVED : `${UNSAVED} ${why}`,
       });
     }
   };
@@ -726,11 +796,18 @@ export function usePracticeSession(
     if (once()) dispatch({ type: "skip-speaking" });
   };
 
+  /** Skip: this one only. */
+  const skipOne = () => {
+    if (once()) dispatch({ type: "skip-one" });
+  };
+
   return {
     state: s,
     current,
     skipDictation,
     submit,
+    sendAgain,
+    edited: () => dispatch({ type: "edited" }),
     saidRight,
     goNext,
     goOnUnchecked,
@@ -739,5 +816,6 @@ export function usePracticeSession(
     another,
     tryAgain,
     skipSpeaking,
+    skipOne,
   };
 }

@@ -196,11 +196,10 @@ describe("one lesson step (G5, G6, G9)", () => {
       rules.find((r) => r.selector === ".practice-move:not(.practice-first) .ex-card")!.body,
     ).toMatch(/animation:\s*practice-in var\(--dur\) var\(--ease-out\)/);
   });
-  it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
+  // The panel's own way in, k-result-in, is in packages/ui/src/motionCss.test.ts.
+  it("the band has no movement of its own, and the speaker pulses twice in --dur-slow", () => {
     const rules = cssRules(indexCss);
-    expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
-      /animation:\s*practice-rise var\(--dur\) var\(--ease-out\)/,
-    );
+    expect(rules.filter((r) => /ex-strip|k-result/.test(r.selector))).toEqual([]);
     expect(
       rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
         .body,

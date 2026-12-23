@@ -52,6 +52,17 @@ export function distractors(
   rng: Rng,
   by: "lemma" | "gloss" | ((w: WordData) => string | undefined) = "lemma",
 ): string[] {
+  return wrongChoices(word, pool, n, rng, by).map((c) => c.out);
+}
+
+/** The wrong options of `distractors`, each with the word it is from. */
+export function wrongChoices(
+  word: WordData,
+  pool: readonly WordData[],
+  n: number,
+  rng: Rng,
+  by: "lemma" | "gloss" | ((w: WordData) => string | undefined),
+): { w: WordData; out: string }[] {
   const output = (w: WordData): string | undefined =>
     typeof by === "function" ? by(w) : by === "gloss" ? firstGloss(w) : w.lemma;
 
@@ -73,7 +84,7 @@ export function distractors(
   const inRange = eligible.filter((c) => inBand(c.w, word, band));
   const familiar = inRange.filter((c) => isFamiliar(c.w));
   const others = inRange.filter((c) => !isFamiliar(c.w));
-  return [...familiar, ...others].slice(0, n).map((c) => c.out);
+  return [...familiar, ...others].slice(0, n);
 }
 
 function inBand(candidate: WordData, word: WordData, band: number): boolean {

@@ -74,6 +74,7 @@ import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
 import { CoverArtwork } from "../screens/library/LibraryTextCover.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { WordCards } from "./WordCards.js";
 
 const LONG = "verzekeringsmaatschappij";
 const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
@@ -1365,12 +1366,13 @@ const FOOTERS: [string, FooterCase][] = [
   ["Card not available", { entry: footerCard("unavailable") }],
   ["Busy", { busy: true, meaning: "to live", deck: "Core 2k" }],
   ["Loading", { entry: null }],
-  ["Failed", { entry: null, error: true }],
+  ["Failed", { entry: null, error: new Error("database is locked") }],
+  ["Failed, no connection", { entry: null, error: new Error("Failed to fetch") }],
 ];
 const footerState = (p: FooterCase) =>
   wordCardState({
     entry: FOOTER_WORD,
-    error: false,
+    error: null,
     native: true,
     busy: false,
     canUndo: null,
@@ -1469,6 +1471,7 @@ export function Elements() {
         <DeleteDialog />
         <Notices />
         <CardFooters />
+        <WordCards />
         <Covers />
         <Input label="A field at the end of the page" />
       </div>

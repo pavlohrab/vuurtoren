@@ -2,9 +2,11 @@
  * Scroll's marks in the margin: a filled ribbon beside the first line of each bookmarked
  * paragraph, except the one at the top, whose ribbon in the bar is filled instead. It is a layer
  * in the scrolling text (ScrollFlow's `margin`), so the marks move with the lines. On a computer
- * a click removes the bookmark; on a phone a mark takes no taps, since it would cover words.
+ * a click removes the bookmark, and × shows beside the mark under the mouse; on a phone a mark
+ * takes no taps, since it would cover words.
  */
 import { useLayoutEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useStableHandler } from "../../../useStableHandler.js";
 import { itemAtChar } from "../bookMath.js";
 import { WORD, wordStart } from "../flowAnchor.js";
@@ -12,11 +14,11 @@ import { removeBookmarkLabel } from "./places.js";
 
 /** The mark's ribbon, phone and computer. */
 const PHONE = { w: 8, h: 14 };
-const COMPUTER = { w: 10, h: 18 };
+const COMPUTER = { w: 12, h: 20 };
 /** A computer's click target around the ribbon, in px. */
 const HIT = 32;
 /** On a computer the ribbon stands this far right of the text, in px. */
-const GAP = 24;
+const GAP = 20;
 
 interface Spot {
   left: number;
@@ -109,6 +111,9 @@ export function MarginMarks({
             onClick={() => onRemove(m.annId)}
           >
             {ribbon}
+            <span className="margin-mark-x" aria-hidden>
+              <X size={14} />
+            </span>
           </button>
         ) : (
           <span

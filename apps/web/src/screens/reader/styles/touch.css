@@ -1,0 +1,7 @@
+/* Touch targets: the menu rows, sized for a finger. */
+@media (pointer: coarse) {
+  .rmenu-item {
+    min-height: 48px;
+    flex-shrink: 0;
+  }
+}

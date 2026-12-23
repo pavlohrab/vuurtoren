@@ -1,0 +1,532 @@
+/* Press and hold to select (annotations/useHoldSelect.ts). A long press is the reader's own, so
+   the phone opens no copy menu over a word. */
+.reader-turn .k-tok {
+  -webkit-touch-callout: none;
+}
+/* The hold cue: a line fills under the word over the hold, after a short wait so a tap shows
+   nothing. It is a background layer, so a glossed word keeps its English (its ::before) and a
+   grammar word its dots (their own layer, kept under the line). */
+@property --hold-w {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+.reader-turn .k-tok[data-pressing] {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: var(--hold-w) 2.5px;
+  animation: sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
+}
+.reader-turn .k-tok.k-tok--spot[data-pressing] {
+  background-image: linear-gradient(var(--accent), var(--accent)), var(--gdots);
+  background-repeat: no-repeat, repeat-x;
+  background-position:
+    left calc(100% - var(--gpad)),
+    1px 100%;
+  background-size:
+    var(--hold-w) 2.5px,
+    4px 3px;
+}
+/* A word to learn keeps its line beside the hold line. Its draw-in stays named, so it does not play
+   again when the finger lifts. */
+.reader-turn .k-tok[data-label="introduce"][data-pressing] {
+  background-image: var(--learn-line), linear-gradient(var(--accent), var(--accent));
+  background-position:
+    var(--learn-at),
+    left calc(100% - 1px);
+  background-size:
+    var(--learn-size),
+    var(--hold-w) 2.5px;
+}
+.reader-turn .k-tok[data-label="introduce"]:not([data-repeat])[data-pressing] {
+  animation:
+    k-learn-line var(--dur-slow) var(--ease-out) both,
+    sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
+}
+.reader-turn .k-tok.k-tok--spot[data-label="introduce"][data-pressing] {
+  background-image: var(--learn-line), linear-gradient(var(--accent), var(--accent)), var(--gdots);
+  background-repeat: no-repeat, no-repeat, repeat-x;
+  background-position:
+    var(--learn-at),
+    left calc(100% - var(--gpad)),
+    1px 100%;
+  background-size:
+    var(--learn-size),
+    var(--hold-w) 2.5px,
+    4px 3px;
+}
+@keyframes sel-hold-line {
+  to {
+    --hold-w: 100%;
+  }
+}
+/* The learner's highlights (annotations/HighlightLayer.tsx): a layer under the words, first in
+   the text, so it moves with the text and a page turn's copy carries it. The text is its own
+   stacking context, so the layer sits on the paper and under every word, its states, its grammar
+   dots and the tapped word's square. */
+.reader-turn {
+  isolation: isolate;
+}
+.hl-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* One box per line of a highlight, from its first character to its last on that line. */
+.hl-box {
+  position: absolute;
+}
+/* The one whose bar is open. */
+.hl-box[data-held] {
+  outline: 1.5px solid var(--tower);
+  outline-offset: 1px;
+}
+.hl-box[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-box[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-box[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-box[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-box[data-c="purple"] {
+  background: var(--hl-purple);
+}
+/* Search (annotations/SearchBox.tsx): while the search is on every match has an accent tint, and
+   the one jumped to a stronger one with a 2 px line under it, until the next tap. The matches'
+   words give up their to-learn fill (data-found), as under a highlight. Over a highlight there is
+   no tint (the text would lose its contrast in the dark themes): the highlight keeps its color,
+   a match has the line and the one jumped to an accent edge too. */
+/* A match's words give up their to-learn fill, as under a highlight; their line stays. */
+.reader-turn .k-tok[data-found][data-label="new"],
+.reader-turn .k-tok[data-found][data-label="introduce"] {
+  background-color: transparent;
+}
+.hl-box[data-c="found"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.hl-box[data-c="found"][data-on-hl] {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.hl-box[data-c="match"] {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.hl-box[data-c="match"][data-on-hl] {
+  background: none;
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    inset 0 0 0 1.5px var(--accent);
+}
+/* The selection (annotations/SelectionLayer.tsx): a box the size of the text area holds its tint
+   and its handles, so they never cover the bars when the text scrolls it away. Under the word
+   card and the bars. */
+.sel-clip {
+  position: fixed;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* One box per line, from the first selected character to the last on that line: the app's text
+   selection color, over the words. */
+.sel-box {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* The handles: a 44px wide hit area around a 2px bar, with a knob above the start and below
+   the end. */
+.sel-handle {
+  position: absolute;
+  width: 44px;
+  touch-action: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.sel-handle::before,
+.sel-handle::after {
+  content: "";
+  position: absolute;
+  background: var(--accent);
+}
+.sel-handle::before {
+  left: 21px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.sel-handle::after {
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.sel-handle[data-sel-handle="start"]::after {
+  top: -11px;
+}
+.sel-handle[data-sel-handle="end"]::after {
+  bottom: -11px;
+}
+/* The bar over a selection, and a highlight's: on a computer one row, the five colors and then the
+   actions. It sits on the text, so it wears the reading theme. */
+.sel-bar {
+  width: min(440px, calc(100vw - 16px));
+  padding: 0;
+  overflow: hidden;
+  font: 400 15px/1.4 var(--font-ui);
+  /* It has the focus itself when it opens (focusBar). */
+  outline: none;
+}
+.sel-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+.sel-bar-colors {
+  display: flex;
+  border-right: 1px solid var(--line);
+}
+.sel-swatch {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sel-swatch span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+/* A highlight's own color on its bar. */
+.sel-swatch[aria-pressed="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--tower);
+}
+.sel-swatch[data-c="yellow"] span {
+  background: var(--hl-yellow);
+}
+.sel-swatch[data-c="green"] span {
+  background: var(--hl-green);
+}
+.sel-swatch[data-c="blue"] span {
+  background: var(--hl-blue);
+}
+.sel-swatch[data-c="pink"] span {
+  background: var(--hl-pink);
+}
+.sel-swatch[data-c="purple"] span {
+  background: var(--hl-purple);
+}
+.sel-bar-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 14px/1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sel-bar-act + .sel-bar-act {
+  border-left: 1px solid var(--line);
+}
+.sel-bar-act svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-muted);
+}
+/* Its pane is open. */
+.sel-bar-act[aria-expanded="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 600;
+}
+/* Remove: an icon alone. */
+.sel-bar-remove {
+  width: 52px;
+  padding: 0;
+}
+.sel-bar :is(.sel-swatch, .sel-bar-act):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sel-swatch:hover span {
+    transform: scale(1.08);
+  }
+  .sel-bar-act:not([aria-expanded="true"]):hover {
+    background: var(--surface-2);
+  }
+}
+/* A finger on a wide screen. */
+@media (pointer: coarse) {
+  .sel-swatch {
+    width: 44px;
+  }
+}
+/* A phone: the five colors have a row of their own, Note and Translate share the one under it. */
+@media (max-width: 699px), (max-height: 559px) {
+  .sel-bar {
+    width: min(360px, calc(100vw - 16px));
+  }
+  .sel-bar-colors {
+    flex: 1 0 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sel-swatch {
+    flex: 1 1 0;
+    min-width: 44px;
+  }
+  .sel-bar-act {
+    flex: 1 1 0;
+  }
+  .sel-bar-remove {
+    flex: 0 0 52px;
+  }
+}
+/* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
+   colors it and its Dutch in the text. */
+.sel-bar-pane {
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+.tr-en {
+  margin: 0;
+  /* 24 px lines: an English word on the line under another is still a 24 px target away. */
+  line-height: 1.6;
+}
+/* An English word, inline in its sentence. A short one gets a 24 px wide target from padding
+   and as much negative margin (TranslatePop sets --tr-pl and --tr-pr), so the text never moves;
+   the padded word sits over its neighbors' edges, never their middles, so all of it takes its
+   tap. */
+.tr-w {
+  padding: 0 var(--tr-pr, 0px) 0 var(--tr-pl, 0px);
+  margin: 0 calc(-1 * var(--tr-pr, 0px)) 0 calc(-1 * var(--tr-pl, 0px));
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast) var(--ease-out);
+}
+/* The colors of an English word, and of a space between two marked words. They go on inline text
+   in both, so a run has one top and one bottom; the button around a word is as tall as its line.
+   The 1 px puts the box's foot where a 2 px underline with a 3 px offset ends. The colors never
+   reach the padding over a word's neighbors. */
+.tr-ink {
+  padding-bottom: 1px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.tr-w[data-short] {
+  position: relative;
+}
+.tr-w:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tr-w:hover {
+    text-decoration-color: var(--accent);
+  }
+}
+/* The English of the selected Dutch words: the selection's tint and an accent underline.
+   The line is a shadow, since a browser draws no text underline under a space on its own. */
+.tr-w[data-sel] .tr-ink,
+.tr-gap[data-sel] {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+/* The marked word has its line already, so the pointer adds none. */
+.tr-w[data-sel] {
+  text-decoration-color: transparent;
+}
+/* A tapped pair takes its color and loses the accent underline. */
+.tr-w[data-sel][data-c] .tr-ink,
+.tr-gap[data-sel][data-c] {
+  box-shadow: none;
+}
+.tr-w[data-c="yellow"] .tr-ink,
+.tr-gap[data-c="yellow"] {
+  background-color: var(--hl-yellow);
+}
+.tr-w[data-c="green"] .tr-ink,
+.tr-gap[data-c="green"] {
+  background-color: var(--hl-green);
+}
+.tr-w[data-c="blue"] .tr-ink,
+.tr-gap[data-c="blue"] {
+  background-color: var(--hl-blue);
+}
+.tr-w[data-c="pink"] .tr-ink,
+.tr-gap[data-c="pink"] {
+  background-color: var(--hl-pink);
+}
+.tr-w[data-c="purple"] .tr-ink,
+.tr-gap[data-c="purple"] {
+  background-color: var(--hl-purple);
+}
+/* Forced colors drop the tint and the shadow, and draw the transparent underline of every word:
+   only the marked words keep it. */
+@media (forced-colors: active) {
+  .tr-w:not([data-sel]) {
+    text-decoration-line: none;
+  }
+}
+.tr-none {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.tr-pane .k-sbs-wait {
+  width: 60%;
+}
+.tr-hint {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+/* With Translate or the note's pane open the bar keeps the side it had: it is no taller than
+   the room there (SelectionBar sets --bar-room), and the English or the note scrolls inside it. */
+.sel-bar--fit {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--bar-room);
+}
+.sel-bar--fit .sel-bar-row {
+  flex: none;
+}
+.sel-bar--fit .sel-bar-pane {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, under the bar's
+   row. A long one scrolls. */
+.sel-bar-note {
+  margin: 0;
+  max-height: min(30vh, 200px);
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-pane {
+  display: flex;
+  flex-direction: column;
+}
+:root .sel-bar .note-pane .k-textarea.k-textarea {
+  flex: 0 1 88px;
+  height: 88px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font: 400 15px/1.45 var(--font-ui);
+  resize: none;
+}
+:root .sel-bar .note-pane .k-textarea:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+.note-pane-row {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+:root .sel-bar .note-pane .k-btn--ghost {
+  padding-inline: 12px;
+}
+/* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note in the accent, right
+   after the highlight's last character and raised like a footnote mark, in the gap between the
+   line above's tails and this line's tallest letters. HighlightLayer sizes it (8 to 12 px) to
+   that gap and sets its target: the gap's height, 24 px wide, so it never covers a letter. */
+.hl-notes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.note-mark {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-mark[hidden] {
+  display: none;
+}
+/* The icons first in the text show only on a page turn's copy; the live page shows the buttons. */
+.hl-notes--icons .note-mark {
+  visibility: hidden;
+  pointer-events: none;
+}
+.book-leaf .hl-notes--icons .note-mark {
+  visibility: visible;
+}
+.note-mark svg {
+  position: absolute;
+}
+.note-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-mark:hover {
+    color: var(--ink);
+  }
+}
+/* Read by a screen reader, not shown. */
+.tr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Translate's colors are on the words: the selection's tint and handles give way. */
+.sel-clip--quiet {
+  visibility: hidden;
+}
+/* Its selection scrolled out of view: the bar waits until it is back. */
+.sel-bar--away {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The same wait, then the whole line at once: a tap still shows nothing. */
+  .reader-turn .k-tok[data-pressing] {
+    animation: sel-hold-line 1ms linear 200ms both;
+  }
+  .sel-swatch span,
+  .tr-w,
+  .tr-ink {
+    transition: none;
+  }
+}

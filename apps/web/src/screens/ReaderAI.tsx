@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { SentenceTurn } from "@app/ai";
 import { Button, Input, Spinner } from "@app/ui";
@@ -15,8 +15,6 @@ import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
 import { Markdown } from "./Markdown.js";
 import { useAIReady } from "./StoryForm.js";
-
-const pct = (v: number | null) => (v === null ? "not scored" : `${(v * 100).toFixed(1)}%`);
 
 /**
  * The word sheet's Sentence tab: the grammar found in the sentence, and "Explain this sentence"
@@ -175,73 +173,5 @@ function SentenceChat({
         </p>
       ) : null}
     </div>
-  );
-}
-
-/**
- * "Simplify this part" (started from the reader's "…" menu): a rewrite shown under the original,
- * re-scored. The text is untouched. It runs once when shown.
- */
-export function SimplifyPage({ text, onClose }: { text: string; onClose: () => void }) {
-  const services = useServices();
-  const simplify = useMutation({ mutationFn: () => services.aiSimplify(text) });
-  const started = useRef(false);
-  const { mutate } = simplify;
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    mutate();
-  }, [mutate]);
-  return (
-    <section className="stack reader-simplify" aria-label="Simplify this part">
-      <div className="row">
-        {simplify.isPending ? <Spinner label="Simplifying" /> : null}
-        <span className="k-hint">
-          {simplify.isPending ? "Simplifying this part…" : "Simplified part"}
-        </span>
-        <span style={{ flex: 1 }} />
-        {simplify.isError ? (
-          <Button variant="ghost" onClick={() => simplify.mutate()}>
-            Try again
-          </Button>
-        ) : null}
-        <Button variant="ghost" onClick={onClose}>
-          Hide
-        </Button>
-      </div>
-      {simplify.isError ? (
-        <p role="alert" className="error-text" style={{ margin: 0 }}>
-          {errorText(simplify.error)}
-        </p>
-      ) : null}
-      {simplify.data ? (
-        <div role="region" aria-label="Simplified part">
-          <p className="k-hint" style={{ margin: "0 0 8px" }}>
-            Words you know: {pct(simplify.data.before)} in the original, {pct(simplify.data.after)}{" "}
-            in the simplified version.
-          </p>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: 16,
-            }}
-          >
-            <div>
-              <h3 className="reader-ai-h">Original</h3>
-              <p lang="nl" className="reader-ai-text">
-                {text}
-              </p>
-            </div>
-            <div>
-              <h3 className="reader-ai-h">Simplified</h3>
-              <p lang="nl" className="reader-ai-text">
-                {simplify.data.simplified}
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </section>
   );
 }

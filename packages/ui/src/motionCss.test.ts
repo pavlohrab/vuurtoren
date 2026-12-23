@@ -277,6 +277,61 @@ describe("pairs (G8)", () => {
   });
 });
 
+describe("the panel after an answer (G5)", () => {
+  it("rises in --dur, and only fades with Movement off", () => {
+    const rules = cssRules(read("src/lessonFrame.css"));
+    const way = (on: string) =>
+      rules.find((r) => r.selector === `.k-result[data-motion="${on}"]`)!.body;
+    expect(way("on")).toMatch(/animation:\s*k-result-in var\(--dur\) var\(--ease-out\)/);
+    expect(way("off")).toMatch(/animation:\s*k-appear var\(--dur-fast\)/);
+  });
+  it("the round tick grows and draws itself only where the panel moves", () => {
+    const tick = cssRules(css).filter((r) => /ex-tick-(grow|draw)/.test(r.body));
+    expect(tick.map((r) => r.selector)).toEqual([
+      '.k-result[data-motion="on"] .ex-tick circle',
+      '.k-result[data-motion="on"] .ex-tick path',
+    ]);
+  });
+});
+
+describe("the chosen answer (G12, G13, G15)", () => {
+  const rules = () => cssRules(read("src/exercise/exercise.css"));
+  const body = (selector: string) => rules().find((r) => r.selector === selector)!.body;
+
+  it("right: the tick draws at 150 ms, and one ring of 3 px leaves the answer in 300 ms", () => {
+    expect(body(".practice-move .ex-mark--right path")).toMatch(
+      /animation:\s*ex-mark-draw var\(--dur\) var\(--ease-out\) var\(--mark-delay, 150ms\) backwards/,
+    );
+    expect(body(".practice-move .ex-card:not(.ex-card--missed) .ex-choice--right::after")).toMatch(
+      /animation:\s*ex-ring var\(--dur-slow\) var\(--ease-out\) 150ms/,
+    );
+    const ring = rules().filter((r) => r.at.includes("@keyframes ex-ring"));
+    expect(ring.at(-1)!.body).toMatch(/0 0 0 3px/);
+  });
+  it("the sparks leave as the tick finishes, and end gone", () => {
+    expect(body(".practice-move .ex-sparks i")).toMatch(
+      /ex-spark-fly var\(--dur-slow\) var\(--ease-out\) calc\(300ms \+ var\(--d\)\) both/,
+    );
+    expect(
+      rules()
+        .filter((r) => r.at.includes("@keyframes ex-spark-fade"))
+        .at(-1)!.body,
+    ).toMatch(/opacity:\s*0/);
+  });
+  it("wrong: the right answer turns green after the shake has begun, and nothing leaves it", () => {
+    expect(body(".practice-move .ex-card--missed .ex-choice--right")).toMatch(
+      /transition-delay:\s*200ms/,
+    );
+    expect(css + read("src/exercise/exercise.css")).not.toMatch(
+      /ex-card--missed \.ex-choice--right[^{]*\{[^}]*animation/,
+    );
+  });
+  it("all of it waits for a system that allows movement", () => {
+    for (const r of rules().filter((r) => r.selector.includes(".practice-move")))
+      expect(r.at, r.selector).toContain("@media (prefers-reduced-motion: no-preference)");
+  });
+});
+
 describe("a right answer (G14)", () => {
   it("Continue does not breathe", () => {
     expect(css).not.toMatch(/ex-breathe/);

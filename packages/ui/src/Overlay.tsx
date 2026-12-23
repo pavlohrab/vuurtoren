@@ -81,6 +81,8 @@ export interface PopoverProps {
   /** Accessible name of the popover content. */
   label?: string;
   className?: string;
+  /** Where the focus goes on close: `preventDefault` keeps it off the trigger. */
+  onCloseAutoFocus?: (e: Event) => void;
 }
 
 /** Popover anchored to a trigger element (the trigger must accept a ref and props). */
@@ -92,6 +94,7 @@ export function Popover({
   onOpenChange,
   label,
   className,
+  onCloseAutoFocus,
 }: PopoverProps) {
   return (
     <RPopover.Root
@@ -107,6 +110,7 @@ export function Popover({
           sideOffset={6}
           collisionPadding={12}
           {...(label ? { "aria-label": label } : {})}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
         >
           {children}
         </RPopover.Content>

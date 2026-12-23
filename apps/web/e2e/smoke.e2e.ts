@@ -50,7 +50,7 @@ async function changeTextSize(page: Page): Promise<void> {
 
 async function answerOneExercise(page: Page): Promise<void> {
   await page.goto("/practice");
-  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await takesTaps(page, place);
@@ -61,6 +61,8 @@ async function answerOneExercise(page: Page): Promise<void> {
   const cont = page.getByRole("button", { name: /Continue/ });
   const second = place.and(page.locator('[aria-valuetext^="2 of "]'));
   await expect(cont.or(second)).toBeVisible();
+  // The panel takes no press in its first 400 ms.
+  await page.waitForTimeout(450);
   if (await cont.isVisible()) await cont.click();
   await expect(second).toBeVisible();
 }

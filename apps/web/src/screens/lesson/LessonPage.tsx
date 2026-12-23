@@ -1,9 +1,12 @@
-/** /lesson: the day's lesson, the one that Today's card describes. */
-import { useQueryClient } from "@tanstack/react-query";
+/**
+ * /lesson: the day's lesson, the one that Today's card describes. After the day's list `?due=1` is
+ * a lesson of more words that are due, and `?more=1` one of more new words.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Skeleton } from "@app/ui";
+import { Button, Skeleton } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -11,11 +14,18 @@ import type { Before } from "../../services/todayTypes.js";
 import type { TodayLesson } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PageHeader } from "../../shell/PageHeader.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { answersSaved } from "../answerSaves.js";
 import { isPlanned } from "../lessonCounts.js";
 import { countLessonToday } from "../lessonToday.js";
 import { readStartOptions } from "../practiceOptions.js";
-import { cameBackFromTopic, clearLesson, type LiveLesson, liveLesson } from "../practiceReturn.js";
+import {
+  cameBackToLesson,
+  clearLesson,
+  type LiveLesson,
+  liveLesson,
+  rememberLessonEntry,
+} from "../practiceReturn.js";
 import type { Answered } from "../practiceSession.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { useLeaveLesson } from "./leave.js";
@@ -23,8 +33,9 @@ import { offSkills, useLessonSaved } from "./prepare.js";
 import { Session } from "./Session.js";
 import { BackLink, backFor, Summary } from "./Summary.js";
 
-/** Under this the day's lesson is kept; no list of words has this name. */
-const DAY_KEY = "\u0000day";
+type Which = "day" | "due" | "more";
+/** Under this a lesson is kept; no list of words has this name. */
+const keyOf = (which: Which) => `\u0000${which}`;
 
 type Kept = LiveLesson<Exercise, Answered>;
 type DayPhase =
@@ -33,7 +44,11 @@ type DayPhase =
   | { name: "session"; exercises: Exercise[]; before: Before; resume?: Kept; noVoice?: boolean }
   | { name: "summary"; answered: Answered[]; skipped: number; ms: number };
 
-const openOf = ({ exercises, index }: Kept) => exercises.slice(index).filter(isPlanned);
+/** Its own exercises without an answer. One that is open for Try again has had its answer. */
+const openOf = ({ exercises, index, answered }: Kept) =>
+  exercises
+    .slice(index)
+    .filter((x) => isPlanned(x) && !answered.some((a) => a.exercise.id === x.id));
 
 /** Whether the lesson kept in memory has open what the day has open, and as much of it done. */
 function sameLesson(kept: Kept, { exercises, before }: TodayLesson): boolean {
@@ -48,7 +63,14 @@ function sameLesson(kept: Kept, { exercises, before }: TodayLesson): boolean {
 }
 
 export function LessonPage() {
-  const { from } = useSearch({ from: "/lesson" });
+  const { due, more } = useSearch({ from: "/lesson" });
+  const which: Which = due ? "due" : more ? "more" : "day";
+  return <Lesson key={which} which={which} />;
+}
+
+function Lesson({ which }: { which: Which }) {
+  const { from, next: byChoice } = useSearch({ from: "/lesson" });
+  const focusKey = keyOf(which);
   const entry = useRouterState({ select: (s) => s.location.state.__TSR_key });
   const services = useServices();
   const client = useQueryClient();
@@ -60,16 +82,19 @@ export function LessonPage() {
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
-  const cameBack = useRef(cameBackFromTopic(entry));
+  const cameBack = useRef(cameBackToLesson(entry));
+  // Once, as on Practice.
+  useEffect(() => rememberLessonEntry(undefined), []);
 
   useEffect(() => {
     let here = true;
-    const make = async (): Promise<DayPhase | null> => {
+    const read = async (): Promise<DayPhase | null> => {
       // An answer of the lesson that was just left still counts.
       await answersSaved();
-      const kept = liveLesson<Exercise, Answered>(DAY_KEY);
-      // Back from a grammar page with only second goes left, which no list knows of.
-      if (kept && cameBack.current && openOf(kept).length === 0)
+      const kept = liveLesson<Exercise, Answered>(focusKey);
+      // Back from a grammar page with only second goes left, which no list knows of. A lesson after
+      // the list goes on as it was: its next one has other words.
+      if (kept && cameBack.current && (which !== "day" || openOf(kept).length === 0))
         return { name: "session", exercises: kept.exercises, before: kept.before, resume: kept };
       const [ai] = await Promise.all([
         client
@@ -80,11 +105,20 @@ export function LessonPage() {
       ]);
       const off = offSkills();
       const noVoice = noVoiceNow();
-      const day = await services.startToday({
+      const opts = {
         noVoice,
         ...(ai?.configured && readStartOptions().ai ? { aiSentences: true } : {}),
         ...(off.length ? { off } : {}),
-      });
+      };
+      if (which !== "day") {
+        const exercises = await (which === "due"
+          ? services.startMoreDue(opts)
+          : services.startMoreWords(opts));
+        return exercises.length
+          ? { name: "session", exercises, before: { done: 0, right: 0 } }
+          : null;
+      }
+      const day = await services.startToday(opts);
       if (!day?.exercises.length) return null;
       // Left in this run of the app: with the second goes that were still to come.
       if (kept && sameLesson(kept, day))
@@ -101,11 +135,20 @@ export function LessonPage() {
           !off.includes("listening"),
       };
     };
-    make().then(
+    read().then(
       (next) => {
         if (!here) return;
         startedAt.current = Date.now();
         if (next) setPhase(next);
+        else if (byChoice && which === "day")
+          // The day is finished: what Today offers then, the words that are still due.
+          void navigate({
+            to: "/lesson",
+            search: { due: "1", ...(from ? { from } : {}), next: "1" },
+            replace: true,
+          });
+        else if (byChoice)
+          void navigate({ to: "/practice", search: { start: "1" }, replace: true });
         else void navigate({ to: "/", replace: true });
       },
       (error: unknown) => {
@@ -115,8 +158,13 @@ export function LessonPage() {
     return () => {
       here = false;
     };
-  }, [services, client, navigate, run]);
+  }, [services, client, navigate, run, which, focusKey, byChoice, from]);
 
+  /** Makes the lesson, again or the next one. */
+  const make = () => {
+    setPhase({ name: "loading" });
+    setRun((n) => n + 1);
+  };
   if (phase.name === "loading" || phase.name === "failed")
     return (
       <div className="page page--list practice">
@@ -130,10 +178,7 @@ export function LessonPage() {
             <ErrorNotice
               error={phase.error}
               title="The lesson could not be prepared."
-              onRetry={() => {
-                setPhase({ name: "loading" });
-                setRun((n) => n + 1);
-              }}
+              onRetry={make}
             />
           </>
         ) : (
@@ -155,7 +200,7 @@ export function LessonPage() {
           listening
           noVoice={phase.noVoice}
           title="Lesson"
-          focusKey={DAY_KEY}
+          focusKey={focusKey}
           onFinish={(answered, skipped) => {
             clearLesson();
             saved(answered);
@@ -187,9 +232,30 @@ export function LessonPage() {
             onContinueDue={() => void navigate({ to: "/practice", search: { start: "1" } })}
             reviewSkills={readStartOptions().skills}
           />
+          {which === "due" ? <NextDue onStart={make} /> : null}
         </div>
       )}
       {inspector.portal}
+    </div>
+  );
+}
+
+/** At the end of a lesson of more due words: the next ones, while there are any. */
+function NextDue({ onStart }: { onStart: () => void }) {
+  const services = useServices();
+  const due = useQuery({
+    queryKey: ["moreToday", "end"],
+    queryFn: () => answersSaved().then(() => services.moreDue()),
+    // What the lesson before this one left is not shown.
+    gcTime: 0,
+  });
+  if (!due.data) return null;
+  return (
+    <div className="practice-next-due" data-look="0.5">
+      <Button size="lg" onClick={onStart}>
+        {NEW_TEXTS.moreDue(due.data.refs.length)}
+      </Button>
+      <p className="k-hint">{NEW_TEXTS.moreDueHint}</p>
     </div>
   );
 }

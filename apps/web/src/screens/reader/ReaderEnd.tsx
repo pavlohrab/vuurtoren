@@ -1,0 +1,108 @@
+import { Link } from "@tanstack/react-router";
+import { Button } from "@app/ui";
+import { TextComplete } from "../TextComplete.js";
+import type { ReadingView } from "../../services/types.js";
+import { NewsCredit } from "./NewsCredit.js";
+import { ReaderEndBar } from "./ReaderBar.js";
+import { StoryCredit } from "./StoryCredit.js";
+
+/** From this many tapped words, the end of the text offers to practice them. */
+const PRACTICE_FROM = 2;
+
+/** Where a story or a news text comes from. */
+function Credit({ sourceRef }: { sourceRef: ReadingView["text"]["sourceRef"] }) {
+  return (
+    <>
+      <StoryCredit sourceRef={sourceRef} />
+      <NewsCredit sourceRef={sourceRef} />
+    </>
+  );
+}
+
+/** The finish screen. */
+export function ReaderFinish({
+  textId,
+  text,
+  book,
+  onReadAgain,
+}: {
+  textId: string;
+  text: ReadingView["text"];
+  book: boolean;
+  onReadAgain: () => void;
+}) {
+  return (
+    <>
+      <ReaderEndBar title={text.title} lang={text.lang} />
+      <div className="reader-page">
+        <TextComplete
+          textId={textId}
+          title={text.title}
+          wordCount={text.wordCount}
+          onReadAgain={onReadAgain}
+        />
+        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
+        {book ? <Credit sourceRef={text.sourceRef} /> : null}
+      </div>
+    </>
+  );
+}
+
+/** The end of the text, under its last words. */
+export function ReaderEnd({
+  textId,
+  sourceRef,
+  book,
+  pageTaps,
+  finishing,
+  onFinish,
+}: {
+  textId: string;
+  sourceRef: ReadingView["text"]["sourceRef"];
+  book: boolean;
+  /** The words tapped, by page. */
+  pageTaps: ReadonlyMap<number, readonly string[]>;
+  finishing: boolean;
+  onFinish: () => void;
+}) {
+  // The words to practice at the end: all of the text's taps.
+  const endTaps = [...new Set([...pageTaps.values()].flat())];
+  return (
+    <>
+      {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
+          credits on the finish screen instead. */}
+      {book ? null : <Credit sourceRef={sourceRef} />}
+      {endTaps.length >= PRACTICE_FROM ? (
+        <section className="page-end" aria-label="Practice the words you tapped">
+          <div className="page-end-chips" lang="nl">
+            {/* The same list as the count and the link: in one flow a page with no taps of its
+                own still shows the text's words. */}
+            {endTaps.slice(0, 6).map((k) => (
+              <span key={k} className="page-end-chip">
+                {k}
+              </span>
+            ))}
+            {endTaps.length > 6 ? (
+              <span className="page-end-chip">+{endTaps.length - 6}</span>
+            ) : null}
+          </div>
+          <Link
+            to="/practice"
+            search={{ words: endTaps.join(","), start: "1", from: `text:${textId}` }}
+            className="k-btn k-btn--secondary"
+          >
+            Practice these {endTaps.length} words
+          </Link>
+        </section>
+      ) : null}
+      {book ? null : (
+        <div className="scroll-end">
+          {/* Only this ends the text: a fling to the bottom does not. */}
+          <Button variant="primary" disabled={finishing} onClick={onFinish}>
+            Finish
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}

@@ -145,6 +145,89 @@ describe("WordCardFooter", () => {
     expect(popped(container)).toBeUndefined();
   });
 
+  describe("the focus after a press", () => {
+    const button = (name: string) => screen.getByRole("button", { name });
+    const press = async (name: string) => {
+      button(name).focus();
+      await userEvent.keyboard("{Enter}");
+    };
+
+    it("goes to the first button when the pressed one is taken away", async () => {
+      const { rerender } = render(footer("none"));
+      await press("Learn “to live”");
+      rerender(footer("none", "wonen", true));
+      rerender(footer("added"));
+      expect(button("Undo")).toHaveFocus();
+    });
+
+    it("goes to the first button when Undo goes without a press", async () => {
+      const { rerender } = render(footer("added"));
+      await userEvent.tab();
+      expect(button("Undo")).toHaveFocus();
+      rerender(footer("none"));
+      expect(button("Learn “to live”")).toHaveFocus();
+    });
+
+    it("comes back when the buttons were off for a while and lost it", async () => {
+      const { rerender } = render(footer("none"));
+      await press("I know it");
+      rerender(footer("none", "wonen", true));
+      // A browser takes the focus off a button that is turned off.
+      (document.activeElement as HTMLElement).blur();
+      rerender(footer("none"));
+      expect(button("Learn “to live”")).toHaveFocus();
+    });
+
+    it("comes back to Try again when the word fails a second time", async () => {
+      const { rerender } = render(footer("failed"));
+      await press("Try again");
+      rerender(footer("failed", "wonen", true));
+      (document.activeElement as HTMLElement).blur();
+      rerender(footer("loading"));
+      rerender(footer("failed"));
+      expect(button("Try again")).toHaveFocus();
+    });
+
+    it("stays where the person has moved it", async () => {
+      const page = (name: string, busy = false) => (
+        <>
+          <input aria-label="elsewhere" />
+          {footer(name, "wonen", busy)}
+        </>
+      );
+      const { rerender } = render(page("none"));
+      await press("Learn “to live”");
+      rerender(page("none", true));
+      screen.getByRole("textbox").focus();
+      rerender(page("added"));
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    });
+
+    it("is not taken back once the person has left, even for nowhere", async () => {
+      const page = (name: string, busy = false) => (
+        <>
+          <p>a paragraph</p>
+          {footer(name, "wonen", busy)}
+        </>
+      );
+      const { rerender } = render(page("none"));
+      await press("Learn “to live”");
+      rerender(page("none", true));
+      await userEvent.click(screen.getByText("a paragraph"));
+      rerender(page("added"));
+      expect(document.body).toHaveFocus();
+    });
+
+    it("is not moved without a press, or to another word", async () => {
+      const { rerender } = render(footer("none"));
+      rerender(footer("added"));
+      expect(document.body).toHaveFocus();
+      await press("Undo");
+      rerender(footer("none", "huis"));
+      expect(document.body).toHaveFocus();
+    });
+  });
+
   it("no pop for a person with reduced motion", () => {
     lessMotion(true);
     const { container, rerender } = render(footer("learning"));
@@ -180,8 +263,6 @@ describe("the footer offers what today's card offers", () => {
   it.each(cases)(
     "$status, $state, marked $markedKnown, by hand $overridden, own cards $native",
     ({ state, native, ...anki }) => {
-      // Set by hand and Anki away: the footer keeps only the button that still works.
-      if (anki.status === "unavailable" && anki.overridden) return;
       const e: InspectorEntry = {
         ...entry,
         state,
@@ -203,12 +284,21 @@ describe("the footer offers what today's card offers", () => {
           onRelearn={noop}
         />,
       );
-      const today = [...container.querySelectorAll("button:not(.k-inspector-expand)")].map((b) => {
+      const today = [
+        ...container.querySelectorAll<HTMLButtonElement>("button:not(.k-inspector-expand)"),
+      ].map((b) => {
         const name = b.textContent ?? "";
-        return ACT.find(([re]) => re.test(name))?.[1] ?? (e.anki.noteIds.length ? "learn" : "add");
+        const act =
+          ACT.find(([re]) => re.test(name))?.[1] ?? (e.anki.noteIds.length ? "learn" : "add");
+        return { act, off: b.disabled };
       });
       const now = wordCardState({ entry: e, error: false, native, busy: false, canUndo: null });
-      expect(now.acts.map((a) => a.act)).toEqual(today);
+      const acts = now.acts.map((a) => ({ act: a.act, off: now.disabled ?? false }));
+      // Set by hand and Anki away: the footer keeps only the button that still works. A known
+      // word of your own cards needs no Anki and is as today.
+      if (anki.status === "unavailable" && anki.overridden && !(native && state === "known"))
+        expect(acts).toEqual([{ act: native ? "followPractice" : "followAnki", off: false }]);
+      else expect(acts).toEqual(today);
     },
   );
 });

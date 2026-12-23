@@ -9,38 +9,40 @@
   gap: 16px;
   align-items: start;
 }
-.cr-cover {
+:is(.cr-cover, .opt-cover) {
   position: relative;
   display: block;
   overflow: hidden;
 }
-.cr-cover > .k-cover {
+:is(.cr-cover, .opt-cover) > .k-cover {
   width: 100%;
   min-height: 0;
   aspect-ratio: 4 / 5;
   border-radius: 0;
 }
+/* Optional's covers (.opt-cover) are drawn the same. */
 /* A picture or drawing has its title small in a dark band at the bottom (the mock's .cov--art). */
-.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) {
+:is(.cr-cover, .opt-cover) > .k-cover:is([data-image], .lib-illustrated-cover) {
   justify-content: flex-end;
   gap: 0;
   padding: 0;
   background: #24201d;
 }
-.cr-cover > .k-cover[data-image] .k-cover-img {
+:is(.cr-cover, .opt-cover) > .k-cover[data-image] .k-cover-img {
   height: 80%;
 }
-.cr-cover > .k-cover[data-image]::after {
+:is(.cr-cover, .opt-cover) > .k-cover[data-image]::after {
   content: "";
   position: absolute;
   inset: 0 0 20%;
   z-index: -1;
   background: linear-gradient(0deg, #24201d, transparent 32%);
 }
-.cr-cover > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
+:is(.cr-cover, .opt-cover) > .k-cover:is([data-image], .lib-illustrated-cover) .k-cover-title {
   position: relative;
   margin: 0;
-  padding: 0 8px 9px 11px;
+  /* 8 px at the right in the mock: where letters get whole pixels, "De verloren" needs 2 more. */
+  padding: 0 5px 9px 11px;
   border: 0;
   background: none;
   box-shadow: none;
@@ -52,11 +54,11 @@
   /* Lines are filled as in the mock, not balanced. */
   text-wrap: wrap;
 }
-.cr-cover > .lib-illustrated-cover .k-cover-rule,
-.cr-cover > .k-cover[data-image] .k-cover-top {
+:is(.cr-cover, .opt-cover) > .lib-illustrated-cover .k-cover-rule,
+:is(.cr-cover, .opt-cover) > .k-cover[data-image] .k-cover-top {
   display: none;
 }
-.cr-cover.k-skeleton {
+:is(.cr-cover, .opt-cover).k-skeleton {
   aspect-ratio: 4 / 5;
 }
 .cr-line {
@@ -135,7 +137,7 @@
   .cr {
     grid-template-columns: minmax(0, 1fr);
   }
-  .cr-cover {
+  :is(.cr-cover, .opt-cover) {
     width: 92px;
   }
   .cr-cover .k-cover-title {

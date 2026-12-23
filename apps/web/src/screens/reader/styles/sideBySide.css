@@ -1,0 +1,12 @@
+/* Side by side in the book and in Scroll: a sentence and its English stay on one page. Sentences are
+   short, so they aren't justified (it stretched a full line); paragraphs get a clear gap. */
+:is(.book, .scroll-flow) .k-sbs-row {
+  break-inside: avoid;
+}
+:is(.book, .scroll-flow) .k-sbs-para {
+  margin-bottom: 1.6em;
+}
+/* A heading belongs to the paragraph under it: about Read's 0.5em gap, not a paragraph gap. */
+:is(.book, .scroll-flow) .k-sbs-para:has(> .k-sbs-row[data-head]) {
+  margin-bottom: 0.4em;
+}

@@ -67,3 +67,18 @@ describe("AddToAnki", () => {
     expect(deckName("A::B::C::D")).toBe("D");
   });
 });
+
+describe("the deck line", () => {
+  it("has the deck's name apart from the words before it", () => {
+    render(
+      <AddToAnki
+        deck="Vuurtoren::Nederlands::Reading"
+        options={options}
+        onDeckChange={() => {}}
+        label="New cards go to"
+      />,
+    );
+    expect(screen.getByText("Reading")).toHaveClass("k-add-anki-deckname");
+    expect(screen.getByRole("button").textContent).toBe("New cards go to Reading");
+  });
+});

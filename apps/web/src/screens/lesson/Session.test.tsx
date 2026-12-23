@@ -1,6 +1,6 @@
 /** The frame of a running lesson: leaving, saving, keys, focus and taps. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
@@ -8,8 +8,10 @@ import { App } from "../../App.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import * as androidListen from "../../platform/androidListen.js";
 import { closeTopmost } from "../../shell/backStack.js";
-import { clearLesson } from "../practiceReturn.js";
+import { layout } from "../../shell/testLayout.js";
+import { clearLesson, rememberLessonEntry } from "../practiceReturn.js";
 
 const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
 /** Questions with the right answer first. */
@@ -31,9 +33,9 @@ const lesson = (n: number): Exercise[] =>
 /** The app, on `before` first, with a lesson of these questions at `path`. */
 async function run(
   path: string,
-  { items = 3, before = "/words", more = {} as Partial<AppServices> } = {},
+  { items = 3, before = "/words", native = false, more = {} as Partial<AppServices> } = {},
 ) {
-  const mock = createMockServices({ latencyMs: 0 });
+  const mock = createMockServices({ latencyMs: 0, native });
   delete mock.comeBack;
   const exercises = lesson(items);
   const answerExercise = vi.fn<AppServices["answerExercise"]>(async (x, a) => ({
@@ -88,6 +90,16 @@ function slow() {
 
 /** The question on the screen takes taps, 300 ms after it came. */
 const rested = () => act(() => new Promise<void>((r) => setTimeout(r, 310)));
+
+/** Leaves as the lesson's own link does: for a page that Back comes back from. */
+const byLink = async (app: Awaited<ReturnType<typeof run>>) => {
+  rememberLessonEntry(app.history.location.state);
+  act(() => app.history.push("/settings?section=ai"));
+  await waitFor(() => expect(frame()).toBeNull());
+};
+
+/** The panel after an answer takes presses, 400 ms after it came. */
+const panelRested = () => act(() => new Promise<void>((r) => setTimeout(r, 410)));
 
 const LEAVE = {
   "×": (user: ReturnType<typeof userEvent.setup>) =>
@@ -165,32 +177,162 @@ describe("where leaving goes", () => {
   it("a lesson started on Practice goes back to its start page", async () => {
     const app = await run("/practice?start=1", { before: "/practice" });
     await app.user.keyboard("{Escape}");
-    await app.user.click(await screen.findByRole("button", { name: /^Start/ }));
+    await app.user.click(await screen.findByRole("button", { name: "Tap the pairs" }));
     await screen.findByRole("region", { name: "Exercise" });
     await app.user.keyboard("{Escape}");
-    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Tap the pairs" })).toBeVisible();
     expect(app.at()).toBe("/practice");
   });
 
-  it("Esc closes the word panel first, then the lesson", async () => {
+  it.each([
+    ["Esc", LEAVE.Esc],
+    ["Back", LEAVE.Back],
+  ])("%s closes the word card first, then the lesson", async (_way, leave) => {
     const app = await run(WORDS);
-    await app.user.keyboard("1");
+    // After a miss the Dutch stands on the panel.
+    await app.user.keyboard("2");
     await next();
-    await rested();
+    await panelRested();
     await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
-    await app.user.keyboard("{Escape}");
+    await leave(app.user);
     expect(shell).toHaveAttribute("data-inspector", "closed");
     expect(frame()).not.toBeNull();
-    await app.user.keyboard("{Escape}");
+    await leave(app.user);
     await waitFor(() => expect(app.at()).toBe("/library"));
   });
 });
 
-describe("a lesson by choice that was left", () => {
+describe("the word card of a lesson's word that has no English", () => {
+  const SENTENCE = "Een boot vaart door de grachten.";
+  const asks = (over: object) => ({
+    startPractice: async () => [
+      {
+        id: "q",
+        kind: "cloze-typed",
+        skill: "recall",
+        key: "gracht",
+        instruction: "Fill in the missing word",
+        prompt: {
+          text: "Een boot vaart door de ____.",
+          sentence: SENTENCE,
+          blank: [23, 31],
+          hint: "canal",
+        },
+        answer: "grachten",
+        ...over,
+      } as Exercise,
+    ],
+  });
+  /** The entry of a word that no dictionary here knows. */
+  const inspectForm = vi.fn<AppServices["inspectForm"]>(async (form, sentence) => ({
+    ...(await createMockServices({ latencyMs: 0 }).inspectForm("onbekendwoord", sentence)),
+    key: form,
+    lemma: form,
+    surface: form,
+    glosses: [],
+  }));
+  const tap = async (name: string, over = {}) => {
+    const own = createMockServices({ latencyMs: 0, native: true });
+    delete own.comeBack;
+    const { user } = await run(WORDS, { more: { ...own, ...asks(over), inspectForm } });
+    await rested();
+    // The sentence stands in the panel after a miss; after a right answer it does not (L34).
+    await user.type(screen.getByRole("textbox"), "xx{Enter}");
+    await next();
+    await panelRested();
+    const word = document.querySelector<HTMLElement>(`.ex-strip-dutch [data-word="${name}"]`);
+    await user.click(word ?? screen.getAllByRole("button", { name })[0]!);
+    return screen.findByRole("region", { name });
+  };
+
+  it("says the exercise's meaning, on the button too", async () => {
+    const card = await tap("grachten");
+    expect(card.querySelector(".card-meaning")).toHaveTextContent("canal");
+    expect(within(card).getByRole("button", { name: "Learn “canal”" })).toBeInTheDocument();
+    expect(inspectForm).toHaveBeenLastCalledWith("grachten", SENTENCE, "gracht");
+  });
+
+  it("another word of the sentence does not get it", async () => {
+    const card = await tap("boot");
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("canal");
+    expect(inspectForm).toHaveBeenLastCalledWith("boot", SENTENCE, undefined);
+  });
+
+  it("another word spelled like the exercise's word does not get it", async () => {
+    const sentence = "Hij is bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Hij ____ bij zijn broer.", sentence, blank: [4, 6], hint: "to be" },
+      answer: "is",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("to be");
+  });
+
+  it("a form that the sentence has twice gets none: the place is not known", async () => {
+    const sentence = "Wij zijn bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Wij ____ bij zijn broer.", sentence, blank: [4, 8], hint: "to be" },
+      answer: "zijn",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
+  });
+
+  it("a grammar topic's word does not get it", async () => {
+    expect(await tap("grachten", { fromTopic: true })).toHaveTextContent("No meaning yet");
+  });
+});
+
+describe("the word card over the lesson on a phone", () => {
+  beforeEach(() => layout("phone"));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["Esc", LEAVE.Esc],
+    ["Back", LEAVE.Back],
+  ])("%s closes the card first, then the lesson", async (_way, leave) => {
+    const app = await run(WORDS);
+    await app.user.keyboard("2");
+    await next();
+    await panelRested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    await waitFor(() => expect(document.querySelector(".k-sheet .k-wc")).not.toBeNull());
+    await leave(app.user);
+    await waitFor(() => expect(document.querySelector(".k-sheet")).toBeNull());
+    expect(frame()).not.toBeNull();
+    await leave(app.user);
+    await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card when the lesson goes on", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["phone", 3],
+    ["computer", 3],
+    ["phone", 1],
+  ] as const)("closes on a %s, in a lesson of %i", async (kind, items) => {
+    layout(kind);
+    const app = await run(WORDS, { items });
+    await app.user.keyboard("2");
+    const on = await next();
+    await panelRested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    const card = () => document.querySelector(".k-sheet .k-wc, [data-inspector='open']");
+    await waitFor(() => expect(card()).not.toBeNull());
+    fireEvent.click(on);
+    await waitFor(() => expect(card()).toBeNull());
+  });
+});
+
+describe("a lesson by choice that was left through its own link", () => {
   const back = async (app: Awaited<ReturnType<typeof run>>) => {
-    act(() => app.history.push("/practice?words=een"));
+    act(() => app.history.back());
     await screen.findByRole("region", { name: "Exercise" });
   };
 
@@ -198,8 +340,7 @@ describe("a lesson by choice that was left", () => {
     const save = slow();
     const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await save.done();
     await back(app);
     await asked("twee");
@@ -210,8 +351,7 @@ describe("a lesson by choice that was left", () => {
     const save = slow();
     const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await back(app);
     await asked("twee");
     await save.done();
@@ -223,8 +363,7 @@ describe("a lesson by choice that was left", () => {
     const answerExercise = () => new Promise<never>((_, no) => (fail = no));
     const app = await run(WORDS, { more: { answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await act(async () => fail(new Error("disk full")));
     expect(await screen.findByText("The answer could not be saved.")).toBeInTheDocument();
     await back(app);
@@ -233,6 +372,16 @@ describe("a lesson by choice that was left", () => {
 
   it("does not come back when its last question was answered", async () => {
     const app = await run(WORDS, { items: 1 });
+    await app.user.keyboard("1");
+    await next();
+    await byLink(app);
+    act(() => app.history.back());
+    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull();
+  });
+
+  it("left with Esc it is over", async () => {
+    const app = await run(WORDS);
     await app.user.keyboard("1");
     await next();
     await app.user.keyboard("{Escape}");
@@ -307,6 +456,8 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   const app = await run(WORDS);
   await rested();
   await app.user.click(screen.getByRole("button", { name: /een-en/ }));
+  await next();
+  await panelRested();
   await app.user.click(await next());
   await asked("twee");
   const now = performance.now();
@@ -318,6 +469,21 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   await app.user.click(screen.getByRole("button", { name: /twee-en/ }));
   clock.mockRestore();
   expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
+});
+
+it("a tap as the panel arrives does not go on", async () => {
+  const app = await run(WORDS);
+  await app.user.keyboard("1");
+  const go = await next();
+  expect(go).toHaveFocus();
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(now + 80);
+  await app.user.click(go);
+  expect(document.querySelector(".ex-prompt")).toHaveTextContent("een");
+  clock.mockReturnValue(now + 501);
+  await app.user.click(go);
+  clock.mockRestore();
+  await asked("twee");
 });
 
 describe("a question nobody could have read", () => {
@@ -383,7 +549,7 @@ describe("a question nobody could have read", () => {
       kind: "meet",
       skill: "recognition",
       key: "vier",
-      instruction: "New word",
+      instruction: "A new word",
       prompt: { text: "vier" },
       answer: "vier",
     } as Exercise;
@@ -452,4 +618,262 @@ it("a lesson that could not be prepared says so, with a way to try again", async
   expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+});
+
+describe("the bottom bar", () => {
+  const word = {
+    id: "meet-vier",
+    kind: "meet",
+    skill: "recognition",
+    key: "vier",
+    instruction: "A new word",
+    prompt: { text: "vier" },
+    answer: "vier",
+  } as Exercise;
+  const pairs = {
+    id: "pairs-1",
+    kind: "pairs",
+    skill: "recognition",
+    key: "een",
+    instruction: "Tap the pairs",
+    prompt: { text: "" },
+    pairs: [{ nl: "een", en: "one" }],
+    answer: "",
+  } as Exercise;
+  const of = (...exercises: Exercise[]) =>
+    run(WORDS, {
+      native: true,
+      more: {
+        startPractice: vi.fn(async () => exercises),
+        undoKnown: vi.fn(async () => {}),
+      } as Partial<AppServices>,
+    });
+  const bar = () => within(screen.getByTestId("lesson-foot"));
+
+  it("a new word: both buttons are in it, and a choice has none", async () => {
+    const app = await of(word, lesson(1)[0]!);
+    expect(bar().getByRole("button", { name: /Got it/ })).toBeVisible();
+    expect(bar().getByRole("button", { name: "I know it" })).toBeVisible();
+    await rested();
+    await app.user.click(bar().getByRole("button", { name: /Got it/ }));
+    await asked("een");
+    expect(screen.queryByTestId("lesson-foot")).toBeNull();
+  });
+
+  it("takes no tap in its first 300 ms", async () => {
+    const app = await of(word, lesson(1)[0]!);
+    await app.user.click(bar().getByRole("button", { name: /Got it/ }));
+    expect(document.querySelector(".ex-meet-word")).toBeInTheDocument();
+  });
+
+  it("the pairs: Continue is in it, off until the last pair", async () => {
+    const app = await of(pairs, lesson(1)[0]!);
+    const go = () => bar().getByRole("button", { name: /^Continue/ });
+    expect(go()).toBeDisabled();
+    await rested();
+    await app.user.click(screen.getByRole("button", { name: "een" }));
+    await app.user.click(screen.getByRole("button", { name: "one" }));
+    expect(go()).toBeEnabled();
+    await app.user.click(go());
+    await asked("een");
+  });
+
+  it("a held Enter presses no button of a new word in it", async () => {
+    await of(word, lesson(1)[0]!);
+    // False: the browser does not press the button.
+    const held = { key: "Enter", repeat: true };
+    expect(fireEvent.keyDown(bar().getByRole("button", { name: /Got it/ }), held)).toBe(false);
+  });
+});
+
+describe("the result of an answer", () => {
+  it("a miss in a topic session comes back once at the end, and not a second time", async () => {
+    const comeBack = createMockServices({ latencyMs: 0 }).comeBack!;
+    const topical = { ...lesson(1)[0]!, topic: "de-het", fromTopic: true as const };
+    const app = await run(TOPIC, {
+      more: { startTopicPractice: vi.fn(async () => [topical]), comeBack },
+    });
+    await app.user.keyboard("2");
+    await next();
+    await app.user.keyboard("{Enter}");
+    expect(await screen.findByText(/Missed earlier/)).toBeVisible();
+    await app.user.keyboard("2");
+    await next();
+    await app.user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+  });
+
+  it.each([
+    ["right", "1"],
+    ["wrong", "2"],
+  ])("Where you met it stands under a %s answer, with the sentence", async (_name, key) => {
+    const met = "Ze woont in een mooie stad met veel grachten.";
+    const app = await run(WORDS, {
+      more: {
+        startPractice: vi.fn(async () => [{ ...lesson(1)[0]!, metIn: { text: met } }]),
+      },
+    });
+    await app.user.keyboard(key);
+    await next();
+    const line = screen.getByText(/Where you met it:/).closest("p");
+    expect(line).toHaveTextContent(met);
+  });
+});
+
+const said = () => document.querySelector(".k-lesson-counts [role=status]")!.textContent;
+const panel = () => document.querySelector<HTMLElement>(".k-lesson > .k-result")!;
+
+describe("the counts in a lesson that changes", () => {
+  it("what this device can't play is not to go", async () => {
+    const heard = { ...lesson(1)[0]!, id: "d-vier", kind: "dictation", choices: undefined };
+    const [first, last] = lesson(2) as [Exercise, Exercise];
+    await run(WORDS, {
+      more: { startPractice: async () => [first, heard as unknown as Exercise, last] },
+    });
+    await waitFor(() => expect(said()).toBe("2 exercises to go"));
+  });
+
+  const say = {
+    id: "s-een",
+    kind: "say",
+    skill: "recall",
+    key: "een",
+    instruction: "Say this sentence",
+    prompt: { text: "Dat is een.", sentence: "Dat is een." },
+    answer: "Dat is een.",
+  } as Exercise;
+
+  /** A lesson that starts with a sentence to say; the phone hears `heard`, one at each try. */
+  async function saying(heard: string[]) {
+    vi.spyOn(androidListen, "androidListenAvailable").mockResolvedValue(true);
+    vi.spyOn(androidListen, "androidListen").mockImplementation(async () => heard.shift()!);
+    const app = await run(WORDS, {
+      more: {
+        startPractice: async () => [say, lesson(1)[0]!],
+        comeBack: async (x) => ({ ...x, id: `${x.id}-again`, repeat: true }),
+      },
+    });
+    const speak = async () => {
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Hold to speak/ })).toBeEnabled(),
+      );
+      await app.user.keyboard("m");
+      await next();
+    };
+    return { ...app, speak };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a miss stands under to retry, and a right Try again takes it away", async () => {
+    const app = await saying(["Dat was", "Dat is een."]);
+    await app.speak();
+    expect(said()).toBe("1 answered, 1 to retry, 1 exercise to go");
+    expect(panel()).toHaveTextContent("This word comes back at the end of the lesson.");
+    await panelRested();
+    await app.user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(place()).toBe("1 of 2");
+    await app.speak();
+    expect(said()).toBe("1 answered, 1 exercise to go");
+  });
+
+  it("a missed Try again still says that it comes back", async () => {
+    const app = await saying(["Dat was", "Dat was"]);
+    await app.speak();
+    await panelRested();
+    await app.user.click(screen.getByRole("button", { name: "Try again" }));
+    await app.speak();
+    expect(said()).toBe("1 answered, 1 to retry, 1 exercise to go");
+    expect(panel()).toHaveTextContent("This word comes back at the end of the lesson.");
+  });
+
+  it("left at Try again, the lesson goes on with it as a second go", async () => {
+    const app = await saying(["Dat was", "Dat is een."]);
+    await app.speak();
+    await panelRested();
+    await app.user.click(screen.getByRole("button", { name: "Try again" }));
+    await byLink(app);
+    act(() => app.history.back());
+    await screen.findByRole("region", { name: "Exercise" });
+    await app.speak();
+    const sent = vi.mocked(app.services.answerExercise).mock.calls.map(([x]) => x.repeat);
+    expect(sent).toEqual([undefined, true]);
+    expect(said()).toBe("1 answered, 1 exercise to go");
+  });
+});
+
+describe("an answer that could not be saved", () => {
+  /** The first `times` saves fail. */
+  async function failing(times: number, exercises = lesson(2)) {
+    let left = times;
+    const stored: { id: string; answer: string }[] = [];
+    const answerExercise = vi.fn<AppServices["answerExercise"]>(async (x, a) => {
+      if (left-- > 0) throw new Error("Disk is full");
+      stored.push({ id: x.id, answer: a.answer });
+      const correct = a.answer === x.answer;
+      return { grade: correct ? "good" : "again", correct };
+    });
+    const app = await run(WORDS, {
+      more: { answerExercise, startPractice: async () => exercises },
+    });
+    return { ...app, answerExercise, stored };
+  }
+
+  it("the panel says so with the reason, without Continue, and the counts stay", async () => {
+    const app = await failing(1);
+    await app.user.keyboard("1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Disk is full$/);
+    expect(panel()).toHaveTextContent("The answer could not be saved.");
+    expect(within(panel()).queryByRole("button", { name: /Continue|Finish/ })).toBeNull();
+    expect(panel()).toHaveAttribute("data-tone", "none");
+    expect(document.querySelector("[data-result]")).toBeNull();
+    expect(said()).toBe("2 exercises to go");
+  });
+
+  it("Try again sends the same answer, which is stored and counted once", async () => {
+    const app = await failing(2);
+    await app.user.keyboard("1");
+    for (let i = 0; i < 2; i++) {
+      await waitFor(() => expect(app.answerExercise).toHaveBeenCalledTimes(i + 1));
+      const again = await screen.findByRole("button", { name: "Try again" });
+      expect(again).toHaveFocus();
+      await app.user.keyboard("{Enter}");
+    }
+    await next();
+    expect(app.stored).toEqual([{ id: "q-een", answer: "een-en" }]);
+    // The time to answer is that of the first press.
+    expect(new Set(app.answerExercise.mock.calls.map(([, a]) => a.ms)).size).toBe(1);
+    expect(said()).toBe("1 answered, 1 exercise to go");
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+  });
+
+  it("a changed answer brings Check back, so the old one is not sent", async () => {
+    const typed = {
+      ...lesson(1)[0]!,
+      kind: "cloze-typed",
+      prompt: { text: "Ik heb ____ fiets.", sentence: "Ik heb een fiets." },
+      choices: undefined,
+      answer: "een",
+    } as unknown as Exercise;
+    const app = await failing(1, [typed]);
+    const field = screen.getByRole("textbox");
+    await app.user.type(field, "ee{Enter}");
+    await screen.findByRole("button", { name: "Try again" });
+    expect(field).toHaveFocus();
+    await app.user.type(field, "n");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Check/ })).toBeEnabled();
+    await app.user.keyboard("{Enter}");
+    await next();
+    expect(app.stored).toEqual([{ id: "q-een", answer: "een" }]);
+  });
+
+  it("another choice can be made in its place", async () => {
+    const app = await failing(1);
+    await app.user.keyboard("1");
+    await screen.findByRole("button", { name: "Try again" });
+    await app.user.keyboard("2");
+    await next();
+    expect(app.stored).toEqual([{ id: "q-een", answer: "wrong" }]);
+  });
 });

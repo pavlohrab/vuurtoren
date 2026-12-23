@@ -1,0 +1,156 @@
+/* The foot (ReaderFoot.tsx): Book's scrub line with the place and the time left, and Scroll's line.
+   Its height is part of the page's: the text must not move when a measure here changes. */
+.book-chrome {
+  flex: none;
+  width: min(100%, 420px);
+  margin: 4px auto 0;
+  padding: 10px 22px 14px;
+  box-sizing: border-box;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+/* No ruled line over the foot (siteLook.css and phoneBars.css draw one). */
+:root[data-book] .book-chrome[data-look] {
+  box-shadow: none;
+}
+.book-left {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font: 400 12px/1.4 var(--font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.book-left.scroll-left {
+  justify-content: center;
+}
+/* Without a scrub line (Scroll, or a text of one page) the line stands alone. */
+.book-left:first-child {
+  margin-top: 0;
+}
+.book-chrome:has(> .book-left:first-child) {
+  padding-top: 8px;
+}
+/* A phone's foot lies over the page: it keeps its height, so it covers no more of the text. */
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .book-chrome[data-look] {
+    width: 100%;
+    margin: 0;
+    padding: 0 22px calc(6px + var(--safe-bottom, 0px));
+  }
+  :root[data-book] .book-chrome[data-look]:has(> .book-left:first-child) {
+    padding-bottom: calc(4px + var(--safe-bottom, 0px));
+  }
+}
+/* A 1 px line, the dot, and a taller target around both. */
+.book-scrub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 0 4px;
+}
+.book-scrub input {
+  width: 100%;
+  height: 28px;
+  margin: -2px 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.book-scrub input::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--line-strong);
+}
+.book-scrub input::-moz-range-track {
+  height: 1px;
+  background: var(--line-strong);
+}
+.book-scrub input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.book-scrub input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 3px var(--bg);
+}
+/* A tick for each screen with a bookmark: it stands 2 px above the track, so it shows over the
+   part read as well. It takes no taps; a drag near it snaps (BookScrub.tsx). */
+.book-scrub-tick {
+  position: absolute;
+  bottom: calc(50% - 5px);
+  width: 1.5px;
+  height: 10px;
+  margin-left: -0.75px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.book-scrub-bubble {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font: 600 12px/1.3 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A tap in the middle hides the bars; another brings them back. The text stays put. */
+:root[data-book] .rbar,
+:root[data-book] .sidebar {
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+:root[data-book-bare] .rbar {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  /* Hidden, its buttons leave the Tab order too: ⋯ is the way in. After the fade. */
+  visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur);
+}
+:root[data-book-bare] .book-chrome {
+  transform: translateY(30%);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .sidebar {
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-vp,
+  .scroll-lift,
+  .book-chrome,
+  :root[data-book] .rbar,
+  :root[data-book] .sidebar {
+    transition: none;
+  }
+}

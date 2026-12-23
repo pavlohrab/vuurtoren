@@ -931,7 +931,7 @@ describe("the number of a grammar lesson", () => {
     });
     await sync(kit, again);
     const v = await counted(again);
-    expect(v.next).toEqual({ index: 1, of: 1, left: 3, done: 2 });
+    expect(v.next).toEqual({ index: 1, of: 1, left: 3, done: 2, cards: 0 });
     expect(v.progress).toMatchObject({ total: 5, done: 2 });
     for (const e of (await start(again)).exercises) await answer(again, e);
     expect((await look(again)).progress).toMatchObject({ total: 5, done: 5, finished: true });
@@ -950,7 +950,7 @@ describe("the number of a grammar lesson", () => {
     await counted(again);
     const v = await look(again);
     expect(v.progress).toMatchObject({ total: 8, done: 3, finished: false });
-    expect(v.next).toEqual({ index: 1, of: 1, left: 5, done: 3 });
+    expect(v.next).toEqual({ index: 1, of: 1, left: 5, done: 3, cards: 0 });
     expect((await start(again)).exercises).toHaveLength(5);
   });
 

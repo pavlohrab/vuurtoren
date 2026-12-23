@@ -54,6 +54,36 @@ function answer(
 
 const ids = (s: SessionState) => s.exercises.map((x) => x.id);
 
+describe("the lines of the panel", () => {
+  const choice: Exercise = {
+    ...ex("canal", "meaning-choice", "gracht"),
+    pairOf: { canal: { nl: "de gracht", en: "canal" }, garden: { nl: "de tuin", en: "garden" } },
+  };
+
+  it("a wrong choice brings the line with both words, a right one none", () => {
+    const s = initSession([choice]);
+    expect(answer(s, false, null, "garden").feedback?.line).toBe(
+      "de gracht is the canal. The garden is de tuin.",
+    );
+    expect(answer(s, true, null, "canal").feedback).toEqual({ correct: true });
+    expect(answer(s, false, null, "bridge").feedback).toEqual({ correct: false });
+  });
+
+  it("an answer that moves the word up says so", () => {
+    const s = initSession([choice]);
+    const movedUp = { rung: 2 as const, first: true };
+    const moved = practiceSession(practiceSession(s, { type: "answer-sent" }), {
+      type: "answered",
+      step: s.step,
+      exercise: choice,
+      answer: "canal",
+      result: { ...result(true), movedUp },
+      again: null,
+    });
+    expect(moved.feedback).toEqual({ correct: true, movedUp });
+  });
+});
+
 describe("practiceSession", () => {
   it("starts at the first exercise, or where a resumed lesson was", () => {
     const fresh = initSession([ex("a"), ex("b")]);
@@ -457,6 +487,13 @@ describe("practiceSession", () => {
   });
 });
 
+it("skip-one leaves out this exercise only, and later speaking stays", () => {
+  const s = practiceSession(initSession([ex("a", "say"), ex("b", "say"), ex("c")]), {
+    type: "skip-one",
+  });
+  expect([s.index, s.exercises.length]).toEqual([1, 3]);
+});
+
 describe("I know it on a new word", () => {
   const meet = (key: string) => ({ ...ex(`meet-${key}`, "meet", key), prompt: { text: key } });
   const choice = (key: string) => ex(`choice-${key}`, "word-choice", key);
@@ -566,4 +603,9 @@ describe("I know it on a new word", () => {
       null,
     ]);
   });
+});
+
+it("skip-one is not counted as a listening exercise without a voice", () => {
+  const s = practiceSession(initSession([ex("a", "say"), ex("b")]), { type: "skip-one" });
+  expect(s.skipped).toBe(0);
 });

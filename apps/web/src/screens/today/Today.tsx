@@ -1,15 +1,16 @@
 /** Today: the page the app opens on, with the day's lesson first. */
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import { NoticeLine, PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
-import { readLocal, writeLocal } from "../../storage/local.js";
+import { writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
 import { DoneCard } from "./DoneCard.js";
 import { LessonPlate } from "./LessonPlate.js";
+import { MoveWords } from "./MoveWords.js";
 import { NothingToday } from "./NothingToday.js";
 import { Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
@@ -18,14 +19,14 @@ import { SetupCard } from "./SetupCard.js";
 import { TodayNotes } from "./TodayNotes.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
+import { useEnterStarts } from "./useEnterStarts.js";
+import { useFirstWeek } from "./useMoreToday.js";
+import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
 import { useTodayView } from "./useTodayView.js";
 import "./today.css";
 
-/** Set when the last answer of today() had no list: words in Anki. */
-const NONE_KEY = "vuurtoren.today.none";
-
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
-type SectionName = "TodayNotes" | CardName | "ContinueReading" | "Coast" | "Optional";
+type SectionName = "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "Coast" | "Optional";
 
 function cardOf(view: TodayView | null): CardName {
   if (!view) return "SetupCard";
@@ -40,7 +41,7 @@ export function sectionsOf(
   view: TodayView | null,
   anki: boolean,
 ): SectionName[] {
-  if (anki) return ["TodayNotes", "ContinueReading", "Coast", "Optional"];
+  if (anki) return ["TodayNotes", "ContinueReading", "MoveWords", "Coast", "Optional"];
   const card = cardOf(view);
   const work: SectionName[] =
     first === "reading" ? ["ContinueReading", card] : [card, "ContinueReading"];
@@ -51,11 +52,13 @@ export function Today() {
   const services = useServices();
   const today = useTodayView();
   const view = today.view ?? null;
+  // Asked on every kind of day, so that the first done day knows it already.
+  useFirstWeek(view !== null);
   const native = useNativeMode();
   const known = useNativeModeKnown();
   // A list from today() says the words are here, whatever the count of them said.
   // After a day without a list, no lesson card stands here while this one is read.
-  const [hadNone] = useState(() => readLocal(NONE_KEY) === "1");
+  const hadNone = useHadNoList();
   useEffect(() => {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
@@ -67,6 +70,7 @@ export function Today() {
     queryFn: () => services.route(),
     enabled: today.view === null || today.failed,
   });
+  useEnterStarts(anki);
   const stop = view?.plan.stop ?? route.data?.state.place;
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
@@ -92,13 +96,14 @@ export function Today() {
     ),
     LessonPlate: () => card(view && <LessonPlate view={view} quiet={!lessonFirst} />),
     DoneCard: () => card(view && <DoneCard view={view} />),
-    NothingToday: () => card(<NothingToday view={view} />),
+    NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
       <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
     ),
+    MoveWords: () => <MoveWords />,
     Coast: () => <Coast view={view} />,
-    Optional: () => <Optional view={view} />,
+    Optional: () => <Optional view={view} known={!today.loading} />,
   };
   return (
     <div className="page td-page" data-look="0.5">

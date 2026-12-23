@@ -173,6 +173,30 @@ describe("Words you met while reading", () => {
     expect(await met(kit)).toBeNull();
   });
 
+  it("a word tapped under both of its names is asked once, and leaves with one lesson", async () => {
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        ...textOf("t1", 400),
+        cards([
+          { key: "fietsen", id: 7000 },
+          { key: "fiets", id: 7001 },
+        ]),
+        ...tapped("t1", ["fietsen"], AT_9 - 2 * HOUR),
+        ...tapped("t1", ["fiets", "brug"], AT_9 - HOUR),
+      ],
+      starter: [],
+    });
+    await joinWords(kit.repo, "fietsen", "fiets");
+    kit.dropCaches();
+    const [, stayed] = [...(await kit.repo.nativeWordsNow("nl"))][0]!;
+    vi.spyOn(kit.repo, "planAt").mockResolvedValue(null);
+    vi.spyOn(kit.today, "reviewPlan").mockResolvedValue(null);
+    expect((await met(kit))!.keys.sort()).toEqual(["brug", stayed].sort());
+    await practice(kit, [stayed]);
+    expect((await met(kit))!.keys).toEqual(["brug"]);
+  });
+
   it("a word practiced weeks ago stays out when it is tapped again", async () => {
     const before = answered("brug", DAY0 - 40 * 24 * HOUR, { due: DAY0 + 40 * 24 * HOUR });
     const kit = await todaySetup({ events: [...tappedFour(), before] });

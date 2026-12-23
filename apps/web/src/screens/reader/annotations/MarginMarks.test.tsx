@@ -40,4 +40,39 @@ describe("MarginMarks", () => {
     expect(sweeps()).toBe(1);
     expect(container.querySelectorAll(".margin-mark")).toHaveLength(7);
   });
+
+  it("on a computer the mark stands 20 px right of the text and has its ×; a phone's has none", () => {
+    // The text column ends at 500 px, the scroller at 600 px.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const right = this.classList.contains("k-reader") ? 500 : 0;
+      const width = this.classList.contains("margin-marks") ? 600 : 0;
+      return { left: 0, right: right || width, top: 0, width, height: 0 } as DOMRect;
+    });
+    const draw = (removable: boolean) =>
+      render(
+        <div>
+          <div className="k-reader">
+            <span className="k-tok" data-i={0}>
+              w
+            </span>
+          </div>
+          <MarginMarks
+            marks={[{ char: 0, annId: "b", quote: "w" }]}
+            topChar={99}
+            removable={removable}
+            onRemove={() => {}}
+            charOf={() => 0}
+          />
+        </div>,
+      );
+    const computer = draw(true);
+    const mark = computer.container.querySelector<HTMLElement>(".margin-mark")!;
+    // The ribbon is 12 px wide in a 32 px button.
+    expect(mark.style.left).toBe(`${500 + 20 + 6 - 16}px`);
+    expect(mark.querySelector(".margin-mark-x svg")).toBeInTheDocument();
+    computer.unmount();
+    expect(draw(false).container.querySelector(".margin-mark-x")).toBeNull();
+  });
 });

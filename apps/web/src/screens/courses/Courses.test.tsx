@@ -90,6 +90,7 @@ describe("Courses", () => {
     expect(stad).toHaveAttribute("aria-pressed", "true");
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await waitFor(() => expect(panel).toHaveTextContent(/stad/));
+    expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
   });
 
   it("adds a unit's words to Anki from a preview with the book's sentence", async () => {

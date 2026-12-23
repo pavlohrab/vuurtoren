@@ -138,7 +138,16 @@ export interface TodayView {
    * finished, unless the server is still asked about words that are left (`progress.finished`).
    */
   next:
-    { index: number; of: number; left: number | null; done: number } | { review: number } | null;
+    | {
+        index: number;
+        of: number;
+        left: number | null;
+        done: number;
+        /** Cards still to ask in a lesson that was begun. */
+        cards?: number;
+      }
+    | { review: number }
+    | null;
 }
 
 /**
@@ -401,6 +410,8 @@ export interface AnswerResult {
   better?: string;
   /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
   next?: ItemState;
+  /** This answer opened the word's next rung; `first` the first time this device says so. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 /** Grammar hits over Your texts (the grammar index). */
@@ -618,9 +629,10 @@ export interface AppServices
   /**
    * The inspector entry of a word as it appears in a sentence outside Your texts (a Talk message, a
    * practice sentence): the sentence is analyzed to find the word's lemma, and is the
-   * entry's context. Without the language server the form itself is looked up.
+   * entry's context. Without the language server the word is `word`, else the one that the
+   * dictionary on the device names, else the form itself.
    */
-  inspectForm(form: string, sentence?: string): Promise<InspectorEntry>;
+  inspectForm(form: string, sentence?: string, word?: string): Promise<InspectorEntry>;
   /**
    * The words of a text: its new words (see `pickTextWords`), in text order, the same set that
    * `listTexts` counts as `newTypes`. Each item carries the live card state (one batched lookup;
@@ -785,7 +797,7 @@ export interface AppServices
    * last, mistakes of the last week, and the grammar point you miss most. `lastText` is the
    * text the reader opened last on this device.
    */
-  lessonSources?(lastText: string | null): Promise<LessonSources>;
+  lessonSources?(): Promise<LessonSources>;
   /**
    * Grade an answer, schedule the (word, skill) pair and record it. `left` aborts when the
    * learner leaves the lesson: an AI check then writes nothing.
@@ -876,10 +888,6 @@ interface DueWord extends WordInfo {
 
 /** What Practice offers to start from (services.lessonSources). */
 export interface LessonSources {
-  /** The text you read last and the words you tapped in it (newest last, at most 15). */
-  page: { textId: string; title: string; keys: string[] } | null;
-  /** Words you answered wrong in the last 7 days. */
-  mistakes: string[];
   /** The grammar point you missed most this week (two misses or more), as a grammar page id. */
   weak: { topic: string; misses: number } | null;
   /** Words whose practice comes back by tomorrow evening (and isn't due yet). */

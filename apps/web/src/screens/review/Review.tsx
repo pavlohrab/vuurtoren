@@ -692,7 +692,15 @@ function CardView({
                 onPlay={() => onPlay("sentence")}
               />
               <p className="review-sentence" lang="nl">
-                {card.sentence}
+                {card.sentenceHighlight ? (
+                  <>
+                    {card.sentence.slice(0, card.sentenceHighlight[0])}
+                    <mark>{card.sentence.slice(...card.sentenceHighlight)}</mark>
+                    {card.sentence.slice(card.sentenceHighlight[1])}
+                  </>
+                ) : (
+                  card.sentence
+                )}
               </p>
             </div>
           ) : null}

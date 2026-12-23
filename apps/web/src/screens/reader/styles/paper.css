@@ -1,0 +1,54 @@
+/* The paper turn's light and shade (paperFold.ts), over the leaves. */
+.book-fold {
+  will-change: transform;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The other face of a turning leaf on a spread: the next page, bent onto the flap. */
+.book-flapwrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.book-flapwrap > .book-leaf {
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* Paper: a matte grain with a few fibres over the page and every turning leaf. A real
+   texture (paper-grain.png, a seamless 256 px tile), dark specks on light paper and light ones
+   on night paper; no gloss, no highlights. Night paper is for the night reading theme, and for a
+   dark app without a reading theme. */
+.reader-page[data-book] {
+  --paper-grain: url("./paper-grain.png");
+}
+.reader-page[data-book][data-reading-theme="night"],
+:root[data-theme="dark"] .reader-page[data-book]:not([data-reading-theme]) {
+  --paper-grain: url("./paper-grain-night.png");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .reader-page[data-book]:not([data-reading-theme]) {
+    --paper-grain: url("./paper-grain-night.png");
+  }
+}
+/* The paper is the book's single page, each page of a spread and every leaf. In Scroll it is the
+   reader page, behind the text and the margin row. The help note above a single page is on
+   paper too. */
+.book:not([data-spread]),
+.book-leaf,
+.book[data-spread] .book-paper,
+.reader-page[data-pages="scroll"],
+.reader-page[data-help-note]:not(:has(> .book[data-spread])) {
+  background-image: var(--paper-grain);
+  background-size: 256px 256px;
+}
+
+/* On a spread a leaf is only its paper: around it the book's cover underneath shows through. */
+.book[data-spread] .book-leaf {
+  background: none;
+}

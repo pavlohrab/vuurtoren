@@ -113,7 +113,8 @@ describe("Today: Continue reading", () => {
     const go = await within(today).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(go).toHaveAttribute("href", expect.stringMatching(/^\/read\//));
     // Connected to Anki the lesson card has no follower for the exercises (197).
-    expect(document.querySelector('#content a[href^="/practice"]')).toBeNull();
+    // Optional's slips of words lead to Practice, also then.
+    expect(document.querySelector('#content a[href^="/practice"]:not(.opt a)')).toBeNull();
     await waitFor(() =>
       expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1),
     );

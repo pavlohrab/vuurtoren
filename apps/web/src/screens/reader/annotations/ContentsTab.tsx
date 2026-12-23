@@ -55,7 +55,7 @@ export function ContentsTab({
   };
   const marks = (h: OutlineEntry | null) =>
     under.get(h)?.map((a) => (
-      <div key={a.annId} className="contents-bm">
+      <div key={a.annId} className="contents-bm" data-level={h?.level ?? 1}>
         <Ribbon
           className="contents-bm-ribbon"
           marked
@@ -65,7 +65,7 @@ export function ContentsTab({
           onToggle={(e) => remove(a, e.currentTarget)}
         />
         <button type="button" className="contents-bm-jump" onClick={() => onJump(a.start)}>
-          <span className="contents-bm-text" lang={lang}>
+          <span className="contents-bm-text" lang={lang} dir="auto">
             {a.quote}
           </span>
           {page(a.start)}
@@ -87,7 +87,7 @@ export function ContentsTab({
               {...(here ? { "aria-current": "location" as const } : {})}
               onClick={() => onJump(h.char)}
             >
-              <span className="contents-row-text" lang={lang}>
+              <span className="contents-row-text" lang={lang} dir="auto">
                 {h.text}
               </span>
               {here ? <span className="contents-here">You are here</span> : page(h.char)}

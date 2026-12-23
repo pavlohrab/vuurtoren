@@ -1,5 +1,8 @@
 /** Practice's browser tests. */
 import { expect, test } from "@playwright/test";
+import { fakeAnki } from "./fakeAnki.js";
+import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 import { SIZES, withControls } from "./phoneSupport.js";
 
 for (const size of SIZES) {
@@ -15,7 +18,8 @@ for (const size of SIZES) {
       await withControls(page, () =>
         page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 }),
       );
-      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /Show grammar/ })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toHaveCount(0);
       await expect(page.locator(".rmenu-kbd").first()).toBeHidden();
       await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeHidden();
       // A key from a hardware keyboard: the caps and the shortcuts come back.
@@ -25,3 +29,152 @@ for (const size of SIZES) {
     });
   });
 }
+
+test("the words you tapped leave Practice once they are practiced", async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(15_000);
+  await fakeNlp(page);
+  await fakeAnki(page);
+  await page.goto("/");
+  await finishOnboarding(page);
+  await page.goto("/import");
+  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await expect(page).toHaveURL(/\/read\//);
+  const words = ["buurvrouw", "kaas", "markt", "brood"];
+  for (const word of words) {
+    await page.locator(".k-reader .k-tok", { hasText: new RegExp(`^${word}$`) }).click();
+    await expect(page.getByRole("region", { name: "Grammar of this word" })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  const menu = (name: string) => page.getByRole("link", { name, exact: true }).first();
+  await page.goto("/");
+  await menu("Practice").click();
+  const slip = page.getByRole("button", { name: /^Words you met while reading/ });
+  const number = slip.locator(".k-slip-n");
+  await expect(number).toHaveText(/^\d+$/);
+  const all = Number(await number.textContent());
+  expect(all).toBeGreaterThan(1);
+  /** Every number the slip has as a button from now on. */
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as { seen?: string[] }).seen = seen;
+    const look = () => {
+      for (const b of document.querySelectorAll("button.k-slip")) {
+        if (!b.textContent.startsWith("Words you met")) continue;
+        const n = b.querySelector(".k-slip-n")?.textContent ?? "";
+        if (b.getAttribute("aria-disabled") !== "true" && seen.at(-1) !== n) seen.push(n);
+      }
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true });
+  });
+  const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen!.splice(0));
+  await slip.click();
+
+  const close = page.getByRole("button", { name: "Close the lesson" });
+  const goOn = page.locator(".k-lesson").getByRole("button", { name: /^(Continue|Finish|Got it)/ });
+  const counts = page.locator(".practice-card");
+  /** Answers what is on the screen, right or wrong. True when it was a question about a word. */
+  const answer = async () => {
+    await expect(counts).toBeVisible();
+    // A question takes no press while it comes in.
+    await page.waitForTimeout(500);
+    const columns = page.locator(".ex-pairs > div");
+    if (await columns.count()) {
+      // Each Dutch word with every English one, until it has its own.
+      const [nl, en] = [columns.first(), columns.last()].map((c) => c.locator("button"));
+      const of = await nl!.count();
+      for (let i = 0; i < of; i++)
+        for (let j = 0; j < of && !(await nl!.nth(i).isDisabled()); j++) {
+          if ((await nl!.nth(i).getAttribute("aria-pressed")) !== "true") await nl!.nth(i).click();
+          if (await en!.nth(j).isDisabled()) continue;
+          await en!.nth(j).click();
+          await page.waitForTimeout(700);
+        }
+      await expect(goOn).toBeEnabled();
+      return false;
+    }
+    if (await goOn.isVisible()) return false;
+    const field = page.locator(".ex-typed input, .ex-typed textarea");
+    const pieces = page.locator(".ex-pieces button:not([disabled])");
+    if (await field.count()) {
+      await field.first().fill("fout");
+      await page.keyboard.press("Enter");
+    } else if (await page.locator(".ex-choice").count())
+      await page.locator(".ex-choice").first().click();
+    else {
+      while (await pieces.count()) await pieces.first().click();
+      await page.getByRole("button", { name: /^Check/ }).click();
+    }
+    await expect(goOn).toBeVisible();
+    return true;
+  };
+  await expect(close).toBeVisible();
+  await seen();
+  while (!(await answer())) await goOn.click();
+  await close.click();
+  // One word is practiced: the slip has the others, and never said the old number.
+  await expect(number).toHaveText(String(all - 1));
+  expect(await seen()).toEqual([String(all - 1)]);
+  await menu("Words").click();
+  await expect(slip).toHaveCount(0);
+  await menu("Practice").click();
+  await expect(number).toHaveText(String(all - 1));
+  expect(await seen()).toEqual([String(all - 1)]);
+
+  // To the end of the lesson: no tapped word is left.
+  await slip.click();
+  await expect(close).toBeVisible();
+  await seen();
+  const over = page.locator(".practice-done");
+  for (let i = 0; i < 40 && !(await over.isVisible()); i++) {
+    await answer();
+    await goOn.click();
+    await page.waitForTimeout(400);
+  }
+  await expect(over).toBeVisible();
+  await over.getByRole("button", { name: /^(Practice again|Back to|Done)/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Exercises" })).toBeVisible();
+  await expect(page.locator(".pg-group .k-skeleton, [data-held]")).toHaveCount(0);
+  await expect(slip).toHaveCount(0);
+  expect(await seen()).toEqual([]);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /^Your mistakes this week|^More new/ }).first(),
+  ).toBeVisible();
+  await expect(slip).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [412, 915],
+  [1280, 800],
+] as const)
+  test(`the groups stay in their places as the numbers come (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      const places: string[] = [];
+      (window as { places?: string[] }).places = places;
+      const look = () => {
+        const all = [...document.querySelectorAll<HTMLElement>(".pg-group")];
+        const at = all.map((g) => Math.round(g.getBoundingClientRect().top + scrollY)).join();
+        if (all.length > 0 && places.at(-1) !== at) places.push(at);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    // The first visit of a device, and the next one.
+    for (let visit = 0; visit < 2; visit++) {
+      await page.goto("/practice?demo&day=normal");
+      await expect(page.getByRole("button", { name: /^Words you met/ })).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Grammar" }).locator("a.k-slip"),
+      ).not.toHaveCount(0);
+      await page.waitForTimeout(1000);
+      const places = await page.evaluate(() => (window as { places?: string[] }).places);
+      // Every group within a pixel, for a height that is not whole.
+      const all = places!.map((at) => at.split(",").map(Number));
+      expect(all[0]).toHaveLength(4);
+      for (const at of all)
+        for (const [i, y] of at.entries()) expect(Math.abs(y - all[0]![i]!)).toBeLessThanOrEqual(1);
+    }
+  });

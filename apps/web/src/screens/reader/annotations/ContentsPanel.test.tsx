@@ -7,6 +7,7 @@ import type { Annotation } from "@app/db";
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   renderHook,
@@ -32,6 +33,7 @@ import {
 } from "../fakeFlowLayout.js";
 import { ContentsPanel } from "./ContentsPanel.js";
 import { ContentsTab } from "./ContentsTab.js";
+import { HighlightsTab } from "./HighlightsTab.js";
 import { useJump } from "./useJump.js";
 
 const SLOW = { timeout: 4000 };
@@ -192,6 +194,16 @@ describe("ContentsTab", () => {
     expect(screen.getByRole("tabpanel")).toHaveFocus();
   });
 
+  it("a bookmark takes its heading's level; before the first one and without headings, 1", () => {
+    tab({ bookmarks: [mark(5, "Het begin"), mark(70, "Op het"), mark(110, "Het station")] });
+    const levels = () =>
+      [...document.querySelectorAll<HTMLElement>(".contents-bm")].map((r) => r.dataset["level"]);
+    expect(levels()).toEqual(["1", "3", "2"]);
+    cleanup();
+    tab({ outline: [], bookmarks: [mark(5, "Het begin")] });
+    expect(levels()).toEqual(["1"]);
+  });
+
   it("no headings and no bookmarks: one line says so", () => {
     tab({ outline: [] });
     expect(screen.getByText("This text has no headings or bookmarks.")).toBeInTheDocument();
@@ -202,6 +214,41 @@ describe("ContentsTab", () => {
     tab({ outline: [], bookmarks: [mark(5, "Het begin")] });
     expect(rows()).toEqual(["bookmark Het begin"]);
     expect(screen.queryByText("This text has no headings or bookmarks.")).toBeNull();
+  });
+});
+
+describe("the rows of the new look", () => {
+  it("a Hebrew title and note run from the right", () => {
+    const outline: OutlineEntry[] = [{ level: 1, text: "שלום", char: 10 }];
+    tab({ outline, bookmarks: [mark(20, "בוקר טוב")] });
+    expect(screen.getByText("שלום")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("בוקר טוב")).toHaveAttribute("dir", "auto");
+    render(
+      <HighlightsTab
+        outline={outline}
+        highlights={[{ ...mark(12, "תודה"), kind: "highlight", end: 16, note: "הערה" }]}
+        content={"0123456789  תודה"}
+        lang="nl"
+        onJump={() => {}}
+      />,
+    );
+    expect(screen.getByText("תודה").closest(".hl-quote")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("הערה")).toHaveAttribute("dir", "auto");
+    expect(screen.getByRole("heading", { name: "שלום" })).toHaveAttribute("dir", "auto");
+  });
+
+  it("the count is on the tab", () => {
+    render(
+      <ContentsPanel
+        open
+        onClose={() => {}}
+        tabs={[
+          { id: "contents", label: "Contents", panel: null },
+          { id: "highlights", label: "Highlights", count: 5, panel: null },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Highlights 5" })).toBeInTheDocument();
   });
 });
 
@@ -239,6 +286,47 @@ describe("ContentsPanel", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Close Contents" }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  describe("Undo in the toast behind the phone's sheet", () => {
+    /** The toasts' viewport, as Radix has it: it takes the focus on F8. */
+    function toast() {
+      const view = document.createElement("ol");
+      view.className = "k-toast-viewport";
+      view.tabIndex = -1;
+      view.innerHTML = `<li tabindex="0">You removed the bookmark.<button>Undo</button></li>`;
+      document.body.append(view);
+      return view;
+    }
+    let view: HTMLElement;
+    afterEach(() => view.remove());
+    const inPanel = () => !!document.activeElement?.closest("#reader-contents");
+
+    it("Tab moves through the toast, and from its end back into the panel", async () => {
+      view = toast();
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      view.focus();
+      await userEvent.tab();
+      expect(view.querySelector("li")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
+      await userEvent.tab();
+      expect(inPanel()).toBe(true);
+    });
+
+    it("Shift+Tab from the toast's start goes back into the panel; Esc closes the panel", async () => {
+      view = toast();
+      const onClose = vi.fn();
+      render(<ContentsPanel open modal onClose={onClose} tabs={two} />);
+      screen.getByRole("button", { name: "Undo" }).focus();
+      await userEvent.tab({ shift: true });
+      expect(view.querySelector("li")).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(inPanel()).toBe(true);
+      view.focus();
+      await userEvent.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("the phone sheet and the keyboard", () => {
@@ -334,6 +422,43 @@ describe("ContentsPanel", () => {
         vv.dispatchEvent(new Event("resize"));
       });
       expect(vars()).toEqual({ h: "400px", kb: "360px" });
+    });
+
+    it("upright, it says when the keyboard is open, however the WebView makes room", () => {
+      const vv = viewport(760);
+      vi.stubGlobal("innerWidth", 360);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      const up = () => sheet().hasAttribute("data-kb");
+      const room = (height: number, inner = 760) =>
+        act(() => {
+          vi.stubGlobal("innerHeight", inner);
+          Object.assign(vv, { height });
+          vv.dispatchEvent(new Event("resize"));
+        });
+      expect(up()).toBe(false);
+      // Over the page.
+      room(440);
+      expect(up()).toBe(true);
+      room(760);
+      expect(up()).toBe(false);
+      // The window shrinks with it.
+      room(440, 440);
+      expect(up()).toBe(true);
+      // A browser's own bar coming back is no keyboard.
+      room(700, 700);
+      expect(up()).toBe(false);
+    });
+
+    it("on its side it says nothing of the keyboard", () => {
+      const vv = viewport(390);
+      vi.stubGlobal("innerWidth", 844);
+      vi.stubGlobal("innerHeight", 390);
+      render(<ContentsPanel open modal onClose={() => {}} tabs={two} />);
+      act(() => {
+        Object.assign(vv, { height: 180 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(sheet()).not.toHaveAttribute("data-kb");
     });
 
     it("without a visual viewport, nothing is set", () => {
@@ -541,10 +666,10 @@ describe("Contents in the reader", () => {
   const panel = () => screen.getByRole("complementary", { name: "Contents" });
   const row = (name: string) => within(panel()).getByRole("button", { name: new RegExp(name) });
 
-  it("on a computer the Contents button is the first of the reader's bar", async () => {
+  it("on a computer the Contents button stands right after the sidebar button", async () => {
     open("/read/t-trein");
     const button = await contentsButton();
-    expect(document.querySelector(".topbar-page")!.firstElementChild).toBe(button);
+    expect(document.querySelector(".rbar")!.children[1]).toBe(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
@@ -688,6 +813,33 @@ describe("Contents in the reader", () => {
     );
   });
 
+  it("a bookmark taken away from its row comes back with Undo", async () => {
+    const services = createMockServices({ latencyMs: 0, demoLibrary: true });
+    await services.addAnnotation!({
+      textId: "t-trein",
+      kind: "bookmark",
+      start: 0,
+      end: 0,
+      segment: 0,
+      quote: "De trein",
+    });
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/read/t-trein"] })}
+      />,
+    );
+    await userEvent.click(await contentsButton());
+    await userEvent.click(
+      await within(panel()).findByRole("button", { name: /^Remove the bookmark/ }),
+    );
+    expect(await screen.findByText("You removed the bookmark.")).toBeInTheDocument();
+    expect(panel().querySelectorAll(".contents-bm")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(panel().querySelectorAll(".contents-bm")).toHaveLength(1));
+    expect((await services.annotations!("t-trein")).map((a) => a.kind)).toEqual(["bookmark"]);
+  });
+
   it("Book: a jump forward records none of the pages it skips; reading on from there records as before", async () => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "turn", turn: "none" }));
     restoreLayout = fakeBookLayout();
@@ -790,7 +942,7 @@ describe("Contents in the reader", () => {
     await userEvent.click(row("De reis"));
     expect(row("De reis")).toHaveFocus();
     await arrow("ArrowRight");
-    const ribbon = document.querySelector<HTMLElement>(".topbar .ribbon")!;
+    const ribbon = document.querySelector<HTMLElement>(".rbar .ribbon")!;
     await userEvent.click(ribbon);
     expect(ribbon).toHaveFocus();
     await arrow("ArrowLeft");
@@ -864,11 +1016,11 @@ describe("Contents in the reader", () => {
       expect(sheet.contains(document.activeElement)).toBe(true);
       // Behind it, nothing takes the focus.
       expect(document.querySelector(".reader-page")).toHaveAttribute("inert");
-      expect(document.querySelector(".topbar")).toHaveAttribute("inert");
+      expect(document.querySelector(".rbar")).toHaveAttribute("inert");
       await userEvent.click(within(sheet).getByRole("button", { name: /Het station/ }));
       expect(sheet).not.toHaveAttribute("data-open");
       expect(document.querySelector(".reader-page")).not.toHaveAttribute("inert");
-      expect(document.querySelector(".topbar")).not.toHaveAttribute("inert");
+      expect(document.querySelector(".rbar")).not.toHaveAttribute("inert");
       // The jump moved the text and the bars go down with the button: the focus is on the
       // heading jumped to, in the text.
       await waitFor(() =>
@@ -901,7 +1053,7 @@ describe("Contents in the reader", () => {
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "b" });
     await waitFor(() =>
-      expect(document.querySelector(".topbar .ribbon")).toHaveAttribute("aria-pressed", "true"),
+      expect(document.querySelector(".rbar .ribbon")).toHaveAttribute("aria-pressed", "true"),
     );
     // Still held, after the bookmark is saved.
     fireEvent.keyDown(document.body, { key: "b", repeat: true });

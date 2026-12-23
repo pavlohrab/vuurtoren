@@ -76,6 +76,11 @@
   line-height: 1.45;
   text-wrap: pretty;
 }
+/* With the line under its button, a finished day's card is as high as the card that loads. */
+.td-line--one {
+  min-height: 1lh;
+  margin-bottom: -6px;
+}
 .td-line > span {
   display: block;
 }
@@ -98,6 +103,85 @@
 }
 .td-act:empty {
   display: none;
+}
+/* After the list: one button and the line under it. Its room stays when only the line is left, and
+   while it is asked what there is, so that nothing under it moves. */
+.td-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: calc(54px + 1.45 * 13px);
+}
+/* A day with nothing: the row that is left stands across the card. */
+.td-on {
+  width: 100%;
+}
+/* A small link that is pressed like a button. */
+.td-common {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* Words in Anki: under the book, the dark lighthouse with the line and the button, between rules. */
+.td-move {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  max-width: 704px;
+  margin-top: 32px;
+  padding: 20px 0;
+  border-block: 1px solid var(--line-strong);
+}
+.td-move > .td-lh {
+  position: static;
+  flex: none;
+  width: 44px;
+  height: 79.2px;
+}
+.td-move > div {
+  flex: 1;
+  min-width: 0;
+}
+.td-move p {
+  max-width: 44ch;
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.td-hint,
+.td-tomorrow {
+  width: 100%;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.td-tomorrow {
+  min-height: 1lh;
+  margin-top: 10px;
+}
+.td-tomorrow + .td-reading {
+  margin-top: 32px;
+}
+/* A short wait shows no bar. */
+.td-late {
+  animation: td-late 0s linear 150ms both;
+}
+@keyframes td-late {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
 }
 .td-act-wait {
   display: block;
@@ -122,6 +206,92 @@
 .td-count > svg {
   flex: none;
   color: var(--ink-muted);
+}
+.td-count[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+/* The day's list opens under its count. */
+.td-list {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+.td-list[data-open] {
+  grid-template-rows: 1fr;
+}
+.td-list > div {
+  min-height: 0;
+  /* The margin is for the focus ring and the finger's room around the link at the end. */
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.td-list-in {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  opacity: 0;
+}
+.td-list[data-open] .td-list-in {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .td-list {
+    transition: grid-template-rows var(--dur) var(--ease-out);
+  }
+  .td-list-in {
+    transition: opacity var(--dur) var(--ease-out);
+  }
+  .td-count > svg {
+    transition: transform var(--dur) var(--ease-out);
+  }
+}
+.td-list-line {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.td-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.td-step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.td-step:last-child {
+  border-bottom: 0;
+}
+.td-step-n {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--line-strong);
+  color: var(--ink-muted);
+  font: 600 13px/1 var(--font-ui);
+}
+.td-step[data-done] .td-step-n {
+  border-color: var(--tower);
+  background: var(--tower);
+  color: var(--sheet);
+}
+.td-step b {
+  display: block;
+  font-weight: 600;
+}
+:where(.shell[data-frame="computer"]) .td-step b {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.td-step div > span {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.td-list .k-link {
+  margin-top: 4px;
 }
 /* A bar has the height of the line it stands for. */
 .td-bar {

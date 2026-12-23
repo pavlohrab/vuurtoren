@@ -129,12 +129,11 @@ describe("the stylesheets", () => {
       expect([COMPUTER, PHONE]).toContain(q);
   });
   it("the frame's sizes hang on `data-frame`, and its pages' on the same", () => {
-    // What is left on the width alone is the reader's.
     const css = readFileSync("src/siteLook.css", "utf8");
     const left = [
       ...css.matchAll(/@media \((?:max-width: 699|min-width: 700)px\) \{\s*([^{]+)\{/g),
     ];
-    expect(left.map((m) => m[1]!.trim())).toEqual([":root:root[data-book] .topbar"]);
+    expect(left.map((m) => m[1]!.trim())).toEqual([]);
   });
 
   it("Library, Words and Review have the phone's rules by the frame, not by the width", () => {

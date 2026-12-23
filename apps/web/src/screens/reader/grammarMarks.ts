@@ -116,6 +116,11 @@ export function hitsForTopic(hits: readonly GrammarHit[], topic: GrammarTopic): 
   return hits.filter((h) => topic.detects.includes(h.topic));
 }
 
+/** Every construction of the topic is one that nearly every text has. */
+export function isFrequent(topic: GrammarTopic): boolean {
+  return topic.detects.every((d) => FREQUENT.has(d));
+}
+
 /**
  * The focus picker's Suggested topics: at most four of the text's topics worth pointing out to
  * this learner, best first. Frequent topics come last: the margin marks never show them, but
@@ -125,11 +130,12 @@ export function suggestTopics<T extends { topic: GrammarTopic }>(
   topics: readonly T[],
   ctx: MarkContext,
 ): T[] {
-  const frequent = (t: T) => (t.topic.detects.every((d) => FREQUENT.has(d)) ? 1 : 0);
   return topics
     .map((t) => ({ t, score: topicPriority(t.topic, ctx) }))
     .filter((x) => x.score >= 1.5)
-    .sort((a, b) => frequent(a.t) - frequent(b.t) || b.score - a.score)
+    .sort(
+      (a, b) => Number(isFrequent(a.t.topic)) - Number(isFrequent(b.t.topic)) || b.score - a.score,
+    )
     .slice(0, 4)
     .map((x) => x.t);
 }

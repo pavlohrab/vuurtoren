@@ -55,6 +55,9 @@
       fullscreen: function (on) {
         return invoke("plugin:window|set_fullscreen", { label: "main", value: !!on });
       },
+      isFullscreen: function () {
+        return invoke("plugin:window|is_fullscreen", { label: "main" });
+      },
       // What to do before the window closes (the page's last sync); returns its removal.
       beforeClose: function (fn) {
         beforeClose = fn;

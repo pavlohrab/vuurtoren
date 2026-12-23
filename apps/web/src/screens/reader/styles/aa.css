@@ -1,0 +1,125 @@
+/* "Aa" reading settings */
+@media (max-width: 760px) {
+  .aa-pop {
+    max-height: calc(100dvh - 72px - 96px - env(safe-area-inset-bottom, 0px));
+  }
+}
+.aa-pop {
+  width: min(320px, calc(100vw - 32px));
+  /* Room for the top bar above and, on a phone, the tab bar and a gap below. */
+  max-height: min(760px, calc(100dvh - 72px - 24px - env(safe-area-inset-bottom, 0px)));
+  overflow: auto;
+  padding: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.aa-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.aa-section + .aa-section {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
+}
+.aa-heading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.aa-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.aa-line-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.aa-line-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.aa-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -2px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.aa-select .k-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.aa-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.aa-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.aa-seg,
+.aa-size {
+  display: flex;
+  gap: 4px;
+}
+.aa-size {
+  align-items: center;
+  justify-content: space-between;
+}
+.aa-opt {
+  flex: 1 1 0;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.aa-size .aa-opt {
+  flex: 0 0 44px;
+  font-family: var(--font-reading);
+}
+@media (hover: hover) {
+  .aa-opt:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+.aa-opt:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.aa-opt[aria-checked="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.aa-size-dots {
+  display: flex;
+  gap: 6px;
+}
+.aa-size-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.aa-size-dots span[data-on="true"] {
+  background: var(--ink-muted);
+}
+.aa-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}

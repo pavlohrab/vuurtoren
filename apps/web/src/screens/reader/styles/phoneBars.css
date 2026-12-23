@@ -1,0 +1,122 @@
+/* On a phone the bars float over the page instead of keeping rows of their own: the page
+   keeps only a thin title line and the page numbers, and its height still never changes, so no
+   line moves when the bars come and go. */
+@media (max-width: 699px), (max-height: 559px) {
+  /* Shown, the bar fills the camera's band too (no strip of page above it); its buttons sit
+     in the row under the camera. It grows with a title in large text. */
+  .rbar {
+    height: auto;
+    min-height: 44px;
+    padding: 0 4px 0 0;
+    gap: 0;
+  }
+  .rbar--text {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 16;
+    min-height: calc(44px + var(--safe-top, 0px));
+    padding: var(--safe-top, 0px) calc(4px + var(--safe-right, 0px)) 0 var(--safe-left, 0px);
+  }
+  .rbar-library,
+  .rbar-known,
+  .rbar-modes {
+    display: none;
+  }
+  .rbar-mode {
+    display: inline-flex;
+  }
+  /* ‹ and the title are one link: its target lies over both. */
+  .rbar-head {
+    align-self: stretch;
+  }
+  .rbar-chevron {
+    display: block;
+  }
+  .rbar-back {
+    justify-content: flex-start;
+    min-width: 24px;
+    padding: 0 2px;
+  }
+  .rbar-back::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  /* With a menu open, a tap on the title only closes it. */
+  .rbar:has([aria-expanded="true"]) .rbar-back {
+    pointer-events: none;
+  }
+  .rbar .rbar-back:focus-visible {
+    outline: none;
+  }
+  .rbar-back:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .rbar-tools {
+    gap: 0;
+  }
+  /* Two lines before the title gives way, so a narrow phone still shows it. */
+  .rbar-names {
+    height: auto;
+  }
+  .rbar-title {
+    display: -webkit-box;
+    padding-right: 2px;
+    font: 600 13px/1.25 var(--font-ui);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .rbar:not(.rbar--text) .rbar-title {
+    padding-inline: 16px;
+  }
+  /* The end screen's own room above it already holds the bar. */
+  .rbar + .reader-page:not([data-book]) {
+    padding-top: 4px;
+  }
+  :root[data-book]:not([data-book-bare]) .book-chrome {
+    background: var(--bg);
+  }
+  /* The paper fills the whole screen, under the camera too; the text sits inside it, right
+     under the camera's band (or 40 px) and above the page numbers. */
+  :root[data-book] .main {
+    padding-top: 0;
+  }
+  /* Notices (Demo data, Anki sync) wait while a book is open, as in focus mode: above the page
+     they pushed the text down, away from ⋯ in the corner. */
+  :root[data-book] .shell-notices {
+    display: none;
+  }
+  .reader-page[data-book] {
+    padding: 0;
+  }
+  .book:not([data-spread]) .book-vp {
+    top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    bottom: calc(22px + var(--safe-bottom, 0px));
+  }
+  :root[data-book] .book-chrome {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    margin: 0;
+    padding: 0 16px calc(4px + var(--safe-bottom, 0px));
+    box-shadow: inset 0 1px 0 var(--hairline);
+  }
+  :root[data-book-bare] .book-chrome {
+    box-shadow: none;
+  }
+}
+
+/* Keyboard focus that shows: the fill alone is 1.16:1. */
+.rmenu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

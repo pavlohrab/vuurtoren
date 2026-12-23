@@ -46,13 +46,13 @@ export function HighlightsTab({
   const row = ({ a, at }: HighlightRow) => {
     const inner = (
       <>
-        <span className="hl-quote" lang={lang}>
+        <span className="hl-quote" lang={lang} dir="auto">
           <mark data-c={a.color ?? "yellow"}>{a.quote}</mark>
         </span>
         {a.note ? (
           <span className="hl-note">
             <Pencil size={14} aria-hidden />
-            <span>{a.note}</span>
+            <span dir="auto">{a.note}</span>
           </span>
         ) : null}
       </>
@@ -99,7 +99,7 @@ export function HighlightsTab({
       {groups.placed.map(({ heading, rows }) => (
         <section key={`${heading?.char ?? "top"}-${rows[0]!.a.annId}`} className="hl-section">
           {heading ? (
-            <h3 className="hl-group" lang={lang}>
+            <h3 className="hl-group" lang={lang} dir="auto">
               {heading.text}
             </h3>
           ) : null}

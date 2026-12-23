@@ -296,6 +296,12 @@ describe("SearchResults", () => {
     expect(screen.getByText("“kat” is in this text 3 times.")).not.toHaveAttribute("lang");
   });
 
+  it("a snippet takes its own direction", () => {
+    results("kat");
+    for (const s of document.querySelectorAll(".search-snippet"))
+      expect(s).toHaveAttribute("dir", "auto");
+  });
+
   it("a tap on a result jumps to its match; the current one is marked", async () => {
     const { onJump } = results("kat", { current: CONTENT.lastIndexOf("kat") });
     const hits = screen.getAllByRole("button");

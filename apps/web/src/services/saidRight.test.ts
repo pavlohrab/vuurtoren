@@ -116,7 +116,7 @@ async function read(kit: TodayKit) {
       counts: await services.todayCounts(),
       history: await services.todayHistory(),
       practice: await services.practiceOverview(),
-      sources: await services.lessonSources(null),
+      sources: await services.lessonSources(),
       goal: await services.wordsGoal(),
       rungs: await services.wordRungs(),
       first: await services.todayFirst(),

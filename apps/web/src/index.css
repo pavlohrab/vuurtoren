@@ -341,23 +341,6 @@
     opacity var(--dur-fast) var(--ease-out),
     visibility 0s linear var(--dur-fast);
 }
-/* Reader route: the title steps back (UI font, muted) and the page's controls fill the bar. */
-.topbar-title--quiet {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
-.topbar-page {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.topbar-page[hidden] {
-  display: none;
-}
 .topbar-spacer {
   flex: 1;
 }
@@ -540,6 +523,26 @@
   padding: 16px;
   min-width: 0;
 }
+/* The new word card in the panel has its own ×, its own scroll and its foot at the bottom. */
+.inspector-panel:has(.k-wc) .inspector-head {
+  display: none;
+}
+.inspector-panel:has(.k-wc) .inspector-scroll {
+  overflow: hidden;
+  background: var(--bg);
+}
+.inspector-body:has(> .k-wc) {
+  box-sizing: border-box;
+  height: 100%;
+}
+/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). */
+body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
+  padding-bottom: calc(min(401px, 50dvh) + 48px);
+}
+/* A lesson's frame ends at the card's peek, so the result stands above it. */
+body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
+  padding-bottom: min(401px, 50dvh);
+}
 /* The bottom sheet's grab handle: only where the panel is a sheet (below 900px). */
 .sheet-grip {
   display: none;
@@ -690,7 +693,7 @@
   }
 }
 
-/* Below 900px the inspector becomes a bottom sheet. */
+/* Below 900px the inspector becomes a bottom sheet, for the reader's old card and Words. */
 @media (max-width: 899px) {
   /* A bottom sheet: it opens at a peek (--sheet-peek, revealAboveSheet.ts), a drag up shows
      everything, a drag down closes it (useBottomSheet.ts). Transform only, with a spring. */
@@ -881,6 +884,68 @@
     padding-bottom: 36dvh;
   }
 }
+/* The new word card is in the panel only on a computer (isComputer.ts), and there the panel is a
+   column under 900px too: these take the sheet's rules above back. */
+@media (min-width: 700px) and (max-width: 899px) {
+  .main-body:has(.inspector-panel .k-wc) {
+    flex-direction: row;
+  }
+  .main-body:has(.inspector-panel .k-wc) .content {
+    min-width: 0;
+  }
+  .shell[data-inspector="open"] .main-body:has(.inspector-panel .k-wc) .content {
+    padding-bottom: 0;
+  }
+  .shell .inspector-panel:has(.k-wc) {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: none;
+    width: 0;
+    height: auto;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    touch-action: auto;
+    transition:
+      width var(--dur-slow) var(--ease-in-out),
+      visibility 0s linear var(--dur-slow);
+  }
+  .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
+    width: var(--inspector-w);
+    border-left: 1px solid var(--hairline);
+    transform: none;
+    transition: width var(--dur-slow) var(--ease-out);
+  }
+  .inspector-panel:has(.k-wc)::after {
+    content: none;
+  }
+  .inspector-panel:has(.k-wc) > * {
+    min-width: calc(var(--inspector-w) - 1px);
+  }
+  .inspector-panel:has(.k-wc) .sheet-grip {
+    display: none;
+  }
+  .inspector-panel[data-sheet="peek"]:not([data-dragging])
+    .inspector-body
+    > .k-wc:not(.k-inspector) {
+    opacity: 1;
+  }
+  .inspector-panel:has(.k-wc) .inspector-body {
+    padding-top: 16px;
+  }
+  .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
+    right: var(--inspector-w);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell .inspector-panel:has(.k-wc),
+    .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
+      transition: none;
+    }
+  }
+}
 /* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
    The reader on a phone on its side has its own rules, so there the frame says "computer". */
 @media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
@@ -918,13 +983,13 @@
   grid-template-rows: 100dvh;
 }
 :where(.shell[data-frame="phone"]) {
-  /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
+  /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
   .main {
     position: relative;
   }
-  .topbar:not([data-reader]) {
+  .topbar {
     /* On the page's 16px edge, like the heading it stands in for. */
     padding-inline: 16px;
     position: absolute;
@@ -934,7 +999,7 @@
     z-index: 6;
     transition: opacity var(--dur) var(--ease);
   }
-  .topbar[data-bare]:not([data-reader]) {
+  .topbar[data-bare] {
     opacity: 0;
     pointer-events: none;
   }
@@ -1652,16 +1717,12 @@
   border: 0;
   padding: 0;
 }
-/* Check, Got it and I know it are the large button: 48 px, as before the frame. */
-:root [data-look="0.5"] .practice-card .ex-foot :is(.ex-check, .ex-known) {
-  min-height: 48px;
-}
 /* It takes the focus when it comes, so that Tab and a screen reader start there. It is no control. */
 .practice-card .ex-ask:focus {
   outline: none;
 }
 /* Settings, "Keys for answers" off: no key is shown. */
-.practice-card[data-keys="off"] :is(.ex-key, .ex-foot-keys) {
+:is(.practice-card, .practice-foot)[data-keys="off"] :is(.ex-key, .ex-foot-keys) {
   display: none;
 }
 /* Toasts stand above the band (Session.tsx measures it). */
@@ -1674,123 +1735,141 @@
     right: var(--inspector-w);
   }
 }
-/* A sentence the AI could not check: the reason and the way on, under the field. The margins
-   keep the field above it and the Check band below it in sight when it is scrolled to. */
+/* The panel for a sentence that the AI could not check: the way on and the AI settings in one row,
+   and Check over the full width. */
+/* Over a phone's keyboard the reason is read whole, and the exercise scrolls instead. */
+@media (max-width: 559px), (min-height: 560px) {
+  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
+    flex: none;
+  }
+}
 .practice-unchecked {
-  scroll-margin-block: 72px 96px;
-  overflow-wrap: anywhere;
-}
-.practice-unchecked p {
-  margin: 0 0 8px;
-}
-.practice-unchecked-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
-.practice-unchecked-actions .k-btn {
+:root .practice-unchecked .k-btn {
+  flex: 1 1 8rem;
   height: auto;
-  min-height: 32px;
+  min-height: 44px;
 }
-@media (pointer: coarse) {
-  .practice-unchecked-actions .k-btn {
-    min-height: 44px;
-  }
+:root .practice-unchecked .k-btn--primary {
+  flex-basis: 100%;
 }
-.practice-card .ex-foot,
-.practice-card .ex-strip {
-  position: sticky;
-  bottom: 0;
-  margin: auto 0 0;
-  padding: 14px 0 calc(16px + var(--safe-bottom));
-  border-radius: 0;
-  background: var(--surface);
-  box-shadow: 0 0 0 100vmax var(--surface);
-  /* 1 px above the band stays visible: its top line, drawn by ::before. */
-  clip-path: inset(-1px -100vmax 0);
-}
-.practice-card .ex-foot::before,
-.practice-card .ex-strip::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  inset-inline: 0;
-  height: 1px;
-  background: var(--line);
-  pointer-events: none;
-}
-/* Hint and Check stand on the frame itself, as Review's answers do. */
-.practice-card .ex-foot {
-  background: var(--bg);
-  box-shadow: 0 0 0 100vmax var(--bg);
-}
-.practice-card .ex-foot::before {
-  content: none;
-}
-/* On its side a phone has the width for two answers beside each other. */
+/* A phone on its side: the answers stand two by two, and the task, the question and the main button
+   stand closer together, so that the question fits over the bar. × stands beside the column
+   (CP-08b), so it stays when the exercise scrolls. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
-  .practice-card .ex-choices {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  :root .k-lesson:has(.practice-card) {
+    --lesson-top: 8px;
+    & .k-lesson-head {
+      padding-bottom: 8px;
+    }
+    & .k-lesson-line {
+      height: 36px;
+    }
+    & .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
+      position: fixed;
+      top: calc(4px + var(--safe-top));
+      left: calc(3px + var(--safe-left));
+      z-index: 1;
+      margin: 0;
+    }
+    & .k-lesson-pinned {
+      padding-block: 10px calc(12px + var(--safe-bottom));
+    }
+    & .ex-choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* Beside the task: there is no room above it. */
+    & .ex-again {
+      inset: 0 0 auto auto;
+      line-height: 22px;
+    }
+    /* The width has room for most sentences in one row of tiles. */
+    & .ex-built {
+      min-height: 52px;
+      padding-bottom: 6px;
+    }
+    & .ex-input.ex-input--tall {
+      min-height: 84px;
+    }
+    /* Its 44 px to tap reach over the English under it. */
+    & .ex-blank-field {
+      position: relative;
+    }
   }
 }
-/* A small phone on its side is low without the keyboard too: the field stays clear of Check. */
 @media (min-width: 700px) and (max-height: 399px) and (pointer: coarse) {
-  .practice-card .ex-card {
-    gap: var(--s-2);
-  }
-  .practice-card .ex-foot {
-    padding: 6px 0 calc(8px + var(--safe-bottom));
+  :root .k-lesson:has(.practice-card) {
+    & .ex-card {
+      gap: var(--s-2);
+    }
+    & .ex-card > .ex-en {
+      margin-top: -6px;
+    }
+    & .ex-input.ex-input--tall {
+      min-height: 72px;
+    }
   }
 }
-/* The keyboard on a phone on its side leaves about 216 px: the counts wait, and the task, the field
-   and Check stand close together. × stays at the top left, beside the column (CP-08b), and the
-   sentence's English goes under the field. */
+/* The keyboard on a phone on its side leaves about 216 px: the counts wait, × stays at the top left
+   beside the column (CP-08b), and a tall field is one line high. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
   :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
     & .k-lesson-counts {
       display: none;
     }
     & .k-lesson-head {
-      padding-bottom: 4px;
+      padding-bottom: 8px;
     }
-    & .k-lesson-scroll {
-      /* 3, not 4: the sentence is whole on the smallest of these. */
-      scroll-padding-bottom: calc(var(--lesson-band, 0px) + 3px);
+    & .k-lesson-pinned {
+      padding-block: 6px calc(8px + var(--safe-bottom));
     }
-    .ex-card {
+    & .ex-card {
       gap: var(--s-2);
     }
-    .ex-foot {
-      order: 2;
-      padding: 6px 0 calc(8px + var(--safe-bottom));
+    & .ex-card > .ex-en {
+      margin-top: -6px;
     }
-    .ex-en {
-      order: 1;
+    & .ex-input {
+      scroll-margin-block: 4px;
     }
-    .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
-      position: fixed;
-      top: 4px;
-      left: calc(3px + var(--safe-left));
-      z-index: 1;
-      margin: 0;
+    & .ex-input.ex-input--tall {
+      height: 48px;
+      min-height: 0;
+    }
+    & .k-lesson-line {
+      height: auto;
     }
   }
 }
-.practice-card .ex-strip[data-writing-feedback] {
-  position: relative;
-  overflow-wrap: anywhere;
+/* The bar level with ×, as in the mock, where that leaves the sentence its room. */
+@media (min-width: 700px) and (min-height: 200px) and (max-height: 559px) and (pointer: coarse) {
+  :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
+    & .k-lesson-line {
+      height: 36px;
+    }
+    & .k-lesson-head {
+      padding-bottom: 0;
+    }
+  }
 }
-.practice-card .ex-strip--right {
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
-  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--success) 14%, var(--surface));
-}
-.practice-card .ex-strip--wrong {
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
+/* The word card leaves as little on a phone on its side: the counts wait, and the panel after an
+   answer takes half of the room at most (@app/ui result.css). */
+@media (max-height: 559px) and (pointer: coarse) {
+  body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
+    & .k-lesson-counts {
+      display: none;
+    }
+    & .k-lesson-head {
+      padding-bottom: 4px;
+    }
+  }
 }
 /* Movement (Settings → Cards and new words → Practice; never with reduced motion): the next
-   exercise slides in after Continue (the first one is just there), a wrong answer shakes once, the
-   band rises. Tiles fly by FLIP in ExerciseCard. */
+   exercise slides in after Continue (the first one is just there), a wrong answer shakes once.
+   Tiles fly by FLIP in ExerciseCard. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move:not(.practice-first) .ex-card {
     animation: practice-in var(--dur) var(--ease-out);
@@ -1799,14 +1878,11 @@
   .practice-move .ex-pair--miss {
     animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
-  .practice-move .ex-strip {
-    animation: practice-rise var(--dur) var(--ease-out);
-  }
   .practice-move .ex-pair--done {
     animation: practice-pop var(--spring-pop-d) var(--spring-pop);
   }
-  /* The speaker pulses while the Dutch is said (not the one in the result band). */
-  .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {
+  /* The speaker pulses while the Dutch is said (not the one in the panel). */
+  .practice-move .ex-card--saying .ex-say {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
 }
@@ -1860,47 +1936,14 @@
     box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
   }
 }
-@keyframes practice-rise {
-  from {
-    transform: translateY(16px);
-    opacity: 0.6;
-  }
-}
 /* On a computer: bigger type, and one band along the bottom of the window where Check and the
    result always sit. */
 @media (min-width: 1100px) {
-  .practice-card .ex-card {
-    gap: 18px;
-  }
-  .practice-card .ex-ask {
-    font-size: 22px;
-  }
   .practice-card .ex-piece {
     font-size: 19px;
     padding: 8px 14px;
   }
-  /* The band (above, for every screen) is a little taller here. */
-  .practice-card .ex-foot,
-  .practice-card .ex-strip {
-    padding: 18px 0 calc(22px + var(--safe-bottom));
-  }
-  .practice-card .ex-foot .ex-check,
-  .practice-card .ex-strip .ex-continue {
-    flex: none;
-    min-width: 220px;
-    margin-left: auto;
-  }
-  .practice-card .ex-strip .ex-continue {
-    align-self: flex-end;
-  }
-  /* What the keys do, beside Hint and after the Dutch. */
-  .practice-card .ex-foot-keys {
-    display: block;
-    flex: 1;
-    margin: 0 0 0 6px;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
+  /* What the keys do, after the Dutch. */
   .practice-card .ex-space-key {
     display: inline-block;
   }
@@ -2116,6 +2159,9 @@
   grid-column: 1 / -1;
   justify-self: start;
   margin-bottom: var(--s-5);
+}
+.practice-next-due > .k-hint {
+  margin: 6px 0 0;
 }
 /* Next steps: one list with hairline rows. */
 .practice-next-link {
@@ -2501,15 +2547,6 @@
 }
 .words-table [data-first] .words-row:nth-child(n + 6) {
   animation-delay: 150ms;
-}
-
-/* On a reader page the top bar is the reader bar: the degraded notice shows as an icon only,
-   so it never pushes over the reader's controls (Aa, …). */
-.topbar:has(.topbar-page:not([hidden])) .topbar-degraded-text {
-  display: none;
-}
-.topbar-page > * {
-  min-width: 0;
 }
 
 /* ---------- New version waiting (pwa/PwaControls.tsx) ---------- */
@@ -3203,16 +3240,6 @@
   /* The word and its forms leave the corner to the close button too. */
   .inspector-panel .k-card-top {
     margin-right: 40px;
-  }
-}
-
-/* The lesson's bottom band reaches the screen's edges on a phone or tablet, instead of stopping
-   at the page margin like a frame. The page's side margin there is 16 px. */
-@media (max-width: 899px) {
-  .practice-card .ex-foot,
-  .practice-card .ex-strip {
-    margin-inline: -16px;
-    padding-inline: 16px;
   }
 }
 

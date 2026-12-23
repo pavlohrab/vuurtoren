@@ -53,6 +53,8 @@ export interface DesktopBridge {
   nlpLog?(): Promise<string>;
   /** Make the window fill the screen, or not (absent in older builds). */
   fullscreen?(on: boolean): Promise<void>;
+  /** Whether the window fills the screen (absent in older builds). */
+  isFullscreen?(): Promise<boolean>;
   info(): Promise<{
     version: string;
     /** The bundled language server's address (`vuurtoren-nlp:` protocol); null on a phone. */

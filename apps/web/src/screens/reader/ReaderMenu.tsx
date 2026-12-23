@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Ellipsis } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import type { GrammarTopic } from "@app/content";
 import { Dialog, Popover } from "@app/ui";
 import { GrammarTopics, type PickerTopic } from "./ReaderGrammar.js";
@@ -56,6 +56,7 @@ function Item({
  * and the keyboard shortcuts.
  */
 export function ReaderMenu({
+  buttonRef,
   open,
   onOpenChange,
   view,
@@ -71,7 +72,10 @@ export function ReaderMenu({
   onEditDetails,
   onMarkNotRead,
   onShortcuts,
+  onCloseAutoFocus,
 }: {
+  /** The ⋯ button. */
+  buttonRef: Ref<HTMLButtonElement>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: MenuView;
@@ -89,7 +93,8 @@ export function ReaderMenu({
     unavailable: boolean;
   };
   readingFocus: boolean;
-  onFocusMode: () => void;
+  /** Not on a phone, which has no focus mode. */
+  onFocusMode: (() => void) | undefined;
   /** Open the blanks on screen (only while some are hidden). */
   onShowAnswers?: (() => void) | undefined;
   /** Only with an AI provider. */
@@ -98,6 +103,7 @@ export function ReaderMenu({
   /** Read by mistake: the text's progress back to the start (only when it has some). */
   onMarkNotRead?: (() => void) | undefined;
   onShortcuts: () => void;
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const close = (then: () => void) => () => {
     onOpenChange(false);
@@ -113,8 +119,10 @@ export function ReaderMenu({
       label={view === "grammar" ? "Choose a grammar topic" : "More reading options"}
       className={view === "grammar" ? "rmenu rmenu--grammar" : "rmenu"}
       align="end"
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       trigger={
         <button
+          ref={buttonRef}
           type="button"
           className="rbar-btn"
           aria-label="More reading options"
@@ -169,9 +177,11 @@ export function ReaderMenu({
               <span className="rmenu-label">Show grammar</span>
               <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
             </button>
-            <Item onSelect={close(onFocusMode)} kbd="F">
-              {readingFocus ? "Leave focus mode" : "Focus mode"}
-            </Item>
+            {onFocusMode ? (
+              <Item onSelect={close(onFocusMode)} kbd="F">
+                {readingFocus ? "Leave focus mode" : "Focus mode"}
+              </Item>
+            ) : null}
             {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
             {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
             <Link

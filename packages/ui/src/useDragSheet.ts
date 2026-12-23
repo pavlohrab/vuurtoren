@@ -15,6 +15,8 @@ import { type SpringRun, springTo } from "./springTo.js";
 
 export type SheetSize = "peek" | "full";
 type Rest = SheetSize | "closed";
+/** Where a sheet is while it moves, in px below its full place, and where its peek is. */
+export type SheetPlace = { y: number; peek: number };
 
 /** Below the screen it goes this much further, so its shadow leaves too. */
 const SHADOW = 32;
@@ -105,6 +107,8 @@ export interface DragSheetOptions {
   onReopen(): void;
   /** It has left; the caller unmounts it. */
   onGone(): void;
+  /** Each place it is drawn at while it moves, and null once CSS lays it out at rest. */
+  onPlace?: ((at: SheetPlace | null) => void) | undefined;
 }
 
 type Handler = (e: PointerEvent<HTMLElement>) => void;
@@ -166,6 +170,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const { el, scrim, pageLive } = opts.current;
     s.y = y;
     if (!el) return;
+    opts.current.onPlace?.({ y, peek: s.peek });
     el.style.transform = `translateY(${round(y)}px)`;
     if (y < 0) el.style.setProperty("--sheet-over", `${round(-y)}px`);
     else el.style.removeProperty("--sheet-over");
@@ -218,6 +223,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     s.rest = s.goal = r;
     el?.removeAttribute("data-moving");
     if (el) el.style.transform = "";
+    opts.current.onPlace?.(null);
   };
 
   /** Stops what moves it, where it is, with the scrim as it shows. */
@@ -337,6 +343,12 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           else s.frame = { y: c.y, t, v: (c.y - frame.y) / (t - frame.t) };
           const past = (c.y - goal) * toward;
           place(past > 0 ? goal + toward * rubber(past) : c.y);
+          // Nothing to see any more: it rests, so the next touch is for the content.
+          if (to !== "closed" && Math.abs(past) < 0.5 && Math.abs(s.frame.v) < 0.02 && s.spring) {
+            s.spring.stop();
+            s.spring = null;
+            land(to);
+          }
         },
       },
     );
