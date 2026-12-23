@@ -163,6 +163,72 @@ describe("texts read", () => {
   });
 });
 
+describe("a text that is deleted or marked as not read", () => {
+  const gone: AppEvent = { type: "TextDeleted", textId: "t1" };
+  const reset: AppEvent = { type: "ReadingReset", textId: "t1" };
+  /** A run of three days, the second one by a finished text. */
+  const run = () =>
+    setup({
+      now: D3 + 9 * HOUR,
+      events: [
+        ...startDayOn(D1),
+        ...topicAnswersOn(NEGATION, 10, D1),
+        ...textOf("t1", 900),
+        ...seen("t1", [[0, 900]], D2 + HOUR),
+        ...topicAnswersOn(NEGATION, 10, D3),
+      ],
+    });
+
+  it("deleting it takes no day and no words", async () => {
+    const { services, repo } = await run();
+    const [history, texts] = [await services.todayHistory(), await services.textsRead()];
+    expect([history.current, texts[0]!.words]).toEqual([3, 150]);
+    await repo.append(gone);
+    expect(await services.todayHistory()).toEqual(history);
+    expect(await services.textsRead()).toEqual(texts);
+    expect(await services.finishedTexts()).toHaveLength(1);
+  });
+
+  it("Mark as not read takes the words, and the day stays", async () => {
+    const { services, repo } = await run();
+    const history = await services.todayHistory();
+    await repo.append(reset);
+    expect(await services.todayHistory()).toEqual(history);
+    expect(await services.textsRead()).toEqual([]);
+  });
+
+  it("read again after Mark as not read it counts for the goal, and for no second day", async () => {
+    const { services, repo, clock } = await run();
+    await repo.append(reset);
+    await repo.appendAll(seen("t1", [[0, 900]], D4 + HOUR));
+    clock.set(D4 + 9 * HOUR);
+    expect((await services.todayCounts()).counts).toBe(false);
+    clock.set(D5 + 9 * HOUR);
+    const { marks } = await services.todayHistory();
+    expect([marks[D2], marks[D4]]).toEqual(["counted", "free"]);
+    expect((await services.textsRead())[0]!.share).toBe(1);
+  });
+
+  it("two copies of a built-in story count once for the goal, also when one goes", async () => {
+    const copy = (textId: string, to: number): AppEvent[] => [
+      {
+        type: "TextImported",
+        textId,
+        title: "De kat van iedereen",
+        lang: "nl",
+        source: { kind: "paste", ref: "story:de-kat-van-iedereen" },
+        content: "woord ".repeat(100),
+      },
+      ...seen(textId, [[0, to]], textId === "a" ? D2 : D1),
+    ];
+    const { services, repo } = await setup({ events: [...copy("a", 600), ...copy("b", 570)] });
+    const read = [{ textId: "a", level: "A1", words: 100, share: 1, finishedAt: D1 }];
+    expect(await services.textsRead()).toEqual(read);
+    await repo.append({ type: "TextDeleted", textId: "a" });
+    expect(await services.textsRead()).toEqual(read);
+  });
+});
+
 describe("what counts as a day", () => {
   it.each([
     [9, "missed"],

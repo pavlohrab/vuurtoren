@@ -9,6 +9,29 @@ import type { SqlDriver } from "./types.js";
 const PRACTICE_ITEMS_DUE = `CREATE INDEX practice_items_due
        ON practice_items (lang, key, skill, due, last_review, stability)`;
 
+/** What was read in texts that are deleted or marked as not read (counted.ts). */
+const COUNTED = [
+  `CREATE TABLE counted_texts (
+       text_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       level TEXT,
+       source_ref TEXT,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL
+     )`,
+  `CREATE TABLE counted_ranges (
+       text_id TEXT NOT NULL,
+       lang TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL,
+       goal INTEGER NOT NULL
+     )`,
+  `CREATE INDEX counted_ranges_text ON counted_ranges (text_id)`,
+];
+
 /** Each migration is a list of single statements; index + 1 is the schema version it produces. */
 export const MIGRATIONS: readonly (readonly string[])[] = [
   [
@@ -501,6 +524,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        WHERE topic IS NOT NULL`,
     // The app looks for a few kinds of events in a log of years.
     `CREATE INDEX events_type ON events (type, id)`,
+    ...COUNTED,
     // A file of a development build can have the projection version already, with these empty.
     `DELETE FROM meta WHERE key = 'projection_version'`,
   ],
@@ -538,6 +562,8 @@ export const PROJECTION_TABLES = [
   "reading_place",
   "seen_ranges",
   "text_seen",
+  "counted_texts",
+  "counted_ranges",
   "annotations",
   "staircase",
   "settings",
@@ -621,9 +647,10 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  // A development build can have made version 26 before this index was in it.
+  // A development build can have made version 26 before these were in it.
   if (current === V050)
-    await driver.exec(PRACTICE_ITEMS_DUE.replace("CREATE INDEX", "CREATE INDEX IF NOT EXISTS"));
+    for (const sql of [PRACTICE_ITEMS_DUE, ...COUNTED])
+      await driver.exec(sql.replace(/^CREATE (INDEX|TABLE)/, "CREATE $1 IF NOT EXISTS"));
   for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);

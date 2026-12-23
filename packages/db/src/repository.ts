@@ -31,10 +31,12 @@ import {
   type WordFacts,
   applyOne,
   composeWord,
+  countWords,
   writeTextAnalysis,
   writeTextExtras,
   writeTextGrammar,
 } from "./projections.js";
+import { readRanges, textsSeen } from "./counted.js";
 import { courseQueries } from "./course.js";
 import { nativeQueries, nativeWordEntries, nativeWordStates } from "./cards.js";
 import { projectGeneratedSentences } from "./generated.js";
@@ -51,6 +53,7 @@ import { type Turns, createTurns } from "./turns.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
+  ReadRange,
   SeenRange,
   TextSeen,
   AnnotationKind,
@@ -170,7 +173,15 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
    * is absent, from every device, oldest first. Offsets are UTF-16 units into the content.
    */
   seenRanges(textId?: string): Promise<SeenRange[]>;
-  /** The texts of a language with seen ranges, by id. */
+  /**
+   * The ranges read of a language, also in texts that are deleted or marked as not read, oldest
+   * first. With `since`, those of the texts read since then.
+   */
+  readRanges(lang: string, since?: number): Promise<ReadRange[]>;
+  /**
+   * The texts of a language with seen ranges, by id, deleted ones too. What was read before a Mark
+   * as not read is left out.
+   */
   textsSeen(lang: string): Promise<TextSeen[]>;
   /**
    * The pages of a text counted as read (ReadingProgress not passed unseen) since its last Mark
@@ -219,7 +230,8 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   takeJoinedProfiles(devices: string[], sentId?: string): Promise<JoinedProfiles>;
   /**
    * Drop what later events made useless: Anki snapshots older than the newest of their
-   * language, and the contents and analyses of deleted texts. The projections do not change.
+   * language, and the contents and analyses of deleted texts (their words and characters stay
+   * known). The projections do not change.
    */
   compact(): Promise<{ removed: number; emptied: number }>;
   /** This device's sync bookkeeping (cursors), never synced; null before the first sync. */
@@ -250,9 +262,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 23: counted_texts, counted_ranges.
  */
-export const PROJECTION_VERSION = 22;
+export const PROJECTION_VERSION = 23;
 
 /** Wrap every query function in the repository's queue. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -676,40 +688,19 @@ export async function createRepository(
     seenRanges: (textId) =>
       read(async () =>
         (
-          await driver.exec(
-            `SELECT text_id, start, "end", at FROM seen_ranges
-              ${textId === undefined ? "" : "WHERE text_id = ?"}
-              ORDER BY at, text_id, start, "end"`,
+          (await packedRows(
+            driver,
+            'text_id, start, "end", at',
+            'at, text_id, start, "end"',
+            `FROM seen_ranges ${textId === undefined ? "" : "WHERE text_id = ?"}`,
             textId === undefined ? [] : [textId],
-          )
-        ).map((r) => ({
-          textId: String(r["text_id"]),
-          start: Number(r["start"]),
-          end: Number(r["end"]),
-          at: Number(r["at"]),
-        })),
+          )) as [string, number, number, number][]
+        ).map(([id, start, end, at]) => ({ textId: id, start, end, at })),
       ),
 
-    textsSeen: (lang) =>
-      read(async () => {
-        const rows = (await packedRows(
-          driver,
-          "t.id, m.level, t.source_ref, t.word_count, t.char_count, s.share, s.finished_at",
-          "t.id",
-          `FROM text_seen s JOIN texts t ON t.id = s.text_id
-             LEFT JOIN text_meta m ON m.text_id = t.id WHERE t.lang = ?`,
-          [lang],
-        )) as [string, string | null, string | null, number, number, number, number | null][];
-        return rows.map(([textId, level, sourceRef, words, chars, share, finishedAt]) => ({
-          textId,
-          level,
-          sourceRef,
-          words,
-          chars,
-          share,
-          finishedAt,
-        }));
-      }),
+    readRanges: (lang, since) => read(() => readRanges(driver, lang, since)),
+
+    textsSeen: (lang) => read(() => textsSeen(driver, lang)),
 
     readPages: (textId) =>
       read(async () =>
@@ -1618,9 +1609,12 @@ export async function createRepository(
             );
             for (const r of imports) {
               // The log is append-only (no UPDATE): the row is replaced, same id and clock.
+              const was = json<{ content: string }>(r["payload"]);
               const payload = JSON.stringify({
-                ...json<Record<string, unknown>>(r["payload"]),
+                ...was,
                 content: "",
+                words: countWords(was.content),
+                chars: was.content.length,
               });
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
               await driver.exec(

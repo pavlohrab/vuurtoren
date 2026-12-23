@@ -2,17 +2,19 @@
 import {
   type DayMark,
   type DayPlan,
+  FINISH_SHARE,
+  type SeenParts,
   type StopLevel,
   type TextRead,
-  addRange,
   dayCounts,
   daysInRow,
   planProgress,
   runDisplay,
+  seenParts,
   studyDayHere,
   studyDayStart,
 } from "@app/core";
-import type { SeenRange, TextSeen, VuurtorenRepository } from "@app/db";
+import type { ReadRange, SeenRange, TextSeen, VuurtorenRepository } from "@app/db";
 import { loadShelf, storySlugOf } from "./stories.js";
 import { doneAtEnd } from "./todayDone.js";
 import { lessonSizeOf } from "./todayInput.js";
@@ -58,24 +60,44 @@ interface ReadDay {
   finished: boolean;
 }
 
-/** The ranges oldest first, so that words count on the day they were first seen. */
-function readByDay(texts: readonly TextSeen[], ranges: readonly SeenRange[]): Map<number, ReadDay> {
+/**
+ * The ranges oldest first, so that words count on the day they were first seen, and a text on the
+ * day it was first finished. A text read again after Mark as not read is no new one.
+ */
+function readByDay(ranges: readonly ReadRange[]): Map<number, ReadDay> {
   const days = new Map<number, ReadDay>();
-  const dayOf = (at: number): ReadDay => {
-    const day = studyDayStart(at);
+  const texts = new Map<string, SeenParts>();
+  for (const r of ranges) {
+    const day = studyDayStart(r.at);
     let d = days.get(day);
     if (!d) days.set(day, (d = { words: 0, finished: false }));
-    return d;
-  };
-  const byId = new Map(texts.map((t) => [t.textId, { ...t, union: [] as [number, number][] }]));
-  for (const r of ranges) {
-    const t = byId.get(r.textId);
-    if (!t) continue;
-    const d = dayOf(r.at);
-    if (t.chars > 0) d.words += (t.words * addRange(t.union, r, t.chars)) / t.chars;
+    let text = texts.get(r.textId);
+    if (!text) texts.set(r.textId, (text = seenParts()));
+    const before = text.share();
+    d.words += r.words * text.add(r, r.chars);
+    d.finished ||= before < FINISH_SHARE && text.share() >= FINISH_SHARE;
   }
-  for (const t of texts) if (t.finishedAt !== null) dayOf(t.finishedAt).finished = true;
   return days;
+}
+
+/** The copies of one built-in story as one text: the most that was seen, the first finish. */
+function onePerStory(texts: readonly TextSeen[]): TextSeen[] {
+  const out = new Map<string, TextSeen>();
+  for (const t of texts) {
+    const slug = storySlugOf(t.sourceRef);
+    const id = slug ? `story ${slug}` : `text ${t.textId}`;
+    const had = out.get(id);
+    if (!had) {
+      out.set(id, t);
+      continue;
+    }
+    const finishes = [had, t].flatMap((x) => x.finishedAt ?? []);
+    out.set(id, {
+      ...(t.share > had.share ? t : had),
+      finishedAt: finishes.length > 0 ? Math.min(...finishes) : null,
+    });
+  }
+  return [...out.values()];
 }
 
 export function createTodayDays(
@@ -85,7 +107,7 @@ export function createTodayDays(
   const clock = deps.now ?? Date.now;
 
   const textsRead = async (): Promise<TextRead[]> => {
-    const texts = await repo.textsSeen(await deps.lang());
+    const texts = onePerStory(await repo.textsSeen(await deps.lang()));
     const levels = await levelsOf(texts);
     return texts.map(({ textId, words, share, finishedAt }) => ({
       textId,
@@ -99,18 +121,17 @@ export function createTodayDays(
   /** The study days from `since` on, and whether each counts; with the list of today. */
   async function daysSince(since: number, today: number) {
     const lang = await deps.lang();
-    const [settings, startDay, stored, texts, ranges] = await Promise.all([
+    const [settings, startDay, stored, ranges] = await Promise.all([
       deps.settings(),
       repo.startDay(lang),
       // A day of another time zone can begin up to 12 hours earlier.
       repo.studyDays(lang, since - DAY_MS / 2),
-      repo.textsSeen(lang),
-      seenSince(repo),
+      repo.readRanges(lang, since),
     ]);
     const size = lessonSizeOf(settings);
     // Not written yet, or by a clock that ran ahead: this is the day the learner starts.
     const start = Math.min(today, startDay === null ? today : studyDayHere(startDay));
-    const read = readByDay(texts, ranges);
+    const read = readByDay(ranges);
     const days = new Map<number, { answers: number; pages: number }>();
     for (const day of [today, ...read.keys()]) days.set(day, { answers: 0, pages: 0 });
     for (const s of stored) {

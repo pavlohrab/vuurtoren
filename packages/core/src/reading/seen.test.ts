@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FINISH_SHARE,
+  seenParts,
   SEEN_MS,
   addRange,
   finishedAt,
@@ -89,5 +90,29 @@ describe("seen ranges", () => {
     expect(withReadPrefix(after, 500, 1000)).toEqual({ share: 0.95, finishedAt: 20 });
     expect(withReadPrefix(after, 0, 1000)).toEqual({ share: 0.45, finishedAt: null });
     expect(withReadPrefix([], 300, 1000)).toEqual({ share: 0.3, finishedAt: null });
+  });
+});
+
+describe("what was seen, range by range", () => {
+  it("gives the share each range adds, and finishes where finishedAt does", () => {
+    const parts = seenParts();
+    expect(parts.share()).toBe(0);
+    expect(parts.add({ start: 0, end: 700 }, 1000)).toBe(0.7);
+    expect(parts.add({ start: 600, end: 700 }, 1000)).toBe(0);
+    parts.add({ start: 800, end: 1000 }, 1000);
+    expect(parts.share()).toBe(FINISH_SHARE);
+  });
+  it("a text with another length is measured by the first one", () => {
+    const parts = seenParts();
+    parts.add({ start: 0, end: 900 }, 1000);
+    expect(parts.add({ start: 0, end: 900 }, 2000)).toBe(0);
+    expect(parts.share()).toBe(0.9);
+    parts.add({ start: 1800, end: 2000 }, 2000);
+    expect(parts.share()).toBe(1);
+  });
+  it("a text whose length is not known gives nothing", () => {
+    const parts = seenParts();
+    expect(parts.add({ start: 0, end: 10 }, 0)).toBe(0);
+    expect(parts.share()).toBe(0);
   });
 });

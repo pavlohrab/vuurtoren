@@ -170,6 +170,9 @@ export type AppEvent =
        * headings, never guess.
        */
       outline?: OutlineEntry[];
+      /** The words and characters of a deleted text whose content `compact` emptied. */
+      words?: number;
+      chars?: number;
     }
   | {
       /**
@@ -875,7 +878,13 @@ export interface SeenRange {
   at: number;
 }
 
-/** A text with seen ranges, from every device. */
+/** A range that was read, with the words and characters its text had. */
+export interface ReadRange extends SeenRange {
+  words: number;
+  chars: number;
+}
+
+/** A text with seen ranges, from every device. It can be deleted since. */
 export interface TextSeen {
   textId: string;
   level: string | null;
@@ -883,7 +892,7 @@ export interface TextSeen {
   words: number;
   /** UTF-16 units, as the ranges count them. */
   chars: number;
-  /** The share of its characters that was seen. */
+  /** The share of its characters that was seen, since the last Mark as not read. */
   share: number;
   /** When its ranges first covered 90% of its characters. */
   finishedAt: number | null;
