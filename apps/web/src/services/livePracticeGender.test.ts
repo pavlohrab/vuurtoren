@@ -200,6 +200,15 @@ describe("de-het from the starter nouns", () => {
     expect(new Set(xs).size).toBe(8);
   });
 
+  it("asks no noun with two right articles or plural from the learner's texts either", async () => {
+    const own = ["kat", "blog", "figuur", "data", "kleren"];
+    const kit = await setup({
+      list: [],
+      practice: { topicMaterial: texts([...own, "hond", "raam", "deur", "bed"]), ...withArticles },
+    });
+    expect(asked(await lesson(kit)).sort()).toEqual(["bed", "deur", "hond", "kat", "raam"]);
+  });
+
   it("leaves out both articles, a plural without a singular, a name and an ignored word", async () => {
     const list = [
       noun(1, "soort", { article: "de/het" }),
@@ -348,7 +357,14 @@ describe("the starter list's nouns", () => {
     expect(a1.filter((w) => w.article !== "de" && w.article !== "het").map((w) => w.word)).toEqual([
       "soort",
     ]);
-    expect(starterNouns(a1)).toHaveLength(392);
+    // Nor "blog", which is de and het.
+    expect(starterNouns(a1)).toHaveLength(391);
+  });
+
+  it("leaves out the nouns with two right articles that the list gives one", async () => {
+    const asked = new Set(starterNouns(await loadStarterWords()).map((n) => n.key));
+    for (const word of ["blog", "figuur", "tablet", "omslag", "icoon", "weblog", "data"])
+      expect(asked.has(word), word).toBe(false);
   });
 
   it("leaves out the plurals without a singular of the higher levels", async () => {

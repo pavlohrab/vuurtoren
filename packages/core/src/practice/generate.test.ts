@@ -173,6 +173,12 @@ describe("gender", () => {
         `de ${lemma}: the gender has to be learned with the word. Plurals always take de.`,
       );
   });
+  it("does not ask a noun with two right articles or a plural", () => {
+    const nouns = "blog figuur tablet omslag icoon weblog soort commentaar data kleren hersenen";
+    for (const lemma of nouns.split(" "))
+      expect(generate("gender", word(lemma, { article: "de" }), pool, rng()), lemma).toBeNull();
+    expect(generate("gender", word("Data", { article: "de" }), pool, rng())).toBeNull();
+  });
   it("null for non-nouns or nouns without article", () => {
     expect(
       generate("gender", word("lopen", { pos: "VERB", article: "de" }), pool, rng()),

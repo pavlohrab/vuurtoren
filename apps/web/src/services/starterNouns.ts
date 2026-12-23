@@ -3,7 +3,7 @@
  * order it asks them.
  */
 import { type StarterWord, starterBand, starterKey, starterLevelOfRank } from "@app/anki";
-import { type Rng, type StopLevel, shuffle } from "@app/core";
+import { NOT_ASKED, type Rng, type StopLevel, shuffle } from "@app/core";
 
 export interface StarterNoun {
   key: string;
@@ -13,24 +13,13 @@ export interface StarterNoun {
   rank: number;
 }
 
-/** Nouns of the starter list that have a plural only, so there is no "de or het?" to ask. */
-const PLURAL_ONLY: ReadonlySet<string> = new Set([
-  "financiën",
-  "hersenen",
-  "inkomsten",
-  "kleren",
-  "manschappen",
-  "middeleeuwen",
-  "strijdkrachten",
-]);
-
-/** The starter words with one article, most common first. Names are no "noun" in the list. */
+/** The starter words that can be asked, most common first. Names are no "noun" in the list. */
 export function starterNouns(words: readonly StarterWord[]): StarterNoun[] {
   return words
     .flatMap((w): StarterNoun[] => {
       const { article } = w;
       if (w.pos !== "noun" || (article !== "de" && article !== "het")) return [];
-      if (PLURAL_ONLY.has(w.word)) return [];
+      if (NOT_ASKED.has(w.word.toLowerCase())) return [];
       return [{ key: starterKey(w), lemma: w.word, article, gloss: w.gloss, rank: w.rank }];
     })
     .sort((a, b) => a.rank - b.rank);

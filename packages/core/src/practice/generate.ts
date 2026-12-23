@@ -274,9 +274,35 @@ function genderExplanation(word: WordData): string {
   return `${article} ${lemma}: the gender has to be learned with the word. ${plural}`;
 }
 
+/**
+ * Nouns "de or het?" is not asked for. blog, figuur, tablet, omslag, soort, commentaar, icoon (the
+ * sign on a screen) and weblog (as blog) take both articles: nl.wiktionary gives blog m/n, figuur
+ * and tablet m/f/n and omslag m/n. They were not checked in the Woordenlijst, whose service gave no
+ * gender. The others have a plural only.
+ */
+export const NOT_ASKED: ReadonlySet<string> = new Set([
+  "blog",
+  "figuur",
+  "tablet",
+  "omslag",
+  "icoon",
+  "weblog",
+  "soort",
+  "commentaar",
+  "data",
+  "financiën",
+  "hersenen",
+  "inkomsten",
+  "kleren",
+  "manschappen",
+  "middeleeuwen",
+  "strijdkrachten",
+]);
+
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
+  if (NOT_ASKED.has(word.lemma.toLowerCase())) return null;
   return base("gender", word, rng, {
     instruction: "de or het?",
     prompt: { text: word.lemma },
