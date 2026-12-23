@@ -139,7 +139,13 @@ export function AppShell() {
   useAnkiAutoSync(services, qc, !demo);
   useResumeImports(services, qc);
   useSyncToast();
-  const left = useTodayLeft();
+  // Lessons that run on a page with menus (useNoMenus).
+  const [menuHolds, setMenuHolds] = useState(0);
+  const holdMenusOff = useCallback(() => {
+    setMenuHolds((n) => n + 1);
+    return () => setMenuHolds((n) => n - 1);
+  }, []);
+  const left = useTodayLeft(menuHolds === 0);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");
@@ -262,6 +268,7 @@ export function AppShell() {
   const shell = useMemo<ShellState>(
     () => ({
       setHeader,
+      holdMenusOff,
       mode,
       setMode,
       toolbarEl,
@@ -272,7 +279,7 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [holdMenusOff, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
   );
 
   const title =
@@ -396,7 +403,7 @@ export function AppShell() {
 
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
-  const menus = !NO_MENUS.includes(path);
+  const menus = menuHolds === 0 && !NO_MENUS.includes(path);
   const bare = MOVED.includes(path);
 
   return (

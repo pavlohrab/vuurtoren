@@ -67,8 +67,6 @@ describe("practiceSession", () => {
     expect(resumed.index).toBe(1);
     expect(resumed.answered).toEqual(answered);
     expect(resumed.skipped).toBe(2);
-    // The resumed answers count for the end check.
-    expect(practiceSession(resumed, { type: "end-asked" }).confirmEnd).toBe(true);
   });
 
   it("shows the answer, counts the streak, and moves on with Continue", () => {
@@ -360,18 +358,6 @@ describe("practiceSession", () => {
     expect(practiceSession(s, { type: "end" })).toBe(s);
   });
 
-  it("asks before ending once something was answered or is being saved", () => {
-    const s = initSession([ex("a"), ex("b")]);
-    const straight = practiceSession(s, { type: "end-asked" });
-    expect(straight.confirmEnd).toBe(false);
-    expect(straight.ended).toEqual({ answered: [], skipped: 0, left: 2 });
-
-    const saving = run(s, { type: "answer-sent" }, { type: "end-asked" });
-    expect(saving.confirmEnd).toBe(true);
-    expect(saving.ended).toBeNull();
-    expect(run(saving, { type: "end-cancelled" }).confirmEnd).toBe(false);
-  });
-
   it("counts what was left open when ended early", () => {
     let s = initSession([ex("a"), ex("b"), ex("c"), ex("d")]);
     s = answer(run(answer(s, true), { type: "continue", moving: false }), true);
@@ -397,10 +383,9 @@ describe("practiceSession", () => {
     let s = initSession([ex("a"), ex("b"), ex("c")]);
     s = run(s, { type: "answer-sent" });
     const sent = s.step;
-    s = run(s, { type: "end-asked" }, { type: "end" });
+    s = practiceSession(s, { type: "end" });
     expect(s.ended).toBeNull();
     expect(s.endWhenSaved).toBe(true);
-    expect(s.confirmEnd).toBe(true);
     s = practiceSession(s, {
       type: "answered",
       step: sent,
@@ -412,27 +397,6 @@ describe("practiceSession", () => {
     // The answer is in the summary; the second go it brought is not counted as left (as today).
     expect(s.ended?.answered.map((a) => a.exercise.id)).toEqual(["a"]);
     expect(s.ended?.left).toBe(2);
-  });
-
-  it("keeps the end question while the answer saves, unless Enter hid it first", () => {
-    const asking = run(
-      initSession([ex("a"), ex("b")]),
-      { type: "answer-sent" },
-      { type: "end-asked" },
-    );
-    // The End session button: the question stays until the summary.
-    const clicked = practiceSession(asking, { type: "end" });
-    expect(clicked.confirmEnd).toBe(true);
-    expect(clicked.endWhenSaved).toBe(true);
-    // Enter in the question: the screen hides it, then ends.
-    const entered = run(asking, { type: "end-cancelled" }, { type: "end" });
-    expect(entered.confirmEnd).toBe(false);
-    expect(entered.endWhenSaved).toBe(true);
-    // Keep going after End: hidden, and it still ends once saved.
-    const kept = run(clicked, { type: "end-cancelled" });
-    expect(kept.endWhenSaved).toBe(true);
-    const done = run(kept, { type: "answer-failed", step: kept.step, message: "x" });
-    expect(done.ended).not.toBeNull();
   });
 
   it("ends without the answer when saving it failed", () => {
@@ -636,7 +600,7 @@ describe("I know it on a new word", () => {
   });
 
   it("a lesson ended on the marked card does not count the word as left", () => {
-    const s = run(initSession(lesson), known("kat"), { type: "end-asked" });
+    const s = run(initSession(lesson), known("kat"), { type: "end" });
     expect(s.ended).toEqual({ answered: [], skipped: 0, left: 2 });
   });
 

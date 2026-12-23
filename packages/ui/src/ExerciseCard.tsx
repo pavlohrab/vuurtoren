@@ -94,6 +94,8 @@ export interface ExerciseCardProps {
   listenLive?: { start: () => Promise<string>; stop: () => void };
   /** Where the app runs, for the line that says how to allow the microphone. */
   micPlace?: MicPlace;
+  /** False: the card's own keys do nothing. Tab, Enter and typing stay as the browser has them. */
+  keys?: boolean;
 }
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
@@ -168,6 +170,7 @@ export function ExerciseCard({
   onAnother,
   streak = 0,
   motion = true,
+  keys = true,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
   const answered = feedback !== null;
@@ -296,6 +299,7 @@ export function ExerciseCard({
   const spoken = resultSpoken(e, resultDutch);
   const resultSpeech = spoken.text;
   useExerciseKeys({
+    on: keys,
     e,
     mode,
     answered,
@@ -505,6 +509,7 @@ export function ExerciseCard({
           setText={setText}
           answered={answered}
           checking={checking}
+          keys={keys}
           revealHint={revealHint}
         />
       ) : null}

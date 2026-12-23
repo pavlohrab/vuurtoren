@@ -736,3 +736,61 @@ describe("the speaker in the result band is named by what it says", () => {
     });
   });
 });
+
+describe("the card's keys", () => {
+  const exercise = {
+    id: "w-gracht",
+    kind: "meaning-choice",
+    skill: "recognition",
+    key: "gracht",
+    instruction: "Choose the meaning",
+    prompt: { text: "de gracht" },
+    choices: ["canal", "bridge"],
+    answer: "canal",
+  } as Exercise;
+
+  it("do nothing when they are switched off", async () => {
+    const onSubmit = vi.fn();
+    const props = { exercise, onSubmit, onContinue: vi.fn(), feedback: null };
+    const { rerender } = render(<ExerciseCard {...props} keys={false} />);
+    await userEvent.keyboard("1");
+    expect(onSubmit).not.toHaveBeenCalled();
+    rerender(<ExerciseCard {...props} />);
+    await userEvent.keyboard("1");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("a held Enter does not press Continue (keys: %s)", (keys) => {
+    const props = { exercise, onSubmit: vi.fn(), onContinue: vi.fn(), keys };
+    render(<ExerciseCard {...props} feedback={{ correct: true }} submitted="canal" />);
+    const go = screen.getByRole("button", { name: /^Continue/ });
+    // False: the browser does not press the button.
+    expect(fireEvent.keyDown(go, { key: "Enter", repeat: true })).toBe(false);
+    expect(props.onContinue).not.toHaveBeenCalled();
+  });
+
+  it("Space on Continue still plays the Dutch, unless Tab went there", async () => {
+    const onSpeak = vi.fn();
+    const onContinue = vi.fn();
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={vi.fn()}
+        onContinue={onContinue}
+        onSpeak={onSpeak}
+        feedback={{ correct: true }}
+        submitted="canal"
+      />,
+    );
+    const go = screen.getByRole("button", { name: /^Continue/ });
+    go.focus();
+    await userEvent.keyboard(" ");
+    expect(onSpeak).toHaveBeenCalledWith("de gracht");
+    expect(onContinue).not.toHaveBeenCalled();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    expect(go).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+});

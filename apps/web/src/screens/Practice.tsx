@@ -1,6 +1,7 @@
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { LadderBlock } from "./PracticeLadder.js";
 import { isListening, makeLesson, type Phase, resumed, voiceLater } from "./lesson/prepare.js";
+import { useLeaveLesson } from "./lesson/leave.js";
 import { Session } from "./lesson/Session.js";
 import { BackLink, backFor, Summary } from "./lesson/Summary.js";
 import { BackTomorrow } from "./practice/BackTomorrow.js";
@@ -146,24 +147,32 @@ function PracticeSession({
         setPhase((p) => (p.name === "session" ? { ...p, listening: ok } : p));
       });
     } catch (e) {
-      setError(e ?? new Error("The session could not be prepared."));
+      setError(e ?? new Error("The lesson could not be prepared."));
       setPhase({ name: "start" });
     }
   };
 
-  const finish = (answered: Answered[], skipped: number, left = 0) => {
-    clearLesson();
+  const leave = useLeaveLesson();
+  // The address opened the lesson (?start=1, or one that goes on), not Start on this page.
+  const [opened, setOpened] = useState(() => phase.name === "session");
+  /** The pages that count answers read again, and Words has the missed ones. */
+  const saved = (answered: Answered[]) => {
     void client.invalidateQueries({ queryKey: ["practice"] });
     void client.invalidateQueries({ queryKey: ["review"] });
     void client.invalidateQueries({ queryKey: ["activity"] });
     writePracticeAgain(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key));
+  };
+  const finish = (answered: Answered[], skipped: number, left = 0) => {
+    clearLesson();
+    saved(answered);
     if (answered.length > 0) countLessonToday();
     setPhase({
       name: "summary",
       answered,
       skipped,
       empty: false,
-      ms: Date.now() - startedAt.current,
+      // A lesson that went on has no start here.
+      ...(startedAt.current ? { ms: Date.now() - startedAt.current } : {}),
       left,
     });
   };
@@ -183,33 +192,39 @@ function PracticeSession({
           onStart={start}
           focus={focus}
           autoStart={autoStart && !lessonStarted}
-          onAutoStart={
-            lesson
-              ? () => setLessonStarted(true)
-              : () =>
-                  // ?start=1: drop the flag so the start view shows next time. The way back
-                  // stays (from).
-                  void navigate({
-                    to: "/practice",
-                    search: (prev: { from?: string }) => ({
-                      ...(focus ? { words: focus.join(",") } : {}),
-                      ...(prev.from ? { from: prev.from } : {}),
-                    }),
-                    replace: true,
-                  })
-          }
+          onAutoStart={() => {
+            setOpened(true);
+            if (lesson) setLessonStarted(true);
+            // ?start=1: drop the flag so the start view shows next time. The way back stays (from).
+            else
+              void navigate({
+                to: "/practice",
+                search: (prev: { from?: string }) => ({
+                  ...(focus ? { words: focus.join(",") } : {}),
+                  ...(prev.from ? { from: prev.from } : {}),
+                }),
+                replace: true,
+              });
+          }}
         />
       ) : phase.name === "session" ? (
-        <div className="practice-session">
-          <Session
-            exercises={phase.exercises}
-            listening={phase.listening}
-            onFinish={finish}
-            inspector={inspector}
-            resume={phase.resume}
-            focusKey={focusKey}
-          />
-        </div>
+        <Session
+          exercises={phase.exercises}
+          listening={phase.listening}
+          title="Practice"
+          onFinish={finish}
+          onLeft={(answered) => {
+            if (answered.length > 0) saved(answered);
+          }}
+          onLeave={() => {
+            if (!leave(focus !== null || opened)) return;
+            setOpened(false);
+            setPhase({ name: "start" });
+          }}
+          inspector={inspector}
+          resume={phase.resume}
+          focusKey={focusKey}
+        />
       ) : (
         // On a computer the end of a lesson stays in the lesson's column.
         <div className="practice-done">
@@ -223,7 +238,10 @@ function PracticeSession({
             {...(phase.ms !== undefined ? { ms: phase.ms } : {})}
             onAgain={() => {
               if (focus || lesson) void navigate({ to: "/practice", search: {} });
-              else setPhase({ name: "start" });
+              else {
+                setOpened(false);
+                setPhase({ name: "start" });
+              }
             }}
             reviewSkills={lastOptions.skills}
             onContinueDue={() => {

@@ -32,6 +32,11 @@ export function liveLesson<E, A>(focusKey: string): LiveLesson<E, A> | null {
   return live && live.focusKey === focusKey ? (live as LiveLesson<E, A>) : null;
 }
 
+/** Whether the kept lesson is still this one; null asks whether none is kept. */
+export function isKept(lesson: object | null): boolean {
+  return live === lesson;
+}
+
 export function clearLesson(): void {
   live = null;
 }

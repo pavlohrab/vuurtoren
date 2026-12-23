@@ -817,14 +817,6 @@
     z-index: 6;
     transition: opacity var(--dur) var(--ease);
   }
-  /* A lesson has no page heading, so the bar stays and the lesson starts below it. */
-  .practice-session {
-    margin-top: 52px;
-  }
-  .main[data-bare] .practice-session,
-  .shell[data-menus="off"] .practice-session {
-    margin-top: 0;
-  }
   .topbar[data-bare]:not([data-reader]) {
     opacity: 0;
     pointer-events: none;
@@ -1278,39 +1270,11 @@
 .practice-about {
   margin: 0;
 }
-.practice-session {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-4);
-  width: 100%;
-  /* Nothing scrolls sideways, but a tile that grows or shakes may reach into the page's side
-     margin instead of being cut at its edge (a frame cut the animations). */
-  overflow: clip;
-  /* Chromium only honours the margin when both directions clip; the session grows with its
-     content, so nothing is lost at the top or bottom. */
-  overflow-clip-margin: 16px;
-  max-width: var(--w-read);
-}
 .practice > * {
   max-width: 100%;
 }
 .practice .page-lede {
   margin-bottom: 0;
-}
-.practice .ex-progress,
-.practice-card,
-.practice-top {
-  width: 100%;
-}
-.practice-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.practice-top .ex-progress {
-  flex: 1;
-  height: 8px;
 }
 /* The end of a lesson: the ring and its count. */
 .done-ring {
@@ -1563,61 +1527,44 @@
   -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px);
   mask: radial-gradient(circle, transparent 6px, #000 7px);
 }
-.practice-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--ink-muted);
-  cursor: pointer;
+/* A lesson stands in the frame (@app/ui LessonFrame): the task at the same height on every kind of
+   exercise, and the band with Check and the result at the bottom. */
+.k-lesson-column:has(.practice-card) {
+  padding-bottom: 0;
 }
-/* A lesson is one centred column on a computer. */
-.practice-top,
-.practice-card {
-  max-width: 640px;
-  margin-inline: auto;
+/* The next exercise slides in from outside the column. */
+.k-lesson-room:has(.practice-card) {
+  overflow-x: clip;
 }
-.practice-count {
-  font-size: 13px;
-  color: var(--ink-muted);
-  white-space: nowrap;
-}
-/* A lesson on any screen: no card around the exercise, its content
-   in the middle, and the band with Check and the result at the bottom, as on a computer. */
 .practice-card {
   flex: 1;
   display: flex;
+  width: 100%;
 }
 .practice-card .ex-card {
   flex: 1;
   min-width: 0;
   background: none;
   border: 0;
-  padding: 12px 0 0;
+  padding: 0;
 }
-/* The content sits in the middle of the room above the band (or of the whole room, before an
-   answer to a choice, when there is no band yet). */
-.practice-card .ex-card > :first-child {
-  margin-top: auto;
+/* It takes the focus when it comes, so that Tab and a screen reader start there. It is no control. */
+.practice-card .ex-ask:focus {
+  outline: none;
 }
-.practice-card .ex-card > :last-child:not(.ex-foot):not(.ex-strip) {
-  margin-bottom: auto;
+/* Settings, "Keys for answers" off: no key is shown. */
+.practice-card[data-keys="off"] :is(.ex-key, .ex-foot-keys) {
+  display: none;
 }
-/* In a lesson the page fills the room, so the band sits right on the bottom (no gap). */
-.practice:has(.practice-card) {
-  padding-bottom: 0;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
+/* Toasts stand above the band (Session.tsx measures it). */
+:root:has(.practice-card) .k-toast-viewport {
+  bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + var(--s-2));
 }
-.practice:has(.practice-card) .practice-session {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+/* On a computer the word panel is a column of the page, so the frame leaves it its room. */
+@media (min-width: 900px) {
+  .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
+    right: var(--inspector-w);
+  }
 }
 /* A sentence the AI could not check: the reason and the way on, under the field. The margins
    keep the field above it and the Check band below it in sight when it is scrolled to. */
@@ -1647,7 +1594,7 @@
   position: sticky;
   bottom: 0;
   margin: auto 0 0;
-  padding: 14px 0 16px;
+  padding: 14px 0 calc(16px + var(--safe-bottom));
   border-radius: 0;
   background: var(--surface);
   box-shadow: 0 0 0 100vmax var(--surface);
@@ -1697,13 +1644,6 @@
   .practice-move .ex-card--saying > :not(.ex-strip) .ex-say {
     animation: practice-pulse var(--dur-slow) var(--ease-in-out) 2;
   }
-  /* The top bar follows Movement too (data-motion on .practice-top). */
-  .practice-top[data-motion="on"] .ex-progress-bar {
-    transition: transform var(--dur-slow) var(--ease-out);
-  }
-}
-.practice-top[data-motion="off"] .ex-progress-bar {
-  transition: none;
 }
 /* The old exercise slides out to the left before the next comes in. */
 .practice-leaving .ex-card {
@@ -1761,15 +1701,10 @@
     opacity: 0.6;
   }
 }
-/* On a computer: a 720 px column, bigger type, the count shown,
-   and one band along the bottom of the window where Check and the result always sit. */
+/* On a computer: bigger type, and one band along the bottom of the window where Check and the
+   result always sit. */
 @media (min-width: 1100px) {
-  .practice-top,
-  .practice-card {
-    max-width: 720px;
-  }
   .practice-card .ex-card {
-    padding-top: 36px;
     gap: 18px;
   }
   .practice-card .ex-ask {
@@ -1782,7 +1717,7 @@
   /* The band (above, for every screen) is a little taller here. */
   .practice-card .ex-foot,
   .practice-card .ex-strip {
-    padding: 18px 0 22px;
+    padding: 18px 0 calc(22px + var(--safe-bottom));
   }
   .practice-card .ex-foot .ex-check,
   .practice-card .ex-strip .ex-continue {
@@ -1804,27 +1739,10 @@
   .practice-card .ex-space-key {
     display: inline-block;
   }
-  /* The × lines up with the column's edge, its key beside it. */
-  .practice-close {
-    width: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 4px 0 0;
-    margin-left: -5px;
-    border-radius: 8px;
-  }
-  .practice-close .practice-close-key {
-    display: inline-block;
-  }
-  /* The lesson is centred in the room right of the sidebar, and so is its end. */
-  .page.practice:has(.practice-card, .practice-done) {
+  /* The end of a lesson is centred in the room right of the sidebar. */
+  .page.practice:has(.practice-done) {
     max-width: none;
     margin-inline: 0;
-  }
-  .practice:has(.practice-card) .practice-session {
-    max-width: none;
-    align-self: stretch;
   }
   .practice-done {
     width: 100%;
@@ -1835,9 +1753,6 @@
   .practice-done .practice-next {
     max-width: none;
   }
-}
-.practice-close-key {
-  display: none;
 }
 .practice-done {
   display: flex;
@@ -1865,13 +1780,6 @@
 }
 .practice-note {
   margin: 0;
-}
-.practice-confirm {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border, currentColor);
-  border-radius: 8px;
-  font-size: 14px;
 }
 .practice-actions {
   display: flex;

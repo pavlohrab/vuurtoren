@@ -1,16 +1,9 @@
 /**
  * A practice lesson's steps as one pure function. The screen sends what happened (an answer saved,
- * Continue, the slide done, Esc) and shows the state that comes back; the
+ * Continue, the slide done) and shows the state that comes back; the
  * service calls, the timer and the sounds live in `usePracticeSession`.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  type MutableRefObject,
-} from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Exercise } from "@app/core";
 import type { Before } from "../services/todayTypes.js";
@@ -28,7 +21,7 @@ import {
 } from "../services/errors.js";
 import type { AnswerResult, KnownUndo } from "../services/types.js";
 import { countLessonToday } from "./lessonToday.js";
-import { clearLesson, liveLesson, rememberLesson } from "./practiceReturn.js";
+import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
 
 /** How long the old exercise takes to leave; the card's CSS reads it too. */
@@ -83,8 +76,7 @@ export interface SessionState {
   busy: boolean;
   /** The exercise slides out before the next one comes in (Movement on). */
   leaving: boolean;
-  confirmEnd: boolean;
-  /** Esc while an answer is saving: end once it settles. */
+  /** The end was asked for while an answer is saving: end once it settles. */
   endWhenSaved: boolean;
   error: string | null;
   /** The error is a failed AI check: nothing was written, so the lesson may go on. `go` is where
@@ -127,9 +119,7 @@ export type SessionEvent =
   | { type: "left"; step: number }
   | { type: "another-asked" }
   | { type: "another-found"; step: number; more: Exercise | null }
-  | {
-      type: "try-again" | "skip-speaking" | "skip-unheard" | "end-asked" | "end-cancelled" | "end";
-    };
+  | { type: "try-again" | "skip-speaking" | "skip-unheard" | "end" };
 
 export function initSession(planned: Exercise[], resume?: Resume, before?: Before): SessionState {
   return {
@@ -149,7 +139,6 @@ export function initSession(planned: Exercise[], resume?: Resume, before?: Befor
     askedAnother: new Set(),
     busy: false,
     leaving: false,
-    confirmEnd: false,
     endWhenSaved: false,
     error: null,
     checkFailed: null,
@@ -172,7 +161,6 @@ function finish(from: SessionState, early: boolean): SessionState {
     step: s.step + 1,
     busy: false,
     leaving: false,
-    confirmEnd: false,
     endWhenSaved: false,
     ended: { answered: s.answered, skipped: s.skipped, left },
   };
@@ -240,7 +228,7 @@ export function withoutMarked(s: SessionState): SessionState {
   return s.marked && card ? { ...takeOut(s, card.key, s.index), marked: null } : s;
 }
 
-/** Its answers settled: end now if Esc asked for it while saving. */
+/** Its answers settled: end now if that was asked for while saving. */
 function settled(s: SessionState): SessionState {
   return s.endWhenSaved ? finish(s, true) : s;
 }
@@ -415,18 +403,8 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       return advance({ ...s, skipped: s.skipped + 1 });
     }
 
-    case "end-asked": {
-      // Ask first when something was answered or is being saved, else end straight away.
-      if (s.answered.length > 0 || s.busy) return { ...s, confirmEnd: true };
-      return finish(s, true);
-    }
-
-    case "end-cancelled":
-      return { ...s, confirmEnd: false };
-
     case "end": {
-      // The summary waits for the answer being saved, which counts as done. The question stays
-      // until then; Enter in it hides it first (end-cancelled).
+      // The summary waits for the answer being saved, which counts as done.
       if (s.busy) return { ...s, endWhenSaved: true };
       return finish(s, true);
     }
@@ -439,6 +417,8 @@ interface SessionDeps {
   listening: boolean;
   feel: PracticeFeel;
   onFinish: (answered: Answered[], skipped: number, left?: number) => void;
+  /** Left before its end, with the answers so far; again when a late answer was saved. */
+  onLeft?: ((answered: Answered[]) => void) | undefined;
 }
 
 /** What a failed answer says, and whether it was the AI check. */
@@ -468,7 +448,7 @@ function useLatest<T>(value: T): MutableRefObject<T> {
 export function usePracticeSession(
   planned: Exercise[],
   resume: Resume | undefined,
-  { focusKey, listening, feel, onFinish }: SessionDeps,
+  { focusKey, listening, feel, onFinish, onLeft }: SessionDeps,
 ) {
   const services = useServices();
   const toast = useToast();
@@ -477,8 +457,9 @@ export function usePracticeSession(
   const current = s.exercises[s.index];
   // The place and the exercise: Continue after "I know it" changes the exercise at the same place.
   const shown = `${s.index} ${current?.id ?? ""}`;
-  const latest = useLatest(s);
+  const latestRef = useLatest(s);
   const finishRef = useLatest(onFinish);
+  const leftRef = useLatest(onLeft);
 
   // The end shows at once, before the next paint (no frame of the old card).
   const { ended } = s;
@@ -517,40 +498,70 @@ export function usePracticeSession(
     return () => controller.abort();
   }, []);
 
-  // Leaving the lesson: nothing keeps talking. Leaving by the sidebar (or closing the app)
-  // after three answers still counts the lesson for today; ending it normally counts it in
-  // `finish`.
-  useEffect(
-    () => () => {
-      stopSaying();
-      const last = latest.current;
-      if (!last.ended && last.answered.length >= LEAVE_COUNTS) countLessonToday();
-    },
-    [latest],
-  );
-
   // The lesson as it is, for coming back from a grammar page. An exercise already answered (its
   // feedback showing) counts as done: the lesson resumes at the next one.
+  /** The lesson as it was kept last, to tell it from a newer one. */
+  const kept = useRef<LiveLesson<Exercise, Answered> | null>(null);
   /** Keeps the lesson for coming back: a marked word is out, as after Continue. */
   const keep = (state: SessionState) => {
     if (focusKey === undefined) return;
     const { exercises, index, feedback, answered, skipped, missed, before } = withoutMarked(state);
+    const at = feedback !== null ? index + 1 : index;
     // Nothing left: coming back starts from the day as it is now.
-    if (index >= exercises.length) return clearLesson();
-    rememberLesson({
+    if (at >= exercises.length) {
+      kept.current = null;
+      return clearLesson();
+    }
+    kept.current = {
       focusKey,
       exercises,
-      index: feedback !== null ? Math.min(index + 1, exercises.length - 1) : index,
+      index: at,
       answered,
       skipped,
       missed,
       before,
       listening,
-    });
+    };
+    rememberLesson(kept.current);
   };
   useEffect(() => {
     if (!s.ended && !s.endWhenSaved) keep(s);
   });
+
+  /** An answer on its way to be saved, which leaving does not stop. */
+  const sending = useRef(false);
+  const keepRef = useLatest(keep);
+  // Leaving the lesson: nothing keeps talking, and three answers still count the lesson for today
+  // (ending it normally counts it in `finish`). The exercise whose answer is still being saved
+  // counts as done, so coming back does not ask it a second time.
+  useEffect(
+    () => () => {
+      stopSaying();
+      const last = latestRef.current;
+      if (last.ended) return;
+      if (last.answered.length >= LEAVE_COUNTS) countLessonToday();
+      if (sending.current && last.feedback === null)
+        keepRef.current({ ...last, feedback: { correct: true } });
+    },
+    [latestRef, keepRef],
+  );
+
+  /**
+   * What a save brought. When the lesson was left meanwhile, the kept one is put right here, and
+   * the page that it was on hears of a late answer.
+   */
+  const settle = (event: SessionEvent) => {
+    dispatch(event);
+    if (!left.current?.signal.aborted || latestRef.current.ended) return;
+    const was = latestRef.current;
+    const now = practiceSession({ ...was, busy: true }, event);
+    latestRef.current = now;
+    // Coming back, or another lesson, has replaced it by now.
+    if (isKept(kept.current)) keep(now);
+    if (now.answered.length === was.answered.length) return;
+    if (now.answered.length === LEAVE_COUNTS) countLessonToday();
+    leftRef.current?.(now.answered);
+  };
 
   // Dictation needs a Dutch voice: without one the exercise is skipped and counted once.
   const skipDictation =
@@ -566,6 +577,8 @@ export function usePracticeSession(
     if (!current || s.busy || s.feedback || s.leaving) return;
     const step = s.step;
     dispatch({ type: "answer-sent" });
+    // Leaving stops an AI check, and that sentence stays unanswered.
+    sending.current = current.kind !== "use";
     try {
       // Try again is a second go: it moves no date.
       const sent = s.retried.has(current.id) ? { ...current, repeat: true as const } : current;
@@ -585,11 +598,17 @@ export function usePracticeSession(
         !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)
           ? ((await services.comeBack?.(current).catch(() => null)) ?? null)
           : null;
-      dispatch({ type: "answered", step, exercise: current, answer: sub.answer, result, again });
+      sending.current = false;
+      settle({ type: "answered", step, exercise: current, answer: sub.answer, result, again });
+      if (left.current?.signal.aborted) return;
       playSound(result.correct ? "right" : "wrong", feel);
       if (!result.correct) buzz(feel);
     } catch (e) {
-      dispatch({ type: "answer-failed", step, ...failure(e) });
+      const unsaved = sending.current && left.current?.signal.aborted;
+      sending.current = false;
+      const failed = failure(e);
+      settle({ type: "answer-failed", step, ...failed });
+      if (unsaved) toast("The answer could not be saved.", errorText(e));
     }
   };
 
@@ -610,7 +629,7 @@ export function usePracticeSession(
         saidRight: true,
       });
       refreshAfterAnswer(client);
-      dispatch({ type: "said-right", step, exercise: current, result });
+      settle({ type: "said-right", step, exercise: current, result });
     } catch (e) {
       dispatch({
         type: "answer-failed",
@@ -646,18 +665,10 @@ export function usePracticeSession(
       void client.invalidateQueries({ queryKey: [k] });
   };
 
-  /**
-   * The mark or its Undo is saved. A lesson left meanwhile is kept without what the save just
-   * changed, so it is put right here.
-   */
+  /** The mark or its Undo is saved. */
   const saved = (event: SessionEvent) => {
     saving.current = false;
-    dispatch(event);
-    if (!left.current?.signal.aborted) return;
-    const now = latest.current;
-    // Another lesson may be the kept one by now.
-    if (!now.ended && focusKey !== undefined && liveLesson(focusKey))
-      keep(practiceSession({ ...now, busy: true }, event));
+    settle(event);
   };
 
   /** "I know it" on a new word: marked as its word card does. The card stays. */
@@ -726,12 +737,6 @@ export function usePracticeSession(
     if (once()) dispatch({ type: "skip-speaking" });
   };
 
-  /** Esc / End button: ask first when something was answered or is saving, else end now. */
-  const requestEnd = useCallback(() => dispatch({ type: "end-asked" }), []);
-  /** End now; an answer being saved is waited for, so it is part of the summary. */
-  const endSession = useCallback(() => dispatch({ type: "end" }), []);
-  const cancelEnd = useCallback(() => dispatch({ type: "end-cancelled" }), []);
-
   return {
     state: s,
     current,
@@ -745,8 +750,5 @@ export function usePracticeSession(
     another,
     tryAgain,
     skipSpeaking,
-    requestEnd,
-    endSession,
-    cancelEnd,
   };
 }
