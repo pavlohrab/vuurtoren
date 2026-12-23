@@ -10,4 +10,3 @@
 :is(.book, .scroll-flow) .k-sbs-para:has(> .k-sbs-row[data-head]) {
   margin-bottom: 0.4em;
 }
-
