@@ -50,6 +50,7 @@ import {
   androidListenAvailable,
   androidStopListening,
 } from "../platform/androidListen.js";
+import { micPlace } from "../platform/index.js";
 import { useServices } from "../services/context.js";
 import type { PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
@@ -1127,6 +1128,7 @@ function Session({
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}
+          micPlace={micPlace()}
           {...(phoneListens
             ? { listenLive: { start: androidListen, stop: androidStopListening } }
             : {})}

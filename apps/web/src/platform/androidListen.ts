@@ -5,6 +5,8 @@
  * into three small functions. Off Android there is nothing to listen with.
  */
 
+import { MicError, type MicCause } from "@app/ui";
+
 declare global {
   interface Window {
     VuurtorenListen?: {
@@ -25,7 +27,19 @@ const MESSAGES: Record<string, string> = {
   language: "This phone can't recognize Dutch yet.",
   audio: "The microphone didn't work.",
 };
+/** The codes that another try can't solve, and why speaking cannot work then. */
+const CAUSES: Record<string, MicCause> = {
+  permission: "denied",
+  unavailable: "stt",
+  language: "stt",
+};
 const OTHER = "Speech recognition didn't work. Try again.";
+
+function listenError(code: string): Error {
+  const cause = CAUSES[code];
+  const message = MESSAGES[code] ?? OTHER;
+  return cause ? new MicError(cause, message) : new Error(message);
+}
 
 const pending = new Map<string, { resolve: (text: string) => void; reject: (e: Error) => void }>();
 let n = 0;
@@ -34,7 +48,7 @@ function done(id: string, text: string, error: string): void {
   const p = pending.get(id);
   if (!p) return;
   pending.delete(id);
-  if (error) p.reject(new Error(MESSAGES[error] ?? OTHER));
+  if (error) p.reject(listenError(error));
   else p.resolve(text);
 }
 
@@ -51,11 +65,11 @@ export async function androidListenAvailable(): Promise<boolean> {
 
 /**
  * Listen once in Dutch. Resolves with what was heard, or "" when nothing was. Rejects with an
- * Error whose message can be shown as it is. A new listen ends the one before it with "".
+ * MicError when another try can't help, else with an Error whose message can be shown as it is. A new listen ends the one before it with "".
  */
 export function androidListen(): Promise<string> {
   const bridge = typeof window === "undefined" ? undefined : window.VuurtorenListen;
-  if (!bridge) return Promise.reject(new Error(MESSAGES.unavailable));
+  if (!bridge) return Promise.reject(listenError("unavailable"));
   window.__vuurtorenListenDone = done;
   const id = `l${++n}`;
   return new Promise<string>((resolve, reject) => {

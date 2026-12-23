@@ -9,6 +9,7 @@
  * - `android.ts`: the app on an Android phone (Android Keystore, the server's language server,
  *   the server as the only sync place, the QR scanner and Android App Links).
  */
+import type { MicPlace } from "@app/ui";
 import { desktopBridge } from "../desktop/bridge.js";
 import { androidDevice } from "./android.js";
 import { browserDevice } from "./browser.js";
@@ -44,4 +45,12 @@ export function currentDevice(): Device {
   const bridge = desktopBridge();
   if (!bridge?.home) return browserDevice();
   return isAndroidApp(bridge) ? androidDevice(bridge) : desktopDevice(bridge);
+}
+
+/** Where the microphone is allowed on this device (the line under "Say this sentence"). */
+export function micPlace(): MicPlace {
+  const { kind, bridge } = currentDevice();
+  if (kind === "android") return "phone";
+  if (kind === "browser") return "browser";
+  return bridge?.os === "linux" ? "linux" : "desktop";
 }

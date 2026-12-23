@@ -2,19 +2,88 @@ import { Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "./cn.js";
 import { shortcutBlocked } from "./ExerciseCard.js";
+import { micCause, micLine, type MicCause, type MicPlace } from "./microphone.js";
+
+/**
+ * Calls `onBack` when the microphone may work again while the button is off: the learner went away
+ * (to the settings) and came back, the browser's permission changed, or a microphone was connected.
+ */
+function useMicAgain(off: boolean, onBack: () => void) {
+  const back = useRef(onBack);
+  back.current = onBack;
+  useEffect(() => {
+    if (!off) return;
+    // Only after going away: the focus that returns from the permission question itself comes
+    // after the refusal too.
+    let away = false;
+    const left = () => {
+      away = true;
+    };
+    const here = () => {
+      if (away) back.current();
+    };
+    const seen = () => (document.visibilityState === "hidden" ? left() : here());
+    const connected = () => back.current();
+    window.addEventListener("blur", left);
+    window.addEventListener("focus", here);
+    document.addEventListener("visibilitychange", seen);
+    const devices = navigator.mediaDevices as MediaDevices | undefined;
+    devices?.addEventListener?.("devicechange", connected);
+    // Allowing it beside the web address may never take the focus from the page.
+    let status: PermissionStatus | undefined;
+    let gone = false;
+    const changed = () => {
+      if (status?.state !== "denied") back.current();
+    };
+    void (async () => {
+      try {
+        const found = await navigator.permissions.query({ name: "microphone" });
+        if (gone) return;
+        status = found;
+        status.addEventListener("change", changed);
+      } catch {
+        // This browser doesn't tell: coming back to the page does it.
+      }
+    })();
+    return () => {
+      gone = true;
+      window.removeEventListener("blur", left);
+      window.removeEventListener("focus", here);
+      document.removeEventListener("visibilitychange", seen);
+      devices?.removeEventListener?.("devicechange", connected);
+      status?.removeEventListener("change", changed);
+    };
+  }, [off]);
+}
 
 /** The mic for "Say this sentence": tap to talk, tap to stop; then what was heard is sent. */
 export function SayIt({
   onHear,
   live,
   onHeard,
+  micPlace,
+  onBlocked,
 }: {
   onHear: ((recording: Blob) => Promise<string>) | undefined;
   live: { start: () => Promise<string>; stop: () => void } | undefined;
   onHeard: (heard: string) => void;
+  /** Where the app runs: a refused microphone is allowed in another place on each. */
+  micPlace: MicPlace;
+  /** Speaking cannot work here, and why. */
+  onBlocked?: (cause: MicCause) => void;
 }) {
   const [state, setState] = useState<"idle" | "on" | "listening">("idle");
   const [why, setWhy] = useState<string | null>(null);
+  // The microphone can't work now: the button is off until something may have changed.
+  const [blocked, setBlocked] = useState(false);
+  useMicAgain(blocked, () => setBlocked(false));
+  const noServer = !onHear && !live;
+  const off = blocked || noServer;
+  const tellBlocked = useRef(onBlocked);
+  tellBlocked.current = onBlocked;
+  useEffect(() => {
+    if (noServer) tellBlocked.current?.("server");
+  }, [noServer]);
   const rec = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null);
   const alive = useRef(true);
   // Only on leaving: a new `live` object on a re-render must not stop the listening.
@@ -42,8 +111,15 @@ export function SayIt({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  if (!onHear && !live)
-    return <p className="ex-hint">Speaking needs the server that prepares texts.</p>;
+  /** Listening didn't start: say why, and turn the button off when another try can't help. */
+  const failed = (err: unknown, line: string) => {
+    const cause = micCause(err);
+    setWhy(cause ? micLine(cause, micPlace) : line);
+    setState("idle");
+    if (!cause) return;
+    setBlocked(true);
+    onBlocked?.(cause);
+  };
   /** The phone listens itself and stops after a pause, or on the second tap. */
   const startLive = async (l: NonNullable<typeof live>) => {
     setState("on");
@@ -58,8 +134,10 @@ export function SayIt({
       }
     } catch (err) {
       if (!alive.current) return;
-      setWhy(err instanceof Error ? err.message : "Speech recognition didn't work. Try again.");
-      setState("idle");
+      failed(
+        err,
+        err instanceof Error ? err.message : "Speech recognition didn't work. Try again.",
+      );
     }
   };
   const start = async () => {
@@ -92,14 +170,7 @@ export function SayIt({
     } catch (err) {
       // The mic opened but recording didn't start: close it again.
       stream?.getTracks().forEach((t) => t.stop());
-      const name = err instanceof DOMException ? err.name : "";
-      setWhy(
-        name === "NotAllowedError"
-          ? "The microphone isn't allowed."
-          : name === "NotFoundError"
-            ? "No microphone found."
-            : "The microphone didn't start.",
-      );
+      if (alive.current) failed(err, "The microphone didn't start.");
     }
   };
   const stop = async () => {
@@ -122,23 +193,25 @@ export function SayIt({
       setState("idle");
     }
   };
-  toggle.current = () => {
-    if (state === "listening") return;
+  const press = () => {
+    if (off || state === "listening") return;
     void (state === "on" ? stop() : start());
   };
+  toggle.current = press;
   return (
     <div className="ex-say-it">
       <button
         type="button"
         className={cn("ex-mic", state === "on" && "on")}
         disabled={state === "listening"}
-        onClick={() => void (state === "on" ? stop() : start())}
+        aria-disabled={off || undefined}
+        onClick={press}
         aria-label={state === "on" ? "Stop and check" : "Start talking"}
       >
         {state === "on" ? <Square size={22} aria-hidden /> : <Mic size={26} aria-hidden />}
       </button>
       <span className="ex-hint" role="status">
-        {why ??
+        {(noServer ? micLine("server", micPlace) : why) ??
           (state === "on"
             ? "Talking… tap to stop."
             : state === "listening"

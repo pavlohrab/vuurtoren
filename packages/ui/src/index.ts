@@ -23,6 +23,7 @@ export * from "./WordInspector.js";
 export * from "./WordState.js";
 export * from "./types.js";
 export * from "./ExerciseCard.js";
+export * from "./microphone.js";
 export * from "./AddToAnki.js";
 export * from "./Logo.js";
 export * from "./TextCover.js";

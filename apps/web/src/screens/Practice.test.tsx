@@ -725,9 +725,54 @@ describe("Practice session", () => {
     const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
     const { answers, user } = setup([say, gender]);
     await begin(user);
-    // No recogniser and no language server in the test: no mic, one plain line.
-    expect(await screen.findByText("Speaking needs the server that prepares texts.")).toBeVisible();
+    // No recogniser and no language server in the test: the mic is off, with one plain line.
+    expect(
+      await screen.findByText(
+        "Speaking needs the server that prepares texts. You can skip this one.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start talking" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(answers).toHaveLength(0);
+  });
+
+  it("a refused microphone on the phone says where to allow it, and speaking can be skipped", async () => {
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: true, os: "android" },
+      configurable: true,
+    });
+    window.VuurtorenListen = {
+      available: () => true,
+      start: (id) => window.__vuurtorenListenDone?.(id, "", "permission"),
+      stop: () => undefined,
+    };
+    try {
+      const say = {
+        id: "say-1",
+        kind: "say",
+        skill: "recall",
+        key: "deur",
+        instruction: "Say this sentence",
+        prompt: { text: "De deur is open.", sentence: "De deur is open." },
+        answer: "De deur is open.",
+      } as Exercise;
+      const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
+      const { answers, user } = setup([say, gender]);
+      await begin(user);
+      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      expect(
+        await screen.findByText(/Settings → Apps → Vuurtoren → Permissions → Microphone/),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: /talk now/ }));
+      expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
+      expect(answers).toHaveLength(0);
+    } finally {
+      Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+      delete window.VuurtorenListen;
+      delete window.__vuurtorenListenDone;
+    }
   });
 
   it("asks before ending with Escape once something was answered", async () => {

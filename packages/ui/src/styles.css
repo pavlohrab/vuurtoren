@@ -2218,8 +2218,11 @@ svg.lucide {
   background: var(--danger);
   box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 20%, transparent);
 }
-.ex-mic:disabled {
+.ex-mic:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.6;
+}
+.ex-mic[aria-disabled="true"] {
+  cursor: default;
 }
 .ex-diff {
   text-decoration-color: var(--danger);

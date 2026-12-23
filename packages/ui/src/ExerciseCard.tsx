@@ -19,6 +19,7 @@ import {
 } from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "./Button.js";
+import type { MicPlace } from "./microphone.js";
 import { SayIt } from "./SayIt.js";
 import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
@@ -88,6 +89,8 @@ export interface ExerciseCardProps {
   streak?: number;
   /** "Say this sentence" with the device's own recogniser (Android): it listens itself. */
   listenLive?: { start: () => Promise<string>; stop: () => void };
+  /** Where the app runs, for the line that says how to allow the microphone. */
+  micPlace?: MicPlace;
 }
 
 /** Elements that mean another layer (dialog, command palette) owns the keyboard. */
@@ -197,6 +200,7 @@ export function ExerciseCard({
   topic,
   onHear,
   listenLive,
+  micPlace = "browser",
   onSaidRight,
   onSkipSpeaking,
   onTryAgain,
@@ -822,7 +826,12 @@ export function ExerciseCard({
 
       {mode === "say" && !answered ? (
         <>
-          <SayIt onHear={onHear} live={listenLive} onHeard={(heard) => submit(heard)} />
+          <SayIt
+            onHear={onHear}
+            live={listenLive}
+            onHeard={(heard) => submit(heard)}
+            micPlace={micPlace}
+          />
           {onSkipSpeaking ? (
             <div className="ex-foot">
               <Button variant="ghost" onClick={onSkipSpeaking}>
