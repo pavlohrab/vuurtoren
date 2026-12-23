@@ -162,14 +162,16 @@ async function sendUnsent(env: Env): Promise<void> {
     try {
       const shot = await env.FILES?.get(`${u.id}/screenshot`);
       const voice = await env.FILES?.get(`${u.id}/voice`);
+      const body = JSON.parse(u.body) as Stored;
       messageId = await sendToPavlo(
         env,
-        JSON.parse(u.body) as Report,
+        body,
         u.transcript,
         shot ? await shot.arrayBuffer() : null,
         "image/jpeg",
         voice ? await voice.arrayBuffer() : null,
         "audio/webm",
+        { screenshot: !!shot, voice: !!voice, missing: !!body.picture && !shot },
       );
     } catch (e) {
       console.error(e);
@@ -224,22 +226,35 @@ async function report(req: Request, env: Env): Promise<Response> {
 
   const shotBytes = shot ? await shot.arrayBuffer() : null;
   const audioBytes = audio ? await audio.arrayBuffer() : null;
-  if (shotBytes && env.FILES)
-    await env.FILES.put(`${r.id}/screenshot`, shotBytes, { httpMetadata: { contentType: shot!.type } });
-  if (audioBytes && env.FILES)
-    await env.FILES.put(`${r.id}/voice`, audioBytes, { httpMetadata: { contentType: audio!.type } });
-  if (logBytes && env.FILES)
-    await env.FILES.put(`${r.id}/log`, logBytes, { httpMetadata: { contentType: "text/plain" } });
+  // A full store takes no file. The report goes on: Telegram still gets the files from here.
+  const keep = async (file: string, bytes: ArrayBuffer | null, contentType: string | undefined) => {
+    if (!bytes || !env.FILES) return false;
+    try {
+      await env.FILES.put(`${r.id}/${file}`, bytes, { httpMetadata: { contentType: contentType! } });
+      return true;
+    } catch (e) {
+      console.error(e);
+      return false;
+    }
+  };
+  const kept = {
+    screenshot: await keep("screenshot", shotBytes, shot?.type),
+    voice: await keep("voice", audioBytes, audio?.type),
+    missing: false,
+  };
+  await keep("log", logBytes, "text/plain");
   const transcript = audioBytes ? await transcribe(env, audioBytes) : null;
 
   await env.DB.prepare(
     "INSERT INTO reports (id, created, ip, body, transcript, status, reply_to) VALUES (?, ?, ?, ?, ?, 'unsent', ?)",
   )
-    .bind(r.id, Date.now(), ip, JSON.stringify(r), transcript, r.replyTo ?? null)
+    .bind(r.id, Date.now(), ip, JSON.stringify(shotBytes ? { ...r, picture: true } : r), transcript, r.replyTo ?? null)
     .run();
 
   await takeOver(env).catch((e) => console.error(e));
-  const messageId = await sendToPavlo(env, r, transcript, shotBytes, shot?.type, audioBytes, audio?.type).catch(() => null);
+  const messageId = await sendToPavlo(env, r, transcript, shotBytes, shot?.type, audioBytes, audio?.type, kept).catch(
+    () => null,
+  );
   // Telegram said no (an outage, a limit): the report stays "unsent" and the hourly job tries again.
   await env.DB.prepare("UPDATE reports SET tg_message = ?, status = ? WHERE id = ?")
     .bind(messageId, messageId ? "new" : "unsent", r.id)
@@ -313,6 +328,16 @@ const buttons = (id: string) => ({
   ],
 });
 
+/** A report as it is in D1. `picture` says that one came with it, stored or not. */
+type Stored = Report & { picture?: boolean };
+
+/** Which files are in the store, and whether the picture is gone before it is sent. */
+interface Kept {
+  screenshot: boolean;
+  voice: boolean;
+  missing: boolean;
+}
+
 /** The message with the picture (or without), then the voice note under it. */
 async function sendToPavlo(
   env: Env,
@@ -322,13 +347,19 @@ async function sendToPavlo(
   shotType: string | undefined,
   audio: ArrayBuffer | null,
   audioType: string | undefined,
+  kept: Kept,
 ): Promise<number | null> {
   const text = message(r, transcript);
   const about: About = { device: r.replyTo, report: r.id };
   const topic = await topicFor(env, r).catch(() => null);
   const where = topic ? { message_thread_id: topic } : {};
-  const keptAs = (file: string) =>
-    env.FILES ? ` It is at Cloudflare, in the R2 bucket, as ${r.id}/${file}.` : "";
+  const keptAs = (file: "screenshot" | "voice") =>
+    kept[file] ? ` It is at Cloudflare, in the R2 bucket, as ${r.id}/${file}.` : "";
+  const again = !kept.screenshot && r.replyTo ? " Ask the sender to send it again." : "";
+  const note = `We could not send the picture to Telegram.${keptAs("screenshot")}${again}`;
+  /** The report had a picture that Pavlo does not see. `noted`: he reads so already. */
+  let lost = kept.missing;
+  let noted = false;
   const photo = async (image: ArrayBuffer, caption: string, replyTo?: number) => {
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
@@ -353,13 +384,15 @@ async function sendToPavlo(
     sent = await send(env, "sendDocument", f, about);
   } else if (shot && text.length <= 1024) {
     sent = await photo(shot, text).catch(() => null);
+    lost = !sent?.ok;
   }
   if (!sent?.ok && text.length <= 4096) {
-    const fallback = sent ? `${text}\n\nWe could not send the picture to Telegram.${keptAs("screenshot")}` : text;
+    const both = `${text}\n\n${note}`;
+    noted = lost && both.length <= 4096;
     sent = await send(
       env,
       "sendMessage",
-      { chat_id: env.TG_CHAT_ID, ...where, text: fallback, reply_markup: buttons(r.id) },
+      { chat_id: env.TG_CHAT_ID, ...where, text: noted ? both : text, reply_markup: buttons(r.id) },
       about,
     );
   }
@@ -367,7 +400,11 @@ async function sendToPavlo(
   if (topic && sent && topicGone(sent))
     await env.DB.prepare("DELETE FROM topics WHERE chat = ? AND topic = ?").bind(env.TG_CHAT_ID, topic).run();
   const id = sent?.ok ? (sent.result?.message_id ?? null) : null;
-  if (id && shot && text.length > 1024) await photo(shot, "Screenshot", id).catch(() => null);
+  if (id && shot && text.length > 1024) lost = !(await photo(shot, "Screenshot", id).catch(() => null))?.ok;
+  if (id && lost && !noted)
+    await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, ...where, reply_to_message_id: id, text: note }, about).catch(
+      () => null,
+    );
   if (id && audio) {
     // Telegram plays OGG/Opus as a voice message and M4A/MP3 as audio; anything else (WebM)
     // only as a file. The recording is in R2 either way.

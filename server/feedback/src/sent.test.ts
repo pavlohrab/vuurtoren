@@ -508,8 +508,88 @@ describe("the reports that Telegram refused", () => {
     expect([...f.files.keys()]).toEqual(expect.arrayContaining([`${id}/screenshot`, `${id}/voice`]));
     f.env.FILES = undefined;
     await report(ANNA, { files: true });
-    expect(texts()[2]).toMatch(/\n\nWe could not send the picture to Telegram\.$/);
+    expect(texts()[2]).toMatch(/\n\nWe could not send the picture to Telegram\. Ask the sender to send it again\.$/);
     expect(texts()[3]).toBe("We could not send the voice note to Telegram (no).");
+  });
+
+  const LOST = "We could not send the picture to Telegram.";
+  const AGAIN = "Ask the sender to send it again.";
+  /** What Pavlo reads about a lost picture, wherever it stands. */
+  const notes = () => texts().filter((t) => t.includes(LOST));
+  const photoBreaks = () => {
+    const real = f.fetch;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      url.endsWith("/sendPhoto") ? Promise.reject(new Error("the connection broke")) : real(url, init),
+    );
+  };
+
+  it.each([
+    ["a broken connection", photoBreaks],
+    ["a refusal", () => void f.telegram.refused.add("sendPhoto")],
+  ])("%s: the report says that the picture is missing, and where it is", async (_, breaks) => {
+    breaks();
+    const short = await report(ANNA, { files: true });
+    const long = await report(ANNA, { files: true, text: "a".repeat(2000) });
+    const file = await report(ANNA, { files: true, text: "a".repeat(5000) });
+    expect(all("SELECT status FROM reports")).toEqual(Array(3).fill({ status: "new" }));
+    expect(notes()).toHaveLength(3);
+    for (const [i, id] of [short, long, file].entries())
+      expect(notes()[i]).toContain(`${LOST} It is at Cloudflare, in the R2 bucket, as ${id}/screenshot.`);
+    expect(notes().join()).not.toContain(AGAIN);
+  });
+
+  it("a note that does not fit under the report comes as its own message", async () => {
+    f.telegram.refused.add("sendPhoto");
+    await report(ANNA, { files: true, text: "a".repeat(1000) });
+    const whole = texts()[0]!.split(`\n\n${LOST}`)[0]!;
+    const room = 4096 - whole.length + 1000;
+    for (const length of [room - 50, room]) await report(ANNA, { files: true, text: "a".repeat(length) });
+    expect(all("SELECT status FROM reports")).toEqual(Array(3).fill({ status: "new" }));
+    expect(notes()).toHaveLength(3);
+    for (const text of notes().slice(1)) expect(text.startsWith(LOST)).toBe(true);
+  });
+
+  it("a full store: the report arrives with its picture and voice note", async () => {
+    f.env.FILES!.put = () => Promise.reject(new Error("R2 is full"));
+    await report(ANNA, { files: true });
+    expect(all("SELECT status FROM reports")).toEqual([{ status: "new" }]);
+    expect(f.telegram.all("sendPhoto")).toHaveLength(1);
+    expect(f.telegram.all("sendVoice")).toHaveLength(1);
+    expect(notes()).toEqual([]);
+  });
+
+  it("a full store and a refusal: Pavlo reads that he has to ask for the picture", async () => {
+    f.env.FILES!.put = () => Promise.reject(new Error("R2 is full"));
+    f.telegram.refused.add("sendPhoto").add("sendVoice");
+    await report(ANNA, { files: true });
+    expect(notes()).toEqual([expect.stringMatching(new RegExp(`\\n\\n${LOST} ${AGAIN}$`))]);
+    expect(texts()).toContain("We could not send the voice note to Telegram (no).");
+  });
+
+  it.each([
+    ["no bucket", () => void (f.env.FILES = undefined)],
+    ["a full store", () => void (f.env.FILES!.put = () => Promise.reject(new Error("R2 is full")))],
+  ])("sent again in the next hour after %s, it says that the picture is missing", async (_, without) => {
+    without();
+    f.telegram.refused.add("sendMessage").add("sendPhoto");
+    await report(ANNA, { files: true });
+    f.telegram.refused.clear();
+    const before = f.telegram.calls.length;
+    await run(0.05);
+    const sent = f.telegram.calls.slice(before).filter((c) => String(c.body.text).includes(LOST));
+    expect(sent.map((c) => String(c.body.text))).toEqual([
+      expect.stringMatching(new RegExp(`\\n\\n${LOST} ${AGAIN}$`)),
+    ]);
+  });
+
+  it("sent again with the picture from the store, it says nothing", async () => {
+    f.telegram.refused.add("sendMessage").add("sendPhoto");
+    await report(ANNA, { files: true });
+    f.telegram.refused.clear();
+    const before = f.telegram.calls.length;
+    await run(0.05);
+    expect(f.telegram.calls.slice(before).filter((c) => c.method === "sendPhoto")).toHaveLength(1);
+    expect(f.telegram.calls.slice(before).filter((c) => String(c.body.text).includes(LOST))).toEqual([]);
   });
 
   it("one that throws stops neither the deletion nor the others", async () => {

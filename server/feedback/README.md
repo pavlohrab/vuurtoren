@@ -4,6 +4,7 @@ The app's feedback button sends reports here. Each one is stored for up to 90 da
 in your Telegram, where it comes with **Make issue** and **Done**. If you answer in Telegram, the
 sender sees your answer in the app. **Done** takes the buttons away.
 A message from the form on the site that is too long for one Telegram message comes as a file.
+If a picture does not reach your Telegram, the report says so.
 
 **Make issue** shows you the exact GitHub issue. It becomes public only when you press **Make it
 public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
