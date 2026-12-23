@@ -600,6 +600,7 @@ describe("Practice session", () => {
     await user.click(screen.getByRole("button", { name: "gracht" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
+    expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
     // Every next step leads somewhere: Words filtered to the misses, Talk seeded, a next text.
     const next = screen.getByRole("navigation", { name: "Next steps" });
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(

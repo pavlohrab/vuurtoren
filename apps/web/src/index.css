@@ -517,6 +517,22 @@
   padding: 16px;
   min-width: 0;
 }
+/* The new word card in the panel has its own ×, its own scroll and its foot at the bottom. */
+.inspector-panel:has(.k-wc) .inspector-head {
+  display: none;
+}
+.inspector-panel:has(.k-wc) .inspector-scroll {
+  overflow: hidden;
+  background: var(--bg);
+}
+.inspector-body:has(> .k-wc) {
+  box-sizing: border-box;
+  height: 100%;
+}
+/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). */
+body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
+  padding-bottom: calc(min(401px, 50dvh) + 48px);
+}
 /* The bottom sheet's grab handle: only where the panel is a sheet (below 900px). */
 .sheet-grip {
   display: none;

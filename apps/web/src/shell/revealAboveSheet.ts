@@ -26,6 +26,8 @@ export function usePhoneWindow(): boolean {
 
 /** The share of the screen the sheet shows at its peek before it has been measured. */
 const SHEET_PEEK = 0.3;
+/** The new word card's peek, at most half the screen. */
+const CARD_PEEK = 401;
 const MARGIN = 24;
 
 /** The peek's height: measured into `--sheet-peek` (useBottomSheet.ts), else a guess. */
@@ -43,6 +45,9 @@ const isSheet = () =>
  * the text, and the text stays where it is.
  */
 function sheetTop(): number | null {
+  // The new word card is a sheet of its own, and its peek has one height (WordCardSheet.tsx).
+  if (document.querySelector('.k-sheet[data-live="page"][data-state="open"]'))
+    return window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2);
   const sheet = document.querySelector<HTMLElement>(".inspector-panel");
   if (!sheet) return null;
   // Its bottom edge is fixed (useBottomSheet.ts).

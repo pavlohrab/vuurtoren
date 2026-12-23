@@ -68,6 +68,20 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
+/* The deck picker there is the line itself with its arrow, without a button's frame. */
+.k-card-under .k-add-anki {
+  min-width: 0;
+}
+.k-card-under .k-add-anki-deck {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
 
 /* The state word pops as it changes (C8). */
 @keyframes k-card-pop {

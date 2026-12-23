@@ -35,16 +35,21 @@ export const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "pr
  * Mutations for the inspector. `refresh` runs after a successful action, with the word's new
  * state when the action knows it (e.g. the reader plans its text again); the word lists and
  * summaries are marked stale either way. `changed` hears the word's new state at once, so a
- * screen can update every place the word shows.
+ * screen can update every place the word shows. `quiet` is true for a word whose open card says its
+ * new state itself: then there is no toast. A failure always has one. `onDone` hears each success.
  */
 export function useWordActions(
   source: AddSource,
   refresh?: (key: string, change?: WordChange) => Promise<unknown>,
   changed?: (key: string, change: WordChange) => void,
+  card: { quiet?: (key: string) => boolean; onDone?: (key: string) => void } = {},
 ) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
+  const say = (key: string, ...what: Parameters<typeof toast>) => {
+    if (!card.quiet?.(key)) toast(...what);
+  };
   const native = useNativeMode();
   // The open word card shows the new state at once, before its refetch comes back.
   const tell = (key: string, change: WordChange) => {
@@ -58,6 +63,7 @@ export function useWordActions(
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
 
   const done = async (key: string, change?: WordChange) => {
+    card.onDone?.(key);
     await Promise.all([
       refresh?.(key, change),
       qc.invalidateQueries({ queryKey: ["inspect"] }),
@@ -89,7 +95,7 @@ export function useWordActions(
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
       tell(e.key, "learning");
-      toast(native ? "Added to your words" : "Added to Anki", deckName(deck));
+      say(e.key, native ? "Added to your words" : "Added to Anki", deckName(deck));
       if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
       await done(e.key, "learning");
     },
@@ -99,6 +105,7 @@ export function useWordActions(
   const learnNext = useMutation({
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async (_r, e) => {
+      // The card's line stays the same for this one.
       toast("Marked to learn next");
       await done(e.key);
     },
@@ -110,7 +117,8 @@ export function useWordActions(
       tell(e.key, "known");
       if (undo && services.undoKnown) setJustKnown({ key: e.key, undo });
       // Undo on the toast too: a word list moves on to the next word, and the card with it.
-      toast(
+      say(
+        e.key,
         "Marked as known",
         addedToDeck
           ? `${native ? "Added to your words" : "Added to Anki"}, ${deckName(addedToDeck)}`
@@ -127,7 +135,8 @@ export function useWordActions(
   const resetState = useMutation({
     mutationFn: (e: InspectorEntry) => services.resetWordState(e.key),
     onSuccess: async (_r, e) => {
-      toast(
+      say(
+        e.key,
         e.state === "known"
           ? "Not marked as known anymore"
           : e.state === "ignored"
@@ -144,7 +153,7 @@ export function useWordActions(
     mutationFn: (added: { key: string; noteId: number }) => services.removeWord!(added.noteId),
     onSuccess: async (_r, added) => {
       setJustAdded(null);
-      toast("Taken out of your words");
+      say(added.key, "Taken out of your words");
       await done(added.key);
     },
     onError: (e) => toast("Could not undo", errorText(e)),
@@ -153,7 +162,7 @@ export function useWordActions(
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
     onSuccess: async (_r, k) => {
       setJustKnown(null);
-      toast("Not marked as known anymore");
+      say(k.key, "Not marked as known anymore");
       await done(k.key);
     },
     onError: (e) => toast("Could not undo", errorText(e)),
@@ -162,7 +171,7 @@ export function useWordActions(
     mutationFn: (e: InspectorEntry) => services.relearnWord!(e),
     onSuccess: async (_r, e) => {
       tell(e.key, "learning");
-      toast("Back to learning", "It comes back with your new words.");
+      say(e.key, "Back to learning", "It comes back with your new words.");
       await done(e.key, "learning");
     },
     onError: (e) => toast("Could not change the word", errorText(e)),

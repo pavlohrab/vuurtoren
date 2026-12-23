@@ -38,7 +38,7 @@ describe("Converse", () => {
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
   });
 
-  it("I know it on a word from a message says it in a toast", async () => {
+  it("I know it on a word from a message: the card says it, with no toast", async () => {
     const { user } = setup("/converse");
     await user.click(await screen.findByText("Your own topic"));
     await user.type(await screen.findByLabelText("Topic"), "koffie");
@@ -47,7 +47,10 @@ describe("Converse", () => {
     await user.click(within(hoi).getByRole("button", { name: "koffie" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await user.click(await within(panel).findByRole("button", { name: "I know it" }));
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    // The new card, which says its new state itself (C25, decision 73).
+    expect(await within(panel).findByText("Known")).toBeInTheDocument();
+    expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
+    expect(screen.queryByText("Marked as known")).toBeNull();
   });
 
   it("starts a chat, shows coverage, adds a new word to Anki and shows corrections", async () => {
