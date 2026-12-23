@@ -4,12 +4,15 @@ import {
   type Exercise,
   type ItemRef,
   UNGRADED,
+  isDone,
   knownSchedule,
   nextStudyDayStart,
   ref,
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { doneAtEnd } from "./todayDone.js";
+import { topicAnswersOn } from "./todayEvents.js";
 import {
   AT_9,
   DAY,
@@ -21,10 +24,12 @@ import {
   answered,
   cards,
   closeAll,
+  itemsOf,
   joinWords,
   saved,
   sync,
   todaySetup,
+  topicAnswered,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -112,6 +117,10 @@ async function read(kit: TodayKit) {
       history: await services.todayHistory(),
       practice: await services.practiceOverview(),
       sources: await services.lessonSources(null),
+      goal: await services.wordsGoal(),
+      rungs: await services.wordRungs(),
+      first: await services.todayFirst(),
+      lastPart: await services.lastPart(),
     };
   };
   const stored = async () => ({
@@ -122,6 +131,17 @@ async function read(kit: TodayKit) {
     marks: await repo.knownMarks("nl"),
     states: (await repo.words("nl", { statesOnly: true })).map((w) => [w.key, w.state]),
     days: await repo.studyDays("nl", 0),
+    given: await repo.answersBetween("nl", DAY0, DAY0 + 2 * DAY),
+    history: await repo.practiceHistory("nl", {
+      cards: [7],
+      keys: ["fiets", "huis", "vis"],
+      since: DAY0,
+    }),
+    lastUsed: await repo.lastUsed("nl"),
+    practiced: [
+      await repo.wordsPracticed("nl", DAY0, DAY0 + DAY),
+      await repo.wordsPracticed("nl", DAY0 + DAY, DAY0 + 2 * DAY),
+    ],
   });
   const out = { stored: await stored(), today: await look(), tomorrow: {} };
   kit.clock.set(DAY0 + DAY + 5 * HOUR);
@@ -306,6 +326,105 @@ describe("I said it right", () => {
     await saidRight(kit, again);
     expect(await reviewsOf(kit)).toEqual([3]);
     expect((await log(kit)).filter((e) => e.type === "CardReviewed")).toHaveLength(2);
+  });
+});
+
+describe("the days that count", () => {
+  const marks = async (kit: TodayKit) => (await kit.services.todayHistory()).marks;
+  const NEXT = DAY0 + DAY;
+  /** Whether the list of the day is done by what the log holds, whatever was written down. */
+  const doneByLog = async (kit: TodayKit) => {
+    const plans = await kit.repo.todayPlans("nl", DAY0, [DAY0]);
+    const [facts] = await doneAtEnd(kit.repo, "nl", plans);
+    return itemsOf(plans[0]!).every((r) => isDone(r, facts!));
+  };
+  const EARLY = { now: NEXT - 2000 };
+
+  it.each([
+    ["a due card", DUE],
+    ["a new word", ref.newWord("huis")],
+    ["a word without a card", ref.item("vis", "recall")],
+  ])("a list of only %s, corrected after 4:00, counts its own day", async (_, r) => {
+    const kit = await kitOf([r], EARLY);
+    const ex = await say(kit, r);
+    await miss(kit, ex);
+    wait(kit, 5000);
+    await saidRight(kit, ex);
+    // Nobody looked before the correction, on this device or on a new one.
+    const other = await todaySetup({ starter: [], deviceId: "b", now: kit.clock.now() });
+    await sync(kit, other);
+    for (const k of [kit, other]) {
+      expect(await doneByLog(k)).toBe(true);
+      const shown = await marks(k);
+      expect([shown[DAY0], shown[NEXT]]).toEqual(["counted", undefined]);
+      expect(await k.services.todayCounts()).toMatchObject({ counts: false, answers: 0 });
+      await k.repo.rebuild();
+      expect((await marks(k))[DAY0]).toBe("counted");
+    }
+  });
+
+  it("a day shown as counted by a miss of Try again stays when both misses are one answer", async () => {
+    const topic = topicAnswersOn("negation", 8, DAY0);
+    const kit = await kitOf([DUE, ref.newWord("huis")], { events: topic });
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: false, answers: 9 });
+    wait(kit, 5000);
+    await miss(kit, { ...ex, repeat: true });
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: true, answers: 10 });
+    await saidRight(kit, ex);
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: true, answers: 9 });
+    const other = await todaySetup({ starter: [], deviceId: "b", now: NEXT + HOUR });
+    await sync(kit, other);
+    kit.clock.set(NEXT + HOUR);
+    for (const k of [kit, other]) {
+      expect((await marks(k))[DAY0]).toBe("counted");
+      await k.repo.rebuild();
+      expect((await marks(k))[DAY0]).toBe("counted");
+    }
+  });
+
+  it("Try again after 4:00 counts nothing for the next day once it is corrected", async () => {
+    const kit = await kitOf([DUE], EARLY);
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    wait(kit, 5000);
+    await miss(kit, { ...ex, repeat: true });
+    await saidRight(kit, ex);
+    expect((await marks(kit))[DAY0]).toBe("counted");
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: false, answers: 0 });
+    expect(await kit.repo.wordsPracticed("nl", DAY0, NEXT)).toEqual(["fiets"]);
+    expect(await kit.repo.wordsPracticed("nl", NEXT, NEXT + DAY)).toEqual([]);
+  });
+
+  it("a grammar item of the list is done, and the topic was used when it was answered", async () => {
+    const g = ref.grammar("negation", 0);
+    const { corrected, right } = await both(
+      [DUE, g],
+      EARLY,
+      async (kit) => {
+        await kit.repo.append(topicAnswered("de-het", kit.clock.now() + 1000));
+        wait(kit, 5000);
+      },
+      { fromTopic: true, topic: "negation", planRefs: [g] },
+    );
+    await right.repo.append(topicAnswered("de-het", EARLY.now + 1000));
+    expect(await read(corrected)).toEqual(await read(right));
+    expect(
+      (await corrected.repo.practiceHistory("nl", { cards: [], keys: [], since: 0 })).planRefs,
+    ).toEqual([{ at: EARLY.now, refs: [g] }]);
+  });
+
+  it("the last topic of choice is the one answered last, also when it was corrected later", async () => {
+    const kit = await kitOf();
+    const ex: Exercise = { ...(await say(kit, DUE)), fromTopic: true, topic: "negation" };
+    await miss(kit, ex);
+    expect(await kit.services.lastPart()).toEqual({ kind: "grammar", topic: "negation" });
+    wait(kit, 1000);
+    await kit.repo.append(topicAnswered("de-het", kit.clock.now()));
+    wait(kit, 1000);
+    await saidRight(kit, ex);
+    expect(await kit.services.lastPart()).toEqual({ kind: "grammar", topic: "de-het" });
   });
 });
 

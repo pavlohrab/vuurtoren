@@ -650,11 +650,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function practiceOverview(): Promise<PracticeOverview> {
     const lang = await deps.lang();
     const now = clock();
-    const [items, { infos }, log, carded] = await Promise.all([
+    const [items, { infos }, lastAnswer, carded] = await Promise.all([
       loadItems(lang),
       // Keys and states are all the overview needs: no notes' text (3.7 MB on 5,000 words).
       practiceWords(lang, { statesOnly: true }),
-      repo.practiceLog(lang, 1),
+      repo.lastAnswerAt(lang),
       cardWords(lang),
     ]);
     tuneLater(lang);
@@ -675,7 +675,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         (w) => w.state === "learning" && !practised.has(w.key) && !carded.has(w.key),
       ).length,
       cardWords: carded.size,
-      lastSession: log[0]?.at ?? null,
+      lastSession: lastAnswer,
       degraded: deps.data.degraded(),
     };
   }

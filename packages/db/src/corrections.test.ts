@@ -290,6 +290,14 @@ describe("a corrected answer", () => {
     expect(await d.repo.activity(AT + MIN)).toEqual([]);
   });
 
+  it("is not the last answer when another one was given before the press", async () => {
+    const d = await misheard("a");
+    await d.repo.append(answer(true, AT + MIN, { key: "w2" }));
+    await d.repo.append(rightAnswer([d.first]));
+    expect(await d.repo.lastAnswerAt("nl")).toBe(AT + MIN);
+    expect(await d.repo.lastAnswerAt("de")).toBeNull();
+  });
+
   it("does not choose another plan for the day", async () => {
     const plan = (n: number): AppEvent => ({
       type: "TodayPlanned",

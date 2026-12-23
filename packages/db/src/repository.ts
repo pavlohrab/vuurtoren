@@ -1099,6 +1099,15 @@ export async function createRepository(
 
     wordsPracticed: (lang, since, until) => read(() => wordsPracticed(driver, lang, since, until)),
 
+    lastAnswerAt: (lang) =>
+      read(async () => {
+        const [row] = await driver.exec(
+          "SELECT max(at) AS at FROM practice_answers WHERE lang = ?",
+          [lang],
+        );
+        return row?.["at"] == null ? null : Number(row["at"]);
+      }),
+
     answerDays: (lang, before, n) => read(() => answerDays(driver, lang, before, n)),
 
     activity: (sinceMs) =>

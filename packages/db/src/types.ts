@@ -1492,6 +1492,8 @@ export interface Repository {
    * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
    */
   wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
+  /** The time of the last exercise answered; null when there is none. */
+  lastAnswerAt(lang: string): Promise<number | null>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**
