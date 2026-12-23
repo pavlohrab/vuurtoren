@@ -1,19 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
-import { degradedEntries, subscribeDegraded } from "../../services/degraded.js";
+
+type Away = "server" | "computer" | null;
 
 /**
- * A phone whose server or computer cannot be reached: who it is, and where the line about it goes.
- * "top" when that was so as the page opened (read from the last sync before anything under the head
- * is drawn), "end" when it was lost since, so nothing on the page moves.
+ * A phone whose server or computer gave the last sync no answer. `atOpen` is who that was as the
+ * page opened (read before anything under the head is drawn): the line then stands on top and keeps
+ * its room for the visit. Lost later, the line goes to the page's end. Either way nothing moves.
  */
-export function useAway(): {
-  known: boolean;
-  away: "server" | "computer" | null;
-  at: "top" | "end";
-} {
+export function useAway(): { known: boolean; away: Away; atOpen: Away } {
   const services = useServices();
   const phone = currentDevice().kind === "android";
   const sync = useQuery({
@@ -21,20 +18,18 @@ export function useAway(): {
     queryFn: () => services.syncStatus(),
     enabled: phone,
   });
-  const unanswered = useSyncExternalStore(subscribeDegraded, () =>
-    degradedEntries().some((e) => e.source === "nlp"),
-  );
   const known = !phone || !sync.isPending;
   const s = sync.data;
-  // Only a sync that got no answer: one that failed for another reason says so itself.
+  // Only a sync that got no answer: one that failed for another reason says so itself, and one
+  // that stopped will not sync by itself. The language part alone being away is not this.
   const missed = !!s?.unreachable && !s.stopped && !s.needsKey;
-  const away =
-    phone && s?.place?.kind === "server" && (unanswered || missed)
+  const away: Away =
+    phone && s?.place?.kind === "server" && missed
       ? s.place.computer
         ? "computer"
         : "server"
       : null;
-  const [atOpen, setAtOpen] = useState<boolean | null>(null);
-  if (known && (atOpen === null || (atOpen && !away))) setAtOpen(away !== null);
-  return { known, away, at: atOpen ? "top" : "end" };
+  const [atOpen, setAtOpen] = useState<Away | undefined>(undefined);
+  if (known && atOpen === undefined) setAtOpen(away);
+  return { known, away, atOpen: atOpen ?? null };
 }

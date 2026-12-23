@@ -27,7 +27,7 @@ import { useFirstVisit } from "../shell/firstVisit.js";
 import { leaveThen } from "../shell/listMotion.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
-import { LibraryNotes } from "./library/LibraryNotes.js";
+import { AnkiLine, LibraryNotes } from "./library/LibraryNotes.js";
 import type { DropHow } from "./library/shelfDrop.js";
 import { ShelfRowView } from "./library/ShelfRow.js";
 import { ShelfPicker } from "./library/ShelfPicker.js";
@@ -44,14 +44,13 @@ import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
-import { useAddTextOffered, useBrowserAppState, useCanAddTexts } from "../platform/canAddTexts.js";
+import { useAddTextOffered, useBrowserAppState } from "../platform/canAddTexts.js";
 import { useAway } from "./library/useAway.js";
 import { LibraryLoading } from "./library/LibraryLoading.js";
 
 const VIEW_KEY = "vuurtoren.library.view";
 const SORT_KEY = "vuurtoren.library.sort";
 const PICK_KEY = "vuurtoren.library.shelf";
-/** The shelf row's Stories chip: the story shelves alone. */
 
 function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -82,7 +81,7 @@ export function Library() {
   const offered = useAddTextOffered();
   const browser = useBrowserAppState();
   const away = useAway();
-  const canAdd = useCanAddTexts() && !away.away;
+  const canAdd = offered && !away.away;
   const services = useServices();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -207,6 +206,10 @@ export function Library() {
   );
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
+  // Connect Anki stands under the head when that was known as the page was first drawn, and at the
+  // page's end when it comes later, so nothing is pushed down.
+  const [ankiLate, setAnkiLate] = useState<boolean>();
+  if (away.known && ankiLate === undefined) setAnkiLate(summary.isPending);
   const searching = query.trim() !== "";
   /** The covers of these texts on the page, or only inside `within` (one shelf). */
   const leaving = (ids: string[], within = ".library") =>
@@ -404,10 +407,11 @@ export function Library() {
   // In every other view of Your texts the row of a text being added stands first.
   const onShelves = Boolean(texts.data?.length) && !searching && view !== "all";
   const empty = texts.data?.length === 0 && !adding;
-  const awayLine = away.away ? (
+  const awayName = away.away ?? away.atOpen;
+  const awayLine = awayName ? (
     <NoticeLine>
-      Your {away.away} cannot be reached right now. What you read and practice is saved on this
-      phone and syncs when it is back. You can add texts again then.
+      Your {awayName} cannot be reached right now. What you read and practice is saved on this phone
+      and syncs when it is back. You can add texts again then.
     </NoticeLine>
   ) : null;
 
@@ -415,8 +419,9 @@ export function Library() {
     <div className="page library" data-look="0.5" data-selecting={selecting ? "" : undefined}>
       <PageHead
         title="Library"
+        // Not before the texts are read: an empty Library has its Add text below.
         action={
-          canAdd && !empty ? (
+          canAdd && !texts.isPending && !empty ? (
             <Link to="/import" className="k-btn k-btn--secondary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
@@ -428,9 +433,12 @@ export function Library() {
       {away.known ? (
         <>
           <SyncStoppedLine />
-          {away.at === "top" ? awayLine : null}
+          {/* The server back: the line's room stays for this visit. */}
+          {away.atOpen ? (
+            <div style={away.away ? undefined : { visibility: "hidden" }}>{awayLine}</div>
+          ) : null}
 
-          <LibraryNotes needsAnki={needsAnki} />
+          <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
 
           {/* The built-in stories: one entry for them. */}
           <StoriesShelf />
@@ -490,7 +498,8 @@ export function Library() {
 
           {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
           <TodaySection />
-          {away.at === "end" ? awayLine : null}
+          {needsAnki && ankiLate ? <AnkiLine /> : null}
+          {away.atOpen ? null : awayLine}
         </>
       ) : null}
 

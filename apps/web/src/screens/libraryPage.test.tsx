@@ -9,6 +9,7 @@ import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { writeSupport } from "../support.js";
 
 vi.mock("../platform/index.js", async (load) => {
   const real = await load<typeof import("../platform/index.js")>();
@@ -55,7 +56,46 @@ function show(
   return { services, user: userEvent.setup() };
 }
 
-const serverGone = () => act(() => reportDegraded("nlp", "The server cannot be reached."));
+const nlpGone = () => act(() => reportDegraded("nlp", "The server cannot be reached."));
+
+/** A sync server that goes and comes back, as the last sync found it. */
+function syncServer(gone = false, place: Place = SERVER) {
+  const base = createMockServices({ latencyMs: 0 });
+  let after = gone;
+  const found = { gone };
+  const s = {
+    patch: {
+      syncStatus: async () =>
+        ({
+          ...(await base.syncStatus()),
+          place,
+          error: found.gone ? "Cannot reach your server." : null,
+          ...(found.gone ? { unreachable: true } : {}),
+          stopped: null,
+        }) as never,
+      // As live.ts: false when nothing came in, and when the sync failed.
+      autoSync: vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        found.gone = after;
+        return false;
+      }),
+    } satisfies Partial<AppServices>,
+    /** The next sync finds it so: the app comes back into view and syncs. */
+    async next(isGone: boolean) {
+      after = isGone;
+      await settle();
+      act(() => void window.dispatchEvent(new Event("focus")));
+      await settle();
+    },
+    /** The sync at the app's start finds it so. */
+    atStart(isGone: boolean) {
+      after = isGone;
+      return s;
+    },
+  };
+  return s;
+}
+const settle = () => act(() => new Promise((r) => setTimeout(r, 500)));
 const addText = () => screen.queryByRole("link", { name: "Add text" });
 
 const AWAY_SERVER =
@@ -82,10 +122,11 @@ describe("Library's page", () => {
       { kind: "paste", content: "Hallo.", title: "Mijn brief" },
       () => new Promise<string>(() => undefined),
     );
-    show({}, SERVER);
+    const server = syncServer();
+    show(server.patch);
     expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
     await screen.findByRole("heading", { name: "Stories for you" });
-    serverGone();
+    await server.next(true);
     expect(addText()).toBeNull();
     expect(screen.getByText("Mijn brief")).toBeInTheDocument();
     // Lost while the page is open: the line comes at the page's end, so nothing moves.
@@ -194,5 +235,121 @@ describe("Library's page", () => {
     const listTexts = vi.fn(async () => [{ ...first, planning: listTexts.mock.calls.length < 2 }]);
     show({ listTexts });
     await waitFor(() => expect(listTexts.mock.calls.length).toBeGreaterThan(1), { timeout: 4000 });
+  });
+
+  it("hears a start sync that reached the server again, and keeps the line's room", async () => {
+    phone();
+    const server = syncServer(true).atStart(false);
+    show(server.patch);
+    const line = await screen.findByText(AWAY_SERVER);
+    await settle();
+    expect(line).not.toBeVisible();
+    const stories = screen.getByRole("heading", { name: "Stories for you" });
+    expect(follows(line, stories)).toBe(true);
+    expect(addText()).not.toBeNull();
+    // It asked once: hearing how a sync ended starts no other.
+    expect(server.patch.autoSync).toHaveBeenCalledTimes(1);
+    await server.next(true);
+    expect(away()).toBeVisible();
+    expect(follows(away(), stories)).toBe(true);
+  });
+
+  it.each([SERVER, { ...SERVER!, computer: true }])(
+    "hears that the start sync got no answer (%o)",
+    async (place) => {
+      phone();
+      const server = syncServer(false, place).atStart(true);
+      show(server.patch);
+      await screen.findByRole("link", { name: "Add text" });
+      await settle();
+      expect(screen.getByText(/cannot be reached right now/)).toBeVisible();
+      expect(addText()).toBeNull();
+    },
+  );
+
+  it("keeps Add text and says nothing when only the language part is away", async () => {
+    phone();
+    show({}, SERVER);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    nlpGone();
+    expect(addText()).not.toBeNull();
+    expect(screen.queryByText(AWAY_SERVER)).toBeNull();
+  });
+
+  it("never says it cannot be reached beside a stopped sync", async () => {
+    phone();
+    act(() => reportDegraded("sync", "Sync stopped.", undefined, 1, { stopped: true }));
+    const base = createMockServices({ latencyMs: 0 });
+    show({
+      syncStatus: async () =>
+        ({ ...(await base.syncStatus()), place: SERVER, stopped: "refused" }) as never,
+    });
+    await screen.findByRole("heading", { name: "Stories for you" });
+    nlpGone();
+    expect(screen.queryByText(AWAY_SERVER)).toBeNull();
+  });
+
+  const needsAnki = async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    return { ...(await base.learnerSummary()), lastSync: null, native: false };
+  };
+  const ANKI = /^Connect Anki so/;
+
+  it("puts Connect Anki under the head when it is known before the page is drawn", async () => {
+    phone();
+    const base = createMockServices({ latencyMs: 0 });
+    show({
+      learnerSummary: needsAnki,
+      syncStatus: async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        return { ...(await base.syncStatus()), place: SERVER, stopped: null } as never;
+      },
+    });
+    const line = await screen.findByText(ANKI);
+    const stories = await screen.findByRole("heading", { name: "Stories for you" });
+    expect(follows(line, stories)).toBe(true);
+  });
+
+  it("puts Connect Anki at the page's end when it comes late", async () => {
+    show({
+      learnerSummary: async () => {
+        await new Promise((r) => setTimeout(r, 300));
+        return needsAnki();
+      },
+    });
+    const line = await screen.findByText(ANKI);
+    expect(follows(screen.getByRole("heading", { name: "Your texts" }), line)).toBe(true);
+  });
+
+  it("draws no Add text in the head before the texts are read", async () => {
+    show({ listTexts: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { name: "Your texts" });
+    expect(addText()).toBeNull();
+  });
+
+  it("has Add text in the head while the first text is added", async () => {
+    textImports.start(
+      { kind: "paste", content: "Hallo.", title: "Mijn brief" },
+      () => new Promise<string>(() => undefined),
+    );
+    show({ listTexts: async () => [] });
+    await screen.findByText("Mijn brief");
+    expect(await screen.findByRole("link", { name: "Add text" })).toHaveClass("k-btn--secondary");
+  });
+
+  it("puts the focus on the page's title after Not now", async () => {
+    writeSupport({ opens: 10, askedAt: null, never: false });
+    const { user } = show();
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Library" })).toHaveFocus(),
+    );
+  });
+
+  it("has no top bar on a phone", async () => {
+    phone();
+    show({}, SERVER);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(document.querySelector(".topbar")).toBeNull();
   });
 });

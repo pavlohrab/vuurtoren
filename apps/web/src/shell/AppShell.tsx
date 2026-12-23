@@ -191,7 +191,6 @@ export function AppShell() {
   }
   const moreButton = useRef<HTMLButtonElement>(null);
   const toggleMore = useCallback(() => setMoreOpen((open) => !open), []);
-  // A day of use, for the support card's timing (counted on this device only).
 
   // The palette's Texts group: read when the palette opens, not at every start.
   const texts = useQuery({

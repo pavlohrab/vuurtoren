@@ -21,7 +21,7 @@ const KEY = "vuurtoren-support";
 export type SupportState = {
   /** Starts of the app. */
   opens: number;
-  /** The tenth opening the last answer (Support or Not now) belongs to; null before one. */
+  /** The opening at which the card was last answered (Support or Not now); null before that. */
   askedAt: number | null;
   /** "Don't ask again": the card never comes back. */
   never: boolean;
@@ -57,15 +57,26 @@ export function writeSupport({ opens, askedAt, never }: SupportState): void {
   writeLocalJSON(KEY, { opens, askedAtOpen: askedAt, never });
 }
 
-/** The card was answered: the next ask is at the next tenth opening. */
+/** The card was answered: the next ask is ten openings from now. */
 export function answerSupport(never: boolean): void {
   const state = readSupport();
-  writeSupport(
-    never ? { ...state, never } : { ...state, askedAt: state.opens - (state.opens % ASK_EVERY) },
-  );
+  writeSupport(never ? { ...state, never } : { ...state, askedAt: state.opens });
 }
 
 /** Count one start of the app. */
 export function recordUse(): void {
   writeSupport(countOpening(readSupport()));
+}
+
+const COUNTED = "vuurtoren-counted";
+
+/** One opening for each start of the app or session of a tab: a reload is not another. */
+export function countStart(): void {
+  try {
+    if (sessionStorage.getItem(COUNTED)) return;
+    sessionStorage.setItem(COUNTED, "1");
+  } catch {
+    // No session storage: every load counts.
+  }
+  recordUse();
 }

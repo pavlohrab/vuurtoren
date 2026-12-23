@@ -38,6 +38,34 @@ async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/library");
 }
 
+test("an opening is counted once: not for a reload, a paused tab or the demo", async ({
+  page,
+  context,
+}) => {
+  const opens = (p: Page) =>
+    p.evaluate(
+      () =>
+        (JSON.parse(localStorage.getItem("vuurtoren-support") ?? "{}") as { opens?: number })
+          .opens ?? 0,
+    );
+  await withOneText(page);
+  expect(await opens(page)).toBe(1);
+  await page.reload();
+  await expect(theText(page)).toBeVisible();
+  expect(await opens(page)).toBe(1);
+  const other = await context.newPage();
+  await fakeNlp(other);
+  await other.goto("/library");
+  await expect(
+    other.getByRole("heading", { name: "Vuurtoren is open in another tab" }),
+  ).toBeVisible();
+  expect(await opens(other)).toBe(1);
+  const demo = await context.newPage();
+  await demo.goto("/library?demo");
+  await expect(demo.getByText("Demo data")).toBeVisible();
+  expect(await opens(demo)).toBe(1);
+});
+
 test("a reload during a long statement finds the texts again", async ({ page }) => {
   await withOneText(page);
   // Longer than the browser lets a closed page's worker go on (2 s in Chromium).

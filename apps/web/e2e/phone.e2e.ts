@@ -233,6 +233,18 @@ for (const size of SIZES) {
       await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+      // The away line and Connect Anki leave 20px under them, against the shared notice's margin
+      // (look050.css). Neither shows in the demo, so one is put there.
+      expect(
+        await page.evaluate(() => {
+          const line = document.createElement("div");
+          line.className = "k-notice k-noteline";
+          document.querySelector(".library")!.append(line);
+          const room = getComputedStyle(line).marginBottom;
+          line.remove();
+          return room;
+        }),
+      ).toBe("20px");
       // The level's separator has room on both sides ("A1 · Start here").
       await expect(page.locator(".lib-story-sep").first()).toBeVisible();
       expect(await overflowing(page, ".k-pagehead *, .lib-card *")).toEqual([]);

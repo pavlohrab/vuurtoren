@@ -3,6 +3,7 @@ import {
   answerSupport,
   countOpening,
   readSupport,
+  countStart,
   recordUse,
   shouldAsk,
   type SupportState,
@@ -15,12 +16,24 @@ const open = (times: number) => {
 };
 
 describe("support ask", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   it("counts each opening of the app", () => {
     open(3);
     expect(readSupport().opens).toBe(3);
     expect(countOpening(fresh).opens).toBe(1);
+  });
+
+  it("counts a start once for the session of a tab", () => {
+    countStart();
+    countStart();
+    expect(readSupport().opens).toBe(1);
+    sessionStorage.clear();
+    countStart();
+    expect(readSupport().opens).toBe(2);
   });
 
   it("Support asks at the 10th and the 20th opening", () => {
@@ -36,9 +49,9 @@ describe("support ask", () => {
   });
 
   it("an answer given late still waits for the next 10", () => {
-    open(13);
+    open(19);
     answerSupport(false);
-    open(6);
+    open(9);
     expect(shouldAsk(readSupport())).toBe(false);
     open(1);
     expect(shouldAsk(readSupport())).toBe(true);
