@@ -154,9 +154,7 @@ function NextReview({ entry, reviews }: { entry: InspectorEntry; reviews: Inspec
   const due = next.data?.[entry.key];
   const first = entry.anki.since ?? reviews.at(-1)?.at;
   const days =
-    first && entry.state === "learning"
-      ? Math.max(1, Math.round((now - first) / DAY_MS))
-      : null;
+    first && entry.state === "learning" ? Math.max(1, Math.round((now - first) / DAY_MS)) : null;
   const line = [
     due !== undefined ? `Next review ${nextIn(due)}.` : null,
     days ? `Learning for ${plural(days, "day")}.` : null,
