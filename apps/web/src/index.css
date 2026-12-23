@@ -3368,3 +3368,20 @@
   font-size: 13px;
   color: var(--ink-muted);
 }
+
+/* The sidebar under a finger, on a tablet: 44px rows, also in the icon rail. */
+@media (min-width: 700px) and (pointer: coarse) {
+  .shell .sidebar .nav-link {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .shell .sidebar .sidebar-brand {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (min-width: 700px) and (max-width: 1199px) and (pointer: coarse) {
+  .shell .sidebar {
+    padding-inline: 6px;
+  }
+}
