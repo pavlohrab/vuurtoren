@@ -66,6 +66,7 @@ import { startedWords } from "./startedWords.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
+import { type TimeLimit, timeLimit } from "./timeLimit.js";
 import { topicOrder } from "./topicOrder.js";
 import { type PlanRead, checkWaits, lastAnswers } from "./todayInput.js";
 import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
@@ -405,36 +406,6 @@ const LOOKUP_BATCH = 500;
 const CHOICES_MS = 5000;
 /** How long the first look for the words of a lesson waits for the server in all. */
 const FIRST_LOOK_MS = 15_000;
-
-/**
- * One limit for several waits, counted from now. When it is over, the wait that is on gives `late`
- * and nothing more is asked. The answer to a request already sent is dropped here.
- */
-function timeLimit(ms: number) {
-  const end = performance.now() + ms;
-  let over = false;
-  return {
-    over: () => over,
-    async wait<T>(ask: () => Promise<T>, late: T): Promise<T> {
-      const left = end - performance.now();
-      if (left <= 0) over = true;
-      if (over) return late;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const stop = new Promise<T>((done) => {
-        timer = setTimeout(() => {
-          over = true;
-          done(late);
-        }, left);
-      });
-      try {
-        return await Promise.race([ask(), stop]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-  };
-}
-type TimeLimit = ReturnType<typeof timeLimit>;
 
 /**
  * Words whose practice items count as today's and tomorrow's work: every word except an ignored
