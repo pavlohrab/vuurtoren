@@ -21,7 +21,7 @@ import { removable, wordsNow } from "./cards-merge.js";
 import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
-import { compareHlc } from "./ids.js";
+import { compareHlc, parseHlc } from "./ids.js";
 import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
 import type {
@@ -351,7 +351,10 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
   }
 }
 
-/** The marks of words that went in a merge go to the words that stayed, the newest time of both. */
+/**
+ * The marks of words that went in a merge go to the words that stayed, the newest time of both.
+ * A mark does not move over a Learning set after it under another of the word's names.
+ */
 async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
   const words = await wordsNow(driver, lang);
   if (!words.size) return;
@@ -363,6 +366,37 @@ async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
     await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ?", [lang, String(key)]);
     await setKnownMark(driver, lang, String(key), true, Number(at));
   }
+  await dropOlderMarks(driver, lang, words);
+}
+
+/** Of the words merged into others: the marks older than the word's Learning state go. */
+async function dropOlderMarks(
+  driver: SqlDriver,
+  lang: string,
+  words: ReadonlyMap<string, string>,
+): Promise<void> {
+  const names = JSON.stringify([...words.keys(), ...words.values()]);
+  const states = await driver.exec(
+    `SELECT key, state, updated_hlc FROM word_overrides
+      WHERE lang = ? AND key IN (SELECT value FROM json_each(?))`,
+    [lang, names],
+  );
+  const newest = new Map<string, { state: string; hlc: string }>();
+  for (const r of states) {
+    const word = words.get(String(r["key"])) ?? String(r["key"]);
+    const hlc = String(r["updated_hlc"]);
+    // Ignore under a name that went stays with that name.
+    if (r["state"] === "ignored" && word !== r["key"]) continue;
+    const had = newest.get(word);
+    if (!had || compareHlc(had.hlc, hlc) < 0) newest.set(word, { state: String(r["state"]), hlc });
+  }
+  for (const [word, { state, hlc }] of newest)
+    if (state === "learning")
+      await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ? AND at <= ?", [
+        lang,
+        word,
+        parseHlc(hlc).ms,
+      ]);
 }
 
 /** Events that can change which word is which (`wordsNow`). */

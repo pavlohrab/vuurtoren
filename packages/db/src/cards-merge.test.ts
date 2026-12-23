@@ -1867,6 +1867,14 @@ describe("what is kept by word goes to the word that stayed", () => {
     });
   });
 
+  it("a mark does not move over a Learning set after it", async () => {
+    const later = await merged(set("fietsen", "known"), set("fiets", "learning"));
+    expect((await words(later)).stayed!.state).toBe("learning");
+    expect(await later.knownMarks("nl")).toEqual([]);
+    const earlier = await merged(set("fiets", "learning"), set("fietsen", "known"));
+    expect((await earlier.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+  });
+
   it("the newest state of the two words holds, also one set or cleared later", async () => {
     const repo = await merged(set("fiets", "learning"), set("fietsen", "known"));
     expect((await words(repo)).stayed!.state).toBe("known");
