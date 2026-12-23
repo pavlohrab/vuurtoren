@@ -334,8 +334,8 @@ export async function savedWords(repo: VuurtorenRepository, lang: string): Promi
 }
 
 /**
- * The learner has the starter words of every level of the stop, and the day's list finds no word
- * among them that was never practiced (S38).
+ * The learner has the starter words of every level of the stop, the day's list finds no word
+ * among them that was never practiced, and none of them waits among the saved words (S38).
  */
 export async function stopListUsedUp(
   repo: VuurtorenRepository,
@@ -348,7 +348,13 @@ export async function stopListUsedUp(
   const levels = Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1);
   if (levels.some((l) => starterBand(l) === stop && !held.has(l))) return false;
   const lists = newWordLists({ ...cards, doneToday: new Set(), stop, starterFrom: 1 });
-  return lists.stop.length === 0;
+  if (lists.stop.length > 0) return false;
+  const fresh = neverPracticed(cards);
+  const waiting = new Set(fresh.filter((c) => c.saved).map((c) => c.key));
+  return !fresh.some((c) => {
+    const level = starterLevelOf(c.deck);
+    return level !== null && starterBand(level) === stop && waiting.has(c.key);
+  });
 }
 
 /** The words never practiced, by where they come from; no word is in two lists (S13). */

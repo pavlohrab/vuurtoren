@@ -21,6 +21,7 @@ import {
   memoryStorage,
   plansMade,
   refsOf,
+  saved,
   starterList,
   sync,
   todaySetup,
@@ -431,5 +432,58 @@ describe("today's list", () => {
     await kit.services.today();
     expect([reads("route_moves"), reads("route_"), reads("text_seen")]).toEqual([1, 1, 0]);
     expect(asked.some((s) => s.startsWith("INSERT"))).toBe(false);
+  });
+});
+
+/** The starter card of a word, moved among the saved words by "Learn next". */
+const learnNext = async ({ repo }: TodayKit, ...ranks: number[]) => {
+  const fresh = await repo.nativeFresh("nl");
+  await repo.append({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "first",
+    changes: ranks.map((n, i) => ({
+      cardId: fresh.find((c) => c.key === `w${n}`)!.id,
+      position: -(i + 1),
+      suspended: false,
+    })),
+  });
+};
+const wordState = (key: string, state: "ignored" | "known"): AppEvent => ({
+  type: "WordStateSet",
+  lang: "nl",
+  key,
+  state,
+});
+const usedUp = async ({ services }: TodayKit) => (await services.route()).listUsedUp;
+
+describe("the list of a level is used up", () => {
+  it("not while its words wait among the saved ones", async () => {
+    const kit = await setup({ place: "A2", listLeft: 3 });
+    await learnNext(kit, 1201, 1202, 1203);
+    expect(await usedUp(kit)).toBe(false);
+    await expect(kit.services.moveOn("A2")).rejects.toThrow();
+  });
+
+  it("a moved word that was then ignored or known waits no more", async () => {
+    const kit = await setup({ place: "A2", listLeft: 2 });
+    await learnNext(kit, 1201, 1202);
+    await kit.repo.appendAll([wordState("w1201", "ignored"), wordState("w1202", "known")]);
+    expect(await usedUp(kit)).toBe(true);
+  });
+
+  it("not while a second meaning of one of its words waits", async () => {
+    const deck = starterDeck(starterLevelOfRank(1100));
+    const kit = await setup({
+      place: "A2",
+      listLeft: 0,
+      events: [cards([{ key: "w1100~bench", id: 9000, position: -1, deck }])],
+    });
+    expect(await usedUp(kit)).toBe(false);
+  });
+
+  it("not while one of its words is also saved from reading", async () => {
+    const kit = await setup({ place: "A2", listLeft: 1, events: [saved(["w1201"], 9000)] });
+    expect(await usedUp(kit)).toBe(false);
   });
 });
