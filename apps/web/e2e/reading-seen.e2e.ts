@@ -104,7 +104,7 @@ async function turnDone(page: Page): Promise<void> {
 /** The minutes the reader says are left, from its one line ("… · 9 min left"). */
 async function readerMinutes(page: Page): Promise<number> {
   const text = (await page.locator(".book-left").textContent()) ?? "";
-  const m = /(\d+) minutes? left/.exec(text);
+  const m = /(\d+) min left/.exec(text);
   expect(m, text).not.toBeNull();
   return Number(m![1]);
 }
@@ -266,7 +266,7 @@ for (const width of [412, 1440]) {
     const clock = await open(page, width, "scroll");
     await expect(page.locator(".scroll-left")).toHaveText(/min left$/);
     const minutes = Number(
-      /(\d+) minutes? left/.exec((await page.locator(".scroll-left").textContent()) ?? "")?.[1],
+      /(\d+) min left/.exec((await page.locator(".scroll-left").textContent()) ?? "")?.[1],
     );
     expect(minutes).toBeGreaterThan(1);
     for (;;) {
