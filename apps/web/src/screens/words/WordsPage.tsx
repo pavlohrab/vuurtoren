@@ -60,7 +60,11 @@ export function WordsPage() {
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [rows, setRows] = useState<WordRow[]>([]);
   const setSearch: WordsPageProps["setSearch"] = (patch) =>
-    void navigate({ to: "/words", search: { ...params, ...patch }, replace: true });
+    void navigate({
+      to: "/words",
+      search: { ...params, ...patch } as Record<string, string>,
+      replace: true,
+    });
   const parts: WordsPageProps = { params, setSearch, native };
 
   const none = useQuery({
@@ -96,7 +100,11 @@ export function WordsPage() {
           rows={rows}
           columns={columns}
           onColumns={setColumns}
-          onSelectAll={() => setSelected(new Set(rows.map((r) => r.key)))}
+          selecting={selected !== null}
+          onSelect={() => setSelected(new Set())}
+          onSelectAll={() =>
+            setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)]))
+          }
         />
         <WordList
           {...parts}

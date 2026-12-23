@@ -359,19 +359,33 @@ describe("the list of the new page", () => {
 
   it("nothing moves under a finger that is pressing", async () => {
     const words: Word[] = many(3);
-    const { services } = setup(PAGE, {
+    /** How many reads of the words came back without "woord0". */
+    let without = 0;
+    setup(PAGE, {
       ...having(words),
-      words: (async (o: never) => having(words).words!(o)) as AppServices["words"],
+      // Every return to the window brings changes in.
+      autoSync: async () => true,
+      words: (async (o: { limit?: number }) => {
+        const got = await having(words).words!(o as never);
+        // The list reads them all; the page's "has any word" reads one.
+        if (o.limit! > 1 && !got.some((w) => w.key === "woord0")) without++;
+        return got;
+      }) as AppServices["words"],
     });
     const first = await rowOf(/^woord0 /);
     fireEvent.pointerDown(first);
     words.shift();
-    await act(async () => void (await services.syncAnki()));
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
       await new Promise((r) => setTimeout(r, 50));
     });
+    // The new data is here, and the row still stands under the finger.
+    expect(without).toBeGreaterThan(0);
     expect(first).toBeInTheDocument();
+    const reads = without;
     fireEvent.pointerUp(window);
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    // It left with the data that came during the press.
+    expect(without).toBe(reads);
   });
 });

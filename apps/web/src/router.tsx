@@ -143,7 +143,12 @@ const importRoute = searchScreen("/import", () => import("./screens/Import.js"),
   "unit",
 ]);
 /** /words: the Words home (Due today, then the word lists, Practice and the level check). */
-const wordsHomeRoute = screen("/words", () => import("./screens/words/WordsHome.js"), "WordsHome");
+const wordsHomeRoute = searchScreen(
+  "/words",
+  () => import("./screens/words/WordsHome.js"),
+  "WordsHome",
+  ["next", "state", "source", "level", "group", "q", "word"],
+);
 /** /words/all?layout=cards|list&state=&source=text:<id>|unit:<course>/<n>|practice-again&level=1…10|other&group=level&q=&word=<key> */
 const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Words.js"), "Words", [
   "state",

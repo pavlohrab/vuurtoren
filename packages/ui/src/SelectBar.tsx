@@ -10,7 +10,7 @@ export function SelectBar({
   onCancel,
   children,
 }: {
-  count: string;
+  count: ReactNode;
   onCancel(): void;
   children: ReactNode;
 }) {
