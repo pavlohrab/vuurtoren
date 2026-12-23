@@ -51,8 +51,23 @@
   gap: 18px;
 }
 /* Learn stands under its meaning, not beside it. */
+.k-wc .card-senses li,
 .k-wc .card-senses li:has(> .card-sense-act) {
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 8px;
+}
+/* The numbers are plain, without the old card's circle. */
+.k-wc .card-senses li::before {
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--ink-muted);
+  font: 400 13px/23px var(--font-ui);
+  text-align: left;
+}
+.k-wc .card-sense-example {
+  padding-inline-start: 0;
+  border: 0;
 }
 .k-wc .card-sense-gloss {
   font-size: 17px;
@@ -74,6 +89,23 @@
 :root .k-wc[data-look="0.5"] .card-sense-act .k-link {
   min-height: 44px;
   font-size: 13px;
+}
+.k-wc .card-sense-same {
+  overflow-wrap: anywhere;
+}
+/* A word in a line is 44 px to tap, its look unchanged. */
+.k-wc :is(.card-sense-same, .card-related) button.card-word {
+  position: relative;
+  max-width: 100%;
+}
+.k-wc :is(.card-sense-same, .card-related) button.card-word::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 .k-wc .wc-section {
   margin-top: 28px;
@@ -196,6 +228,10 @@
   overflow-wrap: anywhere;
 }
 
+.k-wc .card-here {
+  color: var(--ink-muted);
+}
+.k-wc .card-here,
 .k-wc .card-sense-label {
   text-transform: none;
   letter-spacing: 0;
