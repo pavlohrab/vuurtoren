@@ -107,9 +107,10 @@ describe("the day's plan is made once", () => {
     });
     const asked = vi.spyOn(kit.repo, "wordsByKeys");
     const first = await look(kit);
-    expect(asked).not.toHaveBeenCalled();
+    // Once for all of them, to know which can be asked.
+    expect(asked).toHaveBeenCalledTimes(1);
     const next = await look(kit);
-    expect(asked).toHaveBeenCalled();
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(first.progress.total).toBeGreaterThan(20);
     expect(next).toEqual(first);
   });
@@ -1546,6 +1547,29 @@ describe("the check of a word marked known", () => {
     expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w1"), ref.known("w2")]);
     nextDay(kit);
     expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w3"), ref.known("w1")]);
+  });
+
+  it("a check that was not answered on its day gives way to what is due of its word", async () => {
+    const kit = await setup({
+      events: [
+        ...fromToday(),
+        ...dueItems(1, DAY0 - DAY, ["fiets"]),
+        cards([{ key: "gracht", id: 100, due: DAY0 - DAY }]),
+      ],
+    });
+    await look(kit);
+    await markNow(kit, mark("fiets"), mark("gracht"), mark("gesprek"));
+    /** The refs of these words on the list of each of the next four days, without an answer. */
+    const days: ItemRef[][] = [];
+    for (let i = 0; i < 4; i++) {
+      nextDay(kit);
+      const list = itemsOf((await look(kit)).plan);
+      days.push(list.filter((r) => r === ref.card(100) || /^[xk]:(fiets|gracht)/.test(r)).sort());
+      expect(list).toContain(ref.known("gesprek"));
+    }
+    const checks = [ref.known("fiets"), ref.known("gracht")];
+    const due = [ref.card(100), ref.item("fiets", "recall")];
+    expect(days).toEqual([checks, due, checks, due]);
   });
 
   it("a word answered since its mark gets no check", async () => {

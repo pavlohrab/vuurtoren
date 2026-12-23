@@ -6,6 +6,7 @@
 import type { DayPlan, Exercise, ItemRef, PlanStep } from "@app/core";
 import type { GivenAnswer } from "@app/db";
 import type { GrammarAhead } from "./livePractice.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
 
 /** How long a lesson that lacks the server's sentences waits for the next try. */
 const SERVER_AGAIN_MS = 60_000;
@@ -97,25 +98,39 @@ export function createTodayGrammar(deps: {
   const lessonsOf = (plan: DayPlan, answers: readonly GivenAnswer[]) =>
     new Map(grammarOf(plan).map((step) => [step, lessonOf(plan, step, answers)]));
 
-  /** Whether another try can give a longer lesson. One that was opened stays as it is. */
+  /**
+   * Whether another try can give a longer lesson. One that was opened stays as it is, and so does one
+   * that was begun, unless the app started again without the server and nothing of it is left to ask.
+   */
   function triesAgain({ lesson, begun }: ReturnType<typeof standOf>): boolean {
-    if (!lesson || lesson.isOpen || lesson.better || begun !== undefined) return false;
+    if (!lesson || lesson.isOpen || lesson.better) return false;
+    if (begun !== undefined && lesson.exercises.length > 0) return false;
     if (!lesson.unreachable && lesson.exercises.length > 0) return false;
     return deps.now() - lesson.at >= (lesson.unreachable ? SERVER_AGAIN_MS : NOTHING_AGAIN_MS);
   }
   const isWaiting = (stand: ReturnType<typeof standOf>) => !stand.known || triesAgain(stand);
 
-  async function makeOne(plan: DayPlan, step: PlanStep, answers: readonly GivenAnswer[]) {
+  async function makeOne(
+    plan: DayPlan,
+    step: PlanStep,
+    answers: readonly GivenAnswer[],
+    limit: TimeLimit,
+  ) {
     const stand = standOf(plan, step, answers);
     const taken = grammarOf(plan).flatMap((s) =>
       s === step ? [] : (standOf(plan, s, answers).lesson?.topic ?? []),
     );
     const none: GrammarAhead = { exercises: [], unreachable: true, opened: () => undefined };
-    const got = deps.ahead
-      ? await deps.ahead(stand.planned, plan, new Set(taken)).catch((e: unknown) => {
-          console.warn("The day goes on without a grammar lesson:", e);
-          return none;
-        })
+    const { ahead } = deps;
+    const got = ahead
+      ? await limit.wait(
+          () =>
+            ahead(stand.planned, plan, new Set(taken)).catch((e: unknown) => {
+              console.warn("The day goes on without a grammar lesson:", e);
+              return none;
+            }),
+          none,
+        )
       : { ...none, unreachable: false };
     const lesson: Made = {
       ...got,
@@ -134,6 +149,8 @@ export function createTodayGrammar(deps: {
   }
 
   async function makeAll(): Promise<void> {
+    // One for all lessons: a server that is silent for one is silent for the next.
+    const limit = timeLimit(SILENT_MS);
     for (;;) {
       // Read again after each lesson: the day or its topics may have changed.
       const now = await deps.day();
@@ -141,7 +158,7 @@ export function createTodayGrammar(deps: {
       const { plan, answers } = now;
       const step = grammarOf(plan).find((s) => isWaiting(standOf(plan, s, answers)));
       if (!step) return;
-      await makeOne(plan, step, answers);
+      await makeOne(plan, step, answers, limit);
     }
   }
 

@@ -47,18 +47,19 @@ export async function answersOnDay(
 }
 
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
+const copyOf = (facts: DoneFacts) => ({
+  ...facts,
+  items: new Set(facts.items),
+  keys: new Set(facts.keys),
+  cards: new Set(facts.cards),
+  planRefs: new Set(facts.planRefs),
+});
 
 /**
  * The facts, with what needs no answer any more counted as done, so that a day can end: a card or
- * word that is gone, what another device did before the day while this plan did not know it, and,
- * when nothing else is left, the items that cannot be asked on this device (`stuck`).
+ * word that is gone, and what another device did before the day while this plan did not know it.
  */
-export function withoutGone(
-  plan: DayPlan,
-  facts: DoneFacts,
-  now: Standing,
-  stuck: ReadonlySet<string> = new Set(),
-): DoneFacts {
+export function withoutGone(plan: DayPlan, facts: DoneFacts, now: Standing): DoneFacts {
   const open = itemsOf(plan)
     .filter((r) => !isDone(r, facts))
     .map((r) => ({ r, p: parseRef(r) }));
@@ -73,13 +74,7 @@ export function withoutGone(
     started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
   /** Missed in Anki today: due again there, but a word gets one answer a day. */
   const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
-  const out = {
-    ...facts,
-    items: new Set(facts.items),
-    keys: new Set(facts.keys),
-    cards: new Set(facts.cards),
-    planRefs: new Set(facts.planRefs),
-  };
+  const out = copyOf(facts);
   const ignored = (key: string) => isIgnored(key, (k) => now.state(k) === "ignored");
   for (const { p } of open) {
     if (p.type === "c") {
@@ -102,13 +97,24 @@ export function withoutGone(
       if (did || ignored(p.key) || now.state(p.key) === "known") out.keys.add(p.key);
     }
   }
-  const left = open.filter(({ r }) => !isDone(r, out));
-  if (left.every(({ r }) => stuck.has(r)))
-    for (const { r, p } of left) {
-      if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
-      else if (p.type === "g") out.planRefs.add(r);
-      else if (p.type !== "c") out.keys.add(p.key);
-    }
+  return out;
+}
+
+/** The facts, with what cannot be asked on this device (`stuck`) as done when nothing else is left. */
+export function withoutStuck(
+  plan: DayPlan,
+  facts: DoneFacts,
+  stuck: ReadonlySet<ItemRef>,
+): DoneFacts {
+  const left = itemsOf(plan).filter((r) => !isDone(r, facts));
+  if (left.length === 0 || !left.every((r) => stuck.has(r))) return facts;
+  const out = copyOf(facts);
+  for (const r of left) {
+    const p = parseRef(r);
+    if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
+    else if (p.type === "g") out.planRefs.add(r);
+    else if (p.type !== "c") out.keys.add(p.key);
+  }
   return out;
 }
 

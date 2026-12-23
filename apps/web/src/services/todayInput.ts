@@ -183,6 +183,11 @@ export async function dayPlanInput(
     new Set(fresh.flatMap((c) => c.key ?? [])),
   );
 
+  // A check holds back what is due of its word. When the last list had it and it still waits, maybe
+  // since nothing here can ask it, what is due goes first and the check waits for a day.
+  const dueKeys = new Set([...cards, ...dueItems].map((e) => e.key));
+  const checksNow = knownChecks.filter((k) => !(listed.has(ref.known(k)) && dueKeys.has(k)));
+
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
   const pace = paceOf(await repo.paceDays(lang, day, PACE_DAYS));
@@ -264,7 +269,7 @@ export async function dayPlanInput(
     cardKeys,
     cards,
     items: dueItems,
-    knownChecks,
+    knownChecks: checksNow,
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
@@ -272,6 +277,29 @@ export async function dayPlanInput(
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
   };
+}
+
+/**
+ * A mark "I know it" of since the start day, with no answer to the word after it: its check still
+ * waits (S20). `answered` has the last answer of each word, in an exercise or on a card.
+ */
+export const checkWaits = (
+  { key, at }: { key: string; at: number },
+  startDay: number,
+  answered: ReadonlyMap<string, number>,
+): boolean => at >= startDay && (answered.get(key) ?? 0) <= at;
+
+/** The last answer of each word, in an exercise or on a card. */
+export function lastAnswers(
+  items: readonly { key: string; lastReview?: number | undefined }[],
+  started: readonly NativeCardFacts[],
+): Map<string, number> {
+  const answered = new Map<string, number>();
+  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
+  for (const i of items) note(i.key, i.lastReview ?? 0);
+  // The mark's own schedule of a card is not later than the mark.
+  for (const c of started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  return answered;
 }
 
 /**
@@ -306,14 +334,9 @@ function waitingChecks(o: {
 }): string[] {
   const { startDay, day } = o;
   if (startDay === null) return [];
-  const answered = new Map<string, number>();
-  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
-  for (const i of o.items) note(i.key, i.lastReview ?? 0);
-  // The mark's own schedule of a card is not later than the mark.
-  for (const c of o.started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  const answered = lastAnswers(o.items, o.started);
   const waiting = o.marks.filter(
-    ({ key, at }) =>
-      at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
+    (m) => m.at < day && checkWaits(m, startDay, answered) && !o.doneToday.has(m.key),
   );
   const last = (m: { key: string }) => Number(o.listed.has(ref.known(m.key)));
   return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);
