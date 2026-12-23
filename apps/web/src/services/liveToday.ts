@@ -17,9 +17,11 @@ import {
   buildDayPlan,
   isDone,
   minutesFor,
+  nextStudyDayStart,
   openLessons,
   parseRef,
   planProgress,
+  studyDayStart,
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
@@ -89,16 +91,31 @@ export async function knownCredit(repo: VuurtorenRepository, lang: string): Prom
 }
 
 /**
- * A missed check sets the word back to Learning (R14.6). Its card stays as it is. A word no longer
- * marked keeps its state. The events go in one write with the answer.
+ * A missed check sets the word back to Learning (R14.6), and its cards come back the next study day
+ * (decision 239); one that is due sooner keeps its date. A word no longer marked keeps its state.
+ * The events go in one write with the answer.
  */
 export async function missedCheck(
   repo: VuurtorenRepository,
   lang: string,
   key: string,
+  now: number,
 ): Promise<AppEvent[]> {
   if (!(await knownCredit(repo, lang)).has(key)) return [];
-  return [{ type: "WordStateSet", lang, key, state: "learning" }];
+  const next = nextStudyDayStart(now);
+  const away = (await repo.nativeKeyCards(lang, [key], studyDayStart(now))).flatMap(({ card }) =>
+    card.schedule && !card.suspended && card.schedule.due > next
+      ? [{ cardId: card.id, lastReview: card.schedule.lastReview }]
+      : [],
+  );
+  const learning: AppEvent = { type: "WordStateSet", lang, key, state: "learning" };
+  if (!away.length) return [learning];
+  // Synced as the move of a word looked up while reading. An answer given since then wins.
+  const changes = away.map(({ cardId, lastReview }) => ({
+    cardId,
+    due: { to: "now" as const, at: next, days: 0, dayEnd: next, lastReview },
+  }));
+  return [learning, { type: "NativeCardsChanged", lang, reason: "reading", changes }];
 }
 
 export function createLiveToday(deps: LiveTodayDeps) {

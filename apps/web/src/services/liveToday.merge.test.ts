@@ -35,6 +35,7 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { missedCheck } from "./liveToday.js";
 
 afterEach(closeAll);
 
@@ -235,6 +236,38 @@ describe("a merge on a day with a plan", () => {
     await joinWords(phone.repo, "fiets", "fietsen");
     expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 2 });
     expect((await phone.repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
+  });
+
+  it("a missed check on a device that did not know of the merge brings the card back", async () => {
+    const { phone, laptop } = await pair([
+      cards([
+        { key: "fiets", id: 1, due: DAY0 + 9 * DAY },
+        { key: "fietsen", id: 2, due: DAY0 + 3 * DAY },
+      ]),
+    ]);
+    const { schedule } = (await laptop.repo.nativeCard("nl", 2))!.card;
+    await laptop.repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "known",
+      notSooner: true,
+      changes: [{ cardId: 2, schedule: knownSchedule(schedule, laptop.clock.now(), () => 0.5) }],
+    });
+    await sync(phone, laptop);
+    phone.clock.set(AT_9 + DAY);
+    laptop.clock.set(AT_9 + DAY + HOUR);
+    await joinWords(phone.repo, "fiets", "fietsen");
+    await laptop.repo.appendAll(
+      await missedCheck(laptop.repo, "nl", "fietsen", laptop.clock.now()),
+    );
+    await sync(phone, laptop);
+    for (const { repo } of [phone, laptop]) {
+      const due = async () =>
+        (await repo.nativeKeyCards("nl", ["fiets"], DAY0)).map((c) => c.card.schedule!.due);
+      expect(await due()).toEqual([nextStudyDayStart(AT_9 + DAY)]);
+      await repo.rebuild();
+      expect(await due()).toEqual([nextStudyDayStart(AT_9 + DAY)]);
+    }
   });
 });
 

@@ -866,7 +866,7 @@ The aim is about 98% known words<sup>19</sup>.
 
 #### 5.7.5 Words you know, and your cards
 
-- **I know it** gives the card a mature schedule, so the word counts as known. The card is due in 21 to 35 days, or on its own date when that is later, and its memory is not weakened (`neverSooner`). The same rule is applied again when the event is replayed, to the card with the answers from your other devices. It comes up rarely, as a check, and starts at building. A miss in that check lowers θ but never touches the card.
+- **I know it** gives the card a mature schedule, so the word counts as known. The card is due in 21 to 35 days, or on its own date when that is later, and its memory is not weakened (`neverSooner`). The same rule is applied again when the event is replayed, to the card with the answers from your other devices. It comes up rarely, as a check, and starts at building. A miss in that check lowers θ and sets the word back to Learning. Its card comes back the next study day, and a card that is due sooner keeps its date (`missedCheck`).
 - **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>46</sup>.
 - **With the app's own cards**, a due card with a word is asked as an exercise in the day's lesson, and the first answer grades the card (7.5.1). Exercises you choose yourself don't.
 

@@ -2271,7 +2271,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const missed =
       exercise.knownCheck && !exercise.repeat && !checked.correct
-        ? await missedCheck(repo, lang, key)
+        ? await missedCheck(repo, lang, key, now)
         : [];
     const answered = {
       type: "ExerciseAnswered" as const,

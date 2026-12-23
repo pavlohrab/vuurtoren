@@ -7,6 +7,7 @@ import {
   type LanguageProfile,
   defaultProfile,
   isDone,
+  knownSchedule,
   minutesFor,
   nextStudyDayStart,
   ref,
@@ -17,6 +18,7 @@ import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { practicableTopics } from "./grammarLevels.js";
 import { createLiveServices } from "./live.js";
+import { missedCheck } from "./liveToday.js";
 import { firstLevelOf, foundStart, knownShares, startStop } from "./startStop.js";
 import { loadStarterWords } from "./starterWords.js";
 import { loadStories, storyToStart } from "./stories.js";
@@ -1447,7 +1449,7 @@ describe("the check of a word marked known", () => {
     expect(checksOf((await look(kit)).plan)).toEqual([]);
   });
 
-  it("a missed check sets the word back to Learning and leaves its card alone", async () => {
+  it("a missed check sets a word without a card back to Learning", async () => {
     const kit = await checkDue();
     const before = await kit.repo.events();
     await answerRef(kit, ref.known("gesprek"), false);
@@ -1456,6 +1458,104 @@ describe("the check of a word marked known", () => {
     expect(added[1]).toMatchObject({ key: "gesprek", state: "learning" });
     expect(await kit.today.knownCredit("nl")).not.toContain("gesprek");
     expect((await look(kit)).progress.done).toBe(1);
+  });
+
+  describe("a missed check and the word's card", () => {
+    const TOMORROW = nextStudyDayStart(AT_9 + DAY);
+    /** "huis" with a card, marked on DAY0 on the word card; it is the next day. */
+    const marked = async (due: number, kits: TodayKit[], more: AppEvent[] = []) => {
+      const [kit] = kits;
+      await kit!.repo.appendAll([cards([{ key: "huis", id: 7000, due }]), ...more]);
+      await look(kit!);
+      const { schedule } = (await kit!.repo.nativeCard("nl", 7000))!.card;
+      await markNow(kit!, {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "known",
+        notSooner: true,
+        changes: [
+          { cardId: 7000, schedule: knownSchedule(schedule, AT_9, () => 0.5), suspended: false },
+        ],
+      });
+      for (const other of kits.slice(1)) await sync(kit!, other);
+      for (const k of kits) nextDay(k);
+    };
+    const dueOf = async (kit: TodayKit) =>
+      (await kit.repo.nativeKeyCards("nl", ["huis"], DAY0)).map((c) => c.card.schedule!.due);
+    /** As it is now, and after a rebuild. */
+    const same = async (kit: TodayKit) => {
+      const due = await dueOf(kit);
+      await kit.repo.rebuild();
+      expect(await dueOf(kit)).toEqual(due);
+      return due;
+    };
+
+    it("comes back the next day, in one write with the answer", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(DAY0 + 2 * DAY, [kit]);
+      expect((await dueOf(kit))[0]).toBeGreaterThan(DAY0 + 20 * DAY);
+      const appendAll = vi.spyOn(kit.repo, "appendAll");
+      await answerRef(kit, ref.known("huis"), false);
+      expect(appendAll.mock.calls.map(([events]) => events.map((e) => e.type))).toEqual([
+        ["ExerciseAnswered", "WordStateSet", "NativeCardsChanged"],
+      ]);
+      expect(await same(kit)).toEqual([TOMORROW]);
+      expect(itemsOf((await look(kit)).plan)).not.toContain(ref.card(7000));
+      nextDay(kit);
+      expect(itemsOf((await look(kit)).plan)).toContain(ref.card(7000));
+      expect((await kit.repo.word("nl", "huis"))!.state).toBe("learning");
+    });
+
+    it("a right check leaves the card where the mark put it", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(DAY0 + 2 * DAY, [kit]);
+      const before = await dueOf(kit);
+      await answerRef(kit, ref.known("huis"), true);
+      expect(await same(kit)).toEqual(before);
+    });
+
+    it("a card due sooner keeps its date", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(
+        DAY0 + 2 * DAY,
+        [kit],
+        [cards([{ key: "huis", id: 7001, due: DAY0 + DAY + MIN }])],
+      );
+      const before = await dueOf(kit);
+      const check = await missedCheck(kit.repo, "nl", "huis", kit.clock.now());
+      await kit.repo.appendAll(check);
+      expect(await same(kit)).toEqual([before[0], TOMORROW]);
+    });
+
+    it.each(["one device", "both devices"])("holds after a sync, missed on %s", async (on) => {
+      const a = await setup({ events: fromToday(), deviceId: "a" });
+      const b = await setup({ starter: [], deviceId: "b" });
+      await marked(DAY0 + 2 * DAY, [a, b]);
+      await look(a);
+      await sync(a, b);
+      await answerRef(b, ref.known("huis"), false);
+      if (on === "both devices") {
+        a.clock.set(a.clock.now() + HOUR);
+        await answerRef(a, ref.known("huis"), false);
+      }
+      await sync(a, b);
+      expect([await same(a), await same(b)]).toEqual([[TOMORROW], [TOMORROW]]);
+    });
+
+    it("I know it after the miss moves the card away again", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(DAY0 + 2 * DAY, [kit]);
+      await answerRef(kit, ref.known("huis"), false);
+      const { schedule } = (await kit.repo.nativeCard("nl", 7000))!.card;
+      await markNow(kit, {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "known",
+        notSooner: true,
+        changes: [{ cardId: 7000, schedule: knownSchedule(schedule, kit.clock.now(), () => 0.5) }],
+      });
+      expect((await same(kit))[0]).toBeGreaterThan(DAY0 + 20 * DAY);
+    });
   });
 
   it("writes the missed answer and Learning together", async () => {
