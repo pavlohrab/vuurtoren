@@ -67,6 +67,22 @@ export function buttonsOf(call: TelegramCall): Button[] {
   return (parsed as { inline_keyboard?: Button[][] } | undefined)?.inline_keyboard?.flat() ?? [];
 }
 
+/** Why the real Telegram would not take a call, or null. */
+function unfit(method: string, body: Record<string, unknown>): string | null {
+  const strings = (value: unknown): string[] =>
+    typeof value === "string"
+      ? [value]
+      : value && typeof value === "object"
+        ? Object.values(value).flatMap(strings)
+        : [];
+  if (strings(body).some((s) => /\p{Surrogate}/u.test(s))) return "text must be encoded in UTF-8";
+  if (typeof body.text === "string" && body.text.length > 4096) return "message is too long";
+  const long = buttonsOf({ method, body }).some(
+    (b) => new TextEncoder().encode(b.callback_data ?? "").length > 64,
+  );
+  return long ? "BUTTON_DATA_INVALID" : null;
+}
+
 export function fakes() {
   const database = d1();
   const storage = r2();
@@ -107,7 +123,8 @@ export function fakes() {
         ? Object.fromEntries(init.body.entries())
         : (JSON.parse(String(init.body)) as Record<string, unknown>);
     telegram.calls.push({ method, body });
-    if (telegram.refused.has(method)) return Response.json({ ok: false, description: "no" });
+    const why = telegram.refused.has(method) ? "no" : unfit(method, body);
+    if (why) return Response.json({ ok: false, description: why });
     message += 1;
     return Response.json({
       ok: true,

@@ -130,8 +130,41 @@ describe("reports and answers", () => {
   });
 });
 
+describe("the fake Telegram is no kinder than Telegram", () => {
+  const send = async (body: object) => {
+    const res = await f.fetch("https://api.telegram.org/bot1:token/sendMessage", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    return ((await res.json()) as { ok: boolean }).ok;
+  };
+  const withButton = (callback_data: string) => ({
+    text: "a",
+    reply_markup: { inline_keyboard: [[{ text: "b", callback_data }]] },
+  });
+
+  it("refuses a button over 64 bytes", async () => {
+    expect(await send(withButton("é".repeat(32)))).toBe(true);
+    expect(await send(withButton(`${"é".repeat(32)}a`))).toBe(false);
+  });
+
+  it("refuses a text over 4096 characters", async () => {
+    expect(await send({ text: "a".repeat(4096) })).toBe(true);
+    expect(await send({ text: "a".repeat(4097) })).toBe(false);
+  });
+
+  it("refuses broken text", async () => {
+    expect(await send({ text: "😀" })).toBe(true);
+    expect(await send({ text: "😀".slice(0, 1) })).toBe(false);
+  });
+});
+
 const WARNING =
   "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
+
+const NOT_SHOWN = "Telegram did not show the issue. Try again.";
+const UNKNOWN = "We don't know if GitHub made the issue. Look on GitHub before you press again.";
+const UNFINISHED = "This issue is not finished. If it is not on GitHub, try again in an hour.";
 
 const stored = (): Report => {
   const read = readReport(sent);
@@ -215,6 +248,30 @@ describe("Pavlo reads the issue before it is public", () => {
     expect(f.telegram.last("sendMessage").body.text).toContain(WARNING);
   });
 
+  it("says so when Telegram refuses the preview", async () => {
+    await report();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    f.telegram.refused.add("sendMessage");
+    await press(`issue:${sent.id}`);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(NOT_SHOWN);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("no"));
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the old buttons when the new preview is refused", async () => {
+    const data = await shown();
+    f.db.prepare("UPDATE reports SET transcript = ?").run("Written out later.");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    f.telegram.refused.add("sendMessage");
+    await press(data);
+    expect(f.telegram.all("editMessageReplyMarkup")).toEqual([]);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(NOT_SHOWN);
+    f.telegram.refused.clear();
+    await press(data);
+    expect(buttonsOf(f.telegram.last("editMessageReplyMarkup"))).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it("GitHub refuses: the report can be made public again", async () => {
     const data = await shown();
     f.github.refuses = true;
@@ -227,33 +284,43 @@ describe("Pavlo reads the issue before it is public", () => {
     expect(f.github.calls).toHaveLength(2);
   });
 
-  it("a press Telegram sends again after a lost answer makes no second issue", async () => {
+  it.each([
+    ["GitHub answers 502", () => Promise.resolve(new Response("Bad gateway", { status: 502 }))],
+    ["the connection to GitHub breaks", () => Promise.reject(new Error("the connection broke"))],
+    ["GitHub answers 201 without an address", () => Promise.resolve(Response.json({}, { status: 201 }))],
+  ])("%s: nobody knows, so no second issue", async (_, answers) => {
     const data = await shown();
     const calls: string[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       if (!url.startsWith("https://api.github.com/")) return f.fetch(url, init);
       calls.push(url);
-      return Promise.reject(new Error("the connection broke"));
+      return answers();
     });
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const again = () =>
-      worker.fetch(
-        new Request("https://feedback.example/tg/hook", {
-          method: "POST",
-          headers: { "x-telegram-bot-api-secret-token": f.env.TG_SECRET },
-          body: JSON.stringify({
-            callback_query: {
-              id: "cb",
-              data,
-              message: { message_id: 50, chat: { id: Number(f.env.TG_CHAT_ID) } },
-            },
-          }),
-        }),
-        f.env,
-      );
-    expect((await again()).status).toBe(500);
-    expect((await again()).status).toBe(200);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await press(data);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNKNOWN);
+    expect(log).toHaveBeenCalled();
+    await press(data);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNFINISHED);
     expect(calls).toHaveLength(1);
+    expect(row()).toEqual({ status: "making", issue: null });
+    vi.restoreAllMocks();
+  });
+
+  it("an issue that can't be saved: Pavlo is told, and no second one is made", async () => {
+    const data = await shown();
+    const prepare = f.env.DB.prepare.bind(f.env.DB);
+    vi.spyOn(f.env.DB, "prepare").mockImplementation((sql) => {
+      if (sql.startsWith("UPDATE reports SET issue")) throw new Error("D1 is down");
+      return prepare(sql);
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await press(data);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNKNOWN);
+    expect(log).toHaveBeenCalled();
+    await press(data);
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe(UNFINISHED);
+    expect(f.github.calls).toHaveLength(1);
     expect(row()).toEqual({ status: "making", issue: null });
     vi.restoreAllMocks();
   });

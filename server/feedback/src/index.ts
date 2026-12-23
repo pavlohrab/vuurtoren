@@ -256,7 +256,11 @@ async function tg(env: Env, method: string, body: FormData | Record<string, unkn
       ? { body }
       : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
   });
-  return (await res.json().catch(() => ({}))) as { ok?: boolean; result?: { message_id?: number } };
+  return (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    description?: string;
+    result?: { message_id?: number };
+  };
 }
 
 const buttons = (id: string) => ({
@@ -436,6 +440,9 @@ interface ReportRow {
 
 const WARNING =
   "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
+const NOT_SHOWN = "Telegram did not show the issue. Try again.";
+const UNKNOWN = "We don't know if GitHub made the issue. Look on GitHub before you press again.";
+const UNFINISHED = "This issue is not finished. If it is not on GitHub, try again in an hour.";
 
 /** A button under one of Pavlo's messages. Only "public" reaches GitHub. */
 async function pressed(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
@@ -479,8 +486,14 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
     const hash = (await shortHash(preview)).slice(0, 12);
     // Nothing is public that was not read: an old button, or a changed text, shows it again.
     if (what === "issue" || read !== hash) {
+      const shown = await showIssue(env, id, preview, hash, at);
+      if (!shown.ok) {
+        console.error(`Telegram did not show the issue of ${id}: ${shown.description}`);
+        await answer(NOT_SHOWN);
+        return;
+      }
+      // Only now: until the new preview is there, the old buttons are all Pavlo has.
       if (what === "public") await setButtons(at.message_id, []);
-      await showIssue(env, id, preview, hash, at);
       await answer();
       return;
     }
@@ -491,16 +504,25 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       .bind(id)
       .first<{ id: string }>();
     if (!mine) {
-      await answer();
+      await answer(UNFINISHED);
       return;
     }
-    const url = await makeIssue(env, r, row.transcript);
+    let url: string | null;
+    try {
+      url = await makeIssue(env, r, row.transcript);
+      if (url)
+        await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?").bind(url, id).run();
+      else await env.DB.prepare("UPDATE reports SET status = 'new' WHERE id = ?").bind(id).run();
+    } catch (e) {
+      // The issue may be there: "making" stays, so that another press can't make a second one.
+      console.error(e);
+      await answer(UNKNOWN);
+      return;
+    }
     if (!url) {
-      await env.DB.prepare("UPDATE reports SET status = 'new' WHERE id = ?").bind(id).run();
       await answer("GitHub said no. Check the token.");
       return;
     }
-    await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?").bind(url, id).run();
     await setButtons(at.message_id, made(url));
     if (row.tg_message && row.tg_message !== at.message_id) await setButtons(row.tg_message, made(url));
     await answer("Issue made.");
@@ -519,16 +541,14 @@ async function showIssue(env: Env, id: string, preview: string, hash: string, un
   };
   const text = `${preview}\n\n${WARNING}`;
   // No parse_mode: Telegram shows Markdown and HTML as they are written.
-  if (text.length <= 4096) {
-    await tg(env, "sendMessage", {
+  if (text.length <= 4096)
+    return tg(env, "sendMessage", {
       chat_id: env.TG_CHAT_ID,
       ...(thread ? { message_thread_id: thread } : {}),
       reply_to_message_id: under.message_id,
       text,
       reply_markup: markup,
     });
-    return;
-  }
   const f = new FormData();
   f.set("chat_id", env.TG_CHAT_ID);
   if (thread) f.set("message_thread_id", String(thread));
@@ -536,9 +556,10 @@ async function showIssue(env: Env, id: string, preview: string, hash: string, un
   f.set("caption", WARNING);
   f.set("reply_markup", JSON.stringify(markup));
   f.set("document", new Blob([preview], { type: "text/plain" }), `${id}-issue.txt`);
-  await tg(env, "sendDocument", f);
+  return tg(env, "sendDocument", f);
 }
 
+/** The new issue's address, or null when GitHub refused it (4xx). Throws when nobody can tell. */
 async function makeIssue(env: Env, r: Report, transcript: string | null): Promise<string | null> {
   const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
     method: "POST",
@@ -550,9 +571,13 @@ async function makeIssue(env: Env, r: Report, transcript: string | null): Promis
     },
     body: JSON.stringify({ title: issueTitle(r, transcript), body: issueBody(r, transcript), labels: issueLabels(r) }),
   });
-  if (!res.ok) return null;
-  const out = (await res.json()) as { html_url?: string };
-  return out.html_url ?? null;
+  if (res.status >= 400 && res.status < 500) {
+    console.error(`GitHub refused the issue: ${res.status}`);
+    return null;
+  }
+  const out = res.ok ? ((await res.json()) as { html_url?: string }) : {};
+  if (!out.html_url) throw new Error(`GitHub answered ${res.status} without an issue's address`);
+  return out.html_url;
 }
 
 async function replies(url: URL, env: Env): Promise<Response> {

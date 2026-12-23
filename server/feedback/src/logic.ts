@@ -38,11 +38,14 @@ export const LIMITS = {
 
 const ID = /^[a-z0-9-]{8,64}$/i;
 
+/** The first `max` characters. By code point, so that no emoji is cut in half. */
+const cut = (text: string, max: number) => Array.from(text).slice(0, max).join("");
+
 /** The report as sent, checked and trimmed; a reason when it can't be taken. */
 export function readReport(raw: unknown): { report: Report } | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "No report." };
   const r = raw as Record<string, unknown>;
-  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const str = (v: unknown, max: number) => (typeof v === "string" ? cut(v.trim(), max) : "");
   const id = str(r.id, 64);
   if (!ID.test(id)) return { error: "No report id." };
   const text = typeof r.text === "string" ? r.text.trim() : "";
@@ -52,7 +55,7 @@ export function readReport(raw: unknown): { report: Report } | { error: string }
     ? r.errors
         .filter((e): e is string => typeof e === "string")
         .slice(0, LIMITS.errors)
-        .map((e) => e.slice(0, LIMITS.errorLength))
+        .map((e) => cut(e, LIMITS.errorLength))
     : [];
   const replyTo = str(r.replyTo, 64);
   const picked = str(r.picked, 200);
@@ -149,25 +152,43 @@ export function issueScreen(screen: string): string {
   return PATHS.get(first) ?? "Other";
 }
 
-/** A quote that is never closed runs to the end: a long error is cut off before its last mark. */
-const QUOTED = /"(?:\\[\s\S]?|[^"\\])*(?:"|$)|“[^”]*(?:”|$)|‘[\s\S]*?(?:’(?!\p{L})|$)|`[^`]*(?:`|$)/gu;
-const CLOSING: Record<string, string> = { '"': '"', "“": "”", "‘": "’", "`": "`" };
+/**
+ * A quote that is never closed runs to the end: a long error is cut off before its last mark. A
+ * straight " after a space or before a letter does not close, so that a loose one (5" screen) can't
+ * turn the pairs round.
+ */
+const QUOTED =
+  /"(?:\\[\s\S]|[^"\\]|(?<=\s)"|"(?=[\p{L}\p{N}]))*(?:"|\\?$)|“[^”]*(?:”|$)|„[^”“]*(?:[”“]|$)|«[^»]*(?:»|$)|‘[\s\S]*?(?:’(?!\p{L})|$)|`[^`]*(?:`|$)/gu;
+const CLOSING: Record<string, string> = { '"': '"', "“": "”", "„": "”“", "«": "»", "‘": "’", "`": "`" };
 
-/** An error without what it quotes, and an address without its path. */
+/** What follows /home/, /Users/ or C:\ can hold an account name or a book title, up to ": ". */
+const PATH = /(\/home\/|\/Users\/|(?<![a-z])[a-z]:[\\/])(?:(?!: ).)+/gi;
+
+/** An error without what it quotes, an address without its path, and a path without its names. */
 export function withoutQuoted(error: string): string {
-  return error
-    .replace(QUOTED, (quoted) => {
-      const open = quoted[0]!;
-      const close = CLOSING[open]!;
-      return quoted.length > 1 && quoted.endsWith(close) ? `${open}…${close}` : `${open}…`;
-    })
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]*/gi, (address) => {
-      try {
-        return new URL(address).host || "…";
-      } catch {
-        return "…";
-      }
-    });
+  return (
+    error
+      .replace(QUOTED, (quoted) => {
+        const open = quoted[0]!;
+        const last = quoted.at(-1)!;
+        return quoted.length > 1 && CLOSING[open]!.includes(last) ? `${open}…${last}` : `${open}…`;
+      })
+      // A file's address first: its path can have a space.
+      .replace(/\bfile:\/\/(?:(?!: ).)*/gi, "…")
+      .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]*/gi, (address) => {
+        try {
+          return new URL(address).host || "…";
+        } catch {
+          return "…";
+        }
+      })
+      // An address without a scheme loses what follows its question mark.
+      .replace(
+        /((?:\/|\b[\w-]+\.[a-z]{2,})[^\s?"'<>`]*)\?(?:(?!:\s)[^\s"'<>`)])+/gi,
+        "$1",
+      )
+      .replace(PATH, "$1…")
+  );
 }
 
 /** The first line of Pavlo's message: "Phone · 26e · Read". */
@@ -196,7 +217,7 @@ export function issueTitle(report: Report, transcript: string | null): string {
     transcript ||
     `Feedback from ${headline({ ...report, screen: issueScreen(report.screen) })}`;
   const first = source.split(/\n|(?<=[.!?])\s/)[0]!.trim();
-  return first.length > 80 ? `${first.slice(0, 77)}…` : first;
+  return Array.from(first).length > 80 ? `${cut(first, 77)}…` : first;
 }
 
 /**
@@ -300,5 +321,5 @@ export const CONTACT_ORIGINS = ["https://vuurtoren.app", "https://www.vuurtoren.
 
 /** The Telegram topic of a tester: their name if they gave one, else "Tester", and the device. */
 export function topicTitle(report: Report): string {
-  return `${report.name || "Tester"} · ${report.device}`.slice(0, 120);
+  return cut(`${report.name || "Tester"} · ${report.device}`, 120);
 }

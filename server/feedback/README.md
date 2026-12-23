@@ -6,9 +6,11 @@ your reply in the app, if they agreed to replies.
 
 **Make issue** shows you the exact GitHub issue. It becomes public only when you press **Make it
 public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
-buttons away. The issue holds the text or the voice note as text, the app version, the kind of
-device, the errors and the name of the screen. Quoted words in an error are left out. The text of
-the tester is in a code block, so an @name in it notifies nobody.
+buttons away. A long issue comes as a file. The issue holds the text or the voice note as text,
+the app version, the kind of device, the errors and the name of the screen. In an error, we leave
+out quoted words and what follows `/home/`, `/Users/` or a drive letter. An address in an error
+keeps its host. In the body, the text of the tester is in a code block, so an @name in it notifies
+nobody. The title is taken from that text and is not in a code block.
 
 It runs on Cloudflare's free plan: a Worker, one D1 database, one R2 bucket for the screenshots and
 voice notes (optional: they're in your Telegram chat too) and Workers AI for the voice notes.
@@ -61,6 +63,8 @@ to their app. To switch it on once:
 3. Send any message in the group, open
    `https://api.telegram.org/bot<token>/getUpdates` and copy the chat id (it starts with `-100`).
 4. `npx wrangler secret put TG_CHAT_ID` with that id.
+
+Keep this group for you and the bot. Everyone in it can read the reports and make them public.
 
 Without a group the bot keeps posting to your private chat, and you answer by replying to a
 report.

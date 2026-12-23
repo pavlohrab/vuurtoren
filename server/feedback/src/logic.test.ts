@@ -163,6 +163,45 @@ describe("the public issue", () => {
     ["at file:///home/sanne/app.js:1:2", "at …"],
   ])("leaves out the quoted words in %s", (error, out) => expect(withoutQuoted(error)).toBe(out));
 
+  it.each([
+    ["Could not read /home/sanne/book.epub: denied", "Could not read /home/…: denied"],
+    ["Could not open /Users/Sanne/Library/x.db", "Could not open /Users/…"],
+    ["Could not write C:\\Users\\Sanne\\x.db: full", "Could not write C:\\…: full"],
+    ["Could not write d:/Sanne/x.db", "Could not write d:/…"],
+    ["Could not read /home/sanne/My Books/De aanslag.epub: denied", "Could not read /home/…: denied"],
+    ["open /home/sanne/a: link to /Users/sanne/b: no", "open /home/…: link to /Users/…: no"],
+    ["at file:///home/sanne/My Books/x.js", "at …"],
+    ["GET https://example.com/home/sanne failed (404)", "GET example.com failed (404)"],
+    ["„huis” and «huis»", "„…” and «…»"],
+    ["„huis“ failed", "„…“ failed"],
+    ["No meaning for «Ik woon", "No meaning for «…"],
+    ["GET /words?word=huis failed", "GET /words failed"],
+    ["www.site.nl/words?word=huis: not found", "www.site.nl/words: not found"],
+    ["(site.nl?word=huis)", "(site.nl)"],
+    ['5" screen, word "huis"', '5"…"'],
+    ['5" screen, word "huis', '5"…'],
+    ['5" screen, word "(huis)"', '5"…"'],
+    ['"a" and "b" and c', '"…" and "…" and c'],
+    ["'s avonds, can't", "'s avonds, can't"],
+    ["’s avonds, can’t", "’s avonds, can’t"],
+    ["Where is it? Not here.", "Where is it? Not here."],
+  ])("keeps what is private out of %s", (error, out) => expect(withoutQuoted(error)).toBe(out));
+
+  it("cuts no emoji in half", () => {
+    const broken = /\p{Surrogate}/u;
+    const title = issueTitle({ ...report, text: `${"a".repeat(76)}😀${"b".repeat(9)}` }, null);
+    expect(title).toBe(`${"a".repeat(76)}😀…`);
+    const long = readReport({
+      ...sent,
+      errors: [`${"a".repeat(299)}😀x`],
+      name: `${"n".repeat(59)}😀x`,
+    });
+    if (!("report" in long)) throw new Error("refused");
+    expect(long.report.errors[0]).toBe(`${"a".repeat(299)}😀`);
+    expect(long.report.name).not.toMatch(broken);
+    expect(topicTitle({ ...report, name: "n".repeat(119), device: "😀" })).not.toMatch(broken);
+  });
+
   it("a report with only a picture has no word of the address in its title", () => {
     for (const screen of ["/huis/boom", "/words?word=huis"])
       expect(issueTitle({ ...report, text: "", screen }, null)).not.toMatch(/huis|boom/);
