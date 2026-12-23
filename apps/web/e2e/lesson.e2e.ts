@@ -295,3 +295,133 @@ for (const size of SIZES) {
     });
   });
 }
+
+/* ---------- The parts that a lesson and Review share, on the gallery (/elements) ---------- */
+
+const FRAMES = [
+  { width: 412, height: 915, touch: true },
+  { width: 360, height: 780, touch: true },
+  { width: 320, height: 640, touch: true },
+  { width: 1440, height: 900, touch: false },
+  { width: 1280, height: 800, touch: false },
+  { width: 1024, height: 768, touch: false },
+  { width: 1440, height: 540, touch: false },
+];
+
+/** Opens one state of the frame. A build without VITE_ELEMENTS=1 has no gallery to measure. */
+async function openFrame(page: Page, state: string): Promise<Locator> {
+  await page.goto("/elements?demo");
+  const button = page.getByRole("button", { name: state, exact: true });
+  const none = page.getByRole("heading", { level: 1 });
+  await expect(button.or(none).first()).toBeVisible({ timeout: 20_000 });
+  test.skip(
+    (await page.locator("[data-gallery]").count()) === 0,
+    "the gallery is in a build with VITE_ELEMENTS=1 only",
+  );
+  await button.click();
+  const frame = page.getByRole("region", { name: state, exact: true });
+  await expect(frame).toBeVisible();
+  await finishAll(page);
+  return frame;
+}
+const box = async (l: Locator) => (await l.boundingBox())!;
+
+for (const { width, height, touch } of FRAMES) {
+  test.describe(`the frame at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("×, the bar, the task and the sheet have their sizes and places", async ({ page }) => {
+      const frame = await openFrame(page, "A wrong answer");
+      const close = await box(frame.getByRole("button", { name: "Close the lesson" }));
+      expect([close.width, close.height]).toEqual([44, 44]);
+      expect((await box(frame.getByRole("progressbar"))).height).toBe(6);
+      const whole = await box(frame);
+      expect([whole.y, whole.height]).toEqual([0, height]);
+      expect((await box(frame.locator("[data-task]"))).y).toBeCloseTo(228, 0);
+
+      const column = await box(frame.locator(".k-lesson-column"));
+      const sheet = await box(frame.locator(".k-result"));
+      for (const b of [column, sheet]) {
+        expect(b.width).toBe(Math.min(width, 640));
+        expect(b.x).toBe((width - b.width) / 2);
+      }
+      expect(height - (sheet.y + sheet.height)).toBe(width >= 700 ? 40 : 0);
+      expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    });
+
+    test("the four answers fit, with keys for a mouse and arrows for a finger", async ({
+      page,
+    }) => {
+      const frame = await openFrame(page, "Review, the answer");
+      const rates = frame.locator(".k-rate");
+      await expect(rates).toHaveCount(4);
+      const boxes = await Promise.all((await rates.all()).map(box));
+      for (const b of boxes) {
+        expect(b.width).toBeGreaterThanOrEqual(44);
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.y + b.height).toBeLessThanOrEqual(height);
+      }
+      expect(new Set(boxes.map((b) => b.y)).size).toBe(width === 320 ? 2 : 1);
+      await expect(rates.first().locator("kbd")).toBeVisible({ visible: !touch });
+      await expect(rates.first().locator("svg")).toBeVisible({ visible: touch });
+    });
+  });
+}
+
+/** Text at twice its size, as Android's own setting makes it: the letters grow, the boxes do not. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".k-lesson, .k-lesson *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
+  });
+
+for (const state of ["A wrong answer", "A task", "Review, the answer"]) {
+  test.describe("320 x 640 with text at 200%", () => {
+    test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+    test(`${state}: the content scrolls and the buttons stay`, async ({ page }) => {
+      const frame = await openFrame(page, state);
+      await doubleText(page);
+      const actions = frame.locator(
+        ":is(.k-lesson-pinned, .k-result-actions) button:not([hidden])",
+      );
+      const seen = async () => {
+        for (const b of await Promise.all((await actions.all()).map(box))) {
+          expect(b.y).toBeGreaterThanOrEqual(0);
+          expect(b.y + b.height).toBeLessThanOrEqual(640);
+          expect(b.x + b.width).toBeLessThanOrEqual(320);
+        }
+      };
+      await seen();
+      const scroll = frame.locator(".k-lesson-scroll");
+      const room = await scroll.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return { high: el.clientHeight, over: el.scrollWidth - el.clientWidth, at: el.scrollTop };
+      });
+      expect(room.high).toBeGreaterThanOrEqual(120);
+      expect(room.at).toBeGreaterThan(0);
+      expect(room.over).toBe(0);
+      await seen();
+    });
+  });
+}
+
+test("the frame: Esc leaves and the focus goes back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const frame = await openFrame(page, "A right answer");
+  await page.keyboard.press("Escape");
+  await expect(frame).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "A right answer" })).toBeFocused();
+});
+
+test("the frame: under reduced motion the sheet fades and the bar jumps", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const frame = await openFrame(page, "A right answer");
+  await expect(frame.locator(".k-result")).toHaveCSS("animation-name", "k-appear");
+  await expect(frame.locator(".k-result")).toHaveCSS("animation-duration", "0.15s");
+  const bar = await frame
+    .getByRole("progressbar")
+    .evaluate((el) => getComputedStyle(el, "::before").transitionDuration);
+  expect(parseFloat(bar)).toBeLessThan(0.01);
+});

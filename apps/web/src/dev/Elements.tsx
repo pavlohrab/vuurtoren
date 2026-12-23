@@ -5,6 +5,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -13,6 +14,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -23,6 +25,7 @@ import {
   useState,
 } from "react";
 import {
+  ArmedButton,
   Button,
   Checkbox,
   Chip,
@@ -32,7 +35,14 @@ import {
   DropdownMenu,
   EmptyState,
   Input,
+  LessonFrame,
+  LessonTop,
+  type LessonTopProps,
   PageHead,
+  PinnedBar,
+  type Rate,
+  RateButtons,
+  ResultSheet,
   Select,
   Sheet,
   StepSlider,
@@ -748,6 +758,257 @@ function DeleteDialog() {
   );
 }
 
+/** The frame of a lesson and of Review, each state over the whole window as in the app. */
+const LESSONS = {
+  task: "A task",
+  right: "A right answer",
+  wrong: "A wrong answer",
+  unchecked: "An answer that nobody checked",
+  question: "Review, a card",
+  answer: "Review, the answer",
+  many: "Review, 400 cards",
+} as const;
+type LessonState = keyof typeof LESSONS;
+
+const COUNTS: Record<LessonState, LessonTopProps["counts"]> = {
+  task: { answered: 0, toRetry: 0, toGo: 10, unit: "exercise" },
+  right: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
+  wrong: { answered: 9, toRetry: 1, toGo: 1, unit: "exercise" },
+  unchecked: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
+  question: { answered: 0, toRetry: 0, toGo: 32, unit: "card" },
+  answer: { answered: 6, toRetry: 11, toGo: 25, unit: "card" },
+  many: { answered: 0, toRetry: 0, toGo: 400, unit: "card" },
+};
+const INTERVALS: Record<Rate, { interval: string }> = {
+  again: { interval: "today" },
+  hard: { interval: "2 days" },
+  good: { interval: "5 days" },
+  easy: { interval: "11 days" },
+};
+const SHEETS = {
+  right: ["Well done", null],
+  wrong: ["Not quite. The answer is the canal.", "de gracht is the canal. The garden is de tuin."],
+  unchecked: [
+    "The AI could not check your sentence.",
+    "If you go on, it will not count as right or wrong.",
+  ],
+} as const;
+const choice: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  minHeight: 56,
+  padding: "8px 14px",
+  boxSizing: "border-box",
+  border: "1.5px solid var(--line-strong)",
+  background: "var(--sheet)",
+};
+const chosen = (color: string): CSSProperties => ({
+  borderColor: color,
+  background: `color-mix(in srgb, ${color} 12%, var(--sheet))`,
+});
+
+function LessonWord({ children, size }: { children: string; size: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <Button icon className="play-btn" aria-label={`Play ${children}`}>
+        <Volume2 size={18} strokeWidth={1.5} aria-hidden />
+      </Button>
+      <span
+        lang="nl"
+        style={{ font: `500 ${size}px/1.2 var(--font-reading)`, overflowWrap: "anywhere" }}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
+
+function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => void }) {
+  const [arrivedAt] = useState(() => performance.now());
+  const task = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => task.current?.focus({ preventScroll: true }), []);
+  const counts = COUNTS[state];
+  const all = counts.answered + counts.toRetry + counts.toGo;
+  const card = counts.unit === "card";
+  const answered = state === "right" || state === "wrong";
+  const next = (label: string, key: string) => (
+    <ArmedButton
+      variant="primary"
+      size="lg"
+      className="k-btn--block"
+      arrivedAt={arrivedAt}
+      wait={200}
+      aria-keyshortcuts={key}
+      onClick={onLeave}
+    >
+      {label}{" "}
+      <kbd className="k-key" aria-hidden>
+        {key}
+      </kbd>
+    </ArmedButton>
+  );
+  const sheet = state === "right" || state === "wrong" || state === "unchecked" ? state : null;
+  return (
+    <LessonFrame
+      label={LESSONS[state]}
+      place={card ? "center" : "task"}
+      onLeave={onLeave}
+      top={
+        <LessonTop
+          close={card ? "Close Review" : "Close the lesson"}
+          onClose={onLeave}
+          share={counts.answered / all}
+          barText={`${counts.answered} of ${all}`}
+          counts={counts}
+          {...(card
+            ? { undo: { onUndo: () => {}, ready: counts.answered > 0, showKey: true } }
+            : {})}
+        />
+      }
+      bottom={
+        <PinnedBar>
+          {state === "answer" ? (
+            <RateButtons rates={INTERVALS} onRate={onLeave} keys arrivedAt={arrivedAt} />
+          ) : (
+            next(card ? "Show answer" : "Check", card ? "Space" : "Enter")
+          )}
+        </PinnedBar>
+      }
+      sheet={
+        sheet ? (
+          <ResultSheet
+            tone={sheet === "unchecked" ? "none" : sheet}
+            title={SHEETS[sheet][0]}
+            arrivedAt={arrivedAt}
+            actions={next("Continue", "Enter")}
+          >
+            {SHEETS[sheet][1] ? <p style={{ marginTop: 4 }}>{SHEETS[sheet][1]}</p> : null}
+            <p style={{ marginTop: 8, fontSize: 13 }}>
+              Where you met it:{" "}
+              <i lang="nl" style={{ fontFamily: "var(--font-reading)", fontSize: 14 }}>
+                Ze woont in Utrecht, een mooie stad met veel grachten.
+              </i>{" "}
+              <span lang="nl">Een dag in Utrecht</span>
+            </p>
+          </ResultSheet>
+        ) : undefined
+      }
+    >
+      {card ? (
+        <div
+          style={{
+            padding: "26px 22px",
+            border: "2px solid var(--tower)",
+            background: "var(--sheet)",
+            boxShadow: "var(--chart-rule)",
+          }}
+        >
+          <LessonWord size={28}>de afspraak</LessonWord>
+          {state === "answer" ? <p style={{ margin: "14px 0 0" }}>the appointment</p> : null}
+        </div>
+      ) : (
+        <>
+          <h2
+            ref={task}
+            tabIndex={-1}
+            data-task=""
+            style={{ font: "600 17px/1.3 var(--font-display)" }}
+          >
+            Choose the meaning
+          </h2>
+          <div style={{ margin: "14px 0 18px" }}>
+            <LessonWord size={24}>de gracht</LessonWord>
+          </div>
+          <div style={{ ...column, gap: 10 }}>
+            {["the garden", "the canal", "the bridge", "the street"].map((text) => {
+              const right = answered && text === "the canal";
+              const wrong = state === "wrong" && text === "the garden";
+              return (
+                <div
+                  key={text}
+                  style={{
+                    ...choice,
+                    ...(right ? chosen("var(--success)") : wrong ? chosen("var(--danger)") : {}),
+                  }}
+                >
+                  {text}
+                  {right ? <Check size={20} color="var(--known-ink)" aria-hidden /> : null}
+                  {wrong ? <X size={18} color="var(--danger)" aria-hidden /> : null}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </LessonFrame>
+  );
+}
+
+function Lessons() {
+  const [state, setState] = useState<LessonState | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const leave = () => {
+    setState(null);
+    opener.current?.focus({ preventScroll: true });
+  };
+  return (
+    <Part name="The frame of a lesson and of Review">
+      <div style={line}>
+        {(Object.keys(LESSONS) as LessonState[]).map((s) => (
+          <Button
+            key={s}
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              setState(s);
+            }}
+          >
+            {LESSONS[s]}
+          </Button>
+        ))}
+      </div>
+      {state ? <LessonExample state={state} onLeave={leave} /> : null}
+    </Part>
+  );
+}
+
+function LessonCounts() {
+  const [answered, setAnswered] = useState(3);
+  const [undone, setUndone] = useState(false);
+  const counts = { answered, toRetry: answered % 3, toGo: 12 - answered, unit: "card" } as const;
+  return (
+    <Part name="The counts of a lesson and Review's four answers">
+      <div>
+        <LessonTop
+          close="Close Review"
+          onClose={() => setAnswered(0)}
+          share={answered / (12 + counts.toRetry)}
+          barText={`${answered} of 12`}
+          counts={counts}
+          undo={{
+            onUndo: () => {
+              setAnswered((n) => n - 1);
+              setUndone(true);
+            },
+            ready: answered > 0 && !undone,
+            showKey: false,
+          }}
+        />
+      </div>
+      <RateButtons
+        rates={INTERVALS}
+        onRate={() => {
+          setAnswered((n) => (n + 1) % 13);
+          setUndone(false);
+        }}
+        keys={false}
+        lean="good"
+        arrivedAt={0}
+      />
+    </Part>
+  );
+}
+
 function Notices() {
   return (
     <Part name="Notices">
@@ -779,6 +1040,8 @@ export function Elements() {
         <Springs />
         <SortCard />
         <ReviewCard />
+        <Lessons />
+        <LessonCounts />
         <MenuSheet />
         <DragSheet />
         <Part name="Menu">
