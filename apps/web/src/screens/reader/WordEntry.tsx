@@ -512,7 +512,7 @@ export function CardRelated({
             <dd>
               {words.map((w, k) => (
                 <span key={w}>
-                  {k ? <span className="card-dot">{folded ? ", " : " · "}</span> : null}
+                  {k && !folded ? <span className="card-dot"> · </span> : null}
                   {onOpen && !w.includes(" ") ? (
                     <button type="button" className="card-word" lang="nl" onClick={() => onOpen(w)}>
                       {w}
@@ -522,6 +522,8 @@ export function CardRelated({
                       {w}
                     </span>
                   )}
+                  {/* The new card's comma stays with the word before it. */}
+                  {folded && k < words.length - 1 ? "," : null}
                 </span>
               ))}
               {!full && label === "Family" && family.length > 6 ? (

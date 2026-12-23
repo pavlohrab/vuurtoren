@@ -42,18 +42,38 @@
 .k-wc .wc-word > .wc-meta {
   margin: 0;
 }
-.k-wc .card-senses ol {
+.k-wc .card-senses {
   margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+.k-wc .card-senses ol {
+  gap: 18px;
+}
+/* Learn stands under its meaning, not beside it. */
+.k-wc .card-senses li:has(> .card-sense-act) {
+  grid-template-columns: 24px minmax(0, 1fr);
 }
 .k-wc .card-sense-gloss {
   font-size: 17px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.k-wc .card-sense-act {
-  display: block;
-  float: none;
+.k-wc .card-senses li > .card-sense-act {
+  grid-column: 2;
+  grid-row: auto;
+  justify-self: start;
   margin-top: 6px;
+  text-align: left;
+}
+.k-wc .card-sense-act .k-link {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+:root .k-wc[data-look="0.5"] .card-sense-act .k-link {
+  min-height: 44px;
+  font-size: 13px;
 }
 .k-wc .wc-section {
   margin-top: 28px;
@@ -84,7 +104,7 @@
   margin: 0;
 }
 .k-wc .card-related dd {
-  gap: 0 6px;
+  gap: 0 8px;
   overflow-wrap: anywhere;
 }
 .k-wc .card-related .card-word {
@@ -98,7 +118,7 @@
 .k-wc .wc-sentence > p {
   margin: 0;
 }
-.k-wc .wc-sentence [lang="nl"] {
+.k-wc .wc-sentence p[lang="nl"]:not(.wc-meta) {
   font-family: var(--font-reading);
   font-size: 17px;
   line-height: 1.5;
@@ -174,4 +194,22 @@
   gap: 12px;
   padding: 6px 0;
   overflow-wrap: anywhere;
+}
+
+.k-wc .card-sense-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+/* Explain this sentence is an amber text button. */
+:root .k-wc[data-look="0.5"] .sentence-panel > .k-btn {
+  justify-content: flex-start;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
 }

@@ -362,6 +362,8 @@ describe("native services", () => {
     const entry = await app.inspectWord("fiets");
     expect(entry.anki.reviews?.map((r) => r.rating)).toEqual([3, 1]);
     expect(entry.anki.reviews?.[1]?.interval).toBe("1m");
+    // The first answer, however many are listed.
+    expect(entry.anki.since).toBe(entry.anki.reviews?.[1]?.at);
     vi.unstubAllGlobals();
 
     await live.undoReview(20, (await live.lastReview())!.reviewId);

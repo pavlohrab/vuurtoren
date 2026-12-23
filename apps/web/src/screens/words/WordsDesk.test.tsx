@@ -150,7 +150,9 @@ describe("Words on a computer: a studied word's pane", () => {
     const pane = await screen.findByRole("complementary", { name: "The chosen word" });
     expect(await within(pane).findByLabelText("3 reviews")).toBeVisible();
     expect(pane.querySelectorAll(".wd-squares [data-tone]")).toHaveLength(3);
-    await waitFor(() => expect(pane).toHaveTextContent(/Next review (today|tomorrow|in \d+ days)\./));
+    await waitFor(() =>
+      expect(pane).toHaveTextContent(/Next review (today|tomorrow|in \d+ days)\./),
+    );
     expect(pane).toHaveTextContent(/Learning for \d+ days?\./);
   });
 });
