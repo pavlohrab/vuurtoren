@@ -58,7 +58,9 @@ export function setFullScreen(on: boolean): void {
 
 /**
  * Leaving full screen another way (the browser's own Esc, the computer's window buttons) calls
- * `onLeft`, so focus mode ends with it. Returns the clean-up.
+ * `onLeft`, so focus mode ends with it. Returns the clean-up. Not on Linux: there the window
+ * answers with what the app last asked for (tao), so full screen ended by the window manager goes
+ * unnoticed, and Esc and the button leave focus mode.
  */
 export function onFullScreenLeft(onLeft: () => void): () => void {
   if (window.VuurtorenScreen) return () => {};
