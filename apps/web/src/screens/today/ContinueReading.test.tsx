@@ -188,7 +188,7 @@ describe("Today: Continue reading", () => {
 
   it("with no story left: the line and the way to Library", async () => {
     setup({ listTexts: async () => [], storyShelf: async () => [] });
-    const today = await screen.findByRole("region", { name: "Your first story" });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(await within(today).findByText(NEW_TEXTS.noStory)).toBeVisible();
     expect(within(today).getByRole("link", { name: "Library" })).toHaveAttribute(
       "href",
@@ -224,6 +224,29 @@ describe("Today: Continue reading", () => {
     expect(document.querySelector(".td-reading [data-waiting] .cr-t")).toHaveTextContent(
       "Het boek",
     );
+  });
+
+  it("a list of stories that fails is not Nothing open, and can be tried again", async () => {
+    const mock = createMockServices({ latencyMs: 0 });
+    let broken = true;
+    setup({
+      listTexts: async () => [],
+      storyShelf: async () => {
+        if (broken) throw new Error("x");
+        return mock.storyShelf();
+      },
+    });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    const again = await within(today).findByRole(
+      "button",
+      { name: "Try again" },
+      { timeout: 4000 },
+    );
+    expect(within(today).getByText(NEW_TEXTS.todayFailed)).toBeVisible();
+    expect(within(today).queryByText(NEW_TEXTS.noStory)).toBeNull();
+    broken = false;
+    await userEvent.click(again);
+    expect(await within(today).findByRole("button", { name: "Start reading" })).toBeVisible();
   });
 
   it("on an iPhone in Safari: add it to the Home Screen, once", async () => {

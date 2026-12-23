@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
-import { Button, SectionHead, TextCover } from "@app/ui";
+import { Button, NoticeLine, SectionHead, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
@@ -72,12 +72,19 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
   } else if (cont) {
     if (!cont.started) title = "Next to read";
     body = <Open {...cont} main={main} />;
+  } else if (stories.isError) {
+    body = (
+      <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => void stories.refetch() }}>
+        {NEW_TEXTS.todayFailed}
+      </NoticeLine>
+    );
   } else {
     // Nothing was ever opened or added.
-    title = texts.data?.length === 0 ? "Your first story" : "A story at your level";
     const story = stories.data
       ? (storyToStart(stories.data, readStartLevel()) ?? nextStory(stories.data, readStartLevel()))
       : null;
+    // With no story to show the heading stays "Continue reading".
+    if (story) title = texts.data?.length === 0 ? "Your first story" : "A story at your level";
     body = story ? (
       <Story story={story} main={main} />
     ) : (
