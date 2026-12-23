@@ -99,8 +99,13 @@ export function createTodayMore(
       return { refs, left: now.due.length };
     },
     async moreDueCards() {
-      const now = await read();
-      if (!now || now.due.length === 0) return [];
+      const found = await list.listNow();
+      if (!found) return [];
+      const due = await dueWordsLeft(repo, await deps.lang(), found.plan);
+      // Review has only the cards of the list: it goes on when those are answered, although a
+      // lesson of the list may still be open.
+      const planned = new Set(found.plan.steps.flatMap((s) => s.items));
+      if (due.length === 0 || due.some((e) => planned.has(e.ref))) return [];
       const facts = await repo.nativeCardFacts(await deps.lang());
       const cardOf = new Map(
         facts
@@ -110,7 +115,7 @@ export function createTodayMore(
           .map((c) => [c.key, c.id]),
       );
       // The card that is due, where the word names one: a word can have a second card.
-      return now.due
+      return due
         .flatMap((e) =>
           e.ref.startsWith("c:") ? Number(e.ref.slice(2)) : (cardOf.get(e.key) ?? []),
         )
