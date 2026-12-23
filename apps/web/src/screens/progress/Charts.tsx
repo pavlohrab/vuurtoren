@@ -111,7 +111,10 @@ function Bars({ kind, weeks, grow }: { kind: Kind; weeks: ActivityWeek[]; grow: 
         title={c.title}
         table={{
           head: ["Week from", c.head],
-          rows: weeks.map((w) => [dayOf(w.start), fmt(w[kind])]),
+          rows: weeks.map((w, i) => [
+            i === weeks.length - 1 ? `${dayOf(w.start)}, this week so far` : dayOf(w.start),
+            fmt(w[kind]),
+          ]),
         }}
       />
       <div className="wchart-bars" data-grow={grow || undefined} aria-hidden>
@@ -183,9 +186,12 @@ const RISE = 86;
 function Line({ points }: { points: KnownPoint[] }) {
   if (points.length < 2) return null;
   const max = Math.max(1, ...points.map((p) => p.known));
-  const step = W / (points.length - 1);
+  // Each point stands by its date: the running week is as wide as its days.
+  const since = (p: KnownPoint) => Date.parse(p.date) - Date.parse(points[0]!.date);
+  const span = since(points.at(-1)!);
+  const xs = points.map((p) => (since(p) * W) / span);
   const line = points
-    .map((p, i) => `${i ? "L" : "M"}${i * step},${H - (p.known / max) * RISE}`)
+    .map((p, i) => `${i ? "L" : "M"}${xs[i]},${H - (p.known / max) * RISE}`)
     .join("");
   return (
     <>
@@ -200,17 +206,16 @@ function Line({ points }: { points: KnownPoint[] }) {
       <svg className="wchart-plot" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
         <path className="wchart-area" d={`${line}L${W},${H}Z`} />
         <path className="wchart-line" d={line} vectorEffect="non-scaling-stroke" />
-        {points.map((p, i) => (
-          <rect
-            key={p.date}
-            className="wchart-hit"
-            x={Math.max(0, (i - 0.5) * step)}
-            width={i === 0 || i === points.length - 1 ? step / 2 : step}
-            height={H}
-          >
-            <title>{`${dayOf(p.date)}: ${fmt(p.known)} known`}</title>
-          </rect>
-        ))}
+        {points.map((p, i) => {
+          // From halfway to the point before to halfway to the one after.
+          const from = (xs[Math.max(0, i - 1)]! + xs[i]!) / 2;
+          const to = (xs[i]! + xs[Math.min(xs.length - 1, i + 1)]!) / 2;
+          return (
+            <rect key={p.date} className="wchart-hit" x={from} width={to - from} height={H}>
+              <title>{`${dayOf(p.date)}: ${fmt(p.known)} known`}</title>
+            </rect>
+          );
+        })}
       </svg>
       <p className="wchart-x" aria-hidden>
         <span>{dayOf(points[0]!.date)}</span>

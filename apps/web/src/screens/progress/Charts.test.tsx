@@ -123,6 +123,24 @@ describe("the weeks", () => {
     expect(table.querySelectorAll("tbody td")[3]).toHaveTextContent("1,751");
   });
 
+  it("says in the table that the last week is this week so far", async () => {
+    draw(<WeekCharts firstDay={false} native />);
+    const table = await screen.findByRole("table", { name: "Practice per week" });
+    const first = [...table.querySelectorAll("tbody td:first-child")].map((c) => c.textContent);
+    expect(first[11]).toBe(`${day("2026-12-14")}, this week so far`);
+    expect(first[10]).toBe(day("2026-12-07"));
+  });
+
+  it("draws each bar as high as its number beside the highest", async () => {
+    draw(<WeekCharts firstDay={false} native />);
+    await loaded();
+    const height = (b: HTMLElement) => b.querySelector("i")!.style.getPropertyValue("--h");
+    const practice = bars("Practice per week");
+    // 72 and 108 exercises; 108 is the most.
+    expect(height(practice[0]!)).toBe(String(72 / 108));
+    expect(height(practice[8]!)).toBe("1");
+  });
+
   it("says when there is nothing yet in a chart", async () => {
     draw(<WeekCharts firstDay={false} native />, { activityWeeks: async () => weeks({}) });
     await loaded();
@@ -194,6 +212,34 @@ describe("the cards added", () => {
     expect(table.querySelector("tbody tr:last-child")).toHaveTextContent(
       `${day("2026-12-15")}1,533`,
     );
+  });
+
+  it("places each point by its date, so a week of two days is narrow", async () => {
+    // Monday, two Sundays, and today, a Tuesday: 15 days.
+    const points = [
+      { date: "2026-09-28", known: 0 },
+      { date: "2026-10-04", known: 50 },
+      { date: "2026-10-11", known: 100 },
+      { date: "2026-10-13", known: 100 },
+    ];
+    draw(<AddedChart firstDay={false} known={20} />, { addedOverTime: async () => points });
+    await screen.findByRole("table", { name: ADDED });
+    expect(chart(ADDED).querySelector(".wchart-line")).toHaveAttribute(
+      "d",
+      "M0,96L120,53L260,10L300,10",
+    );
+    // Each point answers the mouse up to halfway to the next one.
+    expect(
+      [...chart(ADDED).querySelectorAll(".wchart-hit")].map((r) => [
+        r.getAttribute("x"),
+        r.getAttribute("width"),
+      ]),
+    ).toEqual([
+      ["0", "60"],
+      ["60", "130"],
+      ["190", "90"],
+      ["280", "20"],
+    ]);
   });
 
   it("shows a week's number under the mouse", async () => {
