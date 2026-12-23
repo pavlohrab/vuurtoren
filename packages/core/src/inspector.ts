@@ -30,6 +30,8 @@ export interface InspectorAnki {
   native?: boolean;
   /** Native mode: the word's latest answers, newest first, with the interval each gave. */
   reviews?: InspectorReview[];
+  /** Native mode: when the first answer was given; `reviews` keeps only the latest. */
+  since?: number;
 }
 
 /** One answer from a word's review history (native mode). */

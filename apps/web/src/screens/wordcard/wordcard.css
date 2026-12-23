@@ -162,3 +162,16 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
+.k-wc .wc-meanings {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.k-wc .wc-meanings li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}

@@ -285,11 +285,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /** Native mode: a word's latest answers with the interval each gave (the inspector). */
-  async function nativeHistory(cardIds: number[]): Promise<InspectorReview[]> {
-    if (cardIds.length === 0) return [];
+  async function nativeHistory(
+    cardIds: number[],
+  ): Promise<{ reviews: InspectorReview[]; since?: number }> {
+    if (cardIds.length === 0) return { reviews: [] };
     const l = await lang();
     const all = await repo.nativeCardReviews(l, cardIds);
-    if (all.length === 0) return [];
+    if (all.length === 0) return { reviews: [] };
     const params = (await repo.fsrsParams(l))?.params ?? [...DEFAULT_FSRS_PARAMS];
     const cards: CardHistory[] = [];
     for (const id of cardIds) {
@@ -301,15 +303,20 @@ export function createLiveWords(deps: LiveWordsDeps) {
         options: v.options,
       });
     }
-    return reviewHistory(cards, params);
+    // A manual change (rating 0) is not an answer.
+    const answered = all.filter((r) => r.rating !== 0).map((r) => r.at);
+    return {
+      reviews: reviewHistory(cards, params, 10),
+      ...(answered.length ? { since: Math.min(...answered) } : {}),
+    };
   }
 
   /** Live Anki state of a word; "unavailable" (with the reason) if Anki cannot answer in time. */
   async function liveAnki(info: WordInfo | null): Promise<InspectorEntry["anki"]> {
     if (await native()) {
       const state = (await nativeCards([info]))[0]!;
-      const reviews = await nativeHistory(state.cardIds);
-      return reviews.length ? { ...state, reviews } : state;
+      const { reviews, since } = await nativeHistory(state.cardIds);
+      return reviews.length ? { ...state, reviews, ...(since ? { since } : {}) } : state;
     }
     if (!info || info.noteIds.length === 0) return absentAnki(info);
     try {
