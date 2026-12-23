@@ -128,9 +128,11 @@ export interface TodayView {
   holds: (LessonHolds | null)[];
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
-   * many are done; null when no lesson has anything to ask.
+   * many are done. When only cards are left that no lesson can ask, `review` is their number: they
+   * wait on Review, and the day is done after them. Null when there is nothing to do.
    */
-  next: { index: number; of: number; left: number | null; done: number } | null;
+  next:
+    { index: number; of: number; left: number | null; done: number } | { review: number } | null;
 }
 
 /**

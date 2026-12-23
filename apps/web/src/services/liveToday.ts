@@ -249,7 +249,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
 
   /** What no lesson asks: grammar past a lesson's length, and the cards without a word. */
-  const notInLessons = (plan: DayPlan, lessons: GrammarLessons): NotInLessons => ({
+  const notInLessons = (plan: DayPlan, lessons: GrammarLessons): Required<NotInLessons> => ({
     out: new Set([...lessons.values()].flatMap((l) => l.out)),
     review: wordlessOn(plan.day),
   });
@@ -337,13 +337,16 @@ export function createLiveToday(deps: LiveTodayDeps) {
         if (card.position < 0) level.delete(key);
     const from = { stop: plan.stop, levelWords: level };
     const at = slots.findIndex((s) => s.open.length > 0);
+    const review = itemsOf(plan).filter((r) => not.review.has(r) && !isDone(r, done)).length;
     return {
       holds: slots.map(({ open, had, counted }) =>
         counted ? lessonHolds([...had, ...open], from) : null,
       ),
       next:
         at < 0
-          ? null
+          ? review > 0
+            ? { review }
+            : null
           : {
               index: at + 1,
               of: slots.length,

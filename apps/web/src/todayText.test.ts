@@ -97,4 +97,20 @@ describe("the lines about the day", () => {
       expect(`${countLine(v)}${lessonsLine(v)}${nextLine(v)}`).not.toContain("\u00b7");
     }
   });
+
+  it("only cards for Review left: no lesson is named", () => {
+    const left = view({ total: 7, done: 4, lessons: 1, lessonsLeft: 0, next: { review: 3 } });
+    expect([countLine(left), lessonsLine(left), nextLine(left)]).toEqual([
+      "4 of 7 done",
+      null,
+      null,
+    ]);
+    const only = view({ total: 3, done: 0, lessons: 0, next: { review: 3 } });
+    expect([countLine(only), lessonsLine(only), nextLine(only)]).toEqual([
+      "3 to practice today",
+      null,
+      null,
+    ]);
+    expect(lessonsLine(view({ total: 3, done: 3, lessons: 0 }))).toBeNull();
+  });
 });

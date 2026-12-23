@@ -73,5 +73,9 @@ describe("the line of a lesson", () => {
     expect(stepLine(grammar, { done: 8, lessons: 1, lessonsLeft: 0 })).toBe(
       "8 of 8 exercises done",
     );
+    // Cards that only Review can ask are in the step and in no lesson.
+    expect(stepLine(words, { total: 35, done: 32, lessons: 3, lessonsLeft: 0 })).toBe(
+      "32 of 35 done",
+    );
   });
 });

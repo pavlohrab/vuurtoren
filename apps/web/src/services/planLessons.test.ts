@@ -537,6 +537,40 @@ describe("an item that cannot be asked", () => {
     expect(await kit.services.startToday()).toBeNull();
     expect((await look(kit)).progress).toMatchObject({ done: 0, finished: false });
   });
+
+  it("cards without a word are in the day's count, in no lesson, and end the day on Review", async () => {
+    const wordless = [100, 101, 102].map((id) => ({ key: null, id, due: DAY0 - DAY }));
+    const kit = await setup({
+      starter: [],
+      events: [...usedApp(), cards(wordless), ...dueItems(4, DAY0)],
+    });
+    const first = await look(kit);
+    expect(first.progress).toMatchObject({ total: 7, lessons: 1, lessonsLeft: 1 });
+    expect(first.next).toEqual({ index: 1, of: 1, left: 4, done: 0 });
+    for (const e of graded((await start(kit)).exercises)) await answer(kit, e);
+    for (const [i, id] of [100, 101, 102].entries()) {
+      const v = await look(kit);
+      expect(v.next).toEqual({ review: 3 - i });
+      expect(v.progress).toMatchObject({ total: 7, done: 4 + i, lessons: 1, lessonsLeft: 0 });
+      expect(await kit.services.startToday()).toBeNull();
+      await kit.services.answerReview(id, 3, 2000);
+    }
+    const done = await look(kit);
+    expect([done.next, done.progress.finished, done.progress.done]).toEqual([null, true, 7]);
+  });
+
+  it("only the cards of the list wait on Review, also when it was made again with fewer", async () => {
+    const wordless = Array.from({ length: 40 }, (_, i) => ({
+      key: null,
+      id: 100 + i,
+      due: DAY0 - DAY,
+    }));
+    const kit = await setup({ starter: [], events: [...usedApp(), cards(wordless)] });
+    expect((await look(kit)).next).toEqual({ review: 40 });
+    await kit.services.saveSettings({ minutesPerDay: 5 });
+    const v = await look(kit);
+    expect([v.progress.left, v.next]).toEqual([10, { review: 10 }]);
+  });
 });
 
 describe("the day's grammar lesson", () => {

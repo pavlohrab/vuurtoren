@@ -65,15 +65,19 @@ function partsOf(h: LessonHolds, card: (n: number) => string): string {
 export const holdsLine = (h: LessonHolds): string =>
   partsOf(h, (n) => `${count(n, "card")} that ${n === 1 ? "is" : "are"} due`);
 
-/** The row of a step in the opened list. */
+/** The row of a step in the opened list. `total` also has its cards that no lesson can ask. */
 export function stepLine(
   h: LessonHolds,
-  p: { done: number; lessons: number; lessonsLeft: number },
+  p: { total?: number; done: number; lessons: number; lessonsLeft: number },
 ): string {
-  const total = h.cards + h.newWords + h.exercises + h.checks + h.grammar;
+  const inLessons = h.cards + h.newWords + h.exercises + h.checks + h.grammar;
+  const total = p.total ?? inLessons;
   const grammar = total > 0 && total === h.grammar;
   if (p.done >= total) return grammar ? `${total} of ${total} exercises done` : `All ${total} done`;
-  if (p.done > 0) return `${p.done} of ${total} done, ${count(p.lessonsLeft, "lesson")}`;
+  if (p.done > 0) {
+    const lessons = p.lessonsLeft ? `, ${count(p.lessonsLeft, "lesson")}` : "";
+    return `${p.done} of ${total} done${lessons}`;
+  }
   const holds = grammar
     ? count(total, "exercise")
     : partsOf({ ...h, from: null }, (n) => count(n, "card"));

@@ -3,6 +3,7 @@
  * exercises, but ended after 6"), over made-up learners with real services.
  */
 import {
+  type DayPlan,
   type Exercise,
   type Rng,
   type Skill,
@@ -289,20 +290,25 @@ async function changeAWord(kit: TodayKit, rng: Rng) {
 async function answerOnReview(kit: TodayKit, line: string) {
   const { plan, open } = (await kit.today.reviewPlan())!;
   const card = open.find((r) => r.startsWith("c:"));
-  if (!card) return;
+  if (!card) return "";
   const before = (await kit.services.today())!.progress;
   await kit.services.answerReview(Number(card.slice(2)), 3, 2000);
   expect((await kit.services.today())!, `${line}, then ${card} on Review`).toMatchObject({
     plan,
     progress: { total: before.total, left: before.left - 1 },
   });
+  return card;
 }
+
+/** The cards without a word on the list (their ids are 700 and on). */
+const wordlessOf = (plan: DayPlan) => itemsOf(plan).filter((r) => /^c:7\d\d$/.test(r));
 
 /** What Today says once it knows it: until then it gives no number for a grammar lesson. */
 async function told(kit: TodayKit, line: string): Promise<TodayView> {
   const first = (await kit.services.today())!;
   first.plan.steps.forEach((s) => expect(s.items.length, line).toBeGreaterThan(0));
-  expect(first.holds.includes(null) || first.next?.left === null, line).toBe(first.counting);
+  const unsaid = first.next !== null && "left" in first.next && first.next.left === null;
+  expect(first.holds.includes(null) || unsaid, line).toBe(first.counting);
   if (!first.counting) return first;
   await kit.services.todayCounted();
   const view = (await kit.services.today())!;
@@ -315,6 +321,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
   const rng = createRng(l.seed + 1000);
   const where = `learner ${l.seed}`;
   let done = 0;
+  const reviewed = new Set<string>();
   for (;;) {
     if (done) await changeAWord(kit, rng);
     // Every other lesson of two devices is done on the second one.
@@ -334,7 +341,13 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     expect(view.holds, where).toHaveLength(view.progress.lessons);
     const start = await on.services.startToday(l.ai ? { aiSentences: true } : {});
     if (!start) {
-      expect(view.next, where).toBeNull();
+      // What is left waits on Review: the day says how many, and ends there.
+      const cards = wordlessOf(view.plan).filter((r) => !reviewed.has(r));
+      expect(view.next, where).toEqual(cards.length ? { review: cards.length } : null);
+      expect(view.progress, where).toMatchObject({ left: cards.length, lessonsLeft: 0 });
+      for (const r of cards) await on.services.answerReview(Number(r.slice(2)), 3, 2000);
+      const end = (await on.services.today())!;
+      expect([end.next, end.progress.left, end.progress.finished], where).toEqual([null, 0, true]);
       break;
     }
     const at = start.lesson.index - 1;
@@ -361,7 +374,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     expect(l.offline ? Math.min(back, 0) : back, line).toBe(0);
     expect(view.progress.left + back - after.progress.left, line).toBe(chosen.length);
     if (!back) expect(total(after.holds[at]!), line).toBe(total(holds));
-    if (rng() < 0.3) await answerOnReview(on, line);
+    if (rng() < 0.3) reviewed.add(await answerOnReview(on, line));
     if (++done > 40) throw new Error(`${where}: the day does not end`);
   }
   return done;
