@@ -170,7 +170,7 @@ export function createTodayWeather(
       }
       if (lit && litOn < today) return null;
       const seen = await repo.setting<boolean>(noteKey(lang));
-      return { stage, lit, days: backs[0].days, note: backs.length === 1 && !seen };
+      return { stage, lit, days: backs[0].days, note: !seen };
     },
 
     async weatherNoteSeen() {

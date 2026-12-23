@@ -144,7 +144,7 @@ describe("the weather after a day back", () => {
       now: DAY0 + 4 * DAY + 9 * HOUR,
       events: [...lastThere(17), ...topicAnswersOn(NEGATION, 1, DAY0)],
     });
-    expect(await kit.services.weather()).toEqual({ days: 3, stage: 3, lit: false, note: false });
+    expect(await kit.services.weather()).toEqual({ days: 3, stage: 3, lit: false, note: true });
   });
 });
 
@@ -383,8 +383,9 @@ describe("the first days", () => {
   it("the breaks from before the update leave the note for the first one after it", async () => {
     const events = [...startDayOn(DAY0 - 9 * DAY), ...history, ...usedApp(DAY0 - 9 * DAY + HOUR)];
     const kit = await setup({ events });
-    // 40 days ago to 9 days ago was away too, and that day back was the start day.
-    expect(await kit.services.weather()).toMatchObject({ days: 8, note: false });
+    // 40 days ago to 9 days ago was away too, and that day back was the start day. Its note was
+    // not seen.
+    expect(await kit.services.weather()).toMatchObject({ days: 8, note: true });
     const there = [...events, ...usedApp(DAY0 - 10 * DAY)].concat(
       [13, 16, 19, 22, 25, 28, 31, 34, 37].flatMap((n) => usedApp(DAY0 - n * DAY)),
     );
@@ -407,6 +408,13 @@ describe("the note", () => {
       ({ event: e }) => e.type === "SettingChanged" && e.key === "weatherNote:nl",
     );
     expect(written).toHaveLength(1);
+  });
+
+  it("comes at a later break when it was not seen, and once seen never again", async () => {
+    const kit = await setup({ now: AGAIN + 9 * HOUR, events: twice() });
+    expect((await kit.services.weather())!.note).toBe(true);
+    await kit.services.weatherNoteSeen();
+    expect((await kit.services.weather())!.note).toBe(false);
   });
 
   it("waits for a look at the first weather when the day back had none", async () => {
