@@ -46,6 +46,7 @@
   color: var(--ink);
   font: 400 16px/1.45 var(--font-ui);
   text-align: left;
+  text-decoration: none;
   overflow-wrap: break-word;
   hyphens: manual;
   cursor: pointer;
@@ -152,6 +153,13 @@
 /* Under look050's own rows, which are 60 px. */
 :root [data-look="0.5"] .k-row.k-rowlink {
   min-height: 52px;
+}
+:root [data-look="0.5"] .k-row.k-rowlink[aria-busy="true"] {
+  cursor: progress;
+}
+.k-rowlink > .k-spinner {
+  flex: none;
+  box-sizing: border-box;
 }
 .k-row-ic {
   display: flex;

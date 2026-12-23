@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Meter } from "./Meter.js";
@@ -87,6 +87,26 @@ describe("Slip", () => {
     await userEvent.click(slip);
     expect(onOpen).not.toHaveBeenCalled();
   });
+  it("can be a link of the app, with everything in its name", async () => {
+    const onClick = vi.fn((e: React.MouseEvent) => e.preventDefault());
+    render(
+      <Slip
+        title="Words you met while reading"
+        big="7"
+        link={<a href="/practice?words=vers" onClick={onClick} />}
+      />,
+    );
+    const slip = screen.getByRole("link", { name: /Words you met while reading.*7/ });
+    expect(slip).toHaveAttribute("href", "/practice?words=vers");
+    expect(slip).toHaveClass("k-slip");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    await userEvent.click(slip);
+    expect(onClick).toHaveBeenCalledOnce();
+    // A press with the middle button is the browser's own: it opens a new tab.
+    const middle = createEvent("auxclick", slip, { button: 1, bubbles: true, cancelable: true });
+    fireEvent(slip, middle);
+    expect(middle.defaultPrevented).toBe(false);
+  });
   it("keeps its meter between 0 and 100", () => {
     const { container } = render(<Slip title="Word order" meter={140} onOpen={vi.fn()} />);
     expect(container.querySelector<HTMLElement>(".k-share > i")!.style.width).toBe("100%");
@@ -139,6 +159,44 @@ describe("RowLink", () => {
     rerender(<RowLink label="Grammar" end={null} onOpen={onOpen} />);
     expect(container.querySelector(".k-row-go")).not.toBeInTheDocument();
     expect(container.querySelector(".k-row-end")).not.toBeInTheDocument();
+  });
+});
+
+describe("RowLink, its other forms", () => {
+  it("can be a link of the app", () => {
+    render(<RowLink label="40 to practice today" end="Open Today" link={<a href="/" />} />);
+    const row = screen.getByRole("link", { name: /to practice today.*Open Today/ });
+    expect(row).toHaveAttribute("href", "/");
+    expect(row).toHaveClass("k-row", "k-rowlink");
+  });
+  it("when busy says so, shows it in the arrow's place and takes no press", async () => {
+    const onOpen = vi.fn();
+    const { container } = render(<RowLink label="de or het?" busy onOpen={onOpen} />);
+    const row = screen.getByRole("button", { name: "de or het?" });
+    expect(row).toHaveAttribute("aria-busy", "true");
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(container.querySelector(".k-row-go")).not.toBeInTheDocument();
+    expect(container.querySelector(".k-spinner")).toHaveAttribute("aria-hidden", "true");
+    await userEvent.click(row);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("when disabled keeps its reason and its place in the Tab order, and takes no press", async () => {
+    const onOpen = vi.fn();
+    render(
+      <RowLink label="At the bakery" line="Talk needs a connection." disabled onOpen={onOpen} />,
+    );
+    const row = screen.getByRole("button", { name: /At the bakery.*Talk needs a connection/ });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).not.toHaveAttribute("aria-busy");
+    await userEvent.tab();
+    expect(row).toHaveFocus();
+    await userEvent.click(row);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("its line can carry a language", () => {
+    render(<RowLink label="Exam" line={<span lang="nl">Lezen</span>} onOpen={vi.fn()} />);
+    expect(screen.getByText("Lezen")).toHaveAttribute("lang", "nl");
+    expect(screen.getByText("Lezen").parentElement).toHaveClass("k-row-hint");
   });
 });
 

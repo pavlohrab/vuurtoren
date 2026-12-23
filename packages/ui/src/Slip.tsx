@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { Meter } from "./Meter.js";
+import { type LinkElement, Opener } from "./Opener.js";
 
-export interface SlipProps {
+interface SlipContent {
   title: string;
   /** The slip's number, on its own line under the title. */
   big?: string;
@@ -10,28 +11,30 @@ export interface SlipProps {
   /** The words are mistakes: each is underlined. */
   missed?: boolean;
   line?: string;
-  onOpen: () => void;
-  /** What it opens is being prepared: it takes no second press. */
-  busy?: boolean;
   /** Shown under the slip, outside its button, so it may hold a button of its own. */
   error?: ReactNode;
   /** 0 to 100, drawn under the line. The line says the number. */
   meter?: number;
 }
 
-/** A small framed button (element 10). Slips stand in a `.k-slips` box, two in a row. */
-export function Slip({ title, big, words, missed, line, onOpen, busy, error, meter }: SlipProps) {
+/** A button with `onOpen`, or a link with `link={<Link to="…" />}`. */
+export type SlipProps = SlipContent &
+  (
+    | {
+        onOpen: () => void;
+        /** What it opens is being prepared: it takes no second press. */
+        busy?: boolean;
+        link?: never;
+      }
+    | { link: LinkElement; onOpen?: never; busy?: never }
+  );
+
+/** A small framed button or link (element 10). Slips stand in a `.k-slips` box, two in a row. */
+export function Slip(p: SlipProps) {
+  const { title, big, words, missed, line, onOpen, link, busy, error, meter } = p;
   return (
     <div className="k-slip-cell">
-      <button
-        type="button"
-        className="k-slip"
-        aria-busy={busy || undefined}
-        aria-disabled={busy || undefined}
-        onClick={() => {
-          if (!busy) onOpen();
-        }}
-      >
+      <Opener className="k-slip" link={link} onOpen={onOpen} busy={busy}>
         <span className="k-slip-head">
           <span className="k-slip-t">{title}</span>{" "}
           {big ? <span className="k-slip-n">{big}</span> : null}
@@ -53,7 +56,7 @@ export function Slip({ title, big, words, missed, line, onOpen, busy, error, met
           {meter === undefined ? null : <Meter value={meter} />}
         </span>
         {busy ? <span className="k-spinner" aria-hidden="true" /> : null}
-      </button>
+      </Opener>
       {error}
     </div>
   );

@@ -1083,6 +1083,12 @@ function PlateAndSlips() {
           />
           <Slip title="More new words" big="+10" words={[LONG]} busy onOpen={() => {}} />
           <Slip
+            title="Words you met while reading, as a link"
+            big="7"
+            words={["vers", "vers", "halen"]}
+            link={<a href="#elements" />}
+          />
+          <Slip
             title="Your mistakes with separable verbs this week"
             words={["de buurman"]}
             error={
@@ -1127,6 +1133,27 @@ function PlateAndSlips() {
               onOpen={() => {}}
             />
           </li>
+          <li>
+            <RowLink
+              label="Exam, as a link"
+              line={<span lang="nl">Lezen</span>}
+              link={<a href="#elements" />}
+            />
+          </li>
+          <li>
+            <RowLink label="40 to practice today" end="Open Today" link={<a href="#elements" />} />
+          </li>
+          <li>
+            <RowLink label="Busy" busy onOpen={() => {}} />
+          </li>
+          <li>
+            <RowLink
+              label="Disabled"
+              line="Talk needs a connection to your AI provider."
+              disabled
+              onOpen={() => {}}
+            />
+          </li>
         </ul>
       </Part>
       <Part name="Setting row">
@@ -1145,10 +1172,26 @@ function PlateAndSlips() {
             }
           />
           <SettingRow label="Reviews a day" control={<span>100</span>} />
+          <SettingRow
+            label="Disabled"
+            line="This needs the server."
+            htmlFor="gallery-off"
+            control={
+              <Switch
+                id="gallery-off"
+                checked={false}
+                disabled
+                onCheckedChange={() => {}}
+                aria-describedby="gallery-off-line"
+              />
+            }
+          />
         </div>
       </Part>
       <Part name="Meter">
-        <Meter value={55} label="Adjective endings" />
+        <div style={{ width: 300, maxWidth: "100%" }}>
+          <Meter value={55} label="Adjective endings" />
+        </div>
       </Part>
       <Part name="Notice line">
         <div>
