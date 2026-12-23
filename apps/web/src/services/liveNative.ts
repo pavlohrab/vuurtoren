@@ -72,6 +72,7 @@ import {
   type NativeKeyCard,
   mixIn,
   newInImport,
+  takeTurn,
 } from "@app/db";
 import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
@@ -97,7 +98,9 @@ export interface LiveNativeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
   /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
-  plan: () => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
+  plan: (opts?: {
+    later?: boolean | undefined;
+  }) => Promise<{ plan: DayPlan; open: readonly ItemRef[] } | null>;
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
@@ -600,8 +603,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
    * The cards of today's list that are not done: the due ones, with the new words between them. A
    * new word without a card of its own is not here.
    */
-  async function planned(lang: string): Promise<NativeDayPlan & { day: number }> {
-    const today = await deps.plan();
+  async function planned(
+    lang: string,
+    opts?: { later?: boolean },
+  ): Promise<NativeDayPlan & { day: number }> {
+    const today = await deps.plan(opts);
     if (!today) return { day: studyDayStart(now()), ids: [] };
     const { day } = today.plan;
     const refs = today.open.map(parseRef);
@@ -618,20 +624,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   /** Today's plan, the cards not answered yet: Due today counts them, Words' Due lists them. */
-  async function todayQueue(limit: number) {
+  async function todayQueue(limit: number, opts?: { later?: boolean }) {
     const lang = await deps.lang();
     await reviseStarter(lang);
     await syncReverse(lang);
-    const plan = await planned(lang);
+    const plan = await planned(lang, opts);
     const q = await repo.nativePlannedQueue(lang, now(), plan.day, plan, limit);
     return { lang, day: plan.day, q };
   }
 
   const services: NativeServices = {
-    async reviewOverview() {
+    async reviewOverview(opts) {
       if (profileMode(await deps.profile()) !== "native")
         return { native: false, due: 0, fresh: 0 };
-      const { lang, day, q } = await todayQueue(0);
+      const { lang, day, q } = await todayQueue(0, opts);
       const [, tomorrow] = await repo.nativeDueCounts(lang, day, 2);
       return {
         native: true,
@@ -1007,8 +1013,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
     async autoTune() {
       if (profileMode(await deps.profile()) !== "native") return null;
       const lang = await deps.lang();
-      const rec = await repo.fsrsParams(lang);
-      const history = (await repo.nativeStats(lang)).reviews;
+      // At the start of the app, and nobody waits for it.
+      const behind = takeTurn(repo, () => "later");
+      const rec = await behind.fsrsParams(lang);
+      const history = (await behind.nativeStats(lang)).reviews;
       // Not within a day of the last tuning (here, or on another device and synced), so two
       // devices do not tune one after the other.
       if (!tuningDue(rec, history, now()) || history < MIN_TRAINING_REVIEWS) return null;

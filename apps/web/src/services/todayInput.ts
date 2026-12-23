@@ -52,6 +52,8 @@ export interface PlanRead {
   cards: readonly NativeCardFacts[];
   words: readonly WordInfo[];
   stop: StopLevel;
+  /** The database in the turn of the plan, for the count's own reads. */
+  repo?: VuurtorenRepository;
 }
 
 export interface PlanSources {
@@ -198,7 +200,7 @@ export async function dayPlanInput(
   }
 
   const { order, allMastered } = await topicOrder(repo, lang, stop, day);
-  const read: PlanRead = { cards: started, words: infos, stop };
+  const read: PlanRead = { cards: started, words: infos, stop, repo };
   const topics = await Promise.all(
     // All asked together: the count reads the log once for them all.
     order.map(async (topic) => ({

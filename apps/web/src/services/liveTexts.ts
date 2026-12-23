@@ -38,6 +38,7 @@ import {
   type TextSource,
   contentHash,
   createUlidGenerator,
+  takeTurn,
 } from "@app/db";
 import {
   type NlpClient,
@@ -421,7 +422,9 @@ export function createLiveTexts({
     backlog = (async () => {
       for (let i = 0; i < texts.length; i += PLAN_FIRST) {
         const batch = texts.slice(i, i + PLAN_FIRST).filter((t) => !cachedView(t.id));
-        if (batch.length) await computeViews(await fetchTexts(repo, batch));
+        // After what the open screen reads.
+        const behind = takeTurn(repo, () => "later");
+        if (batch.length) await computeViews(await fetchTexts(behind, batch));
       }
     })()
       .catch(() => undefined)

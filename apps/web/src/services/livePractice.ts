@@ -534,16 +534,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The parameters the running lesson began with. They stay for its answers when a tuning ends
-   * during it, here or on another device.
+   * during it, here or on another device. A read that failed is not kept: the next answer reads
+   * them again.
    */
   let lessonParams: {
     lang: string;
-    params: Promise<ReadonlyMap<Skill, readonly number[]>>;
+    params: Promise<ReadonlyMap<Skill, readonly number[]>> | null;
   } | null = null;
+  function paramsInUse(lang: string) {
+    const lesson = lessonParams;
+    if (lesson?.lang !== lang) return tuning.params(lang);
+    if (lesson.params) return lesson.params;
+    const params = tuning.params(lang);
+    lesson.params = params;
+    params.catch(() => (lesson.params = null));
+    return params;
+  }
   /** Open a lesson: what `build` makes, and the tuning after it, so the lesson does not wait. */
   async function openLesson(build: () => Promise<Exercise[]>): Promise<Exercise[]> {
     const lang = await deps.lang();
-    lessonParams = { lang, params: tuning.params(lang) };
+    lessonParams = { lang, params: null };
+    void paramsInUse(lang);
     const lesson = await build();
     tuneNow(lang);
     return lesson;
@@ -1676,16 +1687,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }> | null = null;
 
   /** Hit sentences of the learner's texts per detector, and recent answers per topic. */
-  async function countFacts() {
+  async function countFacts(from = repo) {
     const hits = new Map<string, Set<string>>();
     // Stored hits only: nothing is asked of the server.
-    for (const h of await repo.grammarPlaces()) {
+    for (const h of await from.grammarPlaces()) {
       let at = hits.get(h.topic);
       if (!at) hits.set(h.topic, (at = new Set()));
       at.add(`${h.textId}\u0000${h.start}`);
     }
     const answered = new Map<string, number>();
-    for (const a of await repo.topicAnswers("nl", clock() - TOPIC_MEMORY_MS))
+    for (const a of await from.topicAnswers("nl", clock() - TOPIC_MEMORY_MS))
       answered.set(a.topic, (answered.get(a.topic) ?? 0) + 1);
     return { hits, answered };
   }
@@ -1711,10 +1722,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * The starter nouns "de or het?" can ask: those the learner knows (a started card, or marked
    * known), then the open stop's.
    */
-  async function starterPool({ cards, words: infos, stop }: PlanRead, rng: () => number) {
+  async function starterPool(read: PlanRead, rng: () => number) {
+    const { cards, words: infos, stop } = read;
     if (!deps.starter) return { known: [], open: [] };
     const words = await deps.starter.words();
-    const moved = [...(await repo.nativeWordsNow(await deps.lang()))];
+    const moved = [...(await (read.repo ?? repo).nativeWordsNow(await deps.lang()))];
     /** With the words that went into one of them. */
     const all = (keys: ReadonlySet<string>) =>
       new Set([...keys, ...moved.flatMap(([from, to]) => (keys.has(to) ? [from] : []))]);
@@ -1788,7 +1800,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * hit sentences in their texts and the server examples of the last look, less the answers.
    */
   async function freshCount(topicId: string, read?: PlanRead): Promise<number> {
-    counting ??= countFacts().finally(() => (counting = null));
+    counting ??= countFacts(read?.repo).finally(() => (counting = null));
     const { hits, answered } = await counting;
     let there = ownSentences(topicId, hits).size + serverExamples(deps.storage, topicId);
     if (asksStarterNouns(topicId)) {
@@ -2161,8 +2173,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const key = (await repo.nativeWordsNow(lang)).get(exercise.key) ?? exercise.key;
     if (!itemCache.has(lang) || key !== exercise.key) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(key, exercise.skill));
-    const inUse = lessonParams?.lang === lang ? lessonParams.params : tuning.params(lang);
-    const params = (await inUse).get(exercise.skill);
+    const params = (await paramsInUse(lang)).get(exercise.skill);
     const next =
       exercise.repeat && prev
         ? prev

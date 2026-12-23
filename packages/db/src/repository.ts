@@ -47,6 +47,7 @@ import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
 import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
+import { type Turns, createTurns } from "./turns.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
@@ -133,7 +134,7 @@ export interface RepositoryOptions {
 }
 
 /** `Repository` plus lifecycle, log access and snapshot metadata. */
-export interface VuurtorenRepository extends Repository {
+export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   /** Close the underlying driver. */
   close(): Promise<void>;
   /** Events with id > `sinceId` (all if omitted), in id order. */
@@ -250,13 +251,13 @@ export interface ImportResult {
  */
 export const PROJECTION_VERSION = 22;
 
-/** Wrap every query function in the repository's mutex. */
+/** Wrap every query function in the repository's queue. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
   fns: T,
-  serial: <R>(fn: () => Promise<R>) => Promise<R>,
+  read: <R>(fn: () => Promise<R>) => Promise<R>,
 ): T {
   return Object.fromEntries(
-    Object.entries(fns).map(([k, f]) => [k, (...args: never[]) => serial(() => f(...args))]),
+    Object.entries(fns).map(([k, f]) => [k, (...args: never[]) => read(() => f(...args))]),
   ) as T;
 }
 
@@ -388,32 +389,31 @@ export async function createRepository(
     }
   };
 
-  // Simple promise-chain mutex. With a probe it also knows which call was queued last, so a call
+  // One call at a time (turns.ts). With a probe it also knows which call was queued last, so a call
   // that waits can say what it waited behind.
-  let tail: Promise<unknown> = Promise.resolve();
+  const turns = createTurns();
   let lastQueued: string | undefined;
   let pending = 0;
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
-    let go = fn;
-    if (probe?.waited) {
-      const queued = performance.now();
-      const who = probe.caller;
-      const behind = pending > 0 ? (lastQueued ?? "(other)") : undefined;
-      pending += 1;
-      lastQueued = who;
-      go = async () => {
-        safely(() => probe.waited?.(who, performance.now() - queued, behind));
-        try {
-          return await fn();
-        } finally {
-          pending -= 1;
-        }
-      };
-    }
-    const run = tail.then(go, go);
-    tail = run.catch(() => undefined);
-    return run;
+  const queue = <T>(fn: () => Promise<T>, kind: "read" | "write"): Promise<T> => {
+    if (!probe?.waited) return turns.queue(fn, kind);
+    const queued = performance.now();
+    const who = probe.caller;
+    const behind = pending > 0 ? (lastQueued ?? "(other)") : undefined;
+    pending += 1;
+    lastQueued = who;
+    return turns.queue(async () => {
+      safely(() => probe.waited?.(who, performance.now() - queued, behind));
+      try {
+        return await fn();
+      } finally {
+        pending -= 1;
+      }
+    }, kind);
   };
+  /** Writes nothing: a call with a better turn may pass it. */
+  const read = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "read");
+  /** May write: every call asked after it waits for it. */
+  const write = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "write");
 
   await migrate(driver);
 
@@ -631,8 +631,10 @@ export async function createRepository(
   const repo: VuurtorenRepository = {
     deviceId,
 
+    inTurn: turns.inTurn,
+
     append: (event) =>
-      serial(async () => {
+      write(async () => {
         let stored: StoredEvent | undefined;
         await driver.transaction(async () => {
           stored = await insertEvent(event);
@@ -641,7 +643,7 @@ export async function createRepository(
       }),
 
     appendAll: (events) =>
-      serial(async () => {
+      write(async () => {
         const stored: StoredEvent[] = [];
         await driver.transaction(async () => {
           const facts = new StudyFacts();
@@ -652,7 +654,7 @@ export async function createRepository(
       }),
 
     listTexts: (options) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT ${TEXT_COLS}${options?.includeCoverSample ? ", substr(t.content, 1, 800) AS cover_sample" : ""}
@@ -664,12 +666,12 @@ export async function createRepository(
         })),
       ),
 
-    getText: (id) => serial(async () => (await loadTexts([id]))[0] ?? null),
+    getText: (id) => read(async () => (await loadTexts([id]))[0] ?? null),
 
-    getTexts: (ids) => serial(() => loadTexts(ids)),
+    getTexts: (ids) => read(() => loadTexts(ids)),
 
     seenRanges: (textId) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT text_id, start, "end", at FROM seen_ranges
@@ -686,7 +688,7 @@ export async function createRepository(
       ),
 
     readPages: (textId) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec("SELECT segment FROM read_pages WHERE text_id = ? ORDER BY segment", [
             textId,
@@ -695,7 +697,7 @@ export async function createRepository(
       ),
 
     annotations: (textId) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT * FROM annotations WHERE text_id = ? ORDER BY start, created_at, ann_id`,
@@ -716,7 +718,7 @@ export async function createRepository(
       ),
 
     learnerModel: (lang, opts) =>
-      serial(async () => {
+      read(async () => {
         const model: LearnerModel = new Map();
         const meanings: [string, { state: WordState; pKnown: number }][] = [];
         for (const [key, w] of await loadWords(lang, undefined, true, opts?.own)) {
@@ -742,13 +744,13 @@ export async function createRepository(
         return model;
       }),
 
-    word: (lang, key) => serial(async () => (await loadWords(lang, [key])).get(key) ?? null),
+    word: (lang, key) => read(async () => (await loadWords(lang, [key])).get(key) ?? null),
 
     wordsByKeys: (lang, keys) =>
-      serial(async () => (keys.length ? [...(await loadWords(lang, keys)).values()] : [])),
+      read(async () => (keys.length ? [...(await loadWords(lang, keys)).values()] : [])),
 
     meaningWords: (lang, lemmas) =>
-      serial(async () => {
+      read(async () => {
         const of = new Set(lemmas);
         return [...(await loadWords(lang, undefined, true)).values()].filter(
           (w) => w.key.includes("~") && of.has(w.key.slice(0, w.key.indexOf("~"))),
@@ -756,7 +758,7 @@ export async function createRepository(
       }),
 
     words: (lang, q = {}) =>
-      serial(async () => {
+      read(async () => {
         const prefix = q.query?.toLowerCase();
         let list = [...(await loadWords(lang, undefined, q.statesOnly)).values()];
         if (q.state) list = list.filter((w) => w.state === q.state);
@@ -766,13 +768,13 @@ export async function createRepository(
       }),
 
     staircase: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec("SELECT state FROM staircase WHERE lang = ?", [lang]);
         return rows[0] ? json<StaircaseState>(rows[0]["state"]) : null;
       }),
 
     cardReviewedKeys: (lang, since) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT DISTINCT n.key AS key FROM native_reviews r
@@ -786,7 +788,7 @@ export async function createRepository(
       ),
 
     practiceAnswers: (lang, key) =>
-      serial(async () => {
+      read(async () => {
         const words = await wordsNow(driver, lang);
         // Of one word: also the answers to the words merged into it.
         const now = key === undefined ? undefined : (words.get(key) ?? key);
@@ -813,7 +815,7 @@ export async function createRepository(
       }),
 
     practiceItems: (lang, keys) =>
-      serial(async () => {
+      read(async () => {
         const words = await wordsNow(driver, lang);
         const names = keys && [...withMerged(words, keys)];
         // All states as one text: thousands of rows take long to come over from the worker.
@@ -828,7 +830,7 @@ export async function createRepository(
       }),
 
     practiceDue: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = (await packedRows(
           driver,
           "key, skill, due, last_review, stability",
@@ -849,7 +851,7 @@ export async function createRepository(
       }),
 
     todayPlan: (lang, day) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec(
           "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day = ?",
           [lang, day],
@@ -857,10 +859,10 @@ export async function createRepository(
         return (await plansOfDays(driver, lang, rows))[0] ?? null;
       }),
 
-    planAt: (lang, at) => serial(() => planAt(driver, lang, at)),
+    planAt: (lang, at) => read(() => planAt(driver, lang, at)),
 
     todayPlans: (lang, sinceDay) =>
-      serial(async () =>
+      read(async () =>
         plansOfDays(
           driver,
           lang,
@@ -872,7 +874,7 @@ export async function createRepository(
       ),
 
     lastPlansBefore: (lang, day, n) =>
-      serial(async () =>
+      read(async () =>
         plansOfDays(
           driver,
           lang,
@@ -887,13 +889,13 @@ export async function createRepository(
       ),
 
     startDay: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec("SELECT day FROM start_days WHERE lang = ?", [lang]);
         return rows[0] ? Number(rows[0]["day"]) : null;
       }),
 
     topicAnswers: (lang, after) =>
-      serial(async () => {
+      read(async () => {
         const rows = (await packedRows(
           driver,
           "topic, result, at",
@@ -905,7 +907,7 @@ export async function createRepository(
       }),
 
     knownMarks: (lang) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec("SELECT key, at FROM known_marks WHERE lang = ? ORDER BY at, key", [
             lang,
@@ -914,7 +916,7 @@ export async function createRepository(
       ),
 
     reviewedCardIds: (lang, since, until) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT DISTINCT r.card_id FROM ${OWN_REVIEWS}
@@ -925,7 +927,7 @@ export async function createRepository(
       ),
 
     planRefsAnswered: (lang, since, until) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec(
           `SELECT plan_refs FROM practice_answers
             WHERE lang = ? AND at >= ? AND at < ? AND plan_refs IS NOT NULL`,
@@ -935,7 +937,7 @@ export async function createRepository(
       }),
 
     lastActiveAt: (lang, before) =>
-      serial(async () => {
+      read(async () => {
         const [row] = await driver.exec(
           "SELECT max(at) AS at FROM last_active WHERE lang = ? AND at < ?",
           [lang, before ?? Number.MAX_SAFE_INTEGER],
@@ -944,7 +946,7 @@ export async function createRepository(
       }),
 
     answersBetween: (lang, since, until) =>
-      serial(async () => {
+      read(async () => {
         const words = await wordsNow(driver, lang);
         return (
           await driver.exec(
@@ -969,10 +971,10 @@ export async function createRepository(
         });
       }),
 
-    answerDays: (lang, before, n) => serial(() => answerDays(driver, lang, before, n)),
+    answerDays: (lang, before, n) => read(() => answerDays(driver, lang, before, n)),
 
     activity: (sinceMs) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT type, created_at FROM events
@@ -1007,7 +1009,7 @@ export async function createRepository(
       ),
 
     skillAnswers: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec(
           `SELECT json_extract(payload, '$.skill') AS skill, count(*) AS n FROM events
             WHERE type = 'ExerciseAnswered' AND json_extract(payload, '$.lang') = ?
@@ -1018,7 +1020,7 @@ export async function createRepository(
       }),
 
     practiceLog: (lang, limit) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT payload FROM events
@@ -1042,14 +1044,14 @@ export async function createRepository(
         }),
       ),
 
-    ...serialised(studyQueries(driver), serial),
+    ...serialised(studyQueries(driver), read),
 
-    ...serialised(courseQueries(driver), serial),
+    ...serialised(courseQueries(driver), read),
 
-    ...serialised(nativeQueries(driver), serial),
+    ...serialised(nativeQueries(driver), read),
 
     textGrammar: (textId) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec(
           "SELECT text_id, version, hits FROM text_grammar WHERE text_id = ?",
           [textId],
@@ -1058,7 +1060,7 @@ export async function createRepository(
       }),
 
     grammarPlaces: () =>
-      serial(async () => {
+      read(async () => {
         const rows = (await packedRows(
           driver,
           "t.id, json_extract(h.value, '$.topic'), json_extract(h.value, '$.start')",
@@ -1071,7 +1073,7 @@ export async function createRepository(
       }),
 
     allTextGrammarTopics: () =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT g.text_id,
@@ -1085,12 +1087,12 @@ export async function createRepository(
       ),
 
     // The analysis cache: this device's language-server results, outside the event log.
-    saveTextAnalysis: (analysis) => serial(() => writeTextAnalysis(driver, analysis, now(), true)),
+    saveTextAnalysis: (analysis) => write(() => writeTextAnalysis(driver, analysis, now(), true)),
 
-    saveTextGrammar: (grammar) => serial(() => writeTextGrammar(driver, grammar, now(), true)),
+    saveTextGrammar: (grammar) => write(() => writeTextGrammar(driver, grammar, now(), true)),
 
     textExtras: (textId) =>
-      serial(async () => {
+      read(async () => {
         const r = (
           await driver.exec(
             `SELECT x.text_id, x.content_hash, x.analyzer_version, x.made_at, x.data
@@ -1102,10 +1104,10 @@ export async function createRepository(
         return r ? textExtrasOf(r) : null;
       }),
 
-    saveTextExtras: (extras) => serial(() => writeTextExtras(driver, extras)),
+    saveTextExtras: (extras) => write(() => writeTextExtras(driver, extras)),
 
     analysisStates: () =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT tt.text_id, tt.content_hash, tt.analyzer_version, tt.analyzed_at,
@@ -1127,7 +1129,7 @@ export async function createRepository(
       ),
 
     unanalysedTexts: () =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT t.id, t.content_hash FROM texts t
@@ -1139,7 +1141,7 @@ export async function createRepository(
       ),
 
     textBundle: (textId) =>
-      serial(async () => {
+      read(async () => {
         const r = (
           await driver.exec(
             `SELECT tt.content_hash, tt.tokens, tt.analyzer_version, tt.analyzed_at
@@ -1188,7 +1190,7 @@ export async function createRepository(
       }),
 
     saveTextBundle: (b) =>
-      serial(() =>
+      write(() =>
         driver.transaction(async () => {
           // As an analysis from another device: never over a newer one of this device.
           const stored = await writeTextAnalysis(
@@ -1222,7 +1224,7 @@ export async function createRepository(
       ),
 
     analyzerSeen: (version) =>
-      serial(async () => {
+      write(async () => {
         const row = (await driver.exec("SELECT value FROM meta WHERE key = 'analyzers'"))[0];
         const seen = row ? json<Record<string, number>>(row["value"]) : {};
         const at = seen[version];
@@ -1236,13 +1238,13 @@ export async function createRepository(
       }),
 
     setting: <T>(key: string) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec("SELECT value FROM settings WHERE key = ?", [key]);
         return rows[0] ? json<T>(rows[0]["value"]) : undefined;
       }),
 
     languageProfile: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec("SELECT profile FROM language_profiles WHERE lang = ?", [
           lang,
         ]);
@@ -1250,7 +1252,7 @@ export async function createRepository(
       }),
 
     shelves: () =>
-      serial(async () =>
+      read(async () =>
         projectShelves(
           (
             await driver.exec(
@@ -1262,7 +1264,7 @@ export async function createRepository(
       ),
 
     putBlob: (bytes, type) =>
-      serial(async () => {
+      write(async () => {
         const problem = blobProblem(bytes, type);
         if (problem) throw new Error(problem);
         const id = blobId(bytes);
@@ -1274,7 +1276,7 @@ export async function createRepository(
       }),
 
     getBlob: (id) =>
-      serial(async () => {
+      read(async () => {
         if (!isBlobId(id)) return null;
         const r = (await driver.exec("SELECT type, bytes FROM blobs WHERE id = ?", [id]))[0];
         const bytes = r?.["bytes"];
@@ -1287,14 +1289,14 @@ export async function createRepository(
       }),
 
     rebuild: () =>
-      serial(() =>
+      write(() =>
         driver.transaction(async () => {
           await replayAll();
         }),
       ),
 
     exportEvents: (afterId, limit = 10_000, device = deviceId) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             `SELECT * FROM events WHERE device_id = ? AND id > ? ORDER BY id LIMIT ?`,
@@ -1304,14 +1306,14 @@ export async function createRepository(
       ),
 
     eventDevices: () =>
-      serial(async () =>
+      read(async () =>
         (await driver.exec(`SELECT DISTINCT device_id AS d FROM events ORDER BY d`)).map((r) =>
           String(r["d"]),
         ),
       ),
 
     importEvents: (incoming, opts = {}) =>
-      serial(async () => {
+      write(async () => {
         const at = now();
         const valid = incoming.filter((e) => isSyncEvent(e, deviceId, at));
         const ids = valid.map((e) => e.id);
@@ -1378,7 +1380,7 @@ export async function createRepository(
       }),
 
     takeJoinedProfiles: (devices, sentId = "") =>
-      serial(() =>
+      write(() =>
         driver.transaction(async () => {
           const rows = (
             await driver.exec(
@@ -1413,7 +1415,7 @@ export async function createRepository(
       ),
 
     compact: () =>
-      serial(async () => {
+      write(async () => {
         const result = await driver.transaction(async () => {
           let removed = 0;
           let emptied = 0;
@@ -1644,13 +1646,13 @@ export async function createRepository(
       }),
 
     syncState: () =>
-      serial(async () => {
+      read(async () => {
         const r = (await driver.exec("SELECT value FROM meta WHERE key = 'sync_state'"))[0];
         return r ? json<unknown>(r["value"]) : null;
       }),
 
     setSyncState: (state) =>
-      serial(async () => {
+      write(async () => {
         await driver.exec(
           "INSERT INTO meta (key, value) VALUES ('sync_state', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
           [JSON.stringify(state)],
@@ -1658,7 +1660,7 @@ export async function createRepository(
       }),
 
     events: (sinceId) =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             sinceId === undefined
@@ -1670,7 +1672,7 @@ export async function createRepository(
       ),
 
     lookedUpKeys: (lang, textId) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec(
           `SELECT DISTINCT json_extract(payload, '$.key') AS key, MIN(id) AS first
              FROM events
@@ -1684,7 +1686,7 @@ export async function createRepository(
       }),
 
     lastSnapshot: (lang) =>
-      serial(async () => {
+      read(async () => {
         const rows = await driver.exec("SELECT value FROM meta WHERE key = ?", [
           `snapshot:${lang}`,
         ]);
@@ -1692,23 +1694,23 @@ export async function createRepository(
       }),
 
     hasNewerEvents: () =>
-      serial(
+      read(
         async () =>
           (await driver.exec("SELECT 1 AS x FROM meta WHERE key = 'unapplied_events'")).length > 0,
       ),
 
     eventCount: () =>
-      serial(async () => Number((await driver.exec("SELECT count(*) AS c FROM events"))[0]?.["c"])),
+      read(async () => Number((await driver.exec("SELECT count(*) AS c FROM events"))[0]?.["c"])),
 
     // max(rowid) is O(1) on a rowid table; events are never deleted (append-only triggers).
     head: () =>
-      serial(async () => ({
+      read(async () => ({
         deviceId,
         seq: Number((await driver.exec("SELECT max(rowid) AS s FROM events"))[0]?.["s"] ?? 0),
       })),
 
     conversationEvents: () =>
-      serial(async () =>
+      read(async () =>
         (
           await driver.exec(
             "SELECT * FROM events WHERE type IN ('ConversationStarted','MessageAdded') ORDER BY id",
@@ -1717,7 +1719,7 @@ export async function createRepository(
       ),
 
     generatedSentences: (lang) =>
-      serial(async () =>
+      read(async () =>
         projectGeneratedSentences(
           (
             await driver.exec(
@@ -1729,7 +1731,7 @@ export async function createRepository(
       ),
 
     suggestedWords: (lang) =>
-      serial(async () =>
+      read(async () =>
         projectSuggestedWords(
           (
             await driver.exec(
@@ -1741,7 +1743,7 @@ export async function createRepository(
       ),
 
     examAttempts: (lang) =>
-      serial(async () =>
+      read(async () =>
         projectExamAttempts(
           (
             await driver.exec(
@@ -1753,9 +1755,9 @@ export async function createRepository(
         ),
       ),
 
-    exclusive: (fn) => serial(fn),
+    exclusive: (fn) => write(fn),
 
-    close: () => serial(() => driver.close()),
+    close: () => write(() => driver.close()),
   };
 
   // What is worked out from the log is made again, once a start at most, for any of these reasons:

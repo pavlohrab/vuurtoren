@@ -254,6 +254,39 @@ describe("live practice", () => {
     );
   });
 
+  it("reads the tuned values again after a read that failed at the start of the lesson", async () => {
+    backend();
+    const { repo, services } = await setup();
+    const tuned = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 9 : w));
+    const tune = (params: number[]) =>
+      repo.append({
+        type: "FsrsParamsSet",
+        lang: practiceParamsKey("nl", "gender"),
+        params,
+        reviews: 400,
+        historySize: 400,
+      });
+    await tune(tuned);
+    const read = vi.spyOn(repo, "fsrsParams").mockRejectedValue(new Error("busy"));
+    const lesson = await services.startPractice({ size: 5, skills: ["gender"] });
+    const answered = (ex: Exercise) =>
+      services.answerExercise(ex, {
+        exerciseId: ex.id,
+        answer: ex.answer,
+        hintsUsed: 0,
+        ms: 1500,
+      });
+    await expect(answered(lesson[0]!)).rejects.toThrow("busy");
+    read.mockRestore();
+    // The next answers have them, and keep them when a tuning ends during the lesson.
+    for (const ex of lesson.slice(0, 2)) {
+      const { next, grade } = await answered(ex);
+      const own = review(undefined, ex.key, "gender", grade, next!.lastReview!, tuned);
+      expect(next!.stability).toBe(own.stability);
+      await tune(DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 5 : w)));
+    }
+  });
+
   describe("tuning the skills by itself", () => {
     const TUNED = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 8 ? w + 0.5 : w));
     /** 400 answers in one skill, so it is due, and an optimizer that waits for `finish`. */

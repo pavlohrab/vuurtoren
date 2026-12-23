@@ -164,8 +164,11 @@ interface StarterAdded {
 }
 
 export interface NativeServices {
-  /** Native mode and today's counts (the sidebar badge, Words and Practice); `native` false: connected. */
-  reviewOverview(): Promise<{
+  /**
+   * Native mode and today's counts (the sidebar badge, Words and Practice); `native` false:
+   * connected. `later`: the open screen does not show them, so its own reads go first.
+   */
+  reviewOverview(opts?: { later?: boolean }): Promise<{
     native: boolean;
     due: number;
     fresh: number;
