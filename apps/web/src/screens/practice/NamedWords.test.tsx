@@ -1,0 +1,53 @@
+/** "Practice these words", and what the address starts. */
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AppServices } from "../../services/types.js";
+import { OPTIONS_KEY } from "../practiceOptions.js";
+import { demo, renderApp } from "../today/testKit.js";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe("Practice these words", () => {
+  it("names the words, and leads to the day", async () => {
+    renderApp("/practice?words=huis,kat", demo({ day: "normal" }));
+    expect(await screen.findByRole("button", { name: "Start, 2 words" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Open Today" })).toHaveAttribute("href", "/");
+    expect(screen.queryByText("All due exercises")).toBeNull();
+  });
+
+  it("with words in Anki it has no way to the day", async () => {
+    renderApp("/practice?words=huis,kat", demo({ mode: "connected" }));
+    await screen.findByRole("button", { name: "Start, 2 words" });
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Open Today" })).toBeNull());
+  });
+
+  it("names the first 8 words", async () => {
+    renderApp("/practice?words=a,b,c,d,e,f,g,h,i", demo({ day: "normal" }));
+    expect(await screen.findByText("a, b, c, d, e, f, g, h")).toHaveAttribute("lang", "nl");
+  });
+
+  it("start with no kind left on", async () => {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify({ skills: ["listening"] }));
+    const start = vi.fn(async () => []);
+    renderApp("/practice?words=huis,kat&start=1", {
+      ...demo({ day: "normal" }),
+      startPractice: start,
+    } as AppServices);
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(expect.objectContaining({ keys: ["huis", "kat"] })),
+    );
+  });
+
+  it("start=1 with words in Anki starts a lesson by choice", async () => {
+    const start = vi.fn(async () => []);
+    renderApp("/practice?start=1", {
+      ...demo({ mode: "connected" }),
+      startPractice: start,
+    } as AppServices);
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+});

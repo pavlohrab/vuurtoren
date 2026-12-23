@@ -1,7 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { nextStudyDayStart } from "@app/core";
+import { LESSON_SIZE, nextStudyDayStart } from "@app/core";
 import { dutchVoiceAvailable, useDutchVoice } from "../practice/speech.js";
 import { useServices } from "../services/context.js";
+import { lessonSizeOf } from "../services/todayInput.js";
 import type { CountedOverview, LessonAsk } from "../services/types.js";
 import { readStartOptions } from "./practiceOptions.js";
 
@@ -56,7 +57,13 @@ export function usePracticeOverview({
 } = {}) {
   const services = useServices();
   const client = useQueryClient();
-  const { size, skills: chosen } = options ?? readStartOptions();
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => services.getSettings(),
+    enabled: !options,
+  });
+  const chosen = options?.skills ?? readStartOptions().skills;
+  const size = options?.size ?? (settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE);
   // While the voice check runs only the lesson waits for it. A no asks again without listening.
   const voice = useDutchVoice();
   const skills = voice === false ? chosen.filter((s) => s !== "listening") : chosen;
@@ -89,5 +96,7 @@ export function usePracticeOverview({
       return Math.max(1000, next - now + 100);
     },
     ...query,
+    // Counted with the size of the settings, so not before they are read.
+    enabled: (query.enabled ?? true) && (!!options || !settings.isPending),
   });
 }

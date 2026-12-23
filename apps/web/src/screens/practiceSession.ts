@@ -22,7 +22,7 @@ import {
 import type { AnswerResult, KnownUndo } from "../services/types.js";
 import { saving } from "./answerSaves.js";
 import { isListening } from "./lesson/prepare.js";
-import { countLessonToday, lessonFinished } from "./lessonToday.js";
+import { lessonFinished } from "./lessonToday.js";
 import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
 
@@ -30,8 +30,6 @@ import { WORD_VIEWS } from "./useWordActions.js";
 export const LEAVE_MS = 120;
 /** Continue ignores presses this long after "I know it": it comes where the finger still is. */
 const MARK_REST_MS = 300;
-/** Answers after which leaving a lesson halfway still counts it for today. */
-const LEAVE_COUNTS = 3;
 
 /** One answered exercise of the running session. */
 export interface Answered {
@@ -44,6 +42,7 @@ export interface Resume {
   index: number;
   answered: Answered[];
   skipped: number;
+  unchecked?: number | undefined;
   missed?: ReadonlySet<string> | undefined;
   before?: Before | undefined;
   retried?: ReadonlySet<string> | undefined;
@@ -70,6 +69,8 @@ export interface SessionState {
   streak: number;
   answered: Answered[];
   skipped: number;
+  /** Sentences that went on ungraded after a failed AI check. */
+  unchecked: number;
   /** What of the lesson was answered before this Start. */
   before: Before;
   /** Exercises of the lesson whose first answer was wrong. */
@@ -141,6 +142,7 @@ export function initSession(planned: Exercise[], resume?: Resume, before?: Befor
     streak: 0,
     answered: resume?.answered ?? [],
     skipped: resume?.skipped ?? 0,
+    unchecked: resume?.unchecked ?? 0,
     before: before ?? resume?.before ?? { done: 0, right: 0 },
     missed: resume?.missed ?? new Set(),
     retried: resume?.retried ?? new Set(),
@@ -353,7 +355,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       // Not graded and not counted: no answer, no second go, and the streak stays. The error
       // goes with the press, so a second press does nothing.
       if (!s.checkFailed || s.leaving) return s;
-      const gone = { ...s, error: null, checkFailed: null };
+      const gone = { ...s, error: null, checkFailed: null, unchecked: s.unchecked + 1 };
       return e.moving ? { ...gone, leaving: true, step: s.step + 1 } : advance(gone);
     }
 
@@ -549,6 +551,7 @@ export function usePracticeSession(
       index: at,
       answered,
       skipped,
+      unchecked: now.unchecked,
       missed,
       before,
       retried: now.retried,
@@ -572,7 +575,6 @@ export function usePracticeSession(
       stopSaying();
       const last = latestRef.current;
       if (last.ended) return;
-      if (last.answered.length >= LEAVE_COUNTS) countLessonToday();
       if (sending.current && last.feedback === null)
         keepRef.current({ ...last, feedback: { correct: true } });
     },
@@ -592,7 +594,6 @@ export function usePracticeSession(
     // Coming back, or another lesson, has replaced it by now.
     if (isKept(kept.current)) keep(now);
     if (now.answered.length === was.answered.length) return;
-    if (now.answered.length === LEAVE_COUNTS) countLessonToday();
     leftRef.current?.(now.answered);
   };
 

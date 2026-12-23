@@ -3514,14 +3514,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Left while the words were read: still nothing written.
     if (used) left?.throwIfAborted();
-    rememberSentence(
-      deps.storage,
-      lang,
-      key,
-      exercise.prompt.sentence ?? "",
-      checked.correct,
-      grade,
-    );
     const gradeCard = await cardAnswer(
       lang,
       { ...exercise, key },
@@ -3555,6 +3547,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const { id } = missed.length
       ? (await repo.appendAll([answered, ...missed]))[0]!
       : await repo.append(answered);
+    // After the save: a sentence sent again after a failed one was shown once.
+    rememberSentence(
+      deps.storage,
+      lang,
+      key,
+      exercise.prompt.sentence ?? "",
+      checked.correct,
+      grade,
+    );
     const written = noteMiss(exercise, checked.correct, {
       lang,
       key,

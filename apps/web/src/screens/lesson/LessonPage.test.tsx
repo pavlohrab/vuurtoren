@@ -113,9 +113,15 @@ const shownId = () =>
 /** Answers what is on the screen with the keys, right or wrong, until `enough` or the end. */
 async function answerUntil(app: Opened, enough: () => boolean) {
   for (let step = 0; step < 200; step++) {
-    if (enough() || screen.queryByRole("heading", { name: "Lesson done" })) return;
+    if (enough() || screen.queryByRole("heading", { name: /^Lesson (done|\d+ of \d+ is done)$/ }))
+      return;
     const before = shownId();
-    const card = document.querySelector<HTMLElement>(".practice-card")!;
+    const card = document.querySelector<HTMLElement>(".practice-card");
+    // After the last answer the day is read before its page comes.
+    if (!card) {
+      await screen.findByRole("heading", { level: 1, name: /is done$/ });
+      return;
+    }
     const go = panel() && within(panel()!).queryByRole("button", { name: /^(Continue|Finish)/ });
     const field = card.querySelector<HTMLInputElement>("input, textarea");
     const tiles = within(card).queryByRole("group", { name: "Words" });
@@ -145,7 +151,10 @@ async function wholeLesson(app: Opened) {
   expect(bar()).toBe(`${said.done + 1} of ${said.total}`);
   await answerUntil(app, () => false);
   expect(app.answers().length - before).toBe(left);
-  await app.user.click(screen.getByRole("link", { name: "Back to Today" }));
+  // The end of a day's lesson takes a press from 300 ms on.
+  const away = await screen.findByRole("link", { name: /^(Stop here|Back to Today)$/ });
+  await act(() => new Promise<void>((r) => setTimeout(r, 310)));
+  await app.user.click(away);
   return said;
 }
 

@@ -91,6 +91,37 @@ export function withThe(en: string, noun: boolean): string {
 /** Whether a Dutch word is said with its article, so it is a noun. */
 export const isNoun = (nl: string): boolean => /^(?:de|het) /.test(nl);
 
+/** A meaning without what stands in brackets. */
+const plain = (en: string) => en.replace(/\s*\([^)]*\)/g, "").trim() || en;
+const firstOf = (en: string) => plain(en).split(/[,;]/)[0]!.trim();
+
+/**
+ * How the choices of an exercise are said: each with "the" ("the canal") when all of them can have
+ * it, else each as it is, so that the article gives nothing away.
+ */
+export function choiceWords(ex: Exercise): (choice: string) => string {
+  const all =
+    ex.kind === "meaning-choice" &&
+    !!ex.choices?.every((c) => {
+      const word = ex.pairOf && Object.hasOwn(ex.pairOf, c) ? ex.pairOf[c] : undefined;
+      return !!word && isNoun(word.nl) && withThe(firstOf(c), true) !== firstOf(c);
+    });
+  return all ? (c) => `the ${c}` : (c) => c;
+}
+
+/**
+ * The right choice as the title says it, a noun by its first meaning. Null where it would need an
+ * article that the app can't choose ("Dutch person").
+ */
+export function answerWords(ex: Exercise): string | null {
+  const answer = ex.answer.replace(/\.$/, "");
+  const nl = ex.kind === "meaning-choice" ? ex.pairOf?.[ex.answer]?.nl : undefined;
+  if (!nl || !isNoun(nl)) return answer;
+  const first = firstOf(answer);
+  if (/^\p{Lu}/u.test(first) && !NAMES.has(first)) return null;
+  return choiceWords(ex)(ex.answer) === ex.answer ? first : `the ${first}`;
+}
+
 /** Longer English is an explanation, not a meaning. */
 const MAX_WORDS = 5;
 

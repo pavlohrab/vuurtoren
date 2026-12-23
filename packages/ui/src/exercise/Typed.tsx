@@ -18,6 +18,8 @@ interface FieldProps {
   setText: (text: string) => void;
   answered: boolean;
   checking: boolean;
+  /** The answer is being saved. */
+  saving: boolean;
   /** `?` gives a hint. */
   keys: boolean;
   revealHint: () => void;
@@ -30,6 +32,7 @@ export function AnswerField({
   setText,
   answered,
   checking,
+  saving,
   keys,
   revealHint,
   form,
@@ -63,7 +66,7 @@ export function AnswerField({
       autoCapitalize="off"
       spellCheck={false}
       value={text}
-      readOnly={answered || checking}
+      readOnly={answered || checking || saving}
       // A pasted line break is a space: the answer is one line.
       onChange={(ev) => setText(ev.target.value.replace(/\n+/g, " "))}
       onKeyDown={(ev) => {
@@ -140,6 +143,7 @@ interface HelpLinkProps {
   setHints: Dispatch<SetStateAction<number>>;
   setText: (text: string) => void;
   inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
+  saving: boolean;
 }
 
 /** The help a kind has, as a link under its answer: a hint, or words to start a sentence with. */
@@ -156,9 +160,10 @@ export function HelpLink({
   setHints,
   setText,
   inputRef,
+  saving,
 }: HelpLinkProps) {
   const link = (label: string, onClick: () => void, key?: string) => (
-    <button type="button" className="k-link k-link--sm ex-help" onClick={onClick}>
+    <button type="button" className="k-link k-link--sm ex-help" onClick={() => saving || onClick()}>
       {label}
       <ArrowRight size={14} aria-hidden />
       {key ? (

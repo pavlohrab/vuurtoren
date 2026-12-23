@@ -34,6 +34,8 @@ interface NamedWordsProps {
   noVoice: boolean;
   options: ReactNode;
   native: boolean;
+  /** There is a day to lead to: not with words in Anki. */
+  day: boolean;
 }
 
 /** "Practice these words": the start of a lesson of named words. */
@@ -48,6 +50,7 @@ export function NamedWords({
   noVoice,
   options,
   native,
+  day,
 }: NamedWordsProps) {
   return (
     <>
@@ -67,12 +70,13 @@ export function NamedWords({
         }
         actions={
           <>
-            {focus ? (
-              <Link to="/practice" className="k-btn k-btn--ghost">
-                All due exercises
+            {focus && day ? (
+              <Link to="/" className="k-btn k-btn--ghost">
+                Open Today
               </Link>
             ) : null}
             <Button variant="primary" disabled={loading || (!o && !focus)} onClick={go}>
+              {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
               {startLabel}
             </Button>
           </>

@@ -21,6 +21,10 @@
 .k-result .ex-line {
   margin-top: 4px;
 }
+/* The reading letters have a narrow space, which at this size reads as "degracht". */
+.k-result [lang="nl"] {
+  word-spacing: 0.08em;
+}
 .k-result .ex-strip-dutch {
   display: flex;
   align-items: center;

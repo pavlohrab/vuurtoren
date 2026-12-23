@@ -21,6 +21,8 @@ export type Phase =
       name: "summary";
       answered: Answered[];
       skipped: number;
+      unchecked?: number;
+      counts?: { total: number; right: number };
       empty: boolean;
       ms?: number;
     };

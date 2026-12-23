@@ -84,7 +84,10 @@ export function PracticeGroups({
   head,
   foot,
   end,
+  empty = false,
 }: PracticeSlips & {
+  /** Nothing to practice yet: no words, exercises or games, only the grammar topics. */
+  empty?: boolean;
   wide: boolean;
   weak: LessonSources["weak"] | undefined;
   weakFresh: Fresh;
@@ -148,7 +151,7 @@ export function PracticeGroups({
   );
   const pairs: ChosenLesson = { kinds: ["pairs"] };
   const words =
-    error || hasWords || (!slips && wordsHeight > 0) ? (
+    !empty && (error || hasWords || (!slips && wordsHeight > 0)) ? (
       <Group
         title="Words"
         action={
@@ -215,7 +218,7 @@ export function PracticeGroups({
       />
     </Group>
   );
-  const rest = (
+  const rest = empty ? null : (
     <>
       <Group title="Exercises">
         <ul className="k-list">
