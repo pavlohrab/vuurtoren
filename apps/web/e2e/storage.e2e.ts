@@ -4,6 +4,7 @@
  * new page has to wait for them: it never opens empty, and it never deletes them.
  */
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
+import { prepare } from "./dbWorker.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
@@ -17,26 +18,6 @@ const TITLE = "De tekst die blijft";
 /** The text on Read (a cover writes its title too, and hides it). */
 const theText = (page: Page, title = TITLE) =>
   page.getByText(title).filter({ visible: true }).first();
-
-/** The fakes, and the app's database worker as `dbWorker`, so a test can talk to it. */
-async function prepare(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const Real = window.Worker;
-    window.Worker = class extends Real {
-      constructor(url: string | URL, opts?: WorkerOptions) {
-        super(url, opts);
-        if (!/\/worker-/.test(String(url))) return;
-        Object.assign(window, { dbWorker: this });
-        // What `stopAt` below sends.
-        this.addEventListener("message", (ev: MessageEvent<{ id: number }>) => {
-          if (ev.data.id === -2) Object.assign(window, { stopped: true });
-        });
-      }
-    };
-  });
-  await fakeNlp(page);
-  await fakeAnki(page);
-}
 
 /** A learner with one text of their own, on Read. */
 async function withOneText(page: Page): Promise<void> {
