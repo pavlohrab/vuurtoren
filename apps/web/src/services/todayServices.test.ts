@@ -40,14 +40,8 @@ describe("the contract of Today's data", () => {
       met: null,
       mistakes: null,
       more: { ...slips.more, usedToday: false },
-      topics: [
-        {
-          id: "dates-and-time",
-          title: "Dates, days and telling the time",
-          percent: null,
-          state: "new",
-        },
-      ],
+      // No topic was counted yet, so none has sentences to practice.
+      topics: [],
     });
     expect(await services.todayFirst()).toBe("lesson");
     expect(await services.weather()).toBeNull();
