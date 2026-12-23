@@ -9,6 +9,7 @@ import { NEW_TEXTS } from "../../texts050.js";
 import { demo, renderApp } from "./testKit.js";
 import { libraryCoverage } from "../Progress.js";
 import { shelfRows } from "../library/shelving.js";
+import { nextStory, storyToStart } from "../../services/stories.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
 function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}) {
@@ -192,6 +193,36 @@ describe("Today: Continue reading", () => {
     expect(within(today).getByRole("link", { name: "Library" })).toHaveAttribute(
       "href",
       "/library",
+    );
+  });
+
+  it("every story of the level opened: a story of the next one, not Nothing open", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    for (let c = storyToStart(covers); c; c = storyToStart(covers)) c.textId = "opened";
+    const next = nextStory(covers)!;
+    setup({ listTexts: async () => [], storyShelf: async () => covers });
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    expect(await within(today).findByRole("heading", { level: 3, name: next.title })).toBeVisible();
+    expect(within(today).queryByText(NEW_TEXTS.noStory)).toBeNull();
+  });
+
+  it("the next story's first line comes with the shelf, not with all the stories", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    const shelf = covers.map((c) => ({ ...c, line: "Zin van de plank." }));
+    setup({ listTexts: async () => [], storyShelf: async () => shelf });
+    expect(await screen.findByText("Zin van de plank.")).toBeVisible();
+  });
+
+  it("the loading card keeps room for the title shown last", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 2, pages: 5 });
+    setup({ listTexts: async () => [book] });
+    await screen.findByRole("heading", { level: 3, name: "Het boek" });
+    cleanup();
+    const never = () => new Promise<never>(() => {});
+    setup({ listTexts: never });
+    await screen.findByRole("region", { name: "Continue reading" });
+    expect(document.querySelector(".td-reading [data-waiting] .cr-t")).toHaveTextContent(
+      "Het boek",
     );
   });
 

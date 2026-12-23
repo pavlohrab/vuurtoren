@@ -9,7 +9,7 @@ import { type CSSProperties, type ReactNode } from "react";
 import { Button, SectionHead, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
-import { loadStories, readStartLevel, storyToStart } from "../../services/stories.js";
+import { loadStories, nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import type { TextListItem } from "../../services/types.js";
 import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
@@ -71,7 +71,9 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
   } else {
     // Nothing was ever opened or added.
     title = texts.data?.length === 0 ? "Your first story" : "A story at your level";
-    const story = stories.data ? storyToStart(stories.data, readStartLevel()) : null;
+    const story = stories.data
+      ? (storyToStart(stories.data, readStartLevel()) ?? nextStory(stories.data, readStartLevel()))
+      : null;
     body = story ? (
       <Story story={story} main={main} />
     ) : (
