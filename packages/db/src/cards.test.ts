@@ -43,7 +43,7 @@ const ctx = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: 
 const mature = answerCard(answerCard(undefined, 4, T0 - 90 * DAY, ctx), 4, T0 - 40 * DAY, ctx);
 
 /** Two imported notes (one mature, one new) and their history. */
-const imported: AppEvent = {
+const imported: Extract<AppEvent, { type: "NativeNotesAdded" }> = {
   type: "NativeNotesAdded",
   lang: "nl",
   origin: "apkg",
@@ -1554,5 +1554,38 @@ describe("native cards on two devices", () => {
     expect((await repo.compact()).removed).toBe(0);
     await repo.rebuild();
     expect(await tables()).toEqual(live);
+  });
+});
+
+describe("making imported words Vuurtoren words", () => {
+  /**
+   * With the index on `lang` first, SQLite read the whole list of the event again for each note and
+   * card of the language.
+   */
+  it("finds each note and card by its id", async () => {
+    const driver = await createNodeDriver();
+    const plans: string[] = [];
+    const repo = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/^UPDATE native_(notes SET notetype_id|cards SET deck)/.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    await repo.append(imported);
+    await repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [],
+      decks: [],
+      notes: imported.notes,
+      cards: [{ id: 101, deck: "Dutch", position: 1 }],
+    });
+    expect(plans.filter((p) => p.includes("native_"))).toEqual([
+      "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
+      "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
+    ]);
   });
 });
