@@ -1703,6 +1703,33 @@
 .practice-card .ex-foot::before {
   content: none;
 }
+/* On its side a phone has the width for two answers beside each other. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  .practice-card .ex-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* The keyboard on a phone on its side leaves about 216 px: the counts wait, and the line, the task,
+   the field and Check stand close together. */
+@media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
+  :root[data-screen-keyboard] .k-lesson:has(.practice-card) {
+    .k-lesson-counts {
+      display: none;
+    }
+    .k-lesson-head {
+      padding-bottom: 4px;
+    }
+    .k-lesson-scroll {
+      scroll-padding-bottom: calc(var(--lesson-band, 0px) + var(--s-1));
+    }
+    .ex-card {
+      gap: var(--s-2);
+    }
+    .ex-foot {
+      padding: 6px 0 calc(8px + var(--safe-bottom));
+    }
+  }
+}
 .practice-card .ex-strip[data-writing-feedback] {
   position: relative;
   overflow-wrap: anywhere;

@@ -1099,3 +1099,138 @@ test.describe("a new word in a lesson at 412px", () => {
     }
   });
 });
+
+test.describe("a phone on its side, 915 x 412", () => {
+  test.use({
+    viewport: { width: 915, height: 412 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  const turn = (page: Page, side: boolean) =>
+    page.setViewportSize(side ? { width: 915, height: 412 } : { width: 412, height: 915 });
+  const sideways = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  test("keeps the tabs and the phone's layout", async ({ page }) => {
+    await page.goto("/?demo");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    for (const [url, tab] of [
+      ["/", "Today"],
+      ["/library", "Library"],
+      ["/words", "Words"],
+      ["/practice", "Practice"],
+    ] as const) {
+      await page.goto(url);
+      await expect(page.locator("#content h1").first()).toBeVisible();
+      await expect(bar.locator(".nav-link")).toHaveCount(5);
+      await expect(bar.getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+      const b = (await bar.boundingBox())!;
+      expect(b).toMatchObject({ x: 0, width: 915 });
+      expect(b.y + b.height).toBeCloseTo(412, 0);
+      for (const link of await bar.locator(".nav-link").all())
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+      expect(await sideways(page)).toBe(0);
+      // The page's own edge and title, as on the upright phone.
+      expect((await page.locator("#content h1").first().boundingBox())!.x).toBeCloseTo(16, 0);
+      await expect(page.locator("#content h1").first()).toHaveCSS("font-size", "34px");
+    }
+  });
+
+  test("the reader keeps its own layout: one page and no tabs", async ({ page }) => {
+    await page.goto("/?demo");
+    await page.goto("/read/t-regen");
+    await expect(page.locator(".reader-page[data-book]")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".sidebar")).toBeHidden();
+    await expect(page.locator(".book[data-spread]")).toHaveCount(0);
+  });
+
+  test("a phone that turns keeps More open", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    await page.getByRole("button", { name: "More" }).click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await expect(more).toBeVisible();
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(page.getByRole("button", { name: "More" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(more).toBeVisible();
+      await expect(more.getByRole("link", { name: "Settings" })).toBeInViewport();
+    }
+  });
+
+  test("a phone that turns keeps the place on the page", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(title).toBeInViewport();
+    }
+  });
+
+  test("a lesson is 640 px wide in the middle, and turning keeps the answer", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await field.fill("bru");
+    await turn(page, true);
+    await expect(field).toHaveValue("bru");
+    const column = (await page.locator(".k-lesson-column").boundingBox())!;
+    expect(column.width).toBe(640);
+    expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a lesson's answers stand two by two, all four in view", async ({ page }) => {
+    await page.goto("/practice?words=gracht&start=1&demo");
+    const answers = page.locator(".practice-card .ex-choice");
+    await expect(answers).toHaveCount(4, { timeout: 20_000 });
+    const [a, b, c] = await answers.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(b!.y).toBe(a!.y);
+    expect(c!.x).toBe(a!.x);
+    expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(8);
+    for (const answer of await answers.all()) await expect(answer).toBeInViewport({ ratio: 1 });
+  });
+
+  test("with the keyboard open the sentence, the field and Check are in view", async ({ page }) => {
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "Your answer" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(400);
+    await field.tap();
+    await field.fill("bru");
+    // The keyboard of the mock's CP-08b is 196 px high.
+    await page.setViewportSize({ width: 915, height: 216 });
+    for (const part of [
+      page.locator(".ex-prompt").first(),
+      field,
+      page.getByRole("button", { name: /^Check/ }),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + 2, r.bottom - 2].every((y) =>
+              el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+            );
+          }),
+        )
+        .toBe(true);
+    }
+    await expect(field).toHaveValue("bru");
+    await expect(field).toBeFocused();
+  });
+});
