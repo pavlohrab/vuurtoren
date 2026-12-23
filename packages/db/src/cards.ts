@@ -48,6 +48,7 @@ import {
   firstInAnki,
   holdsOf,
   importedHold,
+  onHoldInAnki,
 } from "./cards-hold.js";
 import {
   deckOptions,
@@ -159,7 +160,7 @@ async function changeCards(
   driver: SqlDriver,
   changes: readonly NativeCardChange[],
   paramsInUse: boolean,
-  reverse: boolean,
+  reason: Extract<AppEvent, { type: "NativeCardsChanged" }>["reason"],
   notSooner: boolean,
   /** Cards made new again: when, and whether the learner asked for that ("Learn it again"). */
   again: { at: number; asked: boolean },
@@ -205,8 +206,17 @@ async function changeCards(
   for (const c of changes) {
     const card = cards.get(c.cardId);
     if (!card) continue;
+    // The setting gives back no card that Anki has on hold: it is on hold for that now.
+    if (reason === "reverse" && c.suspended === false && card.held && onHoldInAnki(card.inAnki)) {
+      card.held = 0;
+      card.set.held = true;
+      continue;
+    }
     if (c.schedule !== undefined || c.suspended !== undefined)
-      card.inAnki = changedHere(card.inAnki);
+      card.inAnki = changedHere(card.inAnki, {
+        known: reason === "known",
+        ...(reason === "undo" && !again.asked ? { undoneAt: again.at } : {}),
+      });
     if (c.schedule !== undefined) {
       const beside = notSooner && c.schedule && card.schedule !== null;
       schedule(
@@ -229,7 +239,7 @@ async function changeCards(
     if (c.suspended !== undefined) {
       // On a card that is on hold already the setting changes nothing. An "I know it" takes a card
       // off hold and its Undo puts it back, so the reason stays with the card.
-      if (reverse && !(c.suspended && card.suspended === 1)) {
+      if (reason === "reverse" && !(c.suspended && card.suspended === 1)) {
         card.held = c.suspended ? 1 : 0;
         card.set.held = true;
       }
@@ -691,7 +701,7 @@ export async function applyNativeEvent(
         driver,
         await mergedChanges(driver, e),
         paramsInUse,
-        e.reason === "reverse",
+        e.reason,
         e.reason === "known" && e.notSooner === true,
         { at: ctx.createdAt, asked: e.again === true },
       );

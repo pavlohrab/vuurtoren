@@ -13,8 +13,12 @@ interface InAnki {
   at: number;
   /** Per card in Anki (a joined card has more of them): its hold, and its newest answer there. */
   cards: Record<string, { hold: boolean; last?: number }>;
-  /** The learner changed the card here since: a mark, "Learn it again", or its hold. */
+  /** The learner changed the card here since: "Learn it again", or its hold. */
   here?: true;
+  /** Marked "I know it" here since. */
+  known?: true;
+  /** When the Undo of that mark was, weighed like an answer: the card is as it was before. */
+  undone?: number;
   /** That import put it on hold. */
   put?: true;
 }
@@ -73,6 +77,17 @@ function holdOf(cards: InAnki["cards"]): boolean | undefined {
   return deciding.length ? deciding.every((c) => c.hold) : undefined;
 }
 
+/**
+ * Whether an import of these has something to write about the hold. For a card that the setting
+ * holds that is Anki's own hold, which the setting asks for when it is turned on.
+ */
+export function changesHold(card: HoldState, files: readonly ImportedHold[]): boolean {
+  const next = holdAfter(card, files, 0);
+  if (!next) return false;
+  const was = holdOf(card.inAnki?.cards ?? {}) ?? false;
+  return next.suspended !== card.suspended || (card.held && holdOf(next.inAnki.cards) !== was);
+}
+
 /** The hold of a card after an import, or undefined when the file is an older one. */
 export function holdAfter(
   card: HoldState,
@@ -87,11 +102,13 @@ export function holdAfter(
   // By the second, as answers are compared: Anki's copy of an answer given here is not older.
   const second = (t: number) => Math.floor(t / 1000);
   const last = Math.max(...files.map((f) => f.last ?? -Infinity));
+  const here = Math.max(card.answered ?? -Infinity, card.inAnki?.undone ?? -Infinity);
   const stays =
     now === (holdOf(was) ?? card.suspended) ||
     card.held ||
     card.inAnki?.here === true ||
-    second(card.answered ?? -Infinity) > second(last);
+    card.inAnki?.known === true ||
+    second(here) > second(last);
   const suspended = stays ? card.suspended : now;
   const put = suspended && (!card.suspended || card.inAnki?.put === true);
   return { suspended, inAnki: { at, cards, ...(put ? { put } : {}) } };
@@ -150,11 +167,24 @@ export async function applyHolds(
     );
 }
 
-/** `in_anki` of a card that the learner changed here. */
-export function changedHere(inAnki: string | null): string {
-  const was: InAnki = inAnki === null ? { at: 0, cards: {} } : json<InAnki>(inAnki);
-  return JSON.stringify({ at: was.at, cards: was.cards, here: true } satisfies InAnki);
+/** `in_anki` of a card that the learner changed here. An Undo of "I know it" has its time. */
+export function changedHere(
+  inAnki: string | null,
+  change: { known?: boolean; undoneAt?: number },
+): string {
+  const next: InAnki = inAnki === null ? { at: 0, cards: {} } : json<InAnki>(inAnki);
+  delete next.put;
+  if (change.undoneAt !== undefined) {
+    delete next.known;
+    next.undone = change.undoneAt;
+  } else if (change.known) next.known = true;
+  else next.here = true;
+  return JSON.stringify(next);
 }
+
+/** Whether Anki had the card on hold at the last import. */
+export const onHoldInAnki = (inAnki: string | null): boolean =>
+  inAnki !== null && holdOf(json<InAnki>(inAnki).cards) === true;
 
 /**
  * An answer given here to a card that an import put on hold: the device that gave it did not know
@@ -179,6 +209,8 @@ export function joinedInAnki(list: readonly (string | null)[], suspended: boolea
     at: Math.min(...from.map((x) => x.at)),
     cards: Object.assign({}, ...from.map((x) => x.cards)) as InAnki["cards"],
     ...(from.some((x) => x.here) ? { here: true } : {}),
+    ...(from.some((x) => x.known) ? { known: true } : {}),
+    ...(from.some((x) => x.undone) ? { undone: Math.max(...from.map((x) => x.undone ?? 0)) } : {}),
     ...(suspended && from.some((x) => x.put) ? { put: true } : {}),
   } satisfies InAnki);
 }

@@ -580,6 +580,58 @@ describe("a card on hold", () => {
     expect((await tables(d)).cards.filter((c) => c["suspended"] === 1)).toHaveLength(300);
   });
 
+  it.each([
+    ["answered in Anki after it: Anki's hold", 3, false],
+    ["answered in Anki before it: the card stays", 40, true],
+  ])("'I know it' and its Undo, %s", async (_, day, hold) => {
+    const d = await one(async (x) => {
+      await bring(x, at([], true));
+      clock = T0 + day * DAY;
+      const previous = (await scheduleOf(x))!;
+      await known(x, day);
+      await x.repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: [{ cardId: 200, schedule: previous, suspended: true }],
+      });
+      await bring(x, at([6], false));
+    });
+    expect(await onHold(d)).toBe(hold);
+  });
+
+  it("the Undo of 'I know it' leaves what was done before it", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], true));
+      await change(x, 2, "first", false);
+      await change(x, 2, "first", true);
+      const previous = (await scheduleOf(x))!;
+      await known(x, 3);
+      await x.repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: [{ cardId: 200, schedule: previous, suspended: true }],
+      });
+      await bring(x, at([6], false));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  it("held by the setting and then put on hold in Anki: the setting leaves it on hold", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      await change(x, 3, "reverse", true);
+      await bring(x, at([], true));
+      expect(await bring(x, at([], true))).toEqual([]);
+      await change(x, 4, "reverse", false);
+      expect(await onHold(x)).toBe(true);
+      // Taken off hold in Anki, it comes back like any other card.
+      await bring(x, at([], false));
+    });
+    expect(await onHold(d)).toBe(false);
+  });
+
   it("an older file changes nothing", async () => {
     for (const now of [true, false]) {
       const d = await one(async (x) => {
@@ -990,8 +1042,12 @@ describe("random histories of one card", () => {
         answersHere.delete(e.reviewId);
       } else if (e.type === "NativeCardsChanged") {
         const next = e.changes[0]!.suspended!;
-        if (e.reason === "reverse" && !(hold && next)) setting = next;
-        [hold, changed, byImport] = [next, true, false];
+        // The setting gives back no card that Anki has on hold.
+        if (e.reason === "reverse" && !next && setting && anki?.hold) setting = false;
+        else {
+          if (e.reason === "reverse" && !(hold && next)) setting = next;
+          [hold, changed, byImport] = [next, true, false];
+        }
       } else if (e.type === "NativeNotesAdded" || e.type === "NativeReviewsAdded") {
         const ids = (e.reviews ?? []).map(sameAnswerId);
         const fresh = ids.some((a) => !known.has(a));
