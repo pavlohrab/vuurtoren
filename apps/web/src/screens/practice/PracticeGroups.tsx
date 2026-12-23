@@ -4,13 +4,14 @@ import { ArrowRight, Lighthouse } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { ExerciseKind } from "@app/core";
 import { RowLink, SectionHead, Skeleton, Slip } from "@app/ui";
-import type { Slips } from "../../services/todayTypes.js";
 import type { LessonSources, PracticeOptions, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { countLine } from "../../todayText.js";
 import { BackTomorrow } from "./BackTomorrow.js";
 import { GrammarTopics } from "./GrammarGroup.js";
+import { usePlace } from "./usePlace.js";
+import type { Fresh, PracticeSlips } from "./usePracticeSlips.js";
 import "./practice.css";
 
 /** A lesson of one kind, of named words, or "more": the next new words. */
@@ -63,25 +64,29 @@ const EXERCISES: { id: string; kind: ExerciseKind; label: ReactNode }[] = [
 
 export function PracticeGroups({
   slips,
+  fresh,
+  error,
+  retry,
   onStart,
   busy,
   failed,
   wide,
   weak,
+  weakFresh,
   tomorrow,
   head,
   foot,
   end,
-}: {
+}: PracticeSlips & {
   wide: boolean;
   weak: LessonSources["weak"] | undefined;
-  tomorrow: string[];
+  weakFresh: Fresh;
+  /** Undefined until it is read. */
+  tomorrow: string[] | undefined;
   /** Before the groups, after them, and last. */
   head: ReactNode;
   foot: ReactNode;
   end: ReactNode;
-  /** Undefined until they are read. */
-  slips: Slips | undefined;
   onStart: (o: ChosenLesson, from: string) => void;
   busy: string | null;
   failed: Failed | null;
@@ -112,15 +117,21 @@ export function PracticeGroups({
       words={words}
       {...(extra.line ? { line: extra.line } : {})}
       {...(extra.missed ? { missed: true } : {})}
-      onOpen={() => onStart(o, from)}
-      busy={busy === from}
+      {...(fresh === "now" || busy === from
+        ? { onOpen: () => onStart(o, from), busy: busy === from }
+        : { held: fresh === "old" ? ("hidden" as const) : ("shown" as const) })}
       error={said(from, o)}
     />
   );
   const { more, mistakes, met } = slips ?? {};
+  const hasWords = !!(more || mistakes || met);
+  // By the size of the screen, as the slips stand differently on it. Usual: three slips.
+  const at = wide ? "wide" : "phone";
+  const room = usePlace(`words.${at}`, wide ? 243 : 285, !!slips && !error, !hasWords);
+  const later = usePlace(`tomorrow.${at}`, 0, wide && !!tomorrow, !tomorrow?.length);
   const pairs: ChosenLesson = { kinds: ["pairs"] };
   const words =
-    !slips || more || mistakes || met ? (
+    error || hasWords || (!slips && room.height > 0) ? (
       <Group
         title="Words"
         action={
@@ -129,8 +140,10 @@ export function PracticeGroups({
           </Link>
         }
       >
-        {slips ? (
-          <div className="k-slips">
+        {error ? (
+          <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
+        ) : slips ? (
+          <div className="k-slips" ref={room.ref}>
             {more
               ? slip("more", "More new words", more.keys, more.words, "more", {
                   big: `+${more.keys.length}`,
@@ -158,9 +171,13 @@ export function PracticeGroups({
               : null}
           </div>
         ) : (
-          <Skeleton style={{ width: "100%", height: 108, borderRadius: 0 }} />
+          <Skeleton style={{ width: "100%", height: room.height, borderRadius: 0 }} />
         )}
-        {wide ? <BackTomorrow words={tomorrow} /> : null}
+        {wide ? (
+          <div ref={later.ref} style={tomorrow ? undefined : { height: later.height }}>
+            <BackTomorrow words={tomorrow ?? []} />
+          </div>
+        ) : null}
       </Group>
     ) : null;
   const grammar = (
@@ -172,7 +189,12 @@ export function PracticeGroups({
         </Link>
       }
     >
-      <GrammarTopics topics={slips?.topics} weak={weak} />
+      <GrammarTopics
+        topics={error ? [] : slips?.topics}
+        weak={weak}
+        fresh={fresh}
+        weakFresh={weakFresh}
+      />
     </Group>
   );
   const rest = (

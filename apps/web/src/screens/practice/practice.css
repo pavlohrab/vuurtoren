@@ -10,6 +10,10 @@
   padding-block: 6px;
   overflow-wrap: anywhere;
 }
+/* The mock has the same space between the groups at both sizes. */
+.practice-form.practice-main {
+  gap: 32px;
+}
 /* The page's column starts its children at the left; these fill it. */
 .practice-main > .pg-day,
 .practice-main > .pg-group {
@@ -32,7 +36,7 @@
   border-top: 0;
 }
 .pg-back {
-  margin-top: 14px;
+  padding-top: 14px;
   overflow-wrap: anywhere;
 }
 .pg-back p {
@@ -56,7 +60,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 18px;
+  gap: 32px;
   min-width: 0;
 }
 /* The mock's two columns are wider than a list page. */

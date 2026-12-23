@@ -27,13 +27,16 @@ export type SlipProps = SlipContent &
         link?: never;
       }
     | { link: LinkElement; onOpen?: never; busy?: never }
+    /** Held while its content is read again: no button. `hidden` also hides content known to be old. */
+    | { held: "shown" | "hidden"; onOpen?: never; link?: never; busy?: never }
   );
 
 /** A small framed button or link (element 10). Slips stand in a `.k-slips` box, two in a row. */
 export function Slip(p: SlipProps) {
   const { title, big, words, missed, line, onOpen, link, busy, error, meter } = p;
+  const held = "held" in p ? p.held : undefined;
   return (
-    <div className="k-slip-cell">
+    <div className="k-slip-cell" data-held={held} aria-hidden={held === "hidden" || undefined}>
       <Opener className="k-slip" link={link} onOpen={onOpen} busy={busy}>
         <span className="k-slip-head">
           <span className="k-slip-t">{title}</span>{" "}

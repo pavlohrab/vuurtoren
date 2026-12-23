@@ -1,0 +1,118 @@
+/**
+ * The one rule for numbers that go by what the learner did: whatever writes an answer, a tap, a
+ * card or a mark makes every number that reads them old. The rule stands around the services, so a
+ * page can't forget it.
+ */
+import type { Query, QueryClient } from "@tanstack/react-query";
+import type { AppServices } from "./services/types.js";
+import { TODAY_KEYS } from "./todayQuery.js";
+
+/** What reads the answers, taps, words and cards, by the first part of its key. */
+const READERS: ReadonlySet<unknown> = new Set([
+  ...TODAY_KEYS.map(([key]) => key),
+  "moreToday",
+  "firstWeek",
+  "practice",
+  "review",
+  "activity",
+  "progress",
+  "words",
+  "learner",
+  "textWords",
+  "texts",
+  "suggested-words",
+  "route",
+]);
+/** Those of grammar that go by answers. The others ask the server and go by texts. */
+const GRAMMAR: ReadonlySet<unknown> = new Set(["scores", "practised"]);
+/** Offers with a number that start a lesson. On screen they are read again at once. */
+const OFFERS: ReadonlySet<unknown> = new Set(["slips", "moreToday"]);
+
+type Writer = {
+  [K in keyof AppServices]-?: NonNullable<AppServices[K]> extends (
+    ...args: never[]
+  ) => Promise<unknown>
+    ? K
+    : never;
+}[keyof AppServices];
+
+/** The services that write them. A sync tells `learnerChanged` itself, once changes came in. */
+const WRITERS: ReadonlySet<PropertyKey> = new Set<Writer>([
+  "answerExercise",
+  "creditRung",
+  "markTopicPractised",
+  "answerReview",
+  "undoReview",
+  "recordLookup",
+  "recordClozeAnswer",
+  "finishSegment",
+  "markNotRead",
+  "deleteText",
+  "addToAnki",
+  "addSuggestedToAnki",
+  "removeWord",
+  "dismissSuggestion",
+  "learnNext",
+  "markKnown",
+  "undoKnown",
+  "resetWordState",
+  "relearnWord",
+  "setWordState",
+  "savePlacement",
+  "mergeWords",
+  "mergePair",
+  "addStarterLevels",
+  "setStarterFrom",
+  "addUnitWords",
+  "addMissingUnitWords",
+  "learnNextForUnit",
+  "importPackage",
+  "convertAnkiWords",
+  "moveFromAnki",
+  "saveSettings",
+]);
+/** A tap in a text is one word met: nothing but the offers goes by it. */
+const TAPS: ReadonlySet<PropertyKey> = new Set<Writer>(["recordLookup"]);
+
+const reads = ({ queryKey: [first, second] }: Query): boolean =>
+  READERS.has(first) || (first === "grammar" && GRAMMAR.has(second));
+
+/**
+ * Something was written: what reads it is old, and is read again when it is next shown. Only offers
+ * on the screen are read again at once, so a lesson starts no reads with its answers. A read
+ * that began before the write would come back as new with old numbers: it is dropped, or begins again
+ * when a page waits for it.
+ */
+export async function learnerChanged(qc: QueryClient, onlyOffers = false): Promise<void> {
+  const old = (q: Query) => (onlyOffers ? OFFERS.has(q.queryKey[0]) : reads(q));
+  const underWay = (q: Query) => q.state.fetchStatus === "fetching";
+  const again = new Set(
+    qc
+      .getQueryCache()
+      .findAll({ type: "active", predicate: old })
+      .filter((q) => OFFERS.has(q.queryKey[0]) || underWay(q)),
+  );
+  // Also a first read: a refetch alone would wait for the one that is under way.
+  await qc.cancelQueries({ predicate: (q) => old(q) && underWay(q) });
+  void qc.invalidateQueries({ predicate: old, refetchType: "none" });
+  void qc.refetchQueries({ predicate: (q) => again.has(q) });
+}
+
+/** The services, with the rule around those that write. */
+export function watchLearner(services: AppServices, qc: QueryClient): AppServices {
+  type Call = (...args: unknown[]) => Promise<unknown>;
+  return new Proxy(services, {
+    get(target, name, receiver) {
+      const value: unknown = Reflect.get(target, name, receiver);
+      if (!WRITERS.has(name) || typeof value !== "function") return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await (value as Call).apply(target, args);
+        } finally {
+          // Also after a failure: a part of it can be saved.
+          await learnerChanged(qc, TAPS.has(name));
+        }
+      };
+    },
+  });
+}

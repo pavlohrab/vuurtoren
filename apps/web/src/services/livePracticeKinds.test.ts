@@ -1,4 +1,5 @@
 /** A lesson by choice of one kind of exercise, or of pairs (S9, S22). */
+import { ServerUnreachableError } from "./errors.js";
 import {
   type AnalyzedToken,
   type Exercise,
@@ -723,9 +724,10 @@ describe("a language server that does not answer", () => {
     "%s waits once for 200 words that cannot be asked, not once a batch",
     async (kind) => {
       const { kit } = await hanging({ words: started(200), pos: "verb" });
-      const { ms, result } = await waited(() => lesson(kit, kind));
+      const { ms, result } = await waited(() => lesson(kit, kind).catch((e: unknown) => e));
       expect(ms).toBeLessThanOrEqual(LIMIT);
-      expect(result).toEqual([]);
+      // Only the server knows whether they can be asked, and it did not answer.
+      expect(result).toBeInstanceOf(ServerUnreachableError);
       expect(vi.getTimerCount()).toBeLessThanOrEqual(4);
     },
   );

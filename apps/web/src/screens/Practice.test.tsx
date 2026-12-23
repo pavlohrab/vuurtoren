@@ -1,4 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { rememberTopicEntry } from "./practiceReturn.js";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -121,6 +122,18 @@ afterEach(() => {
   Reflect.deleteProperty(window, "speechSynthesis");
 });
 
+/** Leaves the lesson as its own grammar link does, and comes back with Back. */
+async function toGrammarAndBack(
+  history: ReturnType<typeof createMemoryHistory>,
+  there: () => unknown = () => {},
+) {
+  rememberTopicEntry(history.location.state.__TSR_key);
+  act(() => history.push("/grammar"));
+  await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
+  await there();
+  act(() => history.back());
+}
+
 describe("Practice start view", () => {
   // Grammar is a chunk of its own. Its first load can take longer than one findBy waits.
   beforeAll(() => import("./grammar/Grammar.js"));
@@ -237,9 +250,7 @@ describe("Practice start view", () => {
     const { user, history, services } = setup();
     await begin(user);
     await place(`1 of ${MOCK_EXERCISES.length}`);
-    await history.push("/grammar");
-    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
-    await history.push("/practice");
+    await toGrammarAndBack(history);
     await place(`1 of ${MOCK_EXERCISES.length}`);
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     expect(services.startPractice).toHaveBeenCalledTimes(1);
@@ -402,9 +413,7 @@ describe("Practice session", () => {
     const user = userEvent.setup();
     await begin(user);
     await place("1 of 1");
-    await history.push("/grammar");
-    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
-    await history.push("/practice");
+    await toGrammarAndBack(history);
     await place("1 of 1");
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
@@ -1327,18 +1336,11 @@ describe("I know it on a new word", () => {
     expect(button(/Continue/)).toBeEnabled();
   });
 
-  /** Leaves for Words and comes back: the kept lesson. */
-  async function leaveAndReturn(history: ReturnType<typeof createMemoryHistory>) {
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    act(() => history.push("/practice?words=kat"));
-    await screen.findByRole("region", { name: "Exercise" });
-  }
-
   it("left after the mark, the lesson goes on without the word", async () => {
     const { services, history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")]);
     await userEvent.click(await known());
-    await leaveAndReturn(history);
+    await toGrammarAndBack(history);
+    await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText("huis-en")).toBeVisible();
     expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     expect(services.undoKnown).not.toHaveBeenCalled();
@@ -1362,10 +1364,7 @@ describe("I know it on a new word", () => {
     });
     await userEvent.click(await known());
     await waitFor(() => expect(mark.run).toHaveBeenCalled());
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    await mark.done();
-    act(() => history.push("/practice?words=kat"));
+    await toGrammarAndBack(history, mark.done);
     await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText("huis-en")).toBeVisible();
     expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
@@ -1381,10 +1380,7 @@ describe("I know it on a new word", () => {
     });
     await userEvent.click(await known());
     await userEvent.click(button("Undo"));
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    await (how === "saved" ? undo.done() : undo.fail());
-    act(() => history.push("/practice?words=kat"));
+    await toGrammarAndBack(history, how === "saved" ? undo.done : undo.fail);
     await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText(meaning)).toBeVisible();
     expect(bar()).toHaveAttribute("aria-valuetext", count);
@@ -1507,7 +1503,7 @@ describe("a sentence the AI can't check", () => {
     expect(localStorage.getItem("vuurtoren.practice.today")).toBeNull();
   });
 
-  it("offers the AI settings for a refused key, and coming back finds the same exercise", async () => {
+  it("offers the AI settings for a refused key, and coming back finds the page", async () => {
     const { user, history } = await failing(
       [sentence("fiets"), sentence("huis")],
       new AIError("401: bad key", "auth", 401),
@@ -1519,9 +1515,10 @@ describe("a sentence the AI can't check", () => {
     // The lesson is off the screen before we go back.
     expect(await screen.findByRole("button", { name: "Test connection" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument();
+    // Only a grammar page keeps a lesson: this one is over.
     history.back();
-    await place("1 of 2");
-    expect(field()).toHaveValue("");
+    expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Your answer" })).toBeNull();
   });
 
   it("says a locked key is locked, with Continue and the AI settings", async () => {
@@ -1546,10 +1543,7 @@ describe("a sentence the AI can't check", () => {
       "Ik fiets.{Enter}",
     );
     expect(signal?.aborted).toBe(false);
-    void app.history.push("/settings?section=ai");
-    await screen.findByRole("button", { name: "Test connection" });
-    expect(signal?.aborted).toBe(true);
-    app.history.back();
+    await toGrammarAndBack(app.history, () => expect(signal?.aborted).toBe(true));
     await place("1 of 2");
     expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
   });

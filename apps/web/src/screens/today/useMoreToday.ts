@@ -10,7 +10,8 @@ import { todayQuery } from "../../todayQuery.js";
 type Tomorrow = NonNullable<Awaited<ReturnType<AppServices["tomorrowDue"]>>>;
 type MoreToday =
   | { name: "wait" }
-  | { name: "due" | "new"; words: number }
+  /** `old` while the number of an earlier reading stands there: it starts nothing. */
+  | { name: "due" | "new"; words: number; old: boolean }
   /** Null when nothing is known of tomorrow, undefined while it is asked. */
   | { name: "tomorrow"; tomorrow: Tomorrow | null | undefined };
 
@@ -39,11 +40,15 @@ export function useMoreToday() {
   const now: MoreToday = due.isPending
     ? { name: "wait" }
     : due.data
-      ? { name: "due", words: due.data.refs.length }
+      ? { name: "due", words: due.data.refs.length, old: due.isPlaceholderData || due.isFetching }
       : slips.isPending
         ? { name: "wait" }
         : !due.isError && more && !more.usedToday
-          ? { name: "new", words: more.keys.length }
+          ? {
+              name: "new",
+              words: more.keys.length,
+              old: [due, slips].some((q) => q.isPlaceholderData || q.isFetching),
+            }
           : { name: "tomorrow", tomorrow: tomorrow.isError ? null : tomorrow.data };
   return { now, tomorrow: tomorrow.isError ? null : tomorrow.data };
 }
