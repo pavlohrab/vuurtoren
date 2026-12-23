@@ -329,7 +329,7 @@ const firstInView = (page: Page) =>
 async function onward(page: Page, pages: Mode): Promise<void> {
   if (pages === "scroll") {
     await scrollTo(page, 900);
-    await expect(page.locator(".scroll-left")).toHaveText(/^You are at [1-9]/);
+    await expect(page.locator(".scroll-left")).toHaveText(/^[1-9]\d*% read/);
     return;
   }
   const where = page.locator(".book-left");
@@ -559,7 +559,7 @@ test.describe("a long text", () => {
       await openStory(page, "scroll", { size: 4 }, "De koe op de toren");
       await scrollTo(page, 1e6);
       const left = page.locator(".scroll-left");
-      await expect(left).toHaveText(/^You are at [1-9]/);
+      await expect(left).toHaveText(/^[1-9]\d*% read/);
       await settled(page);
       const top = (await topLine(page))!;
       const line = await left.textContent();
@@ -733,7 +733,7 @@ test.describe("a long text", () => {
         await openStory(page, "scroll", { size: 4, spread: false });
         await scrollTo(page, 900);
         // The place is read once the scrolling settles; wait for the progress line to move.
-        await expect(page.locator(".scroll-left")).toHaveText(/^You are at [1-9]/);
+        await expect(page.locator(".scroll-left")).toHaveText(/^[1-9]\d*% read/);
         const word = (await topLine(page))!.i;
         await setPages(page, "Book");
         await expect(page.locator(".book .k-tok").first()).toBeVisible();
