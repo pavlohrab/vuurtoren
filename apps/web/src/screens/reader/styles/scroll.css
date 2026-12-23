@@ -4,6 +4,8 @@
 .scroll-flow {
   height: 100%;
   overflow-y: auto;
+  /* The × beside a margin mark must not make the page slide sideways. */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   /* ScrollFlow keeps the first word where it was itself; the browser's own anchoring would
      move the scroll first and the place would drift to the line above. */
@@ -37,9 +39,6 @@
   margin: 40px auto 48px;
   display: flex;
   justify-content: flex-end;
-}
-.book-left.scroll-left {
-  justify-content: center;
 }
 /* On a phone the margin row and the line at the foot sit over the page: the scroller starts
    under the one and ends above the other, as the book's text does. */

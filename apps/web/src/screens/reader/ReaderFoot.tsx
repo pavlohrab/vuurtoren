@@ -5,8 +5,7 @@ import { isWord } from "../readingSession.js";
 import { BookScrub } from "./BookScrub.js";
 
 /** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
-const throughLine = (pct: number, minutes: number) =>
-  `You are at ${pct}% of the text · ${minutes} min left`;
+const throughLine = (pct: number, minutes: number) => `${pct}% read, ${minutes} min left`;
 
 /** Under the text: Book's scrub bar and its line, or Scroll's line. */
 export function ReaderFoot({
@@ -56,7 +55,7 @@ export function ReaderFoot({
     return throughLine(pct, minutes);
   }, [book, data, flowPlans, flowChar, minutes]);
   return book ? (
-    <div className="book-chrome">
+    <div className="book-chrome" data-look="0.5">
       {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
       <BookScrub
         pages={bookAt.screens}
@@ -67,21 +66,18 @@ export function ReaderFoot({
       />
       {timeLeft ? (
         <p className="book-left" aria-live="polite">
-          {/* "2 of 11" on the left, "1 min left" on the right, read as one line;
-                "Page 2 of 11" while the controls show. */}
+          {/* "2 of 11" on the left, "1 min left" on the right; "Page 2 of 11" while the
+                controls show. */}
           <span>
             <span className="book-left-page">Page </span>
             {timeLeft.page}
-          </span>
-          <span>
-            <span className="book-left-dot"> · </span>
-            {timeLeft.left}
-          </span>
+          </span>{" "}
+          <span>{timeLeft.left}</span>
         </p>
       ) : null}
     </div>
   ) : (
-    <div className="book-chrome">
+    <div className="book-chrome" data-look="0.5">
       <p className="book-left scroll-left">{scrollLeft}</p>
     </div>
   );
