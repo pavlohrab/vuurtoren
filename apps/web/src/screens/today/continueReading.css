@@ -43,7 +43,9 @@
   -webkit-box-orient: vertical;
 }
 .cr-t {
-  margin: 0;
+  /* The clipped box reaches under the last line, for the tails of g and j. */
+  margin: 0 0 -2px;
+  padding-bottom: 2px;
   font: 600 20px/1.2 var(--font-reading);
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -91,7 +93,8 @@
 }
 /* A narrow page or large text: the words need the whole width, so the cover stands above them, and
    its own title, which the words say again, goes. */
-@container cr (max-width: 18rem) {
+/* In em: the text's size, which larger text changes. */
+@container cr (max-width: 18em) {
   .cr {
     grid-template-columns: minmax(0, 1fr);
   }
