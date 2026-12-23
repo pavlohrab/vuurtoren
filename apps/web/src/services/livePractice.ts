@@ -894,8 +894,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<PracticeOverview> {
     const lang = await deps.lang();
     const now = clock();
-    const [read, lastAnswer] = await Promise.all([readDue(lang, now), repo.lastAnswerAt(lang)]);
-    const { items, infos, carded, live, planned, plan } = read;
+    const [first, lastAnswer] = await Promise.all([readDue(lang, now), repo.lastAnswerAt(lang)]);
+    let read = first;
+    const { items, carded } = read;
+    let { infos, live, planned, plan } = read;
     tuneLater(lang);
     // What was learned in practice stays learned when the word has a card.
     const stats = practiceStats(scheduledItems(items, infos, NO_WORDS), now);
@@ -917,6 +919,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       degraded: deps.data.degraded(),
     };
     let drawn = false;
+    // The day's list may still be made, after a sync that runs. The lesson goes by its rules.
+    if (!plan && planned.length > 0 && deps.dayCounted) {
+      watch.onPart?.({ ...part, counting: true });
+      await watch.when?.();
+      drawn = true;
+      await deps.dayCounted().catch(() => undefined);
+      watch.signal?.throwIfAborted();
+      read = await readDue(lang, now);
+      ({ infos, live, planned, plan } = read);
+    }
     const made = async (lesson: DueLesson, first = false): Promise<Exercise[]> => {
       if (!lesson.built) {
         watch.onPart?.({ ...part, counting: true });

@@ -839,6 +839,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** The day's count is over. Practice waits for it before it makes a lesson for its own count. */
   async function dayCounted(): Promise<void> {
+    // The first look of a day may still be making the list.
+    await currentPlan("other").catch(() => undefined);
     await countingTopics;
     await grammar.make();
     await englishAsked();
