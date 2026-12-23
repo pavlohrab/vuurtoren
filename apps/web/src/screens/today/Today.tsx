@@ -1,9 +1,10 @@
 /** Today: the page the app opens on, with the day's lesson first. */
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { NoticeLine, PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
+import { readLocal, writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
@@ -19,6 +20,9 @@ import { TodaySkeleton } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useTodayView } from "./useTodayView.js";
 import "./today.css";
+
+/** Set when the last answer of today() had no list: words in Anki. */
+const NONE_KEY = "vuurtoren.today.none";
 
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
 type SectionName = "TodayNotes" | CardName | "ContinueReading" | "Coast" | "Optional";
@@ -50,7 +54,12 @@ export function Today() {
   const native = useNativeMode();
   const known = useNativeModeKnown();
   // A list from today() says the words are here, whatever the count of them said.
-  const anki = !view && known && !native;
+  // After a day without a list, no lesson card stands here while this one is read.
+  const [hadNone] = useState(() => readLocal(NONE_KEY) === "1");
+  useEffect(() => {
+    if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
+  }, [today.view]);
+  const anki = !view && ((known && !native) || (hadNone && today.loading));
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],

@@ -1,5 +1,5 @@
 /** Today's page: the order of its parts, and when it reads the day again. */
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TodayView } from "../../services/types.js";
@@ -154,6 +154,26 @@ describe("the page", () => {
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(await start()).toBeVisible();
     expect(document.querySelector(".td-page [data-waiting]")).toBeNull();
+  });
+
+  const NONE_KEY = "vuurtoren.today.none";
+
+  it("words in Anki at the last start: no lesson card while the day is read", async () => {
+    const first = renderApp("/", demo({ mode: "connected" }));
+    await waitFor(() => expect(localStorage.getItem(NONE_KEY)).toBe("1"));
+    cleanup();
+    const never = () => new Promise<never>(() => {});
+    renderApp("/", { ...demo({ mode: "connected" }), today: never, reviewOverview: never });
+    await screen.findByRole("region", { name: "Continue reading" });
+    expect(document.querySelector(".td-plate")).toBeNull();
+    expect(first.history).toBeDefined();
+  });
+
+  it("a day with a list forgets that the last one had none", async () => {
+    localStorage.setItem(NONE_KEY, "1");
+    renderApp("/", demo({ day: "normal" }));
+    await start();
+    await waitFor(() => expect(localStorage.getItem(NONE_KEY)).toBeNull());
   });
 
   it("today() fails: the page says so and offers another try", async () => {
