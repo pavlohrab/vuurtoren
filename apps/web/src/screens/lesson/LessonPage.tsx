@@ -126,7 +126,7 @@ export function LessonPage() {
         </div>
         {phase.name === "failed" ? (
           <>
-            <PageHeader title="Practice" />
+            <PageHeader title="Lesson" />
             <ErrorNotice
               error={phase.error}
               title="The lesson could not be prepared."
@@ -138,7 +138,7 @@ export function LessonPage() {
           </>
         ) : (
           <>
-            <PageHeader title="Practice" lede="Preparing…" />
+            <PageHeader title="Lesson" lede="Preparing…" />
             <Skeleton style={{ height: 160, width: "100%", borderRadius: 10 }} />
           </>
         )}
@@ -154,7 +154,7 @@ export function LessonPage() {
           // What can't be heard here was left out before the lesson began.
           listening
           noVoice={phase.noVoice}
-          title="Practice"
+          title="Lesson"
           focusKey={DAY_KEY}
           onFinish={(answered, skipped) => {
             clearLesson();

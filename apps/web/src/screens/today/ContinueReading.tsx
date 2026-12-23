@@ -113,7 +113,7 @@ function Meta({ level, time }: { level: string | null | undefined; time: string 
     <p className="cr-meta">
       {level ? (
         <>
-          <b>{level}</b>, {time}
+          <b>{level}</b> {time}
         </>
       ) : (
         time

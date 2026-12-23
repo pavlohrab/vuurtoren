@@ -62,8 +62,9 @@
   font-variant-numeric: tabular-nums;
 }
 .cr-meta b {
+  margin-right: 5px;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 /* Two lines' room, also for a short line and for none. */
 .cr-q {

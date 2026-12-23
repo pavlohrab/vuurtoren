@@ -191,6 +191,10 @@
     min-height: 44px;
   }
 }
+/* The sync sign stands only in the column of signs, below. */
+.topbar-sync-sign {
+  display: none;
+}
 /* Between the two rooms and the quieter places. */
 .nav-divider {
   height: 1px;
@@ -218,6 +222,17 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync
+    > i {
+    display: none;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-sync
+    .topbar-sync-sign {
+    display: block;
   }
   .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-sync,
   .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over])) .side-foot {
@@ -580,8 +595,17 @@
     padding-inline: 0;
   }
   .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync-text,
-  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-degraded-text {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-degraded-text,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync > i {
     display: none;
+  }
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync-sign {
+    display: block;
+  }
+  .shell:where([data-frame="computer"]:not([data-over])) .side-sync .topbar-sync {
+    justify-content: center;
+    width: 44px;
+    height: 36px;
   }
 }
 /* The number of items left is a dot where there is no room for it. */
@@ -850,7 +874,7 @@
     transform: none;
   }
   .page {
-    padding: 24px 16px 48px;
+    padding: 28px 16px 48px;
   }
   /* Keep the end of the reader page clear of the open bottom sheet. */
   .shell[data-inspector="open"] .content {
@@ -2954,15 +2978,16 @@
 /* "Beta" beside the name: we are still testing everything. */
 .beta-tag {
   display: inline-block;
-  padding: 1px 7px;
+  padding: 1px 5px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent);
-  line-height: 1.5;
+  /* Gray: amber is for what you can press or what is open. */
+  color: var(--ink-muted);
+  line-height: 1.4;
   white-space: nowrap;
 }
 .sidebar-brand {
