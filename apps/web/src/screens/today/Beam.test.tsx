@@ -54,13 +54,16 @@ async function finishLesson() {
     },
     { timeout: 3000 },
   );
+  const back = { name: /^(Stop here|Back to Today)$/ };
   await waitFor(() => {
     const go = screen.queryByRole("button", { name: /^Finish/ });
     if (go) fireEvent.click(go);
-    expect(screen.getByRole("link", { name: "Back to Today" })).toBeVisible();
+    expect(screen.getByRole("link", back)).toBeVisible();
   });
+  // The end of a lesson takes no tap in its first moment.
+  await act(() => new Promise((done) => setTimeout(done, 450)));
   played = [];
-  await userEvent.click(await screen.findByRole("link", { name: "Back to Today" }));
+  await userEvent.click(screen.getByRole("link", back));
 }
 
 it("what the beam plays", () => {

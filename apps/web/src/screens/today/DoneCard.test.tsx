@@ -44,7 +44,12 @@ async function answer(n: number, from = 0) {
     );
   }
 }
-const backToToday = async () => userEvent.click(await link("Back to Today"));
+const backToToday = async () => {
+  const back = await link("Back to Today");
+  // The end of a lesson takes no tap in its first moment.
+  await act(() => new Promise((done) => setTimeout(done, 450)));
+  await userEvent.click(back);
+};
 
 describe("the card of a finished day", () => {
   it("due words first, with the real number and what it is good for", async () => {

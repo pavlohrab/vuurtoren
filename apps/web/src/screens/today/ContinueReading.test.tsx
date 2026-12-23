@@ -343,8 +343,10 @@ describe("Today: Continue reading", () => {
   });
 
   it("asks to finish setting up while there is no language profile", async () => {
-    localStorage.setItem("vuurtoren.onboarding.skipped", "1");
-    setup({ languageProfile: async () => null });
+    // The app itself goes to its setup then. The demo stays on Today.
+    const services = { ...createMockServices({ latencyMs: 0 }), languageProfile: async () => null };
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} demo />);
     expect(await screen.findByRole("link", { name: /Finish setting up/ })).toHaveAttribute(
       "href",
       "/welcome",

@@ -64,10 +64,14 @@ export function useWeekPostcard(
     const timer = setTimeout(() => setWaited(true), WAIT_MS);
     return () => clearTimeout(timer);
   }, [due, dayRead]);
-  const ready = (query.isFetched || query.isError) && weather.settled;
+  // The weather is asked again on every visit. Without a card, or with one that stands already,
+  // there is nothing to wait for, and the page does not go back to its bars.
+  const ready =
+    (query.isFetched || query.isError) && (weather.settled || !query.data || open === week);
   const note = !!weather.weather?.note && !weather.weather.lit;
   return {
-    known: !due || waited || ready,
+    // Before the day is read its own bars stand, and without a level there is nothing to ask.
+    known: !due || !dayRead || waited || ready,
     lastWeek: due && ready && !note ? (query.data ?? null) : null,
     week,
   };

@@ -268,10 +268,13 @@ describe("Start on a card that is being read again", () => {
     const { history } = renderApp("/", { ...demo({ day: "normal" }), today });
     const start = await screen.findByRole("link", { name: "Start lesson" });
     const reads = today.mock.calls.length;
+    // The lesson reads the day for its own end, so the reads are counted as it opens.
+    let atOpen: number | null = null;
+    history.subscribe(() => (atOpen ??= today.mock.calls.length));
     fireEvent.click(start);
     expect(start).not.toHaveAttribute("aria-busy");
     await waitFor(() => expect(history.location.pathname).toBe("/lesson"));
-    expect(today).toHaveBeenCalledTimes(reads);
+    expect(atOpen).toBe(reads);
   });
 });
 
