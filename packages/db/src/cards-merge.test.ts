@@ -1864,6 +1864,44 @@ describe("what is kept by word goes to the word that stayed", () => {
   });
 });
 
+describe("I know it after a missed check", () => {
+  const know = (reason: "known" | "undo"): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason,
+    changes: [
+      {
+        cardId: 50,
+        schedule: reason === "known" ? knownSchedule(undefined, T0, () => 0.5) : null,
+        suspended: false,
+      },
+    ],
+  });
+  const learning: AppEvent = { type: "WordStateSet", lang: "nl", key: "fiets", state: "learning" };
+
+  it("makes the word known again, and Undo brings Learning back", async () => {
+    clock = T0;
+    const { repo } = await device("one");
+    for (const e of [added(STARTER), know("known"), learning]) await repo.append(e);
+    const state = async () => (await repo.word("nl", "fiets"))!.state;
+    expect(await state()).toBe("learning");
+    await repo.append(know("known"));
+    expect(await state()).toBe("known");
+    expect((await repo.learnerModel("nl")).get("fiets")!.state).toBe("known");
+    await repo.rebuild();
+    expect(await state()).toBe("known");
+    await repo.append(know("undo"));
+    expect(await state()).toBe("learning");
+  });
+
+  it("leaves Learning set after the mark", async () => {
+    clock = T0;
+    const { repo } = await device("one");
+    for (const e of [added(STARTER), know("known"), learning]) await repo.append(e);
+    expect((await repo.wordsByKeys("nl", ["fiets"])).map((w) => w.state)).toEqual(["learning"]);
+  });
+});
+
 /** The same numbers in every run (mulberry32). */
 function random(seed: number) {
   let a = seed;

@@ -571,9 +571,22 @@ export async function createRepository(
       if (!held || compareHlc(String(held["updated_hlc"]), String(r["updated_hlc"])) < 0)
         states.set(key, r);
     }
+    /** When each word was last marked I know it; read only when a word is set to Learning. */
+    const marked = new Map<string, number>();
+    if ([...states.values()].some((r) => r["state"] === "learning"))
+      for (const r of await driver.exec(`SELECT key, at FROM known_marks WHERE lang = ?${k}`, kept))
+        marked.set(nowOf(String(r["key"])), Number(r["at"]));
     for (const [key, r] of states) {
       // An empty state is the tombstone left by WordStateCleared.
       if (r["state"] === "") continue;
+      // I know it after a missed check: the newer mark wins, and its Undo brings Learning back.
+      const at = marked.get(key);
+      if (
+        r["state"] === "learning" &&
+        at !== undefined &&
+        at > parseHlc(String(r["updated_hlc"])).ms
+      )
+        continue;
       for (const f of factsOf(key)) {
         f.override = String(r["state"]) as WordState;
         f.markedKnownInAnki = r["marked_anki"] === 1;
