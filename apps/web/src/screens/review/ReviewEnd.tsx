@@ -30,7 +30,7 @@ export function dueLine(at: number | null, now: number): string | null {
   return NEW_TEXTS.nextDueOn(
     days < 7
       ? day.toLocaleDateString("en-GB", { weekday: "long" })
-      : day.toLocaleDateString("en-US", { day: "numeric", month: "long" }),
+      : day.toLocaleDateString("en-GB", { day: "numeric", month: "long" }),
   );
 }
 

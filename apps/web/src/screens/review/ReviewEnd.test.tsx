@@ -115,7 +115,7 @@ describe("when the next card comes", () => {
     expect(dueLine(at(27, 12), at(21, 9))).toBe("The next one is due on Sunday.");
   });
   it("names the date from seven days on", () => {
-    expect(dueLine(at(28, 12), at(21, 9))).toBe("The next one is due on December 28.");
+    expect(dueLine(at(28, 12), at(21, 9))).toBe("The next one is due on 28 December.");
   });
   it("says nothing without a next card", () => {
     expect(dueLine(at(21, 8), at(21, 9))).toBeNull();
