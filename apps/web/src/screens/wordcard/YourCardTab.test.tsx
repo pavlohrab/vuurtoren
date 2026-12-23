@@ -26,12 +26,16 @@ const LEARNING = {
   },
 } as unknown as InspectorEntry;
 
-function show(entry: InspectorEntry, rung: Rung = 2) {
+function show(
+  entry: InspectorEntry,
+  rung: Rung = 2,
+  { stage = 1, stages = 4, next = "wonen" } = {},
+) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
     creditRung: async () => rung,
-    practiceLadder: async () => ({ stages: 4, at: [], newThisWeek: [], stage: 1 }),
-    nextReviews: async () => ({ wonen: Date.now() + 3 * DAY }),
+    practiceLadder: async () => ({ stages, at: [], newThisWeek: [], stage }),
+    nextReviews: async () => ({ [next]: Date.now() + 3 * DAY }),
   };
   return render(
     <ServicesProvider services={services}>
@@ -64,6 +68,60 @@ describe("the Your card tab", () => {
       ["Use", false],
     ] as const)
       expect(screen.getByText(name).closest("li")!.hasAttribute("data-on")).toBe(done);
+  });
+
+  it("marks Use once the word was used right, and does not ask for it again", async () => {
+    show(LEARNING, 3, { stage: 4 });
+    const use = (await screen.findByText("Use")).closest("li")!;
+    expect(use).toHaveAttribute("data-on");
+    expect(use).toHaveTextContent("Use, done");
+    expect(screen.queryByText(/Next you/)).toBeNull();
+  });
+
+  it("after Use the next step is the first one not done", async () => {
+    show(LEARNING, 2, { stage: 4 });
+    expect(await screen.findByText("Next you write it yourself.")).toBeVisible();
+  });
+
+  it("the next review is the one of the meaning's key", async () => {
+    const meaning = { ...LEARNING, key: "wonen~to live" };
+    show(meaning, 2, { next: "wonen~to live" });
+    expect(await screen.findByText(/Next review in 3 days\./)).toBeVisible();
+  });
+
+  it("of twelve reviews shows the ten newest, newest first", () => {
+    const reviews = Array.from({ length: 12 }, (_, i) => ({
+      at: Date.now() - (i + 1) * DAY,
+      rating: 3 as const,
+      interval: `${i + 2}d`,
+    }));
+    const { container } = show({ ...LEARNING, anki: { ...LEARNING.anki, reviews } });
+    expect(
+      [...container.querySelectorAll(".wc-reviews li span:last-child")].map((s) => s.textContent),
+    ).toEqual(Array.from({ length: 10 }, (_, i) => `${i + 2} days`));
+  });
+
+  it("a new card names its deck, and hovering gives the deck's full name", () => {
+    const added = {
+      ...LEARNING,
+      state: "unknown",
+      anki: { status: "new", native: true },
+    } as unknown as InspectorEntry;
+    show(added, 0);
+    expect(screen.getByText("In your decks: Core 2k")).toHaveAttribute("title", "Dutch::Core 2k");
+    expect(screen.queryByText(/once you learn/)).toBeNull();
+  });
+
+  it("with no deck and no Anki says why, as the foot does", () => {
+    const away = {
+      ...LEARNING,
+      state: "unknown",
+      decks: [],
+      inAnki: false,
+      anki: { status: "unavailable", detail: "Anki is not reachable." },
+    } as unknown as InspectorEntry;
+    const { container } = show(away, 0);
+    expect(container.querySelector(".wc-yours")!.textContent).toBe("Anki is not reachable.");
   });
 
   it("the three one-sentence states", () => {

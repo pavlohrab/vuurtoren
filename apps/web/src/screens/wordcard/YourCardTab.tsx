@@ -49,8 +49,8 @@ function oneSentence(entry: InspectorEntry): { before: string; after: string } |
       before: "You marked ",
       after: " as known. Press Learn it again to practice it again.",
     };
-  const notYet = anki.status === "absent" || anki.status === "new";
-  return notYet && state !== "known" && state !== "learning"
+  // A card that is only new is in the words already: its deck says so.
+  return anki.status === "absent" && state !== "known" && state !== "learning"
     ? { before: "Your recall and reviews show here once you learn ", after: "." }
     : null;
 }
@@ -74,9 +74,20 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
   const recall = recallLine(entry);
   // Newest first.
   const reviews = (entry.anki.reviews ?? []).slice(0, 10);
+  // Nothing to show and no Anki to ask: the reason, as on the foot.
+  const away =
+    entry.anki.status === "unavailable" &&
+    !recall &&
+    !reviews.length &&
+    !entry.studiedMeanings?.length;
   return (
     <div className="wc-yours">
-      {recall ? <p className="wc-one">{recall}</p> : null}
+      {recall ? (
+        <p className="wc-one" title={entry.decks.join(", ") || undefined}>
+          {recall}
+        </p>
+      ) : null}
+      {away ? <p className="wc-one">{entry.anki.detail}</p> : null}
       {entry.studiedMeanings?.length ? (
         <ul className="wc-meanings" aria-label={`Meanings of ${entry.lemma} you study`}>
           {entry.studiedMeanings.map((m) => (
@@ -117,7 +128,7 @@ function InPractice({ wordKey }: { wordKey: string }) {
     queryFn: () => services.creditRung(wordKey),
     staleTime: 60_000,
   });
-  // Only for how many steps there are: Use needs an AI.
+  // How many steps there are (Use needs an AI), and whether the word was used right.
   const ladder = useQuery({
     queryKey: ["practice", "ladder", wordKey],
     queryFn: () => services.practiceLadder(wordKey),
@@ -125,19 +136,22 @@ function InPractice({ wordKey }: { wordKey: string }) {
   });
   const at = rung.data ?? 0;
   if (!at || !ladder.data) return null;
-  const { stages } = ladder.data;
+  const { stages, stage = 0 } = ladder.data;
+  // The credited step ends at Write, so Use comes from the ladder, as Progress counts it.
+  const done = (i: number) => (i === 3 ? stage >= 4 : i < at);
+  const next = [0, 1, 2, 3].slice(0, stages).find((i) => !done(i));
   return (
     <section className="wc-section">
       <h3>In practice</h3>
       <ul className="wc-ladder">
         {STAGE_NAMES.slice(0, stages).map((name, i) => (
-          <li key={name} {...(i < at ? { "data-on": "" } : {})}>
+          <li key={name} {...(done(i) ? { "data-on": "" } : {})}>
             <span>{name}</span>
-            {i < at ? <span className="k-sr">, done</span> : null}
+            {done(i) ? <span className="k-sr">, done</span> : null}
           </li>
         ))}
       </ul>
-      {at < stages ? <p className="wc-after">Next you {NEXT[at]}</p> : null}
+      {next !== undefined ? <p className="wc-after">Next you {NEXT[next]}</p> : null}
     </section>
   );
 }
