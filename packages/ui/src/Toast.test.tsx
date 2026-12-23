@@ -25,6 +25,24 @@ describe("toasts", () => {
     fireEvent.animationEnd(toast);
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
+  it("a toast can be taken back by whoever showed it", async () => {
+    let takeBack = () => {};
+    function Show() {
+      const toast = useToast();
+      return <button onClick={() => (takeBack = toast("Removed"))}>show</button>;
+    }
+    render(
+      <ToastProvider>
+        <Show />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "show" }));
+    const toast = screen.getByText("Removed").closest(".k-toast")!;
+    act(() => takeBack());
+    expect(toast).toHaveAttribute("data-state", "closed");
+    fireEvent.animationEnd(toast);
+    await waitFor(() => expect(screen.queryByText("Removed")).toBeNull());
+  });
   it("leaves no timer behind when the page goes while a closed toast waits to leave", () => {
     // A timer that outlives the page fires after a test's DOM is gone ("window is not defined").
     vi.useFakeTimers();

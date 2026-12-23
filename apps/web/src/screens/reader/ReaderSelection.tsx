@@ -51,6 +51,9 @@ export function ReaderSelection({
     doneHl,
     highlightSel,
     noteSel,
+    noteHl,
+    unsavedNote,
+    onNoteText,
     selArea,
     selStyle,
   } = selection;
@@ -105,7 +108,13 @@ export function ReaderSelection({
             onMarks={setPairMarks}
           />
         ) : notingSel ? (
-          <NotePop id={notePaneId} onSave={noteSel} onClose={() => setNoteFor(null)} />
+          <NotePop
+            id={notePaneId}
+            unsaved={unsavedNote}
+            onText={onNoteText}
+            onSave={noteSel}
+            onClose={() => setNoteFor(null)}
+          />
         ) : null}
       </SelectionBar>
       <HighlightBar
@@ -130,12 +139,9 @@ export function ReaderSelection({
           <NotePop
             id={notePaneId}
             a={hlOpen.a}
-            onSave={(note) => {
-              // Open until it is saved: what was typed stays when it could not be.
-              void annotations.setNote(hlOpen.a, note).then((saved) => {
-                if (saved) setNotingHl((cur) => (cur === hlHeld ? null : cur));
-              });
-            }}
+            unsaved={unsavedNote}
+            onText={onNoteText}
+            onSave={noteHl}
             onClose={() => setNotingHl(null)}
           />
         ) : null}

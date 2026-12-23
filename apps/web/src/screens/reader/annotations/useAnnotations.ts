@@ -77,10 +77,17 @@ export function useAnnotations(textId: string) {
       const ids = new Set(as.map((a) => a.annId));
       // Off the screen at once; the services follow.
       qc.setQueryData<Annotation[]>(key, (old) => old?.filter((x) => !ids.has(x.annId)));
-      Promise.all(as.map((a) => services.removeAnnotation!(a.annId))).then(refresh, failed);
-      toast(toastTitle, undefined, { label: "Undo", onAct: () => restore(as) });
+      const takeBack = toast(toastTitle, undefined, { label: "Undo", onAct: () => restore(as) });
+      Promise.all(as.map((a) => services.removeAnnotation!(a.annId))).then(
+        refresh,
+        (e: unknown) => {
+          // They are still there: the toast that says they went goes itself.
+          takeBack();
+          notSaved(as[0]!.kind, e);
+        },
+      );
     },
-    [services, qc, key, refresh, failed, toast, restore],
+    [services, qc, key, refresh, notSaved, toast, restore],
   );
 
   /** A highlight in another color: on the screen at once, the services follow. */
@@ -98,23 +105,25 @@ export function useAnnotations(textId: string) {
   );
 
   /**
-   * A highlight's note, or none for "". True once it is saved; false when it could not be, and a
-   * toast says so.
+   * A highlight's note, or none for "": "saved", or "failed" and a toast says so. "gone" is the
+   * same when another device removed the highlight: a note on it is nowhere.
    */
   const setNote = useCallback(
-    async (a: Annotation, note: string): Promise<boolean> => {
-      if ((a.note ?? "") === note) return true;
+    async (a: Annotation, note: string): Promise<"saved" | "failed" | "gone"> => {
+      if ((a.note ?? "") === note) return "saved";
       try {
         if (!services.setAnnotationNote) throw new Error("This device cannot save annotations.");
         await services.setAnnotationNote(a.annId, note);
       } catch (e) {
         notSaved(a.kind, e);
-        return false;
+        return "failed";
       }
       await refresh();
-      return true;
+      if (qc.getQueryData<Annotation[]>(key)?.some((x) => x.annId === a.annId)) return "saved";
+      toast("The highlight could not be saved.");
+      return "gone";
     },
-    [services, refresh, notSaved],
+    [services, qc, key, refresh, notSaved, toast],
   );
 
   return { list, bookmarks, highlights, add, remove, restore, setColor, setNote };

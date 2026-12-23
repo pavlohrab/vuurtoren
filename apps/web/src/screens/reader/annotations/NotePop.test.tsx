@@ -467,6 +467,154 @@ describe("Notes in the reader", () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 
+  /** The next save of a note waits until `go`, and then does what `end` says. */
+  function slow(services: AppServices, name: "addAnnotation" | "setAnnotationNote") {
+    let go = () => {};
+    const real = (services[name] as (...a: unknown[]) => Promise<unknown>).bind(services);
+    const spy = vi.spyOn(services, name).mockImplementation((async (...a: unknown[]) => {
+      await new Promise<void>((r) => (go = r));
+      return real(...a);
+    }) as never);
+    return { spy, go: () => act(async () => go()) };
+  }
+  const noteOn = async (text: string, bar = "Selection") => {
+    await holdOn(word(text));
+    const open = await screen.findByRole("dialog", { name: bar });
+    await userEvent.click(within(open).getByRole("button", { name: /^(Edit n|N)ote$/ }));
+    return open;
+  };
+  const save = (bar: HTMLElement) =>
+    userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+
+  it("while a new note is saved its field takes no more words (I1)", async () => {
+    const { services } = await open([]);
+    const { go } = slow(services, "addAnnotation");
+    const bar = await noteOn("Utrecht");
+    await userEvent.type(noteBox(), "Een");
+    await save(bar);
+    await userEvent.type(noteBox(), " twee");
+    expect(noteBox()).toHaveValue("Een");
+    await go();
+    const hl = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(hl).getByText("Een")).toBeInTheDocument();
+  });
+
+  it("while an edited note is saved its field takes no more words, and after a failure it does (I1)", async () => {
+    const { services } = await open([{ quote: "mijn zus op", note: "Oud" }]);
+    let fail = () => {};
+    vi.spyOn(services, "setAnnotationNote").mockImplementationOnce(
+      () => new Promise((_, no) => (fail = () => no(new Error("The disk is full.")))),
+    );
+    const bar = await noteOn("zus", "Highlight");
+    await userEvent.type(noteBox(), " A");
+    await save(bar);
+    await userEvent.type(noteBox(), "B");
+    expect(noteBox()).toHaveValue("Oud A");
+    await act(async () => fail());
+    await screen.findByText("The highlight could not be saved.");
+    await userEvent.type(noteBox(), "B");
+    expect(noteBox()).toHaveValue("Oud AB");
+  });
+
+  it("a color pressed while the note is saved makes no second highlight (I2)", async () => {
+    const { services } = await open([]);
+    const { spy, go } = slow(services, "addAnnotation");
+    const bar = await noteOn("Utrecht");
+    await userEvent.type(noteBox(), "Een stad");
+    await save(bar);
+    await userEvent.click(within(bar).getByRole("button", { name: "Highlight in blue" }));
+    await go();
+    await screen.findByRole("dialog", { name: "Highlight" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(boxes()).toEqual(["yellow"]);
+  });
+
+  it("a note saved after other words were selected leaves those selected (M2)", async () => {
+    const { services } = await open([]);
+    const { go } = slow(services, "addAnnotation");
+    const bar = await noteOn("Utrecht");
+    await userEvent.type(noteBox(), "Een stad");
+    await save(bar);
+    await holdOn(word("zus"));
+    await go();
+    await waitFor(() => expect(boxes()).toEqual(["yellow"]));
+    expect(screen.getByRole("dialog", { name: "Selection" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull();
+  });
+
+  it("a note closed unsaved stands there again when it opens, until Cancel (I3)", async () => {
+    const { services } = await open([]);
+    await noteOn("Utrecht");
+    await userEvent.type(noteBox(), "Een stad");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull());
+    expect(await services.annotations!(TEXT)).toEqual([]);
+    const bar = await noteOn("Utrecht");
+    expect(noteBox()).toHaveValue("Een stad");
+    await userEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    expect(noteBox()).toHaveValue("");
+  });
+
+  it("a note that could not be saved after its bar was closed is there when it opens again (I3)", async () => {
+    const { services } = await open([]);
+    let fail = () => {};
+    vi.spyOn(services, "addAnnotation").mockImplementationOnce(
+      () => new Promise((_, no) => (fail = () => no(new Error("The disk is full.")))),
+    );
+    const bar = await noteOn("Utrecht");
+    await userEvent.type(noteBox(), "Een stad");
+    await save(bar);
+    // Cancel while it is saved only closes the field.
+    await userEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
+    await userEvent.keyboard("{Escape}");
+    await act(async () => fail());
+    await screen.findByText("The highlight could not be saved.");
+    const again = await noteOn("Utrecht");
+    expect(noteBox()).toHaveValue("Een stad");
+    await save(again);
+    await screen.findByRole("dialog", { name: "Highlight" });
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Een stad"]);
+  });
+
+  it("an edit closed unsaved is there when Edit note opens again, and the bar shows the saved note (I3)", async () => {
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await noteOn("zus", "Highlight");
+    await userEvent.type(noteBox(), " en lief");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(bar).getByText("Mooi")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Edit note" }));
+    expect(noteBox()).toHaveValue("Mooi en lief");
+  });
+
+  it("a note on a highlight another device removed says so, and the text stays to save (M1)", async () => {
+    const { services, ids } = await open([{ quote: "Utrecht", note: "Mooi" }]);
+    const bar = await noteOn("Utrecht", "Highlight");
+    await userEvent.type(noteBox(), " en lief");
+    await services.removeAnnotation!(ids[0]!);
+    await save(bar);
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    const sel = await screen.findByRole("dialog", { name: "Selection" });
+    expect(noteBox()).toHaveValue("Mooi en lief");
+    await save(sel);
+    await screen.findByRole("dialog", { name: "Highlight" });
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Mooi en lief"]);
+  });
+
+  it("a removal that failed says so, and does not say that the highlight was removed", async () => {
+    const { services } = await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    vi.spyOn(services, "removeAnnotation").mockRejectedValueOnce(new Error("The disk is full."));
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Remove the highlight" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("You removed the highlight.")).toBeNull());
+    expect(boxes()).toEqual(["yellow", "yellow", "yellow"]);
+  });
+
   it("an edited note that could not be saved says so, and what was typed stays", async () => {
     const { services } = await open([{ quote: "mijn zus op", note: "Mooi" }]);
     vi.spyOn(services, "setAnnotationNote").mockRejectedValueOnce(new Error("The disk is full."));

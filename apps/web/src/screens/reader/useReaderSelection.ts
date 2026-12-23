@@ -11,6 +11,7 @@ import {
 } from "./annotations/HighlightLayer.js";
 import { pageBounds, type Sel, selRange } from "./annotations/selection.js";
 import { selBox, selectedWords, sentenceRun } from "./annotations/SelectionBar.js";
+import { NoteDrafts, type NotePlace } from "./annotations/noteDrafts.js";
 import type { PairMark } from "./annotations/TranslatePop.js";
 import type { useAnnotations } from "./annotations/useAnnotations.js";
 import { useHoldSelect } from "./annotations/useHoldSelect.js";
@@ -202,9 +203,25 @@ export function useReaderSelection({
     focusWord(hlHeld?.i);
     setHlHeld(null);
   };
+  /** What was typed in a note and is not saved, until the reader is left. */
+  const [drafts] = useState(() => new NoteDrafts());
+  const live = placedHighlights.map((p) => p.a.annId);
+  /** The words of the open note, and their highlight. */
+  const notePlace: NotePlace | null = notingSel
+    ? { ...sel, a: null }
+    : notingOpenHl
+      ? hlOpen
+      : null;
+  const unsavedNote = notePlace ? drafts.find(notePlace, live)?.text : undefined;
+  const onNoteText = (text: string | null) => {
+    if (!notePlace) return;
+    if (text === null) drafts.drop(drafts.find(notePlace, live));
+    else drafts.keep(notePlace, text, live);
+  };
+  const savingNote = useRef(false);
   /** A swatch on a fresh selection saves it as a highlight in that color. */
   const highlightSel = (color: HighlightColor) => {
-    if (!sel || !data) return;
+    if (!sel || !data || savingNote.current) return;
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
     doneSel();
     annotations
@@ -213,10 +230,11 @@ export function useReaderSelection({
   };
   /** The selection as it is when a save ends, and whether a note is being saved. */
   const selNow = useRef(sel);
+  const hlNow = useRef(hlHeld);
   useEffect(() => {
     selNow.current = sel;
+    hlNow.current = hlHeld;
   });
-  const savingNote = useRef(false);
   /**
    * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
    * highlight's bar opens on it, showing the note. The pane stays open until then, so what was
@@ -228,10 +246,12 @@ export function useReaderSelection({
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
     const { first, last } = sel;
     const side = selBarSide.current;
-    annotations
+    const draft = drafts.find({ ...sel, a: null }, live);
+    return annotations
       .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
       .then(
         (annId) => {
+          drafts.drop(draft);
           // Closed, or another selection made meanwhile: what is open now stays.
           if (selNow.current !== sel) return;
           doneSel();
@@ -243,6 +263,28 @@ export function useReaderSelection({
       .finally(() => {
         savingNote.current = false;
       });
+  };
+  /** Save on a highlight's note: open until it is saved, so what was typed stays when it is not. */
+  const noteHl = async (note: string) => {
+    if (!hlOpen) return;
+    const { a, first, last } = hlOpen;
+    const draft = drafts.find(hlOpen, live);
+    const end = await annotations.setNote(a, note);
+    if (end === "saved") {
+      drafts.drop(draft);
+      setNotingHl((cur) => (cur === hlHeld ? null : cur));
+    }
+    // Its highlight went on another device: its words are selected, with the text in their note.
+    if (end !== "gone" || hlNow.current !== hlHeld || selNow.current) return;
+    if (!draft) drafts.keep({ first, last, a: null }, note, []);
+    const again = {
+      first: Math.max(first, selBounds?.min ?? first),
+      last: Math.min(last, selBounds?.max ?? last),
+    };
+    setHlHeld(null);
+    setSelHeld(hlHeld?.i);
+    setSel(again);
+    setNoteFor(again);
   };
   /** A tap on a note mark: the highlight's bar, with its note. */
   const openNote = (h: PlacedHighlight) => {
@@ -316,6 +358,9 @@ export function useReaderSelection({
     doneHl,
     highlightSel,
     noteSel,
+    noteHl,
+    unsavedNote,
+    onNoteText,
     openNote,
     selArea,
     selStyle,
