@@ -296,6 +296,15 @@ export function ExerciseCard({
     wasKnown.current = !!known;
     cardRef.current?.querySelector<HTMLElement>(known ? ".ex-check" : ".ex-known")?.focus();
   }, [!!known]);
+  // Not saved: the focus, which the button lost while it was off, goes back to it.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (checking) return;
+    const button = pressed.current;
+    pressed.current = null;
+    const at = document.activeElement;
+    if (button?.isConnected && (!at || at === document.body)) button.focus();
+  }, [checking]);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
@@ -633,14 +642,29 @@ export function ExerciseCard({
               ) : null}
             </p>
             {known?.onUndo ? (
-              <button type="button" className="ex-undo" disabled={checking} onClick={known.onUndo}>
+              <button
+                type="button"
+                className="ex-undo"
+                disabled={checking}
+                onClick={(ev) => {
+                  pressed.current = ev.currentTarget;
+                  known.onUndo?.();
+                }}
+              >
                 <Undo2 size={14} aria-hidden />
                 Undo
               </button>
             ) : null}
           </div>
           {onKnown && !known ? (
-            <Button className="ex-known" disabled={checking} onClick={onKnown}>
+            <Button
+              className="ex-known"
+              disabled={checking}
+              onClick={(ev) => {
+                pressed.current = ev.currentTarget;
+                onKnown();
+              }}
+            >
               I know it
             </Button>
           ) : null}

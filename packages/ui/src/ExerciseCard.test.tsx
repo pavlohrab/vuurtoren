@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, ExerciseKind } from "@app/core";
@@ -555,6 +555,46 @@ describe("ExerciseCard for a screen reader", () => {
     expect(screen.getByRole("button", { name: /Continue/ })).toHaveFocus();
     expect(held()).toBe(false);
     expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it("a mark or Undo that was not saved gives the focus back to its button", () => {
+    const meet = { ...cloze, kind: "meet", prompt: { text: "de gracht" } } as Exercise;
+    const card = (more: object = {}) => (
+      <>
+        <button type="button">Elsewhere</button>
+        <ExerciseCard
+          exercise={meet}
+          feedback={null}
+          onSubmit={noop}
+          onContinue={noop}
+          onKnown={noop}
+          {...more}
+        />
+      </>
+    );
+    const { rerender } = render(card());
+    const known = { onUndo: noop };
+    for (const [name, more] of [
+      ["I know it", {}],
+      ["Undo", { known }],
+    ] as const) {
+      rerender(card(more));
+      const pressed = screen.getByRole("button", { name });
+      pressed.focus();
+      fireEvent.click(pressed);
+      rerender(card({ ...more, checking: true }));
+      // A browser takes the focus from a button that goes off; jsdom does not.
+      act(() => pressed.blur());
+      rerender(card(more));
+      expect(pressed).toHaveFocus();
+    }
+    // Someone who went elsewhere meanwhile stays there.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    rerender(card({ known, checking: true }));
+    const other = screen.getByRole("button", { name: "Elsewhere" });
+    act(() => other.focus());
+    rerender(card({ known }));
+    expect(other).toHaveFocus();
   });
 
   it("the speaker before the answer names the word", () => {

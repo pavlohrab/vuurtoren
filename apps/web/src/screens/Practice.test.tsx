@@ -1328,6 +1328,7 @@ describe("I know it on a new word", () => {
     expect(screen.getByText("full")).toBeVisible();
     expect(button(/Got it/)).toBeEnabled();
     expect(button("I know it")).toBeEnabled();
+    expect(button("I know it")).toHaveFocus();
     expect(line()).toBeUndefined();
   });
 
@@ -1340,6 +1341,7 @@ describe("I know it on a new word", () => {
     expect(await screen.findByText("Could not undo")).toBeVisible();
     expect(line()).toBeInTheDocument();
     expect(button("Undo")).toBeEnabled();
+    expect(button("Undo")).toHaveFocus();
     expect(button(/Continue/)).toBeEnabled();
   });
 
