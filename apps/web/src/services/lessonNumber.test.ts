@@ -11,6 +11,7 @@ import {
   createRng,
   holdsLine,
   lessonHolds,
+  lessonSlots,
 } from "@app/core";
 import type { AppEvent, SqlDriver } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
@@ -603,6 +604,45 @@ describe("what Today said and what Start asks", () => {
     }
     expect((await look(kit)).progress.finished).toBe(true);
     expect((await kit.today.listNow())!.total).toBe(4);
+  });
+
+  it.each([
+    ["the first lesson", 0],
+    ["the last lesson", 9],
+  ])("a new word that joins a card of %s counts once", async (_where, at) => {
+    const words = Array.from({ length: 9 }, (_, i) => `woord${i}`);
+    words.splice(at, 0, "fiets");
+    const kit = await todaySetup({
+      starter: [],
+      settings: { lessonSize: 5 },
+      events: [
+        ...usedApp(),
+        cards(words.map((key, i) => ({ key, id: 1 + i, due: DAY0 - DAY + i * MIN }))),
+        saved(["fietsen", "nieuw0", "nieuw1", "nieuw2", "nieuw3"]),
+      ],
+    });
+    const before = await look(kit);
+    expect(before.progress).toMatchObject({ total: 15, done: 0, lessons: 3 });
+    const its = lessonSlots(before.plan, 5).findIndex((s) => s.refs.includes("n:fietsen"));
+    await joinWords(kit.repo, "fiets", "fietsen");
+    kit.dropCaches();
+    const v = await look(kit);
+    expect(v.progress).toMatchObject({ total: 14, done: 0, left: 14, lessons: 3 });
+    // Its place stays empty, so the other lessons keep their items.
+    expect(v.holds.map((h) => total(h!))).toEqual([0, 1, 2].map((i) => (i === its ? 4 : 5)));
+    expect((await kit.today.listNow())!.total).toBe(14);
+    let done = 0;
+    for (let l = 0; l < 3; l++) {
+      const said = (await look(kit)).next as { left: number };
+      const asked = graded((await kit.services.startToday())!.exercises);
+      expect(asked).toHaveLength(said.left);
+      for (const e of asked) {
+        await answer(kit, e);
+        expect((await look(kit)).progress).toMatchObject({ total: 14, done: ++done });
+      }
+    }
+    expect((await look(kit)).progress.finished).toBe(true);
+    expect((await kit.today.listNow())!.finished).toBe(true);
   });
 
   it("a word without English that is asked by a form from a story is in the number at each look", async () => {

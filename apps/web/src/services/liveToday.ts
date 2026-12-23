@@ -278,14 +278,27 @@ export function createLiveToday(deps: LiveTodayDeps) {
       if (exercises) noteNotAsked(plan.day, [...asks, ...out], new Set(asks));
   }
 
+  /** The new words whose word has a card on the list too, as after a merge: the card stands for both. */
+  function onCard(plan: DayPlan, { listCards }: Pick<Given, "listCards">): Set<ItemRef> {
+    const items = new Set(itemsOf(plan));
+    const keys = new Set(listCards.flatMap((c) => (items.has(ref.card(c.id)) ? [c.key] : [])));
+    return new Set(
+      [...items].filter((r) => {
+        const p = parseRef(r);
+        return p.type === "n" && keys.has(p.key);
+      }),
+    );
+  }
+
   /**
-   * What no lesson asks: grammar past a lesson's length, the words in `cannot`, and the cards that only
-   * Review can ask, which are those without a word and those in `cannot`.
+   * What no lesson asks: grammar past a lesson's length, the words in `cannot`, those of `onCard`, and
+   * the cards that only Review can ask, which are those without a word and those in `cannot`.
    */
   function notInLessons(
     plan: DayPlan,
     lessons: GrammarLessons,
     cannot: ReadonlySet<ItemRef>,
+    given: Pick<Given, "listCards">,
   ): { out: Set<ItemRef>; review: Set<ItemRef> } {
     const isCard = (r: ItemRef) => parseRef(r).type === "c";
     const none = [...cannot];
@@ -293,6 +306,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       out: new Set([
         ...[...lessons.values()].flatMap((l) => l.out),
         ...none.filter((r) => !isCard(r)),
+        ...onCard(plan, given),
       ]),
       review: new Set([...wordlessOn(plan.day), ...none.filter(isCard)]),
     };
@@ -562,8 +576,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const lang = await deps.lang();
     const plan = (await repo.planAt(lang, clock()))?.plan;
     if (!plan) return null;
-    const all = [...new Set(itemsOf(plan))];
     const given = await givenFacts(lang, plan);
+    const twice = onCard(plan, given);
+    const all = [...new Set(itemsOf(plan))].filter((r) => !twice.has(r));
     if (await cardsLeft(lang, plan, given)) return { plan, total: all.length, finished: false };
     const { done, cannot } = await finishedFacts(lang, plan, given);
     const total = all.filter((r) => !cannot.has(r) || parseRef(r).type === "c").length;
@@ -751,7 +766,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     countLater(lang, plan);
     const changes = getsGrammar(plan, facts);
     // Words the server is asked about stay in their lesson, whose number is not known yet.
-    const not = notInLessons(plan, lessons, asked ? new Set() : cannot);
+    const not = notInLessons(plan, lessons, asked ? new Set() : cannot, given);
     said = changes
       ? null
       : { plan: JSON.stringify(plan), size, out: not.out, review: not.review, asked };
@@ -812,7 +827,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       await asked;
       return nextLesson(opts);
     }
-    const not = notInLessons(plan, lessons, cannot);
+    const not = notInLessons(plan, lessons, cannot, given);
     // What was in no lesson then is in none now.
     for (const r of before?.out ?? []) if (!isDone(r, done)) not.out.add(r);
     for (const r of before?.review ?? []) not.review.add(r);
