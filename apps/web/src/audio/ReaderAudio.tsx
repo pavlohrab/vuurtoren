@@ -18,13 +18,18 @@ export function useReaderAudio() {
     clip: await clipId("word", wordClipText(entry.lemma, entry.article)),
     text: entry.surface,
   });
-  const wordButton = (entry: InspectorEntry | null) =>
+  // The word card shows the button on each of its tabs: `once` has it said once for a word.
+  const wordButton = (
+    entry: InspectorEntry | null,
+    once?: { key: string; isNew: (key: string) => boolean },
+  ) =>
     entry ? (
       <PlayButton
         word={wordClipText(entry.lemma, entry.article)}
         playing={playing === `word:${entry.tokenIndex}`}
         check={{ key: `word:${entry.lemma}:${entry.surface}`, what: () => wordSaying(entry) }}
-        autoPlay={`word:${entry.tokenIndex}`}
+        autoPlay={once?.key ?? `word:${entry.tokenIndex}`}
+        isNew={once?.isNew}
         onPlay={() =>
           void (async () => play(`word:${entry.tokenIndex}`, await wordSaying(entry)))()
         }

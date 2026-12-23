@@ -37,6 +37,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
@@ -218,6 +219,7 @@ export function AppShell() {
     staleTime: 60_000,
   });
   const native = review.data?.native === true;
+  const ankiKnown = review.data?.native === false;
   useEffect(() => {
     let timer: number;
     const refreshAtDayStart = () => {
@@ -348,10 +350,10 @@ export function AppShell() {
             : []),
           {
             id: "action:practice",
-            label: "Start practice",
+            label: "Start lesson",
             keywords: ["practise", "exercises"],
             icon: <Dumbbell size={16} />,
-            onSelect: () => void navigate({ to: "/practice", search: { start: "1" } }),
+            onSelect: () => void startNext(qc, navigate, ankiKnown),
           },
         ],
       },
@@ -392,7 +394,18 @@ export function AppShell() {
         })),
       },
     ].filter((g) => g.entries.length > 0);
-  }, [texts.data, goto, navigate, native, talk, wordQuery, paletteWords.data, canAdd]);
+  }, [
+    texts.data,
+    goto,
+    navigate,
+    native,
+    ankiKnown,
+    qc,
+    talk,
+    wordQuery,
+    paletteWords.data,
+    canAdd,
+  ]);
 
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);

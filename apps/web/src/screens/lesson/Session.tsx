@@ -49,6 +49,7 @@ import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { aboutWord } from "./aboutWord.js";
 
 interface SessionProps {
   exercises: Exercise[];
@@ -174,6 +175,9 @@ export function Session({
   }, [shownId, answered]);
 
   const shell = useShell();
+  // The word card is about this question: it closes when the lesson goes on.
+  const { setInspectorOpen } = shell;
+  useEffect(() => () => setInspectorOpen(false), [shownId, setInspectorOpen]);
   const panelOpen = shell.inspectorOpen && inspector.current !== null;
   const left = useRef(false);
   const leave = () => {
@@ -304,7 +308,7 @@ export function Session({
           onFoot={foot.put}
           onSpeak={speak}
           continueLabel={last ? "Finish" : "Continue"}
-          onWord={(form, sentence, el) => inspector.open(form, sentence, el)}
+          onWord={(form, sentence, el) => inspector.open(form, sentence, el, aboutWord(current))}
           {...(topic ? { topic } : {})}
           onSaidRight={() => void saidRight()}
           sayDutch={feel.sayDutch}

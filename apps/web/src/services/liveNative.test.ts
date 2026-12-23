@@ -362,6 +362,8 @@ describe("native services", () => {
     const entry = await app.inspectWord("fiets");
     expect(entry.anki.reviews?.map((r) => r.rating)).toEqual([3, 1]);
     expect(entry.anki.reviews?.[1]?.interval).toBe("1m");
+    // The first answer, however many are listed.
+    expect(entry.anki.since).toBe(entry.anki.reviews?.[1]?.at);
     vi.unstubAllGlobals();
 
     await live.undoReview(20, (await live.lastReview())!.reviewId);
@@ -387,6 +389,28 @@ describe("native services", () => {
     expect(again.anki.status).toBe("new");
     // The card, not studied yet, is "unknown" in the real classification and still says so.
     expect(inYourWords(again)).toBe("In your words · new");
+    vi.unstubAllGlobals();
+  });
+
+  it("a card is known by you while I know it is newer than its last answer", async () => {
+    const { live, tick } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await live.moveFromAnki();
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    const look = async () => (await app.inspectWord("huis")).anki.knownByYou ?? false;
+    expect(await look()).toBe(false);
+    const { undo } = await app.markKnown(await app.inspectWord("huis"));
+    expect(await look()).toBe(true);
+    await app.undoKnown!(undo!);
+    expect(await look()).toBe(false);
+
+    await app.markKnown(await app.inspectWord("huis"));
+    expect(await look()).toBe(true);
+    // The word stays known, now by its answer.
+    tick(Date.now() - NOW + 60_000);
+    await live.answerReview(10, 3, 1500);
+    expect((await app.inspectWord("huis")).state).toBe("known");
+    expect(await look()).toBe(false);
     vi.unstubAllGlobals();
   });
 
@@ -824,6 +848,28 @@ describe("starter words", () => {
     // Twice: nothing new.
     expect(await live.addStarterLevels({ levels: ALL })).toEqual({ added: 0, skipped: 5270 });
     expect((await repo!.nativeStats("nl")).cards).toBe(5270);
+  });
+
+  it("a card knows where its word stands in its sentence", async () => {
+    const { live } = await setup(native());
+    await addStarterWords((e) => repo!.append(e), {
+      lang: "nl",
+      words: [
+        {
+          rank: 178,
+          word: "zeker",
+          pos: "adverb",
+          gloss: "probably",
+          sentence: "Ze is zeker al thuis.",
+          translation: "She's probably home already.",
+          mark: [6, 11],
+        },
+      ],
+      levels: [1],
+      held: new Map(),
+    });
+    const [card] = (await live.reviewQueue()).cards;
+    expect(card!.sentence!.slice(...card!.sentenceHighlight!)).toBe("zeker");
   });
 
   it("brings starter cards made from the list as it shipped up to date, once", async () => {

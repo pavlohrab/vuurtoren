@@ -91,6 +91,14 @@
   z-index: 28;
 }
 
+/* The word card is over the page and its lesson, and under a dialog that opens from it (50). */
+.k-sheet[data-live="page"] {
+  z-index: 49;
+}
+.k-sheet-scrim[data-live="page"] {
+  z-index: 48;
+}
+
 .k-sheet-strip {
   flex: none;
   position: relative;

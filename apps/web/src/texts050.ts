@@ -9,5 +9,7 @@ export const NEW_TEXTS = {
   nothingHere: "There is nothing to practice here right now. Choose another exercise.",
   toWrite: (word: string) => `${word} moves up to Write, so next you write it yourself.`,
   todayWaiting: "Today, lessons waiting",
+  moreDue: (n: number) => `Practice ${n} more ${n === 1 ? "word that is" : "words that are"} due`,
+  moreDueHint: "You then have fewer words in the next days.",
   leftToday: (n: number) => `${n} left today`,
 };

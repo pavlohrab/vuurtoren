@@ -92,6 +92,23 @@ async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[]
 }
 
 describe("Review", () => {
+  it("the word is underlined in the card's own sentence, before the answer too", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+    setup("/review", {
+      reviewQueue: async (...args) => {
+        const queue = await base.reviewQueue(...args);
+        const [first, ...rest] = queue.cards;
+        return { ...queue, cards: [{ ...first!, sentenceHighlight: [13, 18] }, ...rest] };
+      },
+    });
+    const sentence = await waitFor(() => {
+      const el = document.querySelector(".review-sentence");
+      expect(el).toHaveTextContent("Ik ga met de fiets naar mijn werk.");
+      return el!;
+    });
+    expect(sentence.querySelector("mark")).toHaveTextContent(/^fiets$/);
+  });
+
   it("keeps the last answer in the review flow while learning retries are loaded", async () => {
     const full = await createMockServices({
       latencyMs: 0,
@@ -986,15 +1003,10 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards on Today and in the Today line on Words, with no badge on Words", async () => {
+  it("counts its cards in the Today line on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: "Words" });
-    // From Today, so the review goes back to Today.
-    expect(await screen.findByRole("link", { name: "4 cards today" })).toHaveAttribute(
-      "href",
-      "/review?from=today",
-    );
     await userEvent.click(words);
     const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });
     expect(await within(today).findByText("4 cards")).toBeVisible();

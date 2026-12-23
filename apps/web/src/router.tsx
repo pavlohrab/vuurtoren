@@ -105,11 +105,15 @@ const todayRoute = screen("/", () => import("./screens/today/Today.js"), "Today"
 const homeAlias = alias("/home", "/");
 /** Library: the day's story and news, Stories for you, Your texts. */
 const libraryRoute = screen("/library", () => import("./screens/Library.js"), "Library");
-/** /lesson?from=today|library: the day's lesson. */
+/**
+ * /lesson?from=today|library: the day's lesson. After the day's list: &due=1 (more words that are
+ * due) &more=1 (more new words). &next=1 (from the command menu or Enter): a day with no lesson
+ * goes on to Practice.
+ */
 const lessonRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/lesson",
-  validateSearch: fromSearch(),
+  validateSearch: fromSearch("due", "more", "next"),
   component: lazyRouteComponent(() => import("./screens/lesson/LessonPage.js"), "LessonPage"),
 });
 /** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there). */

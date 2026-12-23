@@ -9,6 +9,7 @@ import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
+import { layout } from "../../shell/testLayout.js";
 import { clearLesson } from "../practiceReturn.js";
 
 const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
@@ -175,7 +176,10 @@ describe("where leaving goes", () => {
     expect(app.at()).toBe("/practice");
   });
 
-  it("Esc closes the word panel first, then the lesson", async () => {
+  it.each([
+    ["Esc", LEAVE.Esc],
+    ["Back", LEAVE.Back],
+  ])("%s closes the word card first, then the lesson", async (_way, leave) => {
     const app = await run(WORDS);
     // After a miss the Dutch stands on the panel.
     await app.user.keyboard("2");
@@ -184,11 +188,137 @@ describe("where leaving goes", () => {
     await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
-    await app.user.keyboard("{Escape}");
+    await leave(app.user);
     expect(shell).toHaveAttribute("data-inspector", "closed");
     expect(frame()).not.toBeNull();
-    await app.user.keyboard("{Escape}");
+    await leave(app.user);
     await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card of a lesson's word that has no English", () => {
+  const SENTENCE = "Een boot vaart door de grachten.";
+  const asks = (over: object) => ({
+    startPractice: async () => [
+      {
+        id: "q",
+        kind: "cloze-typed",
+        skill: "recall",
+        key: "gracht",
+        instruction: "Fill in the missing word",
+        prompt: {
+          text: "Een boot vaart door de ____.",
+          sentence: SENTENCE,
+          blank: [23, 31],
+          hint: "canal",
+        },
+        answer: "grachten",
+        ...over,
+      } as Exercise,
+    ],
+  });
+  /** The entry of a word that no dictionary here knows. */
+  const inspectForm = vi.fn<AppServices["inspectForm"]>(async (form, sentence) => ({
+    ...(await createMockServices({ latencyMs: 0 }).inspectForm("onbekendwoord", sentence)),
+    key: form,
+    lemma: form,
+    surface: form,
+    glosses: [],
+  }));
+  const tap = async (name: string, over = {}) => {
+    const own = createMockServices({ latencyMs: 0, native: true });
+    delete own.comeBack;
+    const { user } = await run(WORDS, { more: { ...own, ...asks(over), inspectForm } });
+    await rested();
+    // The sentence stands in the panel after a miss; after a right answer it does not (L34).
+    await user.type(screen.getByRole("textbox"), "xx{Enter}");
+    await next();
+    await panelRested();
+    const word = document.querySelector<HTMLElement>(`.ex-strip-dutch [data-word="${name}"]`);
+    await user.click(word ?? screen.getAllByRole("button", { name })[0]!);
+    return screen.findByRole("region", { name });
+  };
+
+  it("says the exercise's meaning, on the button too", async () => {
+    const card = await tap("grachten");
+    expect(card.querySelector(".card-meaning")).toHaveTextContent("canal");
+    expect(within(card).getByRole("button", { name: "Learn “canal”" })).toBeInTheDocument();
+    expect(inspectForm).toHaveBeenLastCalledWith("grachten", SENTENCE, "gracht");
+  });
+
+  it("another word of the sentence does not get it", async () => {
+    const card = await tap("boot");
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("canal");
+    expect(inspectForm).toHaveBeenLastCalledWith("boot", SENTENCE, undefined);
+  });
+
+  it("another word spelled like the exercise's word does not get it", async () => {
+    const sentence = "Hij is bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Hij ____ bij zijn broer.", sentence, blank: [4, 6], hint: "to be" },
+      answer: "is",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
+    expect(card).not.toHaveTextContent("to be");
+  });
+
+  it("a form that the sentence has twice gets none: the place is not known", async () => {
+    const sentence = "Wij zijn bij zijn broer.";
+    const card = await tap("zijn", {
+      key: "zijn",
+      prompt: { text: "Wij ____ bij zijn broer.", sentence, blank: [4, 8], hint: "to be" },
+      answer: "zijn",
+    });
+    expect(card).toHaveTextContent("No meaning yet");
+  });
+
+  it("a grammar topic's word does not get it", async () => {
+    expect(await tap("grachten", { fromTopic: true })).toHaveTextContent("No meaning yet");
+  });
+});
+
+describe("the word card over the lesson on a phone", () => {
+  beforeEach(() => layout("phone"));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["Esc", LEAVE.Esc],
+    ["Back", LEAVE.Back],
+  ])("%s closes the card first, then the lesson", async (_way, leave) => {
+    const app = await run(WORDS);
+    await app.user.keyboard("2");
+    await next();
+    await panelRested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    await waitFor(() => expect(document.querySelector(".k-sheet .k-wc")).not.toBeNull());
+    await leave(app.user);
+    await waitFor(() => expect(document.querySelector(".k-sheet")).toBeNull());
+    expect(frame()).not.toBeNull();
+    await leave(app.user);
+    await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card when the lesson goes on", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["phone", 3],
+    ["computer", 3],
+    ["phone", 1],
+  ] as const)("closes on a %s, in a lesson of %i", async (kind, items) => {
+    layout(kind);
+    const app = await run(WORDS, { items });
+    await app.user.keyboard("2");
+    const on = await next();
+    await panelRested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    const card = () => document.querySelector(".k-sheet .k-wc, [data-inspector='open']");
+    await waitFor(() => expect(card()).not.toBeNull());
+    fireEvent.click(on);
+    await waitFor(() => expect(card()).toBeNull());
   });
 });
 

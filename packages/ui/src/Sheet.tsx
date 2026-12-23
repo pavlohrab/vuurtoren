@@ -11,7 +11,7 @@ import { flushSync } from "react-dom";
 import { useFocusBack } from "./focusBack.js";
 import { motionAttr, useMotion } from "./motion.js";
 import { makeInert, tabFrom, tabStops } from "./sheetFocus.js";
-import { type SheetSize, useDragSheet } from "./useDragSheet.js";
+import { type SheetPlace, type SheetSize, useDragSheet } from "./useDragSheet.js";
 
 export interface SheetProps {
   /** `"menu"`: a short list of choices. `"drag"`: a card with a handle that follows the finger. */
@@ -37,6 +37,11 @@ export interface SheetProps {
   /** Where a drag sheet with a peek rests; without it the sheet keeps its own, from the peek. */
   size?: SheetSize;
   onSizeChange?(size: SheetSize): void;
+  /**
+   * A drag sheet tells each place it is drawn at while it moves, and null at rest, so that parts of
+   * its content can keep their own place (the word card's foot). It is called on every frame.
+   */
+  onPlace?(at: SheetPlace | null): void;
   /** It ends at the tab bar's top edge and not at the screen's. */
   aboveTabBar?: boolean;
   /** The screen's own Movement setting; off moves as under reduced motion. */
@@ -125,6 +130,7 @@ export function Sheet(p: SheetProps) {
     onClose: close,
     onReopen: () => p.onOpenChange(true),
     onGone: gone,
+    onPlace: p.onPlace,
   });
 
   const modal = open && (live !== "page" || (sheet.pastHalf ?? at === "full"));
