@@ -175,6 +175,53 @@ describe("the frame", () => {
   });
 });
 
+describe("the result, said", () => {
+  afterEach(() => vi.useRealTimers());
+  const frame = (title?: string) => (
+    <LessonFrame
+      label="A lesson"
+      top={null}
+      onLeave={vi.fn()}
+      sheet={title ? <ResultSheet tone="right" title={title} actions={null} arrivedAt={0} /> : null}
+    >
+      <p>The task</p>
+    </LessonFrame>
+  );
+  const regions = () => document.querySelectorAll("[aria-live], [role=status], [role=alert]");
+
+  it("one region that is there before the result says each result once", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(frame());
+    expect(regions()).toHaveLength(1);
+    const region = regions()[0]!;
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toBeEmptyDOMElement();
+
+    rerender(frame("Well done"));
+    act(() => void vi.advanceTimersByTime(100));
+    // The sheet's own title is no region, so the result is said once.
+    expect(regions()).toHaveLength(1);
+    expect(regions()[0]).toBe(region);
+    expect(region).toHaveTextContent("Well done");
+    // Later a screen reader that walks the page finds the title in the sheet only.
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(region).toBeEmptyDOMElement();
+    expect(screen.getAllByText("Well done")).toHaveLength(1);
+
+    rerender(frame("5 right in a row"));
+    act(() => void vi.advanceTimersByTime(100));
+    expect(region).toHaveTextContent("5 right in a row");
+  });
+
+  it("a result that is gone before it was said is not said", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(frame("Well done"));
+    rerender(frame());
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(regions()[0]).toBeEmptyDOMElement();
+  });
+});
+
 describe("presses that belong to the last screen", () => {
   it("a press as the button arrives does nothing", async () => {
     const go = vi.fn();
@@ -208,6 +255,29 @@ describe("presses that belong to the last screen", () => {
     expect(go).not.toHaveBeenCalled();
     advance(401);
     await press("Continue");
+    expect(go).toHaveBeenCalledOnce();
+  });
+
+  it("a finger that scrolls the sheet leaves nothing behind: the next Enter counts", () => {
+    const go = vi.fn();
+    render(
+      <ResultSheet
+        tone="wrong"
+        title="Not quite."
+        arrivedAt={now()}
+        actions={
+          <button type="button" onClick={go}>
+            Continue
+          </button>
+        }
+      />,
+    );
+    const button = screen.getByRole("button");
+    fireEvent.pointerDown(button);
+    // The browser takes the finger for its scroll.
+    fireEvent.pointerCancel(button);
+    // Enter on a focused button is a click with no pointerdown.
+    fireEvent.click(button);
     expect(go).toHaveBeenCalledOnce();
   });
 
