@@ -45,7 +45,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { type StarterIndex, levelLabel, levelOf } from "./levels.js";
+import { type StarterIndex, levelLabel, levelOf, rankOf } from "./levels.js";
 import { ALL_WORDS, loadStarterIndex, useCurrentLevel, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
@@ -116,7 +116,7 @@ async function loadStack(
   const keys = [...index.rank.keys()].filter((k) => levelOf(index, k) === level);
   return (await services.words({ keys, limit: ALL_WORDS }))
     .filter((w) => LIVE_STATES.has(w.state))
-    .sort((a, b) => rank(a.key) - rank(b.key))
+    .sort((a, b) => rankOf(index, a)! - rankOf(index, b)!)
     .slice(0, STACK_SIZE)
     .map(card);
 }

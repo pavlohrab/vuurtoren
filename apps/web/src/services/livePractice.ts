@@ -685,6 +685,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const key = starterKey(w);
       ranks.set(key, Math.min(w.rank, ranks.get(key) ?? Infinity));
     }
+    // A merged word has the best rank of its names.
+    const own = new Map(ranks);
+    for (const [from, to] of moved) {
+      const went = own.get(splitMeaningKey(from).lemma);
+      const word = splitMeaningKey(to).lemma;
+      if (went !== undefined) ranks.set(word, Math.min(went, ranks.get(word) ?? Infinity));
+    }
     const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
     return [...keys].map((key) => {
       const of = answers.get(key) ?? [];

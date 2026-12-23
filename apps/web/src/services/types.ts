@@ -737,14 +737,17 @@ export interface AppServices
   }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
-    /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
+    /**
+     * Only these lemma keys (Words filtered by a text, a course unit or a practice session). For a
+     * word merged into another one comes the word that stayed, once, with the names in `asked`.
+     */
     keys?: string[];
     /** With `keys`: also the meaning rows (`houden~love`) of those words, states only. */
     withMeanings?: boolean;
     query?: string;
     limit?: number;
     offset?: number;
-  }): Promise<WordInfo[]>;
+  }): Promise<(WordInfo & { asked?: string[] })[]>;
   /**
    * Native mode: the words of the cards Due today counts, new ones too, earliest due first
    * (Words → Due).

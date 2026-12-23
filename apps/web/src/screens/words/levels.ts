@@ -40,6 +40,18 @@ export function levelOf(index: StarterIndex, key: string): number | null {
   return r === undefined ? null : starterLevelOfRank(r);
 }
 
+/** A word as asked for by its key, or by the names that were merged into it (`asked`). */
+interface NamedWord {
+  key: string;
+  asked?: readonly string[];
+}
+
+/** The best rank of a word and the names merged into it; undefined outside the list. */
+export function rankOf(index: StarterIndex, { key, asked = [] }: NamedWord): number | undefined {
+  const ranks = [key, ...asked].flatMap((k) => index.rank.get(splitMeaningKey(k).lemma) ?? []);
+  return ranks.length ? Math.min(...ranks) : undefined;
+}
+
 /**
  * "A1 · 1–500" (the starter level's CEFR band and its words); null: "Other words". The one
  * name of a level on every screen: the last level ends at the list's last word.
@@ -119,7 +131,7 @@ const RANK: Record<WordState, number> = { unknown: 0, seen: 0, ignored: 0, learn
  */
 export function levelProgress(
   index: StarterIndex,
-  words: readonly { key: string; state: WordState }[],
+  words: readonly (NamedWord & { state: WordState })[],
   fromAnki?: ReadonlySet<string>,
 ): LevelProgress[] {
   const out = new Map<number, LevelProgress>(
@@ -135,18 +147,23 @@ export function levelProgress(
     ]),
   );
   // A meaning (`houden~love`) is not another word: a word counts once, by its strongest meaning.
-  const best = new Map<string, WordState>();
+  const best = new Map<string, { state: WordState; rank: number }>();
   const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
   const anki = new Set<string>();
   for (const w of words) {
     const { lemma } = splitMeaningKey(w.key);
-    if (levelOf(index, lemma) === null || ignored.has(lemma)) continue;
-    if (RANK[w.state] > (RANK[best.get(lemma) ?? "unknown"] ?? 0)) best.set(lemma, w.state);
+    const rank = rankOf(index, w);
+    if (rank === undefined || ignored.has(lemma)) continue;
+    const had = best.get(lemma);
+    best.set(lemma, {
+      state: had && RANK[had.state] >= RANK[w.state] ? had.state : w.state,
+      rank: Math.min(rank, had?.rank ?? rank),
+    });
     // From Anki: the word's own card did.
     if (w.key === lemma && fromAnki?.has(w.key)) anki.add(lemma);
   }
-  for (const [lemma, state] of best) {
-    const p = out.get(levelOf(index, lemma)!);
+  for (const [lemma, { state, rank }] of best) {
+    const p = out.get(starterLevelOfRank(rank));
     if (!p) continue;
     if (state === "known") {
       p.known++;

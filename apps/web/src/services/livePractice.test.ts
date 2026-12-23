@@ -1756,4 +1756,20 @@ describe("one credit rung for every word count", () => {
     const rows = await kit.services.wordRungs();
     expect(rows.map((r) => [r.key, r.credit])).toEqual([["fiets", 1]]);
   });
+
+  it("gives a merged word the best rank of its names, and so each of its meanings", async () => {
+    const card = (key: string, id: number) => knownCard(key, id);
+    const kit = await setup([
+      card("zijn huis", 7000),
+      card("huis", 7001),
+      card("zijn huis~x", 7002),
+    ]);
+    await todayKit.joinWords(kit.repo, "zijn huis", "huis");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.rank])).toEqual([
+      ["zijn huis", 3],
+      ["zijn huis~x", 3],
+    ]);
+    expect(levelKnown(rows, "A1")).toBe(1);
+  });
 });

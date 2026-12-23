@@ -6,6 +6,7 @@ import { levelProgress, starterIndex } from "../screens/words/levels.js";
 import { createLiveServices } from "./live.js";
 import { loadStarterWords } from "./starterWords.js";
 import { cards, joinWords } from "./todayTestKit.js";
+import type { AppServices } from "./types.js";
 
 const DAY = 86_400_000;
 
@@ -75,5 +76,34 @@ describe("two words merged into one", () => {
     const after = createLiveServices(repo);
     expect(await after.learnerSummary()).toMatchObject({ known: 1, learning: 1 });
     expect((await after.knownOverTime(2)).at(-1)!.known).toBe(1);
+  });
+
+  describe("asked for by the name that went", () => {
+    const all = async (app: Pick<AppServices, "words">) => {
+      const index = starterIndex(await loadStarterWords());
+      const rows = await app.words({ keys: [...index.rank.keys()], withMeanings: true });
+      return levelProgress(index, rows).map((l) => l.known);
+    };
+
+    it("gives the word that stayed, once, with the names that asked for it", async () => {
+      const { repo } = await known(["zijn huis", "huis", "kat"]);
+      await joinWords(repo, "zijn huis", "huis", "kat");
+      const app = createLiveServices(repo);
+      const rows = await app.words({ keys: ["huis", "kat", "boom"] });
+      expect(rows.map((w) => [w.key, w.state, w.asked])).toEqual([
+        ["zijn huis", "known", ["huis", "kat"]],
+      ]);
+      const own = await app.words({ keys: ["zijn huis"] });
+      expect(own.map((w) => [w.key, w.asked])).toEqual([["zijn huis", undefined]]);
+    });
+
+    it.each(["huis", "huis~home"])("keeps %s in the count of its level", async (went) => {
+      const { repo, app } = await known(["zijn huis", went]);
+      const before = await all(app);
+      expect(before[0]).toBe(1);
+      await joinWords(repo, "zijn huis", went);
+      expect([...(await repo.nativeWordsNow("nl"))]).toEqual([[went, "zijn huis"]]);
+      expect(await all(createLiveServices(repo))).toEqual(before);
+    });
   });
 });
