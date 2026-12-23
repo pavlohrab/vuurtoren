@@ -154,14 +154,15 @@ export function useBars({
     };
   }, [flow, bare, complete, book, readingFocus, canBookmark, plan, pageRef]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
-  // or a sheet of theirs is open, or one of them has the focus.
+  // or a sheet of theirs is open, or one of them has the keyboard's focus. A menu closed by
+  // touch gives the focus back to its button, which holds nothing.
   useEffect(() => {
     if (!flow || bare || !phoneWide()) return;
     let timer = 0;
     const later = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (toolsInUse() || barRef.current?.contains(document.activeElement)) later();
+        if (toolsInUse() || barRef.current?.querySelector(":focus-visible")) later();
         else setBare(true);
       }, CONTROLS_IDLE_MS);
     };

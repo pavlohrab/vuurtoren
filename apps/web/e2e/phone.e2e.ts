@@ -1091,3 +1091,18 @@ test.describe("a new word in a lesson at 412px", () => {
     }
   });
 });
+
+test.describe("phone 412px: the reader's bar", () => {
+  test.use({ viewport: SIZES[1], hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+  test("after a menu closed by touch the bars go again", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      await page.getByRole("button", { name: /^Reading mode:/ }).tap({ timeout: 2000 });
+      await page.getByRole("radio", { name: /^Gloss/ }).tap({ timeout: 2000 });
+    });
+    await expect(page.locator(".mode-pop")).toHaveCount(0);
+    // 4 s without a touch, and some room for a busy machine.
+    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "", { timeout: 8000 });
+  });
+});
