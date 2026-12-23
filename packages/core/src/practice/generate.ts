@@ -536,7 +536,7 @@ const listenBuild: Generator = (word, pool, rng) => {
     id: ex.id.replace(/^scramble/, "listen-build"),
     kind: "listen-build",
     skill: "listening",
-    instruction: "Write what you hear",
+    instruction: "Put what you hear in order",
     prompt: { text: "", speak: ex.answer, translation: ex.prompt.translation },
   };
 };

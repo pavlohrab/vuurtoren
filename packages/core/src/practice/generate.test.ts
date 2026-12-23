@@ -659,3 +659,17 @@ describe("use: a sentence starter on request", () => {
     expect(generate("use", short, nounPool(), createRng(1))!.prompt.blocks).toBeUndefined();
   });
 });
+
+describe("listen-build", () => {
+  it("has its own title, apart from writing what you hear", () => {
+    const w = word("hond", {
+      sentences: [
+        sentence("De hond slaapt in de mand.", "hond", {
+          translation: "The dog sleeps in the basket.",
+        }),
+      ],
+    });
+    const e = generate("listen-build", w, [], rng());
+    expect(e?.instruction).toBe("Put what you hear in order");
+  });
+});
