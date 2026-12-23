@@ -2,7 +2,7 @@ first-visit-window-412-light The new icon (decision 210): only the mark and its 
 first-visit-412-light The new icon (decision 210): only the mark and its word above the first question differ.
 first-visit-window-412-dark The new icon (decision 210): only the mark and its word above the first question differ.
 first-visit-412-dark The new icon (decision 210): only the mark and its word above the first question differ.
-today-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
+today-1440-light The new icon (decision 210): the mark and its word at the top left differ. With the new loading screen the book covers differ too, by a little.
 words-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
 words-all-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
 sort-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
@@ -35,7 +35,7 @@ reader-scroll-1440-light The new icon (decision 210): only the mark and its word
 wordcard-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
 delete-dialog-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
 menu-text-page-1440-light The new icon (decision 210): only the mark and its word at the top left differ.
-today-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
+today-1440-dark The new icon (decision 210): the mark and its word at the top left differ. With the new loading screen the book covers differ too, by a little.
 words-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
 words-all-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
 sort-1440-dark The new icon (decision 210): only the mark and its word at the top left differ.
