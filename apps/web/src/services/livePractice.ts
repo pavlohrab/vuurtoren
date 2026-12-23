@@ -493,7 +493,12 @@ interface Occurrence {
   pos: string;
   zipf: number;
   sentences: ExampleSentence[];
+  /** The title of the text that the sentence on the word's card is from. */
+  cardTitle?: string;
 }
+
+/** A sentence as a card has it: its spaces and line ends are single spaces. */
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 /** Surface forms a word is known to take: lemma, server forms and regular suffixes. */
 function surfaceForms(lemma: string, pos: string, forms: WordForms | undefined): Set<string> {
@@ -549,12 +554,13 @@ const isShort = (text: string, short: number | undefined): boolean =>
  * With `short`, three of at most that many words and three longer ones.
  */
 function sentencesFromTexts(
-  tokens: AnalyzedToken[],
-  content: string,
+  { tokens, content, title }: AnalysedText,
   model: LearnerModel,
   wanted: Set<string>,
   into: Map<string, Occurrence>,
   short?: number,
+  /** The sentence on a word's card, by key. */
+  onCards?: ReadonlyMap<string, string>,
 ): void {
   const spans = new Map<number, { start: number; end: number; words: number }>();
   for (const t of tokens) {
@@ -572,6 +578,8 @@ function sentencesFromTexts(
     const occ = into.get(key) ?? { lemma: t.lemma, pos: t.pos, zipf: t.zipf, sentences: [] };
     into.set(key, occ);
     const s = spans.get(t.sent);
+    const onCard = occ.cardTitle === undefined ? onCards?.get(key) : undefined;
+    if (s && onCard && oneLine(content.slice(s.start, s.end)) === onCard) occ.cardTitle = title;
     if (!s || s.words < MIN_SENTENCE_WORDS || s.words > MAX_SENTENCE_WORDS) continue;
     const text = content.slice(s.start, s.end);
     if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
@@ -581,6 +589,7 @@ function sentencesFromTexts(
       text,
       target: [t.start - s.start, t.end - s.start],
       source: "text",
+      title,
     };
     // Which form the word has here ("jij bakt"), so a blank's options take the same one.
     const slot = slotOf(t.i);
@@ -593,6 +602,7 @@ function sentencesFromTexts(
 interface AnalysedText {
   tokens: AnalyzedToken[];
   content: string;
+  title: string;
   version: string;
 }
 
@@ -600,6 +610,11 @@ const textVersion = (t: StoredText): string =>
   [t.id, t.analyzerVersion ?? "", t.analyzedAt ?? 0, t.content.length, t.tokens?.length ?? 0].join(
     ":",
   );
+
+/** This device said in full once that a word moves up. */
+const MOVED_UP_KEY = "vuurtoren.movedUp";
+/** The result of an answer waits this long to know whether its word moves up. */
+const MOVED_UP_MS = 200;
 
 /** The practice skills are tuned this long after the start, or when a lesson opens. */
 const TUNE_AFTER_MS = 20_000;
@@ -1189,7 +1204,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   // Batched reads: one call per ~150k words instead of one per text.
   const readTexts = async (texts: Parameters<typeof fetchTexts>[1]): Promise<AnalysedText[]> =>
     (await fetchTexts(repo, texts)).flatMap((t) =>
-      t.tokens ? [{ tokens: t.tokens, content: t.content, version: textVersion(t) }] : [],
+      t.tokens
+        ? [{ tokens: t.tokens, content: t.content, title: t.title, version: textVersion(t) }]
+        : [],
     );
 
   /** The seen forms of the last set of texts: kept while the texts and their analysis stay. */
@@ -1217,11 +1234,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     model: LearnerModel,
     texts: readonly AnalysedText[],
     short?: number,
+    onCards?: ReadonlyMap<string, string>,
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
     let since = performance.now();
     for (const text of texts) {
-      sentencesFromTexts(text.tokens, text.content, model, keys, out, short);
+      sentencesFromTexts(text, model, keys, out, short, onCards);
       // Long texts take a while, and the screen is in use meanwhile: let it draw in between.
       if (performance.now() - since < 12) continue;
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1309,8 +1327,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<{ words: WordData[] }> {
     const learner = model ?? (await deps.model());
     const texts = here ? [] : (read ?? (await analysedTexts()));
-    const occ =
-      here?.occ ?? (await occurrences(new Set(entries.map((e) => e.key)), learner, texts, short));
+    const onCards = new Map(
+      entries.flatMap(({ key, info }) =>
+        info?.sentence ? [[key, oneLine(info.sentence)] as const] : [],
+      ),
+    );
+    const keys = new Set(entries.map((e) => e.key));
+    const occ = here?.occ ?? (await occurrences(keys, learner, texts, short, onCards));
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -1362,6 +1385,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
             text: info.sentence,
             target,
             source: "anki",
+            ...(o?.cardTitle ? { title: o.cardTitle } : {}),
             ...(info.sentenceTranslation ? { translation: info.sentenceTranslation } : {}),
           });
         }
@@ -3183,20 +3207,87 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { asks, wouldAsk };
   }
 
+  /** The floor the lesson has for a word: a known one, or one asked at Build from the start. */
+  async function floorOf(lang: string, key: string, answers: readonly EloAnswer[]): Promise<0 | 1> {
+    const [infos, held] = await Promise.all([
+      repo.wordsByKeys(lang, [key]),
+      repo.planAt(lang, clock()),
+    ]);
+    const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
+    return infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
+  }
+
+  /**
+   * The rung that the right answer of `at`, saved already, opened for its word. Null when it opened
+   * none, or when the word or another meaning of it has that rung: the screen names the word, so it
+   * would say the same twice.
+   */
+  async function rungOpened(
+    lang: string,
+    key: string,
+    kind: ExerciseKind,
+    at: number,
+  ): Promise<2 | 3 | null> {
+    const [rows, startDay] = await Promise.all([
+      repo.practiceAnswers(lang, key),
+      repo.startDay(lang),
+    ]);
+    const after = toEloAnswers(rows, KNOWN_KINDS);
+    const mine = after.findLastIndex((a) => a.at === at && a.kind === kind && !a.fromTopic);
+    if (mine < 0) return null;
+    const before = after.filter((_, i) => i !== mine);
+    const opened = (floor: 0 | 1) => {
+      const rung = openRung(after, key, startDay, floor);
+      return rung > 1 && rung > openRung(before, key, startDay, floor) ? (rung as 2 | 3) : null;
+    };
+    // Most answers open nothing, and need no more reads.
+    if (!opened(0) && !opened(1)) return null;
+    const rung = opened(await floorOf(lang, key, before));
+    if (!rung) return null;
+    const { lemma } = splitMeaningKey(key);
+    const meanings = await repo.meaningWords(lang, [lemma]);
+    for (const other of [lemma, ...meanings.map((w) => w.key)]) {
+      if (other === key) continue;
+      const of = toEloAnswers(await repo.practiceAnswers(lang, other), KNOWN_KINDS);
+      if (openRung(of, other, startDay, await floorOf(lang, other, of)) >= rung) return null;
+    }
+    return rung;
+  }
+
+  /** What an answer says of its word moving up. All is saved by now, so it waits a moment only. */
+  async function movedUp(
+    lang: string,
+    key: string,
+    { id, kind, repeat, knownCheck }: Exercise,
+    at: number,
+  ): Promise<Pick<AnswerResult, "movedUp">> {
+    // On a day without a plan a second go and another example are told by their id only.
+    if (repeat || knownCheck || /-(?:again|more)$/.test(id)) return {};
+    const rung = await timeLimit(MOVED_UP_MS)
+      .wait(() => rungOpened(lang, key, kind, at), null)
+      .catch(() => null);
+    if (!rung) return {};
+    let first = true;
+    try {
+      first = !deps.storage?.getItem(MOVED_UP_KEY);
+      if (first) deps.storage?.setItem(MOVED_UP_KEY, "1");
+    } catch {
+      // Full storage: the next word says it in full again.
+    }
+    return { movedUp: { rung, first } };
+  }
+
   /**
    * The rung a word has passed, for the grade of its card: every rung below the open one counts
    * (S9). With the floor the lesson had for a known word and for one asked at Build from the start.
    */
   async function passedForCard(lang: string, key: string): Promise<Rung> {
-    const [rows, infos, startDay, held] = await Promise.all([
+    const [rows, startDay] = await Promise.all([
       repo.practiceAnswers(lang, key),
-      repo.wordsByKeys(lang, [key]),
       repo.startDay(lang),
-      repo.planAt(lang, clock()),
     ]);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
-    const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
-    const floor = infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
+    const floor = await floorOf(lang, key, answers);
     return Math.max(
       passedRung(answers, key, floor),
       openRung(answers, key, startDay, floor) - 1,
@@ -3494,6 +3585,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(checked.note ? { note: checked.note } : {}),
       ...(used?.better ? { better: used.better } : {}),
       next,
+      ...(checked.correct ? await movedUp(lang, key, exercise, now) : {}),
     };
   }
 

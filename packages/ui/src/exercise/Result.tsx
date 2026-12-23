@@ -215,6 +215,14 @@ export function Result({
       {e.metIn ? (
         <p className="ex-metin">
           Where you met it: <i lang="nl">{words(e.metIn.text, e.metIn.text)}</i>
+          {e.metIn.title ? (
+            <>
+              {" "}
+              <span className="ex-metin-title" lang="nl">
+                {e.metIn.title}
+              </span>
+            </>
+          ) : null}
         </p>
       ) : null}
       {onAnother ? (

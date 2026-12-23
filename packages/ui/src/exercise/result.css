@@ -64,6 +64,15 @@
   max-width: 60ch;
   margin-top: 6px;
 }
+/* On one line. A title longer than the panel is cut off. */
+.ex-metin-title {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
 .k-result .ex-metin i {
   font: italic 400 14px/1.4 var(--font-reading);
 }

@@ -844,7 +844,7 @@ describe("Practice session", () => {
     await begin(user);
     const wrong = list[0]!.choices!.findIndex((c) => c !== list[0]!.answer) + 1;
     await user.keyboard(String(wrong));
-    expect(await fed(/^Not quite\. The answer is canal\.$/)).toBeInTheDocument();
+    expect(await fed(/^Not quite\. The answer is the canal\.$/)).toBeInTheDocument();
     expect(answers[0]!.answer).toBe(list[0]!.choices![wrong - 1]);
     // choices are locked now
     await user.keyboard("1");
@@ -1279,7 +1279,8 @@ describe("Practice session", () => {
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
-      const { user } = setup(choices);
+      // Without the correcting line, which stands in the place of the word and its speaker.
+      const { user } = setup(choices.map((e) => ({ ...e, pairOf: {} })));
       await begin(user);
       await user.keyboard("2");
       expect(await fed(/^Not quite\./)).toBeInTheDocument();

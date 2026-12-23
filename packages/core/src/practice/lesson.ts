@@ -253,7 +253,11 @@ function withMetIn(ex: Exercise, word: WordData): Exercise {
   if (!first || usedSentence(ex) === first.text) return ex;
   return {
     ...ex,
-    metIn: { text: first.text, ...(first.translation ? { translation: first.translation } : {}) },
+    metIn: {
+      text: first.text,
+      ...(first.translation ? { translation: first.translation } : {}),
+      ...(first.title ? { title: first.title } : {}),
+    },
   };
 }
 
