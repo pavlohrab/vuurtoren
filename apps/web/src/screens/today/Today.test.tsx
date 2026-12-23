@@ -176,6 +176,31 @@ describe("the page", () => {
     await waitFor(() => expect(localStorage.getItem(NONE_KEY)).toBeNull());
   });
 
+  it("a slower order is waited for 400 ms, with both cards loading", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { todayFirst, answer } = firstLater();
+    renderApp("/", { ...demo({ day: "normal" }), todayFirst });
+    await screen.findByText("On your way to A2");
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    expect(document.querySelector(".td-reading [data-waiting]")).toBeTruthy();
+    await answer();
+    await start();
+    expect(cards()).toEqual(["reading", "lesson"]);
+  });
+
+  it("an order slower than 400 ms: the lesson first, and no swap", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { todayFirst, answer } = firstLater();
+    renderApp("/", { ...demo({ day: "normal" }), todayFirst });
+    await screen.findByText("On your way to A2");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(cards()).toEqual(["lesson", "reading"]);
+    await answer();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(cards()).toEqual(["lesson", "reading"]);
+  });
+
   it("today() fails: the page says so and offers another try", async () => {
     let broken = true;
     const services = demo({ day: "normal" });

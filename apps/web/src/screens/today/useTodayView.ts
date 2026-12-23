@@ -9,6 +9,8 @@ import { TODAY_KEY, TODAY_KEYS, todayQuery, voiceChanged } from "../../todayQuer
 /** How often numbers that are not there yet are asked for in a row, and the time between, ms. */
 const LOOKS = 5;
 const LATER_MS = 3000;
+/** How long a day that is there waits for the order of the cards, ms. */
+const ORDER_MS = 400;
 
 /** Nothing to open and not finished: the server is still asked about the words that are left. */
 const unsure = (view: TodayView) => view.next === null && !view.counting && !view.progress.finished;
@@ -92,8 +94,8 @@ const FIRST_KEY = ["todayFirst"];
 
 /**
  * Which card stands first, set once for each visit, so that the cards never swap in front of
- * someone. Null until it is known. The day does not wait for it: with `dayRead` it is the lesson,
- * and a later answer is for the next visit.
+ * someone. Null until it is known. After `dayRead` it is waited for ORDER_MS, then it is the
+ * lesson, and a later answer is for the next visit.
  */
 function useFirst(dayRead: boolean): First | null {
   const services = useServices();
@@ -105,10 +107,16 @@ function useFirst(dayRead: boolean): First | null {
     const old = before?.isInvalidated && before.data === "reading";
     return old ? null : (before?.data ?? null);
   });
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!dayRead) return;
+    const timer = setTimeout(() => setWaited(true), ORDER_MS);
+    return () => clearTimeout(timer);
+  }, [dayRead]);
   if (first !== null) return first;
   const now =
     (query.isFetchedAfterMount ? query.data : undefined) ??
-    (query.isError || dayRead ? "lesson" : null);
+    (query.isError || waited ? "lesson" : null);
   if (now !== null) setFirst(now);
   return now;
 }
