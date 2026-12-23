@@ -78,8 +78,6 @@ interface PracticeOptionsProps {
   aiReady: boolean | undefined;
   aiFill: boolean;
   setAIFill: (on: boolean) => void;
-  /** Due exercises that need a skill that is off, or a Dutch voice. */
-  left: number;
 }
 
 export function PracticeOptions({
@@ -92,7 +90,6 @@ export function PracticeOptions({
   aiReady,
   aiFill,
   setAIFill,
-  left,
 }: PracticeOptionsProps) {
   const [open, setOpen] = useState(false);
   const name = useId();
@@ -152,12 +149,6 @@ export function PracticeOptions({
           </div>
           {sizeError ? <SavedNote status="error" error={sizeError} /> : null}
         </fieldset>
-        {left > 0 ? (
-          <p className="po-meta po-line">
-            {left === 1 ? "1 more exercise needs" : `${left} more exercises need`} a skill
-            that&rsquo;s off or a Dutch voice.
-          </p>
-        ) : null}
         <p className="po-meta po-line">
           Sound and movement are in{" "}
           <Link to="/settings" search={{ section: "words" }} className="po-link">

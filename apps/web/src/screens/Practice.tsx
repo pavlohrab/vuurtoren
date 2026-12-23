@@ -39,10 +39,9 @@ import { lessonSizeOf } from "../services/todayInput.js";
 import type { Settings } from "../services/types.js";
 import { useServices } from "../services/context.js";
 import { serverUnreachable } from "../services/errors.js";
-import { useNativeMode, useNativeModeKnown } from "@app/ui";
+import { PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
-import { PageHeader } from "../shell/PageHeader.js";
 import { NEW_TEXTS } from "../texts050.js";
 import { countLessonToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
@@ -517,22 +516,21 @@ function StartView({
       aiFill={aiFill}
       setAIFill={setAIFill}
       // With words in Anki the exercises that are due are not counted here.
-      left={anki ? 0 : (o?.dueSkillOff ?? 0)}
     />
   );
   const startLabel = loading
     ? "Preparing…"
     : focus
-      ? `Start, ${plural(focus.length, "word")}`
+      ? `Start, ${plural(Math.min(focus.length, size), "word")}`
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
   if (!focus)
     return (
       <>
-        <PageHeader
+        <PageHead
           title="Practice"
-          lede={
+          line={
             <>
               Practice anything you like here.
               {anki ? null : (
@@ -630,7 +628,7 @@ function StartView({
       error={error}
       noVoice={noVoice}
       options={options}
-      native={review.data?.native === true}
+      native={!anki}
       day={!anki && !unknown}
     />
   );

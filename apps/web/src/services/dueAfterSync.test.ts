@@ -119,7 +119,7 @@ describe.each([
   });
 });
 
-it("with only some skills on, the number of the others has the words of a later sync too", async () => {
+it("with only some skills on, a later sync leaves the number of those", async () => {
   const kit = await device("d", dueItems(3, DAY0));
   const read = Array.from({ length: 6 }, (_, i) =>
     answered(`ver${i}`, DAY0 - 2 * DAY + i, {
@@ -133,8 +133,7 @@ it("with only some skills on, the number of the others has the words of a later 
   const first = await kit.practice.practiceOverview(recall);
   await sync(kit, other);
   const again = await kit.practice.practiceOverview(recall);
-  expect([first.due, first.dueSkillOff]).toEqual([3, 0]);
-  expect([again.due, again.dueSkillOff]).toEqual([3, 6]);
+  expect([first.due, again.due]).toEqual([3, 3]);
 });
 
 it("a sync that brings more between the count and Start leaves the number", async () => {

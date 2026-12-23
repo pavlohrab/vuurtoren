@@ -200,7 +200,16 @@ export function PracticeGroups({
         ) : null}
       </Group>
     ) : null;
-  const grammar = (
+  // Without a topic there is no heading: the way to all of them is a row under the other groups.
+  const noTopics = !error && slips?.topics.length === 0 && weak === null;
+  const allTopics = noTopics ? (
+    <ul className="k-list">
+      <li>
+        <RowLink label="All grammar topics" link={<Link to="/grammar" />} />
+      </li>
+    </ul>
+  ) : null;
+  const grammar = noTopics ? null : (
     <Group
       title="Grammar"
       action={
@@ -257,6 +266,7 @@ export function PracticeGroups({
       </div>
       <div className="pg-col">
         {rest}
+        {allTopics}
         {end}
       </div>
     </>
@@ -266,6 +276,7 @@ export function PracticeGroups({
       {words}
       {grammar}
       {rest}
+      {allTopics}
       {foot}
       {end}
     </>

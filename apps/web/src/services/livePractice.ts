@@ -845,13 +845,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The lessons of due words as counted, so the lesson that starts is the one that was announced.
-   * One for each use (today, tomorrow, the skills left out), kept until its items change.
+   * One for each use (today, tomorrow), kept until its items change.
    */
   const dueLessons = new Map<string, { of: string; at: number; lesson: DueLesson }>();
 
   /** The lesson of these due items at `now`; the same one as long as the items are the same. */
   async function dueLesson(
-    use: "today" | "tomorrow" | "off",
+    use: "today" | "tomorrow",
     ask: LessonAsk,
     lang: string,
     { planned, infos, plan }: Due,
@@ -1016,17 +1016,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       more: due >= (ask.size ?? LESSON_WORDS) && inLesson.length > due,
       degraded: lesson.degraded || deps.data.degraded(),
     };
-    if (skills) {
-      const off = planned.filter((i) => !skills.includes(i.skill));
-      const rest = {
-        size: off.length,
-        skills: ALL_SKILLS.filter((sk) => !skills.includes(sk)),
-      };
-      const others = await made(
-        await dueLesson("off", rest, lang, { ...read, planned: off }, now, true),
-      );
-      part = { ...part, dueSkillOff: others.length };
-    }
     // With nothing left to do today, what has no exercise now is tried again tomorrow.
     const [morning, dayEnd] = practiceDayLimits(now);
     const next = {

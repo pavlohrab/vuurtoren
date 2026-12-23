@@ -129,30 +129,4 @@ describe("Practice options", () => {
     expect(within(line).getByRole("link")).toHaveAttribute("href", "/settings?section=words");
     expect(screen.queryByRole("checkbox", { name: /Sounds/ })).toBeNull();
   });
-
-  it("says how many due exercises need a skill that is off", async () => {
-    const services = demo({ day: "normal" });
-    await options({
-      practiceOverview: async () => ({
-        ...(await services.practiceOverview()),
-        dueSkillOff: 3,
-      }),
-    });
-    expect(
-      await screen.findByText("3 more exercises need a skill that’s off or a Dutch voice."),
-    ).toBeVisible();
-  });
-
-  it("with words in Anki it does not say that", async () => {
-    voices("nl-NL");
-    const services = demo({ mode: "connected" });
-    renderApp("/practice", {
-      ...services,
-      practiceOverview: async () => ({ ...(await services.practiceOverview()), dueSkillOff: 3 }),
-    } as AppServices);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
-    await screen.findByRole("switch", { name: "Listening" });
-    expect(screen.queryByText(/more exercises need/)).toBeNull();
-  });
 });

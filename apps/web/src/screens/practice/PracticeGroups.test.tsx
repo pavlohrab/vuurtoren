@@ -366,6 +366,20 @@ describe("Practice, Grammar", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("with no topic it has no heading, and one row to all topics", async () => {
+    const day = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+    open({ slips: async (place) => ({ ...(await day.slips(place)), topics: [] }) });
+    await screen.findByRole("region", { name: "Games" }, { timeout: 5000 });
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /All grammar topics/ })).toHaveClass("k-rowlink"),
+    );
+    expect(screen.queryByRole("region", { name: "Grammar" })).toBeNull();
+    const row = screen.getByRole("link", { name: /All grammar topics/ });
+    expect(row).toHaveAttribute("href", "/grammar");
+    const games = screen.getByRole("region", { name: "Games" });
+    expect(games.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("keeps the weak topic's place while it is checked", async () => {
     open(weakDeHet(never));
     const group = await grammar();
