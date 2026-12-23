@@ -225,10 +225,15 @@ function LastWeekCard({
     ghost.inert = true;
     ghost.setAttribute("aria-hidden", "true");
     ghost.className = "td-leaves";
-    Object.assign(ghost.style, { top: `${el.offsetTop}px`, width: `${el.offsetWidth}px` });
-    const parent = el.offsetParent ?? page;
+    // It has come in already, and its look goes by the page around it.
+    ghost.firstElementChild?.removeAttribute("data-enters");
+    Object.assign(ghost.style, {
+      left: `${el.offsetLeft}px`,
+      top: `${el.offsetTop}px`,
+      width: `${el.offsetWidth}px`,
+    });
     flushSync(onClosed);
-    parent.append(ghost);
+    page.append(ghost);
     const all = [
       ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: MOTION.fast,
