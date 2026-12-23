@@ -242,7 +242,7 @@ describe("Today: Continue reading", () => {
       { name: "Try again" },
       { timeout: 4000 },
     );
-    expect(within(today).getByText(NEW_TEXTS.todayFailed)).toBeVisible();
+    expect(within(today).getByText(NEW_TEXTS.storiesFailed)).toBeVisible();
     expect(within(today).queryByText(NEW_TEXTS.noStory)).toBeNull();
     broken = false;
     await userEvent.click(again);

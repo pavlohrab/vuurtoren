@@ -78,7 +78,7 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
         tone="problem"
         action={{ label: "Try again", onAct: () => void stories.refetch() }}
       >
-        {NEW_TEXTS.todayFailed}
+        {NEW_TEXTS.storiesFailed}
       </NoticeLine>
     );
   } else {
