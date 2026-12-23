@@ -3,13 +3,16 @@
  * this device had in Practice, and new words a day as minutes a day. A value that is in the data
  * already stays, and every other setting keeps its own.
  */
-import { LESSON_SIZE, minutesFromNewWords } from "@app/core";
+import { minutesFromNewWords } from "@app/core";
 import type { Settings } from "./types.js";
 
 const DONE = "vuurtoren.carryOver050";
-/** 0.4.x's Practice options, and the lesson sizes they offered. */
+/**
+ * 0.4.x's Practice options, and the lesson sizes that were a choice there. Practice stored its
+ * default 10 by opening, so a 10 says nothing.
+ */
 const OPTIONS = "vuurtoren.practice.options";
-const SIZES = [5, 10, 15];
+const SIZES = [5, 15] as const;
 
 function done(storage: Storage): boolean {
   try {
@@ -20,12 +23,12 @@ function done(storage: Storage): boolean {
   }
 }
 
-function ownSize(storage: Storage): number {
+function ownSize(storage: Storage): Settings["lessonSize"] | undefined {
   try {
     const { size } = JSON.parse(storage.getItem(OPTIONS) ?? "{}") as { size?: unknown };
-    return SIZES.find((n) => n === size) ?? LESSON_SIZE;
+    return SIZES.find((n) => n === size);
   } catch {
-    return LESSON_SIZE;
+    return undefined;
   }
 }
 
@@ -35,7 +38,6 @@ export async function carryOver050({
   storage,
   synced,
 }: {
-  settings: () => Promise<Settings>;
   /** The settings as the data holds them, without defaults. */
   stored: () => Promise<Partial<Settings>>;
   save: (s: Partial<Settings>) => Promise<void>;
@@ -47,7 +49,8 @@ export async function carryOver050({
   await synced();
   const have = await stored();
   const patch: Partial<Settings> = {};
-  if (have.lessonSize === undefined) patch.lessonSize = ownSize(storage) as Settings["lessonSize"];
+  const size = ownSize(storage);
+  if (have.lessonSize === undefined && size !== undefined) patch.lessonSize = size;
   if (have.minutesPerDay === undefined && typeof have.newWordsPerDay === "number") {
     patch.minutesPerDay = minutesFromNewWords(have.newWordsPerDay);
     patch.minutesNotice = "open";

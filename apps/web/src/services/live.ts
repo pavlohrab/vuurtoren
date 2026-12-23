@@ -420,7 +420,6 @@ export function createLiveServices(
   const arrived = new Promise<void>((done) => (arrive = done));
   let carriedSomething = false;
   const carrying = carryOver050({
-    settings,
     stored: config.stored,
     save: async (s) => {
       await config.keep050(s);

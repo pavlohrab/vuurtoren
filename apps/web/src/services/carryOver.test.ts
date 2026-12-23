@@ -71,18 +71,27 @@ describe("settings carried over from 0.4.x", () => {
   it("a new learner has no notice and 20 minutes", async () => {
     const d = fakeDevice({});
     await carryOver050(d.deps);
-    expect(d.saved).toEqual([{ lessonSize: 10 }]);
+    expect(d.saved).toEqual([]);
     expect((await d.deps.settings()).minutesPerDay).toBe(MINUTES_DEFAULT);
   });
 
-  it.each([{ size: 7 }, { size: 20 }, { size: "15" }, { raw: "{" }, { raw: "null" }])(
-    "a stored size 0.4.x never offered gives 10 (%o)",
+  // 10 is what Practice itself stored when it opened: nobody has to have chosen it.
+  it.each([{ size: 10 }, { size: 7 }, { size: 20 }, { size: "15" }, { raw: "{" }, { raw: "null" }])(
+    "a stored size that is no choice writes nothing (%o)",
     async (local) => {
       const d = fakeDevice({ local });
       await carryOver050(d.deps);
-      expect(d.saved).toEqual([{ lessonSize: 10 }]);
+      expect(d.saved).toEqual([]);
     },
   );
+
+  it("a stored 10 lets a later device's 15 in", async () => {
+    const phone = fakeDevice({ local: { size: 10 } });
+    await carryOver050(phone.deps);
+    const laptop = fakeDevice({ local: { size: 15 }, synced: await phone.deps.stored() });
+    await carryOver050(laptop.deps);
+    expect(laptop.saved).toEqual([{ lessonSize: 15 }]);
+  });
 
   it("closed before the save, it runs again at the next start", async () => {
     const d = fakeDevice({ local: { size: 15 }, synced: { newWordsPerDay: 20 } });
@@ -98,7 +107,7 @@ describe("settings carried over from 0.4.x", () => {
     const storage = { getItem: refuses, setItem: refuses } as unknown as Storage;
     await carryOver050({ ...d.deps, storage });
     await carryOver050({ ...d.deps, storage });
-    expect(d.saved).toEqual([{ lessonSize: 10, minutesPerDay: 20, minutesNotice: "open" }]);
+    expect(d.saved).toEqual([{ minutesPerDay: 20, minutesNotice: "open" }]);
   });
 
   // Spec 5.6: the other rows keep their value.
