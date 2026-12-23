@@ -611,6 +611,30 @@ describe("what it says", () => {
     rerender(<Page late={of("gemeentehuizen")} />);
     expect(word()).not.toHaveAttribute("data-long");
   });
+  it.each([false, true])("with no entry there are no details to open (failed: %s)", async (failed) => {
+    const { rerender } = await atPeek({ late: null, more: { failed } });
+    expect(screen.queryByRole("button", { name: "Word details" })).toBeNull();
+    expect(document.querySelector(".k-wc")).toHaveAttribute("data-bare");
+    rerender(<Page late={wonen} />);
+    expect(button("Word details")).toBeInTheDocument();
+    expect(document.querySelector(".k-wc")).not.toHaveAttribute("data-bare");
+  });
+  it("with no entry, pulled all the way up, a swipe finds no other tab", async () => {
+    await atPeek({ late: null });
+    fire("pointerDown", 200, 500, "touch", card());
+    fire("pointerMove", 200, 400, "touch", card());
+    fire("pointerMove", 200, 100, "touch", card());
+    fire("pointerUp", 200, 100, "touch", card());
+    await settle();
+    expect(card()).toHaveAttribute("data-size", "full");
+    drag([
+      [300, 300],
+      [200, 300],
+      [40, 300],
+    ]);
+    expect(track().style.transform).toBe("");
+    expect(chosen()).toBe("Word");
+  });
   it("← goes one word back", async () => {
     const onBack = vi.fn();
     const { user } = await atPeek({ more: { back: { label: "opendoen", onBack } } });

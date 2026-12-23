@@ -180,6 +180,9 @@
   margin: 0 0 16px var(--wc-left);
   border-bottom: 1px solid var(--line-strong);
 }
+.k-wc[data-bare] .k-wc-tabs {
+  visibility: hidden;
+}
 .k-wc[data-closes] .k-wc-tabs {
   padding-right: calc(44px + var(--safe-right));
 }

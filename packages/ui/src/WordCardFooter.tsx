@@ -4,8 +4,11 @@ import { Button } from "./Button.js";
 import { useMotion } from "./motion.js";
 import type { CardAct, CardFooterState } from "./wordCardState.js";
 
-/** Opens the card all the way, for the button at the peek; null where the card has no peek. */
-export const WordCardDetails = createContext<(() => void) | null>(null);
+/**
+ * Opens the card all the way, for the button at the peek; null where the card has no peek. `"held"`:
+ * nothing to open yet, so there is no button, and the foot is as tall as with one.
+ */
+export const WordCardDetails = createContext<(() => void) | "held" | null>(null);
 
 /**
  * The tallest shapes of the footer. They lie unseen in the same cell as the state that shows, so
@@ -124,7 +127,7 @@ export function WordCardFooter({
               line
             )}
           </p>
-          {details ? (
+          {typeof details === "function" ? (
             <button type="button" className="k-card-details" onClick={details}>
               Word details <ChevronUp size={14} aria-hidden />
             </button>

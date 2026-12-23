@@ -116,7 +116,7 @@ export function WordCard(p: WordCardProps) {
     rule,
     index,
     count: TABS.length,
-    enabled: as === "sheet" && !atPeek,
+    enabled: as === "sheet" && !atPeek && entry !== null,
     onIndex: (i) => p.onTab(ALL[i]!),
   });
 
@@ -275,7 +275,7 @@ export function WordCard(p: WordCardProps) {
     if (!removed && !hidden) return;
     held.current = null;
     const to =
-      removed || atPeek
+      removed || atPeek || !entry
         ? panes()[index]?.querySelector<HTMLElement>("h2")
         : tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     to?.focus({ preventScroll: true });
@@ -340,6 +340,8 @@ export function WordCard(p: WordCardProps) {
         className={cn("k-wc", as === "region" && "k-wc--region")}
         data-look="0.5"
         data-closes={p.onClose ? "" : undefined}
+        // No entry, so no tabs and nothing to open (they keep their room).
+        data-bare={entry ? undefined : ""}
         {...(as === "region" ? { role: "region", "aria-labelledby": title } : {})}
         onFocus={(e) => void (held.current = e.target)}
         onBlur={(e) => {
@@ -388,7 +390,7 @@ export function WordCard(p: WordCardProps) {
           </button>
         ) : null}
         <div ref={foot} className="k-wc-foot">
-          <WordCardDetails value={as === "sheet" && sheet ? sheet.expand : null}>
+          <WordCardDetails value={as === "sheet" && sheet ? (entry ? sheet.expand : "held") : null}>
             {late ? (
               <WordCardFooter
                 state={wordCardState({
