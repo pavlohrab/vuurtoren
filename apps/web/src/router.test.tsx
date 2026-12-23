@@ -112,11 +112,11 @@ describe("Library and Today", () => {
     renderApp("/library");
     expect(await screen.findByRole("button", { name: "Don't ask again" })).toBeVisible();
     expect(await screen.findByText("Vuurtoren 99.0.0 is out.")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Continue reading" })).toBeNull();
     cleanup();
     renderApp("/");
     expect(await h1("Today")).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Continue reading" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Don't ask again" })).toBeNull();
     expect(screen.queryByText("Vuurtoren 99.0.0 is out.")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Your texts" })).toBeNull();

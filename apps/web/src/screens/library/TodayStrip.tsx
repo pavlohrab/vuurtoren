@@ -1,22 +1,19 @@
 /**
- * Today's page: the text to continue (or a story at the learner's level to start with)
- * as one card with the page's primary button, and what is due today in Words as one row. Its
- * heading is for screen readers only. "Finish setting up" sits above it while there is no language profile.
+ * What is left of the old Today: the text to continue (or a story at the learner's level to start
+ * with) as one card, "Finish setting up" and the hint for an iPhone.
  */
-import { readToday } from "../lessonToday.js";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Check } from "lucide-react";
+import { ArrowRight, BookOpen } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import { Button, formatNumber as fmt, Skeleton, TextCover } from "@app/ui";
+import { Button, formatNumber as fmt, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
 import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
 import { useOpenStory, useStoryShelf } from "./StoriesShelf.js";
 import { LibraryTextCover } from "./LibraryTextCover.js";
-import { useToday } from "../../today.js";
 import { iosBrowser } from "../../pwa/pwa.js";
 import { IosInstall } from "../../pwa/PwaControls.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
@@ -27,39 +24,28 @@ export function reviewMinutes(cards: number): number {
   return Math.max(1, Math.round(cards / 4));
 }
 
-export function TodayStrip() {
+/** The way back to setup, while there is no language profile. */
+export function FinishSetup() {
   const services = useServices();
   const profile = useQuery({
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
     staleTime: Infinity,
   });
+  if (profile.data !== null) return null;
   return (
-    <>
-      {profile.data === null ? (
-        <Link to="/welcome" className="today-setup">
-          <span className="today-setup-title">Finish setting up</span>
-          <span className="today-setup-hint">
-            Two questions, and your first story is ready at your level.
-          </span>
-          <ArrowRight size={16} aria-hidden />
-        </Link>
-      ) : null}
-      <IosHint />
-      <section className="today" aria-labelledby="today-h">
-        <h2 className="k-sr" id="today-h">
-          Today
-        </h2>
-        <ContinueSlot />
-        {/* The day's learning: under the book on a phone, beside it on a wide screen. */}
-        <TodayRow />
-      </section>
-    </>
+    <Link to="/welcome" className="today-setup">
+      <span className="today-setup-title">Finish setting up</span>
+      <span className="today-setup-hint">
+        Two questions, and your first story is ready at your level.
+      </span>
+      <ArrowRight size={16} aria-hidden />
+    </Link>
   );
 }
 
-/** The text to continue, else a story at the learner's level, with the page's one primary. */
-function ContinueSlot() {
+/** The text to continue, else a story at the learner's level, filled unless the lesson is (`quiet`). */
+export function ContinueCard({ quiet = false }: { quiet?: boolean }) {
   const services = useServices();
   const texts = useQuery({
     queryKey: ["texts"],
@@ -119,7 +105,7 @@ function ContinueSlot() {
         <Link
           to="/read/$textId"
           params={{ textId: t.id }}
-          className="k-btn k-btn--primary today-go"
+          className={`k-btn k-btn--${quiet ? "secondary" : "primary"} today-go`}
         >
           {cont.started ? "Continue" : "Start reading"} <ArrowRight size={16} aria-hidden />
         </Link>
@@ -160,7 +146,7 @@ function ContinueSlot() {
         </span>
       </div>
       <Button
-        variant="primary"
+        variant={quiet ? "secondary" : "primary"}
         className="today-go"
         disabled={openStory.isPending}
         onClick={() => openStory.mutate(story.slug)}
@@ -194,61 +180,10 @@ function ContinueWaiting() {
   );
 }
 
-/**
- * Today beside or under the book: the cards due and the exercises due, each a link that starts
- * it. The same counts as on Words and Practice.
- */
-function TodayRow() {
-  const today = useToday();
-  if (!today.ready) return <Skeleton className="today-line" style={{ height: 20 }} />;
-  const { cards, exercises } = today;
-  return (
-    <div className="today-line" role="group" aria-label="Today">
-      {/* Two tiles: a number each; the one with work has its number in the accent. With Anki
-          the cards are reviewed there, so only the exercises tile shows. */}
-      {today.native ? (
-        <Link
-          to="/review"
-          search={{ from: "today" }}
-          className="today-tile"
-          {...(cards ? { "data-due": "" } : {})}
-        >
-          {/* No aria-label: the name is what the tile says, so voice control can say it. */}
-          <span className="today-tile-n">
-            {cards ? fmt(cards) : <Check size={20} aria-hidden />}
-          </span>{" "}
-          <span className="today-tile-l">
-            {cards ? (cards === 1 ? "card today" : "cards today") : "No cards today"}
-          </span>
-        </Link>
-      ) : null}
-      <Link
-        to="/practice"
-        search={{ from: "today" }}
-        className="today-tile"
-        {...(exercises > 0 ? { "data-due": "" } : {})}
-      >
-        <span className="today-tile-n">
-          {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
-        </span>{" "}
-        <span className="today-tile-l">
-          {exercises > 0
-            ? exercises === 1
-              ? "exercise today"
-              : "exercises today"
-            : readToday() > 0
-              ? "Practice done"
-              : "Exercises done for today"}
-        </span>
-      </Link>
-    </div>
-  );
-}
-
 const IOS_HINT = "vuurtoren.iosHint";
 
 /** Once, on an iPhone or iPad in Safari: add it to the Home Screen (Settings has it too). */
-function IosHint() {
+export function IosHint() {
   const [shown, setShown] = useState(() => iosBrowser() && readLocal(IOS_HINT) !== "done");
   if (!shown) return null;
   return (
