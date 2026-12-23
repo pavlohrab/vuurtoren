@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonsOf, fakes } from "./fakes.js";
 import worker from "./index.js";
+import { issueBody, issuePreview, readReport, type Report } from "./logic.js";
 
 const sent = {
   id: "r-1234abcd",
@@ -126,5 +127,183 @@ describe("reports and answers", () => {
       "Make issue",
       "Done",
     ]);
+  });
+});
+
+const WARNING =
+  "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
+
+const stored = (): Report => {
+  const read = readReport(sent);
+  if (!("report" in read)) throw new Error("refused");
+  return read.report;
+};
+
+/** What a button under the last preview sends. */
+function button(text: string, method = "sendMessage"): string {
+  const found = buttonsOf(f.telegram.last(method)).find((b) => b.text === text);
+  if (!found?.callback_data) throw new Error(`no button ${text}`);
+  return found.callback_data;
+}
+
+async function shown(): Promise<string> {
+  await report();
+  await press(`issue:${sent.id}`);
+  return button("Make it public");
+}
+
+describe("Pavlo reads the issue before it is public", () => {
+  it("Make issue shows the issue and makes none", async () => {
+    await shown();
+    expect(f.github.calls).toEqual([]);
+    const preview = f.telegram.last("sendMessage");
+    expect(preview.body.text).toBe(`${issuePreview(stored(), null)}\n\n${WARNING}`);
+    expect(preview.body.text).toContain(issueBody(stored(), null));
+    expect(preview.body.message_thread_id).toBe(7);
+    expect(preview.body.parse_mode).toBeUndefined();
+    expect(buttonsOf(preview).map((b) => [b.text, b.url])).toEqual([
+      ["Make it public", undefined],
+      ["Write it myself", "https://github.com/test/test/issues/new"],
+      ["Cancel", undefined],
+    ]);
+    expect(row()).toEqual({ status: "new", issue: null });
+  });
+
+  it("GitHub gets exactly the title and body that were shown", async () => {
+    await press(await shown());
+    const [issue] = f.github.calls;
+    expect(f.telegram.last("sendMessage").body.text).toBe(
+      `${issue!.title}\n\n${issue!.body}\n\n${WARNING}`,
+    );
+    expect(row()).toEqual({ status: "issue", issue: "https://github.com/test/test/issues/1" });
+    for (const edit of f.telegram.all("editMessageReplyMarkup"))
+      expect(buttonsOf(edit).map((b) => b.text)).toEqual(["Issue 1", "Done"]);
+    // The preview and the report's own message.
+    expect(f.telegram.all("editMessageReplyMarkup").map((c) => c.body.message_id)).toEqual([50, 2]);
+  });
+
+  it("Make it public twice makes one issue", async () => {
+    const data = await shown();
+    await Promise.all([press(data), press(data)]);
+    await press(data);
+    expect(f.github.calls).toHaveLength(1);
+  });
+
+  it("an old Make issue button makes no issue, also when pressed twice", async () => {
+    await report();
+    await Promise.all([press(`issue:${sent.id}`), press(`issue:${sent.id}`)]);
+    await worker.scheduled(null, f.env);
+    expect(f.github.calls).toEqual([]);
+  });
+
+  it("shows the issue again when it is not the one that was read", async () => {
+    const data = await shown();
+    f.db.prepare("UPDATE reports SET transcript = ?").run("Written out later.");
+    await press(data);
+    expect(f.github.calls).toEqual([]);
+    expect(f.telegram.last("sendMessage").body.text).toContain("Written out later.");
+    expect(buttonsOf(f.telegram.last("editMessageReplyMarkup"))).toEqual([]);
+    await press(button("Make it public"));
+    expect(f.github.calls).toHaveLength(1);
+    expect(f.github.calls[0]!.body).toContain("Written out later.");
+  });
+
+  it("shows the issue for a press that names no preview", async () => {
+    await report();
+    await press(`public:${sent.id}`);
+    expect(f.github.calls).toEqual([]);
+    expect(f.telegram.last("sendMessage").body.text).toContain(WARNING);
+  });
+
+  it("GitHub refuses: the report can be made public again", async () => {
+    const data = await shown();
+    f.github.refuses = true;
+    await press(data);
+    expect(row()).toEqual({ status: "new", issue: null });
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe("GitHub said no. Check the token.");
+    f.github.refuses = false;
+    await press(data);
+    expect(row().status).toBe("issue");
+    expect(f.github.calls).toHaveLength(2);
+  });
+
+  it("a press Telegram sends again after a lost answer makes no second issue", async () => {
+    const data = await shown();
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      if (!url.startsWith("https://api.github.com/")) return f.fetch(url, init);
+      calls.push(url);
+      return Promise.reject(new Error("the connection broke"));
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const again = () =>
+      worker.fetch(
+        new Request("https://feedback.example/tg/hook", {
+          method: "POST",
+          headers: { "x-telegram-bot-api-secret-token": f.env.TG_SECRET },
+          body: JSON.stringify({
+            callback_query: {
+              id: "cb",
+              data,
+              message: { message_id: 50, chat: { id: Number(f.env.TG_CHAT_ID) } },
+            },
+          }),
+        }),
+        f.env,
+      );
+    expect((await again()).status).toBe(500);
+    expect((await again()).status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(row()).toEqual({ status: "making", issue: null });
+    vi.restoreAllMocks();
+  });
+
+  it("Done while GitHub is asked does not open a second issue", async () => {
+    const data = await shown();
+    f.db.prepare("UPDATE reports SET status = 'making'").run();
+    await press(`done:${sent.id}`);
+    await press(data);
+    expect(f.github.calls).toEqual([]);
+    expect(row().status).toBe("making");
+  });
+
+  it("the hourly run frees a report that is still being made, and makes nothing", async () => {
+    await shown();
+    f.db.prepare("UPDATE reports SET status = 'making'").run();
+    await worker.scheduled(null, f.env);
+    expect(row().status).toBe("new");
+    expect(f.github.calls).toEqual([]);
+  });
+
+  it("Cancel takes the buttons away and leaves the report", async () => {
+    await shown();
+    await press(button("Cancel"), f.env.TG_CHAT_ID, 60);
+    const edit = f.telegram.last("editMessageReplyMarkup");
+    expect(edit.body.message_id).toBe(60);
+    expect(buttonsOf(edit)).toEqual([]);
+    expect(row()).toEqual({ status: "new", issue: null });
+    expect(f.github.calls).toEqual([]);
+  });
+
+  it("only Pavlo's chat can make it public", async () => {
+    await press(await shown(), "999");
+    expect(f.github.calls).toEqual([]);
+  });
+
+  it("an issue longer than one message comes as a file with the same buttons", async () => {
+    const text = `${"a".repeat(5000)} Tail`;
+    await report({ text });
+    await press(`issue:${sent.id}`);
+    const file = f.telegram.all("sendDocument").at(-1)!;
+    expect(file.body.caption).toBe(WARNING);
+    expect(buttonsOf(file).map((b) => b.text)).toEqual([
+      "Make it public",
+      "Write it myself",
+      "Cancel",
+    ]);
+    await press(button("Make it public", "sendDocument"));
+    const [issue] = f.github.calls;
+    expect(await (file.body.document as File).text()).toBe(`${issue!.title}\n\n${issue!.body}`);
+    expect(issue!.body).toContain(text);
   });
 });

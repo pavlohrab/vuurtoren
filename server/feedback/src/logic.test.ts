@@ -5,6 +5,9 @@ import {
   headline,
   issueBody,
   issueLabels,
+  issuePreview,
+  issueScreen,
+  withoutQuoted,
   contactMessage,
   readContact,
   issueTitle,
@@ -93,6 +96,107 @@ describe("the feedback Worker's logic", () => {
     if (!("report" in r) || !("report" in anon)) throw new Error("refused");
     expect(topicTitle(r.report)).toBe("Sanne · Android 15, Pixel 8");
     expect(topicTitle(anon.report)).toBe("Tester · Android 15, Pixel 8");
+  });
+});
+
+/** The lines of an issue that GitHub reads as Markdown: everything outside the code blocks. */
+function markdown(body: string): string {
+  let fence = "";
+  return body
+    .split("\n")
+    .filter((line) => {
+      const ticks = /^`{3,}/.exec(line)?.[0] ?? "";
+      if (!fence && ticks) fence = ticks;
+      else if (fence && ticks.length >= fence.length && line === ticks) fence = "";
+      else return !fence;
+      return false;
+    })
+    .join("\n");
+}
+
+describe("the public issue", () => {
+  const read = readReport(sent);
+  if (!("report" in read)) throw new Error("refused");
+  const report = read.report;
+
+  it.each([
+    ["/words?word=huis", "Words"],
+    ["Words", "Words"],
+    ["huis", "Other"],
+    ["/read/t42", "Reader"],
+    ["/", "Today"],
+    ["/home", "Today"],
+    ["/library", "Today"],
+    ["/?word=huis", "Today"],
+    ["/read/t42/words", "Words"],
+    ["/words/all?q=huis", "Words"],
+    ["/practice?words=huis,boom", "Practice"],
+    ["/review", "Review"],
+    ["/progress", "Progress"],
+    ["/import?url=huis", "Add text"],
+    ["Add text", "Add text"],
+    ["/grammar/er", "Grammar"],
+    ["/exam/reading", "Exam"],
+    ["/courses/c1/2", "Courses"],
+    ["/talk?topic=huis", "Talk"],
+    ["/converse", "Talk"],
+    ["/settings?section=ai", "Settings"],
+    ["/welcome", "First visit"],
+    ["/intro", "First visit"],
+    ["Your route", "Your route"],
+    ["/iets/geheim", "Other"],
+    ["/constructor", "Other"],
+    ["constructor", "Other"],
+  ])("%s in an issue is %s", (s, n) => expect(issueScreen(s)).toBe(n));
+
+  it.each([
+    ['No meaning for "huis"', 'No meaning for "…"'],
+    ["“huis”, ‘huis’ and `huis`", "“…”, ‘…’ and `…`"],
+    ['"een \\"mooi\\" huis" is not a word', '"…" is not a word'],
+    ["‘ik ben ’s avonds thuis’ failed", "‘…’ failed"],
+    ['No meaning for "Ik woon in een', 'No meaning for "…'],
+    ["can't read it", "can't read it"],
+    [
+      "GET https://api.example.com/words/huis?q=huis failed (404)",
+      "GET api.example.com failed (404)",
+    ],
+    ["at file:///home/sanne/app.js:1:2", "at …"],
+  ])("leaves out the quoted words in %s", (error, out) => expect(withoutQuoted(error)).toBe(out));
+
+  it("a report with only a picture has no word of the address in its title", () => {
+    for (const screen of ["/huis/boom", "/words?word=huis"])
+      expect(issueTitle({ ...report, text: "", screen }, null)).not.toMatch(/huis|boom/);
+    expect(issueTitle({ ...report, text: "", screen: "/words?word=huis" }, null)).toBe(
+      "Feedback from Phone · 26e · Words",
+    );
+  });
+
+  it("an issue holds no address, no thing pointed at and no quoted text", () => {
+    const b = issueBody(
+      {
+        ...report,
+        screen: "/words?word=huis",
+        picked: "Ik woon in een huis",
+        errors: ['No meaning for "huis"'],
+      },
+      null,
+    );
+    expect(b).not.toMatch(/huis/);
+    expect(b).toContain("Screen: Words");
+  });
+
+  it("is the title, an empty line and the body", () => {
+    expect(issuePreview(report, "spoken")).toBe(
+      `${issueTitle(report, "spoken")}\n\n${issueBody(report, "spoken")}`,
+    );
+  });
+
+  it("keeps a person's words in code blocks, where GitHub notifies and links nobody", () => {
+    const text = "@octocat <img src=x> #1\n```\n@hubot [a](https://example.com)\n````\n@more";
+    const body = issueBody({ ...report, text, device: "@device", errors: ["```\n@error"] }, text);
+    expect(body).toContain(text);
+    expect(markdown(body)).not.toMatch(/@|<|#|\[|http/);
+    expect(markdown(body)).toContain("_From a tester, through the feedback button._");
   });
 });
 

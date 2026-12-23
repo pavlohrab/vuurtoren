@@ -1,14 +1,16 @@
 /**
  * The feedback Worker at issue.vuurtoren.app. The app sends a report (text, a voice note, a
  * screenshot, device facts); it is stored (D1; the files in R2 when a bucket is bound) and sent to Pavlo's Telegram with two
- * buttons. "Make issue" turns it into a GitHub issue, "Done" closes it. Pavlo's reply to the
- * message goes back to the tester's app, when they agreed to that.
+ * buttons. "Make issue" shows him the exact GitHub issue, and only "Make it public" under it makes
+ * that issue. "Done" closes the report. Pavlo's reply to the message goes back to the tester's app,
+ * when they agreed to that.
  *
  *   POST /v1/report            multipart: report (JSON), screenshot?, voice?   (x-vuurtoren-key)
  *   GET  /v1/replies?to=<id>   Pavlo's replies for this device, once each      (x-vuurtoren-key)
  *   POST /v1/contact           the website's contact form (vuurtoren.app only, no key)
  *   POST /tg/hook              Telegram's webhook (X-Telegram-Bot-Api-Secret-Token)
- *   cron                       reports older than 90 days are deleted
+ *   cron                       unsent reports go out again, a half-made issue is freed, and
+ *                              reports older than 90 days are deleted
  */
 import {
   CONTACT_ORIGINS,
@@ -20,9 +22,11 @@ import {
   headline,
   issueBody,
   issueLabels,
+  issuePreview,
   issueTitle,
   message,
   readReport,
+  shortHash,
   topicTitle,
   type Report,
 } from "./logic.js";
@@ -104,10 +108,12 @@ export default {
   },
 
   /**
-   * Hourly: reports Telegram refused are sent again; reports and contact messages older than
-   * 90 days go, with their files.
+   * Hourly: reports that are still "making" are freed, reports Telegram refused are sent again,
+   * and reports and contact messages older than 90 days go, with their files.
    */
   async scheduled(_event: unknown, env: Env): Promise<void> {
+    // A request that died while GitHub was asked: Pavlo can press Make it public again.
+    await env.DB.prepare("UPDATE reports SET status = 'new' WHERE status = 'making'").run();
     const unsent = await env.DB.prepare(
       "SELECT id, body, transcript FROM reports WHERE status = 'unsent' ORDER BY created LIMIT 20",
     ).all<{ id: string; body: string; transcript: string | null }>();
@@ -350,18 +356,21 @@ async function sendLog(env: Env, r: Report, messageId: number, log: ArrayBuffer)
   await tg(env, "sendDocument", f);
 }
 
+interface TgMessage {
+  message_id: number;
+  chat: { id: number };
+  message_thread_id?: number;
+  is_topic_message?: boolean;
+}
+
 interface TgUpdate {
   callback_query?: {
     id: string;
     data?: string;
-    message?: { message_id: number; chat: { id: number } };
+    message?: TgMessage;
   };
-  message?: {
-    message_id: number;
-    chat: { id: number };
+  message?: TgMessage & {
     text?: string;
-    message_thread_id?: number;
-    is_topic_message?: boolean;
     reply_to_message?: { message_id: number };
   };
 }
@@ -374,37 +383,7 @@ async function telegram(req: Request, env: Env): Promise<Response> {
 
   const cb = u.callback_query;
   if (cb?.data && String(cb.message?.chat.id) === env.TG_CHAT_ID) {
-    const [what, id] = cb.data.split(":");
-    const row = await env.DB.prepare("SELECT body, transcript, issue FROM reports WHERE id = ?")
-      .bind(id)
-      .first<{ body: string; transcript: string | null; issue: string | null }>();
-    if (!row) {
-      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "That report is gone." });
-      return ok;
-    }
-    if (what === "issue") {
-      const url = row.issue ?? (await makeIssue(env, JSON.parse(row.body) as Report, row.transcript));
-      if (!url) {
-        await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "GitHub said no. Check the token." });
-        return ok;
-      }
-      await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?").bind(url, id).run();
-      await tg(env, "editMessageReplyMarkup", {
-        chat_id: env.TG_CHAT_ID,
-        message_id: cb.message!.message_id,
-        reply_markup: { inline_keyboard: [[{ text: `Issue ${url.split("/").pop()}`, url }, { text: "Done", callback_data: `done:${id}` }]] },
-      });
-      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Issue made." });
-    } else if (what === "done") {
-      await env.DB.prepare("UPDATE reports SET status = 'done' WHERE id = ?").bind(id).run();
-      const keep = row.issue ? [[{ text: `Issue ${row.issue.split("/").pop()}`, url: row.issue }]] : [];
-      await tg(env, "editMessageReplyMarkup", {
-        chat_id: env.TG_CHAT_ID,
-        message_id: cb.message!.message_id,
-        reply_markup: { inline_keyboard: keep },
-      });
-      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "Done." });
-    }
+    await pressed(env, cb.id, cb.data, cb.message!);
     return ok;
   }
 
@@ -446,6 +425,118 @@ async function telegram(req: Request, env: Env): Promise<Response> {
     }
   }
   return ok;
+}
+
+interface ReportRow {
+  body: string;
+  transcript: string | null;
+  issue: string | null;
+  tg_message: number | null;
+}
+
+const WARNING =
+  "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
+
+/** A button under one of Pavlo's messages. Only "public" reaches GitHub. */
+async function pressed(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
+  const [what, id = "", read] = data.split(":");
+  const answer = (text?: string) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: callback, ...(text ? { text } : {}) });
+  const setButtons = (messageId: number, rows: object[][]) =>
+    tg(env, "editMessageReplyMarkup", {
+      chat_id: env.TG_CHAT_ID,
+      message_id: messageId,
+      reply_markup: { inline_keyboard: rows },
+    });
+  const row = await env.DB.prepare("SELECT body, transcript, issue, tg_message FROM reports WHERE id = ?")
+    .bind(id)
+    .first<ReportRow>();
+  if (!row) {
+    await answer("That report is gone.");
+    return;
+  }
+  const issueButton = (url: string) => ({ text: `Issue ${url.split("/").pop()}`, url });
+
+  if (what === "done") {
+    // "making" stays: it is what keeps a second press from making a second issue.
+    await env.DB.prepare("UPDATE reports SET status = 'done' WHERE id = ? AND status != 'making'")
+      .bind(id)
+      .run();
+    await setButtons(at.message_id, row.issue ? [[issueButton(row.issue)]] : []);
+    await answer("Done.");
+  } else if (what === "cancel") {
+    await setButtons(at.message_id, []);
+    await answer();
+  } else if (what === "issue" || what === "public") {
+    const made = (url: string) => [[issueButton(url), { text: "Done", callback_data: `done:${id}` }]];
+    if (row.issue) {
+      await setButtons(at.message_id, made(row.issue));
+      await answer("Issue made.");
+      return;
+    }
+    const r = JSON.parse(row.body) as Report;
+    const preview = issuePreview(r, row.transcript);
+    const hash = (await shortHash(preview)).slice(0, 12);
+    // Nothing is public that was not read: an old button, or a changed text, shows it again.
+    if (what === "issue" || read !== hash) {
+      if (what === "public") await setButtons(at.message_id, []);
+      await showIssue(env, id, preview, hash, at);
+      await answer();
+      return;
+    }
+    // Two presses can arrive together. Only the one that gets the row asks GitHub.
+    const mine = await env.DB.prepare(
+      "UPDATE reports SET status = 'making' WHERE id = ? AND issue IS NULL AND status != 'making' RETURNING id",
+    )
+      .bind(id)
+      .first<{ id: string }>();
+    if (!mine) {
+      await answer();
+      return;
+    }
+    const url = await makeIssue(env, r, row.transcript);
+    if (!url) {
+      await env.DB.prepare("UPDATE reports SET status = 'new' WHERE id = ?").bind(id).run();
+      await answer("GitHub said no. Check the token.");
+      return;
+    }
+    await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?").bind(url, id).run();
+    await setButtons(at.message_id, made(url));
+    if (row.tg_message && row.tg_message !== at.message_id) await setButtons(row.tg_message, made(url));
+    await answer("Issue made.");
+  }
+}
+
+/** The exact issue, under the report, with the button that makes it public. */
+async function showIssue(env: Env, id: string, preview: string, hash: string, under: TgMessage) {
+  const thread = under.is_topic_message ? under.message_thread_id : undefined;
+  const markup = {
+    inline_keyboard: [
+      [{ text: "Make it public", callback_data: `public:${id}:${hash}` }],
+      [{ text: "Write it myself", url: `https://github.com/${env.GITHUB_REPO}/issues/new` }],
+      [{ text: "Cancel", callback_data: `cancel:${id}` }],
+    ],
+  };
+  const text = `${preview}\n\n${WARNING}`;
+  // No parse_mode: Telegram shows Markdown and HTML as they are written.
+  if (text.length <= 4096) {
+    await tg(env, "sendMessage", {
+      chat_id: env.TG_CHAT_ID,
+      ...(thread ? { message_thread_id: thread } : {}),
+      reply_to_message_id: under.message_id,
+      text,
+      reply_markup: markup,
+    });
+    return;
+  }
+  const f = new FormData();
+  f.set("chat_id", env.TG_CHAT_ID);
+  if (thread) f.set("message_thread_id", String(thread));
+  f.set("reply_to_message_id", String(under.message_id));
+  f.set("caption", WARNING);
+  f.set("reply_markup", JSON.stringify(markup));
+  f.set("document", new Blob([preview], { type: "text/plain" }), `${id}-issue.txt`);
+  await tg(env, "sendDocument", f);
 }
 
 async function makeIssue(env: Env, r: Report, transcript: string | null): Promise<string | null> {

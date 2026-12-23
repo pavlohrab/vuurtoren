@@ -1,9 +1,14 @@
 # Feedback Worker (issue.vuurtoren.app)
 
 The app's feedback button sends reports here. Each one is stored for 90 days and sent to your
-Telegram with **Make issue** and **Done**. Make issue opens a GitHub issue with the text and the
-device facts, and never the screenshot. If you reply to the message in Telegram, the tester sees
+Telegram with **Make issue** and **Done**. If you reply to the message in Telegram, the tester sees
 your reply in the app, if they agreed to replies.
+
+**Make issue** shows you the exact GitHub issue. It becomes public only when you press **Make it
+public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
+buttons away. The issue holds the text or the voice note as text, the app version, the kind of
+device, the errors and the name of the screen. Quoted words in an error are left out. The text of
+the tester is in a code block, so an @name in it notifies nobody.
 
 It runs on Cloudflare's free plan: a Worker, one D1 database, one R2 bucket for the screenshots and
 voice notes (optional: they're in your Telegram chat too) and Workers AI for the voice notes.
@@ -67,4 +72,4 @@ builds get "Update Vuurtoren" when they send feedback.
 
 ## Tests
 
-`../../apps/web/node_modules/.bin/vitest run --root .` runs the tests of `src/logic.ts`.
+`../../apps/web/node_modules/.bin/vitest run --root .` runs the tests. They use the fakes in `src/fakes.ts` and reach neither Telegram nor GitHub.

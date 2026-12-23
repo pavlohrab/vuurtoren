@@ -98,6 +98,78 @@ export function screenName(path: string): string {
   return names[first] ?? first;
 }
 
+/** The only names of a screen that a public issue can hold. The app has the same list. */
+const SCREENS = [
+  "Today",
+  "Library",
+  "Words",
+  "Practice",
+  "More",
+  "Lesson",
+  "Review",
+  "Progress",
+  "Your route",
+  "Reader",
+  "Add text",
+  "Grammar",
+  "Exam",
+  "Courses",
+  "Talk",
+  "Settings",
+  "First visit",
+  "Other",
+];
+
+/** Paths that older apps send, by their first part. The reader has its own rule. */
+const PATHS = new Map([
+  ["", "Today"],
+  ["home", "Today"],
+  ["library", "Today"],
+  ["words", "Words"],
+  ["practice", "Practice"],
+  ["review", "Review"],
+  ["progress", "Progress"],
+  ["import", "Add text"],
+  ["grammar", "Grammar"],
+  ["exam", "Exam"],
+  ["courses", "Courses"],
+  ["talk", "Talk"],
+  ["converse", "Talk"],
+  ["settings", "Settings"],
+  ["welcome", "First visit"],
+  ["intro", "First visit"],
+]);
+
+/** The screen in a public issue. A path can hold a person's words, so no part of it comes back. */
+export function issueScreen(screen: string): string {
+  if (SCREENS.includes(screen)) return screen;
+  if (!screen.startsWith("/")) return "Other";
+  const [first = "", second, third] = screen.split(/[?#]/)[0]!.split("/").filter(Boolean);
+  if (first === "read" && second) return third === "words" ? "Words" : "Reader";
+  return PATHS.get(first) ?? "Other";
+}
+
+/** A quote that is never closed runs to the end: a long error is cut off before its last mark. */
+const QUOTED = /"(?:\\[\s\S]?|[^"\\])*(?:"|$)|“[^”]*(?:”|$)|‘[\s\S]*?(?:’(?!\p{L})|$)|`[^`]*(?:`|$)/gu;
+const CLOSING: Record<string, string> = { '"': '"', "“": "”", "‘": "’", "`": "`" };
+
+/** An error without what it quotes, and an address without its path. */
+export function withoutQuoted(error: string): string {
+  return error
+    .replace(QUOTED, (quoted) => {
+      const open = quoted[0]!;
+      const close = CLOSING[open]!;
+      return quoted.length > 1 && quoted.endsWith(close) ? `${open}…${close}` : `${open}…`;
+    })
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>`]*/gi, (address) => {
+      try {
+        return new URL(address).host || "…";
+      } catch {
+        return "…";
+      }
+    });
+}
+
 /** The first line of Pavlo's message: "Phone · 26e · Read". */
 export function headline(report: Report): string {
   const kind = report.kind === "computer" ? "Computer" : "Phone";
@@ -119,26 +191,46 @@ export function message(report: Report, transcript: string | null): string {
 
 /** A title for the issue: the first sentence or line of the text, short. */
 export function issueTitle(report: Report, transcript: string | null): string {
-  const source = report.text || transcript || `Feedback from ${headline(report)}`;
+  const source =
+    report.text ||
+    transcript ||
+    `Feedback from ${headline({ ...report, screen: issueScreen(report.screen) })}`;
   const first = source.split(/\n|(?<=[.!?])\s/)[0]!.trim();
   return first.length > 80 ? `${first.slice(0, 77)}…` : first;
 }
 
-/** The issue's body: the words, then the facts in a block. No name, no email, no picture. */
+/**
+ * A code block that nothing inside can close. GitHub shows it as written: an @name notifies
+ * nobody, and a link or HTML stays text.
+ */
+function codeBlock(text: string): string {
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((ticks) => ticks.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/**
+ * The issue's body: the words, then the facts. No name, no email, no picture, no address and
+ * nothing the person pointed at.
+ */
 export function issueBody(report: Report, transcript: string | null): string {
   const parts: string[] = [];
-  if (report.text) parts.push(report.text);
-  if (transcript) parts.push(`Voice note: ${transcript}`);
+  if (report.text) parts.push(codeBlock(report.text));
+  if (transcript) parts.push(`Voice note:\n${codeBlock(transcript)}`);
   const facts = [
     `Version: ${report.version}`,
     `Device: ${report.device}`,
-    `Screen: ${report.screen}`,
-    ...(report.picked ? [`Pointed at: ${report.picked}`] : []),
-    `Errors: ${report.errors.length ? report.errors.join(" | ") : "none"}`,
+    `Screen: ${issueScreen(report.screen)}`,
+    `Errors: ${report.errors.length ? report.errors.map(withoutQuoted).join(" | ") : "none"}`,
   ];
-  parts.push("```\n" + facts.join("\n") + "\n```");
+  parts.push(codeBlock(facts.join("\n")));
   parts.push("_From a tester, through the feedback button._");
   return parts.join("\n\n");
+}
+
+/** The exact issue, as Pavlo reads it before it is public. */
+export function issuePreview(report: Report, transcript: string | null): string {
+  return `${issueTitle(report, transcript)}\n\n${issueBody(report, transcript)}`;
 }
 
 /**
@@ -159,11 +251,16 @@ export function issueLabels(report: Report): string[] {
   return ["from a tester", report.kind === "computer" ? "desktop" : "phone", ...(where ? [where] : [])];
 }
 
-/** A short hash of the sender's address for the hourly limit (never the address itself). */
-export async function addressHash(ip: string, salt: string): Promise<string> {
-  const data = new TextEncoder().encode(`${salt}:${ip}`);
+/** 24 hex characters that stand for a text. */
+export async function shortHash(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   return [...sum.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A short hash of the sender's address for the hourly limit (never the address itself). */
+export function addressHash(ip: string, salt: string): Promise<string> {
+  return shortHash(`${salt}:${ip}`);
 }
 
 // --- the website's contact form (about.html) ---
