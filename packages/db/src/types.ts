@@ -14,6 +14,7 @@ import type {
   OutlineEntry,
   Rung,
   TopicScore,
+  WordSteps,
   NativeDeck,
   NativeNote,
   NativeNoteRevision,
@@ -1493,11 +1494,12 @@ export interface Repository {
   /**
    * Answers with a grammar topic, by time and then event id: topic session answers, and word
    * answers whose exercise is about a grammar page. A right answer with a hint is right. With
-   * `after`, only those later than it.
+   * `after`, only those later than it, and with `before` those earlier.
    */
   topicAnswers(
     lang: string,
     after?: number,
+    before?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
   /**
    * The last exam attempt, conversation and grammar topic, each with its time. With `until`, the
@@ -1540,6 +1542,11 @@ export interface Repository {
    * it, and is asked by the name it has now.
    */
   passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
+  /**
+   * Each word with an answer, by key: when it was first answered, right or wrong, and when it
+   * passed each rung. As in `passedRungs`, a word has the answers of the words merged into it.
+   */
+  wordSteps(lang: string): Promise<WordSteps[]>;
   /**
    * The rung of the hardest right answer of each of `keys` before `before` (null: of all), as a learner
    * keeps from before the start day. Answers with a hint count, grammar topic answers do not.

@@ -1682,6 +1682,10 @@ describe("a merge and the tables Today reads", () => {
     expect(await d.repo.passedRungs("nl")).toEqual(new Map());
     await d.repo.append(await merge(d.repo, 5, [20]));
     expect(await d.repo.passedRungs("nl")).toEqual(new Map([["fiets", 3]]));
+    // Its first answer is the first one under both names.
+    expect(await d.repo.wordSteps("nl")).toEqual([
+      { key: "fiets", firstAt: T0 - 2 * DAY, reachedAt: [null, null, T0 - DAY] },
+    ]);
     await checked(d);
     // An answer to the word that went, from a device that shows it.
     await d.repo.append({ ...right("fietsen", 0), kind: "meaning-choice" } as AppEvent);

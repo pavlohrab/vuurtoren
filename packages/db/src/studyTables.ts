@@ -16,6 +16,7 @@ import {
   type ItemRef,
   type Rung,
   type TopicScore,
+  type WordSteps,
   RUNG_OF_KIND,
   rungsReached,
   isItemRef,
@@ -303,6 +304,26 @@ export function studyQueries(driver: SqlDriver) {
         keys ? [lang, JSON.stringify(keys)] : [lang],
       );
       return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
+    },
+
+    async wordSteps(lang: string): Promise<WordSteps[]> {
+      const reached = (rung: Rung) => `max(CASE WHEN r.rung = ${rung} THEN r.reached_at END)`;
+      const rows = (await packedRows(
+        driver,
+        "key, first_at, r1, r2, r3",
+        "key",
+        `FROM (
+          SELECT f.key, f.first_at, ${reached(1)} AS r1, ${reached(2)} AS r2, ${reached(3)} AS r3
+            FROM (SELECT coalesce(w."to", a.key) AS key, min(a.at) AS first_at
+                    FROM (SELECT key, min(at) AS at FROM practice_answers
+                           WHERE lang = ? AND from_topic = 0 GROUP BY key) a
+                    LEFT JOIN (${WORDS_NOW}) w ON w.key = a.key
+                   GROUP BY 1) f
+            LEFT JOIN word_rung r ON r.lang = ? AND r.key = f.key
+           GROUP BY f.key)`,
+        [lang, lang, lang],
+      )) as [string, number, ...WordSteps["reachedAt"]][];
+      return rows.map(([key, firstAt, ...reachedAt]) => ({ key, firstAt, reachedAt }));
     },
 
     async rungsBefore(

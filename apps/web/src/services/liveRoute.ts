@@ -1,7 +1,7 @@
 /**
- * The route (spec S33 to S38): the goals of each stop from the learner's words, grammar and
- * reading, where they are, and moving on. The first time a stop is seen with its goals done is
- * written down here.
+ * The route (spec S33 to S38b): the goals of each stop from the learner's words, grammar and
+ * reading, how long these still take, where they are, and moving on. The first time a stop is seen
+ * with its goals done is written down here.
  */
 import {
   STOPS,
@@ -17,6 +17,7 @@ import {
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { practicableTopics } from "./grammarLevels.js";
+import { routeTimes } from "./routeTimes.js";
 import { startStop } from "./startStop.js";
 import { levelSizes } from "./todayGoal.js";
 import { stopListUsedUp } from "./todayInput.js";
@@ -83,12 +84,22 @@ export function createLiveRoute(
     const listUsedUp =
       place !== "B2" &&
       (here ? await stopListUsedUp(repo, lang, place, studyDayStart(clock())) : goals[place].done);
+    const times = await routeTimes({
+      repo,
+      lang,
+      now: clock(),
+      goals: goals[place],
+      rungs,
+      scores,
+      texts,
+    });
     return {
       state: routeState({ start, moves, goals, reached }),
       current: goals[place],
       sheet: here && ready && reached[place] !== undefined && !sheets.has(place) ? place : null,
       listUsedUp,
-      times: null,
+      // A level that was reached stays so, and there is no time to it when a goal drops.
+      times: times && reached[place] !== undefined ? { ...times, level: null } : times,
     };
   }
 

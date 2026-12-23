@@ -25,12 +25,16 @@ const bandOf = (rank: number): StopLevel => BAND_END.find(([, end]) => rank <= e
 
 /** The words of the rows: the meanings of a word are that word once, at the best of them. */
 export function byWord(rows: readonly WordRungRow[]) {
-  const words = new Map<string, { level: StopLevel | null; credit: Rung; use: boolean }>();
+  const words = new Map<
+    string,
+    { lemma: string; level: StopLevel | null; credit: Rung; use: boolean }
+  >();
   // By rank, so that a word stands in the level of its lowest one.
   for (const r of [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))) {
     const { lemma } = splitMeaningKey(r.key);
     const had = words.get(lemma);
     words.set(lemma, {
+      lemma,
       level: had ? had.level : r.rank === null ? null : bandOf(r.rank),
       credit: had && had.credit > r.credit ? had.credit : r.credit,
       use: r.use || !!had?.use,

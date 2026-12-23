@@ -25,7 +25,8 @@ export interface StopGoals {
 
 /**
  * - `skipped`: below the stop where the learner started, never reached and never moved on from.
- * - `reached`: behind the learner, with its goals done at some time.
+ * - `reached`: not where the learner is, with its goals done at some time. It is behind them, or
+ *   ahead after a lower start level.
  * - `left`: behind the learner, and its goals were never seen done. They stay open.
  * - `current`: where the learner is.
  * - `open`: the goals of the stop before it are done, and the learner has not moved on.
@@ -56,6 +57,9 @@ export interface GoalTimes {
   words: MonthRange | null;
   grammar: MonthRange | null;
   reading: MonthRange | null;
-  /** The level takes as long as its slowest goal. */
+  /**
+   * From the latest start to the latest end of the goals' ranges; null when a goal has none, and
+   * when the level was reached.
+   */
   level: MonthRange | null;
 }

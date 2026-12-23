@@ -111,6 +111,27 @@ function readByDay(ranges: readonly ReadRange[]): {
   return { days, finishes };
 }
 
+/** `texts` as they were at the start of `day`: with the share that had been seen by then. */
+export async function textsOn(
+  repo: VuurtorenRepository,
+  lang: string,
+  texts: readonly TextRead[],
+  day: number,
+): Promise<TextRead[]> {
+  // The texts with a range since then, each with all its ranges.
+  const before = new Map<string, SeenParts>();
+  for (const r of await repo.readRanges(lang, day)) {
+    let text = before.get(r.textId);
+    if (!text) before.set(r.textId, (text = seenParts()));
+    if (r.at < day) text.add(r, r.chars);
+  }
+  // What was read before a Mark as not read counts no more, so a share is never above the one now.
+  return texts.map((t) => {
+    const then = before.get(t.textId)?.share() ?? t.share;
+    return { ...t, share: Math.min(t.share, then) };
+  });
+}
+
 /** The same for every copy of one built-in story. */
 function oneTextId({ textId, sourceRef }: Pick<TextSeen, "textId" | "sourceRef">): string {
   const slug = storySlugOf(sourceRef);

@@ -14,7 +14,8 @@ import { loadStarterWords } from "./starterWords.js";
 import { goalTopics } from "./liveRoute.js";
 import { firstLevelOf } from "./startStop.js";
 import { topicOrder } from "./topicOrder.js";
-import { jumpedAndFinished, seen, startDayOn, textOf } from "./todayEvents.js";
+import { addDays } from "./todayDays.js";
+import { jumpedAndFinished, readWords, seen, startDayOn, textOf } from "./todayEvents.js";
 import {
   AT_9,
   DAY,
@@ -506,6 +507,13 @@ it("two moves on one day leave today's list as it is", async () => {
   expect(await plansMade(kit.repo)).toHaveLength(1);
 });
 
+it("a list of a higher stop goes when the start level goes down the same day", async () => {
+  const kit = await setup({ place: "B1" });
+  expect((await kit.services.today())!.plan.stop).toBe("B1");
+  await kit.saveProfile({ ...kit.profile(), starterFrom: firstLevelOf("A2") });
+  expect((await kit.services.today())!.plan.stop).toBe("A2");
+});
+
 describe("grammar after a stop was left with open topics", () => {
   /** Started at A2 and went on to B1 with every A2 topic open. */
   const movedToB1 = async (events: AppEvent[] = []) => {
@@ -622,5 +630,222 @@ describe("the way on when the list is used up", () => {
   it("does not wait for saved words that are not of the list", async () => {
     const kit = await setup({ place: "A2", listLeft: 0, events: [saved(["fiets"], 9000)] });
     expect(await usedUp(kit)).toBe(true);
+  });
+});
+
+describe("how long the goals still take", () => {
+  /** The study day `n` days before today. */
+  const ago = (n: number) => addDays(DAY0, -n);
+  /** A day that counted, for each of the days from `from` to `to` ago. */
+  const counted = (from: number, to: number): AppEvent[] =>
+    Array.from({ length: from - to + 1 }, (_, i) => ({
+      type: "SettingChanged",
+      key: `done:nl:${ago(from - i)}`,
+      value: true,
+    }));
+  /** Words `from` to `to` of a level, right in this kind on two days, `step` days apart. */
+  const learned = (
+    level: StopLevel,
+    [from, to]: [number, number],
+    kind: string,
+    first: number,
+    step: number,
+  ): AppEvent[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => `w${FIRST[level] + from - 1 + i}`).flatMap(
+      (key) =>
+        [first, first - step].map((d) =>
+          answered(key, ago(d) + 5 * HOUR, { kind, due: DAY0 + 90 * DAY }),
+        ),
+    );
+  /** A text of a level, read to the end so many days ago. */
+  const readOn = (level: StopLevel | null, words: number, day: number): AppEvent[] => {
+    const id = `read-${level}-${words}-${day}`;
+    return [
+      ...readWords(id, words, words, ago(day) + 5 * HOUR),
+      ...(level ? [{ type: "TextMetaUpdated", textId: id, patch: { level } } as AppEvent] : []),
+    ];
+  };
+  /** 100 days at A2, half of every goal's own pace known. */
+  const HISTORY: AppEvent[] = [
+    ...startDayOn(ago(100)),
+    ...counted(100, 1),
+    ...learned("A2", [1, 4], "meaning-choice", 90, 10),
+    ...learned("A1", [1, 4], "scramble", 50, 30),
+    ...mastered(goalTopics("A2").slice(0, 5)),
+    ...readOn("A2", 1000, 70),
+    ...readOn("A1", 600, 20),
+    ...readOn(null, 400, 10),
+    ...readOn("B1", 3000, 10),
+  ];
+  const times = async (o: Parameters<typeof setup>[0]) =>
+    (await (await setup(o)).services.route()).times;
+
+  it("each at the learner's own pace, for the place where they are", async () => {
+    expect(await times({ place: "A2", events: HISTORY })).toEqual({
+      // 8 of 16 words to start at 8 in 100 days, and 30 days from the first answer to Build.
+      words: [3, 7],
+      // 12 topics at 5 in 100 days.
+      grammar: [6, 16],
+      // 3,000 words at 1,000 in 8 weeks: the B1 text and the older one tell nothing.
+      reading: [4, 9],
+      level: [6, 16],
+    });
+  });
+
+  it("nothing before 8 weeks of study or 20 days that counted", async () => {
+    const late = HISTORY.filter((e) => e.type !== "SettingChanged");
+    const start = (day: number) => [...late, ...startDayOn(ago(day))];
+    // The kit's own start day is 30 days ago.
+    expect(await times({ place: "A2", events: [...late, ...counted(30, 1)] })).toBeNull();
+    expect(await times({ place: "A2", events: [...start(56), ...counted(19, 1)] })).toBeNull();
+    expect(await times({ place: "A2", events: [...start(56), ...counted(20, 1)] })).not.toBeNull();
+  });
+
+  it("no new word in 8 weeks: no time for the words, and none for the level", async () => {
+    const stuck = HISTORY.map((e) =>
+      e.type === "ExerciseAnswered" && !e.fromTopic ? { ...e, at: e.at - 10 * DAY } : e,
+    );
+    expect(await times({ place: "A2", events: stuck })).toMatchObject({
+      words: null,
+      grammar: [6, 16],
+      level: null,
+    });
+  });
+
+  it("a level they moved to last week goes by the pace of the level before", async () => {
+    const kit = await setup({ place: "A2", listLeft: 0, events: HISTORY, now: AT_9 - 7 * DAY });
+    await kit.services.moveOn("A2");
+    kit.clock.set(AT_9);
+    const v = await kit.services.route();
+    expect(v.state.place).toBe("B1");
+    // Nothing was at Write yet, so the words have no time. 18 topics at 5 in 100 days. 5,000
+    // words at 4,000 in 8 weeks, now with the B1 text.
+    expect(v.times).toEqual({ words: null, grammar: [9, 24], reading: [1, 4], level: null });
+  });
+
+  it("topics mastered before the start day are no pace, and neither are words", async () => {
+    const early = [
+      ...startDayOn(ago(100)),
+      ...counted(100, 1),
+      ...learned("A2", [1, 4], "meaning-choice", 140, 10),
+      ...mastered(goalTopics("A2").slice(0, 5)).map((e) =>
+        e.type === "ExerciseAnswered" ? { ...e, at: e.at - 110 * DAY } : e,
+      ),
+    ];
+    expect(await times({ place: "A2", events: early })).toMatchObject({
+      words: null,
+      grammar: null,
+    });
+    const more = [...early, ...mastered(goalTopics("A1").slice(0, 6))];
+    // 12 topics at 6 in 100 days.
+    expect(await times({ place: "A2", events: more })).toMatchObject({ grammar: [5, 14] });
+  });
+
+  it("checks of words marked I know it are no new words", async () => {
+    // The kit marks them 30 days ago.
+    const marks = Array.from({ length: 4 }, (_, i) => wordState(`w${FIRST.A2 + 4 + i}`, "known"));
+    const checks = learned("A2", [5, 8], "meaning-choice", 25, 10);
+    const answered = await times({ place: "A2", events: [...HISTORY, ...checks] });
+    const marked = await times({ place: "A2", events: [...HISTORY, ...marks, ...checks] });
+    // 4 words at 12 and at 8 in 100 days, and 30 days to Build.
+    expect([answered!.words, marked!.words]).toEqual([
+      [1, 4],
+      [2, 4],
+    ]);
+  });
+
+  it("words in Anki: the times of grammar and reading, and the level's from these", async () => {
+    expect(await times({ place: "A2", events: HISTORY, profile: { mode: "connected" } })).toEqual({
+      words: null,
+      grammar: [6, 16],
+      reading: [4, 9],
+      level: [6, 16],
+    });
+  });
+
+  it("a goal that asks for nothing gives no time: its word list is missing", async () => {
+    expect(await times({ place: "A2", events: HISTORY, list: [] })).toBeNull();
+  });
+
+  it("a goal that is done takes no time, and a level that was reached has none", async () => {
+    const events = [...startDayOn(ago(100)), ...counted(100, 1)];
+    expect(await times({ place: "A2", goalsDone: "A2", events })).toEqual({
+      words: [0, 0],
+      grammar: [0, 0],
+      reading: [0, 0],
+      level: null,
+    });
+  });
+
+  it("a reached level whose goal dropped: its time, and none for the level", async () => {
+    const reached: AppEvent = { type: "RouteStopReached", lang: "nl", stop: "A2", at: AT_9 - DAY };
+    expect(await times({ place: "A2", events: [...HISTORY, reached] })).toEqual({
+      words: [3, 7],
+      grammar: [6, 16],
+      reading: [4, 9],
+      level: null,
+    });
+  });
+
+  it("after a long break nothing for 8 weeks, then the pace since the day back", async () => {
+    /** Back for so many days, of which the first `n` counted. */
+    const before = (days: number, n = days): AppEvent[] => [
+      ...startDayOn(ago(400)),
+      ...counted(400, 300),
+      ...learned("A2", [1, 2], "meaning-choice", 390, 10),
+      ...counted(days, days - n + 1),
+      ...learned("A2", [3, 6], "meaning-choice", 25, 10),
+      ...learned("A1", [1, 4], "scramble", 25, 20),
+      ...mastered(goalTopics("A2").slice(0, 5)),
+      ...readOn("A2", 1000, 20),
+    ];
+    expect(await times({ place: "A2", events: before(0) })).toBeNull();
+    expect(await times({ place: "A2", events: before(55) })).toBeNull();
+    expect(await times({ place: "A2", events: before(60, 19) })).toBeNull();
+    expect(await times({ place: "A2", events: before(60) })).toEqual({
+      // 6 words at 8 in 60 days, and 20 days to Build.
+      words: [1, 4],
+      // 12 topics at 5 in 60 days, not in 400.
+      grammar: [3, 10],
+      reading: [5, 12],
+      level: [5, 12],
+    });
+  });
+
+  it("a text read again after Mark as not read adds nothing to the pace", async () => {
+    const [id, day] = ["read-A2-1000-70", ago(5) + 5 * HOUR];
+    const kit = await setup({ place: "A2", events: HISTORY });
+    await kit.repo.append({ type: "ReadingReset", textId: id });
+    await kit.repo.appendAll(seen(id, [[0, 3000]], day));
+    // 3,500 words at 1,000 in 8 weeks.
+    expect((await kit.services.route()).times!.reading).toEqual([5, 10]);
+    await kit.repo.appendAll(seen(id, [[3000, 6000]], day));
+    // 3,000 words at 1,000 in 8 weeks, as before.
+    expect((await kit.services.route()).times!.reading).toEqual([4, 9]);
+  });
+
+  it("asks the database as often with ten times the words, and less before 8 weeks", async () => {
+    let asked = 0;
+    const calls = async (events: AppEvent[]) => {
+      const kit = await setup({
+        place: "A2",
+        events,
+        list: starterList(1, 4930),
+        driver: (d) => ({ ...d, exec: (sql, p) => (asked++, d.exec(sql, p)) }),
+      });
+      await kit.services.route();
+      asked = 0;
+      await kit.services.route();
+      return asked;
+    };
+    const words = (n: number) => [
+      ...HISTORY,
+      ...learned("A2", [1, n], "meaning-choice", 90, 10),
+      ...learned("A1", [1, n], "scramble", 50, 30),
+    ];
+    const few = await calls(words(60));
+    expect(await calls(words(600))).toBe(few);
+    // The words' steps, the marks, the topics of before and what was read.
+    expect(few - (await calls([]))).toBe(4);
   });
 });
