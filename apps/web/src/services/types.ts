@@ -349,8 +349,6 @@ export interface PracticeOverview {
   more?: boolean;
   /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
   waitingBySkill?: Partial<Record<Skill, number>>;
-  /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
-  dueSkillOff?: number;
   laterToday?: number;
   /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;

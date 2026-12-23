@@ -8,7 +8,7 @@ import { swipe } from "./reader.js";
 async function demoReview(page: Page): Promise<Locator> {
   await page.goto("/?demo");
   await expect(page.getByText("Demo data")).toBeVisible();
-  await page.goto("/review");
+  await page.goto("/review?day=normal");
   // Not the thrown copy, which keeps the card's classes while it flies.
   const card = page.locator(".review-card:not(.k-swipe-copy)");
   await expect(card).toBeVisible();
@@ -288,7 +288,7 @@ test.describe("Review on a phone 412x915", () => {
     await withInsets(page);
     await page.goto("/?demo");
     await expect(page.getByText("Demo data")).toBeVisible();
-    await page.goto("/review");
+    await page.goto("/review?day=normal");
     // Not the thrown copy, which keeps the card's classes while it flies.
     const card = page.locator(".review-card:not(.k-swipe-copy)");
     const word = card.locator(".review-word");

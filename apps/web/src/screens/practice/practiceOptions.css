@@ -22,10 +22,45 @@
 }
 .po-chevron {
   flex: none;
-  transition: transform 160ms ease-out;
+  transition: transform var(--dur) var(--ease-out);
 }
 .po-fold[aria-expanded="true"] .po-chevron {
   transform: rotate(90deg);
+}
+/* The mock's fold: the rows unfold and fade in. `hidden` still keeps them out when folded. */
+.po-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.po-body > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  /* The rings of the chips at the edge. */
+  overflow-clip-margin: 4px;
+}
+.po-body[hidden] {
+  display: none;
+  grid-template-rows: 0fr;
+}
+.po-body[hidden] > div {
+  opacity: 0;
+}
+.po[data-motion="on"] .po-body {
+  transition:
+    grid-template-rows var(--dur) var(--ease-out),
+    display var(--dur) allow-discrete;
+}
+.po[data-motion="on"] .po-body > div {
+  transition: opacity var(--dur) var(--ease-out);
+}
+@starting-style {
+  .po[data-motion="on"] .po-body {
+    grid-template-rows: 0fr;
+  }
+  .po[data-motion="on"] .po-body > div {
+    opacity: 0;
+  }
 }
 .po-meta {
   color: var(--ink-muted);
@@ -98,7 +133,9 @@
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .po-chevron {
+  .po-chevron,
+  .po[data-motion="on"] .po-body,
+  .po[data-motion="on"] .po-body > div {
     transition: none;
   }
 }

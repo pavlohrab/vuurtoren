@@ -147,9 +147,11 @@ export function createMockNative(
       const today = cards.filter(isDue);
       const more = extra
         ? cards
-            .filter((c) =>
-              extra.kind === "new" ? !c.schedule && !today.includes(c) : c.schedule && !isDue(c),
-            )
+            .filter((c) => {
+              if (extra.kind === "new") return !c.schedule && !today.includes(c);
+              if (extra.kind === "learning") return c.schedule && !isDue(c);
+              return extra.ids?.includes(c.card.cardId) && !today.includes(c);
+            })
             .slice(0, extra.count)
         : [];
       const queue = [...today, ...more];

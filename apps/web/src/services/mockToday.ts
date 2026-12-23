@@ -544,6 +544,8 @@ export function createMockToday(
       const refs = left.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
       return answer(left.length > 0 ? { refs, left: left.length } : null);
     },
+    // The demo's due words are its due cards, which Review has by itself.
+    moreDueCards: () => answer([]),
     async startMoreDue() {
       await wait();
       return lessonOf(dueNow().slice(0, 10), "due");

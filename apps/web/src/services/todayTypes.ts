@@ -161,6 +161,11 @@ export interface TodayDataServices {
    * `today` was told.
    */
   startMoreDue(opts?: TodayOptions): Promise<Exercise[]>;
+  /**
+   * The cards of the next ten words of `moreDue` that have one, for Review. Empty where `moreDue`
+   * is null.
+   */
+  moreDueCards(): Promise<number[]>;
 }
 
 /** What each of the files behind Today's data gets. */

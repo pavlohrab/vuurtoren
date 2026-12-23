@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { OPTIONS_KEY, readStartOptions } from "../practiceOptions.js";
 import { demo, renderApp } from "../today/testKit.js";
 
@@ -49,6 +50,15 @@ describe("Practice options", () => {
     expect(head).toHaveAttribute("aria-expanded", "false");
     expect(head).toHaveTextContent("These are the exercises a lesson uses.");
     expect(screen.queryByRole("switch", { name: "Listening" })).toBeNull();
+  });
+
+  it.each([
+    [true, "on"],
+    [false, "off"],
+  ])("with Movement %s the rows unfold: %s", async (movement, motion) => {
+    writeFeel({ ...DEFAULT_FEEL, movement });
+    await options();
+    expect(sw("Listening").closest(".po")).toHaveAttribute("data-motion", motion);
   });
 
   it("the last switch stays on", async () => {
@@ -128,31 +138,5 @@ describe("Practice options", () => {
     const line = screen.getByText(/Sound and movement are in/);
     expect(within(line).getByRole("link")).toHaveAttribute("href", "/settings?section=words");
     expect(screen.queryByRole("checkbox", { name: /Sounds/ })).toBeNull();
-  });
-
-  it("says how many due exercises need a skill that is off", async () => {
-    const services = demo({ day: "normal" });
-    await options({
-      practiceOverview: async () => ({
-        ...(await services.practiceOverview()),
-        dueSkillOff: 3,
-      }),
-    });
-    expect(
-      await screen.findByText("3 more exercises need a skill that’s off or a Dutch voice."),
-    ).toBeVisible();
-  });
-
-  it("with words in Anki it does not say that", async () => {
-    voices("nl-NL");
-    const services = demo({ mode: "connected" });
-    renderApp("/practice", {
-      ...services,
-      practiceOverview: async () => ({ ...(await services.practiceOverview()), dueSkillOff: 3 }),
-    } as AppServices);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
-    await screen.findByRole("switch", { name: "Listening" });
-    expect(screen.queryByText(/more exercises need/)).toBeNull();
   });
 });

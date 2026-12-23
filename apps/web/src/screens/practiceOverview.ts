@@ -35,7 +35,7 @@ function uncounted(o: CountedOverview | undefined): CountedOverview | undefined 
   if (!o) return undefined;
   const waitingBySkill = o.waitingBySkill ?? o.dueBySkill;
   const rest = { ...o, ...(waitingBySkill ? { waitingBySkill } : {}), counting: true };
-  for (const k of ["due", "dueBySkill", "more", "dueSkillOff", "tomorrow"] as const) delete rest[k];
+  for (const k of ["due", "dueBySkill", "more", "tomorrow"] as const) delete rest[k];
   return rest;
 }
 

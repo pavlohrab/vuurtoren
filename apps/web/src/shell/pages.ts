@@ -11,6 +11,12 @@ export function useNoMenus(): void {
   useLayoutEffect(() => holdMenusOff(), [holdMenusOff]);
 }
 
+/** Menus on a page of NO_MENUS while `on`: Review with nothing due is a page, not a lesson. */
+export function useMenus(on: boolean): void {
+  const { showMenus } = useShell();
+  useLayoutEffect(() => (on ? showMenus() : undefined), [on, showMenus]);
+}
+
 /**
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
