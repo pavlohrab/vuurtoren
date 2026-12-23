@@ -1589,6 +1589,37 @@ describe("a merge and the day's plan", () => {
     expect(await ignored(again.repo)).toEqual({ marks: ["fiets"], state: true });
   });
 
+  // `ignoredMarks` in repository.ts works out in SQL what `loadWords` works out for the states.
+  it("ignoredMarks lists the words whose state is ignored, whatever came before a merge", async () => {
+    const names = ["fiets", "fietsen"];
+    const writes = names.flatMap((key) =>
+      (["ignored", "learning"] as const).map((state): AppEvent => ({
+        type: "WordStateSet",
+        lang: "nl",
+        key,
+        state,
+      })),
+    );
+    for (const before of writes)
+      for (const after of writes) {
+        const { repo } = await mixed((b) => b.append(after), [STARTER, NEAR], mergeOn, {
+          shared: (a) => a.append(before),
+        });
+        const states = await repo.wordsByKeys("nl", names);
+        const ignored = states.flatMap((w) => (w.state === "ignored" ? [w.key] : [])).sort();
+        const marks = (await repo.ignoredMarks("nl")).map((m) => m.key).sort();
+        // The word that stayed is "fiets". A name that went reads its state too, which
+        // `ignoredMarks` lists only for an ignore of its own: a plan holds the name of now.
+        const stayed = ignored.includes("fiets");
+        expect([before, after, stayed ? marks.includes("fiets") : marks]).toEqual([
+          before,
+          after,
+          stayed ? true : ignored,
+        ]);
+        expect(ignored).toEqual(expect.arrayContaining(marks));
+      }
+  }, 60_000);
+
   it("a mark stays when the removal of the merged word is held back, and goes with the word", async () => {
     const { repo } = await mixed(
       (b) => b.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5] }),

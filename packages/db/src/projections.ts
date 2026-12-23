@@ -329,7 +329,10 @@ async function mergedSeen(
 
 const MARK_KNOWN = "ON CONFLICT(lang, key) DO UPDATE SET at = max(at, excluded.at)";
 
-/** The word was marked "I know it" (`known`), or is no longer known by a mark. */
+/**
+ * The word was marked "I know it" (`known`), or is no longer known by a mark. `markChanges` in
+ * today.ts reads the same events from the log, so a new one goes there too.
+ */
 async function setKnownMark(
   driver: SqlDriver,
   lang: string,
@@ -351,6 +354,7 @@ async function setKnownMark(
 /**
  * "I know it" and its undo on Vuurtoren's own cards. Runs before the event changes the cards,
  * while a removed note still has its key and an added card is not held yet.
+ * `markChanges` in today.ts lists these events too.
  */
 async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Promise<void> {
   if (e.type === "NativeCardsChanged" && (e.reason === "known" || e.reason === "undo")) {
