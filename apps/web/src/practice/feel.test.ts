@@ -24,6 +24,19 @@ describe("how Practice reacts", () => {
   });
 });
 
+describe("the keys that answer", () => {
+  it("keys for answers are on until you turn them off", () => {
+    expect(readFeel().keysForAnswers).toBe(true);
+    writeFeel({ ...DEFAULT_FEEL, keysForAnswers: false });
+    expect(readFeel().keysForAnswers).toBe(false);
+  });
+
+  it("what an older version stored keeps the keys on", () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ sounds: false }));
+    expect(readFeel()).toMatchObject({ sounds: false, keysForAnswers: true });
+  });
+});
+
 /** A stand-in AudioContext. It starts suspended, like one made outside a tap. */
 class FakeAudio {
   static made: FakeAudio[] = [];
