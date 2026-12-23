@@ -173,6 +173,20 @@ describe("I said it right", () => {
     expect(await read(corrected)).toEqual(await read(right));
   });
 
+  // The days of the next review are close to that of the miss, or to the day the card had.
+  it.each([
+    { due: 0, days: 1, stability: 14 },
+    { due: 12, days: 2, stability: 6 },
+  ])("lands on the same day among the other cards: %o", async ({ due, days, stability }) => {
+    const card = cards([
+      { key: "kort", id: 41, due: DAY0 + due * DAY, lastReview: DAY0 - days * DAY, stability },
+    ]);
+    const { corrected, right } = await both([ref.card(41)], { events: [card] });
+    const dueOf = async (kit: TodayKit) =>
+      (await kit.repo.nativeCard("nl", 41))!.card.schedule!.due;
+    expect(await dueOf(corrected)).toBe(await dueOf(right));
+  });
+
   it("the review is Good, in one write with the answer", async () => {
     const kit = await kitOf();
     const ex = await say(kit, DUE);
