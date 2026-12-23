@@ -1,7 +1,7 @@
 /** The page after a day's lesson: what was done, and the next lesson or reading. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { holdsLine } from "@app/core";
 import { Count, RowLink, shortcutBlocked } from "@app/ui";
@@ -90,12 +90,12 @@ export function DaySummary({ state, lesson, view, countedNow, onNext }: DaySumma
 
   useBackClose(true, () => goUp("/"));
   const actions = useRef<HTMLDivElement>(null);
-  const cameAt = useRef(performance.now());
+  const [cameAt] = useState(() => performance.now());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Enter" && e.key !== "Escape") return;
       if (e.repeat || shortcutBlocked(e)) return;
-      if (e.key === "Enter" && performance.now() < cameAt.current + RESTS) e.preventDefault();
+      if (e.key === "Enter" && performance.now() < cameAt + RESTS) e.preventDefault();
       else if (e.key === "Escape") {
         e.preventDefault();
         goUp("/");
@@ -106,7 +106,7 @@ export function DaySummary({ state, lesson, view, countedNow, onNext }: DaySumma
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [goUp]);
+  }, [goUp, cameAt]);
 
   const button = (filled: boolean) => `k-btn k-btn--${filled ? "primary" : "secondary"} k-btn--lg`;
   const enter = feel.keysForAnswers ? (

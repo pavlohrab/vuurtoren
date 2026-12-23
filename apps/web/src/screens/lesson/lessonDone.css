@@ -1,17 +1,31 @@
 /* The end of a day's lesson (vision-mock.html, "Lesson done"). */
 .ld {
-  padding: 56px 0 40px;
+  /* 56 px above the heading, with what the page itself has there. */
+  padding: calc(56px - var(--s-6)) 0 40px;
+  width: 100%;
+  max-width: 608px;
+  align-self: center;
   color: var(--ink);
 }
 .ld p {
   margin: 0;
 }
+.ld .page-title {
+  font: 800 2.35rem/0.95 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
 .ld .page-title:focus {
   outline: none;
 }
+@media (min-width: 1000px) {
+  .ld .page-title {
+    font-size: 3rem;
+  }
+}
 .ld .ld-count {
   margin-top: 8px;
-  font-size: 16px;
+  font-size: 1.1rem;
   line-height: 1.45;
 }
 .ld-nums {
@@ -20,27 +34,28 @@
   margin: 22px 0;
   border-block: 1px solid var(--line-strong);
 }
-.ld-nums div {
+.ld-nums > div {
   min-width: 0;
   padding: 14px 0;
 }
-.ld-nums div + div {
+.ld-nums > div + div {
   padding-left: 16px;
   border-left: 1px solid var(--line-strong);
 }
 .ld-nums b {
+  height: 1em;
   display: block;
-  font: 800 2.125rem/1 var(--font-title);
+  font: 800 2.35rem/1 var(--font-title);
   letter-spacing: -0.02em;
 }
-.ld-nums span {
+.ld-nums > div > span {
   color: var(--ink-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
 }
 .ld .ld-small {
   margin-top: 10px;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
 }
 .ld-acts {
   display: flex;
@@ -52,6 +67,9 @@
   flex: 1 1 9rem;
   height: auto;
   min-height: 48px;
+}
+:root .ld .k-row.k-rowlink {
+  min-height: 60px;
 }
 @media (pointer: coarse) {
   .ld .ex-key {
