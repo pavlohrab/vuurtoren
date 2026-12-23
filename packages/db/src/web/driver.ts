@@ -3,7 +3,7 @@
  * Kept free of worker construction so it can be tested with a fake worker.
  */
 import { makeDriver } from "../driver-core.js";
-import type { SqlDriver } from "../types.js";
+import type { Replayed, SqlDriver } from "../types.js";
 import { DatabaseBusyError } from "./open.js";
 import type { WorkerRequest, WorkerResponse, WorkerResult } from "./protocol.js";
 
@@ -120,7 +120,10 @@ export async function createWorkerDriver(
         failAll(new Error("Driver closed"));
       }
     },
-    { persistent: opened.persistent },
+    {
+      persistent: opened.persistent,
+      replay: async (counted: boolean) => (await call({ op: "replay", counted })) as Replayed,
+    },
   );
   const terminate = (): void => {
     if (dead) return;

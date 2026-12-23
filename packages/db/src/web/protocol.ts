@@ -4,20 +4,23 @@
  * safe (string, number, bigint, Uint8Array, null).
  */
 import { checkBackupHeader, inspectBackup, prepareImported } from "../backup.js";
-import type { SqlRow, SyncDb } from "../driver-core.js";
-import type { SqlValue } from "../types.js";
+import { type SqlRow, type SyncDb, driverFromSync } from "../driver-core.js";
+import { replayLog } from "../replay.js";
+import type { Replayed, SqlValue } from "../types.js";
 import { DatabaseBusyError } from "./open.js";
 
 export type WorkerRequest =
   | { id: number; op: "open"; name: string }
   | { id: number; op: "exec"; sql: string; params: readonly SqlValue[] }
+  /** Make the projections again from the log, in the transaction that is open. */
+  | { id: number; op: "replay"; counted: boolean }
   | { id: number; op: "close" }
   /** The raw database file (call only while no transaction is open). */
   | { id: number; op: "export" }
   /** Replace the database with a backup file: validated, new device id. */
   | { id: number; op: "import"; bytes: Uint8Array };
 
-export type WorkerResult = { persistent: boolean } | SqlRow[] | Uint8Array | null;
+export type WorkerResult = { persistent: boolean } | SqlRow[] | Uint8Array | Replayed | null;
 
 export type WorkerResponse =
   | { id: number; ok: true; result: WorkerResult }
@@ -55,6 +58,14 @@ export function createRequestHandler(
         case "exec":
           if (!opened) throw new Error("Database is not open");
           return { id: req.id, ok: true, result: opened.db.exec(req.sql, req.params) };
+        case "replay": {
+          if (!opened) throw new Error("Database is not open");
+          return {
+            id: req.id,
+            ok: true,
+            result: await replayLog(driverFromSync(opened.db), req.counted),
+          };
+        }
         case "close":
           opened?.db.close();
           opened = null;

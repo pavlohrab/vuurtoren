@@ -133,6 +133,11 @@ function nodeDb(file: string): DesktopBridge["db"] {
   return {
     open: vi.fn(() => Promise.resolve({ path: file, created: true, conflicts: [], locked: null })),
     exec: (sql, params) => Promise.resolve(db.exec(sql, params as never[]) as unknown[]),
+    execMany: (list) => {
+      let rows: unknown[] = [];
+      for (const [sql, params] of list) rows = db.exec(sql, params as never[]);
+      return Promise.resolve(rows);
+    },
     close: () => Promise.resolve(db.close()),
     exportFile: () => Promise.resolve(new Uint8Array(readFileSync(file))),
     importFile: () => Promise.resolve(),

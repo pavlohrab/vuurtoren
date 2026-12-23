@@ -1209,7 +1209,7 @@ Everything is locked on the device before it goes to the place, so whoever store
 
 ### 9.4 Order and conflicts
 
-Devices change things at the same time, so every device needs to put all events in the same order and reach the same state. Events carry a hybrid logical clock (milliseconds, a counter, the device). Imported events newer than the end of the log are applied there. Otherwise the projections are rebuilt from the whole log in clock order, once per sync however many files came in (a replay cut short is done when the app next opens). Either way every device reaches the same state:
+Devices change things at the same time, so every device needs to put all events in the same order and reach the same state. Events carry a hybrid logical clock (milliseconds, a counter, the device). Imported events newer than the end of the log are applied there. Otherwise the projections are rebuilt from the whole log in clock order, once per sync however many files came in (a replay cut short is done when the app next opens). In the browser the replay runs inside the database worker, and the computer and phone app send its statements in batches (`replay.ts` in `packages/db/src`). Either way every device reaches the same state:
 
 - **Latest wins** for settings, the language profile, word marks, deck options and a text's details. The last event in clock order sets them.
 - **Merge** for reviews and answers, which add up. An answer to a native card stores the card's schedule before it. When the card has changed since (answered on another device), the answer is applied to the card as it is then (FSRS, without fuzz), so both answers count.

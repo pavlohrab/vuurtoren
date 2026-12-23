@@ -228,6 +228,19 @@ pub fn page_exec(conn: &Connection, sql: &str, params: &[Json]) -> Result<Vec<Js
     result
 }
 
+/// Statements from the web app one after the other; the rows of the last one. The first that fails
+/// ends it, and those before it stay done: the page sends them inside a transaction.
+pub fn page_exec_many(
+    conn: &Connection,
+    list: &[(String, Vec<Json>)],
+) -> Result<Vec<Json>, String> {
+    let mut rows = vec![];
+    for (sql, params) in list {
+        rows = page_exec(conn, sql, params)?;
+    }
+    Ok(rows)
+}
+
 pub fn open_conn(path: &Path) -> Result<Connection, String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)
@@ -660,6 +673,32 @@ mod tests {
         );
         assert!(exec(&c, "SELEC nonsense", &[]).is_err());
         assert!(to_value(&json!([1])).is_err());
+    }
+
+    #[test]
+    fn many_statements_in_one_message() {
+        let c = mem();
+        page_exec(&c, "CREATE TABLE t (x)", &[]).unwrap();
+        let many = |list: Json| -> Result<Vec<Json>, String> {
+            page_exec_many(&c, &serde_json::from_value::<Vec<_>>(list).unwrap())
+        };
+        let rows = many(json!([
+            ["INSERT INTO t VALUES (?)", [1]],
+            ["INSERT INTO t VALUES (?)", ["b"]],
+            ["SELECT x FROM t", []],
+        ]));
+        assert_eq!(rows.unwrap(), vec![json!({ "x": 1 }), json!({ "x": "b" })]);
+        assert!(many(json!([])).unwrap().is_empty());
+        // The one that fails ends it, and every statement passes the guards.
+        for bad in ["INSERT INTO nope VALUES (1)", "ATTACH 'x.db' AS y"] {
+            many(json!([
+                ["DELETE FROM t", []],
+                [bad, []],
+                ["INSERT INTO t VALUES (3)", []],
+            ]))
+            .unwrap_err();
+            assert!(page_exec(&c, "SELECT x FROM t", &[]).unwrap().is_empty());
+        }
     }
 
     #[test]

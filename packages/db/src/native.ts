@@ -1,7 +1,7 @@
 /**
  * Native driver ("@app/db/native"): the SQLite file of the desktop app, opened by the app
- * itself (apps/desktop, `db.rs`, rusqlite). Every statement crosses the app's IPC as JSON; this
- * module encodes what JSON cannot carry: blobs as `{"$b": base64}` and integers beyond 2^53 as
+ * itself (apps/desktop, `db.rs`, rusqlite). Every statement crosses the app's IPC as JSON, in a
+ * replay of the log many in one message (`execMany`); this module encodes what JSON cannot carry: blobs as `{"$b": base64}` and integers beyond 2^53 as
  * `{"$i": "123"}` (both directions). Schema, migrations and projections are the shared ones
  * (`createRepository`), exactly as with the browser worker.
  */
@@ -10,11 +10,13 @@ import { fromBase64, toBase64 } from "./base64.js";
 import { makeDriver, type SqlRow } from "./driver-core.js";
 import { randomDeviceId } from "./ids.js";
 import { SCHEMA_VERSION } from "./schema.js";
-import type { SqlDriver, SqlValue } from "./types.js";
+import type { SqlDriver, SqlStatement, SqlValue } from "./types.js";
 
 /** What the app offers (`window.__VUURTOREN_DESKTOP__.db`, apps/desktop/src-tauri/src/bridge.js). */
 export interface NativeDb {
   exec(sql: string, params: unknown[]): Promise<unknown[]>;
+  /** `SqlDriver.execMany`. */
+  execMany(list: [sql: string, params: unknown[]][]): Promise<unknown[]>;
   close(): Promise<void>;
   /** The whole database file (raw bytes). */
   exportFile(): Promise<ArrayBuffer | Uint8Array>;
@@ -60,16 +62,20 @@ const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(Strin
 
 /** Wrap the app's database commands as a `SqlDriver` (single connection, serialised by the repo). */
 export function createNativeDriver(native: NativeDb): NativeDriver {
+  const rows = async (answer: Promise<unknown[]>): Promise<SqlRow[]> => {
+    try {
+      return (await answer).map(decodeRow);
+    } catch (e) {
+      throw asError(e);
+    }
+  };
   const driver = makeDriver(
-    async (sql, params = []) => {
-      try {
-        const rows = await native.exec(sql, params.map(encodeParam));
-        return rows.map(decodeRow);
-      } catch (e) {
-        throw asError(e);
-      }
-    },
+    (sql, params = []) => rows(native.exec(sql, params.map(encodeParam))),
     () => native.close(),
+    {
+      execMany: (list: readonly SqlStatement[]) =>
+        rows(native.execMany(list.map(([sql, params]) => [sql, params.map(encodeParam)]))),
+    },
   );
   return Object.assign(driver, {
     persistent: true as const,

@@ -42,6 +42,26 @@ export interface SqlDriver {
   /** Run `fn` in a transaction (BEGIN/COMMIT, ROLLBACK on throw). */
   transaction<T>(fn: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /**
+   * Several statements in one message, one after the other; the rows of the last one. The first
+   * that fails ends it, and those before it stay done. Of a driver that has to send each statement
+   * to another process.
+   */
+  execMany?(list: readonly SqlStatement[]): Promise<Record<string, SqlValue>[]>;
+  /**
+   * Make the projections again from the log, inside the open transaction (`replayLog`). Of a driver
+   * that can do it where the database is.
+   */
+  replay?(counted: boolean): Promise<Replayed>;
+}
+export type SqlStatement = readonly [sql: string, params: readonly SqlValue[]];
+
+/** What a replay of the log did. */
+export interface Replayed {
+  /** Events that a projection could not apply, with the reason. */
+  failed: { id: string; error: string }[];
+  /** Per event its type and the statements it took, when they were counted. */
+  counts: [type: string, statements: number][];
 }
 export type SqlValue = string | number | bigint | Uint8Array | null;
 

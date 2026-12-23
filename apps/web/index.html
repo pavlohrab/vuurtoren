@@ -115,8 +115,12 @@
         border-radius: calc(var(--u) * 3);
         transform-origin: left;
         --from: scaleX(0);
-        animation-delay: 1570ms;
-        animation-duration: 740ms;
+        /* Drawn, and when the start takes long the light goes slowly down and up until it is done. */
+        animation-name: boot-draw, boot-light;
+        animation-delay: 1570ms, 3600ms;
+        animation-duration: 740ms, 3200ms;
+        animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1), ease-in-out;
+        animation-iteration-count: 1, infinite;
       }
       .boot .l1 {
         left: calc(var(--u) * 32);
@@ -167,6 +171,10 @@
         animation-duration: 1ms !important;
         animation-delay: 0s !important;
       }
+      html.boot-seen .boot .beam {
+        animation-duration: 1ms, 3200ms !important;
+        animation-delay: 0s, 1000ms !important;
+      }
       html.boot-seen .boot .logo {
         animation: boot-in 220ms ease-out both;
       }
@@ -180,6 +188,11 @@
         from {
           transform: var(--from);
           opacity: 0;
+        }
+      }
+      @keyframes boot-light {
+        50% {
+          opacity: 0.25;
         }
       }
       .boot .r {

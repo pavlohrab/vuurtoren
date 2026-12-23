@@ -7,6 +7,9 @@
  * Only the first start plays the whole drawing. Every later start leaves as soon as the app is
  * ready (about 0.6 s), with a short fade: the drawing used to hold a ready app for 3.5–5.5 s
  * on every launch.
+ *
+ * When a start takes long (the tables of a long log are made again after an update), the light of
+ * the logo goes down and up until the app is there, so the screen does not look frozen.
  */
 
 /** The drawing ends at about this time after the page starts (index.html's delays: the last
@@ -109,6 +112,12 @@ function leave(boot: HTMLElement, still: boolean): void {
         }px) scale(${box.width / from.width})`
       : "scale(0.6)";
     if (moves && target) target.style.opacity = "0";
+    // After a long start the light may be halfway down (boot-light in index.html): up again.
+    const beam = boot.querySelector<HTMLElement>(".beam");
+    beam?.animate([{ opacity: getComputedStyle(beam).opacity }, { opacity: 1 }], {
+      duration: 200,
+      fill: "forwards",
+    });
     logo.animate(
       [
         { transform: "none", opacity: 1 },

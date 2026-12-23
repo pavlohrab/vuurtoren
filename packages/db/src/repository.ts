@@ -42,9 +42,10 @@ import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
 import { packedRows } from "./driver-core.js";
+import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { type StudyFact, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
-import { PROJECTION_TABLES, migrate } from "./schema.js";
+import { migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
@@ -354,25 +355,12 @@ function ankiEntry(r: Row): AnkiWordEntry {
  * await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
  */
 export async function createRepository(
-  rawDriver: SqlDriver,
+  driver: SqlDriver,
   opts: RepositoryOptions = {},
 ): Promise<VuurtorenRepository> {
   const now = opts.now ?? Date.now;
   const startZone = opts.timeZone?.();
   const probe = opts.probe;
-
-  // With a probe that wants per-event counts, the driver counts its calls.
-  let execs = 0;
-  const driver: SqlDriver = probe?.applied
-    ? {
-        exec: (sql, params) => {
-          execs += 1;
-          return rawDriver.exec(sql, params);
-        },
-        transaction: (fn) => rawDriver.transaction(fn),
-        close: () => rawDriver.close(),
-      }
-    : rawDriver;
 
   // A probe is only an observer: whatever a hook throws is dropped.
   const safely = (f: () => void): void => {
@@ -443,103 +431,41 @@ export async function createRepository(
     typeof own?.["id"] === "string" ? own["id"] : undefined,
   );
 
-  const toSync = (r: Row): SyncEvent => ({
-    id: String(r["id"]),
-    deviceId: String(r["device_id"]),
-    hlc: String(r["hlc"]),
-    createdAt: Number(r["created_at"]),
-    v: Number(r["v"] ?? 1),
-    event: json<AppEvent>(r["payload"]),
-  });
-
-  const contextOf = (e: SyncEvent): EventContext => ({
-    id: e.id,
-    hlc: e.hlc,
-    createdAt: e.createdAt,
-    v: e.v,
-    event: e.event,
-  });
-
   /**
-   * Write the study tables. When the device has moved to another time zone since the start, the
-   * days written now are of that zone and the others are not: without a stored zone the next start
-   * counts them all again.
+   * After study days were written: when the device has moved to another time zone since the start,
+   * these are of that zone and the others are not. Without a stored zone the next start counts them
+   * all again.
    */
-  async function writeStudyDays(facts: readonly StudyFact[]): Promise<void> {
-    await writeStudyTables(driver, facts);
-    if (facts.length > 0 && opts.timeZone?.() !== startZone)
+  async function noteZone(): Promise<void> {
+    if (opts.timeZone?.() !== startZone)
       await driver.exec("DELETE FROM meta WHERE key = 'study_zone'");
   }
 
-  /**
-   * Apply one event inside a savepoint: when a projection throws, what it wrote so far is
-   * undone and the reason returned. The event itself stays in the log.
-   */
-  async function applyGuarded(e: SyncEvent, facts: StudyFact[]): Promise<string | null> {
-    const before = facts.length;
-    await driver.exec("SAVEPOINT apply_event");
-    try {
-      await applyOne(driver, contextOf(e), facts);
-      await driver.exec("RELEASE apply_event");
-      return null;
-    } catch (err) {
-      facts.length = before;
-      await driver.exec("ROLLBACK TO apply_event");
-      await driver.exec("RELEASE apply_event");
-      return err instanceof Error ? err.message : String(err);
-    }
+  async function writeStudyDays(facts: readonly StudyFact[]): Promise<void> {
+    await writeStudyTables(driver, facts);
+    if (facts.length > 0) await noteZone();
   }
 
   /**
-   * Clear the projections and apply the whole log again, in clock order across devices. Run
-   * inside a transaction. The fast way first; when an event throws, once more with each event
-   * guarded, so one event a projection cannot apply does not stop the others.
+   * Clear the projections and apply the whole log again (replay.ts), inside a transaction. A driver
+   * whose database is in the browser's worker does it there.
    */
   async function replayAll(): Promise<ImportResult["failed"]> {
-    const pass = async (guarded: boolean) => {
-      const failed: ImportResult["failed"] = [];
-      // Counts are told once the pass has finished, so a pass that failed is not counted twice.
-      const counts: [string, number][] = [];
-      for (const t of PROJECTION_TABLES) await driver.exec(`DELETE FROM ${t}`);
-      await driver.exec("DELETE FROM meta WHERE key LIKE 'snapshot:%'");
-      await driver.exec("DELETE FROM meta WHERE key = 'replay_pending'");
-      const facts: StudyFact[] = [];
-      const rows = await driver.exec("SELECT * FROM events ORDER BY hlc, id");
-      for (const r of rows) {
-        const e = toSync(r);
-        const before = execs;
-        if (!guarded) await applyOne(driver, contextOf(e), facts);
-        else {
-          const error = await applyGuarded(e, facts);
-          if (error !== null) failed.push({ id: e.id, error });
-        }
-        if (probe?.applied) counts.push([e.event.type, execs - before]);
-      }
-      await writeStudyDays(facts);
-      if (probe?.applied) {
-        const tell = probe.applied;
-        for (const [type, n] of counts) safely(() => tell(type, n));
-      }
-      return failed;
-    };
+    const counted = probe?.applied !== undefined;
     const t0 = probe?.replayed ? performance.now() : 0;
     try {
-      await driver.exec("SAVEPOINT replay");
-      try {
-        await pass(false);
-        await driver.exec("RELEASE replay");
-        return [];
-      } catch {
-        await driver.exec("ROLLBACK TO replay");
-        const failed = await pass(true);
-        await driver.exec("RELEASE replay");
-        return failed;
-      }
+      const { failed, counts } = await (driver.replay
+        ? driver.replay(counted)
+        : replayLog(driver, counted));
+      await noteZone();
+      const applied = probe?.applied;
+      if (applied) for (const [type, n] of counts) safely(() => applied(type, n));
+      return failed;
     } finally {
-      if (probe?.replayed) {
-        const tell = probe.replayed;
+      const replayed = probe?.replayed;
+      if (replayed) {
         const ms = performance.now() - t0;
-        safely(() => tell(ms));
+        safely(() => replayed(ms));
       }
     }
   }
@@ -1382,7 +1308,7 @@ export async function createRepository(
               [e.id, e.deviceId, e.hlc, e.event.type, JSON.stringify(e.event), e.createdAt, e.v],
             );
             if (inOrder) {
-              const error = await applyGuarded(e, facts);
+              const error = await applyGuarded(driver, e, facts);
               if (error !== null) result.failed.push({ id: e.id, error });
             }
           }
@@ -1775,7 +1701,11 @@ export async function createRepository(
     if (hasEvents || noted) await repo.rebuild();
     if (timing) performance.measure("projections:rebuild", "projections:start");
     if (understood) await driver.exec("DELETE FROM meta WHERE key = 'unapplied_events'");
-    const made = { projection_version: PROJECTION_VERSION, study_zone: startZone };
+    const made = {
+      projection_version: PROJECTION_VERSION,
+      // Not when the zone changed meanwhile: the next start counts the days again.
+      study_zone: opts.timeZone?.() === startZone ? startZone : undefined,
+    };
     for (const [key, value] of Object.entries(made))
       if (value !== undefined)
         await driver.exec(

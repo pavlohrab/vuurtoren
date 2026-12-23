@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-db-exec-many"
+description = "Enables the db_exec_many command without any pre-configured scope."
+commands.allow = ["db_exec_many"]
+
+[[permission]]
+identifier = "deny-db-exec-many"
+description = "Denies the db_exec_many command without any pre-configured scope."
+commands.deny = ["db_exec_many"]

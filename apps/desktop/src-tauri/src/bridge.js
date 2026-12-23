@@ -72,6 +72,9 @@
         exec: function (sql, params) {
           return invoke("db_exec", { sql: sql, params: params });
         },
+        execMany: function (list) {
+          return invoke("db_exec_many", { list: list });
+        },
         close: function () {
           return invoke("db_close");
         },

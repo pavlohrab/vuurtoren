@@ -555,6 +555,14 @@ async fn db_exec(
 }
 
 #[tauri::command]
+async fn db_exec_many(
+    list: Vec<(String, Vec<Json>)>,
+    state: tauri::State<'_, State>,
+) -> Result<Vec<Json>, String> {
+    with_db(&state, |open| db::page_exec_many(&open.conn, &list))
+}
+
+#[tauri::command]
 async fn db_close(state: tauri::State<'_, State>) -> Result<(), String> {
     close_db(&state);
     Ok(())
@@ -1001,6 +1009,7 @@ pub fn run() {
             sync_key_forget,
             db_open,
             db_exec,
+            db_exec_many,
             db_close,
             db_export,
             db_import,
