@@ -161,13 +161,16 @@ async function sendUnsent(env: Env): Promise<void> {
     .bind(Date.now() - 5 * 60_000)
     .all<{ id: string; body: string; transcript: string | null }>();
   for (const u of unsent.results) {
-    // The most that one report takes.
-    if (!room(env, 8, 8)) return;
+    const log = await env.FILES?.get(`${u.id}/log`).catch(() => null);
+    // The most that one report takes. A log takes more.
+    if (!room(env, log ? 11 : 8, log ? 13 : 8)) return;
     let messageId: number | null = null;
+    let report: Report | null = null;
     try {
       const shot = await env.FILES?.get(`${u.id}/screenshot`);
       const voice = await env.FILES?.get(`${u.id}/voice`);
       const body = JSON.parse(u.body) as Stored;
+      report = body;
       messageId = await sendToPavlo(
         env,
         body,
@@ -176,7 +179,7 @@ async function sendUnsent(env: Env): Promise<void> {
         "image/jpeg",
         voice ? await voice.arrayBuffer() : null,
         "audio/webm",
-        { screenshot: !!shot, voice: !!voice, missing: !!body.picture && !shot },
+        { screenshot: !!shot, voice: !!voice, missing: !!body.picture && !shot, voiceMissing: !!body.voice && !voice },
       );
     } catch (e) {
       console.error(e);
@@ -195,6 +198,8 @@ async function sendUnsent(env: Env): Promise<void> {
             ).bind(u.id, now, now),
           ],
     );
+    if (messageId && report && log)
+      await sendLog(env, report, messageId, await log.arrayBuffer(), true).catch((e) => console.error(e));
   }
 }
 
@@ -246,14 +251,22 @@ async function report(req: Request, env: Env): Promise<Response> {
     screenshot: await keep("screenshot", shotBytes, shot?.type),
     voice: await keep("voice", audioBytes, audio?.type),
     missing: false,
+    voiceMissing: false,
   };
-  await keep("log", logBytes, "text/plain");
+  const logKept = await keep("log", logBytes, "text/plain");
   const transcript = audioBytes ? await transcribe(env, audioBytes) : null;
 
   await env.DB.prepare(
     "INSERT INTO reports (id, created, ip, body, transcript, status, reply_to) VALUES (?, ?, ?, ?, ?, 'unsent', ?)",
   )
-    .bind(r.id, Date.now(), ip, JSON.stringify(shotBytes ? { ...r, picture: true } : r), transcript, r.replyTo ?? null)
+    .bind(
+      r.id,
+      Date.now(),
+      ip,
+      JSON.stringify({ ...r, ...(shotBytes ? { picture: true } : {}), ...(audioBytes ? { voice: true } : {}) }),
+      transcript,
+      r.replyTo ?? null,
+    )
     .run();
 
   await takeOver(env).catch((e) => console.error(e));
@@ -264,7 +277,7 @@ async function report(req: Request, env: Env): Promise<Response> {
   await env.DB.prepare("UPDATE reports SET tg_message = ?, status = ? WHERE id = ?")
     .bind(messageId, messageId ? "new" : "unsent", r.id)
     .run();
-  if (messageId && logBytes) await sendLog(env, r, messageId, logBytes).catch(() => null);
+  if (messageId && logBytes) await sendLog(env, r, messageId, logBytes, logKept).catch(() => null);
   return json(200, { ok: true, id: r.id });
 }
 
@@ -333,14 +346,15 @@ const buttons = (id: string) => ({
   ],
 });
 
-/** A report as it is in D1. `picture` says that one came with it, stored or not. */
-type Stored = Report & { picture?: boolean };
+/** A report as it is in D1. `picture` and `voice` say that one came with it, stored or not. */
+type Stored = Report & { picture?: boolean; voice?: boolean };
 
-/** Which files are in the store, and whether the picture is gone before it is sent. */
+/** Which files are in the store, and whether one is gone before it is sent. */
 interface Kept {
   screenshot: boolean;
   voice: boolean;
   missing: boolean;
+  voiceMissing: boolean;
 }
 
 /** The message with the picture (or without), then the voice note under it. */
@@ -410,6 +424,18 @@ async function sendToPavlo(
     await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, ...where, reply_to_message_id: id, text: note }, about).catch(
       () => null,
     );
+  if (id && kept.voiceMissing)
+    await send(
+      env,
+      "sendMessage",
+      {
+        chat_id: env.TG_CHAT_ID,
+        ...where,
+        reply_to_message_id: id,
+        text: `We could not send the voice note to Telegram.${r.replyTo ? " Ask the sender to send it again." : ""}`,
+      },
+      about,
+    ).catch(() => null);
   if (id && audio) {
     // Telegram plays OGG/Opus as a voice message and M4A/MP3 as audio; anything else (WebM)
     // only as a file. The recording is in R2 either way.
@@ -443,15 +469,29 @@ async function sendToPavlo(
   return id;
 }
 
-/** The log as a file under the report's message. */
-async function sendLog(env: Env, r: Report, messageId: number, log: ArrayBuffer): Promise<void> {
+/** The log as a file under the report's message. If it does not arrive, Pavlo reads where it is. */
+async function sendLog(env: Env, r: Report, messageId: number, log: ArrayBuffer, kept: boolean): Promise<void> {
   const topic = await topicFor(env, r).catch(() => null);
   const f = new FormData();
   f.set("chat_id", env.TG_CHAT_ID);
   if (topic) f.set("message_thread_id", String(topic));
   f.set("reply_to_message_id", String(messageId));
   f.set("document", new Blob([log], { type: "text/plain" }), `${r.id}-log.txt`);
-  await send(env, "sendDocument", f, { device: r.replyTo, report: r.id });
+  const about = { device: r.replyTo, report: r.id };
+  const sent = await send(env, "sendDocument", f, about).catch(() => null);
+  if (sent?.ok) return;
+  const place = kept ? ` It is at Cloudflare, in the R2 bucket, as ${r.id}/log.` : "";
+  await send(
+    env,
+    "sendMessage",
+    {
+      chat_id: env.TG_CHAT_ID,
+      ...(topic ? { message_thread_id: topic } : {}),
+      reply_to_message_id: messageId,
+      text: `We could not send the log to Telegram.${place}`,
+    },
+    about,
+  );
 }
 
 interface TgMessage {

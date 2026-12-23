@@ -592,6 +592,46 @@ describe("the reports that Telegram refused", () => {
     expect(f.telegram.calls.slice(before).filter((c) => String(c.body.text).includes(LOST))).toEqual([]);
   });
 
+  const VOICE_LOST = "We could not send the voice note to Telegram.";
+  const LOG_LOST = "We could not send the log to Telegram.";
+
+  it("a voice note that was not stored is missed when the report is sent again", async () => {
+    f.env.FILES = undefined;
+    f.telegram.refused.add("sendMessage").add("sendPhoto");
+    await report(ANNA, { files: true });
+    f.telegram.refused.clear();
+    const before = f.telegram.calls.length;
+    await run(0.05);
+    const after = f.telegram.calls.slice(before).map((c) => String(c.body.text));
+    expect(after).toContain(`${VOICE_LOST} Ask the sender to send it again.`);
+  });
+
+  it("sends the log with a report that goes again", async () => {
+    f.telegram.refused.add("sendMessage").add("sendPhoto");
+    const id = await report(ANNA, { files: true });
+    f.telegram.refused.clear();
+    await run(0.05);
+    const logs = f.telegram.all("sendDocument").filter((c) => (c.body.document as File).name === `${id}-log.txt`);
+    expect(logs).toHaveLength(1);
+    expect(texts().filter((t) => t.startsWith(VOICE_LOST) || t.startsWith(LOG_LOST))).toEqual([]);
+  });
+
+  it.each([400, 0])("a log that does not arrive (%i) is mentioned, with its place", async (code) => {
+    const real = f.fetch;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      const file = init.body instanceof FormData ? init.body.get("document") : null;
+      if (!(file instanceof File) || !file.name.endsWith("-log.txt")) return real(url, init);
+      return code
+        ? Promise.resolve(Response.json({ ok: false, error_code: code, description: "no" }))
+        : Promise.reject(new Error("the connection broke"));
+    });
+    const id = await report(ANNA, { files: true });
+    expect(texts()).toContain(`${LOG_LOST} It is at Cloudflare, in the R2 bucket, as ${id}/log.`);
+    f.env.FILES = undefined;
+    await report(ANNA, { files: true });
+    expect(texts()).toContain(LOG_LOST);
+  });
+
   it("one that keeps failing: Pavlo is told once, after three days", async () => {
     f.telegram.refused.add("sendMessage");
     const id = await report(ANNA);
