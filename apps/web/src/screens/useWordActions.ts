@@ -29,6 +29,8 @@ type ActionProps = Pick<
 const WORD_ACT = ["word-act"];
 const WORD_UNDO = [...WORD_ACT, "undo"];
 const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
+/** The notes of a word's card and of its meanings' cards. */
+const notesOf = (e: InspectorEntry) => [e, ...(e.senseCards ?? [])].flatMap((c) => c.anki.noteIds);
 /** How long "✓ Added · Undo" (or "✓ Known · Undo") stays after the action. */
 const UNDO_MS = 5000;
 
@@ -70,11 +72,23 @@ export function useWordActions(
   const done = async (act: CardAct, key: string, change?: WordChange) => {
     card.onDone?.(key, act);
     // Only this word's copies, and what still loads: another word's copy is true, and its
-    // buttons stay on.
+    // buttons stay on. A word merged into another one has two names and one note.
+    const isCard = (q: Query) => q.queryKey[0] === "inspect" || q.queryKey[0] === "inspect-word";
+    const entryOf = (q: Query) => q.state.data as InspectorEntry | null | undefined;
+    const named = (d: InspectorEntry) => lemmaOf(d.key) === lemmaOf(key);
+    const notes = new Set(
+      qc
+        .getQueryCache()
+        .findAll({ predicate: isCard })
+        .flatMap((q) => {
+          const d = entryOf(q);
+          return d && named(d) ? notesOf(d) : [];
+        }),
+    );
     const old = (q: Query) => {
-      if (q.queryKey[0] !== "inspect" && q.queryKey[0] !== "inspect-word") return false;
-      const d = q.state.data as InspectorEntry | null | undefined;
-      return !d || lemmaOf(d.key) === lemmaOf(key);
+      if (!isCard(q)) return false;
+      const d = entryOf(q);
+      return !d || named(d) || notesOf(d).some((id) => notes.has(id));
     };
     // A read that began before the save would come back after it as a new copy.
     await qc.cancelQueries({ predicate: old });

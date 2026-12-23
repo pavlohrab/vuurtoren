@@ -10,6 +10,7 @@ import { useServices } from "../../services/context.js";
 import { createLearnerCache } from "../../services/liveLearner.js";
 import { createLiveWords, type LiveWordsDeps } from "../../services/liveWords.js";
 import { createMockServices } from "../../services/mock.js";
+import { joinWords } from "../../services/todayTestKit.js";
 import type { AppServices } from "../../services/types.js";
 import { useWordActions } from "../useWordActions.js";
 import { Around, button, foot, later, open, region, says, word } from "./wordCardTestKit.js";
@@ -68,7 +69,7 @@ async function real() {
     },
   };
   const cards = async (key: string) => (await repo.word("nl", key))?.noteIds.length ?? 0;
-  return { services, live, cards, save, server, dictionary };
+  return { repo, services, live, cards, save, server, dictionary };
 }
 
 const LEARN = "Learn “gracht-en”";
@@ -194,6 +195,36 @@ describe("the word card on a real database", () => {
     await says("New card");
     expect((await live.inspectWord("gracht")).anki.status).toBe("new");
   }, 20_000);
+
+  it.each([
+    ["gracht", "fiets"],
+    ["fiets", "gracht"],
+  ])("two names of one word: what %s does shows under %s", async (acts, other) => {
+    const { repo, services, live } = await real();
+    for (const key of [acts, other]) await live.addToAnki(await live.inspectWord(key));
+    await joinWords(repo, "gracht", "fiets");
+    expect((await repo.nativeWordsNow("nl")).size).toBe(1);
+    const user = open(services);
+    await user.click(word(other));
+    await says("New card");
+    await user.click(word(acts));
+    await region(acts);
+    await says("New card");
+    await later();
+    await user.click(await button("I know it"));
+    await says("Known, marked just now");
+    await user.click(word(other));
+    await region(other);
+    await says("Known, marked by you");
+    await user.click(word(acts));
+    await region(acts);
+    await later();
+    await user.click(await button("Undo"));
+    await says("New card");
+    await user.click(word(other));
+    await region(other);
+    await says("New card");
+  });
 });
 
 /** A card of the reader or Words: it has no check of its own on an old copy. */
