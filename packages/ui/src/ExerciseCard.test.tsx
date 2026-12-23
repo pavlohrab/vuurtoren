@@ -278,6 +278,42 @@ describe("ExerciseCard Enter after the speaker", () => {
   });
 });
 
+describe("ExerciseCard de or het", () => {
+  const exercise = {
+    id: "g1",
+    kind: "gender",
+    skill: "gender",
+    key: "jaar",
+    instruction: "de or het?",
+    prompt: { text: "jaar" },
+    choices: ["de", "het"],
+    answer: "het",
+  } as Exercise;
+
+  it.each([
+    ["right", true, "het"],
+    ["wrong", false, "de"],
+  ])("says the article with the noun after a %s answer", async (_, correct, submitted) => {
+    const onSpeak = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={vi.fn()}
+        onContinue={vi.fn()}
+        onSpeak={onSpeak}
+        feedback={{ correct }}
+        submitted={submitted}
+      />,
+    );
+    const strip = screen.getByRole("status");
+    expect(strip.querySelector(".ex-strip-dutch")).toHaveTextContent("het jaar");
+    expect(strip).not.toHaveTextContent("Answer:");
+    await user.click(screen.getByRole("button", { name: "Play het jaar" }));
+    expect(onSpeak).toHaveBeenLastCalledWith("het jaar", undefined);
+  });
+});
+
 describe("ExerciseProgress (G9, G10)", () => {
   it("the lesson bar says where you are, as the count beside it does", () => {
     const { container } = render(<ExerciseProgress done={2} at={3} total={10} />);
@@ -387,7 +423,7 @@ describe("ExerciseCard for a screen reader", () => {
     expect(container.querySelector(".ex-strip")).toHaveAttribute("aria-live", "polite");
   });
 
-  it("after de or het? the band's speaker is named by the article it says", () => {
+  it("after de or het? the band's speaker is named by the article and noun it says", () => {
     const gender = {
       ...cloze,
       kind: "gender",
@@ -407,8 +443,8 @@ describe("ExerciseCard for a screen reader", () => {
       />,
     );
     const band = within(container.querySelector<HTMLElement>(".ex-strip")!);
-    fireEvent.click(band.getByRole("button", { name: "Play de" }));
-    expect(onSpeak).toHaveBeenCalledWith("de", undefined);
+    fireEvent.click(band.getByRole("button", { name: "Play de gracht" }));
+    expect(onSpeak).toHaveBeenCalledWith("de gracht", undefined);
     expect(band.queryByRole("button", { name: "Play the sentence" })).toBeNull();
   });
 
@@ -479,7 +515,7 @@ describe("the speaker in the result band is named by what it says", () => {
     "cloze-choice": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
     "cloze-typed": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
     "topic-cloze": { prompt: blank, answer: "brug", says: SENTENCE, sentence: true },
-    gender: { prompt: { text: "gracht" }, answer: "de", says: "de" },
+    gender: { prompt: { text: "gracht" }, answer: "de", says: "de gracht" },
     separable: {
       prompt: { text: "opbellen" },
       answer: "Ik bel op.",

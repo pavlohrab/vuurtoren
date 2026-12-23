@@ -265,16 +265,49 @@ function genderExplanation(word: WordData): string {
   if (article === "het" && /je$/.test(lemma)) return "Diminutives (-je) are always het.";
   if (article === "het" && /(ment|isme)$/.test(lemma))
     return "Nouns ending in -ment or -isme are het.";
-  if (article === "de" && /(heid|teit|ing|ie|schap)$/.test(lemma)) {
+  // A vowel before the ending: in "ring" and "knie" the letters are no suffix, and neither are
+  // they in koning, honing and ketting. The -schap nouns are half het, so they get no rule.
+  if (article === "de" && /[aeiouy]\p{L}*(?:heid|teit|(?<!kon|hon|kett)ing|ie)$/u.test(lemma)) {
     return "Nouns ending in -heid, -teit, -ing, -ie or -schap are almost always de.";
   }
   const plural = "Plurals always take de.";
   return `${article} ${lemma}: the gender has to be learned with the word. ${plural}`;
 }
 
+/**
+ * Nouns "de or het?" is not asked for. blog, figuur, tablet, omslag, soort, commentaar, icoon (the
+ * sign on a screen), weblog (as blog), schilderij, eigendom, personage and label take both
+ * articles: nl.wiktionary gives blog m/n, figuur and tablet m/f/n, omslag m/n, schilderij n/f,
+ * eigendom and label m/n and personage f/n. They were not checked in the Woordenlijst, whose service
+ * gave no gender. The others have a plural only.
+ */
+export const NOT_ASKED: ReadonlySet<string> = new Set([
+  "blog",
+  "figuur",
+  "tablet",
+  "omslag",
+  "icoon",
+  "weblog",
+  "soort",
+  "commentaar",
+  "schilderij",
+  "eigendom",
+  "personage",
+  "label",
+  "data",
+  "financiën",
+  "hersenen",
+  "inkomsten",
+  "kleren",
+  "manschappen",
+  "middeleeuwen",
+  "strijdkrachten",
+]);
+
 /** gender: de or het? */
 const gender: Generator = (word, _pool, rng) => {
   if (word.pos !== "NOUN" || !word.article) return null;
+  if (NOT_ASKED.has(word.lemma.toLowerCase())) return null;
   return base("gender", word, rng, {
     instruction: "de or het?",
     prompt: { text: word.lemma },
