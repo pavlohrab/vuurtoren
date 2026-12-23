@@ -603,6 +603,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
   const serverLimit = serverLimits(clock);
+  /** Without the server its data is empty, which is no answer. */
+  const dataCame = () => !deps.data.degraded();
   const tuning = createPracticeTuning({
     repo,
     ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
@@ -1048,7 +1050,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const base = await describeWords(entries, occ, look);
     const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
       if (bare || here) return {} as T;
-      return limit ? limit.wait(request, {} as T) : request();
+      return limit ? limit.wait(request, {} as T, dataCame) : request();
     };
     const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       ask(() =>
@@ -1137,11 +1139,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const isFirst = missing.some((l) => !englishAskedAt.has(l));
     for (const l of missing) englishAskedAt.set(l, now);
     const end = () => void (askingEnglish = null);
-    const asked = deps.searchDictionary(missing).then(end, end);
+    const question = deps.searchDictionary(missing);
+    const asked = question.then(end, end);
     askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined), isFirst };
     if (isFirst)
       firstEnglish = serverLimit(SILENT_MS)
-        .wait(() => asked, undefined)
+        .wait<unknown>(() => question, undefined)
+        .then(
+          () => undefined,
+          () => undefined,
+        )
         .finally(() => (firstEnglish = null));
     return found;
   }
@@ -1405,7 +1412,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const inflected = added.filter((w) => sorts.has(w.pos));
     if (inflected.length > 0) {
       const items = inflected.map((w) => ({ lemma: w.lemma, pos: w.pos }));
-      const serverForms = await limit.wait(() => deps.data.forms(lang, items), {});
+      const serverForms = await limit.wait(() => deps.data.forms(lang, items), {}, dataCame);
       const seen = await seenForms(texts);
       for (const w of inflected) {
         const forms = withObserved(serverForms[w.lemma], seen.get(w.lemma.toLowerCase()));

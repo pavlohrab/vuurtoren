@@ -890,10 +890,11 @@ export function createLiveToday(deps: LiveTodayDeps) {
       const { order } = await topicOrder(repo, lang, plan.stop, plan.day);
       const asked = countTopics(order).then((got) => {
         if (got) counted = true;
+        return got;
       });
       // An answer that comes later is for the next look, as this list has its numbers by then.
       asked.catch(() => undefined);
-      await serverLimit(SILENT_MS).wait(() => asked, undefined);
+      await serverLimit(SILENT_MS).wait(() => asked, false);
       if (counted) await currentPlan("other");
     };
     const mine = count()

@@ -800,6 +800,57 @@ describe("what Today said and what Start asks", () => {
       }
     });
 
+    it("Start stays short when what the server was asked fails after the wait", async () => {
+      const never = () => new Promise<never>(() => undefined);
+      const fails = () =>
+        new Promise<never>((_done, no) => setTimeout(() => no(new Error("away")), 12_000));
+      const english = await bare(empty).dictionary!(six);
+      const kit = await setup({
+        practice: {
+          dictionary: never,
+          searchDictionary: fails,
+          dictionaryHere: async () => ({ found: english, pack: false }),
+          data: { degraded: () => false, forms: never, similar: never, sentences: never },
+        },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await look(kit);
+        await waited(() => kit.services.todayCounted());
+        await vi.advanceTimersByTimeAsync(5000);
+        const { ms } = await waited(() => kit.services.startToday());
+        expect(ms).toBeLessThanOrEqual(1000);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("Start stays short when the sentences come back empty from a server that is away", async () => {
+      const empties = () =>
+        new Promise<Record<string, never>>((done) => setTimeout(() => done({}), 30_000));
+      const own = [...six, ...Array.from({ length: 6 }, (_, i) => `meer${i}`)];
+      const english = await bare(empty).dictionary!(own);
+      const kit = await setup({
+        events: [...usedApp(), ...dueItems(own.length, DAY0 - DAY, own)],
+        settings: { lessonSize: 5 },
+        practice: {
+          dictionaryHere: async () => ({ found: english, pack: true }),
+          data: { degraded: () => true, forms: empties, similar: empties, sentences: empties },
+        },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        const start = () => waited(async () => (await kit.services.startToday())!);
+        const first = await start();
+        expect(first.ms).toBeGreaterThan(1000);
+        for (const e of graded(first.result.exercises)) await answer(kit, e);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect((await start()).ms).toBeLessThanOrEqual(1000);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("the day is not done while the server may still answer", async () => {
       const { kit, say } = await asking();
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -994,6 +1045,63 @@ describe("what Today said and what Start asks", () => {
       const { exercises, lesson } = (await kit.services.startToday())!;
       expect([lesson.of, graded(exercises).length]).toEqual([2, 10]);
       expect((await look(kit)).plan.steps.map((s) => s.kind)).toEqual(["words", "grammar"]);
+    });
+
+    it("a slow count does not take the grammar out of the day when the server is fast after it", async () => {
+      const counts: Record<string, number> = {};
+      const later = <T>(ms: number, got: T) =>
+        new Promise<T>((done) => setTimeout(() => done(got), ms));
+      const kit: TodayKit = await todaySetup({
+        starter: [],
+        events: [...usedApp(), ...dueItems(4, DAY0 - DAY)],
+        practice: {
+          topicMaterial: () =>
+            later(700, {
+              words: [],
+              sentences: Array.from({ length: 40 }, (_, i) => ({
+                text: `Wij zien ${TOPICS[0]} nummer ${i} niet.`,
+                translation: `no ${i}`,
+                marks: [[0, 3]] as [number, number][],
+                source: "tatoeba" as const,
+                key: "wij",
+              })),
+            }),
+        },
+        deps: {
+          practice: {
+            lessonFromRefs: (...a) => kit.practice.lessonFromRefs(...a),
+            grammarAhead: (...a) => kit.practice.grammarAhead(...a),
+            askableRefs: (...a) => kit.practice.askableRefs(...a),
+            serverLimit: (ms) => kit.practice.serverLimit(ms),
+            freshCount: async (id) => counts[id] ?? 0,
+            countTopics: async () => {
+              await later(12_000, null);
+              for (const t of TOPICS) counts[t] = 40;
+              return true;
+            },
+          },
+        },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await waited(() => look(kit));
+        expect((await waited(() => kit.services.todayCounted())).ms).toBeLessThanOrEqual(10_000);
+        await vi.advanceTimersByTimeAsync(5000);
+        await waited(() => look(kit));
+        await waited(() => kit.services.todayCounted());
+        const { result } = await waited(() => look(kit));
+        expect(result.progress).toMatchObject({ total: 12, lessons: 2 });
+        const asked: number[] = [];
+        for (let i = 0; i < 2; i++) {
+          const { exercises } = (await waited(() => kit.services.startToday())).result!;
+          asked.push(graded(exercises).length);
+          for (const e of graded(exercises)) await waited(() => answer(kit, e));
+        }
+        expect(asked).toEqual([4, 8]);
+        expect((await waited(() => look(kit))).result.progress.finished).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("a new day's list does not change for the count of the day before", async () => {

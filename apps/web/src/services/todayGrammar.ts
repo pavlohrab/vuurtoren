@@ -132,6 +132,7 @@ export function createTodayGrammar(deps: {
               return none;
             }),
           none,
+          (late) => !late.unreachable,
         )
       : { ...none, unreachable: false };
     const lesson: Made = {
