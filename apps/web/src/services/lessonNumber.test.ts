@@ -3,7 +3,7 @@
  * exercises, but ended after 6"), over made-up learners with real services.
  */
 import {
-  type DayPlan,
+  ALL_SKILLS,
   type Exercise,
   type Rng,
   type Skill,
@@ -12,13 +12,14 @@ import {
   holdsLine,
   lessonHolds,
 } from "@app/core";
-import type { AppEvent } from "@app/db";
+import type { AppEvent, SqlDriver } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { lessonCounts } from "../screens/lessonCounts.js";
 import { initSession } from "../screens/practiceSession.js";
+import type { LivePracticeDeps } from "./livePractice.js";
 import type { TodayView } from "./types.js";
 import { practicableTopics } from "./grammarLevels.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AT_9,
   DAY,
@@ -29,6 +30,7 @@ import {
   type TodayKit,
   answer,
   answered,
+  bare,
   cards,
   closeAll,
   dueCards,
@@ -36,9 +38,13 @@ import {
   itemsOf,
   saved,
   scheduleDue,
+  stateSet,
+  storyText,
   sync,
   todaySetup,
   usedApp,
+  waited,
+  withoutEnglish,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -59,6 +65,8 @@ interface Learner {
   noEnglish: number;
   /** Words with neither: only a voice can ask them. */
   neither: number;
+  /** Cards of words with neither: without a voice they wait on Review. */
+  emptyCards: number;
   saved: number;
   wordless: number;
   marked: number;
@@ -78,6 +86,16 @@ interface Learner {
   twoMeanings: number;
   /** Words marked "I know it" that are due as well, as an exercise or on their card. */
   checkedAndDue: number;
+  /** The only skill that is switched on. */
+  only?: Skill;
+  /** The screen found no Dutch voice, whatever the device says. */
+  noVoice?: true;
+  /** The dictionary is on the server only: a word has English once the server said it. */
+  noPack?: true;
+  /** Each answer of the server takes some milliseconds. */
+  slow?: true;
+  /** The sentences of the topics are counted after the first look, and the list is made again. */
+  countedLater?: true;
 }
 
 const upTo = (rng: Rng, n: number) => Math.floor(rng() * (n + 1));
@@ -98,7 +116,8 @@ function learner(seed: number): Learner {
     items: upTo(rng, 8),
     noSentence: upTo(rng, 3),
     noEnglish: upTo(rng, 3),
-    neither: 0,
+    neither: seed % 4,
+    emptyCards: seed % 5 === 3 ? 2 : 0,
     saved: upTo(rng, 4),
     wordless: seed % 4 === 1 ? 1 + upTo(rng, 6) : 0,
     marked: seed % 2 ? upTo(rng, 3) : 0,
@@ -186,16 +205,36 @@ function learningStep(cardId: number, due: number): AppEvent {
 
 const TOPICS = [...practicableTopics("A1"), ...practicableTopics("A2")];
 
-function setUp(l: Learner, o: Partial<Kit> = {}) {
+async function setUp(l: Learner, o: Partial<Kit> = {}) {
+  let kit: TodayKit | null = null;
+  /** What the server says, when it is there. */
+  const ask = async <T>(answer: () => T | Promise<T>): Promise<T> => {
+    if (l.slow) await new Promise((done) => setTimeout(done, 5));
+    if (kit?.server.offline ?? l.offline > 0) throw new Error("away");
+    return answer();
+  };
   const noEnglish = (w: string) => w.startsWith("stom") || w.startsWith("niets");
   const noSentence = (w: string) => w.startsWith("kaal") || w.startsWith("niets");
   const starter = dueItems(l.items, DAY0 - DAY);
   const marked = names("weet", l.marked);
+  const english: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(
+      lemmas
+        .filter((w) => !noEnglish(w))
+        .map((w) => [w, [{ pos: "noun", glosses: [`${w}-en`], article: null }]]),
+    );
+  /** What the server said, on a device without a pack. */
+  const heard: Awaited<ReturnType<typeof english>> = {};
+  const fromServer: LivePracticeDeps["dictionary"] = async (lemmas) => {
+    const got = await ask(() => english(lemmas)).catch(() => ({}));
+    Object.assign(heard, got);
+    return got;
+  };
   const topics = (n: number) => (l.grammar ? Object.fromEntries(TOPICS.map((t) => [t, n])) : {});
-  return todaySetup({
+  kit = await todaySetup({
     profile: l.anki ? { mode: "connected" } : {},
     settings: { lessonSize: l.lessonSize, minutesPerDay: l.minutes },
-    topicCounts: topics(40),
+    ...(l.countedLater ? { serverCounts: topics(40) } : { topicCounts: topics(40) }),
     topicSentences: topics(l.sentences),
     offline: l.offline > 0,
     events: [
@@ -207,6 +246,7 @@ function setUp(l: Learner, o: Partial<Kit> = {}) {
       ...dueItems(l.neither, DAY0 - DAY, names("niets", l.neither)),
       dueCards(l.due),
       cards(names("x", l.wordless).map((_, i) => ({ key: null, id: 700 + i, due: DAY0 - DAY }))),
+      withoutEnglish(names("nietskaart", l.emptyCards), 750),
       saved(names("bewaard", l.saved)),
       cards(
         marked.map((key, i) => ({
@@ -229,40 +269,47 @@ function setUp(l: Learner, o: Partial<Kit> = {}) {
       canHear: async () => !l.silent,
       canListen: async () => !l.silent,
       aiUse: { ready: () => l.ai } as never,
-      dictionary: async (lemmas) =>
-        Object.fromEntries(
-          lemmas
-            .filter((w) => !noEnglish(w))
-            .map((w) => [w, [{ pos: "noun", glosses: [`${w}-en`], article: null }]]),
-        ),
+      ...(l.noPack
+        ? {
+            dictionary: fromServer,
+            searchDictionary: fromServer,
+            dictionaryHere: async () => ({ found: { ...heard }, pack: false }),
+          }
+        : {
+            dictionary: english,
+            dictionaryHere: async (lemmas) => ({ found: await english(lemmas), pack: true }),
+          }),
       data: {
         degraded: () => false,
         forms: async () => ({}),
         similar: async () => ({}),
         sentences: async (_l: string, lemmas: string[]) =>
-          Object.fromEntries(
-            lemmas
-              .filter((w) => !noSentence(w))
-              .map((w) => {
-                // A word without English needs a sentence with no other word to learn.
-                const [text, from] = noEnglish(w) ? [`${w}.`, 0] : [`Wij zien ${w} niet.`, 9];
-                return [
-                  w,
-                  [
-                    {
-                      text,
-                      translation: `We do not see ${w}.`,
-                      target: [from, from + w.length],
-                      source: "tatoeba",
-                    },
-                  ],
-                ];
-              }),
-          ),
+          ask(() =>
+            Object.fromEntries(
+              lemmas
+                .filter((w) => !noSentence(w))
+                .map((w) => {
+                  // A word without English needs a sentence with no other word to learn.
+                  const [text, from] = noEnglish(w) ? [`${w}.`, 0] : [`Wij zien ${w} niet.`, 9];
+                  return [
+                    w,
+                    [
+                      {
+                        text,
+                        translation: `We do not see ${w}.`,
+                        target: [from, from + w.length],
+                        source: "tatoeba",
+                      },
+                    ],
+                  ];
+                }),
+            ),
+          ).catch(() => ({})),
       } as unknown as PracticeData,
     },
     ...o,
   });
+  return kit;
 }
 
 const graded = (xs: readonly Exercise[]) =>
@@ -287,31 +334,28 @@ async function changeAWord(kit: TodayKit, rng: Rng) {
 }
 
 /** A card of the list is answered on Review: the day has one item less to do. */
-async function answerOnReview(kit: TodayKit, line: string) {
+async function answerOnReview(kit: TodayKit, l: Learner, line: string) {
   const { plan, open } = (await kit.today.reviewPlan())!;
   const card = open.find((r) => r.startsWith("c:"));
-  if (!card) return "";
-  const before = (await kit.services.today())!.progress;
+  if (!card) return;
+  const before = (await told(kit, l, line)).progress;
   await kit.services.answerReview(Number(card.slice(2)), 3, 2000);
-  expect((await kit.services.today())!, `${line}, then ${card} on Review`).toMatchObject({
+  expect(await told(kit, l, line), `${line}, then ${card} on Review`).toMatchObject({
     plan,
     progress: { total: before.total, left: before.left - 1 },
   });
-  return card;
 }
 
-/** The cards without a word on the list (their ids are 700 and on). */
-const wordlessOf = (plan: DayPlan) => itemsOf(plan).filter((r) => /^c:7\d\d$/.test(r));
-
 /** What Today says once it knows it: until then it gives no number for a grammar lesson. */
-async function told(kit: TodayKit, line: string): Promise<TodayView> {
-  const first = (await kit.services.today())!;
+async function told(kit: TodayKit, l: Learner, line: string): Promise<TodayView> {
+  const opts = l.noVoice ? { noVoice: true } : {};
+  const first = (await kit.services.today(opts))!;
   first.plan.steps.forEach((s) => expect(s.items.length, line).toBeGreaterThan(0));
   const unsaid = first.next !== null && "left" in first.next && first.next.left === null;
   expect(first.holds.includes(null) || unsaid, line).toBe(first.counting);
   if (!first.counting) return first;
   await kit.services.todayCounted();
-  const view = (await kit.services.today())!;
+  const view = (await kit.services.today(opts))!;
   expect([view.counting, view.holds.includes(null)], line).toEqual([false, false]);
   return view;
 }
@@ -321,7 +365,14 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
   const rng = createRng(l.seed + 1000);
   const where = `learner ${l.seed}`;
   let done = 0;
-  const reviewed = new Set<string>();
+  /** The words, the grammar or the English can grow when the server says more. */
+  const grows = l.offline > 0 || l.noPack === true;
+  const opts = {
+    ...(l.ai ? { aiSentences: true } : {}),
+    ...(l.noVoice ? { noVoice: true } : {}),
+    ...(l.only ? { off: ALL_SKILLS.filter((s) => s !== l.only) } : {}),
+  };
+  const lessons: { said: number; asked: number; left: number[] }[] = [];
   for (;;) {
     if (done) await changeAWord(kit, rng);
     // Every other lesson of two devices is done on the second one.
@@ -334,19 +385,19 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     // The server comes back, and a minute later it is asked again.
     on.server.offline = done < l.offline;
     on.clock.set(on.clock.now() + 2 * MIN);
-    let view = await told(on, where);
+    let view = await told(on, l, where);
     // Without another look Start opens what this one said, whatever is made since.
     await on.services.todayCounted();
-    if (rng() < 0.5) view = await told(on, where);
+    if (rng() < 0.5) view = await told(on, l, where);
     expect(view.holds, where).toHaveLength(view.progress.lessons);
-    const start = await on.services.startToday(l.ai ? { aiSentences: true } : {});
+    const start = await on.services.startToday(opts);
     if (!start) {
       // What is left waits on Review: the day says how many, and ends there.
-      const cards = wordlessOf(view.plan).filter((r) => !reviewed.has(r));
+      const cards = (await on.today.reviewPlan())!.open.filter((r) => /^c:7\d\d$/.test(r));
       expect(view.next, where).toEqual(cards.length ? { review: cards.length } : null);
       expect(view.progress, where).toMatchObject({ left: cards.length, lessonsLeft: 0 });
       for (const r of cards) await on.services.answerReview(Number(r.slice(2)), 3, 2000);
-      const end = (await on.services.today())!;
+      const end = await told(on, l, where);
       expect([end.next, end.progress.left, end.progress.finished], where).toEqual([null, 0, true]);
       break;
     }
@@ -368,23 +419,28 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       const again = right ? null : await on.practice.comeBack(e);
       if (again) await answer(on, again, rng() > 0.2);
     }
-    const after = (await on.services.today())!;
-    // A grammar lesson that the server gives back since that look is new in the day.
+    const after = await told(on, l, line);
+    // What the server gives since that look is new in the day: a grammar lesson, or English.
     const back = after.progress.total - view.progress.total;
-    expect(l.offline ? Math.min(back, 0) : back, line).toBe(0);
+    expect(grows ? Math.min(back, 0) : back, line).toBe(0);
+    lessons.push({
+      said: (view.next as { left: number }).left,
+      asked: asked.length,
+      left: [view.progress.left, after.progress.left],
+    });
     expect(view.progress.left + back - after.progress.left, line).toBe(chosen.length);
     if (!back) expect(total(after.holds[at]!), line).toBe(total(holds));
-    if (rng() < 0.3) reviewed.add(await answerOnReview(on, line));
+    if (rng() < 0.3) await answerOnReview(on, l, line);
     if (++done > 40) throw new Error(`${where}: the day does not end`);
   }
-  return done;
+  return lessons;
 }
 
 async function run(l: Learner) {
   const kit = await setUp(l);
   if (l.anki) {
     expect([await kit.services.today(), await kit.services.startToday()]).toEqual([null, null]);
-    return 0;
+    return [];
   }
   if (!l.secondDevice) return theDay(l, kit);
   const other = await setUp(l, { deviceId: "e", events: [], starter: [] });
@@ -402,9 +458,373 @@ describe("the number that is announced is the number that is asked", () => {
     60_000,
   );
 
-  // Which words can be asked is decided in Task 36 of the plan of Today. Until then a word that
-  // no exercise can be made for is only found when its lesson is made, after it was announced.
-  it.fails("a word without English and without a sentence, and no voice", async () => {
+  it("a word without English and without a sentence, and no voice", async () => {
     await run({ ...learner(3), silent: true, neither: 2, anki: false });
+  });
+
+  const away = 99;
+  const seeds = Array.from({ length: 8 }, (_, i) => 100 + i);
+  const conditions: [string, (seed: number) => Partial<Learner>][] = [
+    ["with four switches off", (seed) => ({ only: ALL_SKILLS[seed % ALL_SKILLS.length]! })],
+    ["without a voice", (seed) => (seed % 2 ? { silent: true } : { silent: false, noVoice: true })],
+    ["with the server away", (seed) => ({ offline: away, ...(seed % 2 ? { noPack: true } : {}) })],
+    ["with a slow server", () => ({ slow: true, noPack: true })],
+    [
+      "with a server that comes back halfway",
+      (seed) => ({ offline: 1 + (seed % 2), noPack: true }),
+    ],
+    [
+      "with a list that is made again",
+      (seed) => ({
+        countedLater: true,
+        grammar: true,
+        ...(seed % 3 ? {} : { slow: true, noPack: true }),
+      }),
+    ],
+    [
+      "with all of it",
+      (seed) => ({
+        countedLater: true,
+        grammar: true,
+        slow: true,
+        noPack: true,
+        silent: true,
+        offline: seed % 3,
+        only: ALL_SKILLS[seed % ALL_SKILLS.length]!,
+      }),
+    ],
+  ];
+  describe.each(conditions)("%s", (_name, of) => {
+    it.each(seeds)(
+      "learner %i",
+      async (seed) => {
+        await run({ ...learner(seed), anki: false, ...of(seed) });
+      },
+      60_000,
+    );
+  });
+});
+
+describe("what Today said and what Start asks", () => {
+  const keysOf = (xs: readonly Exercise[]) => graded(xs).map((e) => e.key);
+  const doneDays = async (kit: TodayKit) =>
+    (await kit.repo.doneDays("nl")).filter((day) => day === DAY0);
+  /** Six due words, of which the last two have no English and no sentence. */
+  const six = ["een", "twee", "drie", "vier", "leeg0", "leeg1"];
+  const empty = ["leeg0", "leeg1"];
+  const events = [...usedApp(), ...dueItems(6, DAY0 - DAY, six)];
+  const setup = (o: Partial<Kit> = {}) =>
+    todaySetup({ starter: [], events, ...o, practice: { ...bare(empty), ...o.practice } });
+  const look = async (kit: TodayKit, opts = {}) => (await kit.services.today(opts))!;
+
+  it("a word that nothing here can ask is in no number, and the day ends without it", async () => {
+    const kit = await setup();
+    const v = await look(kit);
+    expect(v.progress).toMatchObject({ total: 4, left: 4, lessons: 1, lessonsLeft: 1 });
+    expect(v.progress.steps[0]).toMatchObject({ total: 4 });
+    expect([total(v.holds[0]!), v.next]).toEqual([4, { index: 1, of: 1, left: 4, done: 0 }]);
+    for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+    expect((await look(kit)).progress).toMatchObject({ total: 4, done: 4, finished: true });
+    expect(await kit.services.startToday()).toBeNull();
+  });
+
+  it("the voice of the screen counts, and one that comes back adds nothing to a lesson", async () => {
+    const kit = await setup({ practice: { canHear: async () => true } });
+    expect((await look(kit)).next).toMatchObject({ left: 6 });
+    expect((await look(kit, { noVoice: true })).next).toMatchObject({ left: 4 });
+    expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(4);
+    expect((await look(kit)).next).toMatchObject({ left: 6 });
+    // Gone since the look: only what can still be asked.
+    expect(keysOf((await kit.services.startToday({ noVoice: true }))!.exercises)).toHaveLength(4);
+  });
+
+  it("a card whose word nothing can ask waits on Review", async () => {
+    const kit = await setup({
+      events: [
+        ...usedApp(),
+        ...dueItems(2, DAY0 - DAY, ["een", "twee"]),
+        withoutEnglish(["leeg0"], 100),
+      ],
+    });
+    const v = await look(kit);
+    expect(v.progress).toMatchObject({ total: 3, lessons: 1 });
+    expect(v.next).toMatchObject({ left: 2 });
+    for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+    expect((await look(kit)).next).toEqual({ review: 1 });
+    expect(await kit.services.startToday()).toBeNull();
+    await kit.services.answerReview(100, 3, 2000);
+    expect((await look(kit)).progress).toMatchObject({ total: 3, finished: true });
+  });
+
+  it("a card that gets English since the look stays for Review until the next look", async () => {
+    const kit = await setup({
+      events: [
+        ...usedApp(),
+        ...dueItems(2, DAY0 - DAY, ["een", "twee"]),
+        withoutEnglish(["leeg0"], 100),
+      ],
+    });
+    expect((await look(kit)).next).toMatchObject({ left: 2 });
+    await kit.repo.append(cards([{ key: "leeg0", id: 101 }]));
+    expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(2);
+    expect((await look(kit)).next).toMatchObject({ left: 3 });
+  });
+
+  it("a lesson that finds nothing for what was announced does not hold the day", async () => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [...usedApp(), ...dueItems(2, DAY0 - DAY), dueCards(2)],
+      deps: { practice: { lessonFromRefs: async () => [], freshCount: async () => 0 } },
+    });
+    expect((await look(kit)).next).toMatchObject({ left: 4 });
+    expect(await kit.services.startToday()).toBeNull();
+    const v = await look(kit);
+    expect([v.next, v.progress.total]).toEqual([{ review: 2 }, 2]);
+  });
+
+  it("a lesson size that was changed since the look waits for the next one", async () => {
+    const kit = await setup({
+      events: [...usedApp(), ...dueItems(20, DAY0 - DAY)],
+      settings: { lessonSize: 10 },
+    });
+    expect((await look(kit)).next).toMatchObject({ of: 2, left: 10 });
+    await kit.services.saveSettings({ lessonSize: 5, minutesPerDay: 5 });
+    const { lesson, exercises } = (await kit.services.startToday())!;
+    expect([lesson.of, graded(exercises).length]).toEqual([2, 10]);
+    expect((await look(kit)).next).toMatchObject({ of: 2, left: 5 });
+  });
+
+  describe("without a pack, while the server is asked for the English", () => {
+    /** The English of `leeg0` comes when `say` is called, or the question fails. */
+    const asking = async (own = events) => {
+      const found = { ...(await bare(empty).dictionary!(six)) };
+      let end: (() => void) | undefined;
+      const searchDictionary = vi.fn(
+        () =>
+          new Promise<never>((_done, fail) => {
+            end = () => fail(new Error("away"));
+          }),
+      );
+      const kit = await setup({
+        events: own,
+        practice: { searchDictionary, dictionaryHere: async () => ({ found, pack: false }) },
+      });
+      const say = () => {
+        Object.assign(found, { leeg0: [{ pos: "noun", glosses: ["empty"], article: null }] });
+        end!();
+      };
+      return { kit, searchDictionary, say, fail: () => end!() };
+    };
+
+    it("no number is said, the day is not done, and then it is the number of the lesson", async () => {
+      const { kit, say } = await asking();
+      const v = await look(kit);
+      expect([v.counting, v.holds, v.next]).toEqual([
+        true,
+        [null],
+        { index: 1, of: 1, left: null, done: 0 },
+      ]);
+      // Start does not wait for it.
+      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      const after = await look(kit);
+      expect([after.counting, after.progress.finished]).toEqual([true, false]);
+      expect((await kit.services.todayCounts()).counts).toBe(false);
+      await kit.today.reviewPlan();
+      const counted = kit.services.todayCounted();
+      say();
+      await counted;
+      expect(await doneDays(kit)).toEqual([]);
+      const next = await look(kit);
+      expect([next.counting, next.progress.total, next.next]).toEqual([
+        false,
+        5,
+        { index: 1, of: 1, left: 1, done: 4 },
+      ]);
+      expect(keysOf((await kit.services.startToday())!.exercises)).toEqual(["leeg0"]);
+    });
+
+    it("Start waits for it when nothing else can be asked", async () => {
+      const { kit, say } = await asking([...usedApp(), ...dueItems(2, DAY0 - DAY, empty)]);
+      expect((await look(kit)).next).toMatchObject({ left: null });
+      const start = kit.services.startToday();
+      setTimeout(say, 50);
+      expect(keysOf((await start)!.exercises)).toEqual(["leeg0"]);
+    });
+
+    it("a question that failed lets the day end, and is asked again a minute later", async () => {
+      const { kit, searchDictionary, say, fail } = await asking();
+      await look(kit);
+      fail();
+      await kit.services.todayCounted();
+      expect((await look(kit)).next).toMatchObject({ left: 4 });
+      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      expect((await look(kit)).progress).toMatchObject({ total: 4, finished: true });
+      await vi.waitFor(async () => expect(await doneDays(kit)).toHaveLength(1));
+      expect(searchDictionary).toHaveBeenCalledTimes(1);
+      kit.clock.set(AT_9 + 2 * MIN);
+      // Nobody waits for the later question.
+      expect((await look(kit)).counting).toBe(false);
+      expect(searchDictionary).toHaveBeenCalledTimes(2);
+      say();
+      await new Promise((done) => setImmediate(done));
+      expect((await look(kit)).next).toMatchObject({ left: 1, done: 4 });
+    });
+
+    it("what the server says after a look is not in the lesson that look announced", async () => {
+      const { kit, say, fail } = await asking();
+      await look(kit);
+      fail();
+      await kit.services.todayCounted();
+      kit.clock.set(AT_9 + 2 * MIN);
+      expect((await look(kit)).next).toMatchObject({ left: 4 });
+      say();
+      await new Promise((done) => setImmediate(done));
+      expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(4);
+      expect((await look(kit)).next).toMatchObject({ left: 5 });
+    });
+
+    it("a server that is silent holds the number for 10 seconds", async () => {
+      const { kit } = await asking();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await look(kit);
+        const { ms } = await waited(() => kit.services.todayCounted());
+        expect(ms).toBeLessThanOrEqual(10_000);
+        expect(await look(kit)).toMatchObject({ counting: false, next: { left: 4 } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("the list that gets grammar once the topics are counted", () => {
+    const setUpCount = async (o: { sentences?: number; due?: number } = {}) => {
+      const counts: Record<string, number> = {};
+      const give: ((ok: boolean) => void)[] = [];
+      const all = Object.fromEntries(TOPICS.map((t) => [t, 40]));
+      const kit: TodayKit = await todaySetup({
+        settings: { minutesPerDay: 10, lessonSize: 10 },
+        starter: [],
+        events: [...usedApp(), ...dueItems(o.due ?? 30, DAY0 - DAY)],
+        topicSentences: Object.fromEntries(TOPICS.map((t) => [t, o.sentences ?? 40])),
+        deps: {
+          practice: {
+            lessonFromRefs: (...a) => kit.practice.lessonFromRefs(...a),
+            grammarAhead: (...a) => kit.practice.grammarAhead(...a),
+            askableRefs: (...a) => kit.practice.askableRefs(...a),
+            englishAsked: () => kit.practice.englishAsked(),
+            freshCount: async (id) => counts[id] ?? 0,
+            countTopics: () => new Promise((done) => give.push(done)),
+          },
+        },
+      });
+      const ask = () => vi.waitFor(() => expect(give).toHaveLength(1));
+      const say = async () => {
+        await ask();
+        Object.assign(counts, all);
+        give[0]!(true);
+      };
+      return { kit, say, ask };
+    };
+
+    it("says no number before the list is made again", async () => {
+      const { kit, say } = await setUpCount();
+      const first = await look(kit);
+      expect(first.counting).toBe(true);
+      expect(first.holds.every((h) => h === null)).toBe(true);
+      expect(first.next).toMatchObject({ left: null });
+      const counted = kit.services.todayCounted();
+      await say();
+      await counted;
+      const v = await look(kit);
+      expect([v.counting, v.plan.steps.map((s) => s.kind)]).toEqual([false, ["words", "grammar"]]);
+      expect(v.plan).not.toEqual(first.plan);
+      const { exercises } = (await kit.services.startToday())!;
+      expect(graded(exercises)).toHaveLength((v.next as { left: number }).left);
+    });
+
+    it("Start pressed before that waits for it", async () => {
+      const { kit, say } = await setUpCount();
+      await look(kit);
+      const start = kit.services.startToday();
+      await say();
+      const { exercises, lesson } = (await start)!;
+      const v = await look(kit);
+      expect(v.next).toMatchObject({ index: lesson.index, of: lesson.of });
+      expect(v.next).toMatchObject({ left: graded(exercises).length });
+    });
+
+    it("a server that is silent holds it for 10 seconds, and then the list stays until a look", async () => {
+      const { kit, say, ask } = await setUpCount();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await look(kit);
+        const { ms } = await waited(() => kit.services.todayCounted());
+        expect(ms).toBeLessThanOrEqual(10_000);
+      } finally {
+        vi.useRealTimers();
+      }
+      await ask();
+      const v = await look(kit);
+      expect([v.counting, v.next]).toEqual([false, { index: 1, of: 2, left: 10, done: 0 }]);
+      await say();
+      await new Promise((done) => setImmediate(done));
+      // Another part of the screen reads the list, which changes nothing of what was said.
+      await kit.today.reviewPlan();
+      const { exercises, lesson } = (await kit.services.startToday())!;
+      expect([lesson.of, graded(exercises).length]).toEqual([2, 10]);
+      expect((await look(kit)).plan.steps.map((s) => s.kind)).toEqual(["words", "grammar"]);
+    });
+
+    it("after the first answer nothing waits for it", async () => {
+      const { kit, ask } = await setUpCount();
+      const { plan } = await look(kit);
+      await ask();
+      await kit.repo.append(answered(itemsOf(plan)[0]!.slice(2).split("\u0000")[0]!, AT_9));
+      const v = await look(kit);
+      expect([v.counting, v.next]).toEqual([false, { index: 1, of: 2, left: 9, done: 1 }]);
+    });
+  });
+});
+
+describe("the database calls of a look at Today", () => {
+  const counted = async (o: Partial<Kit>, made: { repo?: TodayKit["repo"] }) => {
+    let reads = 0;
+    const driver = (d: SqlDriver): SqlDriver => ({
+      ...d,
+      exec: (sql, p) => (reads++, d.exec(sql, p)),
+      transaction: (f) => d.transaction(f),
+    });
+    const kit = await todaySetup({ driver, ...o });
+    made.repo = kit.repo;
+    await kit.services.today();
+    await kit.services.answerReview(100, 3, 2000);
+    await kit.services.today();
+    reads = 0;
+    await kit.services.today();
+    return reads;
+  };
+  const events = [
+    ...usedApp(),
+    ...dueItems(3, DAY0 - DAY, ["fiets", "leeg", "markt"]),
+    dueCards(5),
+    saved(["bewaard0", "bewaard1"]),
+    ...["wij", "zien", "nu", "weer"].map((key) => stateSet(key, "known")),
+    ...storyText("t1", "Wij zien nu markt weer. Een fiets."),
+  ];
+
+  it.each([
+    ["words with English", []],
+    ["words with nothing", ["leeg"]],
+    ["words with a sentence only", ["leeg", "markt"]],
+  ])("are 30 at most: %s", async (_name, none) => {
+    // The app keeps the model of the learner until something changes (liveLearner.ts).
+    let model: ReturnType<LivePracticeDeps["model"]> | null = null;
+    const kit: { repo?: TodayKit["repo"] } = {};
+    const practice = {
+      ...bare(none),
+      model: () => (model ??= kit.repo!.learnerModel("nl")),
+    };
+    expect(await counted({ events, practice }, kit)).toBeLessThanOrEqual(30);
   });
 });

@@ -265,6 +265,8 @@ export function createLiveServices(
     buildWordData,
     lessonFromRefs,
     grammarAhead,
+    askableRefs,
+    englishAsked,
     countTopics,
     invalidate: invalidatePractice,
     ...practice
@@ -349,7 +351,14 @@ export function createLiveServices(
     lang,
     settings,
     profile: profile.current,
-    practice: { lessonFromRefs, grammarAhead, countTopics, freshCount: practice.freshCount },
+    practice: {
+      lessonFromRefs,
+      grammarAhead,
+      askableRefs,
+      englishAsked,
+      countTopics,
+      freshCount: practice.freshCount,
+    },
     starterWords: loadStarterWords,
     firstStory: async (stop) => {
       const shelf = await stories.services.storyShelf();

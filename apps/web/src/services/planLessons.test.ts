@@ -29,6 +29,7 @@ import {
   type TodayKit,
   answer,
   answered,
+  bare as bareKit,
   closeAll,
   cards,
   dueCards,
@@ -523,21 +524,7 @@ describe("kinds of exercise that are switched off", () => {
 
 describe("an item that cannot be asked", () => {
   /** No meaning, no sentence and no voice for "leeg". */
-  const bare: NonNullable<Kit["practice"]> = {
-    canHear: async () => false,
-    dictionary: async (lemmas) =>
-      Object.fromEntries(
-        lemmas
-          .filter((l) => l !== "leeg")
-          .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
-      ),
-    data: {
-      degraded: () => false,
-      forms: async () => ({}),
-      similar: async () => ({}),
-      sentences: async () => ({}),
-    },
-  };
+  const bare: NonNullable<Kit["practice"]> = bareKit(["leeg"]);
   const events = dueItems(6, DAY0, ["leeg", "b", "c", "d", "e", "f"]);
 
   it("lets the others be asked, and the day is done when only such items are left", async () => {
@@ -553,7 +540,7 @@ describe("an item that cannot be asked", () => {
       expect((await look(kit)).progress).toMatchObject({ done: i, finished: false });
       await answer(kit, e);
     }
-    expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0, total: 6 });
+    expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0, total: 5 });
     expect(await kit.services.startToday()).toBeNull();
     const answers = await kit.repo.practiceAnswers("nl");
     expect(answers.filter((a) => a.key === "leeg" && a.at >= DAY0)).toEqual([]);

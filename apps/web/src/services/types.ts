@@ -112,8 +112,9 @@ export interface TodayView {
   plan: DayPlan;
   progress: PlanProgress;
   /**
-   * A grammar lesson of the list is still being made, so the numbers of the day (`progress` and the
-   * minutes) are not known yet and are not to be shown. After `todayCounted()` a new look has them.
+   * A grammar lesson of the list is still being made, or the server is still asked what a word means
+   * or how many sentences the topics have. The numbers of the day (`progress` and the minutes) are not
+   * known yet and are not to be shown. After `todayCounted()` a new look has them.
    */
   counting: boolean;
   /** The lesson size the lessons are cut by. */
@@ -154,15 +155,21 @@ export interface TodayLesson {
 export interface TodayServices {
   /**
    * The day's plan, made at the first look of the day and the same on every device. Null when the
-   * words are in Anki, before setup is done, and on a device that waits for its first sync.
+   * words are in Anki, before setup is done, and on a device that waits for its first sync. What a
+   * lesson holds is what Start then asks. `noVoice` is the same as for Start: the screen found no
+   * Dutch voice.
    */
-  today(): Promise<TodayView | null>;
+  today(opts?: Pick<TodayOptions, "noVoice">): Promise<TodayView | null>;
   /**
    * The next lesson of the plan that has something to ask on this device; null when there is no plan,
-   * when everything is done, and when only cards for Review are left.
+   * when everything is done, and when only cards for Review are left. It asks what the last `today()`
+   * said, without what can't be asked any more.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
-  /** Waits until the grammar lessons of the day are made, when `today()` says `counting`. */
+  /**
+   * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
+   * each of the parts for 10 seconds at most.
+   */
   todayCounted(): Promise<void>;
 }
 

@@ -42,6 +42,7 @@ import type {
   AppEvent,
   GeneratedSentence,
   GeneratedSentenceSet,
+  NativeCardFacts,
   NativeKeyCard,
   StoredText,
   VuurtorenRepository,
@@ -66,7 +67,7 @@ import { startedWords } from "./startedWords.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
-import { type TimeLimit, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
 import { topicOrder } from "./topicOrder.js";
 import { type PlanRead, checkWaits, lastAnswers } from "./todayInput.js";
 import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
@@ -307,6 +308,15 @@ interface NamedWords {
   noVoice: boolean;
 }
 
+/** What is known about the words and cards of a list. */
+export interface RefFacts {
+  cards: readonly NativeCardFacts[];
+  /** The words of the refs and cards, and maybe more. */
+  words: readonly WordInfo[];
+  /** The merged names, with the word each is now. */
+  moved: ReadonlyMap<string, string>;
+}
+
 /** What the texts say about the words that were looked for in them. */
 interface TextWords {
   version: string;
@@ -404,6 +414,8 @@ const LOOKUP_BATCH = 500;
  * words, when the first ones do not fill it, within the same time.
  */
 const CHOICES_MS = 5000;
+/** How long the server is not asked again for the English of a word it gave none for. */
+const ENGLISH_AGAIN_MS = 60_000;
 /** How long the first look for the words of a lesson waits for the server in all. */
 const FIRST_LOOK_MS = 15_000;
 
@@ -1094,21 +1106,34 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** A question to the server that no screen waits for: one at a time. */
   let askingEnglish: Promise<unknown> | null = null;
+  /** When the server was last asked for the English of a word. */
+  const englishAskedAt = new Map<string, number>();
+  /** The question that has a word in it for the first time, for as long as the numbers wait for it. */
+  let firstEnglish: Promise<void> | null = null;
   /**
-   * The dictionary entries on the device. Without a pack the server is asked for the others, and nobody
-   * waits for it: what it says is there at the next look.
+   * The dictionary entries on the device. Without a pack the server is asked for the others, and no
+   * lesson waits for it: what it says is there at the next look.
    */
   async function englishHere(lemmas: string[]): Promise<Record<string, DictEntries>> {
     if (!deps.dictionaryHere) return {};
     const { found, pack } = await deps.dictionaryHere(lemmas);
-    const missing = lemmas.filter((l) => !found[l]);
-    if (!pack && missing.length > 0 && !askingEnglish)
-      askingEnglish = deps.searchDictionary
-        ? deps
-            .searchDictionary(missing)
-            .catch(() => undefined)
-            .finally(() => (askingEnglish = null))
-        : null;
+    if (pack || askingEnglish || !deps.searchDictionary) return found;
+    const now = clock();
+    const missing = lemmas.filter(
+      (l) => !found[l] && now - (englishAskedAt.get(l) ?? -Infinity) >= ENGLISH_AGAIN_MS,
+    );
+    if (missing.length === 0) return found;
+    const isFirst = missing.some((l) => !englishAskedAt.has(l));
+    for (const l of missing) englishAskedAt.set(l, now);
+    const asked = deps.searchDictionary(missing).then(
+      () => undefined,
+      () => undefined,
+    );
+    askingEnglish = asked.finally(() => (askingEnglish = null));
+    if (isFirst)
+      firstEnglish = timeLimit(SILENT_MS)
+        .wait(() => asked, undefined)
+        .finally(() => (firstEnglish = null));
     return found;
   }
 
@@ -1120,6 +1145,30 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** By text id, or "" for the texts that a lesson reads. */
   const textWords = new Map<string, TextWords>();
 
+  const versionOf = (texts: readonly { id: string; wordCount: number }[]) =>
+    texts.map((t) => `${t.id}:${t.wordCount}`).join("\n");
+
+  /**
+   * Whether the device is known to have no sentence and no forms for these words, which have nothing
+   * to ask without: the texts were looked through before and are the same. It saves reading all the
+   * learner's words at each look.
+   */
+  async function nothingMoreFor(
+    lang: string,
+    words: readonly WordData[],
+    infos: readonly WordInfo[],
+  ): Promise<boolean> {
+    const had = textWords.get("");
+    if (!had || infos.some((w) => w.sentence || keptWords.has(w.key))) return false;
+    const hasMore = (w: WordData) =>
+      !had.looked.has(w.key) || had.occ.has(w.key) || had.seen.has(w.lemma.toLowerCase());
+    if (words.some(hasMore)) return false;
+    const analysed = (await repo.listTexts()).filter((t) => t.analyzed).slice(0, MAX_TEXTS);
+    if (versionOf(analysed) !== had.version) return false;
+    const keys = new Set(words.map((w) => w.key));
+    return !(await repo.generatedSentences(lang)).some((x) => x.key && keys.has(x.key));
+  }
+
   /** The words with what the device has about them: card, dictionary, AI sentences and texts. */
   async function wordsFromTexts(
     lang: string,
@@ -1129,7 +1178,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<WordData[]> {
     const analysed = (await repo.listTexts()).filter((t) => t.analyzed);
     const texts = textId ? analysed.filter((t) => t.id === textId) : analysed.slice(0, MAX_TEXTS);
-    const version = texts.map((t) => `${t.id}:${t.wordCount}`).join("\n");
+    const version = versionOf(texts);
     let had = textWords.get(textId ?? "");
     if (had?.version !== version)
       had = { version, looked: new Set(), occ: new Map(), seen: new Map() };
@@ -1160,6 +1209,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
       /** The text the words were tapped in. */
       textId?: string | undefined;
+      /** The merged names, when they were read already. */
+      moved?: ReadonlyMap<string, string>;
     },
   ): Promise<Map<string, WordData>> {
     const cannot = o.cannot ?? (() => NO_KINDS);
@@ -1185,6 +1236,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (take(words, { cannot: silent })) return found;
     const heard = await o.hears();
     if (heard && take(words, { cannot })) return found;
+    if (
+      o.textId === undefined &&
+      (await nothingMoreFor(
+        lang,
+        words.filter((w) => !found.has(w.key)),
+        left,
+      ))
+    )
+      return found;
 
     const [model, stair, speaking] = await Promise.all([
       deps.model(),
@@ -1194,7 +1254,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const ask = {
       cannot: heard ? cannot : silent,
       speaking,
-      beginner: await isBeginner(lang, model),
+      beginner: await isBeginner(lang, model, o.moved),
       ...(stair ? { coverage: stair.targetCoverage } : {}),
     };
     /** Copies, as the marks are of this look and the words are kept. */
@@ -1231,16 +1291,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * The words and cards among `refs` that a lesson of the day would ask on this device now. A grammar
    * ref is never in it, and neither is a card without a word, which is answered on Review. What the
    * day's lessons handed out changes nothing: a word with no other kind gets the same one again.
+   * `read` is what the caller has read about them already.
    */
   async function askableRefs(
     refs: readonly ItemRef[],
-    { noVoice = false }: Pick<TodayOptions, "noVoice"> = {},
+    { noVoice = false, read }: Pick<TodayOptions, "noVoice"> & { read?: RefFacts } = {},
   ): Promise<Set<ItemRef>> {
     const lang = await deps.lang();
     const parsed = refs.map((r) => ({ r, p: parseRef(r) }));
     const ids = parsed.flatMap(({ p }) => (p.type === "c" ? [p.cardId] : []));
     const cards = new Map(
-      (ids.length > 0 ? await repo.nativeCardFacts(lang, ids) : []).map((c) => [c.id, c]),
+      (read?.cards ?? (ids.length > 0 ? await repo.nativeCardFacts(lang, ids) : [])).map((c) => [
+        c.id,
+        c,
+      ]),
     );
     const keyOf = new Map<ItemRef, string>();
     for (const { r, p } of parsed) {
@@ -1250,10 +1314,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       } else if (p.type !== "g") keyOf.set(r, p.key);
     }
     if (keyOf.size === 0) return new Set();
-    const moved = await repo.nativeWordsNow(lang);
-    const keys = [...new Set(keyOf.values())].filter((key) => !moved.has(key));
-    const can = await askableHere(lang, await repo.wordsByKeys(lang, keys), {
+    const moved = read?.moved ?? (await repo.nativeWordsNow(lang));
+    const keys = new Set([...keyOf.values()].filter((key) => !moved.has(key)));
+    const infos = read
+      ? read.words.filter((w) => keys.has(w.key))
+      : await repo.wordsByKeys(lang, [...keys]);
+    const can = await askableHere(lang, infos, {
       hears: async () => !noVoice && (await canHear()),
+      moved,
     });
     return new Set([...keyOf].flatMap(([r, key]) => (can.has(key) ? [r] : [])));
   }
@@ -1601,9 +1669,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * A beginner gets no perfect or past-tense exercises (fewer than 800 words known). A word counts
    * once, by its strongest meaning.
    */
-  async function isBeginner(lang: string, model: LearnerModel): Promise<boolean> {
+  async function isBeginner(
+    lang: string,
+    model: LearnerModel,
+    moved?: ReadonlyMap<string, string>,
+  ): Promise<boolean> {
     let known = 0;
-    for (const k of wordKnowledge(withoutMerged(model, await repo.nativeWordsNow(lang))).values())
+    const names = moved ?? (await repo.nativeWordsNow(lang));
+    for (const k of wordKnowledge(withoutMerged(model, names)).values())
       if (k.state === "known") known++;
     return known < BEGINNER_KNOWN;
   }
@@ -3063,6 +3136,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     countTopics,
     askableKeys,
     askableRefs,
+    /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
+    englishAsked: () => firstEnglish,
     grammarAhead,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),

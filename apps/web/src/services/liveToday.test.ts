@@ -107,9 +107,10 @@ describe("the day's plan is made once", () => {
     });
     const asked = vi.spyOn(kit.repo, "wordsByKeys");
     const first = await look(kit);
-    expect(asked).not.toHaveBeenCalled();
+    // Once for all of them, to know which can be asked.
+    expect(asked).toHaveBeenCalledTimes(1);
     const next = await look(kit);
-    expect(asked).toHaveBeenCalled();
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(first.progress.total).toBeGreaterThan(20);
     expect(next).toEqual(first);
   });

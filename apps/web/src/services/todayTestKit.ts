@@ -192,6 +192,21 @@ export function cards(
 /** Review cards due from the day before DAY0 on, one a minute; ids from 100. */
 export const dueCards = (n: number, from = 100, due = DAY0 - DAY): AppEvent =>
   cards(names("card", n).map((key, i) => ({ key, id: from + i, due: due + i * MIN })));
+/** Due cards of words that no one gave English, with `sentence` on them when there is one. */
+export function withoutEnglish(keys: readonly string[], from: number, sentence = ""): AppEvent {
+  const added = cards(keys.map((key, i) => ({ key, id: from + i, due: DAY0 - DAY })));
+  if (added.type !== "NativeNotesAdded") return added;
+  const notes = added.notes.map((n) => {
+    const note = {
+      ...n,
+      fields: [n.fields[0]!, "", sentence, "", ""],
+      ...(sentence ? { sentence } : {}),
+    };
+    delete note.gloss;
+    return note;
+  });
+  return { ...added, notes };
+}
 /** Words saved while reading, the last one newest. */
 export const saved = (keys: readonly string[], from = 5000): AppEvent =>
   cards(keys.map((key, i) => ({ key, id: from + i, position: -(DAY0 - DAY + i) })));
@@ -302,6 +317,8 @@ export interface Kit {
   topicSentences?: Record<string, number>;
   /** The language server is away: no topic has a sentence. */
   offline?: boolean;
+  /** What the server says at the count of topics after the first look of a day. */
+  serverCounts?: Record<string, number>;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -424,6 +441,18 @@ export async function todaySetup(o: Kit = {}) {
       },
       freshCount: async (id) => counts[id] ?? 0,
       grammarAhead: practice.grammarAhead,
+      askableRefs: practice.askableRefs,
+      englishAsked: practice.englishAsked,
+      ...(o.serverCounts
+        ? {
+            countTopics: async () => {
+              await new Promise((done) => setTimeout(done, 5));
+              if (server.offline) return false;
+              Object.assign(counts, o.serverCounts);
+              return true;
+            },
+          }
+        : {}),
     },
     starterWords: async () => starter,
     ...o.deps,

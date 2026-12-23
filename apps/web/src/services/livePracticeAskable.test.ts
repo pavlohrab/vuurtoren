@@ -33,6 +33,7 @@ import {
   todaySetup,
   usedApp,
   waited,
+  withoutEnglish,
 } from "./todayTestKit.js";
 import { tapped } from "./todayEvents.js";
 
@@ -354,6 +355,70 @@ describe("what is kept about a word follows what changes", () => {
     for (const e of storyText("t9", "Wij zien nu leeg weer.")) await phone.repo.append(e);
     await sync(kit, phone);
     expect(await look()).toEqual(new Set(refs));
+  });
+});
+
+describe("a word that had nothing is looked at again", () => {
+  const known = ["wij", "zien", "nu", "weer"].map((k) => stateSet(k, "known"));
+  const leeg = ref.item("leeg", "recall");
+  const start = async (events: AppEvent[] = [], o: Partial<LivePracticeDeps> = {}) => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        ...known,
+        ...storyText("t1", "Wij zien nu markt weer."),
+        ...dueItems(2, DAY0 - HOUR, ["leeg", "markt"]),
+        ...events,
+      ],
+      practice: { ...bare(["leeg", "markt"]), ...o },
+    });
+    const look = async (r: ItemRef = leeg) => (await kit.practice.askableRefs([r])).size;
+    return { kit, look };
+  };
+
+  it("when a text or the AI has a sentence", async () => {
+    const a = await start();
+    expect([await a.look(), await a.look()]).toEqual([0, 0]);
+    for (const e of storyText("t2", "Wij zien nu leeg weer.")) await a.kit.repo.append(e);
+    expect(await a.look()).toBe(1);
+    const b = await start();
+    expect([await b.look(), await b.look()]).toEqual([0, 0]);
+    await b.kit.repo.append({
+      type: "SentencesGenerated",
+      lang: "nl",
+      key: "leeg",
+      provider: "p",
+      model: "m",
+      sentences: [{ text: "Wij zien leeg weer.", target: [9, 13] }],
+    } as unknown as AppEvent);
+    expect(await b.look()).toBe(1);
+  });
+
+  it("when another word is asked about, which has a sentence", async () => {
+    const { look } = await start();
+    expect([await look(), await look()]).toEqual([0, 0]);
+    expect(await look(ref.item("markt", "recall"))).toBe(1);
+  });
+
+  it("when its card has a sentence, at each look", async () => {
+    const vol = withoutEnglish(["vol"], 9, "Wij zien nu vol weer.");
+    const { look } = await start([vol], bare(["leeg", "markt", "vol"]));
+    expect([await look(ref.card(9)), await look(ref.card(9))]).toEqual([1, 1]);
+  });
+
+  it("when a lesson by choice got a sentence for it from the server", async () => {
+    const sentences = async () => ({
+      leeg: [{ text: "Wij zien leeg weer.", target: [9, 13], source: "tatoeba" }],
+    });
+    const { kit, look } = await start([], {
+      data: { ...bare([]).data!, sentences } as unknown as PracticeData,
+    });
+    expect([await look(), await look()]).toEqual([0, 0]);
+    expect(keysOf(await kit.services.startPractice({ keys: ["leeg"], size: 1 }))).toEqual(
+      new Set(["leeg"]),
+    );
+    expect(await look()).toBe(1);
   });
 });
 

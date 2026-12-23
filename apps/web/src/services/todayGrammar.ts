@@ -6,10 +6,8 @@
 import type { DayPlan, Exercise, ItemRef, PlanStep } from "@app/core";
 import type { GivenAnswer } from "@app/db";
 import type { GrammarAhead } from "./livePractice.js";
-import { type TimeLimit, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
 
-/** How long the numbers of the day wait for a server that is silent, for all lessons together. */
-export const SILENT_MS = 10_000;
 /** How long a lesson that lacks the server's sentences waits for the next try. */
 const SERVER_AGAIN_MS = 60_000;
 /** The same for a lesson that no topic has sentences for. */
@@ -151,6 +149,7 @@ export function createTodayGrammar(deps: {
   }
 
   async function makeAll(): Promise<void> {
+    // One for all lessons: a server that is silent for one is silent for the next.
     const limit = timeLimit(SILENT_MS);
     for (;;) {
       // Read again after each lesson: the day or its topics may have changed.
