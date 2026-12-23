@@ -234,6 +234,65 @@ describe("what Today's card says is what the lesson asks", () => {
     expect(await wholeLesson(app)).toMatchObject({ done: 3, total: 5 });
   }, 60_000);
 
+  it("Start right after × opens the lesson that the new card says", async () => {
+    const kit = await day();
+    let read: Promise<void> | null = null;
+    const app = open(kit, {
+      more: {
+        today: async (o) => {
+          await read;
+          return kit.services.today(o);
+        },
+      },
+    });
+    await app.user.click((await card()).start);
+    await inLesson();
+    await answerUntil(app, () => app.answers().length === 5);
+    let free!: () => void;
+    read = new Promise((done) => (free = done));
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/"));
+    // The card is still the one of before the lesson.
+    const old = await card();
+    expect(old).toMatchObject({ lesson: [1, 2], total: 5 });
+    await app.user.click(old.start);
+    expect(app.at()).toBe("/");
+    free();
+    await inLesson();
+    expect(counts()).toBe("7 exercises to go");
+  }, 60_000);
+
+  it("an answer that is still being saved makes the card old", async () => {
+    const kit = await day();
+    let save!: () => void;
+    const gate = new Promise<void>((done) => (save = done));
+    let sent = 0;
+    const app = open(kit, {
+      more: {
+        answerExercise: async (...a) => {
+          if (!UNGRADED.has(a[0].kind)) sent++;
+          await gate;
+          return kit.services.answerExercise(...a);
+        },
+      },
+    });
+    await app.user.click((await card()).start);
+    await inLesson();
+    const field = document.querySelector<HTMLInputElement>(".practice-card input");
+    if (field) await app.user.type(field, "fout{Enter}");
+    else await app.user.keyboard("1");
+    await waitFor(() => expect(sent).toBe(1));
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/"));
+    const { start } = await card();
+    await app.user.click(start);
+    expect(start).toHaveAttribute("aria-busy", "true");
+    expect(app.at()).toBe("/");
+    await act(async () => save());
+    await inLesson();
+    expect(counts()).toMatch(/^1 answered, .*4 exercises to go$/);
+  }, 60_000);
+
   it("an answer still being saved is waited for, and not asked again", async () => {
     const kit = await day();
     let save!: () => void;
