@@ -248,10 +248,35 @@ describe("word_rung", () => {
     await repo.append(right(D1, { key: "hond", kind: "say", correct: false }));
     await repo.append(right(D1, { key: "fiets", kind: "say", fromTopic: true }));
     await repo.append(right(D1, { key: "vis", kind: "of a newer app" as never }));
-    expect(await repo.rungsBefore("nl", null)).toEqual(new Map([["kat", 3]]));
-    expect(await repo.rungsBefore("nl", D3)).toEqual(new Map([["kat", 2]]));
-    expect(await repo.rungsBefore("nl", D2)).toEqual(new Map([["kat", 1]]));
-    expect(await repo.rungsBefore("nl", D1)).toEqual(new Map());
+    const all = ["kat", "hond", "fiets", "vis"];
+    expect(await repo.rungsBefore("nl", null, all)).toEqual(new Map([["kat", 3]]));
+    expect(await repo.rungsBefore("nl", D3, all)).toEqual(new Map([["kat", 2]]));
+    expect(await repo.rungsBefore("nl", D2, all)).toEqual(new Map([["kat", 1]]));
+    expect(await repo.rungsBefore("nl", D1, all)).toEqual(new Map());
+  });
+
+  it("rungsBefore and passedRungs read the answers of the words asked, and no others", async () => {
+    const { repo, driver } = await device();
+    for (const key of ["kat", "hond"])
+      for (const at of [D1, D2]) await repo.append(right(at, { key }));
+    expect(await repo.passedRungs("nl", ["kat", "vis"])).toEqual(new Map([["kat", 1]]));
+    expect(await repo.passedRungs("nl", [])).toEqual(new Map());
+    expect(await repo.rungsBefore("nl", null, [])).toEqual(new Map());
+    const plans: string[] = [];
+    const watched = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/FROM.*(practice_answers|word_rung)/s.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    expect(await watched.rungsBefore("nl", null, ["kat", "vis"])).toEqual(new Map([["kat", 1]]));
+    await watched.passedRungs("nl", ["kat"]);
+    const reads = plans.filter((p) => /practice_answers|word_rung/.test(p));
+    expect(reads).toHaveLength(2);
+    for (const r of reads) expect(r).toContain("lang=? AND key=?");
   });
 
   it("answers that come in the wrong order count their days once, in time order", async () => {
@@ -546,7 +571,9 @@ describe("the tables and the log", () => {
     const { repo, driver } = await device();
     const nameless = [undefined, null, {}, 5].map((lang) => ({ ...exam(D1, 5), lang }) as AppEvent);
     const good = answered({ key: "kat", kind: "say", correct: true, at: D1 });
-    const result = await repo.importEvents([...nameless, good].map((e, i) => other(NOW - 9 + i, e)));
+    const result = await repo.importEvents(
+      [...nameless, good].map((e, i) => other(NOW - 9 + i, e)),
+    );
     expect(result).toMatchObject({ added: 5, invalid: 0, failed: [] });
     const days = [{ day: D1, answers: 1, reviews: 0, pages: 0 }];
     expect(await repo.studyDays("nl", 0)).toEqual(days);

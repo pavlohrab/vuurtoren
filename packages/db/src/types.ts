@@ -1285,13 +1285,20 @@ export interface Repository {
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
-  /** The highest rung each word has passed (`passedRung`); a word that passed none is left out. */
-  passedRungs(lang: string): Promise<Map<string, Rung>>;
   /**
-   * The rung of the hardest right answer of each word before `before` (null: of all), as a learner
+   * The highest rung each word has passed (`passedRung`), of `keys` when given; a word that passed
+   * none is left out.
+   */
+  passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
+  /**
+   * The rung of the hardest right answer of each of `keys` before `before` (null: of all), as a learner
    * keeps from before the start day. Answers with a hint count, grammar topic answers do not.
    */
-  rungsBefore(lang: string, before: number | null): Promise<Map<string, Rung>>;
+  rungsBefore(
+    lang: string,
+    before: number | null,
+    keys: readonly string[],
+  ): Promise<Map<string, Rung>>;
   /** The score of each topic with an answer, as `topicScore` gives it at `now`. */
   topicScores(lang: string, now: number): Promise<Record<string, TopicScore>>;
   /** The study days with any activity from `sinceDay` on, oldest first. */

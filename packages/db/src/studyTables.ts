@@ -230,21 +230,34 @@ const orNull = (v: SqlValue | undefined): number | null => (v == null ? null : N
 /** Read queries (unserialised: the repository wraps them in its mutex). */
 export function studyQueries(driver: SqlDriver) {
   return {
-    async passedRungs(lang: string): Promise<Map<string, Rung>> {
+    async passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>> {
       const rows = await driver.exec(
         `SELECT key, max(rung) AS rung FROM word_rung
-          WHERE lang = ? AND reached_at IS NOT NULL GROUP BY key`,
-        [lang],
+          WHERE lang = ? ${keys ? "AND key IN (SELECT value FROM json_each(?))" : ""}
+            AND reached_at IS NOT NULL GROUP BY key`,
+        keys ? [lang, JSON.stringify(keys)] : [lang],
       );
       return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
     },
 
-    async rungsBefore(lang: string, before: number | null): Promise<Map<string, Rung>> {
+    async rungsBefore(
+      lang: string,
+      before: number | null,
+      keys: readonly string[],
+    ): Promise<Map<string, Rung>> {
+      // CROSS JOIN: the words first, so each one's answers are found by the index.
       const rows = await driver.exec(
         `SELECT a.key, max(k.value) AS rung
-           FROM practice_answers a JOIN json_each(?) k ON k.key = a.kind
-          WHERE a.lang = ? AND a.at < ? AND a.result >= 0.5 AND a.from_topic = 0 GROUP BY a.key`,
-        [JSON.stringify(RUNG_OF_KIND), lang, before ?? Number.MAX_SAFE_INTEGER],
+           FROM json_each(?) w
+           CROSS JOIN practice_answers a ON a.lang = ? AND a.key = w.value AND a.at < ?
+           CROSS JOIN json_each(?) k ON k.key = a.kind
+          WHERE a.result >= 0.5 AND a.from_topic = 0 GROUP BY a.key`,
+        [
+          JSON.stringify(keys),
+          lang,
+          before ?? Number.MAX_SAFE_INTEGER,
+          JSON.stringify(RUNG_OF_KIND),
+        ],
       );
       return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
     },

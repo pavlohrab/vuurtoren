@@ -324,9 +324,10 @@ async function earlyWords(o: {
   if (candidates.length === 0) return [];
 
   const startDay = await o.repo.startDay(o.lang);
+  const keys = [...new Set(candidates.map((c) => c.key))];
   const [passed, before, marks] = await Promise.all([
-    o.repo.passedRungs(o.lang),
-    o.repo.rungsBefore(o.lang, startDay),
+    o.repo.passedRungs(o.lang, keys),
+    o.repo.rungsBefore(o.lang, startDay, keys),
     o.repo.knownMarks(o.lang),
   ]);
   const marked = new Set(marks.map((m) => m.key));

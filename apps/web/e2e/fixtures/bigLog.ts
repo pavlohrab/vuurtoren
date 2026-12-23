@@ -28,9 +28,9 @@ export interface BigLogOptions {
   answers: number;
   /** Study days, the last one yesterday. */
   days: number;
-  /** Cards, each with its reviews. */
+  /** Starter words, each with its card and reviews (and those of its second meaning). */
   cards: number;
-  /** 18: as 0.4.9 left it, so the app works out its tables at the next start. */
+  /** 18: as 0.4.9 left it, so the app migrates it and makes its tables at the next start. */
   projectionVersion: 18 | 19;
   seed: number;
 }
@@ -38,6 +38,8 @@ export interface BigLogOptions {
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Not under test-results/, which Playwright empties before each run.
 const CACHE = join(HERE, "../../node_modules/.cache/big-log");
+/** Raise it when `write` makes another database from the same options. */
+const FIXTURE = 2;
 const STARTER = join(HERE, "../../../../content/starter/nl-5000.json");
 
 const MIN = 60_000;
@@ -63,16 +65,29 @@ const KINDS: readonly ExerciseKind[] = [
   "dictation",
   "verb-form",
 ];
-/** The tables of version 19; an 18 database has them empty. */
-const NEW_TABLES = [
-  "today_plans",
-  "known_marks",
-  "last_active",
-  "talk_langs",
-  "start_days",
-  "word_rung",
-  "topic_score",
-  "study_day",
+/** The schema of 0.4.9, and what takes a database of today back to it. */
+const SCHEMA_049 = 23;
+const BACK_TO_049 = [
+  ...[
+    "today_plans",
+    "known_marks",
+    "last_active",
+    "talk_langs",
+    "start_days",
+    "word_rung",
+    "topic_score",
+    "study_day",
+  ].map((t) => `DROP TABLE ${t}`),
+  ...["practice_answers_key", "practice_answers_topic", "events_type"].map(
+    (i) => `DROP INDEX ${i}`,
+  ),
+  "ALTER TABLE practice_answers DROP COLUMN plan_refs",
+  "ALTER TABLE native_reviews DROP COLUMN not_before",
+  "ALTER TABLE practice_items DROP COLUMN due",
+  "ALTER TABLE practice_items DROP COLUMN last_review",
+  "ALTER TABLE practice_items DROP COLUMN stability",
+  "UPDATE meta SET value = '18' WHERE key = 'projection_version'",
+  `PRAGMA user_version = ${SCHEMA_049}`,
 ];
 
 /** Numbers from 0 to 1, the same for the same seed (mulberry32). */
@@ -99,7 +114,16 @@ function studyDays(n: number): number[] {
 /** The file of such a database. The same options give the same one, kept for the next run. */
 export async function buildBigDatabase(o: BigLogOptions): Promise<Uint8Array> {
   const days = studyDays(o.days);
-  const name = [SCHEMA_VERSION, o.projectionVersion, o.answers, o.days, o.cards, o.seed, days[0]];
+  const name = [
+    `f${FIXTURE}`,
+    SCHEMA_VERSION,
+    o.projectionVersion,
+    o.answers,
+    o.days,
+    o.cards,
+    o.seed,
+    days[0],
+  ];
   const cached = join(CACHE, `${name.join("-")}.db`);
   if (existsSync(cached)) return new Uint8Array(readFileSync(cached));
   const dir = mkdtempSync(join(tmpdir(), "big-log-"));
@@ -131,7 +155,6 @@ async function write(path: string, days: readonly number[], o: BigLogOptions): P
 
   await append(now, {
     type: "LanguageProfileSet",
-    // At A2, with words of A1 and A2 on a schedule: the day looks for early words too.
     profile: { ...defaultProfile("nl", [], "native"), starterFrom: 3 },
   });
   await append(now, {
@@ -140,12 +163,9 @@ async function write(path: string, days: readonly number[], o: BigLogOptions): P
     value: { minutesPerDay: 20, lessonSize: 10 },
   });
   const starter = (JSON.parse(readFileSync(STARTER, "utf8")) as { words: StarterWord[] }).words;
-  // One card a word: no card for a second meaning.
-  const words = starter.slice(0, o.cards).map((w): StarterWord => {
-    const one = { ...w };
-    delete one.second;
-    return one;
-  });
+  // With the cards of second meanings, which the app would add itself: then no word of a level up
+  // to A2 is new, and the day looks for early words.
+  const words = starter.slice(0, o.cards);
   await addStarterWords((e) => append(now, e), {
     lang: "nl",
     words,
@@ -390,13 +410,7 @@ async function write(path: string, days: readonly number[], o: BigLogOptions): P
     });
 
   if (o.projectionVersion === 18) {
-    const there = new Set(
-      (await driver.exec("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) =>
-        String(r["name"]),
-      ),
-    );
-    for (const table of NEW_TABLES) if (there.has(table)) await driver.exec(`DELETE FROM ${table}`);
-    await driver.exec("UPDATE meta SET value = '18' WHERE key = 'projection_version'");
+    for (const sql of BACK_TO_049) await driver.exec(sql);
   }
   await repo.close();
 }
