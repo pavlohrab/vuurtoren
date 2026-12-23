@@ -138,7 +138,16 @@ export interface TodayView {
    * finished, unless the server is still asked about words that are left (`progress.finished`).
    */
   next:
-    { index: number; of: number; left: number | null; done: number } | { review: number } | null;
+    | {
+        index: number;
+        of: number;
+        left: number | null;
+        done: number;
+        /** Cards still to ask in a lesson that was begun. */
+        cards?: number;
+      }
+    | { review: number }
+    | null;
 }
 
 /**

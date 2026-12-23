@@ -444,6 +444,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
               of: slots.length,
               left: slots[at]!.counted ? slots[at]!.open.length : null,
               done: slots[at]!.had.length,
+              ...(slots[at]!.had.length > 0 && { cards: lessonHolds(slots[at]!.open).cards }),
             },
     };
   }

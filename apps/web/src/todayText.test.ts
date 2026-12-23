@@ -170,5 +170,11 @@ describe("after the day's list", () => {
     expect(cardsLeft({ ...day, next: second, holds: [has(5), has(5)] })).toBe(true);
     expect(cardsLeft({ ...day, next: second, holds: [has(5), has(0)] })).toBe(false);
     expect(cardsLeft({ ...day, next: null, holds: [has(5), has(5)] })).toBe(false);
+    // Left halfway with only new words to go.
+    const begun = { ...second, done: 5, left: 5 };
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 0 }, holds: [has(5), has(5)] })).toBe(
+      false,
+    );
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 2 }, holds: [has(5), has(5)] })).toBe(true);
   });
 });

@@ -36,6 +36,9 @@ const ENDS = {
   clear: { day: "done", due: 0, moreUsed: false },
   added: { day: "done", due: 0, moreUsed: true },
   firstdone: { day: "first", due: 0, moreUsed: false },
+  // Days with nothing to do: the common words are offered again, and no new words are left.
+  common: { day: "none", due: 0, moreUsed: false },
+  spent: { day: "none", due: 0, moreUsed: true },
 } as const;
 type End = keyof typeof ENDS;
 export type MockDay = (typeof DAYS)[number] | End;
@@ -182,7 +185,7 @@ export function createMockToday(
   const day = isEnd(asked) ? ENDS[asked].day : asked;
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
-  const stop = day === "first" ? "A1" : "A2";
+  const stop = day === "first" || asked === "common" ? "A1" : "A2";
   const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
   let moreUsed: boolean = end?.moreUsed ?? false;
   const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
@@ -221,13 +224,15 @@ export function createMockToday(
     const slots = lessonSlots(p, LESSON_SIZE);
     const next = nextLesson(p, done, LESSON_SIZE);
     const words = slots.flatMap((s) => s.refs).map((r) => r.slice(2));
+    const had = next ? slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length : 0;
     return {
       holds: slots.map((s) => lessonHolds(s.refs, { stop, levelWords: new Set(words) })),
       next: next && {
         index: next.index,
         of: next.of,
         left: next.refs.length,
-        done: slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length,
+        done: had,
+        ...(had > 0 && { cards: lessonHolds(next.refs).cards }),
       },
     };
   }
@@ -377,7 +382,7 @@ export function createMockToday(
     todayFirst: () => answer("lesson"),
     savedWaiting: () => answer(null),
     lastPart: () => answer({ kind: "exam", part: "Lezen" }),
-    commonWordsAgain: () => answer(false),
+    commonWordsAgain: () => answer(asked === "common"),
     firstWeek: () => answer(day === "first"),
     storyEnd: () => answer({ knows90: false, levelLine: false }),
     storyEndSeen: () => wait(),

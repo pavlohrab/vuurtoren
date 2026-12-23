@@ -8,7 +8,7 @@ const right = (y: number) => (25.5 + (y - 27) * 0.0909).toFixed(2);
 const band = (a: number, b: number) =>
   `M${left(a)} ${a}L${right(a)} ${a}L${right(b)} ${b}L${left(b)} ${b}Z`;
 
-function Tower({ lit }: { lit: boolean }) {
+export function Tower({ lit }: { lit: boolean }) {
   return (
     <svg className="td-lh" width="40" height="72" viewBox="0 0 40 72" focusable="false">
       <path

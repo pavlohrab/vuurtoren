@@ -36,6 +36,7 @@ describe("the order of the page", () => {
     expect(sectionsOf("lesson", null, true)).toEqual([
       "TodayNotes",
       "ContinueReading",
+      "MoveWords",
       "Coast",
       "Optional",
     ]);

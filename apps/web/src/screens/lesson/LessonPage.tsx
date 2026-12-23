@@ -59,7 +59,7 @@ export function LessonPage() {
 }
 
 function Lesson({ which }: { which: Which }) {
-  const { from } = useSearch({ from: "/lesson" });
+  const { from, next: byChoice } = useSearch({ from: "/lesson" });
   const focusKey = keyOf(which);
   const entry = useRouterState({ select: (s) => s.location.state.__TSR_key });
   const services = useServices();
@@ -128,6 +128,8 @@ function Lesson({ which }: { which: Which }) {
         if (!here) return;
         startedAt.current = Date.now();
         if (next) setPhase(next);
+        else if (byChoice)
+          void navigate({ to: "/practice", search: { start: "1" }, replace: true });
         else void navigate({ to: "/", replace: true });
       },
       (error: unknown) => {
@@ -137,7 +139,7 @@ function Lesson({ which }: { which: Which }) {
     return () => {
       here = false;
     };
-  }, [services, client, navigate, run, which, focusKey]);
+  }, [services, client, navigate, run, which, focusKey, byChoice]);
 
   /** Makes the lesson, again or the next one. */
   const make = () => {

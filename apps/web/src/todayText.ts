@@ -85,7 +85,9 @@ export function stepLines({ progress, holds, stepNames }: TodayView) {
 /** Whether a lesson that is still open has cards, or only cards for Review are left. */
 export function cardsLeft({ next, holds }: TodayView): boolean {
   if (!next) return false;
-  return "review" in next || holds.slice(next.index - 1).some((h) => (h?.cards ?? 0) > 0);
+  if ("review" in next) return true;
+  const here = next.cards ?? holds[next.index - 1]?.cards ?? 0;
+  return here > 0 || holds.slice(next.index).some((h) => (h?.cards ?? 0) > 0);
 }
 
 /** The button for new words after the list, or on a day that had none (`finished` false). */
