@@ -25,10 +25,9 @@ export function nextStudyDayStart(ms: number): number {
 }
 
 /**
- * How many dates lie between `from` and `to`, in local time: 0 on the same date. It counts from
- * midnight, as the next review is said everywhere, and a change of the clock adds no day.
+ * How many study days lie between `from` and `to`, in local time: 0 within the same one. A study
+ * day begins at 4:00, as everywhere in the app, and a change of the clock adds no day.
  */
 export function calendarDays(from: number, to: number): number {
-  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-  return Math.round((midnight(to) - midnight(from)) / 86_400_000);
+  return Math.round((studyDayStart(to) - studyDayStart(from)) / 86_400_000);
 }

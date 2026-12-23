@@ -95,20 +95,21 @@ describe("when a review card is due", () => {
     return status?.cards[0]?.dueText;
   }
 
-  it("counts calendar days, on both sides of midnight", async () => {
+  it("counts study days, which begin at 4:00 in the morning", async () => {
     const due = new Date(2026, 11, 25, 14);
     expect(await dueText(due, new Date(2026, 11, 23, 9))).toBe("due in 2 days");
     expect(await dueText(due, new Date(2026, 11, 24, 23, 59))).toBe("due tomorrow");
-    expect(await dueText(due, new Date(2026, 11, 25, 1))).toBe("due today");
+    expect(await dueText(due, new Date(2026, 11, 25, 1))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 4))).toBe("due today");
     expect(await dueText(due, new Date(2026, 11, 26, 1))).toBe("due today");
   });
 
-  it("counts calendar days across a change of the clock", async () => {
+  it("counts study days across a change of the clock", async () => {
     // Summer time starts on 28 March 2027 and ends on 31 October 2027.
     const spring = new Date(2027, 2, 29, 0, 30);
-    expect(await dueText(spring, new Date(2027, 2, 27, 12))).toBe("due in 2 days");
+    expect(await dueText(spring, new Date(2027, 2, 27, 12))).toBe("due tomorrow");
     const autumn = new Date(2027, 10, 1, 23, 30);
-    expect(await dueText(autumn, new Date(2027, 9, 31, 0, 30))).toBe("due tomorrow");
+    expect(await dueText(autumn, new Date(2027, 9, 31, 0, 30))).toBe("due in 2 days");
   });
 });
 

@@ -65,12 +65,12 @@ describe("nextIn", () => {
     expect(nextIn(new Date(2026, 11, 20, 8).getTime(), now)).toBe("in 24 days");
   });
 
-  it("counts calendar days across a change of the clock", () => {
+  it("counts study days across a change of the clock", () => {
     const zone = process.env.TZ;
     process.env.TZ = "Europe/Amsterdam";
     // Summer time starts on 28 March 2027.
     const now = new Date(2027, 2, 27, 12).getTime();
-    expect(nextIn(new Date(2027, 2, 29, 0, 30).getTime(), now)).toBe("in 2 days");
+    expect(nextIn(new Date(2027, 2, 29, 0, 30).getTime(), now)).toBe("tomorrow");
     process.env.TZ = zone;
   });
 });
