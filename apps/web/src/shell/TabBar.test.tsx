@@ -192,9 +192,9 @@ describe("the sidebar", () => {
     await screen.findByRole("heading", { level: 1, name: "Today" });
     const nav = await main();
     expect(document.querySelector(".topbar")).toBeNull();
-    await userEvent.click(within(nav).getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(within(nav).getByRole("button", { name: "Collapse the sidebar" }));
     expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
-    expect(within(nav).getByRole("button", { name: "Open command palette" })).toBeVisible();
+    expect(within(nav).getByRole("button", { name: "Command menu (Ctrl K)" })).toBeVisible();
     expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
   });
 

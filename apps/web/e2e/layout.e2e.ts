@@ -248,7 +248,7 @@ for (const [name, use] of [
       const title = page.getByRole("heading", { level: 1, name: "Today" });
       await expect(title).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
-      const button = nav.getByRole("button", { name: "Expand the sidebar" });
+      const button = nav.getByRole("button", { name: /^(Expand|Collapse) the sidebar$/ });
       const shell = page.locator(".shell");
       const main = page.locator(".main");
       const before = await main.boundingBox();
@@ -329,7 +329,7 @@ test("a sidebar that was collapsed on a wide window stays so after it was over t
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/?demo");
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await page.getByRole("button", { name: "Collapse the sidebar" }).click();
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.getByRole("button", { name: "Expand the sidebar" }).click();
   const label = page.locator(".sidebar .nav-label", { hasText: "Practice" });

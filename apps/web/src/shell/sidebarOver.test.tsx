@@ -10,7 +10,7 @@ import { layout } from "./testLayout.js";
 const shell = () => document.querySelector(".shell")!;
 const page = () => document.querySelector(".main")!;
 const nav = () => screen.getByRole("navigation", { name: "Main" });
-const button = () => within(nav()).getByRole("button", { name: "Expand the sidebar" });
+const button = () => within(nav()).getByRole("button", { name: /^(Expand|Collapse) the sidebar$/ });
 
 async function open(url = "/") {
   const history = createMemoryHistory({ initialEntries: [url] });
@@ -34,6 +34,7 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(page()).toHaveAttribute("inert");
     expect(document.querySelector(".skip-link")).toHaveAttribute("inert");
     expect(button()).toHaveAttribute("aria-expanded", "true");
+    expect(button()).toHaveAccessibleName("Collapse the sidebar");
     // One sidebar, so one landmark; and the choice for a wide window stays what it was.
     expect(document.querySelectorAll(".sidebar")).toHaveLength(1);
     expect(shell()).toHaveAttribute("data-sidebar", "expanded");
@@ -50,6 +51,7 @@ describe("the sidebar over the page, under 1200 px", () => {
     await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
     expect(button()).toHaveFocus();
     expect(button()).toHaveAttribute("aria-expanded", "false");
+    expect(button()).toHaveAccessibleName("Expand the sidebar");
     expect(page()).not.toHaveAttribute("inert");
     expect(document.querySelector(".side-scrim")).toBeNull();
   });
@@ -71,7 +73,7 @@ describe("the sidebar over the page, under 1200 px", () => {
     await open();
     await userEvent.click(within(nav()).getByRole("button", { name: /Switch theme/ }));
     expect(shell()).toHaveAttribute("data-over", "open");
-    await userEvent.click(within(nav()).getByRole("button", { name: "Open command palette" }));
+    await userEvent.click(within(nav()).getByRole("button", { name: "Command menu (Ctrl K)" }));
     expect(shell()).not.toHaveAttribute("data-over");
   });
 

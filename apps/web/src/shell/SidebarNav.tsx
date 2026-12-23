@@ -11,6 +11,7 @@ import {
   Lighthouse,
   MessagesSquare,
   PanelLeft,
+  Search,
   Settings as SettingsIcon,
   TrendingUp,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { SyncIndicator } from "./SyncIndicator.js";
 import type { Tab } from "./pages.js";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const PALETTE_KEY = isMac ? "⌘K" : "Ctrl K";
 
 export interface SidebarNavProps {
   collapsed: boolean;
@@ -77,7 +79,7 @@ export const SidebarNav = memo(function SidebarNav({
       size="sm"
       icon
       className="side-collapse"
-      aria-label="Expand the sidebar"
+      aria-label={over ? "Collapse the sidebar" : "Expand the sidebar"}
       aria-expanded={over}
       onClick={onOver}
     >
@@ -164,7 +166,8 @@ export const SidebarNav = memo(function SidebarNav({
                 size="sm"
                 icon
                 className="side-collapse"
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+                aria-expanded={!collapsed}
                 onClick={onCollapse}
               >
                 <PanelLeft size={16} />
@@ -174,11 +177,12 @@ export const SidebarNav = memo(function SidebarNav({
               variant="secondary"
               size="sm"
               className="topbar-palette"
-              aria-label="Open command palette"
+              aria-label={`Command menu (${PALETTE_KEY})`}
               onClick={onPalette}
             >
-              <CommandIcon size={14} />
-              <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+              {/* The column of signs has the sign, and with its labels only the key. */}
+              {over ? null : signs ? <Search size={16} /> : <CommandIcon size={14} />}
+              <kbd className="topbar-kbd">{PALETTE_KEY}</kbd>
             </Button>
             <Button
               variant="ghost"
