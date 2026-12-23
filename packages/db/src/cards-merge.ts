@@ -26,14 +26,7 @@ import {
   sameAnswerId,
   takeIn,
 } from "@app/core";
-import {
-  applyHolds,
-  byCard,
-  holdsOf,
-  importedHold,
-  joinedInAnki,
-  seenInAnki,
-} from "./cards-hold.js";
+import { applyHolds, byCard, importedHold, joinedInAnki } from "./cards-hold.js";
 import {
   deckOptions,
   json,
@@ -1132,16 +1125,10 @@ async function joinWhole(
       ]),
     ),
   );
-  if (!got.length) return;
-  const cards = await holdsOf(driver, e.lang, got);
-  const holds = got.map((id): [number, ImportedHold[]] => {
-    const list = files.get(id)!;
-    const seen = seenInAnki(
-      cards.get(id)!,
-      list.flatMap((f) => f.reviews),
-    );
-    return [id, list.map((f) => ({ ...importedHold(f.card, f.reviews), seen }))];
-  });
+  const holds = got.map((id): [number, ImportedHold[]] => [
+    id,
+    files.get(id)!.map((f) => importedHold(f.card, f.reviews)),
+  ]);
   await applyHolds(driver, e.lang, createdAt, new Map(holds));
 }
 

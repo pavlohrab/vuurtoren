@@ -345,6 +345,24 @@ describe("nothing is lost", () => {
   });
 });
 
+describe("a word used in Vuurtoren and then in Anki", () => {
+  it("answered and put on hold in Anki after its answer here: on hold here too", async () => {
+    const DAY = 86_400_000;
+    const s = await setup({ anki: collection({ kat: 3, hond: 2 }) });
+    await s.live.moveFromAnki();
+    const kat = async () => (await wordsOf(s.repo)).find((w) => w.key === "kat")!.cards[0]!;
+    s.tick(5 * DAY);
+    await s.live.answerReview((await kat()).id, 3, 1000);
+    // Without the history, as the move is by default.
+    await s.live.moveToAnki(false);
+    s.anki.answered("kat", [NOW + 20 * DAY], { interval: 1, ease: 1 });
+    s.anki.col.notes[0]!.suspended = true;
+    s.tick(20 * DAY);
+    await s.live.moveFromAnki();
+    expect((await kat()).suspended).toBe(true);
+  });
+});
+
 describe("a move that stops", () => {
   // Half of the words are in the dictionary, so there are two events of new words.
   const known = Object.fromEntries(Object.keys(manyWords(320)).map((w) => [w, [`the ${w}`]]));

@@ -1,8 +1,9 @@
 /**
  * Cards on hold in Anki. An import changes the hold of a card that is here only when it changed in
- * Anki since the last import, and the learner did nothing with the card in Vuurtoren since then.
+ * Anki since the last import. The side answered last decides, and what the learner did with the
+ * card in Vuurtoren since that import (its hold, "I know it", "Learn it again") holds.
  */
-import { type CardReview, type CardSchedule, sameAnswerId } from "@app/core";
+import type { CardReview, CardSchedule } from "@app/core";
 import { json } from "./cards-store.js";
 import type { ImportedHold, SqlDriver } from "./types.js";
 
@@ -24,8 +25,8 @@ export interface HoldState {
   /** The English to Dutch setting holds it, so an import leaves it. */
   held: boolean;
   inAnki: InAnki | undefined;
-  /** Its answers given in Vuurtoren since the last import. */
-  answered: Pick<CardReview, "at" | "rating">[];
+  /** When it was last answered in Vuurtoren since the last import. */
+  answered?: number;
 }
 
 /** Answers by card, in their order. */
@@ -83,22 +84,17 @@ export function holdAfter(
   if (!newer.length) return undefined;
   const cards = { ...was, ...Object.fromEntries(newer.map((f) => [f.card, ofFile(f)])) };
   const now = holdOf(cards)!;
-  const seen = Math.max(...files.map((f) => f.seen ?? 0));
+  // By the second, as answers are compared: Anki's copy of an answer given here is not older.
+  const second = (t: number) => Math.floor(t / 1000);
+  const last = Math.max(...files.map((f) => f.last ?? -Infinity));
   const stays =
     now === (holdOf(was) ?? card.suspended) ||
     card.held ||
     card.inAnki?.here === true ||
-    card.answered.length > seen;
+    second(card.answered ?? -Infinity) > second(last);
   const suspended = stays ? card.suspended : now;
   const put = suspended && (!card.suspended || card.inAnki?.put === true);
   return { suspended, inAnki: { at, cards, ...(put ? { put } : {}) } };
-}
-
-/** How many of the answers given here since the last import are in Anki too. */
-export function seenInAnki(card: HoldState, inFile: readonly CardReview[]): number {
-  if (!card.answered.length) return 0;
-  const there = new Set(inFile.map(sameAnswerId));
-  return card.answered.filter((r) => there.has(sameAnswerId(r))).length;
 }
 
 /** The hold of the cards of a language, or of these. */
@@ -118,18 +114,15 @@ export async function holdsOf(
       suspended: r["suspended"] === 1,
       held: r["held"] === 1,
       inAnki: r["in_anki"] === null ? undefined : json<InAnki>(r["in_anki"]),
-      answered: [],
     });
   for (const r of await driver.exec(
-    `SELECT r.card_id, r.at, r.rating FROM native_reviews r JOIN native_cards c ON c.id = r.card_id
+    `SELECT r.card_id, max(r.at) AS at FROM native_reviews r JOIN native_cards c ON c.id = r.card_id
       WHERE c.lang = ? ${only} AND r.source NOT IN ('apkg', 'anki') AND r.rating > 0
-        AND r.at > coalesce(json_extract(c.in_anki, '$.at'), 0)`,
+        AND r.at > coalesce(json_extract(c.in_anki, '$.at'), 0)
+      GROUP BY r.card_id`,
     params,
   ))
-    out.get(Number(r["card_id"]))!.answered.push({
-      at: Number(r["at"]),
-      rating: Number(r["rating"]) as CardReview["rating"],
-    });
+    out.get(Number(r["card_id"]))!.answered = Number(r["at"]);
   return out;
 }
 

@@ -925,11 +925,6 @@ export interface ImportedHold {
   suspended: boolean;
   /** Its newest answer in Anki; absent for a new card. What an older file says is not applied. */
   last?: number;
-  /**
-   * How many of the answers given in Vuurtoren since the last import Anki has too. One that it does
-   * not have says that the card is in use here.
-   */
-  seen?: number;
 }
 
 /** A card that goes to the note that stays, which has no card of that direction. */

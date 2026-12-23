@@ -5,7 +5,7 @@
  */
 import type { CardSchedule } from "@app/core";
 import { sameAnswerId } from "@app/core";
-import { byCard, holdAfter, importedHold, seenInAnki } from "./cards-hold.js";
+import { byCard, holdAfter, importedHold } from "./cards-hold.js";
 import { ankiKnowsAll } from "./cards-merge.js";
 import type { VuurtorenRepository } from "./repository.js";
 import type { AppEvent, ImportedHold, ImportedSchedule } from "./types.js";
@@ -112,14 +112,7 @@ async function newAnswers(
         return { card, all, reviews };
       });
       const hold = holds.get(stay)!;
-      const seen = seenInAnki(
-        hold,
-        brought.flatMap((b) => b.all),
-      );
-      const inAnki = brought.map(({ card, all }) => ({
-        ...importedHold(card, all),
-        ...(seen ? { seen } : {}),
-      }));
+      const inAnki = brought.map(({ card, all }) => importedHold(card, all));
       // A change by hand in Anki is no answer.
       const answered = brought.some((b) => b.reviews.some((r) => r.rating !== 0));
       if (!answered && (holdAfter(hold, inAnki, 0)?.suspended ?? hold.suspended) === hold.suspended)

@@ -998,7 +998,7 @@ Notes and cards keep their Anki ids. Images up to 2 MB and sounds up to 8 MB are
 - When Anki has every answer the card had in Vuurtoren, the card takes Anki's schedule and due date.
 - Otherwise the memory is replayed from the answers of both, and the due date comes from the side that was answered last.
 - "I know it" holds until the word is answered in Anki after it. Then the due date is Anki's.
-- A card put on hold in Anki since the last import goes on hold here, and one taken off hold there comes back. It stays as it is when it was changed in Vuurtoren since that import (its hold, "I know it", "Learn it again"), or answered here with an answer that Anki does not have. A card made of several is on hold when all of its studied cards in Anki are (`packages/db/src/cards-hold.ts`). Two files of a card with the same answers can't be told apart by age, so the one imported last decides.
+- A card put on hold in Anki since the last import goes on hold here, and one taken off hold there comes back. It stays as it is when it was changed in Vuurtoren since that import (its hold, "I know it", "Learn it again"), or answered in Vuurtoren later than the newest answer in Anki. A card made of several is on hold when all of its studied cards in Anki are (`packages/db/src/cards-hold.ts`). Two files of a card with the same answers can't be told apart by age, so the one imported last decides.
 - An answer you undid in Vuurtoren comes back when Anki has it too.
 - After "Learn it again", only answers given in Anki after it count for the schedule. Older ones are added to the history, and the card stays new.
 - A deleted card gets nothing from another device's import. It comes back only when you import its deck again.

@@ -616,6 +616,10 @@ describe("a card on hold", () => {
     ["'Learn it again'", false, again],
   ];
 
+  /** An answer is weighed by its time: one that Anki answered after gives way to Anki's hold. */
+  const wins = (act: (typeof DONE)[number][2], answers: number[]) =>
+    act !== DONE[2]![2] || !answers.length;
+
   /** Anki has it on hold or not at the first import. A card on hold can't be answered. */
   const starts = (act: (typeof DONE)[number][2], hold: boolean) =>
     [[6, 30], []].flatMap((answers): [number[], boolean][] =>
@@ -634,15 +638,17 @@ describe("a card on hold", () => {
 
   it.each(DONE)("%s here since the last import: that holds", async (_, hold, act) => {
     for (const [answers, before] of starts(act, hold)) {
+      const expected = wins(act, answers) ? hold : !hold;
       const d = await one(async (x) => {
         await bring(x, at([], before));
         await act(x, 3);
         await bring(x, at(answers, !hold));
-        expect(await onHold(x)).toBe(hold);
-        // Nor does Anki's hold, which did not change since, come with later answers.
+        expect(await onHold(x)).toBe(expected);
+        // Nor does Anki's hold, which did not change since, come with later answers. Those
+        // answers are newer than one given here, so after it Anki answered last.
         await bring(x, at([6, 30, 60], !hold));
       });
-      expect(await onHold(d)).toBe(hold);
+      expect(await onHold(d)).toBe(act === DONE[2]![2] ? !hold : hold);
     }
   });
 
@@ -663,7 +669,7 @@ describe("a card on hold", () => {
       for (const d of [a, b]) {
         await d.repo.rebuild();
         expect(await tables(d)).toEqual(got);
-        expect(await onHold(d)).toBe(hold);
+        expect(await onHold(d)).toBe(wins(act, answers) ? hold : !hold);
       }
     }
   });
@@ -671,25 +677,26 @@ describe("a card on hold", () => {
   it("an answer given here that Anki has too does not stand in the way", async () => {
     const d = await one(async (x) => {
       await bring(x, at([], false));
-      // Then moved to Anki, answered there once more and put on hold.
-      await answer(x, 6 + IN_ANKI);
-      await bring(x, at([6, 30], true));
+      // The newest on both sides. Anki keeps another millisecond of the same second.
+      await answer(x, 6 + IN_ANKI + 400 / DAY);
+      await bring(x, at([6], true));
     });
     expect(await onHold(d)).toBe(true);
   });
 
-  it("but one of another device that Anki does not have does", async () => {
+  it.each([
+    ["answered in Anki after it: Anki's hold", 4, true],
+    ["answered here after Anki: the card stays", 32, false],
+  ])("an answer of another device that Anki does not have, %s", async (_, day, hold) => {
     clock = T0;
     const [a, b] = [await device("a"), await device("b")];
     await bring(a, at([], false));
     await sync(a, b);
-    await answer(b, 4, 1);
-    await answer(a, 6 + IN_ANKI);
-    clock = T0 + 31 * DAY;
+    await answer(b, day, 1);
+    clock = Math.max(clock, T0 + 33 * DAY);
     await bring(a, at([6, 30], true));
-    expect(await onHold(a)).toBe(true);
     await sync(a, b);
-    for (const d of [a, b]) expect(await onHold(d)).toBe(false);
+    for (const d of [a, b]) expect(await onHold(d)).toBe(hold);
     expect(await tables(b)).toEqual(await tables(a));
   });
 
@@ -958,16 +965,17 @@ describe("random histories of one card", () => {
     let anki: { hold: boolean; last: number } | undefined;
     /** Changed here since the last import, on hold by it, and held by the setting. */
     let [changed, byImport, setting] = [false, false, false];
-    let answersHere = new Map<string, string>();
+    let answersHere = new Map<string, { id: string; at: number }>();
+    const second = (at: number) => Math.floor(at / 1000);
     const known = new Set<string>();
     for (const { id, event: e } of (await repo.events()).sort((a, b) => compareHlc(a.hlc, b.hlc))) {
       if (e.type === "CardReviewed") {
         known.add(sameAnswerId(e));
-        answersHere.set(id, sameAnswerId(e));
+        answersHere.set(id, { id: sameAnswerId(e), at: e.at });
         if (hold && byImport) hold = false;
       } else if (e.type === "CardReviewUndone") {
         const a = answersHere.get(e.reviewId);
-        if (a) known.delete(a);
+        if (a) known.delete(a.id);
         answersHere.delete(e.reviewId);
       } else if (e.type === "NativeCardsChanged") {
         const next = e.changes[0]!.suspended!;
@@ -978,14 +986,12 @@ describe("random histories of one card", () => {
         const fresh = ids.some((a) => !known.has(a));
         for (const a of ids) known.add(a);
         const whole = e.type === "NativeNotesAdded";
-        const here = [...answersHere.values()];
         const now = whole
           ? { hold: e.cards[0]!.suspended === true, last: Math.max(...e.reviews!.map((r) => r.at)) }
           : { hold: e.holds![0]!.suspended, last: e.holds![0]!.last! };
         if ((whole && !fresh) || (anki && now.last < anki.last)) continue;
-        const inUse = whole
-          ? here.some((a) => !ids.includes(a))
-          : here.length > (e.holds![0]!.seen ?? 0);
+        // Answered here later than Anki's newest answer: this side answered last.
+        const inUse = [...answersHere.values()].some((a) => second(a.at) > second(now.last));
         if (!anki) hold = now.hold;
         else if (now.hold !== anki.hold && !changed && !inUse && !setting) {
           // One that is on hold here already stays the learner's own.
