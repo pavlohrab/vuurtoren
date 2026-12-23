@@ -7,6 +7,7 @@ import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 import {
+  CARD,
   expectTextStill,
   noun,
   pullSheetUpAndDown,
@@ -187,7 +188,7 @@ async function openStory(
 /** Escape goes back one word at a time, then closes the word sheet. */
 async function closeSheet(page: Page): Promise<void> {
   // The panel is always there; open, it is no longer inert.
-  const sheet = page.locator(".inspector-panel:not([inert])");
+  const sheet = page.locator(CARD);
   await expect
     .poll(async () => {
       if ((await sheet.count()) > 0) await page.keyboard.press("Escape");
@@ -288,7 +289,7 @@ const lifted = (page: Page) =>
 async function tapAndLift(page: Page, i: number): Promise<number> {
   await page.locator(`.scroll-flow .k-tok[data-i="${i}"]`).click();
   // The card is in (the sheet grows with it), and the lift has followed the sheet to its place.
-  const sheet = page.locator(".inspector-panel:not([inert])");
+  const sheet = page.locator(CARD);
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading").first()).toBeVisible();
   await expect(sheet.getByText("Loading the word")).toHaveCount(0);
@@ -660,7 +661,7 @@ test.describe("a long text", () => {
       expect(low).not.toBeNull();
       const word = page.locator(`.scroll-flow .k-tok[data-i="${low}"]`);
       await word.click();
-      const sheet = page.locator(".inspector-panel:not([inert])");
+      const sheet = page.locator(CARD);
       await expect(sheet).toBeVisible();
       // The text lifts above the sheet as it opens.
       await expect
@@ -824,7 +825,7 @@ test.describe("a long text", () => {
       await expect(words.nth(1)).toBeFocused();
       expect(await scrollTopOf(page)).toBe(0);
       await page.keyboard.press("Space");
-      await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+      await expect(page.locator(CARD)).toBeVisible();
       expect(await scrollTopOf(page)).toBe(0);
       await closeSheet(page);
       // Switching modes from the settings leaves the focus in them.
@@ -1214,7 +1215,7 @@ test.describe("the place through a reflow", () => {
       const top = await scrollTopOf(page);
       const word = (await topLine(page))!.i;
       await page.locator(`.scroll-flow .k-tok[data-i="${await lowestWord(page)}"]`).click();
-      await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+      await expect(page.locator(CARD)).toBeVisible();
       await settled(page);
       await closeSheet(page);
       await settled(page);
@@ -1258,7 +1259,7 @@ test.describe("the place through a reflow", () => {
       const top = await scrollTopOf(page);
       const first = (await topLine(page))?.i;
       await page.locator(`.scroll-flow .k-tok[data-i="${await lowestWord(page)}"]`).click();
-      await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+      await expect(page.locator(CARD)).toBeVisible();
       await settled(page);
       await closeSheet(page);
       await settled(page);

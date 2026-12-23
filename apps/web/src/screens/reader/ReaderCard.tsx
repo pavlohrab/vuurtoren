@@ -1,12 +1,13 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GrammarHit } from "@app/core";
-import { type CardAct, WordCardSheet } from "@app/ui";
+import { WordCardSheet } from "@app/ui";
 import type { ReadingView } from "../../services/types.js";
 import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
 import { SentencePanel } from "../ReaderAI.js";
 import type { useWordActions } from "../useWordActions.js";
 import { WordCardBody } from "../wordcard/WordCardBody.js";
+import { pulseSaved } from "./savedPulse.js";
 import { SentenceTab } from "./SentenceTab.js";
 import type { useReaderEnglish } from "./useReaderEnglish.js";
 import type { useReaderGrammar } from "./useReaderGrammar.js";
@@ -41,7 +42,6 @@ export function ReaderCard({
   card,
   refresh,
   changed,
-  onDone,
   hits,
   english: { tabSent, tabPairs },
   grammar: { sentenceGrammar, showInText },
@@ -58,7 +58,6 @@ export function ReaderCard({
   /** What the page does after an action, as in `useWordActions`. */
   refresh: Parameters<typeof useWordActions>[1];
   changed: Parameters<typeof useWordActions>[2];
-  onDone?: (act: CardAct, key: string) => void;
   hits: readonly GrammarHit[];
   /** The sentence of the Sentence tab, and its word pairs. */
   english: Pick<ReturnType<typeof useReaderEnglish>, "tabSent" | "tabPairs">;
@@ -125,7 +124,9 @@ export function ReaderCard({
       source={data.text.sourceKind === "ai" ? "ai" : "reading"}
       refresh={refresh}
       changed={changed}
-      onDone={onDone}
+      onDone={(act) => {
+        if (act === "add") pulseSaved(document.querySelector(`.reader-turn .k-tok[data-i="${i}"]`));
+      }}
       form={formInfo}
       grammar={
         entry && !opened ? (

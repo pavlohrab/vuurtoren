@@ -288,3 +288,18 @@ dl.card-meaning dd,
   font-weight: 400;
   font-size: 12px;
 }
+
+/* A word that was just saved, over the word itself for as long as it moves (savedPulse.ts). */
+.word-saved {
+  position: fixed;
+  z-index: 40;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.word-saved > i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+}

@@ -117,10 +117,10 @@ describe("ReaderPage", () => {
     await act(async () => history.push("/read/t-markt"));
     expect(await screen.findByText(/^0% read, \d+ min left$/)).toBeInTheDocument();
     expect(await screen.findByText("buurvrouw")).toBeInTheDocument();
-    expect(await screen.findByText(/Select a word in the text/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add to Anki" })).toBeNull());
     // The word panel of the previous text does not stay open.
     expect(inspector()).toHaveAttribute("inert");
+    expect(document.querySelector("[data-selected=true]")).toBeNull();
   });
 
   it("does not offer actions for the previous word while the next one loads", async () => {
@@ -135,7 +135,7 @@ describe("ReaderPage", () => {
       },
     }));
     await userEvent.click(await screen.findByText("zus"));
-    expect(await screen.findByText("In review · due in 41 days")).toBeInTheDocument();
+    expect(await screen.findByText(/, due in 41 days$/)).toBeInTheDocument();
     await userEvent.click(screen.getByText("stad"));
     expect(await screen.findByText("Loading the word")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
@@ -533,6 +533,8 @@ describe("Anki write actions in the inspector", () => {
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     // Anki mode: the card's state is Anki's; "Learn it again" is for your own cards.
     expect(screen.queryByRole("button", { name: "Learn it again" })).toBeNull();
+    // A second press right after the first counts as a double tap.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 600))));
     await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Follow your Anki card/ })).toBeNull(),
@@ -557,9 +559,9 @@ describe("Anki write actions in the inspector", () => {
       },
     }));
     await userEvent.click(await screen.findByText("grachten"));
-    await userEvent.click(await screen.findByRole("button", { name: /Choose the deck/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^New cards go to / }));
     await userEvent.click(screen.getByRole("option", { name: /Dutch::Core 2k/ }));
-    expect(screen.getByRole("button", { name: "Choose the deck (now Core 2k)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New cards go to Core 2k" })).toBeVisible();
     await userEvent.click(await screen.findByRole("button", { name: ADD }));
     await cardSays("New card");
     expect(add.mock.calls[0]![1]).toEqual({ deck: expect.stringMatching(/Core 2k$/) });
@@ -1180,7 +1182,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
   const iKnow = async (word: string) => {
     await userEvent.click(flowWord(word));
     await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    expect(await screen.findByText(/^, set by hand$/)).toBeInTheDocument();
   };
 
   for (const [how, credit] of [

@@ -9,6 +9,7 @@
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import {
+  CARD,
   type Word,
   bookAt,
   finger,
@@ -773,7 +774,7 @@ for (const [name, use] of [
       await expect(toast).toBeVisible();
       if (input === "touch") await page.touchscreen.tap(d.x, d.y);
       else await page.mouse.click(d.x, d.y);
-      const card = page.locator(".inspector-panel");
+      const card = page.locator(CARD);
       await expect(card).toBeInViewport();
       const over = async () => {
         const [t, k] = [(await toast.boundingBox())!, (await card.boundingBox())!];

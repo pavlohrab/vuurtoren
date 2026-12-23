@@ -93,7 +93,7 @@ function SentenceChat({
     <div className="sentence-panel">
       {grammar.length > 0 ? (
         <section>
-          <div className="k-overline">Grammar in this sentence</div>
+          <h3>Grammar in this sentence</h3>
           <ul className="sentence-grammar">
             {grammar.map((g) => (
               <li key={g.title}>

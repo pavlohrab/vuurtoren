@@ -8,7 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
-import { openDemoStory, shot, swipe } from "./reader.js";
+import { CARD, openDemoStory, shot, swipe } from "./reader.js";
 import { SIZES, withControls, withInsets } from "./phoneSupport.js";
 const SHOTS = process.env["PHONE_SHOTS"];
 
@@ -257,10 +257,15 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `reader-${size.width}`);
 
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      const sheet = page.locator(".inspector-panel");
+      const sheet = page.locator(CARD);
       await expect(sheet).toContainText("bel");
       await page.waitForTimeout(400);
-      expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
+      expect(
+        await overflowing(
+          page,
+          ".k-sheet, .k-sheet .k-wc-head *, .k-sheet .k-card-cell:not(.k-card-held) button",
+        ),
+      ).toEqual([]);
       await shot(page, SHOTS, `word-${size.width}`);
     });
 
@@ -348,10 +353,15 @@ for (const size of SIZES) {
 
       // The word sheet opens at a peek, the handle shows everything, a tap outside closes it.
       await page.locator(".k-reader .k-tok").nth(1).click();
-      const sheet = page.locator(".inspector-panel");
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      const sheet = page.locator(CARD);
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await page.waitForTimeout(400);
-      expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
+      expect(
+        await overflowing(
+          page,
+          ".k-sheet, .k-sheet .k-wc-head *, .k-sheet .k-card-cell:not(.k-card-held) button",
+        ),
+      ).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
@@ -359,18 +369,16 @@ for (const size of SIZES) {
       // A quiet "Word details" under the example opens the whole entry; the close button stays in
       // the same corner.
       await sheet.getByRole("button", { name: "Word details" }).click();
-      await expect(sheet).toHaveAttribute("data-sheet", "full");
-      await expect(sheet.getByRole("button", { name: /Close the word panel/ })).toBeVisible();
+      await expect(sheet).toHaveAttribute("data-size", "full");
+      await expect(sheet.getByRole("button", { name: "Close" })).toBeVisible();
       await expect(sheet.getByRole("button", { name: "Word details" })).toBeHidden();
       await page.waitForTimeout(400);
       await shot(page, SHOTS, `sheet-full-${size.width}`);
-      await page.getByRole("button", { name: "Show less of the word panel" }).click();
+      await page.getByRole("button", { name: "Show less" }).click();
       // A tap on the line at the foot closes the sheet (the bar's title is the way back).
       await withControls(page, async () => {
         await page.locator(".book-left").click({ timeout: 2000 });
-        await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed", {
-          timeout: 2000,
-        });
+        await expect(sheet).toHaveCount(0, { timeout: 2000 });
       });
     });
 
@@ -392,15 +400,16 @@ for (const size of SIZES) {
       // In book mode the word may sit on another screen: focus brings that screen.
       await word.focus();
       await word.click();
-      const sheet = page.locator(".inspector-panel");
+      const sheet = page.locator(CARD);
+      await sheet.getByRole("button", { name: "Word details" }).click();
       const forms = sheet.locator(".card-forms");
       await expect(forms).toBeVisible();
       await page.waitForTimeout(400);
       const clashes = await sheet.evaluate((el) => {
         const formsBox = el.querySelector(".card-forms")!.getBoundingClientRect();
         const others = [
-          ...el.querySelectorAll<HTMLElement>(".k-card-top header button"),
-          el.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!,
+          ...el.querySelectorAll<HTMLElement>(".k-wc-pane:not([inert]) .k-wc-head button"),
+          el.querySelector<HTMLElement>('[aria-label="Close"]')!,
         ];
         return others
           .map((o) => [o.getAttribute("aria-label") ?? "", o.getBoundingClientRect()] as const)
@@ -807,8 +816,8 @@ for (const size of SIZES) {
       await page.goto("/library?demo");
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      const sheet = page.locator(".inspector-panel");
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      const sheet = page.locator(CARD);
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await page.waitForTimeout(500);
       const seen = await sheet.evaluate((el) => el.getBoundingClientRect().top);
       // Under half the screen: the word, its meaning, the sentence with its translation, buttons.
@@ -821,19 +830,19 @@ for (const size of SIZES) {
       expect(box!.y + box!.height).toBeLessThanOrEqual(size.height - 34);
       expect(box!.y).toBeGreaterThan(seen);
       // The sentence shows at once; the Word and Sentence tabs come when the sheet is pulled up.
-      await expect(sheet.locator(".k-inspector-context")).toBeInViewport();
-      await expect(sheet.locator(".k-inspector-tabs")).toBeHidden();
+      await expect(sheet.locator(".k-wc-sentence")).toBeInViewport();
+      await expect(sheet.locator(".k-wc-tabs")).toBeHidden();
       await shot(page, SHOTS, `sheet-small-peek-${size.width}`);
 
       // A drag up shows the details; a drag down goes back, and once more closes it.
-      const grip = sheet.locator(".sheet-grip");
+      const grip = sheet.locator(".k-sheet-strip");
       await drag(page, grip, -160);
-      await expect(sheet).toHaveAttribute("data-sheet", "full");
+      await expect(sheet).toHaveAttribute("data-size", "full");
       await expect(sheet.getByRole("tab", { name: "Sentence" })).toBeInViewport();
       await drag(page, grip, 160);
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await drag(page, grip, 160);
-      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
+      await expect(sheet).toHaveCount(0);
     });
 
     test("text fields are 16px or more, so Safari on an iPhone doesn't zoom in", async ({

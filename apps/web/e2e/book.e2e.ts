@@ -8,7 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { expectTextStill, openDemoStory, pullSheetUpAndDown } from "./reader.js";
+import { CARD, expectTextStill, openDemoStory, pullSheetUpAndDown } from "./reader.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
 
@@ -88,12 +88,12 @@ test.describe("phone 412px", () => {
     await openDemoStory(page);
     const word = await lowestWord(page);
     await word.click();
-    const sheet = page.locator(".inspector-panel");
+    const sheet = page.locator(CARD);
     // The card has its word and stands still with its buttons on screen, and so does the text.
     await expect
       .poll(() =>
         sheet.evaluate((el) => {
-          const buttons = el.querySelector(".k-inspector-peek")?.getBoundingClientRect();
+          const buttons = el.querySelector(".k-card-acts button")?.getBoundingClientRect();
           const moving = [el, document.querySelector(".book-vp")!].some(
             (x) => x.getAnimations().length > 0,
           );
@@ -131,27 +131,25 @@ test.describe("phone 412px", () => {
       };
     });
     await word.click();
-    const sheet = page.locator(".inspector-panel");
+    const sheet = page.locator(CARD);
     await expect(sheet).toBeVisible();
     // The reader measures again for 450 ms after the tap. The word comes later than that.
     await page.waitForTimeout(700);
-    await expect(sheet.locator(".k-inspector-peek")).toHaveCount(0);
-    // The card now takes a minute to grow, so a lift that waits for its end never comes.
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty("--dur-slow", "60s");
-      (window as unknown as { __answer: () => void }).__answer();
-    });
-    await expect(sheet.locator(".k-inspector-peek")).toBeVisible();
+    await expect(sheet.locator(".k-wc-sentence")).toHaveCount(0);
+    const card = await sheet.boundingBox();
+    await page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+    await expect(sheet.locator(".k-wc-sentence")).toBeVisible();
     /** How far the word ends above the place where the card comes to rest. */
     const clear = async () => {
       const w = (await word.boundingBox())!;
       const rest = await sheet.evaluate(
-        (el) => window.innerHeight - parseFloat(el.style.getPropertyValue("--sheet-peek")),
+        () => window.innerHeight - Math.min(401, window.innerHeight / 2),
       );
       return rest - (w.y + w.height);
     };
     await expect.poll(clear).toBeGreaterThanOrEqual(0);
-    expect(await sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
+    // The peek is one height, so the word that comes moves nothing.
+    expect(await sheet.boundingBox()).toEqual(card);
   });
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {

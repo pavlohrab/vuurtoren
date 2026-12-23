@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { CARD } from "./reader.js";
 
 test("the clicked word has its outline while its sheet is open", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
@@ -102,16 +103,16 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   const word = page.locator(".k-reader .k-tok", { hasText: /^staat$/ }).first();
   await word.click();
   const panel = page.locator(".inspector-panel");
-  const head = panel.locator(".k-inspector-surface");
+  const head = panel.locator(".k-wc-pane:not([inert]) h2");
   // The dictionary word on top, the page's form and what it is under it.
   await expect(head).toHaveText("staan");
-  await expect(panel.locator(".k-inspector-lemma")).toHaveText(/^staat · present, /);
+  await expect(panel.locator(".wc-form").first()).toHaveText(/^staat, present, /);
   await panel.getByRole("button", { name: "opstaan" }).click();
   await expect(head).toHaveText("opstaan");
   // Never a second panel: the same one, with the way back on top; the text's word stays outlined.
   await expect(page.locator(".inspector-panel")).toHaveCount(1);
   await expect(word).toHaveAttribute("data-selected", "true");
-  await panel.getByRole("button", { name: "← staan" }).click();
+  await panel.locator(".k-wc-pane:not([inert])").getByRole("button", { name: "← staan" }).click();
   await expect(head).toHaveText("staan");
   // Esc goes back one word first, then closes the card.
   await panel.getByRole("button", { name: "toestaan" }).click();
@@ -161,15 +162,15 @@ test("one entry: every meaning on the card, words open inside it, Esc steps back
   await expect(panel.locator(".card-senses")).toContainText("to stand");
   // A word clicked in the card opens in the card.
   await panel.getByRole("button", { name: "opstaan" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("opstaan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("opstaan");
   // Esc: back one word; the card stays.
   await page.keyboard.press("Escape");
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
   await expect(panel).toHaveCSS("width", "340px");
   // A grammar topic from the card, and back: the same word again.
   await panel.getByRole("link", { name: "The present tense" }).first().click();
   await page.getByRole("link", { name: "Back to the text" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
 });
 
 test("on a phone, a word tapped in the card opens its card in the same sheet", async ({ page }) => {
@@ -187,14 +188,14 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
     .locator(".k-reader .k-tok", { hasText: /^staat$/ })
     .first()
     .click();
-  const panel = page.locator(".inspector-panel");
-  await page.getByRole("button", { name: "Show all of the word panel" }).click();
+  const panel = page.locator(CARD);
+  await page.getByRole("button", { name: "Word details" }).click();
   await panel.getByRole("button", { name: "opstaan" }).click();
   // The sheet stays open with the new word; it used to close (the tap counted as outside).
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("opstaan");
-  await expect(panel).toHaveAttribute("data-sheet", /peek|full/);
-  await panel.getByRole("button", { name: "← staan" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("opstaan");
+  await expect(panel).toHaveAttribute("data-size", /peek|full/);
+  await panel.locator(".k-wc-pane:not([inert])").getByRole("button", { name: "← staan" }).click();
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
 });
 
 test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode", async ({
