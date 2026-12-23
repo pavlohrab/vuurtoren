@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -1268,5 +1268,133 @@ describe("Review in the frame", () => {
     await screen.findByText("de fiets");
     expect(card()).toHaveAttribute("data-swipe-card", "xy");
     expect(card().closest(".k-lesson")).toHaveAttribute("data-place", "center");
+  });
+
+  it("after a click on a speaker, Space still shows the answer and then gives it", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(card()).toHaveFocus());
+    const speaker = screen.getByRole("button", { name: "Play de fiets" });
+    await user.click(speaker);
+    expect(card()).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.getByText("bicycle")).toBeVisible();
+    await user.click(speaker);
+    await user.keyboard(" ");
+    await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
+  });
+
+  it("leaves Space on a speaker reached by Tab to the speaker", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(card()).toHaveFocus());
+    await waitFor(() => expect(said).toContain("word-demo1"));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveFocus();
+    said.length = 0;
+    await user.keyboard(" ");
+    await waitFor(() => expect(said).toContain("word-demo1"));
+    expect(screen.queryByText("bicycle")).toBeNull();
+  });
+
+  it.each([
+    ["de verzekeringsmarkt", true], // 17 letters
+    ["de ziekenhuisopname", false], // 16 letters and the article
+    ["het ziekenhuisopname", false],
+    ["de zee-egel aan zee bij", false], // signs and spaces are no letters
+  ])("sizes a long word by its letters, the article left out: %s", async (word, long) => {
+    const full = await demoCards();
+    const one = { ...full.cards[0]!, word };
+    setup("/review", { reviewQueue: async () => ({ ...full, cards: [one] }) });
+    await screen.findByText(word);
+    expect(card().querySelector(".review-word")!.classList.contains("review-word--long")).toBe(
+      long,
+    );
+  });
+
+  it("with Keys for answers off no speaker names the key R", async () => {
+    writeFeel({ ...DEFAULT_FEEL, keysForAnswers: false });
+    const full = await demoCards();
+    const template = { ...full.cards[0]!, layout: "template" as const };
+    for (const one of [full.cards[0]!, template]) {
+      setup("/review", { reviewQueue: async () => ({ ...full, cards: [one] }) });
+      await userEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+      expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveAttribute(
+        "title",
+        "Play de fiets",
+      );
+      cleanup();
+    }
+  });
+
+  it("names the key R on the speaker with the keys on", async () => {
+    setup();
+    await screen.findByText("de fiets");
+    expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveAttribute(
+      "title",
+      "Play the word (R)",
+    );
+  });
+
+  it("marks the answer that a drag leans to", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    const good = screen.getByRole("button", { name: /^\d?\s*Good/ });
+    expect(good).not.toHaveAttribute("data-lean");
+    const at = { pointerId: 3, clientY: 300 };
+    fireEvent.pointerDown(card(), { ...at, clientX: 100 });
+    fireEvent.pointerMove(card(), { ...at, clientX: 220 });
+    expect(good).toHaveAttribute("data-lean");
+    expect(document.querySelectorAll("[data-lean]")).toHaveLength(1);
+  });
+
+  it("does not say the new counts over the next card's word", async () => {
+    wordMs.value = 300;
+    try {
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      await waitFor(() => expect(said).toContain("end word-demo1"));
+      const status = screen.getByRole("status");
+      const before = status.textContent;
+      await user.keyboard(" ");
+      await user.keyboard("3");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+      );
+      expect(said).toContain("word-demo2");
+      expect(status.textContent).toBe(before);
+      await waitFor(() => expect(status).toHaveTextContent("1 answered"));
+    } finally {
+      wordMs.value = 0;
+    }
+  });
+
+  it("leaves the keys to a layer over the review", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    const layer = document.body.appendChild(document.createElement("div"));
+    try {
+      fireEvent.keyDown(layer, { key: " " });
+      expect(screen.queryByText("bicycle")).toBeNull();
+      await user.keyboard(" ");
+      fireEvent.keyDown(layer, { key: "3" });
+      expect(answerReview).not.toHaveBeenCalled();
+    } finally {
+      layer.remove();
+    }
+  });
+
+  it("a card that came after a key takes a press on Show answer at once", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await screen.findByText("gezellig");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(screen.getByText("cosy, pleasant")).toBeVisible();
   });
 });
