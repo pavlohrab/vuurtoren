@@ -5,8 +5,9 @@ import { practicableTopics } from "./grammarLevels.js";
 import { leftStops } from "./routePlace.js";
 
 /**
- * The topics the day's grammar may take, best first: those not mastered of the stops the learner
- * left, then the stop's own.
+ * The topics the day's grammar may take, best first: the stop's mastered ones without an answer for
+ * 60 days, then those not mastered of the stops the learner left, then the stop's others.
+ * `allMastered` is false while a left stop has one open.
  */
 export async function topicOrder(
   repo: VuurtorenRepository,
@@ -27,7 +28,7 @@ export async function topicOrder(
   const topics = topicsOf(stop);
   const left = stopsLeft.flatMap(topicsOf).filter((t) => t.score.state !== "mastered");
   return {
-    order: [...grammarTopicOrder(left, day), ...grammarTopicOrder(topics, day)],
-    allMastered: topics.every((t) => t.score.state === "mastered"),
+    order: grammarTopicOrder(topics, day, grammarTopicOrder(left, day)),
+    allMastered: left.length === 0 && topics.every((t) => t.score.state === "mastered"),
   };
 }

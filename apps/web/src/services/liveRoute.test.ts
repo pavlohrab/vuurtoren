@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
 import { goalTopics } from "./liveRoute.js";
 import { firstLevelOf } from "./startStop.js";
+import { topicOrder } from "./topicOrder.js";
 import { jumpedAndFinished, seen, startDayOn, textOf } from "./todayEvents.js";
 import {
   AT_9,
@@ -496,4 +497,37 @@ it("two moves on one day leave today's list as it is", async () => {
   await kit.services.moveOn("A2");
   expect((await kit.services.today())!.plan).toEqual(list);
   expect(await plansMade(kit.repo)).toHaveLength(1);
+});
+
+describe("grammar after a stop was left with open topics", () => {
+  /** Started at A2 and went on to B1 with every A2 topic open. */
+  const movedToB1 = async (events: AppEvent[] = []) => {
+    const kit = await setup({ place: "A2", listLeft: 0, events });
+    await kit.services.moveOn("A2");
+    return kit;
+  };
+  const longAgo = (events: AppEvent[]) =>
+    events.map((e) => (e.type === "ExerciseAnswered" ? { ...e, at: e.at - 70 * DAY } : e));
+
+  it("a topic of the place that is due back comes before the left stop's", async () => {
+    const due = goalTopics("B1")[3]!;
+    const leftIdle = goalTopics("A2")[0]!;
+    const kit = await movedToB1(longAgo(mastered([due, leftIdle])));
+    const { order } = await topicOrder(kit.repo, "nl", "B1", DAY0);
+    expect(order.slice(0, 2)).toEqual([due, goalTopics("A2")[1]]);
+    expect(order).not.toContain(leftIdle);
+  });
+
+  it("has its full share while a left stop has open topics", async () => {
+    const open = await movedToB1(mastered(goalTopics("B1")));
+    expect((await topicOrder(open.repo, "nl", "B1", DAY0)).allMastered).toBe(false);
+    const full = await movedToB1(mastered([...goalTopics("A2"), ...goalTopics("B1")]));
+    expect((await topicOrder(full.repo, "nl", "B1", DAY0)).allMastered).toBe(true);
+  });
+
+  it("the list's own stop is not listed twice after a move on its day", async () => {
+    const kit = await movedToB1();
+    const { order } = await topicOrder(kit.repo, "nl", "A2", DAY0);
+    expect(order).toEqual(goalTopics("A2"));
+  });
 });
