@@ -36,7 +36,8 @@ export interface BigLogOptions {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CACHE = join(HERE, "../../test-results/big-log");
+// Not under test-results/, which Playwright empties before each run.
+const CACHE = join(HERE, "../../node_modules/.cache/big-log");
 const STARTER = join(HERE, "../../../../content/starter/nl-5000.json");
 
 const MIN = 60_000;
@@ -95,7 +96,7 @@ function studyDays(n: number): number[] {
   return days;
 }
 
-/** The file of such a database. The same options give the same one, kept under test-results/. */
+/** The file of such a database. The same options give the same one, kept for the next run. */
 export async function buildBigDatabase(o: BigLogOptions): Promise<Uint8Array> {
   const days = studyDays(o.days);
   const name = [SCHEMA_VERSION, o.projectionVersion, o.answers, o.days, o.cards, o.seed, days[0]];

@@ -29,20 +29,22 @@ export async function loadDatabase(page: Page, bytes: Uint8Array): Promise<void>
   await page.route("**/big-log.db", (route) =>
     route.fulfill({ body: Buffer.from(bytes), contentType: "application/octet-stream" }),
   );
-  const error = await page.evaluate(async () => {
-    const file = new Uint8Array(await (await fetch("/big-log.db")).arrayBuffer());
-    const { dbWorker } = window as unknown as { dbWorker: Worker };
-    return new Promise<string | null>((done) => {
-      dbWorker.addEventListener(
-        "message",
-        (ev: MessageEvent<{ id: number; ok: boolean; error?: string }>) => {
-          if (ev.data.id === -10) done(ev.data.ok ? null : (ev.data.error ?? "failed"));
-        },
-      );
-      dbWorker.postMessage({ id: -10, op: "import", bytes: file });
+  const load = () =>
+    page.evaluate(async () => {
+      const file = new Uint8Array(await (await fetch("/big-log.db")).arrayBuffer());
+      const { dbWorker } = window as unknown as { dbWorker: Worker };
+      return new Promise<string | null>((done) => {
+        const answered = (ev: MessageEvent<{ id: number; ok: boolean; error?: string }>) => {
+          if (ev.data.id !== -10) return;
+          dbWorker.removeEventListener("message", answered);
+          done(ev.data.ok ? null : (ev.data.error ?? "failed"));
+        };
+        dbWorker.addEventListener("message", answered);
+        dbWorker.postMessage({ id: -10, op: "import", bytes: file });
+      });
     });
-  });
-  expect(error).toBeNull();
+  // The app may have a transaction open: not between its statements.
+  await expect.poll(load, { timeout: 60_000 }).toBeNull();
   await page.unroute("**/big-log.db");
   await page.reload();
 }
