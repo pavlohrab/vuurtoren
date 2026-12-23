@@ -125,7 +125,10 @@ describe("the card of a finished day", () => {
   it.each(["normal", "half", "done", "clear", "added", "first", "firstdone", "back"] as const)(
     "has one filled button at most on the day %s",
     async (day) => {
-      renderApp("/", demo({ day }));
+      const services = demo({ day });
+      // The note about the lighthouse covers the page until it is read.
+      await services.weatherNoteSeen();
+      renderApp("/", services);
       await screen.findByRole("button", { name: /to practice today|done$/ });
       await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
       expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);

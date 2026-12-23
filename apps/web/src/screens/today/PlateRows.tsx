@@ -6,10 +6,10 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Plate, Skeleton } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
-import { countLine } from "../../todayText.js";
+import { LIT_AGAIN, countLine } from "../../todayText.js";
 import { Beam } from "./Beam.js";
 import { DayList } from "./DayList.js";
-import { Lighthouse } from "./Lighthouse.js";
+import { useWeather } from "./useWeather.js";
 
 /** A line of the card whose words are not known yet: a bar in its place. */
 export function Bar({ width }: { width: string }) {
@@ -75,6 +75,12 @@ export function PlateRows({
   busy?: boolean;
 }) {
   const id = useId();
+  const { weather, now } = useWeather(view !== null);
+  const lit = !!now?.lit;
+  // Nothing moves on a card that stands. A line that comes later than the card takes the place of
+  // the one that is there, or waits for the next visit.
+  const [inTime] = useState(lit);
+  const says = lit && (note || inTime) ? LIT_AGAIN : note;
   return (
     <section
       className="td-plate"
@@ -82,7 +88,12 @@ export function PlateRows({
       {...(title ? { "aria-labelledby": id } : {})}
     >
       <Plate as="div">
-        <Beam {...beam} holds={view?.holds ?? []} />
+        <Beam
+          {...beam}
+          lit={beam.lit || !!weather?.lit}
+          holds={view?.holds ?? []}
+          weather={weather}
+        />
         {title ? (
           <h2 className="td-title" id={id}>
             {title}
@@ -93,8 +104,16 @@ export function PlateRows({
           </div>
         )}
         <div className={oneLine ? "td-line td-line--one" : "td-line"}>{line}</div>
-        {note ? <p className="td-note">{note}</p> : null}
-        {view ? <Lighthouse view={view} /> : null}
+        {says ? (
+          <p className="td-note">
+            <span>{says}</span>
+            {lit && note && !inTime ? (
+              <span className="td-note-room" aria-hidden="true">
+                {note}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
         {action ? <div className="td-act">{action}</div> : null}
         {view ? (
           <CountRow view={view} />

@@ -1,0 +1,251 @@
+/* The weather on the day's lighthouse, and its note. Colors, amounts and movement are the mock's
+   (weather.css). Two tones a material, mixed from the page's own colors. */
+.td-lh[data-wx] {
+  --moss: color-mix(in srgb, var(--known) 88%, var(--sheet));
+  --moss-d: color-mix(in srgb, var(--known) 62%, var(--tower));
+  --ivy: color-mix(in srgb, var(--known) 78%, var(--tower));
+  --rust: color-mix(in srgb, var(--accent) 88%, var(--tower));
+  --fog: var(--sheet);
+  --mist: color-mix(in srgb, var(--ink-muted) 22%, var(--sheet));
+  --mist-o: 0.85;
+  --glass: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+  --glass-dark: color-mix(in srgb, var(--tower) 30%, var(--sheet));
+  --pane: color-mix(in srgb, var(--tower) 45%, var(--sheet));
+  --wall: var(--sheet);
+  --stripe: var(--tower);
+  --fog-o: 0.55;
+  --flick-o: 0.35;
+  overflow: visible;
+}
+.td-lh[data-wx="2"] {
+  --wall: color-mix(in srgb, var(--tower) 7%, var(--sheet));
+  --stripe: color-mix(in srgb, var(--tower) 64%, var(--sheet));
+  --fog-o: 0.6;
+  --flick-o: 0.15;
+}
+.td-lh[data-wx="3"] {
+  --wall: color-mix(in srgb, var(--tower) 11%, var(--sheet));
+  --stripe: color-mix(in srgb, var(--tower) 50%, var(--sheet));
+  --fog-o: 0.2;
+  --flick-o: 0;
+}
+/* Clean glass gives the faint glow back before the lamp is lit. */
+.td-lh[data-wx][data-off~="glass"] {
+  --flick-o: 0.35;
+}
+/* Dark, as chosen in Settings or as the system says. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .td-lh[data-wx] {
+    --moss: color-mix(in srgb, var(--known) 85%, var(--tower));
+    --moss-d: color-mix(in srgb, var(--known) 55%, var(--sheet));
+    --ivy: color-mix(in srgb, var(--known) 70%, var(--tower));
+    --rust: var(--accent);
+    --fog: color-mix(in srgb, var(--tower) 46%, var(--sheet));
+    --mist: color-mix(in srgb, var(--tower) 35%, var(--sheet));
+    --mist-o: 0.8;
+  }
+  :root:not([data-theme="light"]) .td-lh[data-wx="2"] {
+    --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet));
+    --stripe: color-mix(in srgb, var(--tower) 62%, var(--sheet));
+  }
+  :root:not([data-theme="light"]) .td-lh[data-wx="3"] {
+    --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet));
+    --stripe: color-mix(in srgb, var(--tower) 45%, var(--sheet));
+  }
+}
+:root[data-theme="dark"] .td-lh[data-wx] {
+  --moss: color-mix(in srgb, var(--known) 85%, var(--tower));
+  --moss-d: color-mix(in srgb, var(--known) 55%, var(--sheet));
+  --ivy: color-mix(in srgb, var(--known) 70%, var(--tower));
+  --rust: var(--accent);
+  --fog: color-mix(in srgb, var(--tower) 46%, var(--sheet));
+  --mist: color-mix(in srgb, var(--tower) 35%, var(--sheet));
+  --mist-o: 0.8;
+}
+:root[data-theme="dark"] .td-lh[data-wx="2"] {
+  --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet));
+  --stripe: color-mix(in srgb, var(--tower) 62%, var(--sheet));
+}
+:root[data-theme="dark"] .td-lh[data-wx="3"] {
+  --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet));
+  --stripe: color-mix(in srgb, var(--tower) 45%, var(--sheet));
+}
+.wx-edge {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.wx-moss-d,
+.wx-ivy-d {
+  fill: var(--moss-d);
+}
+.wx-moss-m {
+  fill: var(--moss);
+}
+.wx-ivy-m,
+.wx-ivy-l {
+  fill: var(--ivy);
+}
+.wx-stem {
+  fill: none;
+  stroke: var(--moss-d);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+.wx-chip {
+  fill: var(--wall);
+}
+.wx-rust {
+  fill: var(--rust);
+  opacity: 0.75;
+}
+.wx-bank {
+  fill: var(--mist);
+  opacity: var(--mist-o);
+}
+.wx-fog {
+  fill: var(--fog);
+  opacity: var(--fog-o);
+}
+.wx-flick {
+  fill: var(--accent);
+  opacity: var(--flick-o);
+}
+.wx-pane {
+  fill: var(--pane);
+}
+.wx-crack {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+.wx-ember {
+  fill: var(--accent);
+  opacity: 0.7;
+}
+
+/* A piece that is not there has left in its own way. */
+.wx-piece {
+  transform-box: fill-box;
+}
+.wx-piece:not([data-on]) {
+  opacity: 0;
+}
+.wx-piece--grow {
+  transform-origin: 50% 100%;
+}
+.wx-piece--drip {
+  transform-origin: 50% 0;
+}
+.td-lh[data-motion="on"] .wx-piece--grow:not([data-on]) {
+  transform: scale(0.3);
+}
+.td-lh[data-motion="on"] .wx-piece--drip:not([data-on]) {
+  transform: scaleY(0.05);
+}
+.td-lh[data-motion="on"] .wx-piece--drift:not([data-on]) {
+  transform: translateX(7px);
+}
+
+/* Faded stripes and a dusty wall for as long as the rust is there. */
+.td-lh:is([data-wx="2"], [data-wx="3"]):not([data-off~="rust"]) .td-lh-band {
+  fill: var(--stripe);
+}
+.td-lh:is([data-wx="2"], [data-wx="3"]):not([data-off~="rust"]) .td-lh-body {
+  fill: var(--wall);
+}
+/* The lamp is off until the last layer went. The beam stays the progress of the day. */
+.td-lh[data-wx]:not([data-off~="light"]) :is(.td-lh-glass, .td-lh-fire) {
+  fill: var(--glass);
+}
+.td-lh[data-wx]:not([data-off~="light"]) .td-lh-core {
+  opacity: 0;
+}
+.td-lh[data-wx="3"]:not([data-off~="glass"]) :is(.td-lh-glass, .td-lh-fire) {
+  fill: var(--glass-dark);
+}
+
+/* A layer goes: a second one turns it around from where it is. */
+.td-lh[data-motion="on"] .wx-piece {
+  transition:
+    opacity var(--dur-reward) var(--ease-fill) var(--d),
+    transform var(--dur-reward) var(--ease-fill) var(--d);
+}
+.td-lh[data-motion="on"] :is(.td-lh-band, .td-lh-body, .td-lh-fire, .td-lh-glass, .wx-chip) {
+  transition: fill var(--dur-reward) var(--ease-fill) 60ms;
+}
+.td-lh[data-motion="on"] .td-lh-core {
+  transition: opacity var(--dur-reward) var(--ease-fill);
+}
+/* With less motion it fades, all of it together (styles.css has the time). */
+.td-lh[data-motion="off"] .wx-piece {
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.td-lh[data-motion="off"]
+  :is(.td-lh-band, .td-lh-body, .td-lh-fire, .td-lh-glass, .td-lh-core, .wx-chip) {
+  transition:
+    fill var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out) !important;
+}
+
+@keyframes wx-drift {
+  from {
+    transform: translateX(-1px);
+  }
+  to {
+    transform: translateX(1px);
+  }
+}
+.wx-mist[data-drift] {
+  animation: wx-drift 8s ease-in-out infinite alternate;
+}
+:root:has(.wx-note) .wx-mist {
+  animation-play-state: paused;
+}
+
+/* ---------- The first-time note: a sheet on a phone, a dialog on a computer ---------- */
+.wx-note,
+:root .k-dialog:has(> .wx-note--dialog) {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px 16px;
+}
+.wx-note {
+  padding-top: 10px;
+}
+.wx-note .td-lh {
+  position: static;
+  width: 48px;
+  height: 86px;
+}
+.wx-note > p,
+:root .k-dialog:has(> .wx-note--dialog) .k-dialog-title {
+  margin: 0;
+  font: 400 16px/1.45 var(--font-ui);
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.wx-note .k-btn {
+  grid-column: 1 / -1;
+}
+/* The dialog's own title is the line, so its content joins the title's grid. */
+:root .k-dialog:has(> .wx-note--dialog) {
+  width: min(420px, calc(100vw - 40px));
+  row-gap: 14px;
+}
+.wx-note--dialog {
+  display: contents;
+}
+.wx-note--dialog .td-lh {
+  grid-area: 1 / 1;
+}
+:root .k-dialog:has(> .wx-note--dialog) .k-dialog-title {
+  grid-area: 1 / 2;
+}
+.wx-note--dialog .k-btn {
+  justify-self: end;
+}

@@ -23,6 +23,8 @@ import { useEnterStarts } from "./useEnterStarts.js";
 import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
 import { useTodayView } from "./useTodayView.js";
+import { useWeatherToday } from "./useWeather.js";
+import { WeatherNote } from "./WeatherNote.js";
 import "./today.css";
 
 type CardName = "LessonPlate" | "DoneCard" | "NothingToday" | "SetupCard";
@@ -52,6 +54,7 @@ export function Today() {
   const services = useServices();
   const today = useTodayView();
   const view = today.view ?? null;
+  const { weather, waiting } = useWeatherToday(view !== null);
   // Asked on every kind of day, so that the first done day knows it already.
   useFirstWeek(view !== null);
   const native = useNativeMode();
@@ -78,15 +81,18 @@ export function Today() {
   // One filled button: the lesson's, else the book's, also with words in Anki.
   const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
 
-  const card = (part: ReactNode): ReactNode => {
+  /** `wait`: the card may have to say that the lighthouse is lit again, from its first moment. */
+  const card = (part: ReactNode, wait = false): ReactNode => {
     if (today.failed)
       return (
         <NoticeLine tone="problem" action={{ label: "Try again", onAct: today.retry }}>
           {NEW_TEXTS.todayFailed}
         </NoticeLine>
       );
-    return today.loading || today.first === null ? <TodaySkeleton /> : part;
+    return today.loading || today.first === null || (wait && waiting) ? <TodaySkeleton /> : part;
   };
+  // One lesson or text before the lamp comes on, as this page knew it last.
+  const lastLayer = weather?.stage === 0 && !weather.lit;
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => (
       <>
@@ -94,8 +100,8 @@ export function Today() {
         <Postcard view={view} />
       </>
     ),
-    LessonPlate: () => card(view && <LessonPlate view={view} quiet={!lessonFirst} />),
-    DoneCard: () => card(view && <DoneCard view={view} />),
+    LessonPlate: () => card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer),
+    DoneCard: () => card(view && <DoneCard view={view} />, true),
     NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
@@ -115,6 +121,7 @@ export function Today() {
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={<WeekMarks view={today.view} />}
       />
+      <WeatherNote weather={weather} />
       <div className="td-cols">
         <div>
           {sections.map((name) =>

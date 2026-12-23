@@ -8,12 +8,14 @@ import { Plate, RowLink } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { TODAY_KEY } from "../../todayQuery.js";
-import { Tower } from "./Beam.js";
+import { Lighthouse } from "./Lighthouse.js";
 import { MoreWords } from "./MoreWords.js";
+import { useWeather } from "./useWeather.js";
 
 export function NothingToday() {
   const services = useServices();
   const id = useId();
+  const { weather } = useWeather(true);
   const again = useQuery({
     queryKey: ["commonWordsAgain"],
     // With the level the words are added from, which names them. The day's plan can be further on.
@@ -27,7 +29,7 @@ export function NothingToday() {
     <section className="td-plate" aria-labelledby={id}>
       <Plate as="div">
         <div className="td-beam" aria-hidden="true">
-          <Tower lit />
+          <Lighthouse weather={weather} lit />
         </div>
         <h2 className="td-title" id={id}>
           No exercises today

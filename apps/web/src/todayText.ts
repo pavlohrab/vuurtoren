@@ -45,6 +45,13 @@ export function awayLine({ plan }: TodayView): string | null {
     : first;
 }
 
+/** The day on which the last of the weather went. */
+export const LIT_AGAIN = "The lighthouse is lit again.";
+
+/** Says once why the lighthouse has weathered. */
+export const WEATHER_NOTE =
+  "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
+
 const sumOf = (all: readonly LessonHolds[]): LessonHolds =>
   all.reduce(
     (a, b) => ({

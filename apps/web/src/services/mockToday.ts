@@ -11,6 +11,7 @@ import {
   type LanguageProfile,
   MINUTES_DEFAULT,
   type PlanStep,
+  awayStage,
   isDone,
   lessonHolds,
   lessonSlots,
@@ -40,6 +41,10 @@ const ENDS = {
   // Days with nothing to do: the common words are offered again, and no new words are left.
   common: { day: "none", due: 0, moreUsed: false },
   spent: { day: "none", due: 0, moreUsed: true },
+  // Shorter times away than "back", and the finished day on which the lighthouse is lit again.
+  back1: { day: "back", due: 0, moreUsed: false },
+  back2: { day: "back", due: 0, moreUsed: false },
+  lit: { day: "done", due: 0, moreUsed: false },
 } as const;
 type End = keyof typeof ENDS;
 export type MockDay = (typeof DAYS)[number] | End;
@@ -131,6 +136,7 @@ export const KINDS: readonly Exercise[] = [
 /** Seconds an item, so that 40 items are 20 minutes. */
 const PACE = 30;
 const AWAY_DAYS = 16;
+const AWAY: Partial<Record<MockDay, number>> = { back1: 6, back2: 9 };
 
 const list = <T>(n: number, item: (i: number) => T) => Array.from({ length: n }, (_, i) => item(i));
 
@@ -260,6 +266,7 @@ export function createMockToday(
   const asked = deps.day ?? "normal";
   const end = isEnd(asked) ? ENDS[asked] : null;
   const day = isEnd(asked) ? ENDS[asked].day : asked;
+  const awayDays = AWAY[asked] ?? AWAY_DAYS;
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
   const stop = day === "first" || asked === "common" ? "A1" : "A2";
@@ -292,7 +299,7 @@ export function createMockToday(
       steps: steps[day],
       spread: 0,
       grammarSaved: 0,
-      ...(day === "back" ? { away: { days: AWAY_DAYS } } : {}),
+      ...(day === "back" ? { away: { days: awayDays } } : {}),
     };
   };
   const stepName = (step: PlanStep) =>
@@ -325,8 +332,8 @@ export function createMockToday(
       marks[date.getTime()] = m;
     };
     if (day === "back") {
-      for (let ago = 1; ago <= AWAY_DAYS; ago++) mark(ago, "missed");
-      for (let ago = AWAY_DAYS + 1; ago <= AWAY_DAYS + 6; ago++) mark(ago, "counted");
+      for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
+      for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
     } else if (day !== "first") {
       for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
       if (DONE[day]) mark(0, "counted");
@@ -451,10 +458,12 @@ export function createMockToday(
       });
     },
     todayShelf: () => answer(deps.shelf()),
-    weather: () =>
-      answer(
-        day === "back" ? { stage: 3 as const, lit: false, days: AWAY_DAYS, note: !noteSeen } : null,
-      ),
+    weather: () => {
+      const lit = asked === "lit";
+      if (day !== "back" && !lit) return answer(null);
+      const stage = lit ? 0 : awayStage(awayDays);
+      return answer({ stage, lit, days: awayDays, note: !lit && !noteSeen });
+    },
     async weatherNoteSeen() {
       await wait();
       noteSeen = true;
