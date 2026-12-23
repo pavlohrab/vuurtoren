@@ -35,7 +35,7 @@ describe("Texts being added", () => {
   });
 
   it("says that a text could not be added", async () => {
-    void textImports.start(paste, () => Promise.reject(new Error("no")))?.catch?.(() => {});
+    textImports.start(paste, () => Promise.reject(new Error("no"))).done.catch(() => {});
     show();
     expect(await list()).toHaveTextContent("This text could not be added.");
   });
