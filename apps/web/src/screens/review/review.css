@@ -65,6 +65,9 @@
   margin: 0;
   font: 500 28px/1.2 var(--font-reading);
 }
+.review-word--long {
+  font-size: 22px;
+}
 .review-sentence,
 .review-own blockquote {
   margin: 0;

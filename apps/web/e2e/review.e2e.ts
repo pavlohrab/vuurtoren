@@ -424,6 +424,12 @@ test.describe("Review's frame on a phone", () => {
     for (const button of await ratings.getByRole("button").all())
       await expect(button).toBeInViewport({ ratio: 1 });
     await page.waitForTimeout(PAST_ARMING);
+    // The next card is long too, so only the frame's going back to the top puts it there.
+    await page.addStyleTag({
+      content: ".review-card:not(.k-swipe-copy) { min-height: 2000px; }",
+    });
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
     await ratings.getByRole("button", { name: /Good/ }).tap();
     await expect(page.getByRole("status").filter({ hasText: "to go" })).toHaveText(/^1 answered/);
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
@@ -458,3 +464,37 @@ test.describe("Review's frame on a phone", () => {
     expect(await sizes).toBe(size.width);
   });
 });
+
+test("the question keeps its place when the answer comes", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const card = await demoReview(page);
+  const word = card.locator(".review-word");
+  const before = (await word.boundingBox())!.y;
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("group", { name: "How well did you know it?" })).toBeVisible();
+  await finishAll(page);
+  expect((await word.boundingBox())!.y).toBe(before);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the speakers are 18 px in the accent, a silent one muted (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await demoReview(page);
+    const colorOf = (name: string) =>
+      page.evaluate((token) => {
+        const frame = document.querySelector(".k-lesson")!;
+        const span = frame.appendChild(document.createElement("span"));
+        span.style.color = `var(${token})`;
+        const color = getComputedStyle(span).color;
+        span.remove();
+        return color;
+      }, name);
+    const word = page.getByRole("button", { name: "Play de fiets" });
+    await expect(word).toHaveCSS("color", await colorOf("--accent"));
+    await expect(word.locator("svg")).toHaveCSS("width", "18px");
+    await expect(word.locator("svg")).toHaveCSS("height", "18px");
+    // The demo has no clip for the sentence and the browser no Dutch voice.
+    const silent = page.getByRole("button", { name: "No recording" });
+    await expect(silent).toHaveCSS("color", await colorOf("--ink-muted"));
+  });
+}

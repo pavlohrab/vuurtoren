@@ -70,6 +70,8 @@ const RATING = { again: 1, hard: 2, good: 3, easy: 4 } as const;
 const LEAN: Record<Direction, Rate> = { left: "again", down: "hard", right: "good", up: "easy" };
 /** A card that came by a swipe or a button takes a press on Show answer after this long (ms). */
 const CARD_ARRIVES = 200;
+/** A word of more letters than this is set smaller (the article left out). */
+const LONG_WORD = 16;
 
 export function Review() {
   usePageHeader("Review");
@@ -529,6 +531,7 @@ export function Review() {
           direction={swipe.direction}
           onReveal={reveal}
           playing={speech.playing}
+          keys={keys}
           onPlay={(which) => {
             const what =
               which === "word"
@@ -605,6 +608,7 @@ function CardView({
   direction,
   onReveal,
   playing,
+  keys,
   onPlay,
 }: {
   card: ReviewCard;
@@ -617,11 +621,15 @@ function CardView({
   direction: Direction | null;
   onReveal: () => void;
   playing: string | null;
+  /** Keys for answers: only then does the word's speaker name R. */
+  keys: boolean;
   onPlay: (which: "word" | "sentence" | "own") => void;
 }) {
   // The deck path means something only for cards that came from Anki.
   const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""].filter(Boolean);
   const urls = useMediaUrls(card.media);
+  const bare = card.word?.replace(/^(de|het|een) /, "");
+  const long = (bare?.match(/\p{L}/gu)?.length ?? 0) > LONG_WORD;
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
   const audio = shown ? [...new Set([...card.audioFront, ...card.audioBack])] : card.audioFront;
@@ -635,6 +643,11 @@ function CardView({
       aria-live="polite"
       data-layout={card.layout}
       data-swipe={direction ?? undefined}
+      // A mouse click leaves the focus on the card: a speaker that kept it would take the Space
+      // and Enter that show and give the answer. Tab still reaches the speaker.
+      onMouseDown={(e) => {
+        if (e.target instanceof Element && e.target.closest("button")) e.preventDefault();
+      }}
       onClick={(e) => {
         // A tap on the front shows the answer; buttons inside keep their own action.
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
@@ -652,7 +665,7 @@ function CardView({
           <div className="review-said">
             {card.spoken ? (
               <PlayButton
-                label="Play the word (R)"
+                {...(keys ? { label: "Play the word (R)" } : {})}
                 word={card.spoken}
                 playing={playing === "word"}
                 check={{
@@ -662,7 +675,7 @@ function CardView({
                 onPlay={() => onPlay("word")}
               />
             ) : null}
-            <p className="review-word" lang="nl">
+            <p className={long ? "review-word review-word--long" : "review-word"} lang="nl">
               {card.article ? <span className="review-article">{card.article} </span> : null}
               {card.word}
             </p>
@@ -703,7 +716,7 @@ function CardView({
           {shown && card.spoken ? (
             <div className="review-said">
               <PlayButton
-                label="Play the word (R)"
+                {...(keys ? { label: "Play the word (R)" } : {})}
                 word={card.spoken}
                 playing={playing === "word"}
                 check={{

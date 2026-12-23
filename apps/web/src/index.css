@@ -2818,14 +2818,6 @@
   }
 }
 @media (max-width: 699px) {
-  .review .review-actions > .k-btn {
-    width: 100%;
-    min-height: 52px;
-    font-size: 16px;
-  }
-  .review .review-rating {
-    min-height: 64px;
-  }
   .today .today-step {
     min-height: 48px;
     font-size: 15px;

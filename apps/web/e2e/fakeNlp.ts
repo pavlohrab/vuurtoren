@@ -159,6 +159,9 @@ async function handle(route: Route): Promise<void> {
       return json(texts.map((text) => ({ text, translation: `[en] ${text}` })));
     case "/grammar":
       return json(texts.map(() => []));
+    case "/grammar/examples":
+      // Like the server for a topic with no detector: the day plan counts none.
+      return json([]);
     case "/translate/align": {
       // In-context English: the fake has none (the reader keeps the dictionary meaning).
       const items = (body["items"] as { text: string; spans: [number, number][] }[]) ?? [];
