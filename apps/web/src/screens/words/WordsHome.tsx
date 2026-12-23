@@ -88,7 +88,7 @@ export function WordsAside() {
 }
 
 /** The bands of the starter levels (starterBand), in order. */
-const BANDS = ["A1", "A2", "B1", "B2"] as const;
+export const LEVEL_BAND_LABELS = ["A1", "A2", "B1", "B2"] as const;
 
 /**
  * Your level, moving: a ring for the band you're in, "640 of 1,000", what changed this week and
@@ -118,7 +118,7 @@ export function LevelRing({ metWhileReading = false }: { metWhileReading?: boole
   const known = inBand.reduce((n, p) => n + Math.min(p.known, p.size), 0);
   const size = inBand.reduce((n, p) => n + p.size, 0);
   const share = size ? known / size : 0;
-  const next = BANDS[BANDS.indexOf(band) + 1];
+  const next = LEVEL_BAND_LABELS[LEVEL_BAND_LABELS.indexOf(band) + 1];
   const pts = week.data ?? [];
   const up = pts.length >= 2 ? pts.at(-1)!.known - pts.at(-2)!.known : 0;
   return (
