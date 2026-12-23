@@ -118,12 +118,15 @@ export async function wordsNow(
   return new Map(rows.map((r) => [String(r["key"]), String(r["to"])]));
 }
 
-/** `keys` and the words that went into one of them. */
-export const withMerged = (words: ReadonlyMap<string, string>, keys: Iterable<string>) => {
-  const all = new Set(keys);
-  for (const [from, to] of words) if (all.has(to)) all.add(from);
-  return all;
-};
+/** Each of `keys` as the word it is now, and the words that went into those. */
+export function withMerged(
+  words: ReadonlyMap<string, string>,
+  keys: Iterable<string>,
+): Set<string> {
+  const now = new Set([...keys].map((k) => words.get(k) ?? k));
+  const went = [...words].flatMap(([from, to]) => (now.has(to) ? [from] : []));
+  return new Set([...now, ...went]);
+}
 
 /** The practice state of each word and skill as it is now: of merged words, the one answered last. */
 export function itemsNow<T extends { key: string; skill: string; lastReview?: number | undefined }>(

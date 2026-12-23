@@ -655,10 +655,11 @@ export async function applyNativeEvent(
       );
       const row = rows[0];
       if (!row) return;
+      const undone = { lang: String(row["lang"]), at: Number(row["at"]), reviews: -1 as const };
       const before = row["previous"];
       if (before === BEFORE_MERGE.studied || before === BEFORE_MERGE.fresh) {
         await undoOnMerged(driver, e.lang, cardId, e.reviewId);
-        return;
+        return undone;
       }
       let schedule = before === null ? undefined : json<CardSchedule>(before);
       await driver.exec("DELETE FROM native_reviews WHERE id = ?", [e.reviewId]);
@@ -695,7 +696,7 @@ export async function applyNativeEvent(
         }
       }
       await setSchedule(driver, cardId, schedule ?? null);
-      return { lang: String(row["lang"]), at: Number(row["at"]), reviews: -1 };
+      return undone;
     }
     case "NativeCardsChanged": {
       const params = e.params

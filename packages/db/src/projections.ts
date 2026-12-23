@@ -22,7 +22,7 @@ import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
 import { compareHlc } from "./ids.js";
-import { type StudyFact, writeStudyTables } from "./studyTables.js";
+import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
 import type {
   AnkiWordEntry,
@@ -365,9 +365,18 @@ async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
   }
 }
 
+/** Events that can change which word is which (`wordsNow`). */
+const CHANGES_WORDS: ReadonlySet<AppEvent["type"]> = new Set([
+  "NativeNotesAdded",
+  "NativeNotesRemoved",
+  "NativeNoteMeaningSet",
+  "NativeNotesConverted",
+  "NativeCardsMerged",
+]);
+
 /** Apply one event to the projection tables. Must run inside a transaction. */
 export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<void> {
-  const facts: StudyFact[] = [];
+  const facts = new StudyFacts();
   await applyOne(driver, ctx, facts);
   await writeStudyTables(driver, facts);
 }
@@ -379,7 +388,7 @@ export async function applyEvent(driver: SqlDriver, ctx: EventContext): Promise<
 export async function applyOne(
   driver: SqlDriver,
   ctx: EventContext,
-  facts: StudyFact[],
+  facts: StudyFacts,
 ): Promise<void> {
   const e = ctx.event;
   if (!canApply(e.type, ctx.v ?? 1)) return;
@@ -785,6 +794,7 @@ export async function applyOne(
     case "CardReviewUndone":
     case "NativeCardsChanged":
     case "FsrsParamsSet": {
+      if (CHANGES_WORDS.has(e.type)) await facts.wordsBefore(driver, e.lang);
       await applyNativeMarks(driver, ctx.createdAt, e);
       const review = await applyNativeEvent(driver, ctx, e);
       if (e.type === "CardReviewed") facts.push({ lang: e.lang, at: e.at });

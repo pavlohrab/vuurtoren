@@ -23,12 +23,14 @@ import {
   newContent,
   ref,
   replayReviews,
+  rungsReached,
   sameAnswerId,
+  studyDayStart,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
-import { MIGRATIONS } from "./schema.js";
+import { MIGRATIONS, PROJECTION_TABLES } from "./schema.js";
 import { newInImport } from "./second-import.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
@@ -279,6 +281,48 @@ async function tables({ driver }: Device) {
     cardMoves: await all("SELECT * FROM native_card_moves ORDER BY card"),
     marks: await all("SELECT * FROM known_marks ORDER BY key"),
     plans: await all("SELECT day, plan FROM today_plans ORDER BY hlc"),
+    rungs: await all("SELECT * FROM word_rung ORDER BY key, rung"),
+    scores: await all("SELECT * FROM topic_score ORDER BY topic"),
+    days: await all("SELECT * FROM study_day ORDER BY day"),
+    active: await all("SELECT * FROM last_active ORDER BY quarter"),
+  };
+}
+
+/** The rungs of the words and the pace of the days, worked out from the answers without the tables. */
+async function fromAnswers(repo: VuurtorenRepository) {
+  const right = new Map<string, { kind: never; at: number }[]>();
+  for (const a of await repo.practiceAnswers("nl"))
+    if (a.result === 1 && !a.fromTopic)
+      right.set(a.key, [...(right.get(a.key) ?? []), { kind: a.kind as never, at: a.at }]);
+  const days = new Map<number, { ms: number; done: Set<string> }>();
+  for (const [i, a] of (await repo.answersBetween("nl", 0, T0 * 2)).entries()) {
+    const d = days.get(studyDayStart(a.at)) ?? { ms: 0, done: new Set() };
+    days.set(studyDayStart(a.at), d);
+    d.ms += a.ms;
+    if (!a.fromTopic) d.done.add(`${a.key} ${a.skill}`);
+    else if (a.topic) d.done.add(`answer ${i}`);
+  }
+  return {
+    rungs: [...right]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .flatMap(([key, list]) =>
+        rungsReached(list).map((r) => [key, r.rung, r.rightDays, r.lastDay, r.reachedAt]),
+      ),
+    pace: [...days]
+      .sort(([a], [b]) => a - b)
+      .map(([day, d]) => [day, d.ms, d.done.size])
+      .filter(([, , items]) => items),
+  };
+}
+
+/** The same, as the tables have it. */
+async function inTables(driver: SqlDriver) {
+  const rows = async (sql: string) => (await driver.exec(sql)).map((r) => Object.values(r));
+  return {
+    rungs: await rows(
+      "SELECT key, rung, right_days, last_day, reached_at FROM word_rung ORDER BY key, rung",
+    ),
+    pace: await rows("SELECT day, ms, items FROM study_day WHERE items > 0 ORDER BY day"),
   };
 }
 
@@ -335,14 +379,14 @@ async function mixed(
   return results[0]!;
 }
 
-describe("notes of one word become one", () => {
-  async function single(...seeds: Seed[]) {
-    clock = T0;
-    const d = await device("one");
-    for (const s of seeds) await d.repo.append(added(s));
-    return d;
-  }
+async function single(...seeds: Seed[]) {
+  clock = T0;
+  const d = await device("one");
+  for (const s of seeds) await d.repo.append(added(s));
+  return d;
+}
 
+describe("notes of one word become one", () => {
   it("the answers move, the other card is gone, and its content is on the note", async () => {
     const { repo } = await single(STARTER, ANKI);
     const event = await merge(repo, 5, [20]);
@@ -1186,6 +1230,10 @@ describe("a merged word taken out on purpose", () => {
       cardMoves: [],
       marks: [],
       plans: [],
+      rungs: [],
+      scores: [],
+      days: [],
+      active: [],
     });
     await one.repo.append(added(ANKI));
     await one.repo.append(added({ ...STARTER, answers: 0 }));
@@ -1488,20 +1536,180 @@ describe("a merge and the day's plan", () => {
   });
 });
 
+describe("a merge and the tables Today reads", () => {
+  const NEAR: Seed = { ...ANKI, key: "fietsen" };
+  /** `key` right in an exercise, `days` before T0. */
+  const right = (key: string, days: number, skill: Skill = "recall") =>
+    exercise(key, T0 - days * DAY, skill);
+  /** The tables are as the answers say, now and after a rebuild. */
+  async function checked({ repo, driver }: Device) {
+    const got = await inTables(driver);
+    expect(got).toEqual(await fromAnswers(repo));
+    await repo.rebuild();
+    expect(await inTables(driver)).toEqual(got);
+  }
+
+  it("two words right on a day each are one word right on two days", async () => {
+    const d = await single(STARTER, NEAR);
+    await d.repo.append(right("fiets", 2));
+    await d.repo.append(right("fietsen", 1));
+    expect(await d.repo.passedRungs("nl")).toEqual(new Map());
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    expect(await d.repo.passedRungs("nl")).toEqual(new Map([["fiets", 3]]));
+    await checked(d);
+    // An answer to the word that went, from a device that shows it.
+    await d.repo.append({ ...right("fietsen", 0), kind: "meaning-choice" } as AppEvent);
+    await d.repo.append({ ...right("fiets", 3), kind: "meaning-choice" } as AppEvent);
+    await checked(d);
+  });
+
+  it("in one import with the answers, the merge first or last", async () => {
+    const from = await single(STARTER, NEAR);
+    const plan = await merge(from.repo, 5, [20]);
+    for (const events of [
+      [right("fiets", 2), right("fietsen", 1), plan],
+      [plan, right("fietsen", 2), right("fiets", 1)],
+      [right("fietsen", 2), plan, right("fietsen", 1)],
+    ]) {
+      const to = await single(STARTER, NEAR);
+      await to.repo.appendAll(events);
+      expect(await to.repo.passedRungs("nl")).toEqual(new Map([["fiets", 3]]));
+      await checked(to);
+    }
+  });
+
+  it("the pace of a day: a word in a skill is one item under both names", async () => {
+    const d = await single(STARTER, NEAR);
+    for (const key of ["fiets", "fietsen", "hond"]) await d.repo.append(right(key, 1));
+    await d.repo.append(right("fietsen", 2));
+    expect(await d.repo.paceDays("nl", T0, 9)).toEqual([
+      { ms: 2700, items: 3 },
+      { ms: 900, items: 1 },
+    ]);
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    expect(await d.repo.paceDays("nl", T0, 9)).toEqual([
+      { ms: 2700, items: 2 },
+      { ms: 900, items: 1 },
+    ]);
+    await checked(d);
+  });
+
+  it("the word that went is a word of its own again: each has its own answers", async () => {
+    const ways: ((repo: VuurtorenRepository) => Promise<unknown>)[] = [
+      // Saved again, or the merged word taken out with everything that went into it.
+      (repo) => repo.append(added({ id: 30, origin: "vuurtoren", key: "fietsen", answers: 0 })),
+      (repo) =>
+        repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5, 20], merged: [20] }),
+    ];
+    for (const apart of ways) {
+      const d = await single(STARTER, NEAR);
+      for (const key of ["fiets", "fietsen"])
+        for (const days of [1, 2]) await d.repo.append(right(key, days));
+      await d.repo.append(await merge(d.repo, 5, [20]));
+      await checked(d);
+      await apart(d.repo);
+      expect(await d.repo.passedRungs("nl")).toEqual(
+        new Map([
+          ["fiets", 3],
+          ["fietsen", 3],
+        ]),
+      );
+      await checked(d);
+    }
+  });
+
+  it("the word that stayed gets its meaning: the answers of the other one go along", async () => {
+    const d = await single(STARTER, NEAR);
+    await d.repo.append(right("fiets", 2));
+    for (const days of [1, 2]) await d.repo.append(right("fietsen", days));
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    await d.repo.append({
+      type: "NativeNoteMeaningSet",
+      lang: "nl",
+      noteId: 5,
+      key: "fiets~race",
+      gloss: "racing bike",
+    });
+    expect((await wordOf(d.repo, "fiets~race")).length).toBe(1);
+    expect(await d.repo.passedRungs("nl")).toEqual(new Map([["fiets~race", 3]]));
+    await checked(d);
+  });
+
+  it("the reads of the plan take either name and count both", async () => {
+    const d = await single(STARTER, NEAR);
+    await d.repo.append(right("fietsen", 2, "recall"));
+    await d.repo.append(right("fiets", 1, "recall"));
+    await d.repo.append(right("fietsen", 1, "recognition"));
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    const before = T0 - 1.5 * DAY;
+    expect(await d.repo.rungsBefore("nl", before, ["fiets"])).toEqual(new Map([["fiets", 3]]));
+    // Named by the word that went, as an open screen can: the word that stayed.
+    expect(await d.repo.rungsBefore("nl", before, ["fietsen"])).toEqual(new Map([["fiets", 3]]));
+    expect(await d.repo.passedRungs("nl", ["fietsen"])).toEqual(new Map([["fiets", 3]]));
+    const due = await d.repo.practiceDue("nl");
+    expect(due.map((i) => [i.key, i.skill, i.lastReview])).toEqual([
+      ["fiets", "recall", T0 - DAY],
+      ["fiets", "recognition", T0 - DAY],
+    ]);
+    for (const name of ["fiets", "fietsen"]) {
+      const items = await d.repo.practiceItems("nl", [name]);
+      expect(items.map((i) => [i.key, i.skill, i.lastReview])).toEqual(
+        due.map((i) => [i.key, i.skill, i.lastReview]),
+      );
+    }
+  });
+
+  it("a review taken back after its card was merged leaves the day", async () => {
+    const d = await single(STARTER, NEAR);
+    const reviews = async () => (await d.repo.studyDays("nl", 0)).map((x) => x.reviews);
+    /** Every answer in a second of its own. */
+    const given = (cardId: number) => answer(d.repo, cardId, (clock += 60_000));
+    const one = await given(200);
+    const two = await given(50);
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    const three = await given(50);
+    expect(await reviews()).toEqual([3]);
+    for (const [cardId, { id }, left] of [
+      [200, one, 2],
+      [50, three, 1],
+      [200, two, 0],
+    ] as const) {
+      await d.repo.append({ type: "CardReviewUndone", lang: "nl", cardId, reviewId: id });
+      expect(await reviews()).toEqual([left]);
+      // Once only.
+      await d.repo.append({ type: "CardReviewUndone", lang: "nl", cardId, reviewId: id });
+      expect(await reviews()).toEqual([left]);
+    }
+    await checked(d);
+  });
+
+  it("answers from Anki are no activity here, in a file or as new answers", async () => {
+    const d = await single(STARTER, NEAR);
+    const before = await tables(d);
+    const more = { ...NEAR, reviews: history(200, 4, 1), answers: 4 };
+    await d.repo.appendAll(await newInImport(d.repo, "nl", [added(more) as Added]));
+    await d.repo.append(added({ ...NEAR, reviews: history(200, 6, 0), answers: 6 }));
+    expect((await d.repo.nativeReviews("nl")).length).toBeGreaterThan(9 + 4);
+    const after = await tables(d);
+    expect([after.days, after.active]).toEqual([before.days, before.active]);
+    await checked(d);
+  });
+});
+
+/** The same numbers in every run (mulberry32). */
+function random(seed: number) {
+  let a = seed;
+  const next = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return <X>(list: readonly X[]): X => list[Math.floor(next() * list.length)]!;
+}
+
 describe("random devices", () => {
   const reverseOf = (card: number) => ({ id: card * 10 + 1, ord: 1, deck: "Dutch", position: 1 });
-
-  /** The same numbers in every run (mulberry32). */
-  function random(seed: number) {
-    let a = seed;
-    const next = () => {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    return <X>(list: readonly X[]): X => list[Math.floor(next() * list.length)]!;
-  }
 
   it("end the same, with every answer and every meaning once", async () => {
     const SEEDS = Number(process.env["SEEDS"] ?? 25);
@@ -1666,12 +1874,27 @@ describe("random devices", () => {
             ),
           );
         } else if (what === "exercise") {
-          await d.repo.append(exercise(pick(seeds).key!, clock, "recall", pick([true, false])));
+          // On one of the last days: a word needs right answers on two of them.
+          const at = clock - pick([0, 0, 1, 2]) * DAY;
+          const skill = pick(["recall", "recognition"] as const);
+          const e = exercise(pick(seeds).key!, at, skill, pick([true, true, false]));
+          await d.repo.append(
+            pick([
+              e,
+              e,
+              e,
+              { ...e, topic: "negation", fromTopic: true, state: undefined },
+            ]) as never,
+          );
         } else if (what === "mark") {
           await d.repo.append(known(card.id, clock));
         } else if (what === "compact") {
           await d.repo.compact();
         }
+        // Step by step the tables Today reads are what the answers say, as after a rebuild.
+        expect(await inTables(d.driver), `seed ${seed}, ${step}: ${what}`).toEqual(
+          await fromAnswers(d.repo),
+        );
       }
       for (const d of [...list, ...list]) await sync(d);
       const got = await tables(list[0]!);
@@ -1722,7 +1945,145 @@ describe("random devices", () => {
     expect(undone).toBeGreaterThan(SEEDS / 4);
     expect(imports).toBeGreaterThan(SEEDS);
     expect(onHold).toBeGreaterThan(SEEDS / 10);
-  }, 240_000);
+  }, 900_000);
+
+  it("words that come together and apart: every table is the same by step, by import and by rebuild", async () => {
+    const SEEDS = Number(process.env["SEEDS"] ?? 25);
+    const FROM = Number(process.env["FROM"] ?? 1);
+    /** Every row of every table made from the log. */
+    const all = async ({ driver }: Device) => {
+      const out: Record<string, string[]> = {};
+      for (const t of PROJECTION_TABLES)
+        out[t] = (await driver.exec(`SELECT * FROM ${t}`)).map((r) => JSON.stringify(r)).sort();
+      return out;
+    };
+    let apart = 0;
+    for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+      clock = T0;
+      const pick = random(seed);
+      const pair: [Device, Device] = [await device("a".repeat(12)), await device("b".repeat(12))];
+      const WORDS = ["fiets", "fietsen", "fietsje"];
+      const words: Seed[] = WORDS.map((key, i) => ({
+        id: i + 1,
+        origin: pick(["vuurtoren", "anki"]),
+        key,
+        answers: pick([0, 2]),
+        last: i + 1,
+      }));
+      await pair[0].repo.appendAll(words.map(added));
+      /** What one device holds goes to the other in parts, in any order. */
+      const send = async (from: Device, to: Device) => {
+        const own = await from.repo.exportEvents(undefined, 9999, from.repo.deviceId);
+        if (pick([true, false, false])) own.reverse();
+        const half = pick([0, 0.3, 0.7]) * own.length;
+        const deferReplay = pick([true, false]);
+        for (const part of [own.slice(0, half), own.slice(Math.floor(half))])
+          expect((await to.repo.importEvents(part, { deferReplay })).failed).toEqual([]);
+        if (deferReplay) await to.repo.importEvents([]);
+      };
+      await send(pair[0], pair[1]);
+      const given: { card: number; id: string }[] = [];
+      let id = 100;
+      for (let step = 0; step < 40; step++) {
+        clock += pick([60_000, 3_600_000, DAY / 2]);
+        const d = pick(pair);
+        const { repo } = d;
+        const notes = (await repo.nativeCollection("nl", [])).notes;
+        const note = notes.length ? pick(notes) : undefined;
+        const what = pick([
+          "exercise",
+          "exercise",
+          "exercise",
+          "exercise",
+          "review",
+          "undo",
+          "merge",
+          "merge",
+          "send",
+          "send",
+          "remove",
+          "save",
+          "meaning",
+          "convert",
+          "Anki",
+          "rebuild",
+        ]);
+        if (what === "exercise") {
+          const e = exercise(
+            pick(WORDS),
+            clock - pick([0, 0, DAY]),
+            pick(["recall", "recognition"] as const),
+            pick([true, true, false]),
+          );
+          await repo.append({
+            ...e,
+            kind: pick(["meaning-choice", "gender", "scramble"]),
+          } as AppEvent);
+        } else if (what === "review" && note) {
+          const card = note.id * 10;
+          const r = await answer(repo, card, clock, pick([1, 3]), pick([undefined, clock + DAY]));
+          given.push({ card, id: r.id });
+        } else if (what === "undo" && given.length) {
+          const { card, id: reviewId } = pick(given);
+          await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: card, reviewId });
+        } else if (what === "merge" && notes.length > 1) {
+          const other = pick(notes.filter((n) => n !== note));
+          await repo.append(await merge(repo, note!.id, [other.id]));
+        } else if (what === "send") {
+          await (d === pair[0] ? send(...pair) : send(pair[1], pair[0]));
+        } else if (what === "remove" && note) {
+          // With all that went into it, or as a device that does not know of the merge.
+          const merged = (await repo.nativeMerged("nl")).notes.get(note.id);
+          await repo.append({
+            type: "NativeNotesRemoved",
+            lang: "nl",
+            noteIds: [note.id, ...(merged ?? [])],
+            ...(merged && pick([true, false]) ? { merged } : {}),
+          });
+          apart++;
+        } else if (what === "save") {
+          await repo.append(added({ id: ++id, origin: "vuurtoren", key: pick(WORDS), answers: 0 }));
+        } else if (what === "meaning" && note) {
+          const key = pick([note.key!.split("~")[0]!, `${note.key!.split("~")[0]!}~race`]);
+          await repo.append({
+            type: "NativeNoteMeaningSet",
+            lang: "nl",
+            noteId: note.id,
+            key,
+            gloss: key,
+          });
+        } else if (what === "convert" && note) {
+          await repo.append({
+            type: "NativeNotesConverted",
+            lang: "nl",
+            notetypes: [WORD],
+            decks: [],
+            notes: [{ ...note, key: pick([note.key!, pick(WORDS)]) }],
+            cards: [],
+          });
+        } else if (what === "Anki") {
+          const s = pick(words);
+          s.answers++;
+          await repo.appendAll(await newInImport(repo, "nl", [added(s) as Added]));
+        } else if (what === "rebuild") {
+          const before = await all(d);
+          await repo.rebuild();
+          expect(await all(d), `seed ${seed}, ${step}`).toEqual(before);
+        }
+        expect(await inTables(d.driver), `seed ${seed}, ${step}: ${what}`).toEqual(
+          await fromAnswers(repo),
+        );
+      }
+      await send(...pair);
+      await send(pair[1], pair[0]);
+      const [one, two] = [await all(pair[0]), await all(pair[1])];
+      expect(two, `seed ${seed}`).toEqual(one);
+      expect(await inTables(pair[0].driver)).toEqual(await fromAnswers(pair[0].repo));
+      await pair[0].repo.rebuild();
+      expect(await all(pair[0]), `rebuilt, seed ${seed}`).toEqual(one);
+    }
+    expect(apart).toBeGreaterThan(SEEDS / 2);
+  }, 900_000);
 });
 
 describe("a word made ordinary on two devices", () => {

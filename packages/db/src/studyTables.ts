@@ -6,6 +6,10 @@
  * facts, for one event as well as for a whole log. The rungs, the scores and the pace of a day are
  * read again from the answers of that word, topic or day, so the order the answers come in makes no
  * difference. The other counts of a day are sums.
+ *
+ * A word that was merged into another one counts as that one (`wordsNow`), in its rungs and in the
+ * items of a day. When the events change which word is which, the rows of those words and the days
+ * of their answers are made again.
  */
 import {
   type EloAnswer,
@@ -19,6 +23,7 @@ import {
   studyDayStart,
   topicScore,
 } from "@app/core";
+import { withMerged, wordsNow } from "./cards-merge.js";
 import { insertMany, packedRows } from "./driver-core.js";
 import type { SqlDriver, SqlValue, StudyDay } from "./types.js";
 
@@ -39,6 +44,24 @@ export interface StudyFact {
   lesson?: true;
 }
 
+type Words = ReadonlyMap<string, string>;
+
+/** What one or several events add. */
+export class StudyFacts {
+  readonly list: StudyFact[] = [];
+  /** Per language, the merged words as they were before the events. */
+  readonly before = new Map<string, Words>();
+
+  push(fact: StudyFact): void {
+    this.list.push(fact);
+  }
+
+  /** Call before an event that can change which word is which. */
+  async wordsBefore(driver: SqlDriver, lang: string): Promise<void> {
+    if (!this.before.has(lang)) this.before.set(lang, await wordsNow(driver, lang));
+  }
+}
+
 /** An answer counts at most this long for the pace (spec S12). */
 const ANSWER_MAX_MS = 60_000;
 
@@ -53,18 +76,18 @@ function put<T>(map: Map<string, Set<T>>, lang: string, value: T): void {
   else map.set(lang, new Set([value]));
 }
 
-/** Brings the tables up to date with `facts`, whose events are in the other tables already. */
-export async function writeStudyTables(
-  driver: SqlDriver,
-  facts: readonly StudyFact[],
-): Promise<void> {
+/**
+ * Brings the tables up to date with `facts`, whose events are in the other tables already. False
+ * when there was nothing to write.
+ */
+export async function writeStudyTables(driver: SqlDriver, facts: StudyFacts): Promise<boolean> {
   const days = new Map<string, { lang: string } & StudyDay>();
   /** The latest activity of each quarter of an hour. */
   const quarters = new Map<string, [lang: string, quarter: number, at: number]>();
   const keys = new Map<string, Set<string>>();
   const topics = new Map<string, Set<string>>();
   const lessons = new Map<string, Set<number>>();
-  for (const f of facts) {
+  for (const f of facts.list) {
     // From a broken event: no language, no time, or one no clock can show. It must not stop an
     // import or a rebuild.
     if (typeof f.lang !== "string") continue;
@@ -83,7 +106,18 @@ export async function writeStudyTables(
     if (f.topic !== undefined) put(topics, f.lang, f.topic);
     if (f.lesson) put(lessons, f.lang, day);
   }
-  if (days.size === 0) return;
+  const words = new Map<string, Words>();
+  /** Words that are another one since, or a word of their own again. */
+  const changed = new Map<string, Set<string>>();
+  for (const [lang, before] of facts.before) {
+    const now = await wordsNow(driver, lang);
+    words.set(lang, now);
+    for (const key of [...before.keys(), ...now.keys()]) {
+      if (before.get(key) === now.get(key)) continue;
+      for (const k of [key, before.get(key), now.get(key)]) if (k) put(changed, lang, k);
+    }
+  }
+  if (days.size === 0 && changed.size === 0) return false;
   await driver.exec(
     `INSERT INTO last_active (lang, quarter, at)
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
@@ -99,9 +133,34 @@ export async function writeStudyTables(
           reviews = reviews + excluded.reviews, pages = pages + excluded.pages`,
     [JSON.stringify([...days.values()].map((d) => [d.lang, d.day, d.answers, d.reviews, d.pages]))],
   );
-  for (const [lang, set] of lessons) await writePace(driver, lang, set);
-  for (const [lang, set] of keys) await writeRungs(driver, lang, set);
+  for (const [lang, set] of changed) {
+    for (const day of await daysOf(driver, lang, set)) put(lessons, lang, day);
+    for (const key of set) put(keys, lang, key);
+    await driver.exec(
+      "DELETE FROM word_rung WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
+      [lang, JSON.stringify([...set])],
+    );
+  }
+  for (const lang of new Set([...lessons.keys(), ...keys.keys()]))
+    if (!words.has(lang)) words.set(lang, await wordsNow(driver, lang));
+  for (const [lang, set] of lessons) await writePace(driver, lang, set, words.get(lang)!);
+  for (const [lang, set] of keys) await writeRungs(driver, lang, set, words.get(lang)!);
   for (const [lang, set] of topics) await writeScores(driver, lang, set);
+  return true;
+}
+
+/** The study days on which one of `keys` was answered. */
+async function daysOf(
+  driver: SqlDriver,
+  lang: string,
+  keys: ReadonlySet<string>,
+): Promise<number[]> {
+  const rows = await driver.exec(
+    `SELECT at FROM practice_answers
+      WHERE lang = ? AND key IN (SELECT value FROM json_each(?)) AND from_topic = 0`,
+    [lang, JSON.stringify([...keys])],
+  );
+  return rows.map((r) => studyDayStart(Number(r["at"]))).filter(Number.isFinite);
 }
 
 /** The answer times and the items of each of `days`, from its answers. */
@@ -109,6 +168,7 @@ async function writePace(
   driver: SqlDriver,
   lang: string,
   days: ReadonlySet<number>,
+  words: Words,
 ): Promise<void> {
   const from = Math.min(...days);
   const until = nextStudyDayStart(Math.max(...days));
@@ -124,7 +184,7 @@ async function writePace(
     const d = byDay.get(studyDayStart(Number(r["at"])));
     if (!d) continue;
     d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(r["ms"]))));
-    for (const item of itemsOf(r, i)) d.items.add(item);
+    for (const item of itemsOf(r, i, words)) d.items.add(item);
   }
   // The rows are there already. An UPDATE from the list reads the whole list again for each day of
   // the language.
@@ -141,8 +201,9 @@ async function writePace(
  * A word in one skill is one item however often it was answered. A grammar exercise is one each, or
  * the plan refs it did, and its second go, which names no topic, is none.
  */
-function itemsOf(r: Record<string, SqlValue>, i: number): string[] {
-  if (Number(r["from_topic"]) !== 1) return [`${String(r["key"])}\u0000${String(r["skill"])}`];
+function itemsOf(r: Record<string, SqlValue>, i: number, words: Words): string[] {
+  const key = String(r["key"]);
+  if (Number(r["from_topic"]) !== 1) return [`${words.get(key) ?? key}\u0000${String(r["skill"])}`];
   if (r["topic"] == null) return [];
   const refs =
     r["plan_refs"] == null
@@ -156,6 +217,7 @@ async function writeRungs(
   driver: SqlDriver,
   lang: string,
   keys: ReadonlySet<string>,
+  words: Words,
 ): Promise<void> {
   const rows = (await packedRows(
     driver,
@@ -163,10 +225,11 @@ async function writeRungs(
     "at, id",
     `FROM practice_answers WHERE lang = ? AND key IN (SELECT value FROM json_each(?))
       AND result = 1 AND from_topic = 0`,
-    [lang, JSON.stringify([...keys])],
+    [lang, JSON.stringify([...withMerged(words, keys)])],
   )) as [string, EloAnswer["kind"], number][];
   const answers = new Map<string, Pick<EloAnswer, "kind" | "at">[]>();
-  for (const [key, kind, at] of rows) {
+  for (const [was, kind, at] of rows) {
+    const key = words.get(was) ?? was;
     const list = answers.get(key);
     if (list) list.push({ kind, at });
     else answers.set(key, [{ kind, at }]);
@@ -235,7 +298,7 @@ export function studyQueries(driver: SqlDriver) {
         `SELECT key, max(rung) AS rung FROM word_rung
           WHERE lang = ? ${keys ? "AND key IN (SELECT value FROM json_each(?))" : ""}
             AND reached_at IS NOT NULL GROUP BY key`,
-        keys ? [lang, JSON.stringify(keys)] : [lang],
+        keys ? [lang, JSON.stringify([...withMerged(await wordsNow(driver, lang), keys)])] : [lang],
       );
       return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
     },
@@ -245,6 +308,7 @@ export function studyQueries(driver: SqlDriver) {
       before: number | null,
       keys: readonly string[],
     ): Promise<Map<string, Rung>> {
+      const words = await wordsNow(driver, lang);
       // CROSS JOIN: the words first, so each one's answers are found by the index.
       const rows = await driver.exec(
         `SELECT a.key, max(k.value) AS rung
@@ -253,13 +317,18 @@ export function studyQueries(driver: SqlDriver) {
            CROSS JOIN json_each(?) k ON k.key = a.kind
           WHERE a.result >= 0.5 AND a.from_topic = 0 GROUP BY a.key`,
         [
-          JSON.stringify(keys),
+          JSON.stringify([...withMerged(words, keys)]),
           lang,
           before ?? Number.MAX_SAFE_INTEGER,
           JSON.stringify(RUNG_OF_KIND),
         ],
       );
-      return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
+      const out = new Map<string, Rung>();
+      for (const r of rows) {
+        const key = words.get(String(r["key"])) ?? String(r["key"]);
+        out.set(key, Math.max(out.get(key) ?? 0, Number(r["rung"])) as Rung);
+      }
+      return out;
     },
 
     async topicScores(lang: string, now: number): Promise<Record<string, TopicScore>> {

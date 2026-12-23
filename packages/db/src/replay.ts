@@ -6,7 +6,7 @@
  */
 import { type EventContext, applyOne } from "./projections.js";
 import { PROJECTION_TABLES } from "./schema.js";
-import { type StudyFact, writeStudyTables } from "./studyTables.js";
+import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import type { AppEvent, Replayed, SqlDriver, SqlValue, SyncEvent } from "./types.js";
 
 /** A row of `events`. */
@@ -34,16 +34,16 @@ const contextOf = (e: SyncEvent): EventContext => ({
 export async function applyGuarded(
   driver: SqlDriver,
   e: SyncEvent,
-  facts: StudyFact[],
+  facts: StudyFacts,
 ): Promise<string | null> {
-  const before = facts.length;
+  const before = facts.list.length;
   await driver.exec("SAVEPOINT apply_event");
   try {
     await applyOne(driver, contextOf(e), facts);
     await driver.exec("RELEASE apply_event");
     return null;
   } catch (err) {
-    facts.length = before;
+    facts.list.length = before;
     await driver.exec("ROLLBACK TO apply_event");
     await driver.exec("RELEASE apply_event");
     return err instanceof Error ? err.message : String(err);
@@ -109,7 +109,7 @@ export async function replayLog(driver: SqlDriver, counted: boolean): Promise<Re
     for (const t of PROJECTION_TABLES) await db.exec(`DELETE FROM ${t}`);
     await db.exec("DELETE FROM meta WHERE key LIKE 'snapshot:%'");
     await db.exec("DELETE FROM meta WHERE key = 'replay_pending'");
-    const facts: StudyFact[] = [];
+    const facts = new StudyFacts();
     for (const r of await db.exec("SELECT * FROM events ORDER BY hlc, id")) {
       const e = toSync(r);
       const before = execs;

@@ -43,7 +43,7 @@ import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
 import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
-import { type StudyFact, studyQueries, writeStudyTables } from "./studyTables.js";
+import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
 import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
@@ -458,9 +458,8 @@ export async function createRepository(
       await driver.exec("DELETE FROM meta WHERE key = 'study_zone'");
   }
 
-  async function writeStudyDays(facts: readonly StudyFact[]): Promise<void> {
-    await writeStudyTables(driver, facts);
-    if (facts.length > 0) await noteZone();
+  async function writeStudyDays(facts: StudyFacts): Promise<void> {
+    if (await writeStudyTables(driver, facts)) await noteZone();
   }
 
   /**
@@ -613,7 +612,7 @@ export async function createRepository(
    * Write one new event to the log and apply it. Run inside a transaction. One of several puts what
    * it adds to a study day in `facts`, for one `writeStudyDays` after the last.
    */
-  async function insertEvent(event: AppEvent, facts?: StudyFact[]): Promise<StoredEvent> {
+  async function insertEvent(event: AppEvent, facts?: StudyFacts): Promise<StoredEvent> {
     const id = nextId();
     const stamp = hlc.tick();
     const createdAt = now();
@@ -623,7 +622,7 @@ export async function createRepository(
       "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
       [id, deviceId, stamp, event.type, JSON.stringify(event), createdAt, v],
     );
-    const own: StudyFact[] = [];
+    const own = new StudyFacts();
     await applyOne(driver, ctx, facts ?? own);
     if (!facts) await writeStudyDays(own);
     return { id, deviceId, hlc: stamp, event };
@@ -645,7 +644,7 @@ export async function createRepository(
       serial(async () => {
         const stored: StoredEvent[] = [];
         await driver.transaction(async () => {
-          const facts: StudyFact[] = [];
+          const facts = new StudyFacts();
           for (const event of events) stored.push(await insertEvent(event, facts));
           await writeStudyDays(facts);
         });
@@ -837,13 +836,16 @@ export async function createRepository(
           "FROM practice_items WHERE lang = ?",
           [lang],
         )) as [string, Skill, number, number | null, number][];
-        return rows.map(([key, skill, due, lastReview, stability]) => ({
-          key,
-          skill,
-          due,
-          stability,
-          ...(lastReview === null ? {} : { lastReview }),
-        }));
+        return itemsNow(
+          await wordsNow(driver, lang),
+          rows.map(([key, skill, due, lastReview, stability]) => ({
+            key,
+            skill,
+            due,
+            stability,
+            ...(lastReview === null ? {} : { lastReview }),
+          })),
+        );
       }),
 
     todayPlan: (lang, day) =>
@@ -1344,7 +1346,7 @@ export async function createRepository(
           (fresh.length === 0 || typeof end !== "string" || compareHlc(fresh[0]!.hlc, end) > 0);
         for (const e of fresh) hlc.receive(e.hlc);
         await driver.transaction(async () => {
-          const facts: StudyFact[] = [];
+          const facts = new StudyFacts();
           for (const e of fresh) {
             await driver.exec(
               "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
