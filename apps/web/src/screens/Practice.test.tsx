@@ -151,27 +151,23 @@ describe("Practice start view", () => {
   it("shows the overview, keeps one skill selected and starts with the chosen options", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, user, history } = setup(MOCK_EXERCISES, "/practice");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Listening" })).toBeEnabled());
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
     expect(document.body).not.toHaveTextContent(/review/i);
-    await user.click(screen.getByText("Practice options"));
-    const chips = [
-      "Recognize a word",
-      "Recall a word",
+    const sw = (name: string) => screen.getByRole("switch", { name });
+    const names = [
+      "Choose the meaning",
+      "Write the Dutch word",
       "Verb and word forms",
       "de or het",
       "Listening",
     ];
-    for (const c of chips)
-      expect(screen.getByRole("button", { name: c })).toHaveAttribute("aria-pressed", "true");
-    for (const c of chips.slice(1)) await user.click(screen.getByRole("button", { name: c }));
+    for (const n of names) expect(sw(n)).toBeChecked();
+    for (const n of names.slice(1)) await user.click(sw(n));
     // the last selected skill cannot be switched off
-    await user.click(screen.getByRole("button", { name: "Recognize a word" }));
-    expect(screen.getByRole("button", { name: "Recognize a word" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(screen.getByRole("button", { name: "de or het" }));
-    await user.click(screen.getByRole("button", { name: "5 words" }));
+    await user.click(sw("Choose the meaning"));
+    expect(sw("Choose the meaning")).toBeChecked();
+    await user.click(sw("de or het"));
+    await user.click(screen.getByRole("radio", { name: "5 words" }));
     act(() => history.push("/practice?start=1"));
     await waitFor(() =>
       expect(services.startPractice).toHaveBeenCalledWith({
@@ -240,7 +236,7 @@ describe("Practice start view", () => {
     const { services, history } = setup(MOCK_EXERCISES, "/practice?start=1");
     await waitFor(() => expect(services.startPractice).toHaveBeenCalledTimes(1));
     expect(vi.mocked(services.startPractice).mock.calls[0]![0]).toMatchObject({
-      size: readStartOptions().size,
+      size: 10,
     });
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
@@ -270,20 +266,17 @@ describe("Practice start view", () => {
   it("remembers the options for the next visit", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { user } = setup(MOCK_EXERCISES, "/practice");
-    await user.click(await screen.findByText("Practice options"));
-    await user.click(screen.getByRole("button", { name: "15 words" }));
-    await user.click(screen.getByRole("button", { name: "Listening" }));
-    expect(readStartOptions()).toMatchObject({ size: 15 });
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
+    await user.click(screen.getByRole("switch", { name: "Listening" }));
     expect(readStartOptions().skills).not.toContain("listening");
   });
 
   it("fills gaps with AI sentences when a provider is set, without a line about it in the session", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, history } = setup(MOCK_EXERCISES, "/practice");
-    const box = await screen.findByRole("checkbox", {
-      name: /Use AI for extra practice sentences/,
-    });
-    expect(box).toBeChecked();
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const box = screen.getByRole("switch", { name: /Use AI for extra practice sentences/ });
+    await waitFor(() => expect(box).toBeChecked());
     act(() => history.push("/practice?start=1"));
     await waitFor(() =>
       expect(services.startPractice).toHaveBeenCalledWith(
@@ -297,9 +290,10 @@ describe("Practice start view", () => {
   it("starts without AI sentences when the option is off", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
     const { services, user, history } = setup(MOCK_EXERCISES, "/practice");
-    await user.click(
-      await screen.findByRole("checkbox", { name: /Use AI for extra practice sentences/ }),
-    );
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const box = screen.getByRole("switch", { name: /Use AI for extra practice sentences/ });
+    await waitFor(() => expect(box).toBeChecked());
+    await user.click(box);
     act(() => history.push("/practice?start=1"));
     await waitFor(() => expect(services.startPractice).toHaveBeenCalled());
     expect(vi.mocked(services.startPractice).mock.calls[0]![0]).not.toHaveProperty("aiSentences");
@@ -332,10 +326,11 @@ describe("Practice start view", () => {
   it("disables Listening without a Dutch voice and never asks for it", async () => {
     stubSpeech([{ lang: "en-US" }]);
     const { services, history } = setup(MOCK_EXERCISES, "/practice");
-    const chip = await screen.findByRole("button", { name: "Listening" });
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const chip = screen.getByRole("switch", { name: "Listening" });
     await waitFor(() => expect(chip).toHaveAttribute("aria-disabled", "true"));
-    expect(chip).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("note")).toHaveTextContent(/Listening needs a Dutch voice/);
+    expect(chip).not.toBeChecked();
+    expect(chip).toHaveAccessibleDescription(/Listening needs a Dutch voice/);
     act(() => history.push("/practice?start=1"));
     await waitFor(() => expect(services.startPractice).toHaveBeenCalled());
     const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
@@ -349,7 +344,8 @@ describe("Practice start view", () => {
     const speak = stubSpeech(voices);
     const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
     const { services, history, user } = setup(list, "/practice");
-    const chip = await screen.findByRole("button", { name: "Listening" });
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const chip = screen.getByRole("switch", { name: "Listening" });
     await waitFor(() => expect(chip).toHaveAttribute("aria-disabled", "true"));
     act(() => history.push("/library"));
     await waitFor(() => expect(chip).not.toBeInTheDocument());

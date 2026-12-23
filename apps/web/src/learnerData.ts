@@ -69,6 +69,10 @@ const WRITERS: ReadonlySet<PropertyKey> = new Set<Writer>([
   "convertAnkiWords",
   "moveFromAnki",
   "saveSettings",
+  "addConversationWord",
+  "checkBookItem",
+  "saveLanguageProfile",
+  "syncAnki",
 ]);
 /** A tap in a text is one word met: nothing but the offers goes by it. */
 const TAPS: ReadonlySet<PropertyKey> = new Set<Writer>(["recordLookup"]);
