@@ -1,4 +1,6 @@
 import { type Exercise, type Skill, UNGRADED } from "@app/core";
+import type { AppEvent, SqlDriver, VuurtorenRepository, createRepository } from "@app/db";
+import type { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AT_9,
@@ -10,7 +12,9 @@ import {
   answered,
   cards,
   closeAll,
+  itemsOf,
   saved,
+  scheduleDue,
   starterList,
   todaySetup,
   usedApp,
@@ -277,5 +281,59 @@ describe("the numbers on Practice with 60 starter words (review of Task 12)", ()
     expect(await agree(kit)).toMatchObject({ due: 1 });
     const [ex] = await kit.services.startPractice({ dueOnly: true, skills: ["recognition"] });
     expect(ex?.choices?.length).toBeGreaterThan(1);
+  });
+});
+
+/** The 0.4.9 code (scripts/vendor-db-0.4.9.sh). A variable, so that typecheck does not follow. */
+const OLD: string = `${import.meta.dirname}/../../../../packages/db/test/v0.4.9`;
+
+/** The database of a 0.4.9 device that wrote `events`. */
+async function database049(events: readonly AppEvent[]): Promise<SqlDriver> {
+  const repository = (await import(`${OLD}/repository.js`)) as {
+    createRepository: (
+      ...args: Parameters<typeof createRepository>
+    ) => Promise<Pick<VuurtorenRepository, "appendAll">>;
+  };
+  const node = (await import(`${OLD}/node.js`)) as { createNodeDriver: typeof createNodeDriver };
+  const driver = await node.createNodeDriver(":memory:");
+  let t = DAY0 - 5 * DAY;
+  const old = await repository.createRepository(driver, { deviceId: "d", now: () => t++ });
+  await old.appendAll(events);
+  return driver;
+}
+
+describe("the update from 0.4.9 of a word with practice items and a card", () => {
+  it("counts the word and asks it once, through its card", async () => {
+    const database = await database049([
+      ...usedApp(),
+      cards([{ key: "kaas", id: 10, due: DAY0 - 5 * DAY }]),
+      learning("kaas"),
+      learning("vis"),
+      item("kaas", OVERDUE),
+      item("kaas", TOMORROW, "recognition"),
+      item("vis", OVERDUE),
+      // A lesson of 0.4.9 answered the card, which is due today.
+      {
+        type: "CardReviewed",
+        lang: "nl",
+        cardId: 10,
+        rating: 3,
+        at: DAY0 - 3 * DAY,
+        durationMs: 1000,
+        previous: scheduleDue(DAY0 - 5 * DAY),
+        schedule: scheduleDue(OVERDUE, DAY0 - 3 * DAY),
+        via: "practice",
+      },
+    ]);
+    const kit = await todaySetup({ starter: [], driver: () => database });
+
+    expect((await kit.repo.nativeCard("nl", 10))!.card.schedule!.due).toBe(OVERDUE);
+    expect((await kit.repo.practiceAnswers("nl", "kaas")).map((a) => a.at)).toHaveLength(2);
+    // Practice counts "vis" alone.
+    expect(await agree(kit)).toMatchObject({ due: 1, tomorrow: 0, newAvailable: 0 });
+    expect(asked(await kit.services.startPractice({ dueOnly: true, size: 20 }))).toEqual(["vis"]);
+    // The day's list has the word once, as its card.
+    const refs = itemsOf((await kit.services.today())!.plan);
+    expect(refs.filter((r) => r === "c:10" || r.includes("kaas"))).toEqual(["c:10"]);
   });
 });

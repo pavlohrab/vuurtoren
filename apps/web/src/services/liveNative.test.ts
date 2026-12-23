@@ -1341,6 +1341,17 @@ describe("a card answered by an exercise of the day's plan (S9)", () => {
     expect(due).toBeGreaterThanOrEqual(nextStudyDayStart(AT_9));
   });
 
+  it("one lesson answer on a card word adds one to the week", async () => {
+    const kit = await kitOf();
+    // What the weekly chart counts: exercises and reviews.
+    const week = async () =>
+      (await kit.repo.activity(DAY0)).filter((a) => a.kind === "exercise" || a.kind === "review");
+    const before = (await week()).length;
+    await answer(kit, await cardExercise(kit));
+    expect(await reviews(kit)).toMatchObject([{ cardId: 7, via: "practice" }]);
+    expect(await week()).toHaveLength(before + 1);
+  });
+
   it("a miss at a newly opened Build grades Hard and keeps Build open", async () => {
     const kit = await kitOf();
     await answer(kit, await cardExercise(kit), false);

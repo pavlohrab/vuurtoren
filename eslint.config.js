@@ -14,10 +14,21 @@ export default tseslint.config(
       ".claude/**",
       "apps/desktop/src-tauri/target/**",
       "apps/desktop/src-tauri/gen/**",
+      // @app/db as released, for mixedVersions.test.ts (scripts/vendor-db-*.sh).
+      "packages/db/test/v*/**",
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  // The released copy of @app/db is for one test; no code imports it.
+  {
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["**/db/test/v*/**"], message: "The old @app/db is for tests." }] },
+      ],
+    },
+  },
   // The desktop app's injected bridge script (plain browser JS).
   { files: ["apps/desktop/src-tauri/src/*.js"], languageOptions: { globals: globals.browser } },
   { files: ["deploy/devices/*.js"], languageOptions: { globals: globals.browser } },
