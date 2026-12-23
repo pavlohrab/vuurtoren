@@ -40,7 +40,7 @@ import {
   type VuurtorenRepository,
   takeTurn,
 } from "@app/db";
-import type { GrammarAhead, RefFacts } from "./livePractice.js";
+import type { GrammarAhead, OpenQuestion, RefFacts } from "./livePractice.js";
 import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
@@ -91,6 +91,8 @@ export interface LiveTodayDeps {
     ): Promise<Set<ItemRef>>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
+    /** The question for English that has no answer yet, also when no number waits for it any more. */
+    englishOpen?(): OpenQuestion | null;
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
@@ -305,13 +307,21 @@ export function createLiveToday(deps: LiveTodayDeps) {
     read: RefFacts | undefined,
   ): Promise<Set<ItemRef>> {
     const wordless = wordlessOn(plan.day);
-    const open = [...new Set(itemsOf(plan))].filter(
-      (r) => parseRef(r).type !== "g" && !wordless.has(r) && !isDone(r, done),
-    );
+    const left = [...new Set(itemsOf(plan))].filter((r) => !wordless.has(r) && !isDone(r, done));
+    const open = left.filter((r) => parseRef(r).type !== "g");
     if (open.length === 0) return new Set();
     const none = notAskedOn(plan.day);
-    const can = await deps.practice.askableRefs?.(open, { noVoice, ...(read ? { read } : {}) });
-    return new Set(open.filter((r) => none.has(r) || (can !== undefined && !can.has(r))));
+    const look = async () => {
+      const can = await deps.practice.askableRefs?.(open, { noVoice, ...(read ? { read } : {}) });
+      return new Set(open.filter((r) => none.has(r) || (can !== undefined && !can.has(r))));
+    };
+    const cannot = await look();
+    const question = englishOpen();
+    if (cannot.size < left.length || !question || englishAsked()) return cannot;
+    // Only these are left, and an open question keeps the day open: an answer that comes at once
+    // is taken along.
+    await question.soon;
+    return look();
   }
 
   /** What was answered of the plan: a mark "I know it" is no answer. */
@@ -488,11 +498,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
   ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef> }> {
     const { done, read } = await withGone(lang, plan, given);
     const cannot = await cannotAsk(plan, done, read);
-    if (cannot.size > 0 && englishAsked()) return { done, cannot };
+    if (cannot.size > 0 && englishOpen()) return { done, cannot };
     const stuck = new Set([...notAskedOn(plan.day), ...cannot]);
     return { done: withoutStuck(plan, done, stuck), cannot };
   }
   const englishAsked = () => deps.practice.englishAsked?.() ?? null;
+  const englishOpen = () => deps.practice.englishOpen?.() ?? null;
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
     return (await finishedFacts(lang, plan, await givenFacts(lang, plan))).done;
@@ -740,7 +751,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     said = changes
       ? null
       : { plan: JSON.stringify(plan), size, out: not.out, review: not.review, asked };
-    const progress = planProgress(plan, stand.done, size, not);
+    const counts = planProgress(plan, stand.done, size, not);
+    // The server may still give English for what is left, however long it takes.
+    const mayGrow = cannot.size > 0 && englishOpen() !== null;
+    const progress = { ...counts, finished: counts.finished && !mayGrow };
     const counting = changes || asked || [...lessons.values()].some((l) => l.exercises === null);
     // After this look: nobody waits for a lesson to see the page.
     if (waiting) setTimeout(() => void grammar.make().catch(() => undefined), 0);

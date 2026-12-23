@@ -460,6 +460,7 @@ export async function todaySetup(o: Kit = {}) {
       grammarAhead: practice.grammarAhead,
       askableRefs: practice.askableRefs,
       englishAsked: practice.englishAsked,
+      englishOpen: practice.englishOpen,
       ...(o.serverCounts
         ? {
             countTopics: async () => {

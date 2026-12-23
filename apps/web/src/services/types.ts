@@ -134,7 +134,8 @@ export interface TodayView {
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
    * many are done. When only cards are left that no lesson can ask, `review` is their number: they
-   * wait on Review, and the day is done after them. Null when there is nothing to do.
+   * wait on Review, and the day is done after them. Null when there is nothing to do. The day is then
+   * finished, unless the server is still asked about words that are left (`progress.finished`).
    */
   next:
     { index: number; of: number; left: number | null; done: number } | { review: number } | null;

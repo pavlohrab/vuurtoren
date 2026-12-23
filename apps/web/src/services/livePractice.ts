@@ -308,6 +308,12 @@ interface NamedWords {
   noVoice: boolean;
 }
 
+/** A question to the server that has no answer yet. */
+export interface OpenQuestion {
+  /** Resolves with its answer, or shortly after it was asked. */
+  soon: Promise<void>;
+}
+
 /** What is known about the words and cards of a list. */
 export interface RefFacts {
   cards: readonly NativeCardFacts[];
@@ -416,6 +422,8 @@ const LOOKUP_BATCH = 500;
 const CHOICES_MS = 5000;
 /** How long the server is not asked again for the English of a word it gave none for. */
 const ENGLISH_AGAIN_MS = 60_000;
+/** A server that is away says so within this time. */
+const AT_ONCE_MS = 1000;
 /** How long the first look for the words of a lesson waits for the server in all. */
 const FIRST_LOOK_MS = 15_000;
 
@@ -1105,7 +1113,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** A question to the server that no screen waits for: one at a time. */
-  let askingEnglish: Promise<unknown> | null = null;
+  let askingEnglish: OpenQuestion | null = null;
   /** When the server was last asked for the English of a word. */
   const englishAskedAt = new Map<string, number>();
   /** The question that has a word in it for the first time, for as long as the numbers wait for it. */
@@ -1125,11 +1133,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (missing.length === 0) return found;
     const isFirst = missing.some((l) => !englishAskedAt.has(l));
     for (const l of missing) englishAskedAt.set(l, now);
-    const asked = deps.searchDictionary(missing).then(
-      () => undefined,
-      () => undefined,
-    );
-    askingEnglish = asked.finally(() => (askingEnglish = null));
+    const end = () => void (askingEnglish = null);
+    const asked = deps.searchDictionary(missing).then(end, end);
+    askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined) };
     if (isFirst)
       firstEnglish = timeLimit(SILENT_MS)
         .wait(() => asked, undefined)
@@ -3138,6 +3144,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     askableRefs,
     /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
     englishAsked: () => firstEnglish,
+    /** The question to the server that has no answer yet, also when nothing waits for it any more. */
+    englishOpen: () => askingEnglish,
     grammarAhead,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),

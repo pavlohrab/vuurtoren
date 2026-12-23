@@ -696,6 +696,42 @@ describe("what Today said and what Start asks", () => {
         vi.useRealTimers();
       }
     });
+
+    it("the day is not done while the server may still answer", async () => {
+      const { kit, say } = await asking();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        await look(kit);
+        await waited(() => kit.services.todayCounted());
+      } finally {
+        vi.useRealTimers();
+      }
+      expect((await look(kit)).next).toMatchObject({ left: 4 });
+      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      const v = await look(kit);
+      expect([v.counting, v.next, v.progress.finished]).toEqual([false, null, false]);
+      expect((await kit.services.todayCounts()).counts).toBe(false);
+      await kit.today.reviewPlan();
+      await new Promise((done) => setTimeout(done, 50));
+      expect(await doneDays(kit)).toEqual([]);
+      say();
+      await new Promise((done) => setImmediate(done));
+      expect((await look(kit)).next).toMatchObject({ left: 1, done: 4 });
+    });
+
+    it("a server that is away does not keep the day open when it is asked again", async () => {
+      const { kit, searchDictionary, fail } = await asking();
+      await look(kit);
+      fail();
+      await kit.services.todayCounted();
+      await look(kit);
+      for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
+      searchDictionary.mockRejectedValue(new Error("away"));
+      kit.clock.set(AT_9 + 2 * MIN);
+      expect((await look(kit)).progress).toMatchObject({ total: 4, finished: true });
+      expect(searchDictionary).toHaveBeenCalledTimes(2);
+      await vi.waitFor(async () => expect(await doneDays(kit)).toHaveLength(1));
+    });
   });
 
   describe("a sync, on a device without a pack", () => {
@@ -756,6 +792,7 @@ describe("what Today said and what Start asks", () => {
             grammarAhead: (...a) => kit.practice.grammarAhead(...a),
             askableRefs: (...a) => kit.practice.askableRefs(...a),
             englishAsked: () => kit.practice.englishAsked(),
+            englishOpen: () => kit.practice.englishOpen(),
             freshCount: async (id) => counts[id] ?? 0,
             countTopics: () => new Promise((done) => give.push(done)),
           },
