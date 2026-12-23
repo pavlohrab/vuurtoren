@@ -589,7 +589,7 @@ function useObjectUrl(blob: Blob | null): string | null {
 /** "/read/t42" → "Read": the screen a message was sent from. */
 function screenLabel(href: string): string {
   const first = href.replace(/^\/+/, "").split(/[/?#]/)[0] ?? "";
-  return first ? first[0]!.toUpperCase() + first.slice(1) : "Home";
+  return first ? first[0]!.toUpperCase() + first.slice(1) : "Today";
 }
 
 /** "12:40" today, "Mon" this week, else "3 Nov". */

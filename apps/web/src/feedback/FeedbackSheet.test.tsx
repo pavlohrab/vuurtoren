@@ -52,6 +52,21 @@ describe("the feedback button", () => {
     expect(report.screen).toContain("/settings");
   }, 10_000);
 
+  it("a message sent from Today says Today", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    localStorage.clear();
+    const { sent, user } = setup("/");
+    await user.click((await screen.findAllByRole("button", { name: "Send feedback" }))[0]!);
+    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    const mine = JSON.parse(localStorage.getItem("vuurtoren.feedback.mine")!) as {
+      facts: string;
+    }[];
+    expect(mine[0]!.facts).toMatch(/ · Today$/);
+  }, 15_000);
+
   it("a report from a text carries what the reader showed, in its log", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");

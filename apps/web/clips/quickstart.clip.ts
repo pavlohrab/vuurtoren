@@ -54,7 +54,7 @@ async function save(page: Page, name: string): Promise<void> {
 }
 
 test("tap a word", async ({ page }) => {
-  await page.goto("/?demo");
+  await page.goto("/library?demo");
   await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
   await page.locator(".k-reader .k-tok").first().waitFor();
   await page.evaluate(() => document.fonts.ready);

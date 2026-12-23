@@ -134,8 +134,8 @@ export function shelfDrop(
 }
 
 /**
- * Read: the landing page. Today on top (the text to continue, what is due today), then
- * Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
+ * Library: what there is to read. The day's story and news on top (Add text and the update and
+ * support notes with them), then Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
  * of rows of covers (Reading now, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
  * and shelf actions.
