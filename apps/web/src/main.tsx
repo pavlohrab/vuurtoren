@@ -155,7 +155,7 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
     repo = named(
       await createRepository(driver, {
         probe,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
       "repo",
     );

@@ -554,6 +554,51 @@ describe("the tables and the log", () => {
     expect(await dump(driver)).toEqual(live);
   });
 
+  it("a trip with the app left open: the days are right again after the next start", async () => {
+    const zone = process.env["TZ"];
+    const travel = (to: string) => void (process.env["TZ"] = to);
+    const timeZone = () => process.env["TZ"]!;
+    try {
+      travel("Europe/Amsterdam");
+      const driver = await createNodeDriver();
+      const keep: SqlDriver = { ...driver, close: async () => undefined };
+      const start = async () => {
+        let rebuilds = 0;
+        const probe = { replayed: () => void rebuilds++ };
+        const repo = await createRepository(keep, { now: () => NOW, timeZone, probe });
+        return { repo, rebuilds };
+      };
+      const answer = (at: number) => answered({ key: "kat", kind: "say", correct: true, at });
+      const noon = new Date(2026, 10, 9, 12).getTime();
+      for (const write of [
+        (repo: VuurtorenRepository) => repo.append(answer(noon)),
+        (repo: VuurtorenRepository) => repo.appendAll([answer(noon + 1)]),
+        (repo: VuurtorenRepository) => repo.importEvents([other(NOW + 5, answer(noon + 2))]),
+        // Older than the log's end: the whole log is replayed there.
+        (repo: VuurtorenRepository) => repo.importEvents([other(noon, answer(noon + 3))]),
+        (repo: VuurtorenRepository) => repo.rebuild(),
+      ]) {
+        const { repo } = await start();
+        travel("America/New_York");
+        await write(repo);
+        travel("Europe/Amsterdam");
+        const home = await start();
+        expect(home.rebuilds).toBe(1);
+        const days = (await home.repo.studyDays("nl", 0)).map((d) => d.day);
+        expect(days).toEqual([studyDayStart(noon)]);
+        const rungs = await driver.exec("SELECT DISTINCT last_day FROM word_rung");
+        expect(rungs).toEqual([{ last_day: studyDayStart(noon) }]);
+        // At home the days stay, whatever is written.
+        await home.repo.append(answer(noon + 4));
+        expect((await start()).rebuilds).toBe(0);
+      }
+      await driver.close();
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+
   it("days counted in another time zone are counted again at the start", async () => {
     const zone = process.env["TZ"];
     try {
@@ -564,7 +609,7 @@ describe("the tables and the log", () => {
         let rebuilds = 0;
         return createRepository(keep, {
           now: () => NOW,
-          ...(timeZone ? { timeZone } : {}),
+          ...(timeZone ? { timeZone: () => timeZone } : {}),
           probe: { replayed: () => void rebuilds++ },
         }).then((repo) => ({ repo, rebuilds: () => rebuilds }));
       };

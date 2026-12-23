@@ -29,7 +29,6 @@ import {
   type EventContext,
   type Row,
   type WordFacts,
-  applyEvent,
   applyOne,
   composeWord,
   writeTextAnalysis,
@@ -123,11 +122,12 @@ export interface RepositoryOptions {
   /** Clock in ms since epoch; injectable for tests. */
   now?: () => number;
   /**
-   * The device's time zone. The study days in the tables start at 4:00 in it, so a database whose
-   * days were counted in another zone is rebuilt once. Without it the days stay as they are: a tool
-   * that opens the app's file may run in another zone.
+   * The device's time zone now. The study days in the tables start at 4:00 in it, so a database
+   * whose days were counted in another zone, also in part (a trip with the app open), is rebuilt
+   * once at the next start. Without it the days stay as they are: a tool that opens the app's file
+   * may run in another zone.
    */
-  timeZone?: string;
+  timeZone?: () => string;
 }
 
 /** `Repository` plus lifecycle, log access and snapshot metadata. */
@@ -358,6 +358,7 @@ export async function createRepository(
   opts: RepositoryOptions = {},
 ): Promise<VuurtorenRepository> {
   const now = opts.now ?? Date.now;
+  const startZone = opts.timeZone?.();
   const probe = opts.probe;
 
   // With a probe that wants per-event counts, the driver counts its calls.
@@ -460,6 +461,17 @@ export async function createRepository(
   });
 
   /**
+   * Write the study tables. When the device has moved to another time zone since the start, the
+   * days written now are of that zone and the others are not: without a stored zone the next start
+   * counts them all again.
+   */
+  async function writeStudyDays(facts: readonly StudyFact[]): Promise<void> {
+    await writeStudyTables(driver, facts);
+    if (facts.length > 0 && opts.timeZone?.() !== startZone)
+      await driver.exec("DELETE FROM meta WHERE key = 'study_zone'");
+  }
+
+  /**
    * Apply one event inside a savepoint: when a projection throws, what it wrote so far is
    * undone and the reason returned. The event itself stays in the log.
    */
@@ -503,7 +515,7 @@ export async function createRepository(
         }
         if (probe?.applied) counts.push([e.event.type, execs - before]);
       }
-      await writeStudyTables(driver, facts);
+      await writeStudyDays(facts);
       if (probe?.applied) {
         const tell = probe.applied;
         for (const [type, n] of counts) safely(() => tell(type, n));
@@ -653,7 +665,7 @@ export async function createRepository(
 
   /**
    * Write one new event to the log and apply it. Run inside a transaction. One of several puts what
-   * it adds to a study day in `facts`, for one `writeStudyTables` after the last.
+   * it adds to a study day in `facts`, for one `writeStudyDays` after the last.
    */
   async function insertEvent(event: AppEvent, facts?: StudyFact[]): Promise<StoredEvent> {
     const id = nextId();
@@ -665,7 +677,9 @@ export async function createRepository(
       "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)",
       [id, deviceId, stamp, event.type, JSON.stringify(event), createdAt, v],
     );
-    await (facts ? applyOne(driver, ctx, facts) : applyEvent(driver, ctx));
+    const own: StudyFact[] = [];
+    await applyOne(driver, ctx, facts ?? own);
+    if (!facts) await writeStudyDays(own);
     return { id, deviceId, hlc: stamp, event };
   }
 
@@ -687,7 +701,7 @@ export async function createRepository(
         await driver.transaction(async () => {
           const facts: StudyFact[] = [];
           for (const event of events) stored.push(await insertEvent(event, facts));
-          await writeStudyTables(driver, facts);
+          await writeStudyDays(facts);
         });
         return stored;
       }),
@@ -1372,7 +1386,7 @@ export async function createRepository(
               if (error !== null) result.failed.push({ id: e.id, error });
             }
           }
-          await writeStudyTables(driver, facts);
+          await writeStudyDays(facts);
           if (!inOrder) {
             if (opts.deferReplay) {
               await driver.exec(
@@ -1755,7 +1769,7 @@ export async function createRepository(
   // change with the time zone.
   const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
   const zone = (await driver.exec("SELECT value FROM meta WHERE key = 'study_zone'"))[0];
-  const moved = opts.timeZone !== undefined && zone?.["value"] !== JSON.stringify(opts.timeZone);
+  const moved = startZone !== undefined && zone?.["value"] !== JSON.stringify(startZone);
   if (!pv || json<number>(pv["value"]) !== PROJECTION_VERSION || moved) {
     const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
     // The speed test (today-speed.e2e.ts) times this rebuild; its init script sets the flag.
@@ -1764,7 +1778,7 @@ export async function createRepository(
     if (timing) performance.mark("projections:start");
     if (hasEvents) await repo.rebuild();
     if (timing) performance.measure("projections:rebuild", "projections:start");
-    const made = { projection_version: PROJECTION_VERSION, study_zone: opts.timeZone };
+    const made = { projection_version: PROJECTION_VERSION, study_zone: startZone };
     for (const [key, value] of Object.entries(made))
       if (value !== undefined)
         await driver.exec(
