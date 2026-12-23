@@ -137,4 +137,6 @@ export interface TodayDataServices {
 export type TodayDataDeps = LiveTodayDeps & {
   services: () => AppServices;
   storage: KeyValueStorage;
+  /** The share of the words known in a stored news item or story of the day. */
+  coverageOf: (date: string, slug: string) => Promise<number>;
 };

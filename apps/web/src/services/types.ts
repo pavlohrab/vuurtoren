@@ -488,7 +488,7 @@ export interface AppServices
    * The cached daily news and stories, newest day first, each day split into its news and its
    * stories; empty unless the learner learns Dutch, and empty (no fetch) with Daily off.
    */
-  newsShelf(): Promise<NewsDay[]>;
+  newsShelf(opts?: { later?: boolean }): Promise<NewsDay[]>;
   /**
    * The text in Your texts of a news item or story: added on first open with its analysis and put on
    * the Daily shelf, the same text on every later open. Returns the text id.
