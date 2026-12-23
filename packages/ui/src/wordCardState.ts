@@ -41,7 +41,7 @@ const KNOW: Act = { act: "know", label: "I know it" };
 /**
  * The footer of the word card for a word. Which buttons a word has follows `ankiActions` of
  * WordInspector.tsx, which the reader keeps as it is; WordCardFooter.test.tsx holds the two
- * against each other.
+ * against each other. A word with a card that you marked known has Learn it again only here.
  */
 export function wordCardState({
   entry,
@@ -89,7 +89,7 @@ export function wordCardState({
 
   const { anki, state } = entry;
   const { status } = anki;
-  const byHand = anki.markedKnown || anki.overridden;
+  const byHand = anki.markedKnown || anki.overridden || anki.knownByYou;
   if (native && state === "known" && byHand)
     return of("Known, marked by you", "Known", [{ act: "relearn", label: "Learn it again" }]);
   if (state === "ignored")

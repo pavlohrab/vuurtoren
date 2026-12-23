@@ -311,10 +311,25 @@ export function createLiveWords(deps: LiveWordsDeps) {
     };
   }
 
+  /** Native mode: the last thing done with this known word was "I know it", not an answer. */
+  async function knownByYou(info: WordInfo): Promise<boolean> {
+    const l = await lang();
+    const [marks, now] = await Promise.all([repo.knownMarks(l), repo.nativeWordsNow(l)]);
+    const word = now.get(info.key) ?? info.key;
+    const at = marks.find((m) => m.key === word)?.at;
+    if (at === undefined || at <= (info.evidence?.lastAt ?? 0)) return false;
+    const notes = await repo.nativeNoteStatus(l, info.noteIds, Date.now());
+    const cardIds = notes.flatMap((n) => n.cards.map((c) => c.cardId));
+    const reviews = await repo.nativeCardReviews(l, cardIds);
+    // A manual change (rating 0) is not an answer.
+    return !reviews.some((r) => r.rating !== 0 && r.at >= at);
+  }
+
   /** Live Anki state of a word; "unavailable" (with the reason) if Anki cannot answer in time. */
   async function liveAnki(info: WordInfo | null): Promise<InspectorEntry["anki"]> {
     if (await native()) {
       const state = (await nativeCards([info]))[0]!;
+      if (info?.state === "known" && (await knownByYou(info))) state.knownByYou = true;
       const { reviews, since } = await nativeHistory(state.cardIds);
       return reviews.length ? { ...state, reviews, ...(since ? { since } : {}) } : state;
     }

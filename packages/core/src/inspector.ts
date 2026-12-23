@@ -28,6 +28,11 @@ export interface InspectorAnki {
   overridden: boolean;
   /** Native mode: the cards are Vuurtoren's own, not Anki's (the inspector words it that way). */
   native?: boolean;
+  /**
+   * Native mode: the word is known and "I know it" is newer than its last answer. The word card
+   * then offers Learn it again.
+   */
+  knownByYou?: boolean;
   /** Native mode: the word's latest answers, newest first, with the interval each gave. */
   reviews?: InspectorReview[];
   /** Native mode: when the first answer was given; `reviews` keeps only the latest. */

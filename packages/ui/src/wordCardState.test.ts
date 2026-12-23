@@ -152,6 +152,20 @@ const ROWS: Row[] = [
     ["Known, marked by you", ["relearn:Learn it again"]],
   ],
   [
+    "known by you, with a card",
+    {
+      entry: word(card("review", { knownByYou: true, detail: "In review · due in 25 days" }), {
+        state: "known",
+      }),
+    },
+    ["Known, marked by you", ["relearn:Learn it again"]],
+  ],
+  [
+    "marked by you once, and forgotten since",
+    { entry: word(card("learning", { knownByYou: true }), { state: "learning" }) },
+    ["Learning", [KNOW]],
+  ],
+  [
     "just marked known, with the entry the app has by then",
     {
       canUndo: "known",

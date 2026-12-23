@@ -44,7 +44,7 @@ function oneSentence(entry: InspectorEntry): { before: string; after: string } |
   if (state === "ignored") return { before: "Ignored words have no reviews.", after: "" };
   if (anki.reviews?.length || entry.studiedMeanings?.length) return null;
   // "Learn it again" is on the foot only for your own cards, a word you marked.
-  if (state === "known" && anki.native && (anki.markedKnown || anki.overridden))
+  if (state === "known" && anki.native && (anki.markedKnown || anki.overridden || anki.knownByYou))
     return {
       before: "You marked ",
       after: " as known. Press Learn it again to practice it again.",

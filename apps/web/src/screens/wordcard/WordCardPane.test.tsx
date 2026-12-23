@@ -48,7 +48,7 @@ function store() {
       return {
         ...e,
         state: "known" as const,
-        anki: { ...e.anki, status: "review" as const, markedKnown: true },
+        anki: { ...e.anki, status: "review" as const, knownByYou: true },
       };
     return e;
   };

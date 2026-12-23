@@ -172,6 +172,28 @@ describe("the word card on a real database", () => {
     await user.click(await button("Undo"));
     await waitFor(async () => expect(await cards("fiets")).toBe(0));
   });
+
+  it("I know it on a card you have can be taken back after Undo's time", async () => {
+    const { services, live } = await real();
+    await live.addToAnki(await live.inspectWord("gracht"));
+    const user = open(services);
+    await user.click(word("gracht"));
+    const know = await button("I know it");
+    know.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(async () => expect(await button("Undo")).toHaveFocus());
+    const again = await within(foot()).findByRole(
+      "button",
+      { name: "Learn it again" },
+      { timeout: 7500 },
+    );
+    await says("Known, marked by you");
+    expect(again).toHaveFocus();
+    await tick(520);
+    await user.click(again);
+    await says("New card");
+    expect((await live.inspectWord("gracht")).anki.status).toBe("new");
+  }, 20_000);
 });
 
 /** A card of the reader or Words: it has no check of its own on an old copy. */

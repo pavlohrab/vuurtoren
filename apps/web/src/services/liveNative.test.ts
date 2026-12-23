@@ -392,6 +392,28 @@ describe("native services", () => {
     vi.unstubAllGlobals();
   });
 
+  it("a card is known by you while I know it is newer than its last answer", async () => {
+    const { live, tick } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await live.moveFromAnki();
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    const look = async () => (await app.inspectWord("huis")).anki.knownByYou ?? false;
+    expect(await look()).toBe(false);
+    const { undo } = await app.markKnown(await app.inspectWord("huis"));
+    expect(await look()).toBe(true);
+    await app.undoKnown!(undo!);
+    expect(await look()).toBe(false);
+
+    await app.markKnown(await app.inspectWord("huis"));
+    expect(await look()).toBe(true);
+    // The word stays known, now by its answer.
+    tick(Date.now() - NOW + 60_000);
+    await live.answerReview(10, 3, 1500);
+    expect((await app.inspectWord("huis")).state).toBe("known");
+    expect(await look()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it("I know it keeps a word due in a year and moves one due in three days; Undo and a rebuild", async () => {
     const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
     await live.moveFromAnki();

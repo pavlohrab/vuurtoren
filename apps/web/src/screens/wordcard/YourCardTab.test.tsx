@@ -132,10 +132,16 @@ describe("the Your card tab", () => {
       state: "known",
       anki: { status: "absent", native: true, markedKnown: true },
     };
+    const withCard = {
+      ...bare,
+      state: "known",
+      anki: { status: "review", native: true, knownByYou: true },
+    };
     const ignored = { ...bare, state: "ignored", anki: LEARNING.anki };
     for (const [entry, text] of [
       [fresh, "Your recall and reviews show here once you learn wonen."],
       [known, "You marked wonen as known. Press Learn it again to practice it again."],
+      [withCard, "You marked wonen as known. Press Learn it again to practice it again."],
       [ignored, "Ignored words have no reviews."],
     ] as const) {
       const { container, unmount } = show(entry as InspectorEntry, 0);
