@@ -1,3 +1,5 @@
+import { plural } from "../../format.js";
+
 /**
  * The line under a cover: "about A2 · 12 new words", "about A2" when nothing is new, "12 new words"
  * when there is no level, null when there is neither.
@@ -11,7 +13,7 @@ export function coverLine(
 }
 
 /** The same, one part per line, as the shelves show it (it fits under a phone's cover). */
-export function coverLines(
+function coverLines(
   level: string | null | undefined,
   newWords: number | null | undefined,
 ): string[] {
@@ -19,6 +21,21 @@ export function coverLines(
     level ? `about ${level}` : null,
     newWords ? `${newWords} new ${newWords === 1 ? "word" : "words"}` : null,
   ].filter((x): x is string => !!x);
+}
+
+/** The one line under a cover on a shelf. */
+export function shelfLine(t: {
+  waiting: boolean;
+  finished: boolean;
+  newWords: number | null | undefined;
+  /** Reading was started. */
+  started: boolean;
+  minutes: number;
+}): string {
+  if (t.waiting) return "Waiting for your computer";
+  if (t.finished) return "Finished";
+  if (t.newWords) return `${t.newWords} new ${t.newWords === 1 ? "word" : "words"}`;
+  return `${plural(t.minutes, "minute")}${t.started ? " left" : ""}`;
 }
 
 /** The pair palette (the side by side colours), for story covers: one per story, always the same. */

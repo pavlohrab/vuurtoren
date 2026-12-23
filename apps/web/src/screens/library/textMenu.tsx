@@ -1,10 +1,10 @@
 // The rows of a cover's menu and of a shelf's menu.
 import {
   BookOpen,
-  FolderPlus,
+  Folder,
   GraduationCap,
   ImageIcon,
-  ListChecks,
+  Languages,
   MinusCircle,
   Pencil,
   Trash2,
@@ -41,39 +41,43 @@ export function textMenu(t: TextListItem, on: TextMenuActions, row?: ShelfRow): 
   };
 
   return [
-    { label: "Open", icon: <BookOpen size={16} aria-hidden />, onSelect: () => on.open(t) },
     {
-      label: "Words from this text",
-      icon: <ListChecks size={16} aria-hidden />,
-      onSelect: () => on.words(t),
+      label: "Open",
+      icon: <BookOpen size={16} aria-hidden />,
+      onSelect: () => on.open(t),
     },
-    ...courseItem(),
     {
-      label: "Edit details…",
+      label: "Edit details",
       icon: <Pencil size={16} aria-hidden />,
       onSelect: () => on.details(t),
     },
     {
-      label: "Change cover…",
+      label: "Change the cover",
       icon: <ImageIcon size={16} aria-hidden />,
       onSelect: () => on.cover(t),
     },
     {
-      label: "Move to…",
-      icon: <FolderPlus size={16} aria-hidden />,
+      label: "Move to a shelf",
+      icon: <Folder size={16} aria-hidden />,
       onSelect: () => on.move(t),
     },
     ...(row?.own
       ? [
           {
-            label: `Remove from "${row.name}"`,
+            label: `Remove from “${row.name}”`,
             icon: <MinusCircle size={16} aria-hidden />,
             onSelect: () => on.removeFromShelf(t, row),
           },
         ]
       : []),
     {
-      label: "Delete…",
+      label: "Words from this text",
+      icon: <Languages size={16} aria-hidden />,
+      onSelect: () => on.words(t),
+    },
+    ...courseItem(),
+    {
+      label: "Delete this text",
       icon: <Trash2 size={16} aria-hidden />,
       danger: true,
       onSelect: () => on.remove(t),
@@ -88,12 +92,12 @@ export function shelfMenu(
 ): MenuItem[] {
   return [
     {
-      label: "Rename…",
+      label: "Rename",
       icon: <Pencil size={16} aria-hidden />,
       onSelect: () => on.rename(shelf),
     },
     {
-      label: "Delete shelf…",
+      label: "Delete shelf",
       icon: <Trash2 size={16} aria-hidden />,
       danger: true,
       onSelect: () => on.remove(shelf),

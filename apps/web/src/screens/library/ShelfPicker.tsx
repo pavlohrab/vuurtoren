@@ -1,5 +1,5 @@
-// The shelf row on top of Your texts: a chip for each shelf, + New shelf and the search button.
-import { Search } from "lucide-react";
+// The shelf row on top of Your texts: a chip for each shelf, + New shelf.
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import type { Shelf } from "../../services/libraryTypes.js";
 import { type DropHow, shelfDrop } from "./shelfDrop.js";
@@ -14,8 +14,6 @@ export function ShelfPicker({
   onMove,
   onNewShelf,
   onNewShelfDrop,
-  toolsShown,
-  onToggleTools,
 }: {
   rows: ShelfRow[];
   /** The learner's own shelves: their chips take a dropped cover. */
@@ -25,8 +23,6 @@ export function ShelfPicker({
   onMove: (shelf: Shelf, ids: string[], how: DropHow) => void;
   onNewShelf: () => void;
   onNewShelfDrop: (ids: string[], how: DropHow) => void;
-  toolsShown: boolean;
-  onToggleTools: () => void;
 }) {
   return (
     <nav className="lib-picker" aria-label="Shelves">
@@ -45,16 +41,6 @@ export function ShelfPicker({
         );
       })}
       <NewShelfChip onPick={onNewShelf} onDropTexts={onNewShelfDrop} />
-      <button
-        type="button"
-        className="lib-chip lib-chip-search"
-        aria-label="Search, sort and select"
-        aria-expanded={toolsShown}
-        aria-controls="lib-tools"
-        onClick={onToggleTools}
-      >
-        <Search size={15} aria-hidden />
-      </button>
     </nav>
   );
 }
@@ -76,7 +62,8 @@ function NewShelfChip({
       onClick={onPick}
       {...shelfDrop(onDropTexts, setOver)}
     >
-      + New shelf
+      <Plus size={16} aria-hidden />
+      New shelf
     </button>
   );
 }
@@ -99,13 +86,21 @@ function ShelfChip({
     <button
       type="button"
       className="lib-chip"
+      title={label}
       aria-pressed={active}
       data-drop={over ? "" : undefined}
       onClick={onPick}
       {...(onDropTexts ? shelfDrop(onDropTexts, setOver) : {})}
     >
-      {label}
-      {count !== undefined ? <span className="lib-chip-count">{count}</span> : null}
+      <span className="lib-chip-name" dir="auto">
+        {label}
+      </span>
+      {count !== undefined ? (
+        <>
+          {" "}
+          <span className="lib-chip-count">{count}</span>
+        </>
+      ) : null}
     </button>
   );
 }

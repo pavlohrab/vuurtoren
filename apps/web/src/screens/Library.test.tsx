@@ -155,7 +155,7 @@ describe("Library screen", () => {
   it("edits a text's details from the cover menu", async () => {
     const { user } = setup();
     await openMenu(user, "Het weer");
-    await user.click(await screen.findByRole("menuitem", { name: "Edit details…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit details" });
     const title = within(dialog).getByLabelText("Title");
     await user.clear(title);
@@ -170,7 +170,7 @@ describe("Library screen", () => {
     await user.type(screen.getByLabelText("Search"), "knmi");
     expect(await screen.findByText("1 text matches")).toBeInTheDocument();
     await openMenu(user, "Regen in april");
-    await user.click(await screen.findByRole("menuitem", { name: "Edit details…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
     const again = await screen.findByRole("dialog", { name: "Edit details" });
     expect(within(again).getByText('Imported as "Het weer"')).toBeInTheDocument();
   });
@@ -186,7 +186,7 @@ describe("Library screen", () => {
     expect(cover.querySelector(".lib-cover-artwork")).toBeNull();
 
     await openMenu(user, "Het weer");
-    await user.click(await screen.findByRole("menuitem", { name: "Change cover…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change the cover" }));
     const dialog = await screen.findByRole("dialog", { name: "Cover" });
     expect(within(dialog).getByRole("button", { name: /Choose a photo/ })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Use default cover" }));
@@ -211,7 +211,7 @@ describe("Library screen", () => {
     expect(within(shelf).getByText(/Nothing here yet/)).toBeInTheDocument();
 
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     // Picking a shelf moves the text there and closes.
     await user.click(within(dialog).getByRole("button", { name: "Nieuws" }));
@@ -225,7 +225,7 @@ describe("Library screen", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Shelf Nieuws" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
     dialog = await screen.findByRole("dialog", { name: "Rename shelf" });
     const name = within(dialog).getByLabelText("Name");
     await user.clear(name);
@@ -234,7 +234,7 @@ describe("Library screen", () => {
     expect(await screen.findByRole("region", { name: "News" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Shelf News" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete shelf…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete shelf" }));
     await user.click(await screen.findByRole("button", { name: "Delete shelf" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "News" })).toBeNull());
     expect(screen.getAllByRole("link", { name: "Op de markt" }).length).toBeGreaterThan(0);
@@ -255,7 +255,7 @@ describe("Library screen", () => {
     await services.createShelf("Nieuws", ["t-markt"]);
     await services.createShelf("Later", []);
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     let dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     expect(within(dialog).getByRole("button", { name: /^Nieuws/ })).toHaveAttribute(
       "aria-current",
@@ -268,7 +268,7 @@ describe("Library screen", () => {
       expect(byName.Nieuws?.textIds).toEqual([]);
     });
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     await user.click(within(dialog).getByRole("button", { name: "Take it off “Later”" }));
     await waitFor(async () =>

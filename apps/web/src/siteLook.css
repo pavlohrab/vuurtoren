@@ -154,8 +154,7 @@
 :root .lib-move-pick {
   border-radius: 0;
 }
-:root .lib-stories-title,
-:root .lib-own-title {
+:root .lib-stories-title {
   font-family: var(--font-title);
   font-size: 28px;
   font-weight: 800;
@@ -173,8 +172,7 @@
 :root .lib-menu-btn {
   border-radius: 0;
 }
-:root :where(.shell[data-frame="phone"]) .lib-stories-title,
-:root :where(.shell[data-frame="phone"]) .lib-own-title {
+:root :where(.shell[data-frame="phone"]) .lib-stories-title {
   font-size: 24px;
 }
 

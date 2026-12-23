@@ -1,97 +1,104 @@
-/* One shelf of Your texts: its header and its row of covers on the shelf board. */
-
-/* ---------- Shelf rows ---------- */
+/* One shelf of Your texts: its name and menu, and its covers (the mock's frame library). */
 .lib-shelf,
 .lib-adding {
-  --lib-cover-w: 148px;
+  --lib-cover-w: 128px;
+  --lib-cover-gap: 16px;
 }
 .lib-shelf {
   position: relative;
-  border-radius: 14px;
-  transition: background var(--dur-fast) var(--ease);
-}
-.lib-shelf + .lib-shelf {
-  margin-top: var(--s-6);
+  margin-top: 22px;
+  transition: opacity var(--dur) var(--ease);
 }
 .lib-shelf[data-drop] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 8px var(--accent-soft);
+  background: var(--sheet);
+  box-shadow: 0 0 0 8px var(--sheet);
 }
 .lib-shelf-head {
   display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  margin-bottom: var(--s-3);
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 12px;
 }
 .lib-shelf-title {
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-look="0.5"] .lib-menu-btn.lib-shelf-menu {
+  flex: none;
+  justify-items: end;
+  width: 44px;
+  height: 32px;
+  margin-inline-start: auto;
+  border-radius: 0;
+}
+@media (pointer: coarse) {
+  [data-look="0.5"] .lib-menu-btn.lib-shelf-menu {
+    height: 44px;
+  }
+}
+/* A story level's head, with its count, inside Stories for you. */
+.lib-story-shelf .lib-shelf-title {
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .lib-shelf-count {
-  font-size: 13px;
+  font-size: var(--fs-13);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
-.lib-shelf-menu {
-  align-self: center;
-  margin-left: auto;
-}
-.lib-row {
-  display: flex;
-  gap: var(--s-5);
-  margin: 0 calc(-1 * var(--s-2));
-  padding: var(--s-2) var(--s-2) var(--s-3);
-  list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--s-2);
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-  /* The shelf board: a ledge under the covers, with a soft shadow below it. */
-  padding-bottom: calc(var(--s-3) + 8px);
-  background:
-    linear-gradient(
-        color-mix(in srgb, var(--accent) 38%, var(--surface)),
-        color-mix(in srgb, var(--accent) 22%, var(--surface))
-      )
-      bottom / 100% 8px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--ink) 10%, transparent), transparent) bottom 0 left 0 /
-      100% 14px no-repeat;
-  border-radius: 0 0 6px 6px;
-}
-.lib-row > .lib-item {
-  flex: 0 0 var(--lib-cover-w);
-  scroll-snap-align: start;
-}
-.lib-shelf-empty {
-  margin: 0;
-  padding: var(--s-5) 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
 /* While a cover is dragged over your shelf. */
 .lib-drop-hint {
   margin-inline-start: auto;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--accent);
+}
+.lib-drop-hint + .lib-shelf-menu {
+  margin-inline-start: 0 !important;
+}
+.lib-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lib-cover-gap);
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+}
+.lib-row > .lib-item {
+  flex: 0 0 var(--lib-cover-w);
+}
+.lib-shelf-empty {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--ink-muted);
 }
 :where(.shell[data-frame="phone"]) {
   .lib-shelf,
   .lib-adding {
-    --lib-cover-w: 128px;
+    --lib-cover-w: 112px;
+    --lib-cover-gap: 12px;
   }
   .lib-row {
-    gap: var(--s-4);
+    flex-wrap: nowrap;
     margin: 0 calc(-1 * var(--s-4));
-    padding-inline: var(--s-4);
+    padding: 2px var(--s-4);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--s-4);
     scrollbar-width: none;
+  }
+  .lib-row > .lib-item {
+    scroll-snap-align: start;
+  }
+  .lib-empty-drag {
+    display: none;
   }
 }

@@ -41,7 +41,7 @@ export function LibraryTextCover({ text, shelf, ...props }: LibraryTextCoverProp
 }
 
 /** 90% of the text was seen (S57): a jump to its end finishes nothing. */
-function useFinished(textId: string, enabled: boolean): boolean {
+export function useFinished(textId: string, enabled: boolean): boolean {
   const services = useServices();
   const finished = useQuery({
     queryKey: ["finishedTexts"],

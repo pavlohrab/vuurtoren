@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { NoticeLine, PageHead, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
@@ -352,8 +352,6 @@ export function Library() {
             (e: unknown) => toast("Could not add the story", errorText(e)),
           )
         }
-        toolsShown={toolsShown}
-        onToggleTools={() => setToolsOpen((o) => !o)}
       />
     );
     const shownRows = picked === "all" ? rows : rows.filter((r) => r.id === picked);
@@ -413,9 +411,24 @@ export function Library() {
           <StoriesShelf />
 
           <section className="lib-own" aria-labelledby="lib-own-h">
-            <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
-              Your texts
-            </h2>
+            <div className="lib-own-head">
+              <h2 id="lib-own-h" className="k-section-title lib-own-title">
+                Your texts
+              </h2>
+              {/* Where the shelves are on screen: in All texts and in a search the tools stay. */}
+              {texts.data?.length && !searching && view !== "all" ? (
+                <button
+                  type="button"
+                  className="lib-find"
+                  aria-label="Search, sort and select"
+                  aria-expanded={toolsShown}
+                  aria-controls="lib-tools"
+                  onClick={() => setToolsOpen((o) => !o)}
+                >
+                  <Search size={16} aria-hidden />
+                </button>
+              ) : null}
+            </div>
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. */}
             <AddingShelf />

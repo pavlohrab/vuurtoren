@@ -4,13 +4,13 @@ import { Check } from "lucide-react";
 import type { DragEvent, FocusEvent, KeyboardEvent } from "react";
 import type { TextListItem } from "../../services/types.js";
 import { type MenuItem, MenuButton } from "./MenuButton.js";
-import { coverLines } from "./coverLine.js";
-import { LibraryTextCover } from "./LibraryTextCover.js";
-import { levelsLine } from "../../services/textLevel.js";
+import { shelfLine } from "./coverLine.js";
+import { LibraryTextCover, useFinished } from "./LibraryTextCover.js";
 import { readingState } from "./shelving.js";
 import { minutesLeft, readingWpm } from "../../textPages.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import { useLongPress } from "../../platform/useLongPress.js";
+import { plural } from "../../format.js";
 
 /** MIME type of a dragged cover from Your texts (JSON array of text ids). */
 export const DRAG_TYPE = "application/x-vuurtoren-texts";
@@ -40,7 +40,7 @@ export interface LibraryItemProps {
   onLongPress?: (() => void) | undefined;
 }
 
-/** One text on a Your texts shelf: the cover, a quiet line under it and a "…" menu. */
+/** One text of Your texts: the cover, a quiet line under it and a "…" menu. */
 export function LibraryItem({
   text: t,
   variant,
@@ -60,13 +60,24 @@ export function LibraryItem({
   const canAdd = useCanAddTexts();
   // A phone without a server can't prepare a text: it waits for the computer to send it.
   const waiting = !t.analyzed && !canAdd;
-  const status = waiting
-    ? "Waiting for your computer"
-    : state.kind === "reading"
-      ? `${minutesLeft(t, readingWpm())} min left`
-      : state.kind === "done"
-        ? "Finished"
-        : `${t.wordCount.toLocaleString("en")} words`;
+  const finished = useFinished(t.id, true);
+  const minutes = minutesLeft(t, readingWpm());
+  const status =
+    variant === "shelf"
+      ? shelfLine({
+          waiting,
+          finished,
+          newWords: t.newTypes,
+          started: state.kind === "reading",
+          minutes,
+        })
+      : waiting
+        ? "Waiting for your computer"
+        : finished
+          ? "Finished"
+          : state.kind === "reading"
+            ? `${plural(minutes, "minute")} left`
+            : `${t.wordCount.toLocaleString("en")} words`;
   const onDragStart = (e: DragEvent<HTMLElement>) => {
     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(dragIds()));
     if (fromShelf) e.dataTransfer.setData(FROM_SHELF_TYPE, fromShelf);
@@ -81,8 +92,7 @@ export function LibraryItem({
   const cover = (
     <LibraryTextCover
       text={t}
-      showLabel={variant === "grid"}
-      shelf={variant === "shelf"}
+      look="mounted"
       progress={state.kind === "reading" ? state.page / state.pages : null}
     />
   );
@@ -134,21 +144,20 @@ export function LibraryItem({
           </Link>
         )}
         {selecting ? null : (
-          <MenuButton className="lib-item-menu" label={`Menu of ${t.title}`} items={menu} />
+          <MenuButton
+            className="lib-item-menu"
+            label={`Menu of ${t.title}`}
+            title={
+              <span lang="nl" dir="auto">
+                {t.title}
+              </span>
+            }
+            items={menu}
+          />
         )}
       </div>
       <div className="lib-item-meta">
-        {/* On a shelf the cover line says it; the bar on the cover shows the page. */}
-        {variant === "grid" || waiting ? <span>{status}</span> : null}
-        {variant === "shelf"
-          ? coverLines(t.level ?? t.roughLevel, t.newTypes).map((l) => <span key={l}>{l}</span>)
-          : null}
-        {/* Quietly, how its words and its grammar compare. */}
-        {variant === "shelf" &&
-        !(t.level ?? t.roughLevel) &&
-        levelsLine(t.roughLevel, t.grammarLevel) ? (
-          <span className="lib-item-levels">{levelsLine(t.roughLevel, t.grammarLevel)}</span>
-        ) : null}
+        <span>{status}</span>
         {t.level && variant === "grid" ? <span className="lib-level">about {t.level}</span> : null}
         {/* Your own texts: a rough level from the common words (stories have their own). */}
         {variant === "grid" && !t.level && t.roughLevel ? (

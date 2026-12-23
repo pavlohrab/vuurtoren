@@ -1,7 +1,6 @@
 // One shelf of Your texts: its header with the shelf's menu, and its covers in a row.
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import type { TextListItem } from "../../services/types.js";
-import { plural } from "../../format.js";
 import { type MenuItem, MenuButton } from "./MenuButton.js";
 import { type DropHow, shelfDrop } from "./shelfDrop.js";
 import type { ShelfRow } from "./shelving.js";
@@ -13,9 +12,33 @@ interface RovingProps {
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }
 
+/** The cover a line up or down, the nearest one across; nothing on a single line. */
+function lineMove(from: HTMLElement, key: string): number | undefined {
+  const down = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+  if (!down) return undefined;
+  const covers = [...(from.closest(".lib-row")?.querySelectorAll<HTMLElement>(".lib-open") ?? [])];
+  const boxes = covers.map((c) => c.getBoundingClientRect());
+  const here = from.getBoundingClientRect();
+  // Half a cover of play: a hovered cover stands a little higher than its line.
+  const beyond = boxes.filter((b) => (b.top - here.top) * down > here.height / 2);
+  if (!beyond.length) return undefined;
+  const line =
+    down > 0 ? Math.min(...beyond.map((b) => b.top)) : Math.max(...beyond.map((b) => b.top));
+  let best: number | undefined;
+  boxes.forEach((b, i) => {
+    if (Math.abs(b.top - line) > here.height / 2) return;
+    if (
+      best === undefined ||
+      Math.abs(b.left - here.left) < Math.abs(boxes[best]!.left - here.left)
+    )
+      best = i;
+  });
+  return best;
+}
+
 /**
- * One bookshelf row: a header (name, count, the shelf's menu) and covers that scroll sideways
- * with snap. Arrow keys move between covers (one tab stop per row). A learner shelf accepts
+ * One shelf: its name and menu, and its covers, which scroll sideways on a phone and wrap on a
+ * computer. Arrow keys move between covers (one tab stop per shelf). A learner shelf accepts
  * dropped covers.
  */
 export function ShelfRowView({
@@ -52,7 +75,7 @@ export function ShelfRowView({
       Home: 0,
       End: row.texts.length - 1,
     };
-    const to = moves[e.key];
+    const to = moves[e.key] ?? lineMove(e.currentTarget, e.key);
     if (to === undefined) return;
     e.preventDefault();
     focusAt(e.currentTarget, to);
@@ -72,17 +95,21 @@ export function ShelfRowView({
         {...dropProps}
       >
         <header className="lib-shelf-head">
-          <h3 className="lib-shelf-title" id={headingId}>
+          <h3 className="k-section-title lib-shelf-title" id={headingId} dir="auto">
             {row.name}
           </h3>
-          <span className="lib-shelf-count">{plural(row.texts.length, "text", "texts")}</span>
           {over ? (
             <span className="lib-drop-hint" role="status">
               Drop to move it here
             </span>
           ) : null}
           {shelfMenu ? (
-            <MenuButton className="lib-shelf-menu" label={`Shelf ${row.name}`} items={shelfMenu} />
+            <MenuButton
+              className="lib-shelf-menu"
+              label={`Shelf ${row.name}`}
+              title={<span dir="auto">{row.name}</span>}
+              items={shelfMenu}
+            />
           ) : null}
         </header>
         {row.texts.length ? (
@@ -96,7 +123,9 @@ export function ShelfRowView({
             )}
           </ul>
         ) : (
-          <p className="lib-shelf-empty">Nothing here yet. Drag covers here.</p>
+          <p className="lib-shelf-empty">
+            Nothing here yet.<span className="lib-empty-drag"> Drag covers here.</span>
+          </p>
         )}
       </section>
     </>
