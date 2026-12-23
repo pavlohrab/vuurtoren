@@ -176,6 +176,13 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");
+  // The first day lasts until the learner does something: answer one card.
+  const firstWord = await page.locator(".review-word").innerText();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: /Easy/ }).click();
+  await expect(page.locator(".review-word")).not.toHaveText(firstWord);
+  // The next card shows before the answer is saved; the count moves after it.
+  await expect(page.locator(".review-progress")).toContainText("1 answered");
   const nextDay = await page.evaluate(() => {
     const next = new Date();
     next.setHours(4, 0, 1, 0);
