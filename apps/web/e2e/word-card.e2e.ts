@@ -201,3 +201,30 @@ test.describe("a long word", () => {
     }
   });
 });
+
+test.describe("the word card at the peek", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("the foot is as tall in every state, and the sentence is not cut", async ({ page }) => {
+    await open(page);
+    await rests(page, "peek");
+    const foot = () =>
+      sheet(page)
+        .locator(".k-wc-foot")
+        .evaluate((el) => el.getBoundingClientRect().height);
+    const want = await foot();
+    const [end, top] = await sheet(page).evaluate((el) => [
+      el.querySelector(".k-wc-dutch")!.getBoundingClientRect().bottom,
+      el.querySelector(".k-wc-foot")!.getBoundingClientRect().top,
+    ]);
+    // Its last line's own space may go under the foot.
+    expect(end).toBeLessThanOrEqual(top! + 5);
+    for (const name of ["A word that loads", "A word that did not load", "afspraak"]) {
+      await page.keyboard.press("Escape");
+      await expect(sheet(page)).toHaveCount(0);
+      await page.getByRole("button", { name, exact: true }).click();
+      await rests(page, "peek");
+      expect(await foot(), name).toBeCloseTo(want, 0);
+    }
+  });
+});

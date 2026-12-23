@@ -343,6 +343,12 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           else s.frame = { y: c.y, t, v: (c.y - frame.y) / (t - frame.t) };
           const past = (c.y - goal) * toward;
           place(past > 0 ? goal + toward * rubber(past) : c.y);
+          // Nothing to see any more: it rests, so the next touch is for the content.
+          if (to !== "closed" && Math.abs(past) < 0.5 && Math.abs(s.frame.v) < 0.02 && s.spring) {
+            s.spring.stop();
+            s.spring = null;
+            land(to);
+          }
         },
       },
     );

@@ -263,6 +263,19 @@ describe("the sheet", () => {
     expect(card()).toHaveAttribute("data-size", "peek");
     expect(card()).toHaveAccessibleName("het huis");
   });
+  it("counts as still once it looks still", async () => {
+    const { user } = await atPeek();
+    await user.click(button("Word details"));
+    const rise = springs.at(-1)!;
+    act(() => rise.opts.onUpdate(40));
+    act(() => rise.opts.onUpdate(0.4));
+    // Fast yet: it goes on.
+    expect(card()).toHaveAttribute("data-moving");
+    await new Promise((r) => setTimeout(r, 40));
+    act(() => rise.opts.onUpdate(0.3));
+    expect(card()).not.toHaveAttribute("data-moving");
+    expect(rise.stop).toHaveBeenCalled();
+  });
   it("as it rises the tabs come in and the foot stays at the screen's bottom", async () => {
     const { user } = await atPeek();
     await user.click(button("Word details"));
