@@ -342,6 +342,24 @@ describe("Your mistakes this week", () => {
     expect(await mistakes(await todaySetup({ events: [...miss, ignored] }))).toBeNull();
   });
 
+  it("I know it after the miss takes the word out, before the miss it does not", async () => {
+    const kit = await todaySetup({ events: [...usedApp(), missed("brug", at(1))] });
+    expect((await mistakes(kit))!.keys).toEqual(["brug"]);
+    await kit.repo.append(stateSet("brug", "known"));
+    expect(await mistakes(kit)).toBeNull();
+    kit.clock.set(AT_9 + MIN);
+    await kit.repo.append(missed("brug", AT_9 + MIN));
+    expect((await mistakes(kit))!.keys).toEqual(["brug"]);
+  });
+
+  it("I know it is for its own meaning", async () => {
+    const kit = await todaySetup({ events: [...usedApp(), missed("bank~bank", at(1))] });
+    await kit.repo.append(stateSet("bank~bench", "known"));
+    expect((await mistakes(kit))!.keys).toEqual(["bank~bank"]);
+    await kit.repo.append(stateSet("bank", "known"));
+    expect(await mistakes(kit)).toBeNull();
+  });
+
   it("a right answer on Review takes the word out, Again does not", async () => {
     const start = [...usedApp(), missed("brug", at(1))];
     for (const [rating, left] of [

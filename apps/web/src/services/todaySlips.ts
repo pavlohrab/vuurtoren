@@ -190,7 +190,16 @@ export function createTodaySlips(
       const key = keyOf.get(r.cardId);
       return key && r.via !== "practice" && r.rating >= 2 ? [{ key, at: r.at }] : [];
     });
-    const rights = [...w.answers.filter((a) => a.at >= week && a.result >= 0.5), ...reviews];
+    // "I know it" after the miss takes the word out as a right answer does.
+    const marks = (await repo.knownMarks(lang)).map((m) => ({
+      ...m,
+      key: w.moved.get(m.key) ?? m.key,
+    }));
+    const rights = [
+      ...w.answers.filter((a) => a.at >= week && a.result >= 0.5),
+      ...reviews,
+      ...marks,
+    ];
     const open = missesLeft(misses, rights).filter((m) => {
       // Both by the word.
       const word = w.wordOf(m.key);
