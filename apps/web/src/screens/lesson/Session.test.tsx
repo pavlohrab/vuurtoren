@@ -519,3 +519,37 @@ describe("the bottom bar", () => {
     expect(fireEvent.keyDown(bar().getByRole("button", { name: /Got it/ }), held)).toBe(false);
   });
 });
+
+describe("the result of an answer", () => {
+  it("a miss in a topic session comes back once at the end, and not a second time", async () => {
+    const comeBack = createMockServices({ latencyMs: 0 }).comeBack!;
+    const topical = { ...lesson(1)[0]!, topic: "de-het", fromTopic: true as const };
+    const app = await run(TOPIC, {
+      more: { startTopicPractice: vi.fn(async () => [topical]), comeBack },
+    });
+    await app.user.keyboard("2");
+    await next();
+    await app.user.keyboard("{Enter}");
+    expect(await screen.findByText(/Missed earlier/)).toBeVisible();
+    await app.user.keyboard("2");
+    await next();
+    await app.user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+  });
+
+  it.each([
+    ["right", "1"],
+    ["wrong", "2"],
+  ])("Where you met it stands under a %s answer, with the sentence", async (_name, key) => {
+    const met = "Ze woont in een mooie stad met veel grachten.";
+    const app = await run(WORDS, {
+      more: {
+        startPractice: vi.fn(async () => [{ ...lesson(1)[0]!, metIn: { text: met } }]),
+      },
+    });
+    await app.user.keyboard(key);
+    await next();
+    const line = screen.getByText(/Where you met it:/).closest("p");
+    expect(line).toHaveTextContent(met);
+  });
+});
