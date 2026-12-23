@@ -225,6 +225,29 @@ describe("live practice", () => {
     expect(session.length).toBeGreaterThan(0);
   });
 
+  it("does not count a sentence as shown when its answer could not be saved", async () => {
+    backend();
+    const { repo } = await setup();
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    };
+    const services = createLiveServices(repo, { platform: { fetch, storage } });
+    const lesson = await services.startPractice({ size: 8, skills: ["recall"] });
+    const ex = lesson.find((x) => x.prompt.sentence)!;
+    const kept = () =>
+      JSON.stringify([...data].filter(([, v]) => v.includes(ex.prompt.sentence!)));
+    const before = kept();
+    vi.spyOn(repo, "append").mockRejectedValueOnce(new Error("disk full"));
+    const attempt = { exerciseId: ex.id, answer: ex.answer, hintsUsed: 0, ms: 1500 };
+    await expect(services.answerExercise(ex, attempt)).rejects.toThrow("disk full");
+    expect(kept()).toBe(before);
+    await services.answerExercise(ex, attempt);
+    expect(kept()).not.toBe(before);
+  });
+
   it("schedules a pair with its skill's own parameters once the skill is tuned", async () => {
     backend();
     const { repo, services } = await setup();
