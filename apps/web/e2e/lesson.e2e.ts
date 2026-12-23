@@ -652,6 +652,64 @@ test("a day's end: the second lesson starts from the first one's end (412)", asy
   await expect(page.getByRole("link", { name: /^(Stop here|Back to Today)/ })).toBeVisible();
 });
 
+/* ---------- Around the end of a lesson ---------- */
+
+for (const size of [
+  { width: 412, height: 915 },
+  { width: 915, height: 412 },
+  { width: 412, height: 520 },
+]) {
+  test.describe(`the new version notice at ${size.width} x ${size.height}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+    test("stands above the lesson's button", async ({ page }) => {
+      await movement(page, false);
+      await threeKinds(page);
+      await page.locator(".practice-card .ex-choice").first().click();
+      await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+      await finishAll(page);
+      // The notice comes with a new build only, so its box is put in by hand.
+      const over = await page.evaluate(() => {
+        const note = document.body.appendChild(document.createElement("div"));
+        note.className = "pwa-update";
+        note.textContent = "A new version is ready";
+        const go = document.querySelector(".ex-continue")!.getBoundingClientRect();
+        return note.getBoundingClientRect().bottom - go.top;
+      });
+      expect(over).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+for (const [title, stacked] of [
+  ["Word order", false],
+  ["Separable verbs in the perfect tense and after modal verbs", true],
+] as const) {
+  test(`the end of a topic, buttons ${stacked ? "under each other" : "side by side"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await movement(page, false);
+    await page.goto("/lesson?demo&day=kinds");
+    await expect(page.locator(".practice-card .ex-ask")).toBeVisible();
+    // The end's own styles are there now; the two buttons with a title of this length.
+    const [again, back, row] = await page.evaluate((name) => {
+      const host = document.body.appendChild(document.createElement("div"));
+      host.innerHTML = `<div class="ld" style="width:380px"><div class="ld-acts ld-acts-topic">
+        <button class="k-btn k-btn--secondary k-btn--lg">Practice again</button>
+        <a class="k-btn k-btn--primary k-btn--lg">Back to ${name}</a></div></div>`;
+      return ["button", "a", ".ld-acts"].map((of) =>
+        host.querySelector(of)!.getBoundingClientRect().toJSON(),
+      );
+    }, title);
+    if (stacked) {
+      expect(back!.bottom).toBeLessThanOrEqual(again!.top);
+      expect(back!.width).toBe(row!.width);
+      expect(again!.width).toBe(row!.width);
+    } else expect(back!.top).toBe(again!.top);
+  });
+}
+
 /* ---------- The parts that a lesson and Review share, on the gallery (/elements) ---------- */
 
 const FRAMES = [

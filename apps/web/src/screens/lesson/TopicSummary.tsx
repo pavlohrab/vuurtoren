@@ -67,7 +67,7 @@ export function TopicSummary({
           skipped: no Dutch voice is available in this browser.
         </p>
       ) : null}
-      <div className="ld-acts">
+      <div className="ld-acts ld-acts-topic">
         <Button size="lg" onClick={onAgain}>
           Practice again
         </Button>

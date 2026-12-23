@@ -2561,7 +2561,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .pwa-update {
   position: fixed;
   right: calc(16px + var(--safe-right));
-  bottom: calc(16px + var(--safe-bottom));
+  bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + 16px);
   z-index: 85;
   display: flex;
   align-items: center;

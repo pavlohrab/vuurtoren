@@ -100,6 +100,15 @@
 .ld .ld-room {
   visibility: hidden;
 }
+/* The end of a topic: a title that does not fit beside "Practice again" puts both buttons under
+   each other at full width, and the filled one, the last, comes first. */
+.ld-acts-topic {
+  flex-wrap: wrap-reverse;
+}
+.ld-acts.ld-acts-topic > .k-btn {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 .ld-acts > .ld-place {
   flex: 1 1 9rem;
   min-height: 48px;
