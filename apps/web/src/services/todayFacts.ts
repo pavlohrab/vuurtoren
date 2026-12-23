@@ -151,7 +151,11 @@ export function createTodayFacts(
           : null,
         remembered(clock()),
       ];
-      return used.reduce((a, b) => (b && (!a || b.at >= a.at) ? b : a), null)?.part ?? null;
+      const last = used.reduce((a, b) => (b && (!a || b.at >= a.at) ? b : a), null)?.part ?? null;
+      // The exam page writes no part, also on the way back from one: the last attempt names it.
+      if (last?.kind === "exam" && last.part === null && exam)
+        return { kind: "exam", part: examPartName(exam.part) };
+      return last;
     },
 
     async commonWordsAgain() {

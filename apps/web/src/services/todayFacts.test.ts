@@ -238,8 +238,20 @@ describe("the part used last", () => {
     const { services } = await setup({ events: examTaken(DAY0 - DAY) });
     rememberPart({ kind: "talk" }, DAY0 - 2 * DAY);
     expect(await services.lastPart()).toEqual({ kind: "exam", part: "Lezen" });
+    // The exam page writes no part: the name stays the one of the last attempt.
     rememberPart({ kind: "exam", part: null }, DAY0);
-    expect(await services.lastPart()).toEqual({ kind: "exam", part: null });
+    expect(await services.lastPart()).toEqual({ kind: "exam", part: "Lezen" });
+    rememberPart({ kind: "talk" }, DAY0 + HOUR);
+    expect(await services.lastPart()).toEqual({ kind: "talk" });
+  });
+
+  it("the exam page names the newest attempt, also after practice in that part", async () => {
+    const { services, clock } = await setup({
+      events: [...examTaken(DAY0 - 2 * DAY, "knm"), ...examTaken(DAY0 - DAY)],
+    });
+    rememberPart({ kind: "exam", part: "Lezen" }, clock.now() - HOUR);
+    rememberPart({ kind: "exam", part: null }, clock.now());
+    expect(await services.lastPart()).toEqual({ kind: "exam", part: "Lezen" });
   });
 
   it("the other device sees an answer, not a page that was only opened", async () => {
@@ -290,7 +302,8 @@ describe("the part used last", () => {
       expect(await services.lastPart()).toEqual({ kind: "exam", part: "Lezen" });
     }
     localStorage.setItem(KEY, JSON.stringify({ kind: "exam", part: 5, at }));
-    expect(await services.lastPart()).toEqual({ kind: "exam", part: null });
+    // Without an attempt there is no name to take instead.
+    expect(await (await setup()).services.lastPart()).toEqual({ kind: "exam", part: null });
   });
 
   it("blocked storage breaks nothing", async () => {
