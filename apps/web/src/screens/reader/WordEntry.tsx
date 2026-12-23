@@ -65,7 +65,7 @@ const asList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
 /** "is" / "heeft" for the perfect, when it's known. */
-function helperOf(f: Record<string, unknown>): string | null {
+export function helperOf(f: Record<string, unknown>): string | null {
   // aux_best: decided when the pack was built (Wiktionary, curated lists, Tatoeba); aux_nl: the
   // Dutch Wiktionary's alone, in packs built without the sentences.
   const aux = asString(f["aux"]) ?? asString(f["aux_best"]) ?? asString(f["aux_nl"]);
@@ -184,12 +184,18 @@ export function CardForms({
   surface,
   onSay,
   all: showAll = false,
+  commas = false,
+  word,
 }: {
   entry: Entry;
   surface: string;
   onSay?: ((text: string) => void) | undefined;
   /** Every form, no toggle (the full entry). */
   all?: boolean;
+  /** The new card: commas, no dots. */
+  commas?: boolean;
+  /** Said with "All forms", so the button names its word. */
+  word?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [tapped, setTapped] = useState<Row | null>(null);
@@ -226,11 +232,18 @@ export function CardForms({
       </table>
       {tapped ? (
         <p className="card-forms-said" role="status">
-          ▶ <span lang="nl">{tapped.form}</span> · {tapped.what}
+          ▶ <span lang="nl">{tapped.form}</span>
+          {commas ? ", " : " · "}
+          {tapped.what}
         </p>
       ) : null}
       {!showAll && all.length > short.length ? (
-        <button type="button" className="k-link card-forms-all" onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          className="k-link card-forms-all"
+          onClick={() => setOpen(!open)}
+          {...(word ? { "aria-label": `${open ? "Fewer forms" : "All forms"} of ${word}` } : {})}
+        >
           {open ? "Fewer forms" : "All forms"}
         </button>
       ) : null}
@@ -242,7 +255,7 @@ export function CardForms({
  * The meaning: one line when the sentence's meaning is the dictionary's; when they differ, both
  * ("Here: for a moment" and "Dictionary: equal, even; just").
  */
-export function CardMeaning({ word }: { word: InspectorEntry }) {
+export function CardMeaning({ word, commas = false }: { word: InspectorEntry; commas?: boolean }) {
   const dictionary = word.glosses[0] ?? null;
   const here =
     word.sentenceGloss ??
@@ -267,13 +280,16 @@ export function CardMeaning({ word }: { word: InspectorEntry }) {
     <p className="card-meaning">
       {one ?? <span className="card-meaning-none">No meaning yet</span>}
       {one && word.glossNote && word.glossNote !== "in this sentence" ? (
-        <span className="k-gloss-note"> · {word.glossNote}</span>
+        <span className="k-gloss-note">
+          {commas ? ", " : " · "}
+          {word.glossNote}
+        </span>
       ) : null}
     </p>
   );
 }
 
-const POS_NAME: Record<string, string> = {
+export const POS_NAME: Record<string, string> = {
   verb: "verb",
   noun: "noun",
   adj: "adjective",
@@ -319,7 +335,8 @@ function SenseAction({
   word,
   onStudy,
   busy,
-}: { row: SenseCard; word: InspectorEntry } & SenseStudy) {
+  named = false,
+}: { row: SenseCard; word: InspectorEntry; named?: boolean } & SenseStudy) {
   const own = row.key === word.key;
   if (row.state === "learning" || row.state === "known")
     return (
@@ -340,7 +357,7 @@ function SenseAction({
         disabled={busy}
         onClick={() => onStudy(row)}
       >
-        Learn
+        {named ? `${first ? "Learn next" : "Learn"} “${row.gloss}”` : "Learn"}
       </button>
     </span>
   );
@@ -357,15 +374,18 @@ export function CardSenses({
   onOpen,
   onStudy,
   busy,
+  card = false,
 }: {
   word: InspectorEntry;
   entry: Entry;
   onOpen?: ((word: string) => void) | undefined;
+  /** The new card: the meaning here is above the list, Learn is named, commas, no dots. */
+  card?: boolean;
 } & SenseStudy) {
   const senses: EntrySense[] = entry.extras?.senses?.length
     ? [...entry.extras.senses.filter((s) => !s.mark), ...entry.extras.senses.filter((s) => s.mark)]
     : entry.glosses.map((gloss) => ({ gloss }));
-  if (!senses.length) return <CardMeaning word={word} />;
+  if (!senses.length) return card ? null : <CardMeaning word={word} />;
   const here =
     word.sentenceGloss ?? (word.glossNote === "in this sentence" ? word.glosses[0] : null);
   // The meaning the sentence uses was decided once, when the card was opened, and is the one
@@ -378,7 +398,7 @@ export function CardSenses({
   const list = senses;
   return (
     <div className="card-senses">
-      {here && hereAt < 0 ? (
+      {here && hereAt < 0 && !card ? (
         <p className="card-senses-here" data-peek="">
           <span className="card-here">in this sentence</span> {here}
         </p>
@@ -391,7 +411,13 @@ export function CardSenses({
           // Two meanings with the same key ("to hold, …" twice) are one card: Study on the first.
           const first = word.senseCards?.find((r) => r.key === row?.key) === row;
           const act = row ? (
-            <SenseAction row={row} word={word} onStudy={first ? onStudy : undefined} busy={busy} />
+            <SenseAction
+              row={row}
+              word={word}
+              onStudy={first ? onStudy : undefined}
+              busy={busy}
+              named={card}
+            />
           ) : null;
           return (
             <li
@@ -401,7 +427,7 @@ export function CardSenses({
               // The phone's peek shows one meaning: this sentence's, else the first.
               {...(n === hereAt || (!here && hereAt < 0 && n === 0) ? { "data-peek": "" } : {})}
             >
-              {act}
+              {card ? null : act}
               <span className="card-sense-gloss">
                 {s.gloss}
                 {n === hereAt ? <span className="card-here">in this sentence</span> : null}
@@ -409,10 +435,10 @@ export function CardSenses({
               </span>
               {s.synonyms?.length ? (
                 <span className="card-sense-same">
-                  <span className="card-sense-label">same meaning</span>
+                  <span className="card-sense-label">{card ? "Same meaning" : "same meaning"}</span>
                   {s.synonyms.slice(0, 4).map((w, k) => (
                     <span key={w}>
-                      {k ? " · " : ""}
+                      {k ? (card ? ", " : " · ") : card ? " " : ""}
                       {onOpen && !w.includes(" ") ? (
                         <button
                           type="button"
@@ -436,6 +462,8 @@ export function CardSenses({
                   {ex.en ? <span className="card-sense-en">{ex.en}</span> : null}
                 </span>
               ))}
+              {/* The new card has Learn under the meaning. */}
+              {card ? act : null}
             </li>
           );
         })}
@@ -450,13 +478,17 @@ export function CardRelated({
   onOpen,
   full = false,
   withSame = true,
+  folded = false,
 }: {
   entry: Entry;
   onOpen?: ((word: string) => void) | undefined;
   full?: boolean;
   /** Same meaning as a row (off when the meanings show it under their own sense). */
   withSame?: boolean;
+  /** The new card: commas, and each row's first six with the rest behind "+5". */
+  folded?: boolean;
 }) {
+  const [unfolded, setUnfolded] = useState<string[]>([]);
   const { same: sameWords, opposite } = related(entry);
   const same = withSame ? sameWords : [];
   const family = entry.family ?? [];
@@ -471,36 +503,54 @@ export function CardRelated({
   if (!shown.length) return null;
   return (
     <dl className="card-related">
-      {shown.map(([label, words]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>
-            {words.map((w, k) => (
-              <span key={w}>
-                {k ? <span className="card-dot"> · </span> : null}
-                {onOpen && !w.includes(" ") ? (
-                  <button type="button" className="card-word" lang="nl" onClick={() => onOpen(w)}>
-                    {w}
-                  </button>
-                ) : (
-                  <span className="card-word" data-plain="" lang="nl">
-                    {w}
-                  </span>
-                )}
-              </span>
-            ))}
-            {!full && label === "Family" && family.length > 6 ? (
-              <span className="card-more">+{family.length - 6}</span>
-            ) : null}
-          </dd>
-        </div>
-      ))}
+      {shown.map(([label, list]) => {
+        const hidden = folded && !unfolded.includes(label) ? Math.max(0, list.length - 6) : 0;
+        const words = hidden ? list.slice(0, 6) : list;
+        return (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {words.map((w, k) => (
+                <span key={w}>
+                  {k ? <span className="card-dot">{folded ? ", " : " · "}</span> : null}
+                  {onOpen && !w.includes(" ") ? (
+                    <button type="button" className="card-word" lang="nl" onClick={() => onOpen(w)}>
+                      {w}
+                    </button>
+                  ) : (
+                    <span className="card-word" data-plain="" lang="nl">
+                      {w}
+                    </span>
+                  )}
+                </span>
+              ))}
+              {!full && label === "Family" && family.length > 6 ? (
+                <span className="card-more">+{family.length - 6}</span>
+              ) : null}
+              {hidden ? (
+                <button
+                  type="button"
+                  className="k-link card-more"
+                  aria-label={`${hidden} more in ${label}`}
+                  onClick={() => setUnfolded([...unfolded, label])}
+                >
+                  +{hidden}
+                </button>
+              ) : null}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
 
-export function levelLine(zipf: number | undefined, level: string | undefined | null): string {
-  return [frequencyLabel(zipf), level ? `about ${level}` : null].filter(Boolean).join(" · ");
+export function levelLine(
+  zipf: number | undefined,
+  level: string | undefined | null,
+  between = " · ",
+): string {
+  return [frequencyLabel(zipf), level ? `about ${level}` : null].filter(Boolean).join(between);
 }
 
 /** The card's last line: how common the word is, then its level (no Full entry). */
