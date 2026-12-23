@@ -49,6 +49,11 @@ describe("the places", () => {
     expect(poses(box).names).toBe(false);
     expect(phone.names).toBe(true);
   });
+  it("the names of the towns come from 350 px", () => {
+    const box = { H: 700, wide: false, M: 24, end: { 1: 177, 2: 282, 3: 247 }, by: 620 };
+    expect(poses({ ...box, W: 349 }).names).toBe(false);
+    expect(poses({ ...box, W: 350 }).names).toBe(true);
+  });
 });
 
 describe("the moves", () => {
@@ -212,6 +217,34 @@ describe("the story", () => {
     expect(when["ivy"]).toBeGreaterThan(0.8);
     expect(when["moss"]! - when["ivy"]!).toBeCloseTo(1, 1);
     expect(when["rust"]! - when["moss"]!).toBeCloseTo(1, 1);
+  });
+
+  it("at three quick taps the light starts from dark", () => {
+    const s = at(0);
+    s.next();
+    run(s, 0.3);
+    s.next();
+    run(s, 0.3);
+    expect(s.cur.beam).toBeGreaterThan(0.1);
+    s.next();
+    expect([s.lamp, s.cur.beam, s.vel.beam]).toEqual([true, 0, 0]);
+  });
+
+  it("the lamp throws five sparks, which live 1.3 s", () => {
+    const s = at(2);
+    const start = s.now;
+    s.ignite();
+    expect(s.sparks.map((k) => [k.angle, k.far, +(k.at - start).toFixed(2)])).toEqual([
+      [-2.6, 9, 0],
+      [-2.05, 13, 0.04],
+      [-1.5, 9, 0.08],
+      [-0.95, 13, 0.12],
+      [-0.4, 9, 0.16],
+    ]);
+    run(s, 1.25);
+    expect(s.sparks).toHaveLength(5);
+    run(s, 0.3);
+    expect(s.sparks).toHaveLength(0);
   });
 
   it("the ship becomes You when the day has opened over the coast", () => {

@@ -17,7 +17,7 @@ import { Story, type Step } from "./story.js";
  * "2b" and "3"; and `.st-day`, a second copy of "3".
  *
  * The stage listens to all input itself, and to the arrow keys wherever the focus is. The page
- * adds no listener for them.
+ * adds no listener for them. They do nothing while the root is inside an `inert` element.
  */
 export interface StageOptions {
   dark: boolean;
@@ -31,6 +31,8 @@ export interface StageOptions {
   start: "draw" | "drawn";
   onStep(step: Step, lamp: boolean): void;
   onLeave(how: "start" | "skip"): void;
+  /** The daylight has reached the top of the page, or has left it. */
+  onHigh?(high: boolean): void;
 }
 
 export interface Stage {
@@ -326,7 +328,11 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       m.reach;
     const toSkip = Math.hypot(W - 44 - safeSide - cur.lx, 36 + safeTop - cur.ly);
     root.toggleAttribute("data-dawn", map && day > 0.03);
-    root.toggleAttribute("data-high", map && day * m.reach > toSkip);
+    const high = map && day * m.reach > toSkip;
+    if (high !== root.hasAttribute("data-high")) {
+      root.toggleAttribute("data-high", high);
+      o.onHigh?.(high);
+    }
     root.toggleAttribute("data-morning", map && day > toText);
     root.toggleAttribute("data-full", map && day > 0.985);
     if (day !== lastDay) {
@@ -541,7 +547,11 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       const dy = e.clientY - down.y;
       down = null;
       if ((e.target as Element).closest("button")) return;
-      if (story.step === 0 && Math.hypot(dx, dy) < 12) return begin();
+      if (story.step === 0 && Math.hypot(dx, dy) < 12) {
+        // The button turns on under this tap, so the click of the same tap counts as its second.
+        tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+        return begin();
+      }
       if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       if (dx < 0) next();
       else back();
@@ -558,7 +568,12 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || root.closest("[inert]")) return;
+      // A held key does one step. Enter would press the button again with each repeat.
+      if (e.repeat) {
+        if (e.key === "Enter") e.preventDefault();
+        return;
+      }
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") back();
     },

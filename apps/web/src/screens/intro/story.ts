@@ -186,7 +186,8 @@ export class Story {
     this.away = LIT;
     if (!this.still) {
       this.cur.th = this.soft.th = -Math.PI * 0.97;
-      this.vel.th = 0;
+      // A light that is still going out would flip to the other side, so it starts from dark.
+      this.vel.th = this.cur.beam = this.vel.beam = 0;
       this.sparks = [-2.6, -2.05, -1.5, -0.95, -0.4].map((angle, i) => ({
         at: this.now + i * 0.04,
         angle,

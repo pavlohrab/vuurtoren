@@ -44,6 +44,7 @@ let root: HTMLElement;
 let stage: Stage;
 let steps: [number, boolean][];
 let left: string[];
+let highs: boolean[];
 
 /** Both observers: a test calls `tell` for the browser. */
 class Watcher {
@@ -97,7 +98,7 @@ function drag(from: [number, number], to: [number, number]) {
       .dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY }));
 }
 const key = (init: KeyboardEventInit, on: EventTarget = document.body) =>
-  on.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+  on.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 
 function open(o: Partial<StageOptions> = {}): Stage {
   stage = createStage(root, {
@@ -108,6 +109,7 @@ function open(o: Partial<StageOptions> = {}): Stage {
     start: "drawn",
     onStep: (step, lamp) => steps.push([step, lamp]),
     onLeave: (how) => left.push(how),
+    onHigh: (high) => highs.push(high),
     ...o,
   });
   return stage;
@@ -132,6 +134,7 @@ beforeEach(() => {
   hidden = false;
   steps = [];
   left = [];
+  highs = [];
   let id = 0;
   vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => {
     frames.set(++id, f);
@@ -175,6 +178,31 @@ describe("taps", () => {
     click(button(), { t: 1310, x: 210, y: 805 });
     expect(scene()).toEqual(["2", "on"]);
   });
+  it("a double tap is one within 300 ms and 30 px", async () => {
+    await openAt(1);
+    click(button(), { t: 1000, x: 200, y: 800 });
+    click(button(), { t: 1299, x: 229, y: 800 });
+    expect(scene()).toEqual(["2", "off"]);
+    click(button(), { t: 1300, x: 200, y: 800 });
+    expect(scene()).toEqual(["2", "on"]);
+    click(button(), { t: 1310, x: 230, y: 800 });
+    expect(scene()).toEqual(["3", "off"]);
+  });
+  it("the tap on the logo does not also press the button that appears under it", async () => {
+    await openAt(0);
+    const at = (type: string, on: Element, t: number, detail: number) => {
+      const e = new MouseEvent(type, { bubbles: true, detail, clientX: 200, clientY: 830 });
+      Object.defineProperty(e, "timeStamp", { value: t });
+      on.dispatchEvent(e);
+    };
+    const canvas = root.querySelector("canvas")!;
+    at("pointerdown", canvas, 5000, 0);
+    at("pointerup", canvas, 5000, 0);
+    at("click", button(), 5001, 1);
+    expect(steps).toEqual([[1, false]]);
+    at("click", button(), 5400, 1);
+    expect(scene()).toEqual(["2", "off"]);
+  });
   it("a quick tap at another place counts", async () => {
     await openAt(1);
     click(button(), { t: 1000, x: 60, y: 800 });
@@ -211,6 +239,37 @@ describe("taps", () => {
     expect(scene()).toEqual(["1", "off"]);
     for (const held of ["altKey", "ctrlKey", "metaKey"]) key({ key: "ArrowRight", [held]: true });
     expect(scene()).toEqual(["1", "off"]);
+  });
+  it("a key held down does one step at most", async () => {
+    await openAt(0);
+    key({ key: "ArrowRight" });
+    for (let i = 0; i < 10; i++) key({ key: "ArrowRight", repeat: true });
+    expect(steps).toEqual([[1, false]]);
+    key({ key: "ArrowRight" });
+    key({ key: "ArrowLeft", repeat: true });
+    expect(scene()).toEqual(["2", "off"]);
+    expect(left).toEqual([]);
+  });
+  it("Enter held down on the button presses it once", async () => {
+    await openAt(1);
+    // The browser clicks on each keydown that is not prevented.
+    expect(key({ key: "Enter" }, button())).toBe(true);
+    expect(key({ key: "Enter", repeat: true }, button())).toBe(false);
+  });
+  it("the arrow keys do nothing while the page is inert", async () => {
+    await openAt(1);
+    const around = document.createElement("div");
+    document.body.append(around);
+    around.append(root);
+    for (const el of [root, around]) {
+      el.setAttribute("inert", "");
+      key({ key: "ArrowRight" });
+      expect(scene()).toEqual(["1", "off"]);
+      el.removeAttribute("inert");
+    }
+    key({ key: "ArrowRight" });
+    expect(scene()).toEqual(["2", "off"]);
+    around.remove();
   });
   it("the lamp itself can be tapped", async () => {
     await openAt(2);
@@ -377,6 +436,87 @@ describe("the page", () => {
       throw new Error("blocked");
     });
     expect(canDraw()).toBe(false);
+  });
+});
+
+describe("in step with the mock", () => {
+  /** The heights that the mock's page has at 412 x 892. jsdom measures nothing. */
+  function measured() {
+    const set = (selector: string, sizes: Record<string, number>) => {
+      for (const el of root.querySelectorAll(selector))
+        for (const [name, value] of Object.entries(sizes))
+          Object.defineProperty(el, name, { get: () => value, configurable: true });
+    };
+    set(".st-top", { offsetTop: 14, offsetHeight: 44 });
+    set(".st-btn", { offsetHeight: 54, offsetWidth: 364 });
+    for (const [id, height] of Object.entries({ 1: 105, 2: 70, "2b": 175, 3: 140 }))
+      set(`.st-txt[data-t="${id}"]`, { offsetHeight: height });
+  }
+  const PAGE = ["dawn", "morning", "high", "full"] as const;
+  const read = (): Record<string, string | boolean> => ({
+    off: tower().dataset.off!,
+    ...Object.fromEntries(
+      ["lit", "door", "window"].map((k) => [k, tower().hasAttribute(`data-${k}`)]),
+    ),
+    ...Object.fromEntries(PAGE.map((k) => [k, root.hasAttribute(`data-${k}`)])),
+  });
+  /** What changes, and after how many frames of 1/60 s. */
+  function changes(call: () => void, count: number): string[] {
+    const out: string[] = [];
+    let was = read();
+    call();
+    for (let i = 0; i <= count; i++) {
+      if (i) frame();
+      const is = read();
+      for (const k in is) if (is[k] !== was[k]) out.push(`${i}: ${k} ${is[k]}`);
+      was = is;
+    }
+    return out;
+  }
+
+  // Taken from the mock's page, its clock moved by hand.
+  it("the tower and the page change when the mock's do", async () => {
+    measured();
+    await openAt(0);
+    run(3);
+    expect(changes(stage.next, 360), "0 to 1").toEqual(["214: lit false", "234: off mist"]);
+    expect(changes(stage.next, 240), "1 to 2").toEqual(["43: door true", "61: window true"]);
+    expect(changes(stage.next, 300), "the lamp").toEqual([
+      "0: off mist glass light",
+      "0: lit true",
+      "58: off mist glass light ivy",
+      "118: off mist glass light ivy moss",
+      "178: off mist ivy moss rust glass light",
+    ]);
+    expect(changes(stage.next, 360), "2 to 3").toEqual([
+      "0: door false",
+      "0: window false",
+      "63: dawn true",
+      "80: morning true",
+      "94: high true",
+      "117: full true",
+    ]);
+    expect(changes(stage.back, 240), "back from the map").toEqual([
+      "0: off mist",
+      "0: lit false",
+      "1: dawn false",
+      "1: morning false",
+      "1: high false",
+      "1: full false",
+      "43: door true",
+      "61: window true",
+    ]);
+  });
+
+  it("says when the day reaches the top, and when it leaves it", async () => {
+    await openAt(3);
+    expect(highs).toEqual([]);
+    stage.next();
+    run(5);
+    expect(highs).toEqual([true]);
+    stage.back();
+    run(1);
+    expect(highs).toEqual([true, false]);
   });
 });
 
