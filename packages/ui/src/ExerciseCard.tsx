@@ -536,7 +536,9 @@ export function ExerciseCard({
         ? e.prompt.text
         : e.kind === "use"
           ? (feedback?.better ?? submitted ?? e.answer)
-          : (e.prompt.sentence ?? e.answer);
+          : e.kind === "gender"
+            ? `${e.answer} ${e.prompt.text}`
+            : (e.prompt.sentence ?? e.answer);
   const resultSpeech = e.kind === "word-choice" ? (e.prompt.speak ?? resultDutch) : resultDutch;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
@@ -976,7 +978,7 @@ export function ExerciseCard({
               <SpeakButton
                 onClick={() => say(resultSpeech)}
                 label={
-                  e.kind === "word-choice" || e.kind === "meaning-choice"
+                  e.kind === "word-choice" || e.kind === "meaning-choice" || e.kind === "gender"
                     ? "Play the Dutch word"
                     : "Play the sentence"
                 }
@@ -994,7 +996,7 @@ export function ExerciseCard({
               ) : onWord ? (
                 <WordText
                   text={resultDutch}
-                  onWord={(form, el) => onWord(form, e.prompt.sentence ?? e.answer, el)}
+                  onWord={(form, el) => onWord(form, e.prompt.sentence ?? resultDutch, el)}
                 />
               ) : (
                 resultDutch
@@ -1010,7 +1012,12 @@ export function ExerciseCard({
             <p className="ex-dutch" lang="nl">
               <LetterDiff answer={e.answer} given={submitted ?? ""} />
             </p>
-          ) : !typedMiss && resultDutch !== e.answer && !feedback.correct && e.kind !== "use" ? (
+          ) : !typedMiss &&
+            resultDutch !== e.answer &&
+            !feedback.correct &&
+            e.kind !== "use" &&
+            // "het jaar" above has the answer.
+            e.kind !== "gender" ? (
             <p>
               Answer:{" "}
               <strong className="ex-dutch" lang="nl">

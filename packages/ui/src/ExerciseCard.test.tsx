@@ -261,6 +261,42 @@ describe("ExerciseCard Enter after the speaker", () => {
   });
 });
 
+describe("ExerciseCard de or het", () => {
+  const exercise = {
+    id: "g1",
+    kind: "gender",
+    skill: "gender",
+    key: "jaar",
+    instruction: "de or het?",
+    prompt: { text: "jaar" },
+    choices: ["de", "het"],
+    answer: "het",
+  } as Exercise;
+
+  it.each([
+    ["right", true, "het"],
+    ["wrong", false, "de"],
+  ])("says the article with the noun after a %s answer", async (_, correct, submitted) => {
+    const onSpeak = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={vi.fn()}
+        onContinue={vi.fn()}
+        onSpeak={onSpeak}
+        feedback={{ correct }}
+        submitted={submitted}
+      />,
+    );
+    const strip = screen.getByRole("status");
+    expect(strip.querySelector(".ex-strip-dutch")).toHaveTextContent("het jaar");
+    expect(strip).not.toHaveTextContent("Answer:");
+    await user.click(screen.getByRole("button", { name: "Play the Dutch word" }));
+    expect(onSpeak).toHaveBeenLastCalledWith("het jaar", undefined);
+  });
+});
+
 describe("ExerciseProgress (G9, G10)", () => {
   it("the progress bar scales to its share and has no shine", () => {
     const { container } = render(<ExerciseProgress done={3} total={10} />);
