@@ -26,6 +26,7 @@ export { newInImport } from "./second-import.js";
 export type { WordFacts } from "./projections.js";
 export { PROJECTION_VERSION, createRepository } from "./repository.js";
 export { ensureStartDay } from "./today.js";
+export { type Turn, takeTurn } from "./turns.js";
 export type { VuurtorenRepository, RepositoryOptions, RepositoryProbe } from "./repository.js";
 export type { SyncDb, SqlRow } from "./driver-core.js";
 export { projectConversations } from "./conversations.js";

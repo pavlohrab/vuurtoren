@@ -23,7 +23,7 @@ import {
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
-import type { HeldPlan, VuurtorenRepository } from "@app/db";
+import { type HeldPlan, type VuurtorenRepository, takeTurn } from "@app/db";
 import { startStop } from "./startStop.js";
 import {
   type PlanSources,
@@ -70,6 +70,8 @@ export interface LiveTodayDeps {
   ready?: () => Promise<boolean>;
   /** Resolves when a sync of this study day has ended, at once when none is set up. */
   synced?: (day: number) => Promise<void>;
+  /** Writes the start day when there is none yet: the plan reads it. */
+  startDay?: () => Promise<void>;
   storage?: KeyValueStorage;
   now?: () => number;
 }
@@ -84,7 +86,20 @@ const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items)
 const topicTitle = (id: string | undefined): string => (id && grammarTopic(id)?.title) || "Grammar";
 
 export function createLiveToday(deps: LiveTodayDeps) {
-  const { repo } = deps;
+  /** How many wait for the plan now: the screen of today, and the others that show a count of it. */
+  const waits = { first: 0, normal: 0 };
+  /** The plan's calls go as early as the one who waits for it needs, also after they were asked. */
+  const repo = takeTurn(deps.repo, () =>
+    waits.first > 0 ? "first" : waits.normal > 0 ? "normal" : "later",
+  );
+  async function waitingFor<T>(turn: keyof typeof waits, work: () => Promise<T>): Promise<T> {
+    waits[turn]++;
+    try {
+      return await work();
+    } finally {
+      waits[turn]--;
+    }
+  }
   const clock = deps.now ?? Date.now;
 
   /** The answers and reviews in the plan's window, by what they do. */
@@ -229,6 +244,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
 
   async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
+    // The words come from a file and are needed after most reads: loaded while those run.
+    void orElse(async () => deps.starterWords(), []);
+    await deps.startDay?.();
     const settings = await deps.settings();
     const profile = await deps.profile();
     const input = await dayPlanInput({
@@ -357,7 +375,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   };
 
   /** The plan and its refs not done yet, for Review; null without a plan. */
-  async function reviewPlan(): Promise<{ plan: DayPlan; open: ItemRef[] } | null> {
+  async function openRefs(): Promise<{ plan: DayPlan; open: ItemRef[] } | null> {
     const now = await currentPlan();
     if (!now) return null;
     const facts = await doneFacts(now.lang, now.plan);
@@ -390,7 +408,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }, 0);
   }
 
-  return { today, startToday, doneFacts, reviewPlan };
+  return {
+    today: () => waitingFor("first", today),
+    startToday: (opts?: { aiSentences?: boolean }) => waitingFor("first", () => startToday(opts)),
+    doneFacts,
+    /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
+    reviewPlan: (opts?: { later?: boolean | undefined }) =>
+      opts?.later ? openRefs() : waitingFor("normal", openRefs),
+  };
 }
 
 /** `p` or the time is up, whichever comes first. A failure is as good as an end. */

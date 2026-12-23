@@ -110,6 +110,9 @@ function roomOf(pathname: string): "read" | "words" | null {
 /** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
 const READER_PATH = /^\/read\/[^/]+\/?$/;
 
+/** The screens that say what today holds. */
+const SHOWS_TODAY = /^\/(?:$|(?:words|practice|review)(?:\/|$))/;
+
 /** The three-column app frame: sidebar, top bar with content, and the inspector panel. */
 export function AppShell() {
   const services = useServices();
@@ -212,7 +215,8 @@ export function AppShell() {
   // itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
+    // Another screen reads what it shows first: there the count is only in the menu.
+    queryFn: () => services.reviewOverview({ later: !SHOWS_TODAY.test(pathname) }),
     staleTime: 60_000,
   });
   const native = review.data?.native === true;

@@ -6,9 +6,9 @@
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
 import { noteSync } from "./syncSeen.js";
-import { type VuurtorenRepository, ensureStartDay } from "@app/db";
+import { type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
-import { normalizeKey, profileMode } from "@app/core";
+import { normalizeKey, profileMode, studyDayStart } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
 import { dutchVoiceAvailable } from "../practice/speech.js";
 import { createLiveAI } from "./liveAI.js";
@@ -82,7 +82,8 @@ export function createLiveServices(
   const changed = () => learner.changed();
   // Resolved at call time: sync is created below.
   const config = createLiveSettings({
-    repo,
+    // Every screen waits for the settings.
+    repo: takeTurn(repo, () => "first"),
     platform,
     changed,
     languageServer: () => sync.languageServer(),
@@ -315,9 +316,26 @@ export function createLiveServices(
 
   const exam = createLiveExam({ repo, lang, changed });
 
+  /** Languages whose start day was seen since the app opened. */
+  const started = new Set<string>();
+  let starting: Promise<void> | null = null;
+  /**
+   * The start day, on the first open. A joining device may get an earlier one by sync first. The
+   * start of the app and Today both ask for it, and one of them writes it.
+   */
+  const startDay = async (): Promise<void> => {
+    if (sync.firstSyncPending()) return;
+    const l = await lang();
+    const first = takeTurn(repo, () => "first");
+    await (starting ??= ensureStartDay(first, l, Date.now()).finally(() => (starting = null)));
+    started.add(l);
+  };
+
   /** Ends of the syncs that a start, a focus or the timer asked for. */
   let syncedAt = 0;
   const waiting = new Set<() => void>();
+  /** No sync of this study day is on its way that Today has to wait for. */
+  const syncEnded = (day: number) => !sync.configured() || syncedAt >= day;
   const today = createLiveToday({
     repo,
     storage: platform.storage,
@@ -348,9 +366,11 @@ export function createLiveServices(
       // A joining device has no plan of its own before the learner's words are here.
       (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
     synced: (day) =>
-      !sync.configured() || syncedAt >= day
-        ? Promise.resolve()
-        : new Promise((done) => waiting.add(done)),
+      syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
+    // Not before a sync that still runs: it can bring the start day of another device.
+    startDay: async () => {
+      if (syncEnded(studyDayStart(Date.now())) && !started.has(await lang())) await startDay();
+    },
   });
 
   const native = createLiveNative({
@@ -467,8 +487,7 @@ export function createLiveServices(
       if (r.error && r.place) reportSyncFailed(r.place, r.error, r.stopped);
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
-      // The start day, on the first open. A joining device may get an earlier one by sync first.
-      if (!sync.firstSyncPending()) await ensureStartDay(repo, await lang(), Date.now());
+      await startDay();
       return r.changed;
     },
   };
