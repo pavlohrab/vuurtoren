@@ -276,7 +276,8 @@ class MainActivity : TauriActivity() {
     when (code) {
       SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
       SpeechRecognizer.ERROR_CLIENT -> ""
-      SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "permission"
+      // startListening checked our own permission: here it is the recognizer that may not record.
+      SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "unavailable"
       SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
       SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "network"
       SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "busy"
