@@ -65,8 +65,10 @@ export async function writeStudyTables(
   const topics = new Map<string, Set<string>>();
   const lessons = new Map<string, Set<number>>();
   for (const f of facts) {
+    // From a broken event: no language, no time, or one no clock can show. It must not stop an
+    // import or a rebuild.
+    if (typeof f.lang !== "string") continue;
     const day = studyDayStart(f.at);
-    // No time, or one no clock can show, from a broken event. It must not stop a rebuild.
     if (typeof f.at !== "number" || !Number.isFinite(day)) continue;
     const quarter = Math.floor(f.at / QUARTER_MS);
     const last = quarters.get(`${quarter} ${f.lang}`)?.[2] ?? -Infinity;

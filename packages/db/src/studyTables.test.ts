@@ -522,6 +522,22 @@ describe("the tables and the log", () => {
     expect(await repo.eventCount()).toBe(events.length + 1);
   });
 
+  it("an event that names no language is left out, also when the log has one already", async () => {
+    const { repo, driver } = await device();
+    const nameless = [undefined, null, {}, 5].map((lang) => ({ ...exam(D1, 5), lang }) as AppEvent);
+    const good = answered({ key: "kat", kind: "say", correct: true, at: D1 });
+    const result = await repo.importEvents([...nameless, good].map((e, i) => other(NOW - 9 + i, e)));
+    expect(result).toMatchObject({ added: 5, invalid: 0, failed: [] });
+    const days = [{ day: D1, answers: 1, reviews: 0, pages: 0 }];
+    expect(await repo.studyDays("nl", 0)).toEqual(days);
+    const live = await dump(driver);
+    await driver.exec("DELETE FROM meta WHERE key = 'projection_version'");
+    const again = await createRepository(driver, { now: () => NOW });
+    expect(await again.studyDays("nl", 0)).toEqual(days);
+    expect(await dump(driver)).toEqual(live);
+    expect(await driver.exec("SELECT DISTINCT lang FROM last_active")).toEqual([{ lang: "nl" }]);
+  });
+
   it("an event that fails leaves nothing behind in them", async () => {
     const { repo, driver } = await device();
     const broken = answered({ key: "kat", kind: "say", correct: true, at: D1 });
