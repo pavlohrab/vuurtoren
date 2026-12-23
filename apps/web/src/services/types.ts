@@ -13,11 +13,13 @@ import type {
   NextLesson,
   PlanProgress,
   ReadingOutcome,
+  Rung,
   SegmentPlan,
   SentencePairs,
   Skill,
   StaircaseState,
   TopicScore,
+  WordRungRow,
   WordState,
 } from "@app/core";
 import type {
@@ -673,6 +675,10 @@ export interface AppServices
   practiceOverview(): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
+  /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */
+  wordRungs(): Promise<WordRungRow[]>;
+  /** The rung one word counts at, the same as its row in `wordRungs`. */
+  creditRung(key: string): Promise<Rung>;
   /**
    * Build a session: due items first, then new ones, from words you are learning or know.
    * Never writes to Anki.
@@ -747,14 +753,17 @@ export interface AppServices
   }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
-    /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
+    /**
+     * Only these lemma keys (Words filtered by a text, a course unit or a practice session). For a
+     * word merged into another one comes the word that stayed, once, with the names in `asked`.
+     */
     keys?: string[];
     /** With `keys`: also the meaning rows (`houden~love`) of those words, states only. */
     withMeanings?: boolean;
     query?: string;
     limit?: number;
     offset?: number;
-  }): Promise<WordInfo[]>;
+  }): Promise<(WordInfo & { asked?: string[] })[]>;
   /**
    * Native mode: the words of the cards Due today counts, new ones too, earliest due first
    * (Words → Due).

@@ -589,8 +589,9 @@ export type AppEvent =
   /**
    * Native mode: cards changed outside a review: marked known, studied first, their memory
    * recomputed with new FSRS parameters, or a due date moved by reading (a word met without a
-   * lookup, or looked up). Memory and reading changes say what to do (`memory`, `due`) and are
-   * applied to the card as it is then, so they never undo an answer from another device.
+   * lookup, or looked up) or by a missed check of "I know it" (reason "reading" too). These two say
+   * what to do (`memory`, `due`) and are applied to the card as it is then, so they never undo an
+   * answer from another device.
    */
   | {
       type: "NativeCardsChanged";
@@ -664,9 +665,10 @@ export interface NativeCardChange {
   /** New place in the new queue. */
   position?: number;
   /**
-   * Reading moves a review card's due date, judged on the card as it is when applied, and only
-   * while its last answer is still `lastReview` (an answer given since wins): "later" moves a
-   * card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd` due at `at`.
+   * Reading or a missed check moves a review card's due date, judged on the card as it is when
+   * applied, and only while its last answer is still `lastReview` (an answer given since wins):
+   * "later" moves a card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd`
+   * due at `at`.
    */
   due?: { to: "later" | "now"; at: number; days: number; dayEnd: number; lastReview: number };
   /**
@@ -1281,6 +1283,11 @@ export interface PracticeHistory {
   answers: { key: string; skill: Skill; at: number; after?: Due }[];
   /** The plan refs that answers carried. */
   planRefs: { at: number; refs: ItemRef[] }[];
+  /**
+   * When each word was marked "I know it" (`known`), and when that mark went: by Undo, a missed
+   * check or another state. A word added as known has no entry for its first mark.
+   */
+  marks: { key: string; at: number; known: boolean }[];
 }
 
 /** A card without its text. No `schedule`: never answered. */

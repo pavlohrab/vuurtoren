@@ -2,6 +2,8 @@
  * Repository over any `SqlDriver`: appends events and keeps projections in sync, answers queries.
  */
 import {
+  addEvidence,
+  type AppEvidence,
   type AnalyzedToken,
   type OutlineEntry,
   type Skill,
@@ -549,12 +551,72 @@ export async function createRepository(
         get(String(r["key"])).anki = ankiEntry(r);
       }
     }
-    for (const r of await driver.exec(`SELECT * FROM word_overrides WHERE lang = ?${k}`, p)) {
+    // A state and the evidence are of one word under all its names: the word that stayed and the
+    // ones merged into it, which its note still answers to.
+    const moved = await wordsNow(driver, lang);
+    const nowOf = (key: string): string => moved.get(key) ?? key;
+    const names = new Map<string, string[]>();
+    for (const [from, to] of moved) names.set(to, [...(names.get(to) ?? [to]), from]);
+    const namesOf = (word: string): string[] => names.get(word) ?? [word];
+    const wanted = new Set(keys);
+    const kept =
+      keys === undefined
+        ? p
+        : [lang, JSON.stringify([...new Set(keys.flatMap((key) => namesOf(nowOf(key))))])];
+    /** The facts of `word`, under each of its names that was asked for. */
+    const factsOf = (word: string): WordFacts[] =>
+      namesOf(word).flatMap((key) => (keys === undefined || wanted.has(key) ? [get(key)] : []));
+    /** Of the states of one word under its names, the newest. */
+    const states = new Map<string, Row>();
+    /**
+     * Ignore under a name that went stays with that name: a double is ignored to be rid of it,
+     * not of the word it is merged into.
+     */
+    const doubles: Row[] = [];
+    for (const r of await driver.exec(`SELECT * FROM word_overrides WHERE lang = ?${k}`, kept)) {
+      const key = nowOf(String(r["key"]));
+      if (r["state"] === "ignored" && key !== r["key"]) {
+        doubles.push(r);
+        continue;
+      }
+      const held = states.get(key);
+      if (!held || compareHlc(String(held["updated_hlc"]), String(r["updated_hlc"])) < 0)
+        states.set(key, r);
+    }
+    /** The marks I know it of each word, under its names; read only when a word is Learning. */
+    const marked = new Map<string, { name: string; at: number }[]>();
+    if ([...states.values()].some((r) => r["state"] === "learning"))
+      for (const r of await driver.exec(
+        `SELECT key, at FROM known_marks WHERE lang = ?${k}`,
+        kept,
+      )) {
+        const mark = { name: String(r["key"]), at: Number(r["at"]) };
+        const word = nowOf(mark.name);
+        marked.set(word, [...(marked.get(word) ?? []), mark]);
+      }
+    /**
+     * I know it after a missed check: the newer mark wins, and its Undo brings Learning back.
+     * Setting Learning takes the mark of its own name away, so a mark under that name is newer.
+     * Only under another name do the times tell, and those can be of two clocks.
+     */
+    const markWins = (word: string, learning: Row): boolean =>
+      (marked.get(word) ?? []).some(
+        (m) => m.name === learning["key"] || m.at > parseHlc(String(learning["updated_hlc"])).ms,
+      );
+    for (const [key, r] of states) {
       // An empty state is the tombstone left by WordStateCleared.
       if (r["state"] === "") continue;
-      const f = get(String(r["key"]));
-      f.override = String(r["state"]) as WordState;
-      f.markedKnownInAnki = r["marked_anki"] === 1;
+      if (r["state"] === "learning" && markWins(key, r)) continue;
+      for (const f of factsOf(key)) {
+        f.override = String(r["state"]) as WordState;
+        f.markedKnownInAnki = r["marked_anki"] === 1;
+      }
+    }
+    for (const r of doubles) {
+      const name = String(r["key"]);
+      const newer = states.get(nowOf(name));
+      if (newer && compareHlc(String(newer["updated_hlc"]), String(r["updated_hlc"])) > 0) continue;
+      if (keys === undefined || wanted.has(name)) get(name).override = "ignored";
     }
     for (const r of await driver.exec(`SELECT * FROM word_lookups WHERE lang = ?${k}`, p)) {
       const f = get(String(r["key"]));
@@ -574,10 +636,15 @@ export async function createRepository(
       "key, correct, wrong, last_at, last_correct",
       "key",
       `FROM word_evidence WHERE lang = ?${k}`,
-      p,
+      kept,
     )) as [string, number, number, number, number][];
-    for (const [key, correct, wrong, lastAt, lastCorrect] of evidence)
-      get(key).evidence = { correct, wrong, lastAt, lastCorrect: lastCorrect === 1 };
+    const answers = new Map<string, AppEvidence>();
+    for (const [name, correct, wrong, lastAt, lastCorrect] of evidence) {
+      const word = nowOf(name);
+      const own = { correct, wrong, lastAt, lastCorrect: lastCorrect === 1 };
+      answers.set(word, addEvidence(answers.get(word), own));
+    }
+    for (const [word, all] of answers) for (const f of factsOf(word)) f.evidence = all;
     const nowMs = now();
     const out = new Map<string, WordInfo>();
     for (const [key, f] of [...facts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {

@@ -1250,6 +1250,19 @@ export function createMockServices(
       return added ? { addedToDeck: deck } : {};
     },
 
+    // The demo has no answers and no starter ranks: a known word counts as Understand.
+    async wordRungs() {
+      await wait();
+      return [...lexicon.values()]
+        .filter((e) => e.state === "known")
+        .map((e) => ({ key: e.key, rank: null, credit: 1 as const, use: false }));
+    },
+
+    async creditRung(key) {
+      await wait();
+      return lexicon.get(key)?.state === "known" ? 1 : 0;
+    },
+
     async resetWordState(key) {
       await wait();
       const e = lexicon.get(key);

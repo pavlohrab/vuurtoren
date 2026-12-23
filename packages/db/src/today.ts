@@ -252,6 +252,47 @@ export async function answerDays(
   return days;
 }
 
+/**
+ * The marks "I know it" of `keys` and what took them away, oldest first. From the log, since
+ * `known_marks` keeps only the newest mark a word has now.
+ */
+async function markChanges(
+  driver: SqlDriver,
+  lang: string,
+  words: ReadonlyMap<string, string>,
+  keys: readonly string[],
+): Promise<PracticeHistory["marks"]> {
+  const rows = await driver.exec(
+    `WITH names AS (SELECT value AS key FROM json_each(?2))
+     SELECT hlc, created_at AS at, json_extract(payload, '$.key') AS key,
+            type = 'MarkedKnownInAnki' OR coalesce(json_extract(payload, '$.state'), '') = 'known'
+              AS known
+       FROM events
+      WHERE type IN ('WordStateSet', 'WordStateCleared', 'MarkedKnownInAnki')
+        AND json_extract(payload, '$.lang') = ?1
+        AND json_extract(payload, '$.key') IN (SELECT key FROM names)
+     UNION ALL
+     SELECT e.hlc, e.created_at, n.key, json_extract(e.payload, '$.reason') = 'known'
+       FROM events e
+       CROSS JOIN json_each(e.payload, '$.changes') c
+       LEFT JOIN native_card_moves m
+         ON m.lang = ?1 AND m.card = json_extract(c.value, '$.cardId')
+       JOIN native_cards k ON k.id = coalesce(m.to_card, json_extract(c.value, '$.cardId'))
+       JOIN native_notes n ON n.id = k.note_id
+      WHERE e.type = 'NativeCardsChanged'
+        AND json_extract(e.payload, '$.reason') IN ('known', 'undo')
+        AND json_extract(e.payload, '$.lang') = ?1
+        AND n.key IN (SELECT key FROM names)
+      ORDER BY 1`,
+    [lang, JSON.stringify([...withMerged(words, keys)])],
+  );
+  return rows.map((r) => ({
+    key: words.get(String(r["key"])) ?? String(r["key"]),
+    at: Number(r["at"]),
+    known: Number(r["known"]) === 1,
+  }));
+}
+
 /** See `Repository.practiceHistory`. */
 export async function practiceHistory(
   driver: SqlDriver,
@@ -296,5 +337,6 @@ export async function practiceHistory(
       return { key: words.get(key) ?? key, skill, at, ...(after ? { after } : {}) };
     }),
     planRefs: refs.map(([at, list]) => ({ at, refs: list.filter(isItemRef) })),
+    marks: await markChanges(driver, lang, words, of.keys),
   };
 }

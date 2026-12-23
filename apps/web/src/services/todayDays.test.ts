@@ -9,6 +9,7 @@ import {
 } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { missedCheck } from "./liveToday.js";
 import { seenSince } from "./todayDays.js";
 import {
   D1,
@@ -37,6 +38,7 @@ import {
   closeAll,
   dueCards,
   itemsOf,
+  joinWords,
   plansMade,
   sync,
   todaySetup as setup,
@@ -342,6 +344,139 @@ describe("a list smaller than a lesson", () => {
     } as AppEvent);
     const { marks } = await kit.services.todayHistory();
     expect([marks[D1], marks[D2]]).toEqual(["missed", "counted"]);
+  });
+});
+
+describe("a small list with words marked I know it, on a day that is over", () => {
+  // markKnown schedules the card by the device's clock.
+  afterEach(() => void vi.useRealTimers());
+  /** One list on D1: an exercise that was answered, a new word and the check of a mark. */
+  const list = async (over: Kit = {}) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: D1 + 5 * HOUR });
+    const kit = await setup({
+      now: D1 + 5 * HOUR,
+      starter: [],
+      ...over,
+      events: [
+        ...startDayOn(D1),
+        ...topicAnswersOn(NEGATION, 1, D1 - DAY),
+        cards([
+          { key: "boom", id: 1 },
+          { key: "vis", id: 2 },
+        ]),
+        planned(D1, [ref.item("huis", "recall"), ref.newWord("boom"), ref.known("vis")]),
+        answered("huis", D1 + HOUR),
+      ],
+    });
+    /** Goes on to `at`, on the clock of the database and the one of the device. */
+    const to = (at: number) => {
+      kit.clock.set(at);
+      vi.setSystemTime(at);
+    };
+    const mark = async (key: string) =>
+      (await kit.services.markKnown(await kit.services.inspectWord(key))).undo!;
+    to(D1 - 2 * HOUR);
+    await mark("vis");
+    to(D1 + 5 * HOUR);
+    /** Done and counted on D1 as Today says it, then the mark of D1 on the next day. */
+    const today = async () => ({
+      left: (await kit.services.today())!.progress.left,
+      counts: (await kit.services.todayCounts()).counts,
+    });
+    const nextDay = async () => {
+      if (kit.clock.now() < D2) to(D2 + 5 * HOUR);
+      const mark = (await kit.services.todayHistory()).marks[D1];
+      await kit.repo.rebuild();
+      expect((await kit.services.todayHistory()).marks[D1]).toBe(mark);
+      return mark === "counted";
+    };
+    return { kit, to, mark, today, nextDay };
+  };
+  const check = (key: string, at: number, correct: boolean) =>
+    answered(key, at, { correct, skill: "recognition" });
+
+  it("a mark does the new word, and its Undo opens it", async () => {
+    const { kit, mark, today, nextDay } = await list();
+    await kit.repo.append(check("vis", D1 + 5 * HOUR, true));
+    expect(await today()).toEqual({ left: 1, counts: false });
+    const undo = await mark("boom");
+    expect(await today()).toEqual({ left: 0, counts: true });
+    await kit.services.undoKnown!(undo);
+    expect(await today()).toEqual({ left: 1, counts: false });
+    await mark("boom");
+    expect(await nextDay()).toBe(true);
+  });
+
+  it("a mark of the next day does nothing for the day before", async () => {
+    const { kit, to, mark, nextDay } = await list();
+    await kit.repo.append(check("vis", D1 + 5 * HOUR, true));
+    to(D2 + 5 * HOUR);
+    await mark("boom");
+    expect(await nextDay()).toBe(false);
+  });
+
+  it("a check not asked leaves the day open", async () => {
+    const { mark, today, nextDay } = await list();
+    await mark("boom");
+    expect(await today()).toEqual({ left: 1, counts: false });
+    expect(await nextDay()).toBe(false);
+  });
+
+  it("a check of a mark taken away that day is done", async () => {
+    const { kit, mark, today, nextDay } = await list();
+    await mark("boom");
+    await kit.repo.append({ type: "WordStateCleared", lang: "nl", key: "vis" });
+    expect(await today()).toEqual({ left: 0, counts: true });
+    expect(await nextDay()).toBe(true);
+  });
+
+  it.each([
+    ["the new word", true],
+    ["the check left open", false],
+  ])("a check missed the next day changes nothing: %s", async (of, counted) => {
+    const { kit, to, mark, nextDay } = await list();
+    await mark("boom");
+    if (counted) await kit.repo.append(check("vis", D1 + 5 * HOUR, true));
+    expect(await nextDay()).toBe(counted);
+    to(D2 + 6 * HOUR);
+    const key = of === "the new word" ? "boom" : "vis";
+    await kit.repo.appendAll([
+      check(key, D2 + 6 * HOUR, false),
+      ...(await missedCheck(kit.repo, "nl", key, kit.clock.now())),
+    ]);
+    expect((await kit.repo.word("nl", key))!.state).toBe("learning");
+    expect(await nextDay()).toBe(counted);
+  });
+
+  it("a mark holds for its day after an Undo or a new mark of a later day", async () => {
+    const { kit, to, mark, nextDay } = await list();
+    await kit.repo.append(check("vis", D1 + 5 * HOUR, true));
+    const undo = await mark("boom");
+    to(D2 + 6 * HOUR);
+    await kit.services.undoKnown!(undo);
+    expect(await nextDay()).toBe(true);
+    await mark("boom");
+    expect(await nextDay()).toBe(true);
+  });
+
+  it("a word set to Learning that day and practiced later leaves the day counted", async () => {
+    const { kit, mark, nextDay } = await list();
+    await mark("boom");
+    await kit.repo.append({ type: "WordStateSet", lang: "nl", key: "vis", state: "learning" });
+    expect(await nextDay()).toBe(true);
+    await kit.repo.append(check("vis", D2 + 5 * HOUR, true));
+    expect(await nextDay()).toBe(true);
+  });
+
+  it("a word merged into another one later keeps its mark for the day", async () => {
+    const { kit, to, mark, nextDay } = await list();
+    await kit.repo.append(check("vis", D1 + 5 * HOUR, true));
+    await mark("boom");
+    await kit.repo.append(cards([{ key: "bomen", id: 3 }]));
+    expect(await nextDay()).toBe(true);
+    to(D2 + 6 * HOUR);
+    await joinWords(kit.repo, "boom", "bomen");
+    expect(await nextDay()).toBe(true);
   });
 });
 

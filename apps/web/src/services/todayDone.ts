@@ -19,6 +19,8 @@ export interface Standing {
   ): { key: string | null; suspended: boolean; last: Practiced | undefined } | undefined;
   /** "known", "ignored" and so on. */
   state(key: string): string | undefined;
+  /** The word is marked "I know it". */
+  marked(key: string): boolean;
   /** The last answers of a word on its cards, and in its exercises. */
   cardsOf(key: string): readonly Practiced[];
   itemsOf(key: string): readonly (Practiced & { skill: string })[];
@@ -52,6 +54,7 @@ export function withoutGone(
   /** Missed in Anki today: due again there, but a word gets one answer a day. */
   const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
   const out = {
+    ...facts,
     items: new Set(facts.items),
     keys: new Set(facts.keys),
     cards: new Set(facts.cards),
@@ -66,11 +69,15 @@ export function withoutGone(
       else if (card.last && (notDue(card.last) || inDay(card.last))) out.cards.add(p.cardId);
     } else if (p.type === "x") {
       const mine = now.itemsOf(p.key).filter((i) => i.skill === p.skill);
-      const did = [...mine, ...now.cardsOf(p.key)].some(notDue);
+      const word = now.cardsOf(p.key);
+      const did = [...mine, ...word].some(notDue) || word.some(inDay);
       // The word's card stands for its exercises (S9), also when it is on the list itself: a
       // merge can bring the two together.
       if (cardKeys.has(p.key) || did || now.state(p.key) === "ignored")
         out.items.add(`${p.key}\u0000${p.skill}`);
+    } else if (p.type === "k") {
+      // A check is of the mark: without it there is none to do.
+      if (now.state(p.key) === "ignored" || !now.marked(p.key)) out.keys.add(p.key);
     } else if (p.type === "n") {
       const did = [...now.itemsOf(p.key), ...now.cardsOf(p.key)].some(started);
       if (did || ["ignored", "known"].includes(now.state(p.key) ?? "")) out.keys.add(p.key);
@@ -157,6 +164,12 @@ export async function doneAtEnd(
   const answersOf = group(history.answers, (a) => a.key);
   const state = new Map(words.map((w) => [w.key, w.state]));
   const markedAt = new Map(marks.map((m) => [m.key, m.at]));
+  const changesOf = group(history.marks, (m) => m.key);
+  /** The word was marked when the day ended; undefined when the log does not say. */
+  const markAtEnd = (key: string, end: number) =>
+    changesOf.get(key)?.findLast((m) => m.at < end)?.known;
+  const markedBefore = (key: string, end: number) =>
+    markAtEnd(key, end) ?? (markedAt.get(key) ?? Infinity) < end;
 
   return plans.map((plan) => {
     const end = plan.dayEnd;
@@ -182,6 +195,7 @@ export async function doneAtEnd(
       keys: done,
       cards: new Set(mine.flatMap((p) => (p.type === "c" && reviewed(p.cardId) ? [p.cardId] : []))),
       planRefs: new Set(history.planRefs.filter(inDay).flatMap((a) => a.refs)),
+      marked: new Set(words.filter((key) => markedBefore(key, end))),
     };
     const last = (id: number) => lastBefore(schedules.get(id) ?? [], end);
     return withoutGone(plan, given, {
@@ -192,8 +206,10 @@ export async function doneAtEnd(
       state: (key) => {
         const s = state.get(key);
         // Known by an answer or a mark of a later day says nothing about this one.
-        return s === "known" && !((markedAt.get(key) ?? Infinity) < end) ? undefined : s;
+        return s === "known" && !markedBefore(key, end) ? undefined : s;
       },
+      // A check is only planned for a marked word, so without a word in the log it still was.
+      marked: (key) => markAtEnd(key, end) ?? true,
       cardsOf: (key) => (cardsOfKey.get(key) ?? []).flatMap((id) => last(id) ?? []),
       itemsOf: (key) =>
         [...group(answersOf.get(key) ?? [], (a) => a.skill)].flatMap(([skill, list]) => {

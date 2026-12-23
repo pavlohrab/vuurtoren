@@ -1069,16 +1069,40 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     async words(opts = {}) {
       const l = await lang();
-      if (!opts.keys) return repo.words(l, opts);
+      // A merged word is one row, under the name that stayed.
+      const moved = await repo.nativeWordsNow(l);
+      if (!opts.keys) {
+        if (!moved.size) return repo.words(l, opts);
+        const { limit, offset = 0, ...q } = opts;
+        const all = (await repo.words(l, q)).filter((w) => !moved.has(w.key));
+        return all.slice(offset, limit === undefined ? undefined : offset + limit);
+      }
       // Read only these words, not the whole table (Words' level progress asked for ~5,000 starter
       // keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
       const prefix = query?.toLowerCase();
-      const found = await repo.wordsByKeys(l, keys);
-      if (opts.withMeanings) found.push(...(await repo.meaningWords(l, keys)));
-      const rows = found.filter(
-        (w) => (!state || w.state === state) && (!prefix || w.key.toLowerCase().startsWith(prefix)),
-      );
+      const wanted = new Set(keys);
+      /** The words that stayed, with the names that ask for them. */
+      const asked = new Map<string, Set<string>>();
+      for (const [from, to] of moved) {
+        const word = opts.withMeanings ? splitMeaningKey(from).lemma : from;
+        const name = wanted.has(from) ? from : word;
+        if (wanted.has(name) && name !== to) asked.set(to, (asked.get(to) ?? new Set()).add(name));
+      }
+      const read = moved.size ? [...new Set([...keys, ...asked.keys()])] : keys;
+      const found = await repo.wordsByKeys(l, read);
+      if (opts.withMeanings) {
+        const have = new Set(found.map((w) => w.key));
+        found.push(...(await repo.meaningWords(l, keys)).filter((w) => !have.has(w.key)));
+      }
+      const rows = found
+        .filter(
+          (w) =>
+            !moved.has(w.key) &&
+            (!state || w.state === state) &&
+            (!prefix || w.key.toLowerCase().startsWith(prefix)),
+        )
+        .map((w) => (asked.has(w.key) ? { ...w, asked: [...asked.get(w.key)!] } : w));
       return rows.slice(offset, limit === undefined ? undefined : offset + limit);
     },
 
@@ -1111,7 +1135,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const rows = await repo.words(await lang());
+      const l = await lang();
+      const [all, moved] = await Promise.all([repo.words(l), repo.nativeWordsNow(l)]);
+      const rows = all.filter((w) => !moved.has(w.key));
       return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
     },
 

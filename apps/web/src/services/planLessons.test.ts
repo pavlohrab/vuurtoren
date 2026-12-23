@@ -189,7 +189,8 @@ describe("an answer in a lesson of the plan", () => {
 
   it("a blank filled in while reading does not do a new word or a check", async () => {
     const plan = steps({ items: [ref.newWord("w1"), ref.known("aap")] });
-    const kit = await withPlan(plan, { starter: starterList(1, 30), events: OTHERS });
+    const events = [...OTHERS, word("aap", "known")];
+    const kit = await withPlan(plan, { starter: starterList(1, 30), events });
     for (const key of ["w1", "aap"])
       await kit.repo.append({
         type: "ClozeAnswered",

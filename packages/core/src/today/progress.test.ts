@@ -44,6 +44,7 @@ const none: DoneFacts = {
   keys: new Set(),
   cards: new Set(),
   planRefs: new Set(),
+  marked: new Set(),
 };
 
 function factsWith(...refs: ItemRef[]): DoneFacts {
@@ -58,10 +59,21 @@ function factsWith(...refs: ItemRef[]): DoneFacts {
     else if (p.type === "g") planRefs.add(r);
     else keys.add(p.key);
   }
-  return { items, keys, cards, planRefs };
+  return { items, keys, cards, planRefs, marked: new Set() };
 }
 
 describe("today's progress", () => {
+  it("a mark does a new word, and nothing else", () => {
+    const facts: DoneFacts = { ...none, marked: new Set(["kat"]) };
+    const refs = [
+      ref.newWord("kat"),
+      ref.newWord("huis"),
+      ref.item("kat", "recall"),
+      ref.known("kat"),
+    ];
+    expect(refs.map((r) => isDone(r, facts))).toEqual([true, false, false, false]);
+  });
+
   it("normal day is 40 items in 4 lessons", () => {
     const p = planProgress(normalDay, none, 10);
     expect([p.total, p.lessons, p.left]).toEqual([40, 4, 40]);

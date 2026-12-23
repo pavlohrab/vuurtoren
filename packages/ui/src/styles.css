@@ -2101,6 +2101,62 @@ svg.lucide {
   min-height: 46px;
   font-size: 15px;
 }
+.ex-foot .ex-known {
+  min-height: 46px;
+  font-size: 15px;
+}
+/* A new word on a phone: its two buttons, equally wide. */
+@media (max-width: 899px) {
+  .ex-foot--meet:has(.ex-known) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .ex-foot--meet .ex-known,
+  .ex-foot--meet .ex-check {
+    min-height: 48px;
+  }
+}
+/* Marked known: the line with Undo above Continue. */
+.ex-foot--known {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.ex-marked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.ex-foot--meet:not(.ex-foot--known) .ex-marked {
+  position: absolute;
+  min-height: 0;
+}
+.ex-marked p {
+  margin: 0;
+}
+.ex-marked-word {
+  font-weight: 600;
+  color: var(--known-ink);
+}
+.ex-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+}
+.ex-undo:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .ex-strip {
   display: flex;
   flex-direction: column;

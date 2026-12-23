@@ -17,13 +17,15 @@ import {
   buildDayPlan,
   isDone,
   minutesFor,
+  nextStudyDayStart,
   openLessons,
   parseRef,
   planProgress,
+  studyDayStart,
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { type HeldPlan, type VuurtorenRepository, takeTurn } from "@app/db";
+import { type AppEvent, type HeldPlan, type VuurtorenRepository, takeTurn } from "@app/db";
 import { startStop } from "./startStop.js";
 import {
   type PlanSources,
@@ -79,6 +81,39 @@ export interface LiveTodayDeps {
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
 const topicTitle = (id: string | undefined): string => (id && grammarTopic(id)?.title) || "Grammar";
 
+/** The words marked I know it: each counts as Understand from the mark on (S20). */
+export async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+  return new Set((await repo.knownMarks(lang)).map((m) => m.key));
+}
+
+/**
+ * A missed check sets the word back to Learning (R14.6), and its cards come back the next study day
+ * (decision 239); one that is due sooner keeps its date. A word no longer marked keeps its state.
+ * The events go in one write with the answer.
+ */
+export async function missedCheck(
+  repo: VuurtorenRepository,
+  lang: string,
+  key: string,
+  now: number,
+): Promise<AppEvent[]> {
+  if (!(await knownCredit(repo, lang)).has(key)) return [];
+  const next = nextStudyDayStart(now);
+  const away = (await repo.nativeKeyCards(lang, [key], studyDayStart(now))).flatMap(({ card }) =>
+    card.schedule && !card.suspended && card.schedule.due > next
+      ? [{ cardId: card.id, lastReview: card.schedule.lastReview }]
+      : [],
+  );
+  const learning: AppEvent = { type: "WordStateSet", lang, key, state: "learning" };
+  if (!away.length) return [learning];
+  // Synced as the move of a word looked up while reading. An answer given since then wins.
+  const changes = away.map(({ cardId, lastReview }) => ({
+    cardId,
+    due: { to: "now" as const, at: next, days: 0, dayEnd: next, lastReview },
+  }));
+  return [learning, { type: "NativeCardsChanged", lang, reason: "reading", changes }];
+}
+
 export function createLiveToday(deps: LiveTodayDeps) {
   /** How many wait for the plan now: the screen of today, and the others that show a count of it. */
   const waits = { first: 0, normal: 0 };
@@ -96,11 +131,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
   const clock = deps.now ?? Date.now;
 
-  /** The answers and reviews in the plan's window, by what they do. */
+  /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
-    const [answers, reviewed] = await Promise.all([
+    const [answers, reviewed, marks] = await Promise.all([
       repo.answersBetween(lang, plan.day, plan.dayEnd),
       repo.reviewedCardIds(lang, plan.day, plan.dayEnd),
+      repo.knownMarks(lang),
     ]);
     const words = answers.filter((a) => !a.fromTopic);
     const cards = await repo.nativeCardFacts(lang, reviewed);
@@ -118,6 +154,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
         keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
         cards: new Set(reviewed),
         planRefs: new Set(answers.flatMap((a) => a.planRefs ?? [])),
+        marked: new Set(
+          marks.filter((m) => m.at >= plan.day && m.at < plan.dayEnd).map((m) => m.key),
+        ),
       },
     };
   }
@@ -181,6 +220,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
       for (const i of await repo.practiceItems(lang, words))
         itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
     }
+    // A check is of the mark: without it (Follow your practice here, Undo) there is none to do.
+    const checks = open.some(({ p }) => p.type === "k");
+    const marked = checks ? await knownCredit(repo, lang) : new Set<string>();
+    const moved = checks ? await repo.nativeWordsNow(lang) : new Map<string, string>();
     return withoutGone(
       plan,
       facts,
@@ -190,6 +233,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
           return c && { key: c.key, suspended: c.suspended, last: c.schedule };
         },
         state: (key) => state.get(key),
+        marked: (key) => marked.has(moved.get(key) ?? key),
         cardsOf: (key) => cardsOf.get(key) ?? [],
         itemsOf: (key) => itemsOfWord.get(key) ?? [],
       },
@@ -377,6 +421,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
       opts?.later ? openRefs() : waitingFor("normal", openRefs),
+    knownCredit: (lang: string) => knownCredit(repo, lang),
   };
 }
 

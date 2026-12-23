@@ -21,7 +21,7 @@ import { removable, wordsNow } from "./cards-merge.js";
 import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
-import { compareHlc } from "./ids.js";
+import { compareHlc, parseHlc } from "./ids.js";
 import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
 import type {
@@ -351,18 +351,61 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
   }
 }
 
-/** The marks of words that went in a merge go to the words that stayed, the newest time of both. */
+/**
+ * The marks of words that went in a merge go to the words that stayed, the newest time of both.
+ * A mark does not move over a Learning set after it under another of the word's names.
+ */
 async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
   const words = await wordsNow(driver, lang);
   if (!words.size) return;
-  const marks = await driver.exec(
-    "SELECT key, at FROM known_marks WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
-    [lang, JSON.stringify([...words.keys()])],
-  );
-  for (const { key, at } of marks) {
-    await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ?", [lang, String(key)]);
-    await setKnownMark(driver, lang, String(key), true, Number(at));
+  const names = JSON.stringify([...words.keys(), ...words.values()]);
+  const ofNames = "WHERE lang = ? AND key IN (SELECT value FROM json_each(?))";
+  const marks = await driver.exec(`SELECT key, at FROM known_marks ${ofNames}`, [lang, names]);
+  if (!marks.length) return;
+  const states = await newestStates(driver, lang, words, names);
+  const kept = new Map<string, number>();
+  for (const r of marks) {
+    const key = String(r["key"]);
+    const word = words.get(key) ?? key;
+    const state = states.get(word);
+    let at = Number(r["at"]);
+    if (state?.state === "learning") {
+      // Setting Learning takes the mark of its own name away, so a mark under that name is newer,
+      // whatever the clocks say. It keeps a time after Learning, since its name can change here.
+      const { ms } = parseHlc(state.hlc);
+      if (key !== state.key && at <= ms) continue;
+      at = Math.max(at, ms + 1);
+    }
+    kept.set(word, Math.max(at, kept.get(word) ?? 0));
   }
+  await driver.exec(`DELETE FROM known_marks ${ofNames}`, [lang, names]);
+  for (const [word, at] of kept)
+    await driver.exec("INSERT INTO known_marks (lang, key, at) VALUES (?,?,?)", [lang, word, at]);
+}
+
+/** The newest state of each word merged with others, and the name it was set under. */
+async function newestStates(
+  driver: SqlDriver,
+  lang: string,
+  words: ReadonlyMap<string, string>,
+  names: string,
+): Promise<Map<string, { key: string; state: string; hlc: string }>> {
+  const newest = new Map<string, { key: string; state: string; hlc: string }>();
+  for (const r of await driver.exec(
+    `SELECT key, state, updated_hlc FROM word_overrides
+      WHERE lang = ? AND key IN (SELECT value FROM json_each(?))`,
+    [lang, names],
+  )) {
+    const key = String(r["key"]);
+    const word = words.get(key) ?? key;
+    const hlc = String(r["updated_hlc"]);
+    // Ignore under a name that went stays with that name.
+    if (r["state"] === "ignored" && word !== key) continue;
+    const had = newest.get(word);
+    if (!had || compareHlc(had.hlc, hlc) < 0)
+      newest.set(word, { key, state: String(r["state"]), hlc });
+  }
+  return newest;
 }
 
 /** Events that can change which word is which (`wordsNow`). */

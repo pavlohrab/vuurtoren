@@ -76,6 +76,7 @@ import {
 } from "@app/db";
 import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
+import { withoutMerged } from "./liveLearner.js";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
 import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
@@ -433,7 +434,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
     let level = 1;
     if (!begun || by !== "import") {
       // The words that move in are Vuurtoren's cards before the profile says that they live here.
-      const model = await repo.learnerModel(lang, { own: by !== "read" });
+      const model = withoutMerged(
+        await repo.learnerModel(lang, { own: by !== "read" }),
+        await repo.nativeWordsNow(lang),
+      );
       level = firstLevelOf(
         foundStart({ knownShare: knownShares(await loadStarterWords(), model) }),
       );

@@ -94,19 +94,33 @@ export async function dayPlanInput(
   },
 ): Promise<DayPlanInput> {
   const { repo, lang, day, dayEnd, stop } = o;
-  const [started, fresh, infos, items, dayCards, latest, before, today, reviewed, lastPlan] =
-    await Promise.all([
-      repo.nativeCardFacts(lang),
-      repo.nativeFresh(lang),
-      repo.words(lang, { statesOnly: true }),
-      repo.practiceDue(lang),
-      repo.nativeDayPlan(lang, day, day),
-      repo.lastActiveAt(lang),
-      repo.lastActiveAt(lang, day),
-      repo.answersBetween(lang, day, dayEnd),
-      repo.reviewedCardIds(lang, day, dayEnd),
-      repo.lastPlansBefore(lang, day, 1),
-    ]);
+  const [
+    started,
+    fresh,
+    infos,
+    items,
+    dayCards,
+    latest,
+    before,
+    today,
+    reviewed,
+    lastPlan,
+    marks,
+    startDay,
+  ] = await Promise.all([
+    repo.nativeCardFacts(lang),
+    repo.nativeFresh(lang),
+    repo.words(lang, { statesOnly: true }),
+    repo.practiceDue(lang),
+    repo.nativeDayPlan(lang, day, day),
+    repo.lastActiveAt(lang),
+    repo.lastActiveAt(lang, day),
+    repo.answersBetween(lang, day, dayEnd),
+    repo.reviewedCardIds(lang, day, dayEnd),
+    repo.lastPlansBefore(lang, day, 1),
+    repo.knownMarks(lang),
+    repo.startDay(lang),
+  ]);
   const info = new Map(infos.map((w) => [w.key, w]));
   const ignored = (key: string | null) => key !== null && info.get(key)?.state === "ignored";
   const cardById = new Map(started.map((c) => [c.id, c]));
@@ -120,6 +134,10 @@ export async function dayPlanInput(
       key && schedule && schedule.lastReview >= day && schedule.lastReview < dayEnd ? [key] : [],
     ),
   ]);
+
+  const listed = new Set(lastPlan.flatMap((p) => p.steps.flatMap((s) => s.items)));
+  const knownChecks = waitingChecks({ marks, startDay, day, items, started, doneToday, listed });
+  const checked = new Set(knownChecks);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.
   const ahead = latest !== null && latest > o.now;
@@ -165,6 +183,7 @@ export async function dayPlanInput(
       ...cards.map((c) => c.key),
       ...dueItems.map((i) => i.key),
       ...doneToday,
+      ...checked,
     ]);
     early = await orElse(() => earlyWords({ ...o, started, items, info, taken, cardKeys }), []);
   }
@@ -188,7 +207,12 @@ export async function dayPlanInput(
       : noWords
         ? Math.max(few, Math.min(most, size - due))
         : few;
-    const busy = new Set([...doneToday, ...cards.map((c) => c.key), ...early.map((e) => e.key)]);
+    const busy = new Set([
+      ...doneToday,
+      ...checked,
+      ...cards.map((c) => c.key),
+      ...early.map((e) => e.key),
+    ]);
     const others = fresh.filter((c) => {
       if (c.key === null) return true;
       if (!cardKeys.has(c.key) || busy.has(c.key) || ignored(c.key)) return false;
@@ -220,7 +244,7 @@ export async function dayPlanInput(
     cardKeys,
     cards,
     items: dueItems,
-    knownChecks: [],
+    knownChecks,
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
@@ -228,6 +252,38 @@ export async function dayPlanInput(
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
   };
+}
+
+/**
+ * The words marked I know it that wait for their check (S20), oldest mark first: marked on or after
+ * the start day and before this day, and not answered since, in an exercise or on a card. A check
+ * that the last plan listed and that still waits goes behind the others: a word that cannot be
+ * asked would hold its place every day.
+ */
+function waitingChecks(o: {
+  /** Oldest first, ties by key. */
+  marks: readonly { key: string; at: number }[];
+  startDay: number | null;
+  day: number;
+  items: Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>;
+  started: readonly NativeCardFacts[];
+  doneToday: ReadonlySet<string>;
+  /** The refs of the last day's plan. */
+  listed: ReadonlySet<string>;
+}): string[] {
+  const { startDay, day } = o;
+  if (startDay === null) return [];
+  const answered = new Map<string, number>();
+  const note = (key: string, at: number) => answered.set(key, Math.max(at, answered.get(key) ?? 0));
+  for (const i of o.items) note(i.key, i.lastReview ?? 0);
+  // The mark's own schedule of a card is not later than the mark.
+  for (const c of o.started) if (c.key) note(c.key, c.schedule?.lastReview ?? 0);
+  const waiting = o.marks.filter(
+    ({ key, at }) =>
+      at >= startDay && at < day && (answered.get(key) ?? 0) <= at && !o.doneToday.has(key),
+  );
+  const last = (m: { key: string }) => Number(o.listed.has(ref.known(m.key)));
+  return waiting.sort((a, b) => last(a) - last(b)).map((m) => m.key);
 }
 
 /** The words never practiced, by where they come from; no word is in two lists (S13). */

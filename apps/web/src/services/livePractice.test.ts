@@ -8,6 +8,8 @@ import {
   studyDayStart,
   type Exercise,
   type WordState,
+  levelKnown,
+  rungCounts,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { NlpError, type NlpClient, type PracticeData } from "@app/nlp-client";
@@ -20,6 +22,7 @@ import { KNOWN_KINDS, createLivePractice, locateWord } from "./livePractice.js";
 import { toEloAnswers } from "./lessonSignals.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import type { RunOptimizer } from "../native/optimizer.js";
+import * as todayKit from "./todayTestKit.js";
 
 const WORDS: [string, string, string, WordState][] = [
   ["huis", "house", "het", "known"],
@@ -1676,5 +1679,130 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
     expect(await count.catch(() => false)).toBe(false);
     expect(server.asked).toBe(1);
     expect(storage.getItem(READY_KEY)).toBeNull();
+  });
+});
+
+describe("one credit rung for every word count", () => {
+  afterEach(todayKit.closeAll);
+
+  const { DAY0, DAY, MIN } = todayKit;
+  /** A learner who started today, with "huis" and "brug" among the starter words. */
+  const started: AppEvent = { type: "SettingChanged", key: "start:nl", value: DAY0 };
+  const starter = todayKit.starterList(1, 20, { 3: "huis", 4: "brug" });
+  const setup = (events: AppEvent[]) =>
+    todayKit.todaySetup({
+      events: [started, ...events],
+      starter,
+      practice: { starter: { words: async () => starter, stop: async () => "A1" } },
+    });
+  const mark = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "known",
+  });
+  /** A card that Anki-like review holds as known, as one moved in from a deck does. */
+  const knownCard = (key: string, id: number) =>
+    todayKit.cards([{ key, id, due: DAY0 + 40 * DAY, lastReview: DAY0 - DAY, stability: 60 }]);
+  const right = (key: string, at: number, kind = "meaning-choice") =>
+    todayKit.answered(key, at, { kind });
+  const rowOf = async (kit: todayKit.TodayKit, key: string) =>
+    (await kit.services.wordRungs()).find((r) => r.key === key);
+
+  it("counts a word taught here after 2 days right at Understand", async () => {
+    const kit = await setup([]);
+    await kit.repo.append(right("huis", kit.clock.now()));
+    expect(levelKnown(await kit.services.wordRungs(), "A1")).toBe(0);
+    kit.clock.set(kit.clock.now() + DAY);
+    await kit.repo.append(right("huis", kit.clock.now()));
+    expect(levelKnown(await kit.services.wordRungs(), "A1")).toBe(1);
+  });
+
+  it("counts a word whose card is known for Understand, and not for Build", async () => {
+    const kit = await setup([knownCard("huis", 7000)]);
+    expect(await rowOf(kit, "huis")).toEqual({ key: "huis", rank: 3, credit: 1, use: false });
+    expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
+  });
+
+  it("gives the word card what Progress counts", async () => {
+    const kit = await setup([
+      // Reached before the start day.
+      right("w1", DAY0 - DAY, "cloze-typed"),
+      mark("w2"),
+      knownCard("brug", 7000),
+      right("huis", DAY0 + MIN),
+      right("huis", DAY0 + DAY + MIN),
+      right("w5", DAY0 + MIN, "use"),
+      right("w6", DAY0 + MIN),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    const rows = await kit.services.wordRungs();
+    expect(Object.fromEntries(rows.map((r) => [r.key, [r.credit, r.use]]))).toEqual({
+      w1: [3, false],
+      w2: [1, false],
+      brug: [1, false],
+      huis: [1, false],
+      w5: [0, true],
+      w6: [0, false],
+    });
+    for (const r of rows) expect(await kit.services.creditRung(r.key)).toBe(r.credit);
+    expect(await kit.services.creditRung("w9")).toBe(0);
+  });
+
+  it("gives a word the best credit of its meanings", async () => {
+    const kit = await setup([
+      todayKit.cards([{ key: "bank", id: 7000 }]),
+      knownCard("bank~bench", 7001),
+    ]);
+    expect(await kit.services.creditRung("bank")).toBe(1);
+    expect(await kit.services.creditRung("bank~bench")).toBe(1);
+    expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
+  });
+
+  it("counts an answer to a word that was merged away for the word that stayed", async () => {
+    const kit = await setup([
+      todayKit.cards([
+        { key: "fiets", id: 7000 },
+        { key: "fietsen", id: 7001 },
+      ]),
+      right("fietsen", DAY0 + MIN),
+      right("fietsen", DAY0 + DAY + MIN),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    const [stayed, went] = (await kit.repo.nativeWordsNow("nl")).has("fietsen")
+      ? ["fiets", "fietsen"]
+      : ["fietsen", "fiets"];
+    expect((await kit.services.wordRungs()).map((r) => r.key)).not.toContain(went);
+    expect(await rowOf(kit, stayed)).toMatchObject({ credit: 1 });
+    expect(await kit.services.creditRung(went)).toBe(1);
+  });
+
+  it("counts a merged word once, also when its note answers to both names", async () => {
+    const kit = await setup([
+      todayKit.cards([
+        { key: "fiets", id: 7000, due: DAY0 + 40 * DAY, lastReview: DAY0 - DAY, stability: 60 },
+        { key: "fietsen", id: 7001 },
+      ]),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.credit])).toEqual([["fiets", 1]]);
+  });
+
+  it("gives a merged word the best rank of its names, and so each of its meanings", async () => {
+    const card = (key: string, id: number) => knownCard(key, id);
+    const kit = await setup([
+      card("zijn huis", 7000),
+      card("huis", 7001),
+      card("zijn huis~x", 7002),
+    ]);
+    await todayKit.joinWords(kit.repo, "zijn huis", "huis");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.rank])).toEqual([
+      ["zijn huis", 3],
+      ["zijn huis~x", 3],
+    ]);
+    expect(levelKnown(rows, "A1")).toBe(1);
   });
 });

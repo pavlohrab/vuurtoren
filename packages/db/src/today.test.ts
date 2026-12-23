@@ -1254,6 +1254,12 @@ describe("what the day's plan is made from and read by", () => {
     await repo.append(say("boom", DAY + 4));
     await repo.append(say("in", DAY + 5, { fromTopic: true, topic: "er", planRefs: [g] }));
     await repo.append(say("in", DAY - 1, { fromTopic: true, topic: "er", planRefs: [g] }));
+    for (const [key, state] of [
+      ["in", "known"],
+      ["boom", "known"],
+      ["in", "learning"],
+    ] as const)
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state });
     const read = () => repo.practiceHistory("nl", { cards: [11], keys: ["vis", "in"], since: DAY });
     const { due, lastReview } = card(11, 10, true).schedule!;
     const live = await read();
@@ -1271,6 +1277,10 @@ describe("what the day's plan is made from and read by", () => {
         },
       ],
       planRefs: [{ at: DAY + 5, refs: [g] }],
+      marks: [
+        { key: "in", at: expect.any(Number), known: true },
+        { key: "in", at: expect.any(Number), known: false },
+      ],
     });
     await repo.rebuild();
     expect(await read()).toEqual(live);
