@@ -384,7 +384,9 @@ export function ExerciseCard({
 
   const dutchPrompt = !ENGLISH_PROMPT.has(e.kind);
   // One blank takes the field. Two words (the perfect tense) are typed in one field under them.
+  // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
   const inSentence =
+    !!onFoot &&
     mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
   const fieldProps = { inputRef, text, setText, answered, checking, keys, revealHint };
   const hintText =
@@ -552,6 +554,7 @@ export function ExerciseCard({
           pieces={pieces}
           missed={missed}
           answered={answered}
+          motion={motion}
           takeBack={takeBack}
           moveTiles={moveTiles}
           onTick={onTick}

@@ -211,6 +211,7 @@ interface TilesProps {
   pieces: readonly string[];
   missed: boolean;
   answered: boolean;
+  motion: boolean;
   takeBack: (at: number | "last") => void;
   moveTiles: (next: SetStateAction<number[]>) => void;
   onTick: ExerciseCardProps["onTick"];
@@ -236,7 +237,13 @@ export function Tiles({
   holdTimer,
   touch,
   peek,
+  motion,
 }: TilesProps) {
+  // Movement off: nothing glides, so the right order is marked as soon as it stands.
+  const settled =
+    missed &&
+    !motion &&
+    picked.map((i) => bare(pieces[i] ?? "")).join(" ") === e.answer.split(/\s+/).map(bare).join(" ");
   return (
     <div className="ex-scramble">
       <div
@@ -257,6 +264,7 @@ export function Tiles({
               missed &&
                 bare(e.answer.split(/\s+/)[n] ?? "") !== bare(pieces[i] ?? "") &&
                 "ex-piece--wrong-place",
+              settled && "ex-piece--now-right",
             )}
             disabled={answered}
             onClick={() => takeBack(n)}

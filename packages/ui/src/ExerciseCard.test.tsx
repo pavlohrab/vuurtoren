@@ -1055,7 +1055,13 @@ describe("ExerciseCard: the field of a missing word stands in its sentence", () 
   it("is in the sentence, keeps the focus and checks on Enter", async () => {
     const onSubmit = vi.fn();
     render(
-      <ExerciseCard exercise={cloze} onSubmit={onSubmit} onContinue={vi.fn()} feedback={null} />,
+      <ExerciseCard
+        exercise={cloze}
+        onSubmit={onSubmit}
+        onContinue={vi.fn()}
+        onFoot={vi.fn()}
+        feedback={null}
+      />,
     );
     const field = screen.getByRole("textbox", { name: "Your answer" });
     expect(field.closest(".ex-prompt")).toHaveTextContent("Wij lopen over de");
@@ -1070,4 +1076,29 @@ it("a sentence with two blanks keeps one field under it", () => {
   const two = { ...cloze, id: "two", prompt: { text: "Hij ____ ____ naar huis." } };
   render(<ExerciseCard exercise={two} onSubmit={vi.fn()} onContinue={vi.fn()} feedback={null} />);
   expect(screen.getAllByRole("textbox", { name: "Your answer" })).toHaveLength(1);
+});
+
+it("after a miss with Movement off the tiles turn green in their right places", () => {
+  const scramble = {
+    id: "green",
+    kind: "scramble",
+    skill: "form",
+    key: "bellen",
+    instruction: "Put the words in order",
+    prompt: { text: "I will call him." },
+    pieces: ["bel", "Ik", "hem."],
+    answer: "Ik bel hem.",
+  } as Exercise;
+  const props = { exercise: scramble, onSubmit: vi.fn(), onContinue: vi.fn(), motion: false };
+  const { rerender, container } = render(<ExerciseCard {...props} feedback={null} />);
+  fireEvent.keyDown(document.body, { key: "1" });
+  fireEvent.keyDown(document.body, { key: "2" });
+  fireEvent.keyDown(document.body, { key: "3" });
+  rerender(<ExerciseCard {...props} feedback={{ correct: false } as never} />);
+  expect(container.querySelectorAll(".ex-built .ex-piece--now-right")).toHaveLength(3);
+});
+
+it("outside a lesson's frame the field of a missing word stands under the sentence", () => {
+  render(<ExerciseCard exercise={cloze} onSubmit={vi.fn()} onContinue={vi.fn()} feedback={null} />);
+  expect(screen.getByRole("textbox").closest(".ex-prompt")).toBeNull();
 });
