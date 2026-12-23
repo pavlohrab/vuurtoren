@@ -3025,7 +3025,6 @@
 /* The lesson's bottom band reaches the screen's edges on a phone or tablet, instead of stopping
    at the page margin like a frame. The page's side margin there is 16 px. */
 @media (max-width: 899px) {
-  .practice-card .ex-foot,
   .practice-card .ex-strip {
     margin-inline: -16px;
     padding-inline: 16px;

@@ -243,7 +243,8 @@ export function Tiles({
   const settled =
     missed &&
     !motion &&
-    picked.map((i) => bare(pieces[i] ?? "")).join(" ") === e.answer.split(/\s+/).map(bare).join(" ");
+    picked.map((i) => bare(pieces[i] ?? "")).join(" ") ===
+      e.answer.split(/\s+/).map(bare).join(" ");
   return (
     <div className="ex-scramble">
       <div
@@ -272,6 +273,9 @@ export function Tiles({
             {pieces[i]}
           </button>
         ))}
+        {!answered && picked.length < e.answer.split(/\s+/).length ? (
+          <span className="ex-slot" aria-hidden />
+        ) : null}
       </div>
       <div ref={poolRef} className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words">
         {pieces.map((p, i) => (
@@ -281,8 +285,10 @@ export function Tiles({
             type="button"
             className={cn("ex-piece", picked.includes(i) && "ex-piece--gone")}
             disabled={answered || picked.includes(i)}
-            onClick={() => {
+            onClick={(ev) => {
               if (holdTimer.current === -1) {
+                // The word panel takes a click outside it as a wish to close.
+                ev.nativeEvent.stopImmediatePropagation();
                 holdTimer.current = null;
                 return; // the press was a hold: it showed the meaning
               }

@@ -455,7 +455,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
     await page.goto("/lesson?demo&day=kinds");
     const card = page.locator(".practice-card");
     const bar = page.getByTestId("lesson-foot");
-    const field = card.getByRole("textbox", { name: "Your answer" });
+    const field = card.getByRole("textbox");
     const tile = (name: string) =>
       card.getByRole("group", { name: "Words" }).getByRole("button", { name });
     const check = () => bar.getByRole("button", { name: /^Check/ }).click();
@@ -471,7 +471,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
     };
     const steps: [task: string, answer: () => Promise<unknown>][] = [
       [
-        "New word",
+        "A new word",
         async () => {
           await expect(bar.getByRole("button", { name: "I know it" })).toBeVisible();
           await bar.getByRole("button", { name: "I know it" }).click();
@@ -497,7 +497,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       ],
       ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
       ["Type the missing word", () => typed("brug")],
-      ["Listen and type what you hear", () => typed("het huis")],
+      ["Write what you hear", () => typed("het huis")],
       ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
       ["Write your own sentence", () => typed("Mijn reis was lang.")],
       ["Say this sentence", () => bar.getByRole("button", { name: /talk now/ }).click()],
@@ -509,7 +509,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       expect((await box(ask)).y, task).toBeCloseTo(228, 0);
       await page.waitForTimeout(350);
       await answer();
-      if (["New word", "Tap the pairs", "Say this sentence"].includes(task)) continue;
+      if (["A new word", "Tap the pairs", "Say this sentence"].includes(task)) continue;
       const next = card.locator(".ex-continue");
       await expect(card.locator(".ex-strip")).toBeVisible();
       await page.waitForTimeout(350);

@@ -26,6 +26,9 @@ interface ExerciseKeys {
 }
 
 /** The card's keys (ExerciseCard says which). */
+const isField = (at: EventTarget | null) =>
+  at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
+
 export function useExerciseKeys({
   on,
   e,
@@ -78,7 +81,7 @@ export function useExerciseKeys({
         return;
       }
       if (mode === "pairs") return;
-      const typingNow = ev.target instanceof HTMLInputElement;
+      const typingNow = isField(ev.target);
       // Space hears the Dutch again: the sentence after answering, the word or sentence before.
       // (A focused button keeps Space as its click. Continue gets the focus by itself after an
       // answer, so there Space still plays, unless it was reached with Tab.)
@@ -123,7 +126,7 @@ export function useExerciseKeys({
       if (
         (mode === "typed" || mode === "dictation") &&
         ev.key === "Enter" &&
-        !(ev.target instanceof HTMLInputElement) &&
+        !isField(ev.target) &&
         !ownsEnter(ev)
       ) {
         if (text.trim()) {
@@ -132,7 +135,7 @@ export function useExerciseKeys({
         }
         return;
       }
-      const typing = ev.target instanceof HTMLInputElement;
+      const typing = isField(ev.target);
       if ((mode === "choice" || mode === "gender") && /^[1-9]$/.test(ev.key)) {
         const c = choices[Number(ev.key) - 1];
         if (c !== undefined) {

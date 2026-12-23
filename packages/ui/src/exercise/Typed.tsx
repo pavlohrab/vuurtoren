@@ -7,12 +7,13 @@ import type {
   SetStateAction,
 } from "react";
 import type { Exercise } from "@app/core";
+import { ArrowRight } from "lucide-react";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import { type Mode, useFoot } from "./shared.js";
 
 interface FieldProps {
-  inputRef: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
   text: string;
   setText: (text: string) => void;
   answered: boolean;
@@ -35,28 +36,36 @@ export function AnswerField({
   className,
   style,
   state,
+  tall = false,
+  label = "Your answer",
 }: FieldProps & {
+  /** Room for a whole sentence. Enter still checks. */
+  tall?: boolean;
+  /** What goes there, for a screen reader. */
+  label?: string;
   /** The form it belongs to, when it stands outside of it. */
   form?: string;
   className?: string;
   style?: CSSProperties;
   state?: "right" | "wrong" | undefined;
 }) {
+  const Field = tall ? "textarea" : "input";
   return (
-    <input
-      ref={inputRef}
+    <Field
+      ref={inputRef as never}
       form={form}
-      className={cn("k-input ex-input ex-dutch", className)}
+      className={cn("k-input ex-input ex-dutch", tall && "ex-input--tall", className)}
       style={style}
       data-s={state}
       lang="nl"
-      aria-label="Your answer"
+      aria-label={label}
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={false}
       value={text}
       readOnly={answered || checking}
-      onChange={(ev) => setText(ev.target.value)}
+      // A pasted line break is a space: the answer is one line.
+      onChange={(ev) => setText(ev.target.value.replace(/\n+/g, " "))}
       onKeyDown={(ev) => {
         if (checking) return;
         if (keys && ev.key === "?") {
@@ -107,25 +116,82 @@ export function Typed({
           ))}
         </p>
       ) : null}
-      {inSentence ? null : <AnswerField {...field} />}
+      {inSentence ? null : (
+        <AnswerField
+          {...field}
+          tall={e.kind === "dictation" || e.kind === "use"}
+          {...(e.kind === "dictation" ? { label: "The Dutch sentence" } : {})}
+        />
+      )}
     </form>
   );
 }
 
-interface AnswerFootProps {
+interface HelpLinkProps {
   e: Exercise;
   mode: Mode;
   nextTile: () => void;
   revealHint: () => void;
   lastStep: boolean;
-  hintLabel: string;
   blocksShown: boolean;
   starterUsed: boolean;
   setBlocksShown: (on: boolean) => void;
   setStarterUsed: (on: boolean) => void;
   setHints: Dispatch<SetStateAction<number>>;
   setText: (text: string) => void;
-  inputRef: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
+}
+
+/** The help a kind has, as a link under its answer: a hint, or words to start a sentence with. */
+export function HelpLink({
+  e,
+  mode,
+  nextTile,
+  revealHint,
+  lastStep,
+  blocksShown,
+  starterUsed,
+  setBlocksShown,
+  setStarterUsed,
+  setHints,
+  setText,
+  inputRef,
+}: HelpLinkProps) {
+  const link = (label: string, onClick: () => void, key?: string) => (
+    <button type="button" className="k-link k-link--sm ex-help" onClick={onClick}>
+      {label}
+      <ArrowRight size={14} aria-hidden />
+      {key ? (
+        <kbd className="ex-key" aria-hidden>
+          {key}
+        </kbd>
+      ) : null}
+    </button>
+  );
+  if (mode === "scramble") return link("Show a hint", nextTile, "?");
+  if (e.kind !== "use") return link(lastStep ? "Show the answer" : "Show a hint", revealHint, "?");
+  // The lighter help first: a few words to build with. It counts as help.
+  if (e.prompt.blocks && !blocksShown && !starterUsed)
+    return link("Give me some words", () => {
+      setBlocksShown(true);
+      setHints((h) => Math.max(h, 1));
+      inputRef.current?.focus();
+    });
+  // A step before writing alone: the start of a sentence to finish. Taking it counts as help, so
+  // the answer counts less than one written alone.
+  if (e.prompt.starter && !starterUsed)
+    return link("Help me start", () => {
+      setText(`${e.prompt.starter} `);
+      setStarterUsed(true);
+      setHints((h) => h + 1);
+      inputRef.current?.focus();
+    });
+  return null;
+}
+
+interface AnswerFootProps {
+  e: Exercise;
+  mode: Mode;
   picked: number[];
   submit: (answer: string) => void;
   scrambleAnswer: () => string;
@@ -134,21 +200,10 @@ interface AnswerFootProps {
   onFoot: ((foot: ReactNode) => void) | undefined;
 }
 
-/** Hint and Check, under tiles or a typed answer: in a lesson in the bottom bar. */
+/** Check, under tiles or a typed answer: in a lesson in the bottom bar. */
 export function AnswerFoot({
   e,
   mode,
-  nextTile,
-  revealHint,
-  lastStep,
-  hintLabel,
-  blocksShown,
-  starterUsed,
-  setBlocksShown,
-  setStarterUsed,
-  setHints,
-  setText,
-  inputRef,
   picked,
   submit,
   scrambleAnswer,
@@ -159,53 +214,6 @@ export function AnswerFoot({
   return useFoot(
     onFoot,
     <div className="ex-foot ex-foot--answer">
-      {mode === "scramble" ? (
-        <Button
-          variant="secondary"
-          className="ex-hint-btn"
-          onClick={nextTile}
-          aria-label="Place the next word"
-        >
-          Hint <kbd className="ex-key">?</kbd>
-        </Button>
-      ) : e.kind !== "use" ? (
-        <Button
-          variant="secondary"
-          className="ex-hint-btn"
-          onClick={revealHint}
-          aria-label={lastStep ? "Show the answer" : "Reveal a letter"}
-        >
-          {hintLabel} <kbd className="ex-key">?</kbd>
-        </Button>
-      ) : e.prompt.blocks && !blocksShown && !starterUsed ? (
-        // The lighter help first: a few words to build with. It counts as help.
-        <Button
-          variant="secondary"
-          className="ex-hint-btn"
-          onClick={() => {
-            setBlocksShown(true);
-            setHints((h) => Math.max(h, 1));
-            inputRef.current?.focus();
-          }}
-        >
-          Give me some words
-        </Button>
-      ) : e.prompt.starter && !starterUsed ? (
-        // A step before writing alone: the start of a sentence to finish. Taking it counts as
-        // help, so the answer counts less than one written alone.
-        <Button
-          variant="secondary"
-          className="ex-hint-btn"
-          onClick={() => {
-            setText(`${e.prompt.starter} `);
-            setStarterUsed(true);
-            setHints((h) => h + 1);
-            inputRef.current?.focus();
-          }}
-        >
-          Help me start
-        </Button>
-      ) : null}
       {mode === "scramble" ? (
         // On a computer the band says how the tiles work.
         <p className="ex-foot-keys k-keyhint">

@@ -28,7 +28,7 @@ import { Result } from "./exercise/Result.js";
 import { type Mode, shortcutBlocked, SpeakButton, useFoot } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
-import { AnswerField, AnswerFoot, Typed } from "./exercise/Typed.js";
+import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
 
@@ -262,7 +262,7 @@ export function ExerciseCard({
     sayTimer.current = window.setTimeout(() => setSaying(false), 1200);
   };
   useEffect(() => () => window.clearTimeout(sayTimer.current), []);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const writingFeedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (e.kind === "use" && answered)
@@ -386,12 +386,10 @@ export function ExerciseCard({
   // One blank takes the field. Two words (the perfect tense) are typed in one field under them.
   // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
   const inSentence =
-    !!onFoot &&
-    mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
+    !!onFoot && mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
   const fieldProps = { inputRef, text, setText, answered, checking, keys, revealHint };
   const hintText =
     hints > 0 ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}` : "";
-  const hintLabel = lastStep ? "Show answer" : "Hint";
   // A Dutch word on its own can be heard before answering; a sentence only after (it would
   // give the answer away).
   const sayFirst =
@@ -454,17 +452,28 @@ export function ExerciseCard({
       ref={cardRef}
     >
       {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
-      <h2 className="ex-ask">{e.instruction}</h2>
-      {e.kind === "listen-build" ? (
+      <h2 className="ex-ask">
+        {e.instruction === "de or het?" ? (
+          <>
+            <span lang="nl">de</span> or <span lang="nl">het</span>?
+          </>
+        ) : (
+          e.instruction
+        )}
+      </h2>
+      {e.kind === "listen-build" || mode === "dictation" ? (
         <div className="ex-hear">
           <button
             type="button"
-            className="ex-say ex-say--big"
+            className="ex-say"
             onClick={() => say(e.prompt.speak ?? e.answer)}
             aria-label="Play the sentence"
           >
-            <Volume2 size={24} aria-hidden />
+            <Volume2 size={18} aria-hidden />
           </button>
+          {mode === "dictation" ? (
+            <span className="ex-hear-line">Press the speaker to hear it again.</span>
+          ) : null}
           <button
             type="button"
             className="ex-say ex-say--slow"
@@ -478,7 +487,12 @@ export function ExerciseCard({
             Space
           </kbd>
         </div>
-      ) : mode !== "dictation" ? (
+      ) : e.kind === "scramble" ? (
+        // The English to build from, as small as under any other question.
+        e.prompt.text ? (
+          <p className="ex-en">{e.prompt.text}</p>
+        ) : null
+      ) : (
         <div className="ex-prompt-row">
           {sayFirst ? (
             <SpeakButton
@@ -498,6 +512,7 @@ export function ExerciseCard({
                   className="ex-blank-field"
                   // As wide as what is typed, never as the answer, which would give it away.
                   style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
+                  label="The missing word"
                   state={feedback ? (feedback.correct ? "right" : "wrong") : undefined}
                 />
               ) : undefined
@@ -516,21 +531,9 @@ export function ExerciseCard({
             </kbd>
           ) : null}
         </div>
-      ) : null}
+      )}
       {englishLine ? <p className="ex-en">{englishLine}</p> : null}
       {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
-
-      {mode === "dictation" ? (
-        <div className="ex-listen">
-          <Button
-            variant="secondary"
-            onClick={() => say(e.prompt.speak ?? e.answer)}
-            aria-label="Play audio"
-          >
-            <Volume2 size={16} aria-hidden /> Play
-          </Button>
-        </div>
-      ) : null}
 
       {mode === "choice" || mode === "gender" ? (
         <Choices
@@ -590,30 +593,36 @@ export function ExerciseCard({
           inSentence={inSentence}
         />
       ) : null}
-      {!answered ? notice : null}
-
       {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
-        <AnswerFoot
-          e={e}
-          mode={mode}
-          nextTile={nextTile}
-          revealHint={revealHint}
-          lastStep={lastStep}
-          hintLabel={hintLabel}
-          blocksShown={blocksShown}
-          starterUsed={starterUsed}
-          setBlocksShown={setBlocksShown}
-          setStarterUsed={setStarterUsed}
-          setHints={setHints}
-          setText={setText}
-          inputRef={inputRef}
-          picked={picked}
-          submit={submit}
-          scrambleAnswer={scrambleAnswer}
-          checking={checking}
-          text={text}
-          onFoot={onFoot}
-        />
+        <>
+          <HelpLink
+            e={e}
+            mode={mode}
+            nextTile={nextTile}
+            revealHint={revealHint}
+            lastStep={lastStep}
+            blocksShown={blocksShown}
+            starterUsed={starterUsed}
+            setBlocksShown={setBlocksShown}
+            setStarterUsed={setStarterUsed}
+            setHints={setHints}
+            setText={setText}
+            inputRef={inputRef}
+          />
+          {notice}
+          <AnswerFoot
+            e={e}
+            mode={mode}
+            picked={picked}
+            submit={submit}
+            scrambleAnswer={scrambleAnswer}
+            checking={checking}
+            text={text}
+            onFoot={onFoot}
+          />
+        </>
+      ) : !answered ? (
+        notice
       ) : null}
 
       {feedback ? (

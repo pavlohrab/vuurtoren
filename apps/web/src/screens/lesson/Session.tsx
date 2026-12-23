@@ -164,7 +164,7 @@ export function Session({
     const at = document.activeElement;
     if (!card || (at && at !== document.body && !at.closest(".k-lesson"))) return;
     if (answered) card.querySelector<HTMLElement>(".ex-continue")?.focus({ preventScroll: true });
-    else if (!(at instanceof HTMLInputElement && card.contains(at))) {
+    else if (!(at instanceof Element && at.matches("input, textarea") && card.contains(at))) {
       const task = card.querySelector<HTMLElement>(".ex-ask");
       if (task) task.tabIndex = -1;
       task?.focus({ preventScroll: true });

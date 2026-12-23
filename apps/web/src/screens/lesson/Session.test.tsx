@@ -383,7 +383,7 @@ describe("a question nobody could have read", () => {
       kind: "meet",
       skill: "recognition",
       key: "vier",
-      instruction: "New word",
+      instruction: "A new word",
       prompt: { text: "vier" },
       answer: "vier",
     } as Exercise;
@@ -460,7 +460,7 @@ describe("the bottom bar", () => {
     kind: "meet",
     skill: "recognition",
     key: "vier",
-    instruction: "New word",
+    instruction: "A new word",
     prompt: { text: "vier" },
     answer: "vier",
   } as Exercise;

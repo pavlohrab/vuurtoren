@@ -350,7 +350,7 @@ function meetCard(word: WordData): Exercise | null {
     kind: "meet",
     skill: "recognition",
     key: word.key,
-    instruction: "New word",
+    instruction: "A new word",
     prompt: {
       text: shown,
       speak: shown,

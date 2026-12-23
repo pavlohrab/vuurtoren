@@ -521,7 +521,7 @@ const dictation: Generator = (word, _pool, rng) => {
   const prompt: Exercise["prompt"] = { text: "", speak };
   if (!s && word.glosses[0]) prompt.hint = word.glosses[0];
   return base("dictation", word, rng, {
-    instruction: "Type what you hear",
+    instruction: "Write what you hear",
     prompt,
     answer: speak,
   });

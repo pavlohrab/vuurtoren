@@ -44,7 +44,7 @@ const kind = (
 
 /** `?day=kinds`: a lesson with one exercise of each kind, for the browser tests and the shots. */
 export const KINDS: readonly Exercise[] = [
-  kind("meet", "gracht", "New word", {
+  kind("meet", "gracht", "A new word", {
     prompt: {
       text: "de gracht",
       sentence: "Wij wonen aan een gracht.",
@@ -86,7 +86,7 @@ export const KINDS: readonly Exercise[] = [
     },
     answer: "brug",
   }),
-  kind("dictation", "huis", "Listen and type what you hear", {
+  kind("dictation", "huis", "Write what you hear", {
     prompt: { text: "", speak: "het huis" },
     answer: "het huis",
   }),

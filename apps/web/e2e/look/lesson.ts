@@ -6,7 +6,7 @@ import { type Screen, nav } from "./shared.js";
  * The lesson starts over for each shot.
  */
 const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] = [
-  ["meet", "New word", (p) => p.getByRole("button", { name: /^Got it/ }).click()],
+  ["meet", "A new word", (p) => p.getByRole("button", { name: /^Got it/ }).click()],
   ["meaning", "Choose the meaning", (p) => answer(p, () => pick(p, /bridge/))],
   ["gender", "de or het?", (p) => answer(p, () => pick(p, /^(1 )?de$/))],
   [
@@ -20,7 +20,7 @@ const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] =
   ],
   ["order", "Put the words in order", (p) => answer(p, () => tiles(p, "De fiets is rood"))],
   ["fill", "Type the missing word", (p) => answer(p, () => type(p, "brug"))],
-  ["dictation", "Listen and type what you hear", (p) => answer(p, () => type(p, "het huis"))],
+  ["dictation", "Write what you hear", (p) => answer(p, () => type(p, "het huis"))],
   [
     "hear-order",
     "Put what you hear in order",
@@ -32,7 +32,7 @@ const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] =
 
 const pick = (page: Page, name: RegExp) => page.getByRole("button", { name }).click();
 const type = async (page: Page, text: string) => {
-  const field = page.getByRole("textbox", { name: "Your answer" });
+  const field = page.locator(".practice-card").getByRole("textbox");
   await field.fill(text);
   await field.press("Enter");
 };

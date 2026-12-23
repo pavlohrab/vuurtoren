@@ -1001,7 +1001,7 @@ describe("ExerciseCard tiles: the meaning, the right order and the hint (L18, L1
 
   it("Place the next word puts one right tile in place each time", () => {
     render(<ExerciseCard {...props} />);
-    const hint = () => screen.getByRole("button", { name: "Place the next word" });
+    const hint = () => screen.getByRole("button", { name: "Show a hint" });
     fireEvent.click(hint());
     expect(placed()).toEqual(["Ik"]);
     fireEvent.click(hint());
@@ -1063,7 +1063,7 @@ describe("ExerciseCard: the field of a missing word stands in its sentence", () 
         feedback={null}
       />,
     );
-    const field = screen.getByRole("textbox", { name: "Your answer" });
+    const field = screen.getByRole("textbox", { name: "The missing word" });
     expect(field.closest(".ex-prompt")).toHaveTextContent("Wij lopen over de");
     expect(field).toHaveFocus();
     await userEvent.keyboard("brug{Enter}");
@@ -1101,4 +1101,125 @@ it("after a miss with Movement off the tiles turn green in their right places", 
 it("outside a lesson's frame the field of a missing word stands under the sentence", () => {
   render(<ExerciseCard exercise={cloze} onSubmit={vi.fn()} onContinue={vi.fn()} feedback={null} />);
   expect(screen.getByRole("textbox").closest(".ex-prompt")).toBeNull();
+});
+
+describe("ExerciseCard: the exercises as the mock has them", () => {
+  const card = (over: object) => ({ ...cloze, ...over }) as Exercise;
+  const dictation = card({
+    id: "d1",
+    kind: "dictation",
+    prompt: { text: "", speak: "het huis" },
+    answer: "het huis",
+  });
+  const tiles = card({
+    id: "t1",
+    kind: "scramble",
+    prompt: { text: "The bike is red.", translation: "The bike is red." },
+    pieces: ["rood", "De", "is", "fiets"],
+    answer: "De fiets is rood",
+  });
+  const show = (exercise: Exercise, more: object = {}) => {
+    const onSubmit = vi.fn();
+    const view = render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={onSubmit}
+        onContinue={vi.fn()}
+        onSpeak={vi.fn()}
+        feedback={null}
+        {...more}
+      />,
+    );
+    return { ...view, onSubmit };
+  };
+
+  it("hearing has the speaker with its line, Play it slowly and a tall field Enter checks", async () => {
+    const onSpeak = vi.fn();
+    const { onSubmit } = show(dictation, { onSpeak });
+    screen.getByText("Press the speaker to hear it again.");
+    fireEvent.click(screen.getByRole("button", { name: "Play the sentence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play it slowly" }));
+    expect(onSpeak).toHaveBeenLastCalledWith("het huis", 0.6);
+    const field = screen.getByRole("textbox", { name: "The Dutch sentence" });
+    expect(field.tagName).toBe("TEXTAREA");
+    expect(field).toHaveFocus();
+    await userEvent.keyboard("het huis{Enter}");
+    expect(field).toHaveValue("het huis");
+    expect(onSubmit).toHaveBeenCalledWith({ answer: "het huis", hintsUsed: 0 });
+    // Space plays it again once the field doesn't have the focus.
+    field.blur();
+    onSpeak.mockClear();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(onSpeak).toHaveBeenCalledWith("het huis");
+  });
+
+  it("the blank of a sentence is named The missing word", () => {
+    show(cloze, { onFoot: vi.fn() });
+    screen.getByRole("textbox", { name: "The missing word" });
+  });
+
+  it("Show a hint is a link that gives a letter, keeps the focus and ends in Show the answer", async () => {
+    const { onSubmit } = show({ ...dictation, answer: "ja" });
+    const link = screen.getByRole("button", { name: "Show a hint" });
+    expect(link).toHaveClass("k-link");
+    expect(link.closest(".ex-foot")).toBeNull();
+    await userEvent.click(link);
+    expect(screen.getByText("j…")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Show the answer" }));
+    expect(onSubmit).toHaveBeenCalledWith({ answer: "", hintsUsed: 1 });
+  });
+
+  it("on tiles the hint is the same link, and Check is off with no tile placed", async () => {
+    const { container, onSubmit } = show(tiles);
+    expect(screen.getByRole("button", { name: /^Check/ })).toBeDisabled();
+    const link = screen.getByRole("button", { name: "Show a hint" });
+    expect(link).toHaveClass("k-link");
+    await userEvent.click(screen.getByRole("button", { name: "rood" }));
+    await userEvent.click(link); // a wrong start is cleared first
+    expect(container.querySelectorAll(".ex-built .ex-piece")).toHaveLength(0);
+    await userEvent.click(link);
+    await userEvent.click(screen.getByRole("button", { name: /^Check/ }));
+    expect(onSubmit).toHaveBeenCalledWith({ answer: "De", hintsUsed: 2 });
+  });
+
+  it("tiles have their English small and a dashed place for the next word", async () => {
+    const { container } = show(tiles);
+    expect(screen.getByText("The bike is red.")).toHaveClass("ex-en");
+    expect(container.querySelector(".ex-built .ex-slot")).not.toBeNull();
+    for (const k of ["1", "2", "3", "4"]) fireEvent.keyDown(document.body, { key: k });
+    expect(container.querySelector(".ex-slot")).toBeNull();
+  });
+
+  it("de or het? marks its two words as Dutch", () => {
+    show(card({ id: "g1", kind: "gender", instruction: "de or het?", prompt: { text: "huis" } }));
+    const title = screen.getByRole("heading", { name: "de or het?" });
+    expect([...title.querySelectorAll('[lang="nl"]')].map((n) => n.textContent)).toEqual([
+      "de",
+      "het",
+    ]);
+  });
+
+  it("the helps of an own sentence are a link under its tall field", () => {
+    show(card({ id: "u1", kind: "use", prompt: { text: "de reis", blocks: ["de", "reis"] } }));
+    expect(screen.getByRole("textbox", { name: "Your answer" }).tagName).toBe("TEXTAREA");
+    expect(screen.getByRole("button", { name: "Give me some words" })).toHaveClass("k-link");
+  });
+
+  it("the click that ends a hold does not reach the word panel's outside tap", () => {
+    vi.useFakeTimers();
+    const outside = vi.fn();
+    document.addEventListener("click", outside);
+    show(tiles, { onWord: vi.fn() });
+    const tile = screen.getByRole("button", { name: "rood" });
+    fireEvent.pointerDown(tile, { button: 0, pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    fireEvent.pointerUp(tile);
+    fireEvent.click(tile);
+    expect(outside).not.toHaveBeenCalled();
+    document.removeEventListener("click", outside);
+    vi.useRealTimers();
+  });
 });

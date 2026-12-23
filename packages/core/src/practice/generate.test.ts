@@ -576,7 +576,7 @@ describe("dictation", () => {
     const w = word("hond", { sentences: [sentence("De hond slaapt in de mand.", "hond")] });
     const e = generate("dictation", w, [], rng())!;
     expect(e.skill).toBe("listening");
-    expect(e.instruction).toBe("Type what you hear");
+    expect(e.instruction).toBe("Write what you hear");
     expect(e.prompt.speak).toBe("De hond slaapt in de mand.");
     expect(e.answer).toBe("De hond slaapt in de mand.");
     expect(checkAnswer(e, "de hond slaapt in de mand").correct).toBe(true);

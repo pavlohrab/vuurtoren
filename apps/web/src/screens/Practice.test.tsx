@@ -404,7 +404,7 @@ describe("Practice start view", () => {
     await waitFor(() => expect(chip).not.toBeInTheDocument());
     voices.push({ lang: "nl-NL" });
     act(() => history.push("/practice?start=1"));
-    await user.click(await screen.findByRole("button", { name: "Play audio" }));
+    await user.click(await screen.findByRole("button", { name: "Play the sentence" }));
     expect(speak).toHaveBeenCalled();
     const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
     expect(call.skills).toContain("listening");
@@ -541,7 +541,7 @@ describe("Practice session", () => {
     for (const [i, e] of MOCK_EXERCISES.entries()) {
       await place(`${i + 1} of ${MOCK_EXERCISES.length}`);
       arrived();
-      expect(screen.getByText(e.instruction)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: e.instruction })).toBeInTheDocument();
       if (e.pieces) {
         // the pieces carry no final full stop in the mock ("rood"), the answer does
         for (const w of e.answer.replace(/\.$/, "").split(" ")) {
@@ -557,7 +557,7 @@ describe("Practice session", () => {
           }),
         );
       } else {
-        await user.type(screen.getByLabelText("Your answer"), `${e.answer}{Enter}`);
+        await user.type(screen.getByRole("textbox"), `${e.answer}{Enter}`);
       }
       expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
       await user.keyboard("{Enter}");
@@ -908,7 +908,7 @@ describe("Practice session", () => {
     const scramble = MOCK_EXERCISES.find((e) => e.kind === "scramble")!;
     const { user } = setup([typed, scramble]);
     await begin(user);
-    const input = await screen.findByLabelText("Your answer");
+    const input = await screen.findByLabelText("The missing word");
     await user.type(input, "?");
     expect(input).toHaveValue("");
     expect(screen.getByText("b…")).toBeInTheDocument();
@@ -937,7 +937,7 @@ describe("Practice session", () => {
       kind: "meet",
       skill: "recognition",
       key: "gracht",
-      instruction: "New word",
+      instruction: "A new word",
       prompt: { text: "de gracht", hint: "canal", sentence: "Ze fietst langs de gracht." },
       answer: "de gracht",
     } as Exercise;
@@ -1195,7 +1195,7 @@ describe("Practice session", () => {
     const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
     const { user } = setup([typed]);
     await begin(user);
-    const input = await screen.findByLabelText("Your answer");
+    const input = await screen.findByLabelText("The missing word");
     await user.type(input, "???");
     expect(screen.getByText("bru…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the answer" })).toBeInTheDocument();
@@ -1208,7 +1208,7 @@ describe("Practice session", () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
     const { user } = setup(list);
     await beginRested(user);
-    await user.click(await screen.findByRole("button", { name: "Play audio" }));
+    await user.click(await screen.findByRole("button", { name: "Play the sentence" }));
     expect(speak).toHaveBeenCalled();
     expect(speak.mock.calls[0]![0]).toMatchObject({ text: "het huis" });
   });
@@ -1267,9 +1267,9 @@ describe("Practice session", () => {
       const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
       const { answers, user } = setup([typed]);
       await beginRested(user);
-      await screen.findByLabelText("Your answer");
-      await user.click(screen.getByRole("button", { name: "Reveal a letter" }));
-      expect(screen.getByLabelText("Your answer")).toHaveFocus();
+      await screen.findByLabelText("The missing word");
+      await user.click(screen.getByRole("button", { name: "Show a hint" }));
+      expect(screen.getByLabelText("The missing word")).toHaveFocus();
       await user.keyboard("brug{Enter}");
       await waitFor(() => expect(answers).toEqual([{ id: typed.id, answer: "brug" }]));
     });
@@ -1280,7 +1280,7 @@ describe("Practice session", () => {
         kind: "meet",
         skill: "recognition",
         key: "gracht",
-        instruction: "New word",
+        instruction: "A new word",
         prompt: { text: "de gracht", hint: "canal" },
         answer: "de gracht",
       } as Exercise;
@@ -1327,7 +1327,7 @@ describe("Practice session", () => {
     const { answers, user } = setup(list);
     await begin(user);
     // the dictation is skipped asynchronously: wait for the gender exercise before typing
-    await screen.findByText("de or het?");
+    await screen.findByRole("heading", { name: "de or het?" });
     await user.keyboard("d");
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
@@ -1343,7 +1343,7 @@ describe("I know it on a new word", () => {
       kind,
       skill: "recognition",
       key,
-      instruction: kind === "meet" ? "New word" : "Choose the word",
+      instruction: kind === "meet" ? "A new word" : "Choose the word",
       prompt: { text: key, hint: `${key}-en` },
       ...(kind === "meet" ? {} : { choices: [key, "boom"] }),
       answer: key,

@@ -98,7 +98,7 @@ export const MOCK_EXERCISES: Exercise[] = [
     answer: "De fiets is rood.",
     accept: ["De fiets is rood"],
   }),
-  ex("dictation", "huis", "Listen and type what you hear", {
+  ex("dictation", "huis", "Write what you hear", {
     prompt: { text: "", speak: "het huis" },
     answer: "het huis",
   }),
