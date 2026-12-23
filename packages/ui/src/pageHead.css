@@ -1,6 +1,8 @@
 /* The page head (PageHead.tsx, element 3): a back link, the title and its one action, one line,
    and a rule under it all. */
 .k-pagehead {
+  /* Its rule goes across the page, also in a column. */
+  align-self: stretch;
   margin-bottom: 20px;
   padding-bottom: 14px;
   border-bottom: 2px solid var(--tower);

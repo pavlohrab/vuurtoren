@@ -693,7 +693,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       { root: contentEl },
     );
     const attach = () => {
-      const h = contentEl.querySelector(".page-title");
+      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
       if (h === watched) return;
       if (watched) io.unobserve(watched);
       watched = h;
