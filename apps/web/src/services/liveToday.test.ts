@@ -1548,6 +1548,29 @@ describe("the check of a word marked known", () => {
     expect(checksOf((await look(kit)).plan)).toEqual([ref.known("w3"), ref.known("w1")]);
   });
 
+  it("a check that was not answered on its day gives way to what is due of its word", async () => {
+    const kit = await setup({
+      events: [
+        ...fromToday(),
+        ...dueItems(1, DAY0 - DAY, ["fiets"]),
+        cards([{ key: "gracht", id: 100, due: DAY0 - DAY }]),
+      ],
+    });
+    await look(kit);
+    await markNow(kit, mark("fiets"), mark("gracht"), mark("gesprek"));
+    /** The refs of these words on the list of each of the next four days, without an answer. */
+    const days: ItemRef[][] = [];
+    for (let i = 0; i < 4; i++) {
+      nextDay(kit);
+      const list = itemsOf((await look(kit)).plan);
+      days.push(list.filter((r) => r === ref.card(100) || /^[xk]:(fiets|gracht)/.test(r)).sort());
+      expect(list).toContain(ref.known("gesprek"));
+    }
+    const checks = [ref.known("fiets"), ref.known("gracht")];
+    const due = [ref.card(100), ref.item("fiets", "recall")];
+    expect(days).toEqual([checks, due, checks, due]);
+  });
+
   it("a word answered since its mark gets no check", async () => {
     const kit = await setup({ events: fromToday() });
     await look(kit);

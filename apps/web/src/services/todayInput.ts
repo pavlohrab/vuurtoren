@@ -183,6 +183,11 @@ export async function dayPlanInput(
     new Set(fresh.flatMap((c) => c.key ?? [])),
   );
 
+  // A check holds back what is due of its word. When the last list had it and it still waits, maybe
+  // since nothing here can ask it, what is due goes first and the check waits for a day.
+  const dueKeys = new Set([...cards, ...dueItems].map((e) => e.key));
+  const checksNow = knownChecks.filter((k) => !(listed.has(ref.known(k)) && dueKeys.has(k)));
+
   const first = before === null && !ahead && started.length === 0;
   const minutes = minutesOf(o.settings);
   const pace = paceOf(await repo.paceDays(lang, day, PACE_DAYS));
@@ -264,7 +269,7 @@ export async function dayPlanInput(
     cardKeys,
     cards,
     items: dueItems,
-    knownChecks,
+    knownChecks: checksNow,
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
