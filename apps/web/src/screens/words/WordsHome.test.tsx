@@ -1,10 +1,19 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+
+// jsdom has no Element.animate, which the thrown sort card plays: a stand-in that does nothing.
+beforeEach(() => {
+  Element.prototype.animate = () =>
+    ({ cancel() {}, finish() {}, onfinish: null, oncancel: null }) as unknown as Animation;
+});
+afterEach(() => {
+  delete (Element.prototype as { animate?: unknown }).animate;
+});
 
 // jsdom has no wide window: these are the phone's Words.
 function setup(url: string, patch: Partial<AppServices> = {}) {
@@ -130,10 +139,14 @@ describe("words left while answers are saved", () => {
     const left = (n: number) => `${n} words left in A1 · 1–500`;
     expect(await screen.findByText(left(500 - known))).toBeInTheDocument();
     await screen.findByRole("group", { name: /Swipe right/ });
+    // The sort buttons take a press 100 ms after the card shows (the arming rule).
+    await new Promise((r) => setTimeout(r, 120));
     await user.click(screen.getByRole("button", { name: /I know it/ }));
     expect(await screen.findByText(left(499 - known))).toBeInTheDocument();
-    // The next answer saves the first; its count is not back from the store yet.
+    // The next answer saves the first; its count is not back from the store yet. The next card
+    // takes a press 300 ms after the answer.
     hold = new Promise((done) => (release = done));
+    await new Promise((r) => setTimeout(r, 320));
     await user.click(await screen.findByRole("button", { name: /Keep learning/ }));
     await screen.findByText(/Kept for learning/);
     await new Promise((r) => setTimeout(r, 50));

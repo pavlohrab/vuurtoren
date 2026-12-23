@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, useToast } from "@app/ui";
+import { Button, useToast, usePlayName } from "@app/ui";
 import { useServices } from "../services/context.js";
 import type { Settings } from "../services/types.js";
 import { dutchVoiceAvailable } from "../practice/speech.js";
@@ -77,13 +77,21 @@ function useCanSay(
  */
 export function PlayButton({
   label,
+  word,
   playing,
   onPlay,
   size = "sm",
   check,
   autoPlay,
-}: {
-  label: string;
+}: (
+  | {
+      /** The Dutch word it plays: the button is named "Play {word}". */
+      word: string;
+      /** The hint on hover, when it says more than the name. */
+      label?: string;
+    }
+  | { word?: undefined; label: string }
+) & {
   playing: boolean;
   onPlay: () => void;
   size?: "sm" | "md";
@@ -94,6 +102,7 @@ export function PlayButton({
    */
   autoPlay?: string;
 }) {
+  const name = usePlayName(word);
   const toast = useToast();
   const available = useCanSay(check?.key ?? null, check?.what ?? (() => null));
   const silent = check !== undefined && available === false;
@@ -117,7 +126,8 @@ export function PlayButton({
       icon
       className={silent ? "play-btn play-btn--none" : "play-btn"}
       aria-label={silent ? "No recording" : label}
-      title={silent ? "No recording" : label}
+      {...(silent ? {} : name.props)}
+      title={silent ? "No recording" : (label ?? `Play ${word}`)}
       data-playing={playing || undefined}
       onClick={(e) => {
         e.stopPropagation();
@@ -132,6 +142,7 @@ export function PlayButton({
       }}
     >
       {silent ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
+      {name.parts}
     </Button>
   );
 }

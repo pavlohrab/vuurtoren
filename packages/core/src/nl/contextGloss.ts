@@ -13,11 +13,13 @@
  * 2. Grammar (`contextGloss`), for the closed class the aligner cannot do: possessive
  *    determiners, by the analysis's `Poss=Yes`. A complete table, not a growing list. And "ze"
  *    or "zij" as the subject, by its verb's number: "ze denken" is "they", "ze denkt" "she".
+ *    And "het" as a pronoun, which is "it"; the article is "the".
  * 3. Structure: a name (PROPN) and a diminutive are words of their own, never their lemma's
  *    card ("Kampen" is not "kamp", "bankje" is not "bank").
  */
 import { meaningSenses } from "../reading/gloss.js";
 import type { AnalyzedToken } from "../reading/types.js";
+import { withoutSmallWords } from "./pairText.js";
 
 /** Possessive determiners, by their form: the meaning is fixed by the grammar. */
 const POSSESSIVE: Record<string, string> = {
@@ -42,6 +44,9 @@ const SUBJECT_BY_NUMBER: Record<string, Record<string, string>> = {
   zij: { Sing: "she", Plur: "they" },
 };
 
+/** "het" and its short form, "the" as an article and "it" as a pronoun. */
+const HET = /^(het|['’]t)$/;
+
 /** The number (Sing, Plur) of the finite verb of the clause `subject` is the subject of. */
 function verbNumber(subject: AnalyzedToken, tokens: readonly AnalyzedToken[]): string | null {
   const at = (i: number) => (tokens[i]?.i === i ? tokens[i] : tokens.find((x) => x.i === i));
@@ -61,7 +66,7 @@ function diminutive(surface: string): string | null {
 }
 
 export interface ContextGloss {
-  /** The meaning here, fixed by the grammar (possessives, "ze" as the subject): use it as it is. */
+  /** The meaning here, fixed by the grammar (possessives, "ze", "het"): use it as it is. */
   fixed?: string;
   /** Look this form up in the dictionary instead of the lemma (a name, a diminutive). */
   lemma?: string;
@@ -84,6 +89,7 @@ export function contextGloss(t: AnalyzedToken, tokens?: readonly AnalyzedToken[]
     // The same word as its card ("ze" is "she" or "they"): only the meaning is fixed here.
     if (fixed) return { fixed, notTheCard: false };
   }
+  if (t.pos === "PRON" && HET.test(surface)) return { fixed: "it", notTheCard: false };
   if (t.pos === "PROPN" || t.is_propn)
     return { lemma: t.text, notTheCard: surface !== t.lemma.toLocaleLowerCase("nl") };
   if (t.pos === "NOUN") {
@@ -252,6 +258,24 @@ export function meaningInSentence(opts: {
   if (aligned.confidence >= REPLACE_MIN || strayed || !usual)
     return { text: lowerFirst(aligned.text), inSentence: true };
   return null;
+}
+
+/**
+ * What a separable verb says in its sentence when that is none of its meanings: "Ik ga de straat
+ * op" is "go out into", and "opgaan" has "to go up, ascend". `aligned` is the English of the verb
+ * and its particle together. Null when the pairing is not sure, when the sentence's translation
+ * has one of the meanings, and for one word: "kijken … aan" pairs with "at" alone.
+ */
+export function separableInSentence(opts: {
+  meanings: readonly string[];
+  aligned: { text: string; confidence: number } | null | undefined;
+  translation: string | undefined;
+}): string | null {
+  const { meanings, aligned, translation } = opts;
+  if (!aligned || !translation || aligned.confidence < REPLACE_MIN) return null;
+  const text = lowerFirst(withoutSmallWords(aligned.text));
+  if (!text.includes(" ") || senseInSentence(text, meanings)) return null;
+  return meanings.some((m) => inTranslation(m, translation)) ? null : text;
 }
 
 /**

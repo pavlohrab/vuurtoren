@@ -90,7 +90,7 @@ describe("DictionaryPack", () => {
     ).not.toBeChecked();
   });
 
-  it("a download that fails says so in plain words, the reason folded away, with Retry", async () => {
+  it("a download that fails says so in plain words, the reason folded away, with Try again", async () => {
     let fail = true;
     const install = onPhone({
       connection: "wifi",
@@ -103,7 +103,7 @@ describe("DictionaryPack", () => {
     expect(alert.querySelector("details code")).toHaveTextContent("HTTP 404 from the server");
     expect(screen.queryByText(/0 B of/)).toBeNull();
     fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(install).toHaveBeenCalledTimes(2);
     expect(await screen.findByText(/Starting the download/)).toBeVisible();
     expect(screen.getByRole("progressbar", { name: "Dictionary download" })).toHaveClass(
@@ -111,14 +111,14 @@ describe("DictionaryPack", () => {
     );
   });
 
-  it("offline: says so instead of starting, with Retry", async () => {
+  it("offline: says so instead of starting, with Try again", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const install = onPhone({ connection: "wifi" });
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No connection: the dictionary downloads once you are online.",
     );
     expect(install).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
   it("onlyProblems: nothing once it is installed", async () => {

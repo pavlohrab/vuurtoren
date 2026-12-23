@@ -6,4 +6,5 @@
  */
 export * from "./contextGloss.js";
 export * from "./formLine.js";
+export { pairText } from "./pairText.js";
 export * from "./sentenceFrame.js";

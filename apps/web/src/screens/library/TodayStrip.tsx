@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import { Button, Skeleton, TextCover } from "@app/ui";
+import { Button, formatNumber as fmt, Skeleton, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
@@ -27,7 +27,6 @@ export function reviewMinutes(cards: number): number {
   return Math.max(1, Math.round(cards / 4));
 }
 
-const fmt = (n: number) => n.toLocaleString("en");
 export function TodayStrip() {
   const services = useServices();
   const profile = useQuery({

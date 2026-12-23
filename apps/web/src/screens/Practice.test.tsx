@@ -503,7 +503,8 @@ describe("Practice session", () => {
       } else if (e.choices) {
         await user.click(
           within(screen.getByRole("group", { name: "Answers" })).getByRole("button", {
-            name: new RegExp(`${e.answer.replace(".", "\\.")}$`),
+            // The number key, then the word: its speaker is named "Play {word}".
+            name: new RegExp(`^\\d\\s*${e.answer.replace(".", "\\.")}$`),
           }),
         );
       } else {
@@ -1119,6 +1120,20 @@ describe("Practice session", () => {
       expect(await screen.findByText("2 of 2")).toBeInTheDocument();
     });
 
+    it("the bar says the same number as the count beside it, before and after the answer", async () => {
+      const { user } = setup(choices);
+      await begin(user);
+      await screen.findByText("1 of 2");
+      const bar = screen.getByRole("progressbar", { name: "Session progress" });
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("1");
+      expect(await fed(RIGHT)).toBeInTheDocument();
+      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await user.keyboard("{Enter}");
+      await screen.findByText("2 of 2");
+      expect(bar).toHaveAttribute("aria-valuetext", "2 of 2");
+    });
+
     // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
     // Enter routing lives, with spies instead of counting the voice's calls.
 
@@ -1129,7 +1144,9 @@ describe("Practice session", () => {
       await user.keyboard("1");
       expect(await fed(RIGHT)).toBeInTheDocument();
       await user.keyboard("{Tab}");
-      screen.getByRole("button", { name: "Play the Dutch word" }).focus();
+      // The speaker in the band; the prompt's speaker has the same name.
+      const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
+      band.getByRole("button", { name: "Play de gracht" }).focus();
       speak.mockClear();
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());
@@ -1172,7 +1189,7 @@ describe("Practice session", () => {
       } as Exercise;
       const { user } = setup([meet, pairs, choices[0]!]);
       await begin(user);
-      await user.click(await screen.findByRole("button", { name: "Play the word" }));
+      await user.click(await screen.findByRole("button", { name: "Play de gracht" }));
       await user.keyboard("{Enter}");
       const dutch = await screen.findByRole("group", { name: "Dutch" });
       const meanings = screen.getByRole("group", { name: "Meanings" });
@@ -1348,7 +1365,7 @@ describe("a sentence the AI can't check", () => {
   it("says a locked key is locked, with Continue and the AI settings", async () => {
     const { user } = await failing([sentence("fiets")], new AILockedError());
     expect(await write(user)).toHaveTextContent(
-      `${LEAD} Your API key is locked. Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.`,
+      `${LEAD} Your API key is locked. Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.`,
     );
     expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();

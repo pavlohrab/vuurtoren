@@ -54,7 +54,7 @@ export function withoutAddress(text: string, e: unknown): string {
     .replace(/(unreachable at |parse URL from )[^\s)]+/g, "$1<server>");
 }
 
-/** A provider's error: what to say, and whether the fix is in Settings → AI. */
+/** A provider's error: what to say, and whether the fix is in Settings → AI settings. */
 function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
   const say = (text: keyof typeof AI_TEXTS, button = false): Omit<FriendlyError, "details"> => ({
     source: "other",
@@ -101,7 +101,7 @@ export class OurError extends Error {
 const AI_TEXTS = {
   auth: {
     message: "Your AI provider did not accept your API key.",
-    next: "Open Settings → AI (optional), enter the key again or enter a new one, and press Save key.",
+    next: "Open Settings → AI settings, enter the key again or enter a new one, and press Save key.",
   },
   quota: {
     message: "Your AI provider says that you have no credit left or have reached your limit.",
@@ -117,25 +117,25 @@ const AI_TEXTS = {
   },
   local: {
     message: "Vuurtoren can't reach your AI provider.",
-    next: "Make sure that it is running and that its address is right in Settings → AI (optional) → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
+    next: "Make sure that it is running and that its address is right in Settings → AI settings → Advanced. If you use Ollama or LM Studio, also follow the note under Provider.",
   },
   timeout: { message: "Your AI provider took too long to answer.", next: "Try again." },
   server: { message: "Your AI provider has a problem right now.", next: "Try again later." },
   model: {
     message: "Your AI provider can't find the AI model that is set in Vuurtoren.",
-    next: "Open Settings → AI (optional) and choose another one under Model.",
+    next: "Open Settings → AI settings and choose another one under Model.",
   },
   badRequest: {
     message: "Your AI provider did not accept what Vuurtoren sent.",
-    next: "Open Settings → AI (optional), choose another AI model under Model, then try again.",
+    next: "Open Settings → AI settings, choose another AI model under Model, then try again.",
   },
   locked: {
     message: "Your API key is locked.",
-    next: "Open Settings → AI (optional), enter your passphrase under Unlock saved key and press Unlock.",
+    next: "Open Settings → AI settings, enter your passphrase under Unlock saved key and press Unlock.",
   },
   unusable: {
     message: "The AI's reply could not be read.",
-    next: "Try again. If it happens again, open Settings → AI (optional) and choose another AI model under Model.",
+    next: "Try again. If it happens again, open Settings → AI settings and choose another AI model under Model.",
   },
 } as const;
 /** In a lesson, said before the message of a check that failed. */
@@ -325,7 +325,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     return withDetails({
       source: "nlp",
       message: "The server that prepares texts could not process it.",
-      next: "Press Retry. If it fails again, the technical details below help when you report it.",
+      next: "Press Try again. If it fails again, the technical details below help when you report it.",
     });
   }
   if (/AnkiConnect|Anki is not reachable|Anki not reachable/.test(raw)) {

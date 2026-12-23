@@ -1,0 +1,64 @@
+/* A menu of actions (DropdownMenu.tsx, element 18): the popover's box with rows in it. */
+.k-popover.k-menu {
+  min-width: 200px;
+  padding: 4px;
+}
+/* It grows from the corner of its button (D3). Keyframes, as the popovers do: Radix mounts and
+   unmounts the content, so there is nothing to turn around from. */
+.k-menu[data-state="open"] {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: k-pop-in var(--dur-fast) var(--ease-out);
+}
+.k-menu[data-state="closed"] {
+  animation: k-fade-out-plain var(--dur-fast) var(--ease-in-out) forwards;
+  /* Fading out it is already gone: a tap goes to what is under it. */
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-menu[data-rm-fade][data-state="open"] {
+    animation-name: k-appear;
+  }
+  .k-menu[data-rm-fade][data-state="closed"] {
+    animation-name: k-fade-out-plain;
+  }
+}
+
+.k-menu-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.k-menu-item svg {
+  color: var(--ink-muted);
+}
+.k-menu-item:focus-visible {
+  background: var(--surface-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-menu-item:hover {
+    background: var(--surface-2);
+  }
+}
+.k-menu-item[data-danger],
+.k-menu-item[data-danger] svg {
+  color: var(--danger);
+}
+/* A finger needs a taller row. */
+@media (pointer: coarse) {
+  .k-menu-item {
+    min-height: 48px;
+  }
+}
+/* Keyboard focus that shows: the fill alone is 1.16:1. */
+.k-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

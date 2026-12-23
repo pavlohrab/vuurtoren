@@ -1,6 +1,7 @@
 import * as RSelect from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 import { useId } from "react";
+import { cn } from "./cn.js";
 
 export interface SelectOption {
   value: string;
@@ -14,6 +15,8 @@ export interface SelectProps {
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Set for the select of a setting row, which the row's label names. */
+  "aria-labelledby"?: string;
 }
 
 /** Accessible select (Radix) styled with tokens. */
@@ -24,6 +27,7 @@ export function Select({
   label,
   placeholder,
   disabled,
+  "aria-labelledby": labelledBy,
 }: SelectProps) {
   const id = useId();
   return (
@@ -34,7 +38,11 @@ export function Select({
         </label>
       ) : null}
       <RSelect.Root value={value} onValueChange={onValueChange} disabled={disabled ?? false}>
-        <RSelect.Trigger id={id} className="k-select-trigger">
+        <RSelect.Trigger
+          id={id}
+          aria-labelledby={labelledBy}
+          className={cn("k-select-trigger", labelledBy && "k-select-trigger--row")}
+        >
           <RSelect.Value {...(placeholder ? { placeholder } : {})} />
           <RSelect.Icon>
             <ChevronDown size={16} />

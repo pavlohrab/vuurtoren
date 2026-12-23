@@ -1,14 +1,12 @@
 /** The word card between its peek and its full layout: the parts move with the card. */
-import { describe, expect, it } from "vitest";
+import { rubber } from "@app/ui";
+import { describe, expect, it, vi } from "vitest";
 import {
-  cubicBezier,
   loadingPeek,
   partStyle,
   planPart,
-  rubber,
   prepareMorph,
   sheetYForDrag,
-  springMs,
   startMorph,
 } from "./cardMorph.js";
 
@@ -102,15 +100,10 @@ describe("the card under the finger", () => {
     expect(rubber(4)).toBeGreaterThan(3);
     expect(rubber(400)).toBeLessThan(60);
   });
-});
 
-describe("the card's curve", () => {
-  it("reads the spring token's cubic-bezier, overshoot included", () => {
-    const e = cubicBezier("cubic-bezier(0.25, 1.12, 0.4, 1)");
-    expect(e(0)).toBe(0);
-    expect(e(1)).toBe(1);
-    expect(Math.max(...Array.from({ length: 50 }, (_, k) => e(k / 50)))).toBeGreaterThan(1);
-    expect(cubicBezier("linear")(0.3)).toBeCloseTo(0.3);
+  it("the shared rubber band gives the card what its own gave: 48 px at most, by over / (over + 48)", () => {
+    for (let over = -20; over <= 1000; over += 0.25)
+      expect(rubber(over)).toBe(over <= 0 ? 0 : (48 * over) / (over + 48));
   });
 });
 
@@ -296,18 +289,102 @@ describe("a quick flick", () => {
     }
   });
 
-  it("the spring takes the finger's speed: a quick flick lands sooner, never under the fast token", () => {
-    const ease = cubicBezier("cubic-bezier(0.25, 1.12, 0.4, 1)");
-    // Slow or no speed: the card's usual time.
-    expect(springMs(100, 0, ease, 150, 300)).toBe(300);
-    expect(springMs(100, 0.2, ease, 150, 300)).toBe(300);
-    // 2 px/ms over 100 px: the spring starts at the finger's speed.
-    const ms = springMs(100, 2, ease, 150, 300);
-    expect(ms).toBeGreaterThanOrEqual(150);
-    expect(ms).toBeLessThan(300);
-    const start = (100 * (ease(0.001) / 0.001)) / ms;
-    expect(start).toBeCloseTo(2, 1);
-    expect(springMs(30, 5, ease, 150, 300)).toBe(150);
+  it("a quick flick lands sooner than a let-go at rest", async () => {
+    // 2 px/ms toward the full card, which is up (speed is down positive): 23 frames, against 25
+    // at rest.
+    expect(await framesToLand(-2)).toMatchObject({ frames: 23, y: 0 });
+  });
+
+  it("a flick faster than 5 px/ms leaves at 5 px/ms", async () => {
+    // Events in one millisecond read as 40 px/ms: the card goes past its top by no more than it
+    // gives way under the finger (48 px), and lands as at 5 px/ms.
+    const wild = await framesToLand(-40);
+    expect(wild.least).toBeGreaterThanOrEqual(-48);
+    expect(wild).toEqual(await framesToLand(-5));
+  });
+
+  it.each([20, 5])(
+    "let go %i px short at 5 px/ms, the card goes past its top by no more than 48 px",
+    async (short) => {
+      const { least, y } = await framesToLand(-5, short);
+      expect(least).toBeGreaterThanOrEqual(-48);
+      expect(least).toBeLessThan(0);
+      expect(y).toBe(0);
+    },
+  );
+
+  it("the first frame after a flick moves by about the finger's speed", async () => {
+    // 2 px/ms is 2000 px/s: in 1/60 s about 33 px, the spring's own pull included.
+    const { first } = await framesToLand(-2);
+    const move = 300 - first;
+    expect(move).toBeGreaterThan(0.9 * ((2 * 1000) / 60));
+    expect(move).toBeLessThan(1.3 * ((2 * 1000) / 60));
+  });
+});
+
+/**
+ * Let the test card go `from` px below its full place at `speed` (px/ms, down positive) and
+ * count the frames until its finish resolves, each frame exactly 1/60 s after the last. `least`
+ * is the highest the card went (px below its full place, negative past its top), `first` where
+ * the first frame put it.
+ */
+async function framesToLand(
+  speed: number,
+  from = 300,
+): Promise<{ frames: number; y: number; least: number; first: number }> {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
+  });
+  const s = fakeSheet();
+  const raf = window.requestAnimationFrame;
+  let queue: FrameRequestCallback[] = [];
+  window.requestAnimationFrame = (cb) => {
+    queue.push(cb);
+    return queue.length;
+  };
+  try {
+    const m = startMorph(s.panel, "full")!;
+    m.set(from);
+    let done = false;
+    const times = [performance.now()];
+    void m.finish(true, speed).then(() => (done = true));
+    let frames = 0;
+    let least = m.y;
+    let first = m.y;
+    while (!done && frames < 120) {
+      vi.advanceTimersByTime(1000 / 60);
+      times.push(performance.now());
+      const now = queue;
+      queue = [];
+      for (const cb of now) cb(performance.now());
+      least = Math.min(least, m.y);
+      if (frames === 0) first = m.y;
+      frames++;
+      await Promise.resolve();
+    }
+    // The clock the card reads moves 1/60 s a frame, not 16 ms.
+    for (let k = 1; k < times.length; k++)
+      expect(times[k]! - times[k - 1]!).toBeCloseTo(1000 / 60, 4);
+    return { frames, y: m.y, least, first };
+  } finally {
+    window.requestAnimationFrame = raf;
+    s.restore();
+    vi.useRealTimers();
+  }
+}
+
+describe("the card's spring", () => {
+  it("the card's finish runs the sheet spring", async () => {
+    // At 60 frames a second the stepped sheet spring settles before its 0.15% overshoot.
+    expect(await framesToLand(0)).toMatchObject({ frames: 25, y: 0 });
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * Settings: five sections with a sub-nav on the left (a list on phones), each saving itself a
- * moment after a change: Your words · Reading · Your devices · AI (optional) · Data (backups,
+ * moment after a change: Your words · Reading · Your devices · AI settings · Data (backups,
  * account and the advanced addresses). Old section names in links still open their new home.
  * The theme lives only in the top bar.
  */
@@ -78,7 +78,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[
   },
   {
     id: "ai",
-    label: "AI (optional)",
+    label: "AI settings",
     hint: "Stories, Talk and easier pages, with your own AI key.",
     icon: <Sparkles size={18} />,
   },
@@ -168,6 +168,12 @@ export function SettingsScreen() {
           )}
         </section>
       </div>
+      {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
+      {import.meta.env.VITE_ELEMENTS === "1" ? (
+        <Link to={"/elements" as "/"} className="k-link">
+          Elements
+        </Link>
+      ) : null}
     </div>
   );
 }

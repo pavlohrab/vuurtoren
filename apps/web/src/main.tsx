@@ -25,6 +25,7 @@ import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
 import { initPwa } from "./pwa/pwa.js";
 import { installNativeInsets } from "./platform/insets.js";
+import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
 import { watchKeyboard } from "./keyboardHints.js";
@@ -32,6 +33,7 @@ import { watchKeyboard } from "./keyboardHints.js";
 initTheme();
 initPwa();
 installNativeInsets();
+installScreenKeyboard();
 // Android: the system's Dutch voice as speechSynthesis (the WebView has none).
 installAndroidSpeech();
 // Android: links out (Support, dictionaries) open the phone's browser.

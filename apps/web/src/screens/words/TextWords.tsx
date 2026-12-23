@@ -283,7 +283,6 @@ export function TextWords({ textId }: { textId: string }) {
           title="The words could not be loaded."
           error={words.error}
           onRetry={() => void words.refetch()}
-          retryLabel="Try again"
         />
       ) : list && list.length === 0 ? (
         <EmptyState

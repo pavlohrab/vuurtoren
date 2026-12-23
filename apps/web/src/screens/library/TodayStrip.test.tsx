@@ -319,7 +319,7 @@ describe("Today row while counts load", () => {
     await within(await screen.findByRole("region", { name: "Today" })).findByRole("link", {
       name: cards,
     });
-    // Retry in the degraded indicator refetches every query.
+    // Try again in the degraded indicator refetches every query.
     retryDegraded();
     await waitFor(() => expect(reviewOverview.mock.calls.length).toBeGreaterThan(1));
     await new Promise((r) => setTimeout(r, 100));

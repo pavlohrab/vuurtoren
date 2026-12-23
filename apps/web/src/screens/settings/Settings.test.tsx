@@ -30,13 +30,27 @@ describe("Settings", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.firstChild?.nextSibling?.firstChild?.textContent);
-    expect(names).toEqual(["Your words", "Reading", "Your devices", "AI (optional)", "Data"]);
+    expect(names).toEqual(["Your words", "Reading", "Your devices", "AI settings", "Data"]);
     expect(screen.getByRole("heading", { level: 2, name: "Your words" })).toBeVisible();
     const anki = screen.getByRole("group", { name: "Anki connection" });
     expect(await within(anki).findByText(/Anki is (connected|not connected)/)).toBeInTheDocument();
     // No theme picker here: the theme lives in the top bar only.
     expect(screen.queryByLabelText("Theme")).toBeNull();
     expect(screen.queryByRole("button", { name: /Save settings/ })).toBeNull();
+  });
+
+  it("links to the element gallery only in a test build that has it", async () => {
+    setup("/settings");
+    await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(screen.queryByRole("link", { name: "Elements" })).toBeNull();
+  });
+
+  it("a phone has no address bar, so a test build opens the gallery from here", async () => {
+    vi.stubEnv("VITE_ELEMENTS", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const { user } = setup("/settings");
+    await user.click(await screen.findByRole("link", { name: "Elements" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Elements" })).toBeInTheDocument();
   });
 
   it("opens old section links in their new home", async () => {

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Count, EmptyState, Skeleton } from "@app/ui";
+import { Count, EmptyState, formatNumber as fmt, Skeleton } from "@app/ui";
 import { usePracticeOverview } from "./practiceOverview.js";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
@@ -13,7 +13,6 @@ import { WordsRoom } from "./words/WordsRoom.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import "./progress.css";
 
-const fmt = (n: number) => n.toLocaleString("en");
 const WEEKS = 12;
 /** The known-words line is drawn from this many known words (below it is a flat line). */
 const KNOWN_CHART_MIN = 20;

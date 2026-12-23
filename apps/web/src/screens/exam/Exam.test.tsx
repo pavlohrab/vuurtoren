@@ -186,17 +186,17 @@ describe("Writing and speaking", () => {
     const [first] = await screen.findAllByRole("textbox");
     await user.type(first!, "Ik kom morgen");
     await user.click(screen.getByRole("button", { name: "Back" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave the timed exam?" });
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the timed exam?" });
     await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(exam.location.search).toContain("mode=exam");
     // Android Back.
     act(() => void systemBack("/exam/writing", { toTab: () => {}, exit: () => {} }));
-    expect(await screen.findByRole("dialog", { name: "Leave the timed exam?" })).toBeVisible();
+    expect(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Keep writing" }));
     await user.click(screen.getAllByRole("link", { name: /Grammar/ })[0]!);
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Leave the timed exam?" })).getByRole(
+      within(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).getByRole(
         "button",
         { name: "Leave" },
       ),

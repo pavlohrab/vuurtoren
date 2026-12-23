@@ -422,7 +422,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
                 Continue the unit
               </Button>
             )}
-            <MenuButton label="More for this unit" items={more} />
+            <MenuButton label="Menu of this unit" items={more} />
           </>
         }
       />

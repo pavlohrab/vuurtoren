@@ -134,7 +134,7 @@ export function LibraryItem({
           </Link>
         )}
         {selecting ? null : (
-          <MenuButton className="lib-item-menu" label={`More for ${t.title}`} items={menu} />
+          <MenuButton className="lib-item-menu" label={`Menu of ${t.title}`} items={menu} />
         )}
       </div>
       <div className="lib-item-meta">

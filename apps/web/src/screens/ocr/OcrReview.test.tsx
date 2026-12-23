@@ -130,7 +130,7 @@ describe("OcrReview pages", () => {
     }
     render(<Edit />);
     await user.click(screen.getByRole("button", { name: "Next page" }));
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
     await user.type(screen.getByLabelText("Recognized text"), " Nog een zin.");
     await user.click(screen.getByRole("button", { name: "Done editing" }));
@@ -272,7 +272,7 @@ describe("OCR review in Import", () => {
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("button", { name: "soep", pressed: true })).toBeInTheDocument();
     await user.keyboard("k");
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
     expect(screen.getByRole("status")).toHaveTextContent("All 4 words checked.");
     // The back link above the title is also "Add text": press the one beside Cancel.
@@ -289,7 +289,7 @@ describe("OCR review in Import", () => {
 
   it("a scan's check lets the learner mark headings", async () => {
     const { user } = await toReview();
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
     expect(screen.getByRole("region", { name: "Headings" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -509,7 +509,7 @@ describe("OcrReview outline and left-out blocks", () => {
     const user = userEvent.setup();
     let state: ReviewState | undefined;
     render(<Check layout={{}} seen={(s) => (state = s)} />);
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
     await user.click(screen.getByRole("button", { name: "Heading: Thuis" }));
     expect(reviewOutline(state!).map((o) => o.text)).toEqual(["Thuis"]);
@@ -551,17 +551,17 @@ describe("OcrReview outline and left-out blocks", () => {
   it("the focus goes to the menu when the headings section goes", async () => {
     const user = userEvent.setup();
     render(<Check layout={{}} />);
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mark headings" }));
     await user.click(screen.getByRole("button", { name: "Mark headings" }));
     expect(screen.queryByRole("region", { name: "Headings" })).toBeNull();
-    expect(screen.getByRole("button", { name: "More for this text" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Menu of this text" })).toHaveFocus();
   });
 
   it("hides the screen's actions while the whole text is edited", async () => {
     const user = userEvent.setup();
     render(<Check allowTextEdit actions={<button type="button">Add text</button>} />);
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
     expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -571,10 +571,10 @@ describe("OcrReview outline and left-out blocks", () => {
   it("offers the screen's menu items only when the whole text is not being edited", async () => {
     const user = userEvent.setup();
     render(<Check allowTextEdit more={[{ label: "Skip review", onSelect: () => {} }]} />);
-    const more = screen.getByRole("button", { name: "More for this text" });
+    const more = screen.getByRole("button", { name: "Menu of this text" });
     await user.click(more);
     await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
-    const still = screen.queryByRole("button", { name: "More for this text" });
+    const still = screen.queryByRole("button", { name: "Menu of this text" });
     if (still) await user.click(still);
     expect(screen.queryByRole("menuitem", { name: "Skip review" })).toBeNull();
   });
@@ -772,7 +772,7 @@ describe("OcrReview careful changes", () => {
         name: "Accept",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     await user.click(await screen.findByRole("menuitem", { name: "Edit the whole text" }));
     await user.click(screen.getByRole("button", { name: "Done editing" }));
     // Kept, the words keep the brought-in mark, one per run.
@@ -1014,7 +1014,7 @@ describe("OcrReview careful changes", () => {
         layout={{ blocks, careful: [{ n: 1, outcome: done([fix(0, "2", "rnat", "mat")]) }] }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     expect(screen.queryByRole("menuitem", { name: "Edit the whole text" })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(
@@ -1022,7 +1022,7 @@ describe("OcrReview careful changes", () => {
         name: "Accept",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "More for this text" }));
+    await user.click(screen.getByRole("button", { name: "Menu of this text" }));
     expect(
       await screen.findByRole("menuitem", { name: "Edit the whole text" }),
     ).toBeInTheDocument();
