@@ -127,7 +127,9 @@ export function WordCardPane(p: WordCardPaneProps) {
   });
   const does = actions.props(entry);
   // Also while a copy kept from before is read again: its buttons would act on an old state.
-  const busy = !!does.busy || (inspect.isStale && inspect.isFetching);
+  const rereading = inspect.isStale && inspect.isFetching;
+  // Undo acts on its save and not on the copy.
+  const busy = !!does.busy || (rereading && !does.onUndo);
   const study = actions.senseStudy(entry);
   const { addDeck } = actions.deckChoice;
 
@@ -165,7 +167,7 @@ export function WordCardPane(p: WordCardPaneProps) {
   const studied = useRef<{ button: Element; row: HTMLElement | null } | null>(null);
   useEffect(() => {
     const was = studied.current;
-    if (!was || does.busy || was.button.isConnected) return;
+    if (!was || study?.busy || was.button.isConnected) return;
     studied.current = null;
     const now = document.activeElement;
     if ((now && now !== document.body) || !was.row?.isConnected) return;
@@ -220,7 +222,7 @@ export function WordCardPane(p: WordCardPaneProps) {
               study={
                 study
                   ? {
-                      busy,
+                      busy: study.busy || rereading,
                       onStudy: (row) => {
                         if (!take()) return;
                         const button = document.activeElement;

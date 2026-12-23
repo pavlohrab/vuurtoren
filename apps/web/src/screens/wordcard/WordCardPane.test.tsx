@@ -1,22 +1,14 @@
 /** The word card outside the reader, opened as Talk, Practice and a unit open it. */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NativeModeContext, ToastProvider, TooltipProvider, WordText } from "@app/ui";
-import { type ReactNode, useMemo, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, InspectorEntry, KnownUndo } from "../../services/types.js";
 import { closeTopmost, pushBack } from "../../shell/backStack.js";
-import { ShellContext, type ShellState } from "../../shell/ShellContext.js";
-import { useWordInspector } from "../useWordInspector.js";
 import { WordCardPane } from "./WordCardPane.js";
+import { Around, button, foot, later, open, region, says, word } from "./wordCardTestKit.js";
 
 const UNDO = { key: "x" } as unknown as KnownUndo;
-/** A tap that comes later than a double tap's second one. */
-const later = () => act(() => new Promise((r) => setTimeout(r, 320)));
-
 const entryOf = (key: string, over: Partial<InspectorEntry> = {}): InspectorEntry => ({
   textId: "",
   tokenIndex: -1,
@@ -79,85 +71,6 @@ function store() {
   };
   return { services, now };
 }
-
-function Around({ services, children }: { services: AppServices; children: ReactNode }) {
-  const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } }),
-  );
-  const [inspectorEl, setEl] = useState<HTMLElement | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const shell = useMemo<ShellState>(
-    () => ({
-      setHeader: () => {},
-      mode: "read",
-      setMode: () => {},
-      toolbarEl: null,
-      inspectorEl,
-      setInspectorAvailable: () => {},
-      inspectorOpen,
-      setInspectorOpen,
-    }),
-    [inspectorEl, inspectorOpen],
-  );
-  return (
-    <ServicesProvider services={services}>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <ToastProvider>
-            <NativeModeContext value={true}>
-              <ShellContext value={shell}>
-                <main id="content">{children}</main>
-                <aside ref={setEl} aria-label="Inspector" inert={!inspectorOpen} />
-              </ShellContext>
-            </NativeModeContext>
-          </ToastProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </ServicesProvider>
-  );
-}
-
-function Page() {
-  const inspector = useWordInspector("converse");
-  return (
-    <>
-      <p>Plain text</p>
-      <WordText
-        text="gracht fiets"
-        selected={inspector.current}
-        onWord={(form, el) => inspector.open(form, "De gracht is hier.", el)}
-      />
-      <button type="button" onClick={(e) => inspector.openKey("stad", e.currentTarget)}>
-        stad
-      </button>
-      <button type="button">Continue</button>
-      {inspector.portal}
-    </>
-  );
-}
-
-function open(services: AppServices, { phone = false } = {}) {
-  if (phone)
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(max-width: 899px)",
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  const user = userEvent.setup();
-  render(
-    <Around services={services}>
-      <Page />
-    </Around>,
-  );
-  return user;
-}
-const word = (name: string) => within(screen.getByRole("main")).getByRole("button", { name });
-const region = (name: string) => screen.findByRole("region", { name });
-const foot = () => document.querySelector<HTMLElement>(".k-card-foot")!;
-const says = (line: string) =>
-  waitFor(() => expect(within(foot()).getByRole("status")).toHaveTextContent(line));
-const button = (name: string | RegExp) => within(foot()).findByRole("button", { name });
 
 afterEach(() => vi.unstubAllGlobals());
 // jsdom can't scroll.

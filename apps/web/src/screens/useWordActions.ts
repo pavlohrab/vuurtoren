@@ -2,9 +2,9 @@
  * The word inspector's actions (Add to Anki or to my words with the deck picker, Learn next,
  * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type Query, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { type SenseCard, type WordChange, senseEntry } from "@app/core";
+import { type SenseCard, type WordChange, senseEntry, splitMeaningKey } from "@app/core";
 import { type CardAct, type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
@@ -27,6 +27,8 @@ type ActionProps = Pick<
 
 /** Names the word actions, so that a card opened again knows that one still runs. */
 const WORD_ACT = ["word-act"];
+const WORD_UNDO = [...WORD_ACT, "undo"];
+const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
 /** How long "✓ Added · Undo" (or "✓ Known · Undo") stays after the action. */
 const UNDO_MS = 5000;
 
@@ -67,11 +69,19 @@ export function useWordActions(
 
   const done = async (act: CardAct, key: string, change?: WordChange) => {
     card.onDone?.(key, act);
-    await Promise.all([
-      refresh?.(key, change),
-      qc.invalidateQueries({ queryKey: ["inspect"] }),
-      qc.invalidateQueries({ queryKey: ["inspect-word"] }),
-    ]);
+    // Only this word's copies, and what still loads: another word's copy is true, and its
+    // buttons stay on.
+    const old = (q: Query) => {
+      if (q.queryKey[0] !== "inspect" && q.queryKey[0] !== "inspect-word") return false;
+      const d = q.state.data as InspectorEntry | null | undefined;
+      return !d || lemmaOf(d.key) === lemmaOf(key);
+    };
+    // A read that began before the save would come back after it as a new copy.
+    await qc.cancelQueries({ predicate: old });
+    if (change) tell(key, change);
+    // Only the word card's pane keeps its buttons off on an old copy, so elsewhere none is left.
+    qc.removeQueries({ type: "inactive", predicate: (q) => old(q) && q.queryKey[1] !== "card" });
+    await Promise.all([refresh?.(key, change), qc.invalidateQueries({ predicate: old })]);
     // The reader's own `refresh` has just refetched its page: not a second time.
     for (const k of WORD_VIEWS) {
       if (refresh && k === "reading") continue;
@@ -88,7 +98,6 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
-      tell(e.key, "learning");
       say(e.key, native ? "Added to your words" : "Added to Anki", deckName(deck));
       if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
       await done("add", e.key, "learning");
@@ -110,7 +119,6 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.markKnown(e, deckOpts),
     onSuccess: async ({ addedToDeck, undo }, e) => {
-      tell(e.key, "known");
       if (undo && services.undoKnown) setJustKnown({ key: e.key, undo });
       // Undo on the toast too: a word list moves on to the next word, and the card with it.
       say(
@@ -149,20 +157,20 @@ export function useWordActions(
     onError: (e) => toast("Could not reset the word", errorText(e)),
   });
   const undo = useMutation({
-    mutationKey: WORD_ACT,
+    mutationKey: WORD_UNDO,
     mutationFn: (added: { key: string; noteId: number }) => services.removeWord!(added.noteId),
     onSuccess: async (_r, added) => {
-      setJustAdded(null);
+      setJustAdded((cur) => (cur?.noteId === added.noteId ? null : cur));
       say(added.key, "Taken out of your words");
       await done("undo", added.key);
     },
     onError: (e) => toast("Could not undo", errorText(e)),
   });
   const undoKnown = useMutation({
-    mutationKey: WORD_ACT,
+    mutationKey: WORD_UNDO,
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
     onSuccess: async (_r, k) => {
-      setJustKnown(null);
+      setJustKnown((cur) => (cur?.undo === k.undo ? null : cur));
       say(k.key, "Not marked as known anymore");
       await done("undo", k.key);
     },
@@ -172,25 +180,38 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.relearnWord!(e),
     onSuccess: async (_r, e) => {
-      tell(e.key, "learning");
       say(e.key, "Back to learning", "It comes back with your new words.");
       await done("relearn", e.key, "learning");
     },
     onError: (e) => toast("Could not change the word", errorText(e)),
   });
   // Of every screen, also of a card that was closed with its action still running.
-  const busy = useIsMutating({ mutationKey: WORD_ACT }) > 0;
-  // Undo is off while an action runs, and its time starts when it can be used.
+  const acting = useMutationState({
+    filters: { mutationKey: WORD_ACT, status: "pending" },
+    select: (m) => ({
+      word: lemmaOf((m.state.variables as { key: string }).key),
+      undo: m.options.mutationKey?.[1] === "undo",
+    }),
+  });
+  /** An action on this word runs: it ends when the word is read again. */
+  const busyWith = (key: string | undefined) =>
+    key !== undefined && acting.some((a) => a.word === lemmaOf(key));
+  // Undo needs only what its save gave, so it does not wait for the word to be read again.
+  const undoing = (key: string) => acting.some((a) => a.undo && a.word === lemmaOf(key));
+  // Undo stays until the word is read again, and 5 seconds from then: its place is taken by
+  // buttons that need the word's new state.
+  const addedBusy = busyWith(justAdded?.key);
+  const knownBusy = busyWith(justKnown?.key);
   useEffect(() => {
-    if (!justAdded || busy) return;
+    if (!justAdded || addedBusy) return;
     const t = setTimeout(() => setJustAdded(null), UNDO_MS);
     return () => clearTimeout(t);
-  }, [justAdded, busy]);
+  }, [justAdded, addedBusy]);
   useEffect(() => {
-    if (!justKnown || busy) return;
+    if (!justKnown || knownBusy) return;
     const t = setTimeout(() => setJustKnown(null), UNDO_MS);
     return () => clearTimeout(t);
-  }, [justKnown, busy]);
+  }, [justKnown, knownBusy]);
 
   return {
     deckChoice,
@@ -201,7 +222,7 @@ export function useWordActions(
     senseStudy(entry: InspectorEntry | null) {
       if (!entry?.senseCards) return undefined;
       return {
-        busy,
+        busy: busyWith(entry.key),
         onStudy: (row: SenseCard) => {
           const e = senseEntry(entry, row);
           if (row.anki.status === "absent") addToAnki.mutate(e);
@@ -211,8 +232,9 @@ export function useWordActions(
     },
     /** WordInspector props acting on `entry`. */
     props(entry: InspectorEntry | null): ActionProps {
+      const canUndo = !!entry && (justKnown?.key === entry.key || justAdded?.key === entry.key);
       return {
-        busy,
+        busy: canUndo ? undoing(entry.key) : busyWith(entry?.key),
         addDeck: deckChoice.addDeck,
         onAddToAnki: () => entry && addToAnki.mutate(entry),
         onLearnNext: () => entry && learnNext.mutate(entry),
