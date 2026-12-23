@@ -55,7 +55,7 @@ export function Optional({ view, known }: { view: TodayView | null; known: boole
   // The slips and the row come together. A story that is slower gets its room kept.
   if (slips.isPending || last.isPending) return null;
   // A finished day has the button on its card, and a day back starts with few new words.
-  const over = view !== null && !view.counting && !view.next && view.progress.total > 0;
+  const over = view !== null && !view.counting && !view.next;
   const chips = slipsOf(slips.data, over || (view !== null && awayLine(view) !== null));
   const covers = daily ? (shelf.data ?? []) : [];
   if (!chips.length && !last.data && !covers.length) return null;

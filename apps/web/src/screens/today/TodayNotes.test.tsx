@@ -111,4 +111,44 @@ describe("sync stopped on Today", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open Your devices" }));
     await waitFor(() => expect(history.location.search).toContain("section=devices"));
   });
+
+  const card = () => screen.findByRole("link", { name: "Start lesson" });
+  const under = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("that comes after the card goes under it and stays there", async () => {
+    localStorage.setItem("vuurtoren.note050", "seen");
+    renderApp("/", demo());
+    const start = await card();
+    stop();
+    expect(under(start, screen.getByText(LINE))).toBe(true);
+    act(() => clearDegraded("sync"));
+    stop();
+    expect(under(start, screen.getByText(LINE))).toBe(true);
+  });
+
+  it("at the top that goes away leaves its place", async () => {
+    localStorage.setItem("vuurtoren.note050", "seen");
+    stop();
+    renderApp("/", demo());
+    const start = await card();
+    expect(under(screen.getByText(LINE), start)).toBe(true);
+    expect(document.querySelector(".td-held")).toBeNull();
+    act(() => clearDegraded("sync"));
+    expect(document.querySelector(".td-held")).not.toBeNull();
+  });
+});
+
+it("the card waits for the notes", async () => {
+  const services = demo();
+  const minutesNotice = vi.fn(() => new Promise<never>(() => {}));
+  renderApp("/", { ...services, minutesNotice });
+  await screen.findByRole("link", { name: /Your mistakes this week/ });
+  expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+});
+
+it("after Close on a note the focus is on the page's title", async () => {
+  renderApp("/", demo());
+  await close(BOOK);
+  expect(screen.getByRole("heading", { level: 1, name: "Today" })).toHaveFocus();
 });

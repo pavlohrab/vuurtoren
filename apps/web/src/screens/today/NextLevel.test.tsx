@@ -90,3 +90,38 @@ describe("the way to the next level", () => {
     expect(screen.queryByText(/You have started every/)).toBeNull();
   });
 });
+
+describe("what a sync or the move changes", () => {
+  const moved = (a2: RouteView): RouteView => ({
+    ...a2,
+    listUsedUp: false,
+    state: { ...a2.state, place: "B1" },
+    current: { ...a2.current, stop: "B1" },
+  });
+
+  it("keeps the dialog's question when a sync moves on", async () => {
+    const a2 = await usedUp();
+    let now = a2;
+    const services = demo({ day: "normal" });
+    const app = renderApp("/", { ...services, route: async () => now });
+    await userEvent.click(await link());
+    await ask();
+    now = { ...moved(a2), listUsedUp: true };
+    await app.hideAndShow();
+    await waitFor(() => expect(screen.getByText("On your way to B1")).toBeInTheDocument());
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Go on to B1?");
+  });
+
+  it("says the new level in the head on the day of the move", async () => {
+    const a2 = await usedUp();
+    let now = a2;
+    renderApp("/", {
+      ...demo({ day: "normal" }),
+      route: async () => now,
+      moveOn: async () => void (now = moved(a2)),
+    });
+    await userEvent.click(await link());
+    await userEvent.click(await yes());
+    expect(await screen.findByText("On your way to B1")).toBeVisible();
+  });
+});

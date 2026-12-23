@@ -13,7 +13,7 @@ export const TODAY_KEYS: readonly string[][] = [
     "todayFirst",
     "todayHistory",
     "slips",
-    "shelf",
+    "news",
     "weather",
     "wordsGoal",
     "tomorrowDue",

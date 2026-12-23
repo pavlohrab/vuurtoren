@@ -17,7 +17,7 @@ import { Bar } from "./PlateRows.js";
 import { Postcard } from "./Postcard.js";
 import { SetupCard } from "./SetupCard.js";
 import { useMinutesNotice } from "./notes.js";
-import { TodayNotes } from "./TodayNotes.js";
+import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
@@ -84,9 +84,12 @@ export function Today() {
   useEnterStarts(anki);
   // The card comes after the notes are known, so that no note pushes it down.
   const notesKnown = useMinutesNotice().isFetched;
-  const stop = view?.plan.stop ?? route.data?.state.place;
+  const stop = route.data?.state.place ?? view?.plan.stop;
+  const stands = !today.loading && notesKnown && today.first !== null;
+  const late = useLateNotes(stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
+  const under = sections[1];
   const lessonFirst = today.first !== "reading";
   // One filled button: the lesson's, else the book's, also with words in Anki.
   const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
@@ -110,7 +113,7 @@ export function Today() {
   const parts: Record<SectionName, () => ReactNode> = {
     TodayNotes: () => (
       <>
-        <TodayNotes />
+        <TodayNotes late={late} />
         <Postcard view={view} />
       </>
     ),
@@ -139,7 +142,12 @@ export function Today() {
       <div className="td-cols">
         <div>
           {sections.map((name) =>
-            name === "Optional" ? null : <Fragment key={name}>{parts[name]()}</Fragment>,
+            name === "Optional" ? null : (
+              <Fragment key={name}>
+                {parts[name]()}
+                {name === under ? <LateNotes late={late} /> : null}
+              </Fragment>
+            ),
           )}
         </div>
         <div>{parts.Optional()}</div>

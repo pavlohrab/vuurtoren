@@ -1,7 +1,7 @@
 /** The one-line notes above the card. Which of them stand is in notes.ts. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NoticeLine } from "@app/ui";
 import { iosBrowser } from "../../pwa/pwa.js";
 import { useServices } from "../../services/context.js";
@@ -18,13 +18,80 @@ const LEAVE_MS = 200;
 const time = (ms: number) =>
   new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-export function TodayNotes() {
+const useStoppedAt = () =>
+  useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries).find(
+    (e) => e.source === "sync" && e.stopped,
+  )?.since ?? null;
+
+const useNewer = () => {
   const services = useServices();
-  const queries = useQueryClient();
+  return !!useQuery({ queryKey: ["sync", "newer"], queryFn: () => services.newerSynced() }).data;
+};
+
+interface Late {
+  stopped: boolean;
+  newer: boolean;
+}
+
+/** The lines that came after the card stood. They go under it, so that its button stays. */
+export function useLateNotes(stands: boolean): Late {
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
+  const [first, setFirst] = useState<Late>();
+  if (stands && !first) setFirst({ stopped, newer });
+  return { stopped: !!first && !first.stopped, newer: !!first && !first.newer };
+}
+
+export function LateNotes({ late }: { late: Late }) {
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
+  if (!(late.stopped && stopped) && !(late.newer && newer)) return null;
+  return (
+    <div className="td-notes">
+      {late.stopped ? <SyncStopped /> : null}
+      {late.newer ? <NewerSynced as="note" /> : null}
+    </div>
+  );
+}
+
+function SyncStopped() {
   const navigate = useNavigate();
   const computer = useIsComputer(false);
-  const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
-  const stoppedAt = entries.find((e) => e.source === "sync" && e.stopped)?.since ?? null;
+  const stoppedAt = useStoppedAt();
+  return stoppedAt === null ? null : (
+    <NoticeLine
+      action={{
+        label: "Open Your devices",
+        onAct: () => void navigate({ to: "/settings", search: { section: "devices" } }),
+      }}
+    >
+      Sync stopped at {time(stoppedAt)}. What you do is saved on this{" "}
+      {computer ? "computer" : "phone"}.
+    </NoticeLine>
+  );
+}
+
+/** A line at the top. When it goes by itself its place stays, so that nothing moves up. */
+function Keeps({ on, children }: { on: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState<number>();
+  useLayoutEffect(() => {
+    if (on && box.current) setTall(box.current.offsetHeight);
+  });
+  if (on)
+    return (
+      <div ref={box} className="td-keeps">
+        {children}
+      </div>
+    );
+  return tall === undefined ? null : <div className="td-held" style={{ height: tall }} />;
+}
+
+export function TodayNotes({ late }: { late: Late }) {
+  const services = useServices();
+  const queries = useQueryClient();
+  const stopped = useStoppedAt() !== null;
+  const newer = useNewer();
   const profile = useQuery({
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
@@ -45,22 +112,20 @@ export function TodayNotes() {
     });
     setOne({ name, minutes: minutes.data ?? null });
   }
-  const gone = () => setOne({ name: null, minutes: null });
+  // The note that was closed had the focus: it goes to the page's title, not to nowhere.
+  const gone = () => {
+    setOne({ name: null, minutes: null });
+    document.querySelector<HTMLElement>(".td-page .k-pagehead-title")?.focus();
+  };
 
   return (
     <div className="td-notes">
-      {stoppedAt === null ? null : (
-        <NoticeLine
-          action={{
-            label: "Open Your devices",
-            onAct: () => void navigate({ to: "/settings", search: { section: "devices" } }),
-          }}
-        >
-          Sync stopped at {time(stoppedAt)}. What you do is saved on this{" "}
-          {computer ? "computer" : "phone"}.
-        </NoticeLine>
-      )}
-      <NewerSynced as="note" />
+      <Keeps on={!late.stopped && stopped}>
+        <SyncStopped />
+      </Keeps>
+      <Keeps on={!late.newer && newer}>
+        <NewerSynced as="note" />
+      </Keeps>
       {one?.name === "upgrade" ? (
         <Closable
           onClosed={() => {

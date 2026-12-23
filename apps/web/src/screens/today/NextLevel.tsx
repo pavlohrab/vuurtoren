@@ -19,20 +19,21 @@ export function NextLevel() {
   const services = useServices();
   const qc = useQueryClient();
   const { data } = useRoute();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<StopLevel | null>(null);
   // Moving on can't be undone: one press, one move.
   const sent = useRef(false);
   const move = useMutation({
     mutationFn: (from: StopLevel) => services.moveOn(from),
     onSuccess: () => {
-      setAsking(false);
+      setAsking(null);
       for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey });
     },
     onError: () => {
       sent.current = false;
     },
   });
-  const level = data ? levelUsedUp(data) : null;
+  // The question stays the one that was opened, whatever a sync brings.
+  const level = asking ?? (data ? levelUsedUp(data) : null);
   const next = level && STOPS[STOPS.indexOf(level) + 1];
   if (!data || !level || !next) return null;
   const label = `Go on to ${next}`;
@@ -47,7 +48,7 @@ export function NextLevel() {
           onClick={() => {
             move.reset();
             sent.current = false;
-            setAsking(true);
+            setAsking(level);
           }}
         >
           {label}
@@ -56,9 +57,9 @@ export function NextLevel() {
       <Dialog
         alert
         look="0.5"
-        open={asking}
+        open={asking !== null}
         onOpenChange={(open) => {
-          if (!sent.current) setAsking(open);
+          if (!sent.current && !open) setAsking(null);
         }}
         title={`${label}?`}
         description={`Your level is then ${next}, and you can't undo this. Your ${level} goals stay on Your route, so you can still finish them.`}
@@ -69,7 +70,7 @@ export function NextLevel() {
             variant="ghost"
             data-dialog-cancel=""
             disabled={moving}
-            onClick={() => setAsking(false)}
+            onClick={() => setAsking(null)}
           >
             Cancel
           </Button>
