@@ -3,6 +3,9 @@ import { LadderBlock } from "./PracticeLadder.js";
 import { isListening, makeLesson, type Phase, resumed, voiceLater } from "./lesson/prepare.js";
 import { Session } from "./lesson/Session.js";
 import { BackLink, backFor, Summary } from "./lesson/Summary.js";
+import { BackTomorrow } from "./practice/BackTomorrow.js";
+import { NamedWords } from "./practice/NamedWords.js";
+import { PracticeEmpty } from "./practice/PracticeEmpty.js";
 import {
   OPTIONS_KEY,
   PracticeOptions,
@@ -19,7 +22,7 @@ import { type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { useTopicReady } from "./grammar/GrammarCommon.js";
 import { clearLesson } from "./practiceReturn.js";
-import { Button, EmptyState, shortcutBlocked } from "@app/ui";
+import { Button, shortcutBlocked } from "@app/ui";
 import { dutchVoiceAvailable, useDutchVoice } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
@@ -250,23 +253,6 @@ function PracticeSession({
   );
 }
 
-/** What Practice is for, in one quiet line (both modes). Without `keys` the keys are shown
- * elsewhere (the side column on a computer). */
-function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean }) {
-  return (
-    <p className="k-hint practice-about">
-      {native
-        ? "Practice trains forms, gender, word order and listening, which flashcards don’t."
-        : "Practice trains forms, gender, word order and listening, which Anki doesn’t. Your Anki cards stay in Anki."}{" "}
-      {keys ? (
-        <span className="k-keyhint">
-          Keys: 1–4 to choose, Enter to check and go on, Esc to end.
-        </span>
-      ) : null}
-    </p>
-  );
-}
-
 function StartView({
   loading,
   error,
@@ -383,37 +369,7 @@ function StartView({
     !src?.page &&
     !src?.mistakes.length
   ) {
-    const fresh = o.learned === 0 && o.lastSession === null && !o.cardWords;
-    return (
-      <>
-        <PageHeader title="Practice" />
-        {!fresh ? <PracticeToday overview={o} /> : null}
-        <EmptyState
-          icon={<Dumbbell size={20} />}
-          title={fresh ? "Nothing to practice yet" : "All caught up"}
-          description={
-            fresh
-              ? "Exercises start with the words you study while you read."
-              : "You’re done with today’s exercises."
-          }
-          action={
-            stories.isPending ? undefined : fresh && story ? (
-              <Button
-                variant="primary"
-                disabled={openStory.isPending}
-                onClick={() => openStory.mutate(story.slug)}
-              >
-                Read {story.title}
-              </Button>
-            ) : (
-              <Link to="/library" className="k-btn k-btn--primary">
-                Find something to read
-              </Link>
-            )
-          }
-        />
-      </>
-    );
+    return <PracticeEmpty o={o} story={story} stories={stories} openStory={openStory} />;
   }
 
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
@@ -580,21 +536,7 @@ function StartView({
           </div>
           {wide ? (
             <aside className="practice-aside" aria-label="About your practice">
-              {src?.tomorrow.length ? (
-                <section className="practice-box">
-                  <h2 className="practice-box-h">Back tomorrow</h2>
-                  <div className="lesson-chips" lang="nl">
-                    {src.tomorrow.slice(0, 8).map((k) => (
-                      <span key={k} className="lesson-chip">
-                        {k}
-                      </span>
-                    ))}
-                    {src.tomorrow.length > 8 ? (
-                      <span className="lesson-chip">+{src.tomorrow.length - 8}</span>
-                    ) : null}
-                  </div>
-                </section>
-              ) : null}
+              <BackTomorrow src={src} />
               <section className="practice-box">{options}</section>
               <section className="practice-box">
                 <h2 className="practice-box-h">Keys in a lesson</h2>
@@ -636,58 +578,19 @@ function StartView({
     );
 
   return (
-    <>
-      <PageHeader
-        title={focus ? "Practice these words" : "Practice"}
-        lede={
-          focus ? (
-            <>
-              {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
-              {focus.length > 8 ? "…" : ""}
-            </>
-          ) : o ? (
-            `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
-          ) : (
-            "Short exercises from words you are learning."
-          )
-        }
-        actions={
-          <>
-            {focus ? (
-              <Link to="/practice" className="k-btn k-btn--ghost">
-                All due exercises
-              </Link>
-            ) : null}
-            <Button
-              variant="primary"
-              disabled={loading || effective.length === 0 || (!o && !focus)}
-              onClick={go}
-            >
-              {startLabel}
-            </Button>
-          </>
-        }
-      />
-      <div className="practice-form">
-        {o?.degraded && !quiet ? (
-          <p className="k-hint practice-note">
-            Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of
-            exercise today.
-          </p>
-        ) : null}
-        {error ? (
-          <ErrorNotice error={error} title="The session could not be prepared." onRetry={go} />
-        ) : null}
-        {noVoice ? (
-          <p className="k-hint practice-note" role="note">
-            Add a Dutch voice in your system&rsquo;s settings to practice listening and dictation.
-          </p>
-        ) : null}
-
-        {options}
-        <PracticeNote native={review.data?.native === true} />
-      </div>
-    </>
+    <NamedWords
+      focus={focus}
+      o={o}
+      loading={loading}
+      effective={effective}
+      go={go}
+      startLabel={startLabel}
+      quiet={quiet}
+      error={error}
+      noVoice={noVoice}
+      options={options}
+      native={review.data?.native === true}
+    />
   );
 }
 
