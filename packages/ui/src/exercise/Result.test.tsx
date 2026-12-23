@@ -204,3 +204,31 @@ describe("the panel's place and its presses", () => {
     expect(screen.getAllByRole("status")).toEqual([sheet()]);
   });
 });
+
+describe("the sparks of a right answer (G13)", () => {
+  const sparks = () => document.querySelectorAll(".ex-sparks i");
+
+  it("five leave the tick in the chosen answer, and none leaves Continue", () => {
+    render(<InFrame given="canal" />);
+    expect(sparks()).toHaveLength(5);
+    const chosen = document.querySelector('[data-result="right"]')!;
+    expect(chosen.querySelector(".ex-mark + .ex-sparks")).toBeInTheDocument();
+    expect(sheet().querySelector(".ex-sparks")).toBeNull();
+  });
+
+  it("a miss has none, on the right answer neither", () => {
+    render(<InFrame given="garden" />);
+    expect(sparks()).toHaveLength(0);
+  });
+
+  it("with Movement off there are none", () => {
+    render(<InFrame given="canal" motion={false} />);
+    expect(sparks()).toHaveLength(0);
+  });
+
+  it("an answer that was typed has the round tick only", () => {
+    render(<InFrame exercise={typed} given="gracht" />);
+    expect(sheet().querySelector(".ex-tick")).toBeInTheDocument();
+    expect(sparks()).toHaveLength(0);
+  });
+});

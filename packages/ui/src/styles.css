@@ -3214,9 +3214,9 @@ svg.lucide {
   background: var(--accent);
 }
 
-/* A right answer: the tick pops and draws itself, the answer bounces and sparks rise from
-   Continue; Continue itself stays still. Only with movement on ([data-motion="on"]) and when the
-   system doesn't ask for less. */
+/* A right answer: the tick beside the title grows and draws itself. Only with movement on
+   ([data-motion="on"]) and when the system doesn't ask for less. What the chosen answer does is in
+   exercise/exercise.css. */
 .ex-tick {
   width: 28px;
   height: 28px;
@@ -3232,25 +3232,6 @@ svg.lucide {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ex-sparks {
-  position: absolute;
-  left: 50%;
-  bottom: 44px;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.ex-sparks i {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  opacity: 0;
-  background: var(--accent);
-}
-.ex-sparks i:nth-child(odd) {
-  background: var(--success);
-}
 @media (prefers-reduced-motion: no-preference) {
   .k-result[data-motion="on"] .ex-tick circle {
     transform-origin: 20px 20px;
@@ -3259,12 +3240,6 @@ svg.lucide {
   .k-result[data-motion="on"] .ex-tick path {
     stroke-dasharray: 30;
     animation: ex-tick-draw 0.25s 0.2s ease-out both;
-  }
-  .practice-move .ex-choice--right {
-    animation: ex-bounce 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
-  }
-  .k-result[data-motion="on"] .ex-sparks i {
-    animation: ex-spark 0.9s var(--d) ease-out forwards;
   }
 }
 /* The tick grows from 0.6; Continue stays still. */
@@ -3284,21 +3259,9 @@ svg.lucide {
     transform: scale(1.05);
   }
 }
-@keyframes ex-spark {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--x), var(--y)) rotate(260deg);
-  }
-}
-
-/* After a miss: the right answer rings green where it is, the others
-   fade, typed answers show their letters, tiles in the wrong place flash
-   and then glide into the right order. A matched pair is joined by a line. Movement only under
-   .practice-move, never with reduced motion. */
+/* After a miss: the right answer turns green where it is, the others fade, typed answers
+   show their letters, tiles in the wrong place flash and then glide into the right order. A matched
+   pair is joined by a line. Movement only under .practice-move, never with reduced motion. */
 .ex-card--missed .ex-choice--idle {
   opacity: 0.4;
   transition: opacity 0.35s 0.3s;
@@ -3353,15 +3316,12 @@ svg.lucide {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-card--missed .ex-choice--right {
-    animation: ex-ring 0.9s 0.45s ease-out both;
-  }
   .k-result[data-motion="on"] .ex-diff span {
     display: inline-block;
     animation: ex-letter 0.25s both;
   }
   .practice-move .ex-piece--wrong-place {
-    animation: practice-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
   .practice-move .ex-pair-link line {
     stroke-dasharray: 400;
@@ -3369,14 +3329,6 @@ svg.lucide {
   }
   .practice-move .ex-pair--match {
     animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
-  }
-}
-@keyframes ex-ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px transparent;
   }
 }
 @keyframes ex-letter {

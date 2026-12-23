@@ -547,6 +547,7 @@ export function ExerciseCard({
           submit={submit}
           onSpeak={onSpeak}
           say={say}
+          motion={motion}
         />
       ) : null}
 

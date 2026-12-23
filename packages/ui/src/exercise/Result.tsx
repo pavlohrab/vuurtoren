@@ -115,7 +115,6 @@ export function Result({
       motion={motion}
       actions={
         <>
-          {right ? <Sparks /> : null}
           {e.kind === "say" && !right && (onTryAgain || onSaidRight) ? (
             <div className="ex-actions">
               {onTryAgain ? (
@@ -240,26 +239,6 @@ function WithDutch({ text, dutch }: { text: string; dutch: string }) {
       </span>
       {text.slice(at + dutch.length)}
     </>
-  );
-}
-
-/** Ten sparks that rise from Continue. */
-function Sparks() {
-  return (
-    <span className="ex-sparks" aria-hidden>
-      {Array.from({ length: 10 }, (_, i) => (
-        <i
-          key={i}
-          style={
-            {
-              "--x": `${Math.round(Math.cos((i / 9) * Math.PI + Math.PI) * 110)}px`,
-              "--y": `${-50 - ((i * 37) % 80)}px`,
-              "--d": `${0.12 + ((i * 7) % 5) * 0.04}s`,
-            } as React.CSSProperties
-          }
-        />
-      ))}
-    </span>
   );
 }
 
