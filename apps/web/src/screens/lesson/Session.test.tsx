@@ -11,7 +11,7 @@ import type { AppServices } from "../../services/types.js";
 import * as androidListen from "../../platform/androidListen.js";
 import { closeTopmost } from "../../shell/backStack.js";
 import { layout } from "../../shell/testLayout.js";
-import { clearLesson } from "../practiceReturn.js";
+import { clearLesson, rememberLessonEntry } from "../practiceReturn.js";
 
 const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
 /** Questions with the right answer first. */
@@ -90,6 +90,13 @@ function slow() {
 
 /** The question on the screen takes taps, 300 ms after it came. */
 const rested = () => act(() => new Promise<void>((r) => setTimeout(r, 310)));
+
+/** Leaves as the lesson's own link does: for a page that Back comes back from. */
+const byLink = async (app: Awaited<ReturnType<typeof run>>) => {
+  rememberLessonEntry(app.history.location.state);
+  act(() => app.history.push("/settings?section=ai"));
+  await waitFor(() => expect(frame()).toBeNull());
+};
 
 /** The panel after an answer takes presses, 400 ms after it came. */
 const panelRested = () => act(() => new Promise<void>((r) => setTimeout(r, 410)));
@@ -323,9 +330,9 @@ describe("the word card when the lesson goes on", () => {
   });
 });
 
-describe("a lesson by choice that was left", () => {
+describe("a lesson by choice that was left through its own link", () => {
   const back = async (app: Awaited<ReturnType<typeof run>>) => {
-    act(() => app.history.push("/practice?words=een"));
+    act(() => app.history.back());
     await screen.findByRole("region", { name: "Exercise" });
   };
 
@@ -333,8 +340,7 @@ describe("a lesson by choice that was left", () => {
     const save = slow();
     const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await save.done();
     await back(app);
     await asked("twee");
@@ -345,8 +351,7 @@ describe("a lesson by choice that was left", () => {
     const save = slow();
     const app = await run(WORDS, { more: { answerExercise: save.answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await back(app);
     await asked("twee");
     await save.done();
@@ -358,8 +363,7 @@ describe("a lesson by choice that was left", () => {
     const answerExercise = () => new Promise<never>((_, no) => (fail = no));
     const app = await run(WORDS, { more: { answerExercise } });
     await app.user.keyboard("1");
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
+    await byLink(app);
     await act(async () => fail(new Error("disk full")));
     expect(await screen.findByText("The answer could not be saved.")).toBeInTheDocument();
     await back(app);
@@ -368,6 +372,16 @@ describe("a lesson by choice that was left", () => {
 
   it("does not come back when its last question was answered", async () => {
     const app = await run(WORDS, { items: 1 });
+    await app.user.keyboard("1");
+    await next();
+    await byLink(app);
+    act(() => app.history.back());
+    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull();
+  });
+
+  it("left with Esc it is over", async () => {
+    const app = await run(WORDS);
     await app.user.keyboard("1");
     await next();
     await app.user.keyboard("{Escape}");
@@ -777,9 +791,8 @@ describe("the counts in a lesson that changes", () => {
     await app.speak();
     await panelRested();
     await app.user.click(screen.getByRole("button", { name: "Try again" }));
-    await app.user.keyboard("{Escape}");
-    await waitFor(() => expect(app.at()).toBe("/library"));
-    act(() => app.history.push("/practice?words=een"));
+    await byLink(app);
+    act(() => app.history.back());
     await screen.findByRole("region", { name: "Exercise" });
     await app.speak();
     const sent = vi.mocked(app.services.answerExercise).mock.calls.map(([x]) => x.repeat);

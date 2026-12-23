@@ -21,25 +21,27 @@ import {
   PracticeGroups,
 } from "./practice/PracticeGroups.js";
 import { dueFor, hasDue } from "./practice/overview.js";
+import { freshOf, usePracticeSlips } from "./practice/usePracticeSlips.js";
 import { readStartOptions, saveStartOptions, type StartOptions } from "./practiceOptions.js";
 import { usePracticeOverview } from "./practiceOverview.js";
 import { plural } from "../format.js";
-import { answersSaved } from "./answerSaves.js";
 import { useTodayView } from "./today/useTodayView.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Skill } from "@app/core";
-import { clearLesson } from "./practiceReturn.js";
+import { cameBackToLesson, clearLesson, rememberLessonEntry } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
+import { serverUnreachable } from "../services/errors.js";
 import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
+import { NEW_TEXTS } from "../texts050.js";
 import { countLessonToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
@@ -74,6 +76,12 @@ export function Practice() {
   );
 }
 
+/** The browser app on its own, or not known yet: no line about a server that is away. */
+function useNoServer(): boolean {
+  const state = useBrowserAppState();
+  return state === "alone" || state === "unknown";
+}
+
 function PracticeSession({
   focus,
   autoStart,
@@ -84,11 +92,17 @@ function PracticeSession({
   /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
 }) {
-  // A lesson left for a grammar page goes on where it was.
+  // Only a lesson left through its own link goes on where it was: Back brings its own entry.
   const focusKey = focus?.join(",") ?? "";
-  const [phase, setPhase] = useState<Phase>(() => resumed(focusKey));
+  const entry = useRouterState({ select: (s) => s.location.state.__TSR_key });
+  const [phase, setPhase] = useState<Phase>(() =>
+    cameBackToLesson(entry) ? resumed(focusKey) : { name: "start" },
+  );
+  // Once: left another way after that, the lesson is over.
+  useEffect(() => rememberLessonEntry(undefined), []);
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
+  const quiet = useNoServer();
   const client = useQueryClient();
   const navigate = useNavigate();
   const inspector = useWordInspector("reading");
@@ -100,6 +114,7 @@ function PracticeSession({
     readStartOptions,
   );
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [foundNone, setFoundNone] = useState(false);
   const start = async (
     size: number,
     skills: Skill[],
@@ -176,19 +191,48 @@ function PracticeSession({
         return;
       }
       setReviewOnly(false);
+      setFoundNone(false);
       startedAt.current = Date.now();
       setPhase({ name: "session", exercises, listening: !noVoice });
     } catch (e) {
-      setFailed({ from, error: e ?? new Error("The lesson could not be prepared.") });
+      // A device that has no server misses nothing by it.
+      const none = quiet && serverUnreachable(e);
+      setFailed({
+        from,
+        error: none ? null : (e ?? new Error("The lesson could not be prepared.")),
+      });
     } finally {
       preparing.current = false;
       setBusy(null);
     }
   };
 
-  const leave = useLeaveLesson();
+  /** ?start=1 is for once: the start view shows next time. The way back stays (from). */
+  const dropStart = () =>
+    void navigate({
+      to: "/practice",
+      search: (prev: { from?: string }) => ({
+        ...(focus ? { words: focus.join(",") } : {}),
+        ...(prev.from ? { from: prev.from } : {}),
+      }),
+      replace: true,
+    });
   // The address opened the lesson (?start=1, or one that goes on), not Start on this page.
   const [opened, setOpened] = useState(() => phase.name === "session");
+  // Practice in the menu leads from a lesson's end to this page, also where the address stays.
+  const router = useRouter();
+  const ended = phase.name === "summary";
+  useEffect(() => {
+    if (!ended) return;
+    return router.subscribe("onBeforeNavigate", ({ toLocation: { pathname, search, hash } }) => {
+      const { words, start } = search as { words?: string; start?: string };
+      // With a hash it is "Skip to the page", which stays here.
+      if (pathname !== "/practice" || words || start || hash) return;
+      setOpened(false);
+      setPhase({ name: "start" });
+    });
+  }, [ended, router]);
+  const leave = useLeaveLesson();
   const saved = useLessonSaved();
   const finish = (answered: Answered[], skipped: number) => {
     clearLesson();
@@ -222,14 +266,20 @@ function PracticeSession({
           focus={focus}
           autoStart={autoStart}
           onAutoStart={() => {
+            setFoundNone(false);
             setOpened(true);
-            // ?start=1: drop the flag so the start view shows next time. The way back stays (from).
+            dropStart();
+          }}
+          onNothing={() => {
+            setFoundNone(true);
+            dropStart();
+          }}
+          foundNone={foundNone}
+          onStartAgain={() => {
+            setFoundNone(false);
             void navigate({
               to: "/practice",
-              search: (prev: { from?: string }) => ({
-                ...(focus ? { words: focus.join(",") } : {}),
-                ...(prev.from ? { from: prev.from } : {}),
-              }),
+              search: (prev: object) => ({ ...prev, start: "1" }),
               replace: true,
             });
           }}
@@ -244,6 +294,7 @@ function PracticeSession({
             if (answered.length > 0) saved(answered);
           }}
           onLeave={() => {
+            clearLesson();
             if (!leave(focus !== null || opened)) return;
             setOpened(false);
             setPhase({ name: "start" });
@@ -312,6 +363,9 @@ function StartView({
   focus,
   autoStart,
   onAutoStart,
+  onNothing,
+  foundNone,
+  onStartAgain,
 }: {
   loading: boolean;
   error: unknown;
@@ -331,10 +385,16 @@ function StartView({
   autoStart: boolean;
   /** Called as it starts by itself. */
   onAutoStart: () => void;
+  /** Called when there is nothing to start: the address asks for a lesson no more. */
+  onNothing: () => void;
+  /** It was asked for a lesson, and there was nothing. */
+  foundNone: boolean;
+  /** The address asks for a lesson once more. */
+  onStartAgain: () => void;
 }) {
   const services = useServices();
-  const appState = useBrowserAppState();
-  const quiet = appState === "alone" || appState === "unknown";
+  const client = useQueryClient();
+  const quiet = useNoServer();
   const wide = useWideDesk();
   const aiReady = useAIReady();
   const [initial] = useState(readStartOptions);
@@ -351,14 +411,10 @@ function StartView({
   // Today's own day, so the row never says another number.
   const day = useTodayView();
   // Asked after the day, with what is known about a Dutch voice, so the words named are asked.
-  const slips = useQuery({
-    queryKey: ["slips", "practice", voice],
-    queryFn: () => answersSaved().then(() => services.slips("practice", { noVoice: noVoiceNow() })),
-    enabled: !focus && voice !== undefined && !day.loading,
-    refetchOnMount: "always",
-  });
+  const { slips, ...read } = usePracticeSlips(!focus && !day.loading);
+  const sourcesKey = ["practice", "sources"];
   const sources = useQuery({
-    queryKey: ["practice", "sources"],
+    queryKey: sourcesKey,
     queryFn: () => services.lessonSources?.() ?? null,
     enabled: !focus,
   });
@@ -377,12 +433,25 @@ function StartView({
   // flag so "Practise again" from the summary shows this view instead of starting by itself.
   const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && (canStart || !!focus);
+  // Read since the page came, also in part: an older answer does not say that nothing is left.
+  const counted =
+    (overview.isError && !overview.isFetching) ||
+    (!!o && !overview.isPlaceholderData && overview.isFetchedAfterMount);
+  const nothing =
+    voice !== undefined && !focus && (effective.length === 0 || (counted && !canStart));
   const autoStarted = useRef(false);
   useEffect(() => {
-    // Named words are asked also with no kind left on.
-    if (!autoStart || autoStarted.current || !ready || loading) return;
-    if (!focus && effective.length === 0) return;
+    if (!autoStart) {
+      autoStarted.current = false;
+      return;
+    }
+    if (autoStarted.current || loading || !(ready || nothing)) return;
     autoStarted.current = true;
+    // Named words are asked also with no kind left on.
+    if (nothing) {
+      onNothing();
+      return;
+    }
     onAutoStart();
     onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   });
@@ -395,10 +464,10 @@ function StartView({
   const src = sources.data;
   // Words in Anki show no day and no new words. The last visit says it before the mode is known.
   const native = useNativeMode();
-  const known = useNativeModeKnown();
+  const modeKnown = useNativeModeKnown();
   const hadNone = useHadNoList();
-  const anki = day.view === null || (!day.view && (known ? !native : hadNone));
-  const unknown = !anki && !day.view && !known;
+  const anki = day.view === null || (!day.view && (modeKnown ? !native : hadNone));
+  const unknown = !anki && !day.view && !modeKnown;
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
     <PracticeOptions
@@ -442,9 +511,11 @@ function StartView({
         <div className={wide ? "practice-start pg-cols" : "practice-form practice-main"}>
           <PracticeGroups
             wide={wide}
-            slips={slips.data && anki ? { ...slips.data, more: null } : slips.data}
+            slips={slips && anki ? { ...slips, more: null } : slips}
+            {...read}
             weak={sources.isPending ? undefined : (src?.weak ?? null)}
-            tomorrow={src?.tomorrow ?? []}
+            weakFresh={freshOf(client, sourcesKey, sources)}
+            tomorrow={sources.isPending ? undefined : (src?.tomorrow ?? [])}
             onStart={onChoose}
             busy={busy}
             failed={failed}
@@ -461,6 +532,22 @@ function StartView({
                 ) : null}
                 {/* A lesson of the options (?start=1), which the address starts. */}
                 {loading ? <p className="k-hint practice-note">Preparing…</p> : null}
+                {foundNone && !failed && !busy ? (
+                  overview.isError ? (
+                    <ErrorNotice
+                      error={overview.error}
+                      title="The lesson could not be prepared."
+                      onRetry={() => {
+                        void overview.refetch();
+                        onStartAgain();
+                      }}
+                    />
+                  ) : (
+                    <p className="k-hint practice-note" role="status">
+                      {NEW_TEXTS.nothingHere}
+                    </p>
+                  )
+                ) : null}
                 {error ? (
                   <ErrorNotice
                     error={error}

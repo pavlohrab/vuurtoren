@@ -866,6 +866,15 @@ export function createMockServices(
       title,
       level: "A2",
       minutes: 1,
+      ...coverArtworkFor(
+        {
+          id: newsTextId("nl", date, slug),
+          title,
+          sourceKind: "paste",
+          sourceRef: newsRef(date, slug),
+        },
+        [...stories, ...news].find((n) => n.title === title)!.content,
+      ),
       opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, slug)),
       ...rest,
     });

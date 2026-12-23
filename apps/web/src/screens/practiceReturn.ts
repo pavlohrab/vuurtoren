@@ -1,8 +1,8 @@
 /**
- * A lesson outlives a visit to a grammar page. The running lesson is kept in memory while the app
- * is open (its exercises, where you are, what you answered), so coming back to Practice
- * resumes it at the same exercise; and Back on the grammar topic opened from the lesson returns
- * to Practice, not to the Grammar list.
+ * A lesson outlives a visit to the page that its grammar link or its "AI settings" button opens.
+ * The running lesson is kept in memory while the app is open (its exercises, where you are, what you
+ * answered), so Back resumes it at the same exercise; and Back on the grammar topic opened from the
+ * lesson returns to Practice, not to the Grammar list. Left another way, a lesson by choice is over.
  */
 const KEY = "vuurtoren.practiceReturn";
 
@@ -44,16 +44,25 @@ export function clearLesson(): void {
   live = null;
 }
 
-/** The history entry of the lesson that a grammar page was opened from. */
-let topicFrom: string | undefined;
-
-export function rememberTopicEntry(entry: string | undefined): void {
-  topicFrom = entry;
+interface Entry {
+  __TSR_key?: string;
+  __TSR_index?: number;
 }
 
-/** Whether the lesson at this entry was left for a grammar page: Back brings the same entry. */
-export const cameBackFromTopic = (entry: string | undefined): boolean =>
-  entry !== undefined && entry === topicFrom;
+/** The history entry of the lesson that its grammar link or "AI settings" was pressed in. */
+let leftAt: Entry | undefined;
+
+export function rememberLessonEntry(entry: Entry | undefined): void {
+  leftAt = entry;
+}
+
+/** Whether the lesson at this entry was left through one of its links: Back brings the same entry. */
+export const cameBackToLesson = (entry: string | undefined): boolean =>
+  entry !== undefined && entry === leftAt?.__TSR_key;
+
+/** Whether this entry is the page that a link in the lesson opened: the lesson is right behind it. */
+export const isRightAfterLesson = ({ __TSR_index: at }: Entry): boolean =>
+  at !== undefined && leftAt?.__TSR_index === at - 1;
 
 /** Following a lesson's grammar link: Back on that topic comes back to Practice. */
 export function rememberPracticeReturn(

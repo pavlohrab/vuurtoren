@@ -55,16 +55,22 @@ export function MoreWords({
         </span>
       );
     const due = now.name === "due";
+    const says = due ? NEW_TEXTS.moreDue(now.words) : moreNewWords(now.words, finished);
+    const look = "k-btn k-btn--lg k-btn--secondary";
     return (
       <>
-        <Link
-          to="/lesson"
-          search={{ [due ? "due" : "more"]: "1", from: "today" }}
-          className="k-btn k-btn--lg k-btn--secondary"
-          onClick={onClick}
-        >
-          {due ? NEW_TEXTS.moreDue(now.words) : moreNewWords(now.words, finished)}
-        </Link>
+        {now.old ? (
+          <span className={look}>{says}</span>
+        ) : (
+          <Link
+            to="/lesson"
+            search={{ [due ? "due" : "more"]: "1", from: "today" }}
+            className={look}
+            onClick={onClick}
+          >
+            {says}
+          </Link>
+        )}
         <p className="td-hint">
           {due ? NEW_TEXTS.moreDueHint : "They come back in the next days."}
         </p>

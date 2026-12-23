@@ -123,7 +123,8 @@ describe("the page", () => {
     expect(more).toEqual([]);
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-reading"));
-    expect(side).toBeEmptyDOMElement();
+    const optional = await screen.findByRole("region", { name: "Optional" });
+    expect([...side!.children]).toEqual([optional]);
   });
 
   it("does not wait for what is asked apart", async () => {

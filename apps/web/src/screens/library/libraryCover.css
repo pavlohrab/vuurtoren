@@ -76,6 +76,6 @@
   display: none;
 }
 
-.cr-cover .lib-illustrated-cover .k-cover-top {
+:is(.cr-cover, .opt-cover) .lib-illustrated-cover .k-cover-top {
   display: none;
 }
