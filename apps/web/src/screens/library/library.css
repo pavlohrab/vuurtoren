@@ -430,6 +430,7 @@
 .lib-lone p {
   max-width: 46ch;
   margin: 0 0 16px;
+  font-size: 16px;
   color: var(--ink);
 }
 .library .k-noteline {

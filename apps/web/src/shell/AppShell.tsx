@@ -1,4 +1,3 @@
-import { recordUse } from "../support.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -193,7 +192,6 @@ export function AppShell() {
   const moreButton = useRef<HTMLButtonElement>(null);
   const toggleMore = useCallback(() => setMoreOpen((open) => !open), []);
   // A day of use, for the support card's timing (counted on this device only).
-  useEffect(() => recordUse(), []);
 
   // The palette's Texts group: read when the palette opens, not at every start.
   const texts = useQuery({

@@ -31,12 +31,23 @@ function phone() {
 type Place = { kind: string; label: string; computer?: boolean } | null;
 const SERVER: Place = { kind: "server", label: "vuurtoren.example" };
 
-function show(patch: Partial<AppServices> = {}, place?: Place, error: string | null = null) {
+function show(
+  patch: Partial<AppServices> = {},
+  place?: Place,
+  error: string | null = null,
+  unreachable = error !== null,
+) {
   const base = createMockServices({ latencyMs: 0 });
   const services: AppServices = { ...base, ...patch };
   if (place !== undefined) {
     services.syncStatus = async () =>
-      ({ ...(await base.syncStatus()), place, error, stopped: null }) as never;
+      ({
+        ...(await base.syncStatus()),
+        place,
+        error,
+        ...(unreachable ? { unreachable } : {}),
+        stopped: null,
+      }) as never;
   }
   render(
     <App services={services} history={createMemoryHistory({ initialEntries: ["/library"] })} />,
@@ -57,6 +68,14 @@ const follows = (a: Node, b: Node) =>
   (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe("Library's page", () => {
+  it("Add text stays after a sync that failed although the server answered", async () => {
+    phone();
+    show({}, SERVER, "Your server returned an error (500). Try again later.", false);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
+    expect(screen.queryByText(AWAY_SERVER)).toBeNull();
+  });
+
   it("Add text goes with the server and its row stays", async () => {
     phone();
     textImports.start(

@@ -226,12 +226,16 @@ for (const size of SIZES) {
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
+      // The top bar on a page that has one: Library has none.
+      await page.goto("/words?demo");
+      await expect(page.locator(".topbar")).toBeVisible();
+      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
       await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       // The level's separator has room on both sides ("A1 · Start here").
       await expect(page.locator(".lib-story-sep").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
+      expect(await overflowing(page, ".k-pagehead *, .lib-card *")).toEqual([]);
       await shot(page, SHOTS, `read-${size.width}`);
 
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();

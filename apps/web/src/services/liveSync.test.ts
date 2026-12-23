@@ -264,6 +264,7 @@ describe("sync on a device", () => {
     expect(String(failed.error)).toMatch(/Cannot reach your server/);
     expect(failed.place).toBe("server");
     expect((await laptop.sync.services.syncStatus()).error).toMatch(/Cannot reach your server/);
+    expect((await laptop.sync.services.syncStatus()).unreachable).toBe(true);
     // After a failure nothing runs by itself for a while.
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });

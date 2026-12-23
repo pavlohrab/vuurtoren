@@ -26,8 +26,8 @@ export function useAway(): {
   );
   const known = !phone || !sync.isPending;
   const s = sync.data;
-  // A sync that stopped by itself has its own line.
-  const missed = !!s?.error && !s.stopped && !s.needsKey;
+  // Only a sync that got no answer: one that failed for another reason says so itself.
+  const missed = !!s?.unreachable && !s.stopped && !s.needsKey;
   const away =
     phone && s?.place?.kind === "server" && (unanswered || missed)
       ? s.place.computer

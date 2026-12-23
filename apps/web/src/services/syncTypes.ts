@@ -71,6 +71,11 @@ export interface SyncStatus {
   last: { at: number; sent: number; received: number } | null;
   /** Why the last attempt did not finish, or null. */
   error: string | null;
+  /**
+   * The last attempt got no answer from a server or computer (`error` says so). Worked out from
+   * `error`, not stored.
+   */
+  unreachable?: boolean;
   /** This device does not have its sync key: the passphrase or recovery key brings it back. */
   needsKey: boolean;
   /**

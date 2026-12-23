@@ -29,6 +29,9 @@ export class SyncPlaceError extends OurError {
   }
 }
 
+/** What a failed sync says when no answer came from the place. */
+export const cannotReach = (kind: PlaceKind): string => `Cannot reach ${placeName(kind)}.`;
+
 /**
  * A phone pairs with its computer again by scanning, and nobody typed a token there. Only where a
  * person typed the sync token does the sentence name it.
@@ -91,7 +94,7 @@ export async function readError(res: Response, kind: PlaceKind): Promise<SyncPla
   }
   // A proxy's 502-504 without our sentence: the place behind it did not answer.
   if (!ours && res.status >= 502 && res.status <= 504) {
-    return new SyncPlaceError(`Cannot reach ${placeName(kind)}.`, { unreachable: true });
+    return new SyncPlaceError(cannotReach(kind), { unreachable: true });
   }
   return new SyncPlaceError(
     detail && !looksTechnical(detail)

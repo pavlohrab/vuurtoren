@@ -29,6 +29,7 @@ import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
 import { watchKeyboard } from "./keyboardHints.js";
+import { recordUse } from "./support.js";
 
 initTheme();
 initPwa();
@@ -39,6 +40,8 @@ installAndroidSpeech();
 // Android: links out (Support, dictionaries) open the phone's browser.
 installExternalLinks();
 watchKeyboard();
+// One start of the app, for the support card's rule.
+recordUse();
 
 /**
  * Real services by default; `?demo` uses mock data. The data lives on this device: the desktop
