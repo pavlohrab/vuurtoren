@@ -66,12 +66,13 @@ describe("the contract of Today's data", () => {
       new Set(slip.keys),
     );
     expect([await s.commonWordsAgain(), await s.firstWeek()]).toEqual([false, false]);
-    expect([
-      await s.weekPostcard(DAY0),
-      await s.tomorrowDue(),
-      await s.savedWaiting(),
-      await s.lastPart(),
-    ]).toEqual([null, null, null, null]);
+    expect([await s.weekPostcard(DAY0), await s.savedWaiting(), await s.lastPart()]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    // Tomorrow's count answers since its task: nothing comes back.
+    expect(await s.tomorrowDue()).toEqual({ items: 0, newStory: true });
     // The goal answers since its task: nothing counted yet.
     expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0 });
     expect(await s.storyEnd("t1")).toEqual({ knows90: false, levelLine: false });
