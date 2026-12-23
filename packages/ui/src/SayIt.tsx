@@ -351,12 +351,12 @@ export function SayIt({
       {onSkip || onSkipAll ? (
         <div className="ex-ways">
           {onSkip ? (
-            <button type="button" className="ex-way" onClick={onSkip}>
+            <button type="button" className="k-link ex-way" onClick={onSkip}>
               Skip
             </button>
           ) : null}
           {onSkipAll ? (
-            <button type="button" className="ex-way" onClick={onSkipAll}>
+            <button type="button" className="k-link ex-way" onClick={onSkipAll}>
               I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
             </button>
           ) : null}

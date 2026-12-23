@@ -17,7 +17,6 @@ import {
   useState,
 } from "react";
 import type { Exercise } from "@app/core";
-import { Button } from "./Button.js";
 import type { MicPlace } from "./microphone.js";
 import { SayIt } from "./SayIt.js";
 import { cn } from "./cn.js";
@@ -25,7 +24,7 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton, useFoot } from "./exercise/shared.js";
+import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";

@@ -14,6 +14,13 @@ import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 
+// A microphone that is not there, for "Say this sentence".
+test.use({
+  launchOptions: {
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  },
+});
+
 /** The learner's place, as the bar of a lesson says it: "1 of 10". */
 const place = (page: Page) => page.getByRole("progressbar", { name: "This lesson" });
 
@@ -447,13 +454,21 @@ test.describe("a lesson with the keyboard open at 412 x 915", () => {
 });
 
 test.describe("the lesson of every kind at 412 x 915", () => {
-  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  test.use({
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    isMobile: true,
+    permissions: ["microphone"],
+  });
 
   test("each kind starts at the same place and can be finished", async ({ page }) => {
     await movement(page, false);
     await dutchVoice(page);
     await page.goto("/lesson?demo&day=kinds");
     const card = page.locator(".practice-card");
+    await expect(card.locator(".ex-ask")).toHaveText("A new word");
+    // From here on nothing can be reached, and the lesson still finishes.
+    await page.context().route("**/*", (route) => route.abort());
     const bar = page.getByTestId("lesson-foot");
     const field = card.getByRole("textbox");
     const tile = (name: string) =>
@@ -500,7 +515,15 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       ["Write what you hear", () => typed("het huis")],
       ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
       ["Write your own sentence", () => typed("Mijn reis was lang.")],
-      ["Say this sentence", () => bar.getByRole("button", { name: /talk now/ }).click()],
+      [
+        "Say this sentence",
+        async () => {
+          const talk = bar.getByRole("button", { name: "Hold to speak" });
+          await expect(talk).toBeInViewport({ ratio: 1 });
+          await expect(bar.getByRole("button", { name: "Skip" })).toBeInViewport({ ratio: 1 });
+          await bar.getByRole("button", { name: /talk now/ }).click();
+        },
+      ],
     ];
     for (const [task, answer] of steps) {
       const ask = card.locator(".ex-ask");

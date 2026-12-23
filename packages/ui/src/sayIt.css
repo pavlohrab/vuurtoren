@@ -9,7 +9,7 @@
 }
 .ex-mic-line {
   margin: 0 0 10px;
-  color: var(--ink-muted);
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -46,21 +46,25 @@
   column-gap: 28px;
   margin-top: 8px;
 }
-.ex-way {
+:root .ex-say-it .ex-way {
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: 500 15px/1.3 var(--font-ui);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
+  font: 600 16px/1.3 var(--font-ui);
 }
+/* A phone on its side: the ways past stand beside the button, so the sentence keeps its room. */
 @media (max-height: 500px) {
+  :root :is(.k-lesson .k-lesson-pinned, .ex-card) .ex-foot.ex-say-it {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: 16px;
+  }
   .ex-mic-line {
+    flex: 0 0 100%;
     margin-bottom: 4px;
+  }
+  :root .ex-say-it .ex-mic {
+    flex: 1 1 12em;
   }
   .ex-ways {
     margin-top: 0;

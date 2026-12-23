@@ -28,7 +28,10 @@ afterEach(() => {
 
 /** A lesson on a device that reaches nothing: no speech server, every request refused. */
 async function lesson(exercises: Exercise[]) {
-  vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+  );
   const mock: AppServices = createMockServices({ latencyMs: 0 });
   delete mock.listening;
   delete mock.anotherExample;
@@ -61,7 +64,7 @@ describe("a lesson without a server", () => {
   it("an own sentence says it could not be checked, and the lesson goes on", async () => {
     const compose: Exercise = {
       id: "own-1",
-      kind: "compose",
+      kind: "use",
       skill: "recall",
       key: "reis",
       instruction: "Write your own sentence",
