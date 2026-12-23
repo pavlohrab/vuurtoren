@@ -124,21 +124,16 @@ function PracticeSession({
         setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
         return;
       }
-      // The Dutch voice check is cached from the start screen: no wait here. Still unknown, the
-      // lesson starts at once with an exercise that needs no voice, and the
-      // answer arrives before a listening one comes up.
-      const needsVoice = exercises.some(isListening);
-      const known = voiceNow(client.getQueryData<boolean>(["dutch-voice"]));
+      // The lesson's number is right from the start: still unknown, the voice is waited for (up to
+      // 1 second, with the Start button's spinner). Without one by then, nothing listens.
+      const listening =
+        voiceNow(client.getQueryData<boolean>(["dutch-voice"])) ??
+        (!exercises.some(isListening) || (await dutchVoiceAvailable()));
       startedAt.current = Date.now();
-      if (!needsVoice || known !== undefined) {
-        setPhase({ name: "session", exercises, listening: known ?? true });
-        return;
-      }
-      const ordered = voiceLater(exercises);
-      setPhase({ name: "session", exercises: ordered, listening: true });
-      void dutchVoiceAvailable().then((ok) => {
-        client.setQueryData(["dutch-voice"], ok);
-        setPhase((p) => (p.name === "session" ? { ...p, listening: ok } : p));
+      setPhase({
+        name: "session",
+        exercises: listening ? exercises : voiceLater(exercises),
+        listening,
       });
     } catch (e) {
       setError(e ?? new Error("The lesson could not be prepared."));

@@ -294,6 +294,30 @@ describe("Practice start view", () => {
     expect(vi.mocked(services.startPractice).mock.calls[0]![0]).not.toHaveProperty("aiSentences");
   });
 
+  it("waits for the voice check before a lesson, so the first number is not too high", async () => {
+    stubSpeech([{ lang: "en-US" }]);
+    const base = createMockServices({ latencyMs: 0 });
+    const heard = MOCK_EXERCISES.find((ex) => ex.kind === "dictation")!;
+    const read = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
+    const startPractice = vi.fn<AppServices["startPractice"]>(async () => [read, heard]);
+    const history = createMemoryHistory({ initialEntries: [`/practice?words=${read.key}`] });
+    render(<App services={{ ...base, startPractice }} history={history} />);
+    const seen: (string | null)[] = [];
+    const look = new MutationObserver(() => {
+      const at = document.querySelector('[aria-label="This lesson"]');
+      if (at) seen.push(at.getAttribute("aria-valuetext"));
+    });
+    look.observe(document.body, { subtree: true, childList: true, attributes: true });
+    // Pressed before the check is done, which takes a second here.
+    const start = await screen.findByRole("button", { name: "Start · 1 word" });
+    await userEvent.setup().click(start);
+    expect(start).toBeDisabled();
+    expect(start.querySelector(".k-spinner")).not.toBeNull();
+    await place("1 of 1");
+    look.disconnect();
+    expect(new Set(seen)).toEqual(new Set(["1 of 1"]));
+  });
+
   it("disables Listening without a Dutch voice and never asks for it", async () => {
     stubSpeech([{ lang: "en-US" }]);
     const { services, history } = setup(MOCK_EXERCISES, "/practice");
