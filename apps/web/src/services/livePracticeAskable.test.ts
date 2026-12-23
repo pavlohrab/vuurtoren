@@ -579,28 +579,19 @@ describe("a server that takes every question and stays silent", () => {
   afterEach(() => vi.useRealTimers());
   const TIMEOUT = 120_000;
   const words = list("leeg", 400);
-  /** The dictionary, the forms with the sentences, and the translator: each once in the first pass. */
-  const FIRST = 3 * TIMEOUT;
+  /** The first look asks the dictionary, then the forms with the sentences, then the translator. */
+  const FIRST = 15_000;
   const LIMIT = 5000;
   const skills = ALL_SKILLS.filter((k) => k !== "listening");
   const silent = <T>(late: T) => new Promise<T>((done) => setTimeout(() => done(late), TIMEOUT));
-
-  it.each([
-    ["an ordinary lesson", {}, false],
-    ["the due words", { dueOnly: true }, false],
-    ["the due words on a day with a plan", { dueOnly: true }, true],
-    [
-      "the due words in some skills",
-      { dueOnly: true, skills: ["recall", "form"] as Skill[] },
-      false,
-    ],
-  ])("does not hold up %s with each further look for words", async (_name, opts, planned) => {
-    const kit = await todaySetup({
+  const silentKit = (also: AppEvent[] = []) =>
+    todaySetup({
       starter: [],
       events: [
         ...usedApp(),
         ...words.map((k) => stateSet(k, "learning")),
         ...dueItems(words.length, DAY0 - DAY, words),
+        ...also,
       ],
       practice: {
         ...bare(words),
@@ -614,6 +605,18 @@ describe("a server that takes every question and stays silent", () => {
         },
       },
     });
+
+  it.each([
+    ["an ordinary lesson", {}, false],
+    ["the due words", { dueOnly: true }, false],
+    ["the due words on a day with a plan", { dueOnly: true }, true],
+    [
+      "the due words in some skills",
+      { dueOnly: true, skills: ["recall", "form"] as Skill[] },
+      false,
+    ],
+  ])("does not hold up %s with each further look for words", async (_name, opts, planned) => {
+    const kit = await silentKit();
     if (planned)
       await kit.repo.append({
         type: "TodayPlanned",
@@ -628,6 +631,22 @@ describe("a server that takes every question and stays silent", () => {
     );
     expect(result).toEqual([]);
     expect(ms).toBeLessThanOrEqual(FIRST + LIMIT);
+  });
+
+  it("makes a lesson of the day, and one of named words, from what is on the device", async () => {
+    const kit = await silentKit([
+      cards(["kaas", "melk"].map((key, i) => ({ key, id: 10 + i, due: DAY0 - DAY }))),
+    ]);
+    const refs = [ref.card(10), ref.card(11)];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    for (const work of [
+      () => kit.practice.lessonFromRefs(refs, planOf(refs)),
+      () => kit.services.startPractice({ keys: ["kaas", "melk"], size: 2 }),
+    ]) {
+      const { ms, result } = await waited(work);
+      expect(keysOf(result)).toEqual(new Set(["kaas", "melk"]));
+      expect(ms).toBeLessThanOrEqual(FIRST + LIMIT);
+    }
   });
 });
 

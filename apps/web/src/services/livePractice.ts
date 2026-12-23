@@ -403,6 +403,8 @@ const LOOKUP_BATCH = 500;
  * words, when the first ones do not fill it, within the same time.
  */
 const CHOICES_MS = 5000;
+/** How long the first look for the words of a lesson waits for the server in all. */
+const FIRST_LOOK_MS = 15_000;
 
 /**
  * One limit for several waits, counted from now. When it is over, the wait that is on gives `late`
@@ -1480,6 +1482,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (pool.every((key) => others.has(key))) return [];
     const byKey = new Map(infos.map((w) => [w.key, w]));
     const texts = await analysedTexts();
+    const look = later ?? timeLimit(FIRST_LOOK_MS);
     // After named words the others come later, within a time limit (moreChoices).
     const isAlong = (key: string) => focus !== null && others.has(key);
     const { words, aiByKey } = await buildWordData(
@@ -1487,7 +1490,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
       texts,
-      later ? { limit: later } : {},
+      { limit: look },
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));
@@ -1496,7 +1499,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    await addTranslations(words, later ? { limit: later } : {});
+    await addTranslations(words, { limit: look });
     // A grammar topic answer is not word practice.
     const practisedKeys = new Set(answers.filter((a) => !a.fromTopic).map((a) => a.key));
     markSentences(words, model, practisedKeys);
@@ -1559,8 +1562,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const again = new Set(nothing().flatMap((w) => (handed?.allowAgain(w.key) ? [w.key] : [])));
     if (again.size > 0) await lookAgain(nothing().filter((w) => again.has(w.key)));
     const own = words.filter((w) => !others.has(w.key));
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : null);
-    if (focus && limit) {
+    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    if (focus) {
       const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
       // They have no signals, so the lesson does not ask them.
       words.push(
@@ -1620,7 +1623,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       for (const w of words)
         if (asked.has(w.key) && !byKey.get(w.key)?.gloss) keptWords.set(w.key, w);
     const padded = () => padWordChoices(exercises, words, lang);
-    return limit ? limit.wait(padded, exercises) : padded();
+    return limit.wait(padded, exercises);
   }
 
   /**
@@ -2233,6 +2236,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : sessionStates;
 
     const texts = await analysedTexts();
+    const look = later ?? timeLimit(FIRST_LOOK_MS);
     // As in a lesson: after named words the others come later, within a time limit.
     const isAlong = (w: WordInfo) => focus !== null && others.has(w.key);
     const { words, aiByKey } = await buildWordData(
@@ -2240,7 +2244,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       chosen.filter((w) => !isAlong(w)).map((info) => ({ key: info.key, info })),
       model,
       texts,
-      later ? { limit: later } : {},
+      { limit: look },
     );
 
     if (opts.aiSentences) {
@@ -2250,8 +2254,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : null);
-    if (focus && limit) {
+    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    if (focus) {
       const along = chosen.filter(isAlong);
       words.push(
         ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
@@ -2289,7 +2293,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         });
     }
     const padded = () => padWordChoices(exercises, words, lang);
-    return limit ? limit.wait(padded, exercises) : padded();
+    return limit.wait(padded, exercises);
   }
 
   /**
