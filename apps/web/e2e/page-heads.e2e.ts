@@ -40,8 +40,11 @@ async function answerAll(page: Page): Promise<void> {
     if (await end.isVisible()) return;
     await page.keyboard.press("Space");
     await easy.waitFor();
-    await page.keyboard.press("4");
-    await easy.waitFor({ state: "hidden" });
+    // Pressed again when the last answer was still being saved; it does nothing on a next card.
+    await expect(async () => {
+      await page.keyboard.press("4");
+      await expect(easy).toBeHidden({ timeout: 500 });
+    }).toPass({ timeout: 20_000 });
   }
   throw new Error("the cards did not end");
 }
