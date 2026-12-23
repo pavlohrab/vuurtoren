@@ -9,7 +9,7 @@
 }
 /* The title row keeps its height in All texts, where the button is not there. */
 .library .lib-own-head {
-  min-height: 44px;
+  min-height: 36px;
 }
 .lib-tools .k-tabs-list {
   justify-self: start;
@@ -93,7 +93,7 @@
 
 /* 12px under the chips, as above the shelves. */
 .library .lib-picker + .lib-tools {
-  margin-top: calc(8px - var(--s-5));
+  margin-top: 12px;
 }
 
 /* On a phone the selection bar runs to the screen's edges. */

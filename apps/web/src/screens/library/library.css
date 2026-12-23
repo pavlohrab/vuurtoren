@@ -137,9 +137,6 @@
     transform: translate(-50%, -50%);
   }
 }
-.lib-known {
-  color: var(--known-ink);
-}
 .lib-item-meta {
   display: flex;
   flex-direction: column;
@@ -184,14 +181,6 @@
   margin: 0;
   font-size: 14px;
   color: var(--ink-muted);
-}
-.lib-shelf-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .lib-inline-form {
   display: flex;
@@ -240,9 +229,6 @@
   align-items: center;
   gap: var(--s-3);
   margin-top: var(--s-4);
-}
-
-:where(.shell[data-frame="phone"]) {
 }
 @media (prefers-reduced-motion: reduce) {
   .lib-open .k-cover.k-cover--mounted,

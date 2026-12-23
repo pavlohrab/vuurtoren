@@ -62,7 +62,7 @@ function NewShelfChip({
       onClick={onPick}
       {...shelfDrop(onDropTexts, setOver)}
     >
-      <Plus size={16} aria-hidden />
+      <Plus size={14} aria-hidden />
       New shelf
     </button>
   );

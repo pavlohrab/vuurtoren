@@ -6,7 +6,7 @@
 }
 /* Under the shelf chips the row's line stands right after them, with the chips' own room. */
 .lib-picker + .lib-adding {
-  margin-top: calc(-1 * var(--s-3));
+  margin-top: var(--s-3);
 }
 .lib-adding > li:first-child {
   border-top: 1px solid var(--line);

@@ -111,6 +111,12 @@ describe("LibraryItem", () => {
     expect(await screen.findByText(/^\d+ minutes? left$/)).toBeVisible();
   });
 
+  it("a grid card has the author and the note on lines of their own", async () => {
+    show(false, "grid", { ...TEXT, author: "NOS", note: "3 mei" } as TextListItem);
+    expect(await screen.findByText("NOS")).toBeVisible();
+    expect(screen.getByText("3 mei")).toBeVisible();
+  });
+
   it("a grid card says its level with about", async () => {
     show(false, "grid", { ...TEXT, level: "A1" } as TextListItem);
     expect(await screen.findByText("about A1")).toBeVisible();

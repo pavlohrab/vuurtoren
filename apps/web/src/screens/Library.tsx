@@ -256,12 +256,24 @@ export function Library() {
     details: setDetails,
     cover: setCoverFor,
     move: (t) => setShelving({ ids: [t.id], label: `“${t.title}”` }),
-    removeFromShelf: (t, row) =>
+    removeFromShelf: (t, row) => {
+      const shelf = `[data-shelf-id="${CSS.escape(row.id)}"]`;
       void leaveThen(
-        leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`),
+        leaving([t.id], shelf),
         () => shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
         moves,
-      ).catch(() => {}),
+      ).then(
+        () => {
+          // The menu's button went with the cover: the focus stays on this shelf.
+          if (document.activeElement !== document.body) return;
+          const next = ['.lib-open[tabindex="0"]', ".lib-shelf-menu"]
+            .map((s) => document.querySelector<HTMLElement>(`${shelf} ${s}`))
+            .find(Boolean);
+          next?.focus({ preventScroll: true });
+        },
+        () => {},
+      );
+    },
     remove: setPendingDelete,
   };
 
@@ -282,7 +294,7 @@ export function Library() {
       onToggle={() => toggleSelected(t.id)}
       selecting={selecting}
       selected={selected.has(t.id)}
-      dragIds={() => (selected.has(t.id) ? [...selected] : [t.id])}
+      dragIds={() => (selected.has(t.id) ? chosen : [t.id])}
       fromShelf={row?.own ? row.id : undefined}
       onLongPress={
         selecting ? undefined : () => setShelving({ ids: [t.id], label: `“${t.title}”` })
@@ -484,7 +496,7 @@ export function Library() {
                   aria-controls="lib-tools"
                   onClick={() => (toolsShown ? closeTools() : setToolsOpen(true))}
                 >
-                  <Search size={16} aria-hidden />
+                  <Search size={18} aria-hidden />
                 </button>
               ) : null}
             </div>

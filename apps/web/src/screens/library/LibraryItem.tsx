@@ -114,7 +114,11 @@ export function LibraryItem({
       data-rm-fade=""
       data-band-waits={band === "waits" ? "" : undefined}
     >
-      <div className="lib-item-cover">
+      {/* While selecting, the drag sits on this box: Chromium starts no drag from a button. */}
+      <div
+        className="lib-item-cover"
+        {...(selecting && selected ? { draggable: true, onDragStart, onDragEnd } : {})}
+      >
         {selecting ? (
           <button
             type="button"
@@ -123,9 +127,6 @@ export function LibraryItem({
             aria-label={t.title}
             aria-pressed={selected}
             {...(tabIndex !== undefined ? { tabIndex } : {})}
-            draggable={selected}
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
             onClick={onToggle}
             onFocus={onFocus}
             onKeyDown={onKeyDown}
@@ -182,9 +183,13 @@ export function LibraryItem({
       </div>
       {variant === "grid" ? (
         <>
-          {t.author || t.note ? (
-            <p className="lib-item-note">{[t.author, t.note].filter(Boolean).join(" · ")}</p>
-          ) : null}
+          {[t.author, t.note].map((fact, i) =>
+            fact ? (
+              <p key={i} className="lib-item-note" dir="auto">
+                {fact}
+              </p>
+            ) : null,
+          )}
           <CoverageMeter value={t.coverage} block label="Whole text" />
         </>
       ) : null}
