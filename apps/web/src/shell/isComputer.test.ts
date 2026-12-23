@@ -135,4 +135,16 @@ describe("the stylesheets", () => {
     ];
     expect(left.map((m) => m[1]!.trim())).toEqual([":root:root[data-book] .topbar"]);
   });
+
+  it("Library, Words and Review have the phone's rules by the frame, not by the width", () => {
+    const left = ["library", "words", "review"].flatMap((d) =>
+      files(`src/screens/${d}`).flatMap((f) =>
+        [
+          ...readFileSync(f, "utf8").matchAll(/@media \([^{]*(?:699|700)px[^{]*\{\s*([^{]+)\{/g),
+        ].map((m) => m[1]!.trim()),
+      ),
+    );
+    // How much of a wide row one story takes is a matter of width.
+    expect(left).toEqual([".lib-story-row"]);
+  });
 });

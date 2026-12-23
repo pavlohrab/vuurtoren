@@ -387,7 +387,7 @@
   margin-top: var(--s-4);
 }
 
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lib-toolbar {
     align-items: stretch;
     margin-bottom: var(--s-5);
@@ -440,7 +440,7 @@
 .lib-stories {
   margin-bottom: var(--s-7);
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lib-stories {
     margin-bottom: var(--s-6);
   }
@@ -494,7 +494,7 @@
   color: var(--ink-muted);
 }
 /* Phones: the line under each cover at the supporting size, 14px. */
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lib-item[data-variant="shelf"] .lib-item-meta {
     font-size: 14px;
   }
@@ -661,7 +661,7 @@
   font-size: 11.5px;
   color: color-mix(in srgb, var(--ink-muted) 80%, transparent);
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .lib-item[data-variant="shelf"] .lib-item-meta .lib-item-levels {
     font-size: 12.5px;
   }
@@ -706,7 +706,7 @@
   font-weight: 600;
 }
 
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   /* Read's header keeps Add text beside the title. */
   .library .page-head {
     grid-template-columns: minmax(0, 1fr) auto;
