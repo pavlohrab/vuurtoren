@@ -6,6 +6,7 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { ReviewCard } from "../../services/nativeTypes.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 
 // What was played, in order ("word-demo1", "sentence-demo1"). The play buttons also fetch clips
@@ -1012,5 +1013,67 @@ describe("Review card deck line", () => {
   it("shows the deck on a card that came from Anki", async () => {
     await withCard({ deck: "Dutch::Verbs", fromAnki: true });
     expect(document.querySelector(".review-meta")?.textContent).toContain("Dutch::Verbs");
+  });
+});
+
+describe("Review, what it does before the frame", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["phone", "computer"] as const)("has no menus on a %s", async (kind) => {
+    layout(kind);
+    setup();
+    await screen.findByText("de fiets");
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
+  it("answers nothing while an answer is being saved, or with Ctrl held", async () => {
+    const answerReview = vi.fn(() => new Promise<{ reviewId: string }>(() => {}));
+    const { user } = setup("/review", { answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("{Control>}3{/Control}");
+    expect(answerReview).not.toHaveBeenCalled();
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(answerReview).toHaveBeenCalledOnce();
+  });
+
+  it("says when an answer cannot be taken back, and keeps the count", async () => {
+    const undoReview = vi.fn(async () => Promise.reject(new Error("")));
+    const { user } = setup("/review", { undoReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await screen.findByText("gezellig");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 answered"));
+    await user.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(await screen.findByText(/^The answer could not be taken back\./)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("1 answered");
+    expect(screen.getByText("gezellig")).toBeVisible();
+  });
+
+  it("says when an answer cannot be saved, and the card comes back", async () => {
+    const answerReview = vi.fn(async () => Promise.reject(new Error("")));
+    const { user } = setup("/review", { answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText(/^The answer could not be saved\./)).toBeVisible();
+    expect(screen.getByText("de fiets")).toBeVisible();
+    expect(document.querySelector<HTMLElement>(".review-card")!.style.transform).toBe("");
+  });
+
+  it("the answer stands in one polite region", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    const meanings = await screen.findAllByText("bicycle");
+    expect(meanings).toHaveLength(1);
+    let polite = 0;
+    for (let el = meanings[0]!.parentElement; el; el = el.parentElement)
+      if (el.getAttribute("aria-live") === "polite") polite++;
+    expect(polite).toBe(1);
   });
 });

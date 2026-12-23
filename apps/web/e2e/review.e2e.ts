@@ -343,3 +343,38 @@ test.describe("Review on a phone 412x915", () => {
     await expect(card).not.toHaveAttribute("data-swipe");
   });
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`each answer has its own color and its word (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await demoReview(page);
+    await page.keyboard.press("Space");
+    const ratings = page.getByRole("group", { name: "How well did you know it?" });
+    const colors: string[] = [];
+    for (const word of ["Again", "Hard", "Good", "Easy"]) {
+      const label = ratings.getByRole("button", { name: new RegExp(`^(\\d )?${word}`) });
+      await expect(label.getByText(word)).toBeVisible();
+      colors.push(await label.getByText(word).evaluate((el) => getComputedStyle(el).color));
+    }
+    expect(new Set(colors).size).toBe(4);
+  });
+}
+
+test.describe("Review's swipe on the front, 412x915", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("a swipe right before the answer shows answers Good, once", async ({ page }) => {
+    const card = await demoReview(page);
+    const answered = page.getByRole("status").filter({ hasText: "answered" });
+    await page.waitForTimeout(600);
+    const box = (await card.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const flown = nextCopy(page, () => swipe(page, [x - 60, y], [x + 120, y], { pause: 10 }));
+    // A copy thrown to the right is Good.
+    expect((await flown).keyframes.at(-1)!.transform).toMatch(/^translate\(\d+/);
+    await expect(answered).toHaveText(/1 answered/);
+    await page.waitForTimeout(600);
+    await expect(answered).toHaveText(/1 answered/);
+  });
+});
