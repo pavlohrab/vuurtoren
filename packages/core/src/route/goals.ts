@@ -96,6 +96,7 @@ export function routeState(
   const statusOf = (stop: StopLevel, i: number): StopStatus => {
     if (i < at) return behind(stop, input);
     if (i === at) return "current";
+    if (reached[stop] !== undefined) return "reached";
     if (i > at + 1) return "later";
     // With words in Anki a stop is never reached, and its goals open the next one all the same.
     return reached[place] !== undefined || goals[place].done ? "open" : "later";

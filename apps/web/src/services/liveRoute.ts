@@ -115,7 +115,10 @@ export function createLiveRoute(
         // Moved on already, by a second tap or on another device.
         if (at < STOPS.indexOf(state.place)) return;
         const next = state.stops[at + 1];
-        if (from !== state.place || !next || !(listUsedUp || next.status === "open"))
+        const here = state.stops[at]!;
+        // The next stop may show as reached, from before a lower start level.
+        const open = here.reachedAt !== null || here.goals.done;
+        if (from !== state.place || !next || !(listUsedUp || open))
           throw new Error(`The route does not go on from ${from} yet`);
         const lang = await deps.lang();
         await repo.append({ type: "RouteMovedOn", lang, from, to: next.stop, at: clock() });

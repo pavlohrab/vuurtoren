@@ -301,9 +301,15 @@ describe("the route", () => {
     expect(statuses(done)).toEqual(["current", "later", "later", "later"]);
     expect(statuses({ start: "A1", reached: { A2: T1 } })).toEqual([
       "current",
-      "later",
+      "reached",
       "later",
       "later",
     ]);
+  });
+
+  it("a stop that was reached stays so when the start level goes down", () => {
+    const r = routeState({ ...base, start: "A1", reached: { B1: T1 } });
+    expect(r.stops.map((s) => s.status)).toEqual(["current", "later", "reached", "later"]);
+    expect(r.stops[2]!.reachedAt).toBe(T1);
   });
 });

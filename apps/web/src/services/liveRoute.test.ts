@@ -531,3 +531,25 @@ describe("grammar after a stop was left with open topics", () => {
     expect(order).toEqual(goalTopics("A2"));
   });
 });
+
+it("a stop reached ahead of a lowered start level stays reached and blocks no way on", async () => {
+  const kit = await setup({ place: "B1", goalsDone: "B1", listLeft: 12 });
+  await kit.services.route();
+  await kit.services.sheetSeen("B1");
+  await kit.saveProfile({ ...kit.profile(), starterFrom: firstLevelOf("A2") });
+  // The words of A2 and the goals of B1's lower levels do not finish A2 itself.
+  const early = await kit.services.route();
+  expect(early.state.stops.map((s) => s.status)).toEqual([
+    "skipped",
+    "current",
+    "reached",
+    "later",
+  ]);
+  expect([early.sheet, early.listUsedUp]).toEqual([null, false]);
+  await expect(kit.services.moveOn("A2")).rejects.toThrow();
+  await kit.repo.appendAll(goalsOf("A2"));
+  expect((await kit.services.route()).sheet).toBe("A2");
+  await kit.services.moveOn("A2");
+  const { state, sheet } = await kit.services.route();
+  expect([state.place, state.stops[2]!.status, sheet]).toEqual(["B1", "current", null]);
+});
