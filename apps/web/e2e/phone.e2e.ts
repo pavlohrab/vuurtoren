@@ -9,11 +9,7 @@ import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { openDemoStory, shot, swipe } from "./reader.js";
-
-const SIZES = [
-  { width: 360, height: 800 },
-  { width: 412, height: 915 },
-] as const;
+import { SIZES, withControls, withInsets } from "./phoneSupport.js";
 const SHOTS = process.env["PHONE_SHOTS"];
 
 /** Elements (by selector) whose right edge is past the viewport, with their widths. */
@@ -76,15 +72,6 @@ async function rowEnds(row: Locator): Promise<{ last: number; inner: number; scr
   });
 }
 
-/** The insets the Android app reports: a 32px status bar and a 34px gesture line. */
-async function withInsets(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
-      get: () => '{"top":32,"right":0,"bottom":34,"left":0}',
-    };
-  });
-}
-
 /** A touch drag on an element, as pointer events (vertical by `dy`, or sideways by `dx`). */
 async function drag(page: Page, target: Locator, dy: number, dx = 0): Promise<void> {
   await target.evaluate(
@@ -111,22 +98,6 @@ async function drag(page: Page, target: Locator, dy: number, dx = 0): Promise<vo
     },
     [dy, dx] as const,
   );
-}
-
-/**
- * Do `act` with the reading controls shown. The reader hides them 4 s after the last touch on
- * them, and a slow machine can take that long between two steps. Then the controls are shown
- * again and `act` is done again, as a person would. `act` gives its own steps short timeouts.
- */
-async function withControls(page: Page, act: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    const more = page.getByRole("button", { name: "Reading controls" });
-    if (await more.isVisible()) await more.click({ timeout: 2000 });
-    await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "", {
-      timeout: 2000,
-    });
-    await act();
-  }).toPass({ timeout: 30_000 });
 }
 
 for (const size of SIZES) {
@@ -239,33 +210,6 @@ for (const size of SIZES) {
         m.first,
         `first block ${m.first}px under the intro, section gap ${m.section}px`,
       ).toBeLessThanOrEqual(m.section + 1);
-    });
-
-    test("Read: the Continue reading card does not push the page down as it comes", async ({
-      page,
-    }) => {
-      // Where the row under the card stands, from its first frame (a placeholder) on.
-      await page.addInitScript(() => {
-        const tops: number[] = [];
-        (window as { rowTops?: number[] }).rowTops = tops;
-        const look = () => {
-          const row = document.querySelector(".today-line");
-          if (!row) return;
-          const top = Math.round(row.getBoundingClientRect().top + window.scrollY);
-          if (tops.at(-1) !== top) tops.push(top);
-        };
-        new MutationObserver(look).observe(document, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-        });
-      });
-      await page.goto("/?demo");
-      await expect(page.getByText("Continue reading")).toBeVisible();
-      await expect(page.getByRole("group", { name: "Today" })).toBeVisible();
-      const tops = await page.evaluate(() => (window as { rowTops?: number[] }).rowTops ?? []);
-      expect(tops.length).toBeGreaterThan(0);
-      expect(new Set(tops).size, `the row moved: ${tops.join(" → ")}`).toBe(1);
     });
 
     test("Exam: the voice line under Listening fits the screen", async ({ page }) => {
@@ -510,45 +454,6 @@ for (const size of SIZES) {
         size.width,
       );
       await shot(page, SHOTS, `practice-home-${size.width}`);
-    });
-
-    test("a lesson's End session and count are not under the top bar", async ({ page }) => {
-      test.setTimeout(120_000);
-      await fakeNlp(page);
-      await fakeAnki(page);
-      await page.goto("/");
-      await finishOnboarding(page);
-      // A word studied while reading gives the first lesson something to ask.
-      await page
-        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
-        .first()
-        .click();
-      await page
-        .locator(".inspector-panel")
-        .getByRole("button", { name: /^Learn “/ })
-        .last()
-        .click();
-      await page.getByRole("button", { name: /Close the word panel/ }).click();
-      await page.goto("/practice");
-      await page.getByRole("button", { name: "Start" }).first().click();
-      const end = page.getByRole("button", { name: "End session" });
-      await expect(end).toBeVisible();
-      await expect(page.locator(".practice-count")).toBeVisible();
-      // A new route fades in through a view transition, and while it runs the page takes no tap.
-      // Start changes the route twice, and the lesson can show before the second fade ends.
-      await expect
-        .poll(() =>
-          page.evaluate(() => document.documentElement.matches(":active-view-transition")),
-        )
-        .toBe(false);
-      for (const loc of [end, page.locator(".practice-count")]) {
-        const hit = await loc.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return top !== null && el.contains(top);
-        });
-        expect(hit).toBe(true);
-      }
     });
 
     test("safe areas from the app keep the bars clear of the system bars", async ({ page }) => {
@@ -956,24 +861,6 @@ for (const size of SIZES) {
       expect(await small(".inspector-head button", 44)).toEqual([]);
     });
 
-    test("keyboard hints wait for a hardware keyboard; touch hints show instead", async ({
-      page,
-    }) => {
-      await page.goto("/?demo");
-      await page.goto("/read/t-regen");
-      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      await withControls(page, () =>
-        page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 }),
-      );
-      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
-      await expect(page.locator(".rmenu-kbd").first()).toBeHidden();
-      await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeHidden();
-      // A key from a hardware keyboard: the caps and the shortcuts come back.
-      await page.keyboard.press("Shift");
-      await expect(page.locator(".rmenu-kbd").first()).toBeVisible();
-      await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeVisible();
-    });
-
     test("phone type: 16px text, 14px supporting lines, nothing wider than the screen", async ({
       page,
     }) => {
@@ -1054,76 +941,6 @@ for (const size of SIZES) {
     });
   });
 }
-
-test.describe("Review on a phone 412x915", () => {
-  test.use({
-    viewport: { width: 412, height: 915 },
-    hasTouch: true,
-    isMobile: true,
-    deviceScaleFactor: 2,
-  });
-
-  test("a swipe down answers Hard; the top edge, a short drag and a long card's scroll do not", async ({
-    page,
-  }) => {
-    await withInsets(page);
-    await page.goto("/?demo");
-    await expect(page.getByText("Demo data")).toBeVisible();
-    await page.goto("/review");
-    // Not the thrown copy, which keeps the card's classes while it flies.
-    const card = page.locator(".review-card:not(.k-swipe-copy)");
-    const word = card.locator(".review-word");
-    const answered = page.getByRole("status").filter({ hasText: "answered" });
-    await expect(answered).toHaveText(/^0 answered/);
-    // No help line: the answer buttons carry the arrows of their swipes.
-    await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
-    const first = await word.textContent();
-    // Let the page transition end: during it the page itself takes every touch.
-    await page.waitForTimeout(600);
-    const box = (await card.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-
-    // From the top edge, just under the 32 px status bar: the system's (the notification shade).
-    await swipe(page, [x, 40], [x, 400]);
-    // A short slow drag springs back.
-    await swipe(page, [x, y], [x, y + 40], { pause: 80 });
-    await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^0 answered/);
-    await expect(word).toHaveText(first!);
-
-    // Held down past the threshold, the card shows Hard; let go, it flies down.
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ty?: number) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints:
-          ty === undefined ? [] : [{ x, y: ty, id: 1, radiusX: 4, radiusY: 4, force: 1 }],
-      });
-    await touch("touchStart", y);
-    for (let i = 1; i <= 6; i++) await touch("touchMove", y + 25 * i);
-    await expect(card).toHaveAttribute("data-swipe", "down");
-    await touch("touchEnd");
-    await cdp.detach();
-    await expect(answered).toHaveText(/^1 answered/);
-    await expect(word).not.toHaveText(first!);
-
-    // A card longer than the screen scrolls up and down inside itself and answers nothing.
-    await card.locator(".review-sentence").evaluate((el) => {
-      el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
-    });
-    await expect(card).toHaveAttribute("data-long", "");
-    const top = () => card.evaluate((el) => el.scrollTop);
-    await swipe(page, [x, y + 200], [x, y - 200], { pause: 30 });
-    await expect.poll(top).toBeGreaterThan(100);
-    const scrolled = await top();
-    await swipe(page, [x, y - 200], [x, y + 100], { pause: 30 });
-    await expect.poll(top).toBeLessThan(scrolled);
-    await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^1 answered/);
-    await expect(card).not.toHaveAttribute("data-swipe");
-  });
-});
 
 test.describe("phone landscape 844x390", () => {
   test.use({
