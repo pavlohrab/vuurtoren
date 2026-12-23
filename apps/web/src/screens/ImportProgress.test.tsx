@@ -48,12 +48,12 @@ describe("a text being added", () => {
     expect(within(status).getByText(/You can leave this page/)).toBeVisible();
   });
 
-  it("shows on Read, in Your texts, until it is ready", async () => {
+  it("shows in Library, in Your texts, until it is ready", async () => {
     const slow = slowImport();
     const user = setup("/import", { importText: slow.importText });
     await addPasted(user);
     await screen.findByRole("status", { name: "Preparing your text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("De buurvrouw koopt kaas.")).toBeVisible();
     expect(within(adding).getByText("Analyzing the text…")).toBeVisible();
@@ -66,7 +66,7 @@ describe("a text being added", () => {
     await screen.findByRole("status", { name: "Preparing your text" });
     slow.fail(new Error("The server that prepares texts returned an incomplete text analysis."));
     expect(await screen.findByText(/incomplete text analysis/)).toBeVisible();
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("This text could not be added.")).toBeVisible();
     await user.click(within(adding).getByRole("link", { name: /De buurvrouw/ }));
@@ -80,7 +80,7 @@ describe("a text being added", () => {
     await user.upload(await screen.findByLabelText("Choose a PDF or drop it here"), file);
     await user.click(screen.getByRole("button", { name: "Add text" }));
     expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("Check this text")).toBeVisible();
     await user.click(within(adding).getByRole("link", { name: "Check this text: krant.pdf" }));
@@ -129,7 +129,7 @@ describe("a text being added", () => {
     const user = setup("/import", { importText: slow.importText, listTexts: async () => [] });
     await addPasted(user);
     await screen.findByRole("status", { name: "Preparing your text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     await screen.findByRole("list", { name: "Texts being added" });
     expect(screen.queryByText("No texts of your own yet")).toBeNull();
   });

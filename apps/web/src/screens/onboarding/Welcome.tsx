@@ -1,7 +1,7 @@
 /**
  * First-run onboarding: language → "Do you use Anki?" → (on a phone) Connect your phone.
  * - No (the easy start, three steps): Vuurtoren holds the cards (native mode, saved at once with
- *   the default decks) → the starter words, from the most common one (no question) → ready: Read
+ *   the default decks) → the starter words, from the most common one (no question) → ready: Today
  *   opens with a story at the learner's level.
  * - Yes, and move to Vuurtoren: connect Anki → confirm decks → where new words go → the decks are
  *   imported with their review history (native mode) → first text.
@@ -425,7 +425,7 @@ export function Welcome() {
     if (fromReviews) writeStartLevel(fromReviews.band as StoryLevel);
   }, [fromReviews]);
 
-  // ---- Ready: the story at the learner's level opens in the reader (Read when there is none).
+  // ---- Ready: the story at the learner's level opens in the reader (Today when there is none).
   const startLevel = readStartLevel();
   const story = useQuery({
     queryKey: ["onboarding", "story", startLevel],
@@ -439,7 +439,7 @@ export function Welcome() {
   });
   const startReading = useMutation({
     mutationFn: async () => {
-      // A quick tap can come before the shelf has loaded: wait for it, don't open Read instead.
+      // A quick tap can come before the shelf has loaded: wait for it, don't open Today instead.
       // The level the check found: its first story; else the one at the learner's level.
       const shelf = await services.storyShelf();
       const found = readStartLevel();
@@ -1047,7 +1047,7 @@ export function Welcome() {
                     </div>
                   </div>
                 ) : (
-                  <p className="ob-lede">A short story at your level is waiting on Read.</p>
+                  <p className="ob-lede">A short story at your level is waiting on Today.</p>
                 )}
                 {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
                 <RecordingsPack ask />
@@ -1073,7 +1073,7 @@ export function Welcome() {
                     </button>
                   ) : null}
                 </div>
-                {/* Optional, both back to Read, where the story waits on Continue. */}
+                {/* Optional, both back here, where the story waits for Start reading. */}
                 <div className="ob-optional">
                   <span className="k-overline">Optional</span>
                   <div className="ob-optional-links">

@@ -30,7 +30,7 @@ it("waits for the reader's code, then starts on its first step", async () => {
       history={createMemoryHistory({ initialEntries: ["/"] })}
     />,
   );
-  await screen.findByRole("heading", { level: 1, name: "Read" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   act(() => startTour());
   await waitFor(() => expect(code.asked).toBe(true), { timeout: 9000 });
   // A step without its target is passed over after 3 s. The story's are not missing yet.

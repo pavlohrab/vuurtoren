@@ -957,7 +957,7 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText: checkScreen("Het huis.") });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("Check this text")).toBeVisible();
     expect(within(adding).queryByText(/Waiting for you/)).toBeNull();
@@ -971,7 +971,7 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText: checkScreen("Het huis.") });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     await screen.findByRole("list", { name: "Texts being added" });
     await user.click(screen.getAllByRole("link", { name: /^Add text/ })[0]!);
     expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
@@ -1511,7 +1511,7 @@ describe("Scan pages on Android", () => {
       await user.click(screen.getByRole("button", { name: /^Cancel/ }));
       await waitFor(() => expect(screen.queryByText("Reading page 1 of 2…")).toBeNull());
       expect(degradedEntries()).toEqual([]);
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
       expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
     });
 
@@ -1519,7 +1519,7 @@ describe("Scan pages on Android", () => {
     const needsServer = () =>
       screen.queryAllByRole("note").find((n) => n.textContent === NO_LANGUAGE_SERVER_SAID) ?? null;
 
-    it("a scan made away from the server is saved, and Add text stays on Read", async () => {
+    it("a scan made away from the server is saved, and Add text stays in Library", async () => {
       fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
       const live = await liveServer("down");
       const user = phone(live.services);
@@ -1528,8 +1528,8 @@ describe("Scan pages on Android", () => {
       ]);
       await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
       expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
-      await screen.findByRole("heading", { name: "Read" });
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+      await screen.findByRole("heading", { name: "Library" });
       await user.click(await screen.findByRole("link", { name: "Add text" }));
       expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
     });
@@ -1565,7 +1565,7 @@ describe("Scan pages on Android", () => {
       const user = phone(live.services);
       expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
       live.server.mode = "down";
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
       await user.click(await screen.findByRole("link", { name: "Add text" }));
       await user.click(await screen.findByRole("tab", { name: "Paste" }));
       await waitFor(() => expect(needsServer()).not.toBeNull());

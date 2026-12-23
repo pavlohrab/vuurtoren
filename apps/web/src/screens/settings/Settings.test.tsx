@@ -102,7 +102,7 @@ describe("Settings", () => {
     expect(moves[0]).toBe("REPLACE /");
   });
 
-  it("switches the daily story and news off on this device, and Read shows no Today", async () => {
+  it("switches the daily story and news off on this device, and Library shows no Today", async () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = vi.spyOn(services, "newsShelf");
     const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
@@ -118,7 +118,7 @@ describe("Settings", () => {
     expect(JSON.parse(localStorage.getItem("vuurtoren-reader-prefs") ?? "{}")).toMatchObject({
       daily: false,
     });
-    await act(() => history.push("/"));
+    await act(() => history.push("/library"));
     await screen.findByRole("heading", { name: "Stories for you" });
     expect(screen.queryByRole("region", { name: "Today's story and news" })).toBeNull();
     expect(shelf).not.toHaveBeenCalled();

@@ -171,6 +171,11 @@ export function Practice() {
   );
 }
 
+/** The day's lesson (/lesson): what /practice?start=1 starts, at an address of its own. */
+export function DayLesson({ origin }: { origin?: string | undefined }) {
+  return <PracticeSession focus={null} autoStart origin={origin} lesson />;
+}
+
 /** Exercises that need the Dutch voice. */
 const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
@@ -178,9 +183,12 @@ function PracticeSession({
   focus,
   autoStart,
   origin,
+  lesson = false,
 }: {
   focus: string[] | null;
   autoStart: boolean;
+  /** The page is /lesson, which has no start flag in its address. */
+  lesson?: boolean;
   /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
 }) {
@@ -210,6 +218,8 @@ function PracticeSession({
     readStartOptions,
   );
   const [reviewOnly, setReviewOnly] = useState(false);
+  // /lesson starts by itself once; a start that failed stays on the start view.
+  const [lessonStarted, setLessonStarted] = useState(false);
   const start = async (
     size: number,
     skills: Skill[],
@@ -283,7 +293,22 @@ function PracticeSession({
           error={error}
           onStart={start}
           focus={focus}
-          autoStart={autoStart}
+          autoStart={autoStart && !lessonStarted}
+          onAutoStart={
+            lesson
+              ? () => setLessonStarted(true)
+              : () =>
+                  // ?start=1: drop the flag so the start view shows next time. The way back
+                  // stays (from).
+                  void navigate({
+                    to: "/practice",
+                    search: (prev: { from?: string }) => ({
+                      ...(focus ? { words: focus.join(",") } : {}),
+                      ...(prev.from ? { from: prev.from } : {}),
+                    }),
+                    replace: true,
+                  })
+          }
         />
       ) : phase.name === "session" ? (
         <div className="practice-session">
@@ -308,7 +333,7 @@ function PracticeSession({
             origin={origin}
             {...(phase.ms !== undefined ? { ms: phase.ms } : {})}
             onAgain={() => {
-              if (focus) void navigate({ to: "/practice", search: {} });
+              if (focus || lesson) void navigate({ to: "/practice", search: {} });
               else setPhase({ name: "start" });
             }}
             reviewSkills={lastOptions.skills}
@@ -427,6 +452,7 @@ function StartView({
   onStart,
   focus,
   autoStart,
+  onAutoStart,
 }: {
   loading: boolean;
   error: unknown;
@@ -441,6 +467,8 @@ function StartView({
   focus: string[] | null;
   /** Start with the remembered options as soon as there is something to practise (?start=1). */
   autoStart: boolean;
+  /** Called as it starts by itself. */
+  onAutoStart: () => void;
 }) {
   const services = useServices();
   const appState = useBrowserAppState();
@@ -485,15 +513,7 @@ function StartView({
   useEffect(() => {
     if (!autoStart || autoStarted.current || !ready || loading || effective.length === 0) return;
     autoStarted.current = true;
-    // The way back stays (from), only the start flag goes.
-    void navigate({
-      to: "/practice",
-      search: (prev: { from?: string }) => ({
-        ...(focus ? { words: focus.join(",") } : {}),
-        ...(prev.from ? { from: prev.from } : {}),
-      }),
-      replace: true,
-    });
+    onAutoStart();
     onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   });
 
@@ -565,7 +585,7 @@ function StartView({
                 Read {story.title}
               </Button>
             ) : (
-              <Link to="/" className="k-btn k-btn--primary">
+              <Link to="/library" className="k-btn k-btn--primary">
                 Find something to read
               </Link>
             )
@@ -1035,7 +1055,11 @@ function Session({
         title: page.title,
         onOpen: () => {
           // Back on the topic comes back here, to this exercise.
-          rememberPracticeReturn(page.id, Object.fromEntries(new URLSearchParams(location.search)));
+          rememberPracticeReturn(
+            page.id,
+            Object.fromEntries(new URLSearchParams(location.search)),
+            location.pathname === "/lesson" ? "/lesson" : "/practice",
+          );
           void navigate({ to: "/grammar/$topic", params: { topic: page.id } });
         },
       }
@@ -1336,14 +1360,16 @@ function LessonCard({
 
 /**
  * Where a lesson goes back to, from where it started: a passage (`text:<id>`), the text's word list
- * (`words:<id>`), a finished text's end screen (`done:<id>`) or Read (`read`).
+ * (`words:<id>`), a finished text's end screen (`done:<id>`), Today (`today`) or Library (`library`).
  */
 type BackTo =
   | { to: "/"; label: string }
+  | { to: "/library"; label: string }
   | { to: "/read/$textId"; params: { textId: string }; search?: { done: string }; label: string }
   | { to: "/read/$textId/words"; params: { textId: string }; label: string };
 function backFor(origin: string | undefined): BackTo | null {
-  if (origin === "read") return { to: "/", label: "Back to Read" };
+  if (origin === "today") return { to: "/", label: "Back to Today" };
+  if (origin === "library") return { to: "/library", label: "Back to Library" };
   const [kind, textId] = (origin ?? "").split(":");
   if (!textId) return null;
   if (kind === "text")
@@ -1361,8 +1387,8 @@ function backFor(origin: string | undefined): BackTo | null {
 }
 
 function BackLink({ back }: { back: BackTo }) {
-  return back.to === "/" ? (
-    <UpLink to="/" className="k-btn k-btn--primary done-back">
+  return back.to === "/" || back.to === "/library" ? (
+    <UpLink to={back.to} className="k-btn k-btn--primary done-back">
       {back.label}
     </UpLink>
   ) : back.to === "/read/$textId" ? (
@@ -1401,7 +1427,7 @@ function Summary({
   topicTitle?: string;
   /** Exercises left open when the lesson was ended early. */
   left?: number;
-  /** Where the lesson began: text:<id> leads back to the text, read to Read. */
+  /** Where the lesson began: text:<id> leads back to the text, library to Library. */
   origin?: string | undefined;
   /** How long the lesson took. */
   ms?: number;
@@ -1664,7 +1690,7 @@ function NextSteps({
           <ArrowRight size={16} aria-hidden />
         </Link>
       ) : (
-        <Link to="/" className="practice-next-link">
+        <Link to="/library" className="practice-next-link">
           <BookOpen size={18} aria-hidden />
           <span>
             Next text

@@ -17,7 +17,7 @@ function open(path: string, native = false) {
 describe("accessibility and redraws", () => {
   it("the first Tab stop skips the sidebar to the page", async () => {
     const user = open("/");
-    await screen.findByRole("heading", { level: 1, name: "Read" });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     await user.tab();
     const skip = document.activeElement as HTMLAnchorElement;
     expect(skip.tagName).toBe("A");
@@ -26,10 +26,14 @@ describe("accessibility and redraws", () => {
   });
 
   it("a shelf under Your texts is a level-3 heading", async () => {
-    open("/");
+    open("/library");
     expect(await screen.findByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
-    const shelves = await screen.findAllByRole("heading", { level: 3 });
-    expect(shelves.map((h) => h.textContent)).toContain("To read");
+    // The day's news has headings of this level too, and can be there before the shelves.
+    await waitFor(() =>
+      expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toContain(
+        "To read",
+      ),
+    );
     expect(screen.queryByRole("heading", { level: 2, name: "To read" })).toBeNull();
   });
 
@@ -51,8 +55,8 @@ describe("accessibility and redraws", () => {
 
 /** Every dialog that confirms a loss (delete, replace, leave a timed exam). */
 const CONFIRM_DIALOGS = [
-  ["screens/Read.tsx", "Delete this text"],
-  ["screens/Read.tsx", "Delete this shelf"],
+  ["screens/Library.tsx", "Delete this text"],
+  ["screens/Library.tsx", "Delete this shelf"],
   ["screens/courses/Courses.tsx", "Delete this course"],
   ["screens/import/SavedScans.tsx", "Delete this scan?"],
   ["screens/settings/DataSettings.tsx", "Replace your data with this backup?"],
@@ -94,8 +98,8 @@ describe("dialogs that confirm a loss", () => {
   });
 
   it.each([
-    ["/", /^Menu of /, /^Delete…$/, "Delete this text"],
-    ["/", "Shelf News", "Delete shelf…", "Delete this shelf"],
+    ["/library", /^Menu of /, /^Delete…$/, "Delete this text"],
+    ["/library", "Shelf News", "Delete shelf…", "Delete this shelf"],
     ["/courses", "Menu of Nederlands voor beginners", "Delete course…", "Delete this course"],
   ] as const)("%s, from the menu %s: Cancel has the focus", async (path, menu, item, title) => {
     const services = createMockServices({ latencyMs: 0, synced: true });

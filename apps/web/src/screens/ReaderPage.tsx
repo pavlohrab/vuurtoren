@@ -1921,7 +1921,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           title="Waiting for your computer to prepare this text"
           description="It opens here when it's ready."
           action={
-            <UpLink to="/" className="k-btn k-btn--secondary">
+            <UpLink to="/library" className="k-btn k-btn--secondary">
               Back to library
             </UpLink>
           }
@@ -1948,8 +1948,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               <Button variant="primary" onClick={() => void reading.refetch()}>
                 Try again
               </Button>
-              <UpLink to="/" className="k-btn">
-                Back to Read
+              <UpLink to="/library" className="k-btn">
+                Back to Library
               </UpLink>
             </div>
           }
@@ -1972,7 +1972,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return (
       <div className="reader-page">
         <article className="reader-plain">
-          <UpLink to="/">Back to library</UpLink>
+          <UpLink to="/library">Back to library</UpLink>
           <h1>{data.text.title}</h1>
           <p className="k-hint" role="status">
             {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
@@ -1999,8 +1999,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           title={data ? "There is nothing to read here yet" : "This text was not found"}
           description={data ? "The text has no readable words." : "It may have been deleted."}
           action={
-            <UpLink to="/" className="k-btn k-btn--primary">
-              Back to Read
+            <UpLink to="/library" className="k-btn k-btn--primary">
+              Back to Library
             </UpLink>
           }
         />
@@ -2237,10 +2237,10 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
               <>
                 {/* Contents: on a computer first, right after the sidebar button. */}
                 {showContents ? contentsButton("desk") : null}
-                {/* The reader on a phone has no tab bar: the way back to Read. */}
+                {/* The reader on a phone has no tab bar: the way back to Library. */}
                 {flow ? (
                   <UpLink
-                    to="/"
+                    to="/library"
                     className="rbar-back"
                     aria-label="Back to library"
                     title="Back to library"
@@ -2360,7 +2360,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                                   "Its reviews and words stay as they are.",
                                 );
                                 // Up a level: the library slides in from the left.
-                                goUp("/");
+                                goUp("/library");
                               })
                               .catch((e: unknown) =>
                                 toast("Could not mark this text as not read", errorText(e)),
@@ -2379,7 +2379,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   ) : null}
                 </span>
                 {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
-                <UpLink to="/" className="rbar-home">
+                <UpLink to="/library" className="rbar-home">
                   Back to library
                 </UpLink>
               </>,
@@ -2393,7 +2393,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
         {readingFocus ? (
           <div className="reader-focus-exits">
-            <UpLink to="/" className="reader-focus-exit">
+            <UpLink to="/library" className="reader-focus-exit">
               Back to library
             </UpLink>
             <button
@@ -2578,7 +2578,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             {...(floatAt ? { "data-placed": "", style: floatAt } : {})}
           >
             {/* The phone's way back while the controls are hidden. */}
-            <UpLink to="/" className="book-margin-back" tabIndex={bare ? 0 : -1}>
+            <UpLink to="/library" className="book-margin-back" tabIndex={bare ? 0 : -1}>
               <span aria-hidden>‹</span> Library
             </UpLink>
             <span className="book-margin-title">{data.text.title}</span>

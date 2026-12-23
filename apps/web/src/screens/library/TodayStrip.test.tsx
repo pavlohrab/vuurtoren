@@ -110,10 +110,10 @@ describe("Today helpers", () => {
   });
 });
 
-describe("Read: the Today strip", () => {
-  it("opens on Read with the text to continue, what is due, and one primary action", async () => {
+describe("Today: the Today strip", () => {
+  it("opens on Today with the text to continue, what is due, and one primary action", async () => {
     setup();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     const today = await screen.findByRole("region", { name: "Today" });
     const go = await within(today).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(go).toHaveAttribute("href", expect.stringMatching(/^\/read\//));
@@ -121,11 +121,12 @@ describe("Read: the Today strip", () => {
     const row = await within(today).findByRole("group", { name: "Today" });
     expect(
       await within(row).findByRole("link", { name: /^\d+ exercises? today$/ }),
-    ).toHaveAttribute("href", "/practice?from=read");
+    ).toHaveAttribute("href", "/practice?from=today");
     expect(within(row).queryByText(/Review/)).toBeNull();
-    expect(document.querySelectorAll(".library .k-btn--primary")).toHaveLength(1);
-    // Then the stories at the learner's level, then the learner's own texts.
-    expect(screen.getByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
+    expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
+    // The stories at the learner's level, then the learner's own texts, are in Library.
+    await userEvent.click(screen.getByRole("link", { name: "Library" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toBeVisible();
   });
 
@@ -159,12 +160,14 @@ describe("Read: the Today strip", () => {
     const full = new Promise<TextListItem[]>((r) => (answer = r));
     const a = text({ id: "a", title: "Tekst A", coverage: 0.7 });
     const b = text({ id: "b", title: "Tekst B", coverage: 0.95 });
-    setup({
-      listTexts: (opts) =>
-        opts?.quick ? Promise.resolve([a, b].map((t) => ({ ...t, coverage: null }))) : full,
-    });
+    const listTexts = vi.fn((opts?: { quick?: boolean }) =>
+      opts?.quick ? Promise.resolve([a, b].map((t) => ({ ...t, coverage: null }))) : full,
+    );
+    setup({ listTexts });
     const today = await screen.findByRole("region", { name: "Today" });
-    await screen.findByRole("heading", { level: 2, name: "Stories for you" });
+    // The quick list is in, and so are the counts under the card.
+    await waitFor(() => expect(listTexts).toHaveBeenCalledWith({ quick: true }));
+    await within(today).findByRole("link", { name: /exercises? today$/ });
     expect(within(today).queryByText("Next to read")).toBeNull();
     answer([a, b]);
     expect(await within(today).findByText("Next to read")).toBeVisible();
@@ -189,7 +192,7 @@ describe("Read: the Today strip", () => {
     setup({}, { native: true });
     const today = await screen.findByRole("region", { name: "Today" });
     const review = await within(today).findByRole("link", { name: /^\d+ cards? today$/ });
-    expect(review).toHaveAttribute("href", "/review?from=read");
+    expect(review).toHaveAttribute("href", "/review?from=today");
   });
 
   it("says No cards today and No exercises today, and practice done only after a lesson", async () => {

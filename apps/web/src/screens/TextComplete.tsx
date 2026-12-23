@@ -131,14 +131,14 @@ export function TextComplete({
                   Read next
                 </Link>
               )}
-              <UpLink to="/" className="k-btn k-btn--ghost">
+              <UpLink to="/library" className="k-btn k-btn--ghost">
                 Back to library
               </UpLink>
             </div>
           </div>
         </div>
       ) : (
-        <UpLink to="/" className="k-btn k-btn--primary text-done-home">
+        <UpLink to="/library" className="k-btn k-btn--primary text-done-home">
           Back to library
         </UpLink>
       )}

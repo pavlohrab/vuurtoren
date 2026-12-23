@@ -973,15 +973,15 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards on Words in the sidebar, on Read, and in the Today line on Words", async () => {
+  it("counts its cards on Words in the sidebar, on Today, and in the Today line on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: /^Words/ });
     expect(await within(words).findByLabelText("4 cards due")).toBeVisible();
-    // From Today on Read, so the review goes back to Read.
+    // From Today, so the review goes back to Today.
     expect(await screen.findByRole("link", { name: "4 cards today" })).toHaveAttribute(
       "href",
-      "/review?from=read",
+      "/review?from=today",
     );
     await userEvent.click(words);
     const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });

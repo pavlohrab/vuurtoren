@@ -33,15 +33,15 @@ describe("Back, overlay first", () => {
     expect(closed).toEqual(["tour", "sheet"]);
     expect(nav.toTab).not.toHaveBeenCalled();
     expect(systemBack("/read/t1", nav)).toBe("tab");
-    expect(nav.toTab).toHaveBeenLastCalledWith("/");
+    expect(nav.toTab).toHaveBeenLastCalledWith("/library");
     expect(systemBack("/", nav)).toBe("exit");
     expect(nav.exit).toHaveBeenCalledOnce();
   });
 
-  it("knows which tab a page belongs to; More's pages count as Read", () => {
+  it("knows which tab a page belongs to; More's pages count as Today", () => {
     expect(tabRoot("/grammar/word-order")).toBe("/");
     expect(tabRoot("/settings")).toBe("/");
-    expect(tabRoot("/read/t1/words")).toBe("/");
+    expect(tabRoot("/read/t1/words")).toBe("/library");
     expect(tabRoot("/review")).toBe("/words");
     expect(tabRoot("/practice")).toBe("/words");
     expect(tabRoot("/words")).toBe("/words");
@@ -182,7 +182,7 @@ describe("the More sheet", () => {
   it("knows the level above each page", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });
-    expect(levelUp("/progress")).toEqual({ to: "/practice" });
+    expect(levelUp("/progress")).toEqual({ to: "/" });
     expect(levelUp("/exam/reading")).toEqual({ to: "/exam" });
     expect(levelUp("/courses/c1/u2")).toEqual({ to: "/courses/c1" });
     expect(levelUp("/courses/c1")).toEqual({ to: "/courses" });
@@ -193,9 +193,9 @@ describe("the More sheet", () => {
     expect(levelUp("/words/all")).toBeNull();
   });
 
-  it("Practice and Review started from Read or a text go back there, else to Words", () => {
-    expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/" });
-    expect(levelUp("/review", { from: "read" })).toEqual({ to: "/" });
+  it("Practice and Review started from Library or a text go back there, else to Words", () => {
+    expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/library" });
+    expect(levelUp("/review", { from: "read" })).toEqual({ to: "/library" });
     expect(levelUp("/practice", { from: "text:t1" })).toEqual({ to: "/read/t1" });
     // A lesson from a text's words, or from its end screen, goes back there.
     expect(levelUp("/practice", { from: "words:t1" })).toEqual({ to: "/read/t1/words" });

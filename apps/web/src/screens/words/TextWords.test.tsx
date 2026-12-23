@@ -302,7 +302,7 @@ describe("routing to the review", () => {
     expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
     expect(within(done).getByRole("link", { name: "Back to library" })).toHaveAttribute(
       "href",
-      "/",
+      "/library",
     );
     const practice = within(done).getByRole("navigation", { name: "Practice" });
     expect(

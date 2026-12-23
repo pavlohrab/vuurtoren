@@ -297,8 +297,8 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-    // Read still puts that level first as "Start here", though its first story is open now.
-    act(() => history.push("/"));
+    // Library still puts that level first as "Start here", though its first story is open now.
+    act(() => history.push("/library"));
     expect(
       await screen.findByRole("heading", { name: new RegExp(`^${band} . Start here$`) }),
     ).toBeVisible();

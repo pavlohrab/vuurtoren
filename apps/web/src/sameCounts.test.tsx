@@ -48,7 +48,7 @@ describe("today's cards", () => {
     } as AppServices;
   };
 
-  it("the Words badge, Read's tile, Words on a phone and the Words desk say the same number", async () => {
+  it("the Words badge, Today's tile, Words on a phone and the Words desk say the same number", async () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: /^Words/ });
@@ -77,7 +77,7 @@ describe("today's cards", () => {
     expect(await within(folder).findByText(String(due + fresh + waiting))).toBeVisible();
   });
 
-  it("with Anki, Read has no cards tile that opens a review of other cards", async () => {
+  it("with Anki, Today has no cards tile that opens a review of other cards", async () => {
     open("/", createMockServices({ latencyMs: 0, synced: true }));
     const today = await screen.findByRole("group", { name: "Today" });
     expect(await within(today).findByRole("link", { name: /exercise|Practice/ })).toBeVisible();
@@ -134,6 +134,9 @@ describe("how far you are in a text", () => {
     open("/", { ...s, listTexts: async () => [book] });
     const today = await screen.findByRole("region", { name: "Today" });
     expect(await within(today).findByText("17 min left")).toBeVisible();
+    expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
+    cleanup();
+    open("/library", { ...s, listTexts: async () => [book] });
     const yours = await screen.findByRole("heading", { level: 2, name: "Your texts" });
     const shelf = yours.closest("section")!;
     expect(await within(shelf as HTMLElement).findByText("17 min left")).toBeVisible();

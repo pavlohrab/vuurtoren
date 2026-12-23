@@ -76,11 +76,13 @@ export function Review() {
   const { more: moreParam, from }: { more?: string; from?: string } = useSearch({
     from: "/review",
   });
-  // Started from Today on Read: close and the end go back there; else to Words.
+  // Started from Today or Library: close and the end go back there; else to Words.
   const home =
-    from === "read"
-      ? { to: "/" as const, label: "Back to Read" }
-      : { to: "/words" as const, label: "Back to Words" };
+    from === "today"
+      ? { to: "/" as const, label: "Back to Today" }
+      : from === "library"
+        ? { to: "/library" as const, label: "Back to Library" }
+        : { to: "/words" as const, label: "Back to Words" };
   const more: "new" | "learning" | null =
     moreParam === "new" || moreParam === "learning" ? moreParam : null;
   // Extra cards still to give in this session (each answer uses one up).

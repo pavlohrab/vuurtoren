@@ -6,6 +6,9 @@
  */
 const KEY = "vuurtoren.practiceReturn";
 
+/** The address a lesson runs at: a lesson by choice, or the day's. */
+type PracticePlace = "/practice" | "/lesson";
+
 export interface LiveLesson<E, A> {
   /** The lesson's words (`?words=`), "" for the daily lesson: a different list starts afresh. */
   focusKey: string;
@@ -31,22 +34,29 @@ export function clearLesson(): void {
 }
 
 /** Following a lesson's grammar link: Back on that topic comes back to Practice. */
-export function rememberPracticeReturn(topic: string, search: Record<string, string>): void {
+export function rememberPracticeReturn(
+  topic: string,
+  search: Record<string, string>,
+  to: PracticePlace = "/practice",
+): void {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ topic, search }));
+    sessionStorage.setItem(KEY, JSON.stringify({ topic, search, to }));
   } catch {
     // storage blocked: Back goes one level up as before
   }
 }
 
 /** The way back to Practice from grammar topic `topic`, or null. */
-export function practiceReturnFor(topic: string): { search: Record<string, string> } | null {
+export function practiceReturnFor(
+  topic: string,
+): { to: PracticePlace; search: Record<string, string> } | null {
   try {
     const r = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as {
       topic: string;
       search: Record<string, string>;
+      to?: PracticePlace;
     } | null;
-    return r && r.topic === topic ? { search: r.search } : null;
+    return r && r.topic === topic ? { to: r.to ?? "/practice", search: r.search } : null;
   } catch {
     return null;
   }

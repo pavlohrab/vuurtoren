@@ -48,7 +48,7 @@ describe("empty states", () => {
   });
 
   it("the main nav: the two rooms, then the quieter places; Talk only with AI", async () => {
-    setup("/", { listTexts: async () => [] });
+    setup("/library", { listTexts: async () => [] });
     await screen.findByRole("heading", { name: "No texts of your own yet" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = () =>
@@ -59,7 +59,7 @@ describe("empty states", () => {
     // One Words entry, with Practice as its own row under it on a computer (folded on a phone).
     await waitFor(() =>
       expect(names()).toEqual([
-        "Read",
+        "Library",
         "Words",
         "Practice",
         "Grammar",
@@ -70,8 +70,8 @@ describe("empty states", () => {
         "Settings",
       ]),
     );
-    expect(within(nav).getByRole("link", { name: "Read" })).toHaveAttribute("data-active");
-    expect(within(nav).queryByRole("link", { name: "Library" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute("data-active");
+    expect(within(nav).queryByRole("link", { name: "Read" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
@@ -196,14 +196,14 @@ describe("empty states", () => {
   });
 
   it("the demo (synced) shows no Connect Anki banner", async () => {
-    setup("/", {}, true);
+    setup("/library", {}, true);
     await screen.findAllByRole("link", { name: "Het weer" });
     expect(screen.queryByRole("button", { name: "Connect Anki" })).toBeNull();
   });
 
   it("one h1 per page: the top-bar title is not a heading", async () => {
     setup("/");
-    await screen.findByRole("heading", { level: 1, name: "Read" });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });

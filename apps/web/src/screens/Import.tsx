@@ -860,8 +860,8 @@ export function ImportScreen() {
     <div className="page page--list import-page">
       <PageHeader
         back={
-          <UpLink to="/">
-            <ArrowLeft size={14} aria-hidden /> Read
+          <UpLink to="/library">
+            <ArrowLeft size={14} aria-hidden /> Library
           </UpLink>
         }
         title="Add text"

@@ -6,7 +6,7 @@ import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
 
 describe("not found", () => {
-  it("shows a message and a link back to Read, with the tab bar kept", async () => {
+  it("shows a message and a link back to Library, with the tab bar kept", async () => {
     const services = createMockServices({ latencyMs: 0, synced: true });
     render(
       <App
@@ -15,8 +15,8 @@ describe("not found", () => {
       />,
     );
     expect(await screen.findByText("This page was not found.")).toBeVisible();
-    const back = screen.getByRole("link", { name: "Back to Read" });
-    expect(back.getAttribute("href")).toBe("/");
+    const back = screen.getByRole("link", { name: "Back to Library" });
+    expect(back.getAttribute("href")).toBe("/library");
     expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
   });
 });

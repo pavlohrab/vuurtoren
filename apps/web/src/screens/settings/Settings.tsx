@@ -252,7 +252,7 @@ function ReadingSettings() {
           <Button
             onClick={() => {
               startTour();
-              // Up a level: Read slides in from the left.
+              // Up a level: Today slides in from the left.
               goUp("/");
             }}
           >

@@ -1,6 +1,6 @@
 /**
- * Asking for support, quietly. The Support button lives in the menu all the time; the card on
- * the Read home shows up only after the learner has used the app on 10 different days, then
+ * Asking for support, quietly. The Support button lives in the menu all the time; the card in
+ * Library shows up only after the learner has used the app on 10 different days, then
  * again after every 60 more days of use, and never again after "Don't ask again". Counted on
  * this device only: nothing is synced or sent anywhere.
  */

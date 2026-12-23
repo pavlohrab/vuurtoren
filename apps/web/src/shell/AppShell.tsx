@@ -20,6 +20,7 @@ import {
   Dumbbell,
   GraduationCap,
   Heart,
+  House,
   Plus,
   X,
 } from "lucide-react";
@@ -66,7 +67,9 @@ import { useAddTextOffered } from "../platform/canAddTexts.js";
 /** The demo is slow in Firefox (its book pages and effects), so its bar says so there. */
 
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Read",
+  "/": "Today",
+  "/library": "Library",
+  "/lesson": "Practice",
   "/import": "Add text",
   "/words": "Words",
   "/words/all": "Words",
@@ -101,8 +104,9 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** The two rooms: which one a path belongs to (the nav marks it), or null for the others. */
-function roomOf(pathname: string): "read" | "words" | null {
-  if (pathname === "/" || pathname === "/import" || pathname.startsWith("/read/")) return "read";
+function roomOf(pathname: string): "library" | "words" | null {
+  if (pathname === "/library" || pathname === "/import" || pathname.startsWith("/read/"))
+    return "library";
   if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
   return null;
 }
@@ -209,7 +213,7 @@ export function AppShell() {
     enabled: paletteOpen && wordQuery.length >= 2,
     staleTime: 30_000,
   });
-  // Native mode: today's cards (the badge, the same count as Read and Words), and tuning by
+  // Native mode: today's cards (the badge, the same count as Today and Words), and tuning by
   // itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
@@ -247,7 +251,7 @@ export function AppShell() {
   const talk = ai.data?.configured === true;
   const room = roomOf(pathname);
   // Progress is reached from Practice (or More), so the tab bar lights Practice there.
-  const onPractice = /^\/(practice|progress)(\/|$)/.test(pathname);
+  const onPractice = /^\/(practice|progress|lesson)(\/|$)/.test(pathname);
 
   // ⌘K / Ctrl+K opens the palette from anywhere.
   useEffect(() => {
@@ -312,7 +316,8 @@ export function AppShell() {
 
   const groups: CommandGroup[] = useMemo(() => {
     const pages: [string, string, ReactNode][] = [
-      ["/", "Read", <BookOpen key="h" size={16} />],
+      ["/", "Today", <House key="t" size={16} />],
+      ["/library", "Library", <BookOpen key="h" size={16} />],
       ["/words", "Words", <Languages key="w" size={16} />],
       ...(native
         ? [["/review", "Review", <Layers key="r" size={16} />] as [string, string, ReactNode]]
@@ -451,6 +456,8 @@ export function AppShell() {
                 >
                   {(
                     [
+                      // Until Today has its own tab (the bar has four places).
+                      ["/", "Today", <House key="h" size={18} />],
                       ["/grammar", "Grammar", <BookText key="g" size={18} />],
                       ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
                       ["/courses", "Courses", <GraduationCap key="c" size={18} />],

@@ -2310,7 +2310,7 @@ describe("ReaderPage: the place in Scroll", () => {
   });
 
   it("Mark as not read goes history back when the library is the entry before", async () => {
-    const { history } = setup("/", (s) => ({
+    const { history } = setup("/library", (s) => ({
       ...s,
       getReading: async (id) => {
         const v = await s.getReading(id);
@@ -2321,7 +2321,7 @@ describe("ReaderPage: the place in Scroll", () => {
     act(() => history.push("/read/t-utrecht"));
     await userEvent.click(await screen.findByRole("button", { name: "More reading options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
-    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    await waitFor(() => expect(history.location.pathname).toBe("/library"));
     expect(history.location.state.__TSR_index).toBe(0);
   });
 
@@ -2336,7 +2336,7 @@ describe("ReaderPage: the place in Scroll", () => {
     await userEvent.click(await screen.findByRole("button", { name: "More reading options" }));
     const before = history.length;
     await userEvent.click(await screen.findByRole("menuitem", { name: "Mark as not read" }));
-    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    await waitFor(() => expect(history.location.pathname).toBe("/library"));
     expect(history.length).toBe(before);
   });
 

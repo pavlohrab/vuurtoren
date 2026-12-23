@@ -22,7 +22,7 @@ export interface SidebarNavProps {
   collapsed: boolean;
   size: PanelSize;
   onResizing: (on: boolean) => void;
-  room: "read" | "words" | null;
+  room: "library" | "words" | null;
   onPractice: boolean;
   native: boolean;
   reviewDue: number | undefined;
@@ -58,12 +58,18 @@ export const SidebarNav = memo(function SidebarNav({
           onResizing={setResizing}
         />
       )}
-      <Link to="/" className="sidebar-brand" aria-label="Vuurtoren, Read">
+      <Link to="/" className="sidebar-brand" aria-label="Vuurtoren, Today">
         <Logo size={26} className="brand-logo" title="Vuurtoren" />
         <span className="beta-tag">Beta</span>
       </Link>
-      {/* Read, Words and Practice, then the quieter places; on a phone: Read · Words · Practice · More. */}
-      <NavLink to="/" label="Read" icon={<BookOpen size={18} />} active={room === "read"} />
+      {/* Library, Words and Practice, then the quieter places; on a phone: Library · Words ·
+          Practice · More. */}
+      <NavLink
+        to="/library"
+        label="Library"
+        icon={<BookOpen size={18} />}
+        active={room === "library"}
+      />
       {/* Words opens on its home: the review first, then your level and your list. */}
       <NavLink
         to="/words"
@@ -124,6 +130,7 @@ export const SidebarNav = memo(function SidebarNav({
 
 export type FixedRoute =
   | "/"
+  | "/library"
   | "/practice"
   | "/review"
   | "/courses"

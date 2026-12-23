@@ -11,10 +11,9 @@ function renderApp(path: string) {
 }
 
 describe("App with mock services", () => {
-  it("opens Read at /, with Today and your texts; /library and /home lead there", async () => {
+  it("opens Library with your texts at /library, and Today from the brand", async () => {
     renderApp("/library");
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
     await userEvent.click(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
         name: /^Words/,
@@ -22,9 +21,11 @@ describe("App with mock services", () => {
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
     await userEvent.click(
-      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Read" }),
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Library",
+      }),
     );
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
     expect(
       (await screen.findAllByRole("link", { name: "Een dag in Utrecht" }))[0],
     ).toBeInTheDocument();
@@ -32,6 +33,9 @@ describe("App with mock services", () => {
     // The mock's Anki is open and its decks are confirmed, so the app imports them by itself.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Connect Anki" })).toBeNull());
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Vuurtoren, Today" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Today" })).toBeInTheDocument();
   });
 
   it("one Words entry, opening the Words home with either kind of cards", async () => {

@@ -76,7 +76,7 @@ export function RouteError({ error, info, reset }: ErrorComponentProps) {
         <Button variant="primary" onClick={reset}>
           Try again
         </Button>
-        <Link to="/" className="k-btn k-btn--secondary">
+        <Link to="/library" className="k-btn k-btn--secondary">
           Back to library
         </Link>
       </div>
