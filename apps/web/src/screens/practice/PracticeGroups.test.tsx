@@ -1,6 +1,6 @@
 /** The Practice page: the day's row, and the slips and rows that start a lesson. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Exercise, UNGRADED } from "@app/core";
@@ -22,6 +22,7 @@ import {
   AT_9,
   HOUR,
 } from "../../services/todayTestKit.js";
+import { ServerUnreachableError } from "../../services/errors.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { clearLesson } from "../practiceReturn.js";
@@ -426,5 +427,71 @@ describe("Practice, the rest of the page", () => {
       await screen.findByRole("link", { name: /No exercises today.*Open Today/ }),
     ).toBeVisible();
     expect(document.body.textContent).not.toContain("0 to practice");
+  });
+});
+
+describe("Practice, when something is not there", () => {
+  const nothing = async () => ({
+    due: 0,
+    dueBySkill: {},
+    newAvailable: 0,
+    learned: 0,
+    bySkill: { recognition: 0, recall: 0, form: 0, gender: 0, listening: 0 },
+    lastSession: null,
+  });
+
+  it("Start lesson with nothing to start says so once, and the address asks no more", async () => {
+    const start = vi.fn(async () => []);
+    const services = {
+      ...demo({ day: "normal" }),
+      practiceOverview: nothing,
+      startPractice: start,
+    };
+    const history = createMemoryHistory({ initialEntries: ["/practice?start=1"] });
+    render(<App services={services as AppServices} history={history} />);
+    expect(await screen.findByText(NEW_TEXTS.nothingHere)).toBeVisible();
+    await waitFor(() => expect(history.location.search).toBe(""));
+    expect(screen.getAllByText(NEW_TEXTS.nothingHere)).toHaveLength(1);
+    act(() => history.push("/words"));
+    await waitFor(() => expect(document.querySelector(".practice")).toBeNull());
+    act(() => history.back());
+    await slip(/^de or het\?/);
+    expect(screen.queryByText(NEW_TEXTS.nothingHere)).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    // Asked for again on the page itself, it says so again.
+    act(() => history.push("/practice?start=1"));
+    expect(await screen.findByText(NEW_TEXTS.nothingHere)).toBeVisible();
+  });
+
+  it("slips that can't be read have a line and Try again, and the rest works", async () => {
+    const day = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+    let away = true;
+    const { user } = open({
+      slips: async (...a) => {
+        if (away) throw new Error("no");
+        return day.slips(...a);
+      },
+    });
+    const words = await screen.findByRole("region", { name: "Words" });
+    expect(await within(words).findByRole("alert")).toHaveTextContent(
+      "The words could not be loaded.",
+    );
+    expect(document.querySelector(".pg-group .k-skeleton")).toBeNull();
+    expect(screen.getByRole("button", { name: /Put the words in order/ })).toBeVisible();
+    away = false;
+    await user.click(within(words).getByRole("button", { name: "Try again" }));
+    expect(await slip(MET)).toBeVisible();
+    expect(within(words).queryByRole("alert")).toBeNull();
+  });
+
+  it("an exercise that the server kept from starting does not say that there is nothing", async () => {
+    const { user } = open({
+      startPractice: async () => {
+        throw new ServerUnreachableError();
+      },
+    });
+    await user.click(await slip(/Put the words in order/));
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    expect(screen.queryByText(NEW_TEXTS.nothingHere)).toBeNull();
   });
 });

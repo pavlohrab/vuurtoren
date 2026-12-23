@@ -2443,7 +2443,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * exercises name no card and no plan item. A word that fits no exercise gives its place to the next
    * one, until the lesson is full or every started word was tried. Among the words looked up, those with
    * a sentence that fits the learner come first. All that it asks the server stays
-   * within one time limit; after it the lesson is made from what is on the device.
+   * within one time limit; after it the lesson is made from what is on the device. It is empty only
+   * when these words have no such exercise: with the server away nobody knows, and it throws.
    */
   async function lessonOfKinds(
     asked: readonly ExerciseKind[],
@@ -2462,10 +2463,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ]);
     const rng = createRng(now);
     const limit = serverLimit(CHOICES_MS);
+    /** Whether something can be missing here that the server has. */
+    const away = () => order.length > 0 && (limit.over() || deps.data.degraded());
     const session = { size, kinds, newItems: 0, now };
     // Pairs grade nothing, so a word whose check waits may be on a card.
-    if (kinds.every((k) => k === "pairs"))
-      return pairsLesson(limit, wordBatches(order, size), size, model, texts, now);
+    if (kinds.every((k) => k === "pairs")) {
+      const pairs = await pairsLesson(limit, wordBatches(order, size), size, model, texts, now);
+      if (pairs.length === 0 && away()) throw new ServerUnreachableError();
+      return pairs;
+    }
     const batches = wordBatches(
       order.filter((w) => !waiting.has(w.key)),
       size,
@@ -2507,6 +2513,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (exercises.length + rest.length === size) break;
     }
     exercises.push(...rest);
+    if (exercises.length === 0 && away()) throw new ServerUnreachableError();
     for (const e of exercises) ofKinds.add(e.id);
     return limit.wait(() => padWordChoices(exercises, words, lang), exercises);
   }
