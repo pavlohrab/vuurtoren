@@ -384,7 +384,13 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: var(--wc-lines, 3);
+}
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc[data-short] .k-wc-english,
+.k-sheet[data-moving] .k-wc[data-short]:not([data-up]) .k-wc-english,
+.k-sheet[data-size="peek"]:not([data-moving]) .k-wc[data-short="0"] .k-wc-sentence,
+.k-sheet[data-moving] .k-wc[data-short="0"]:not([data-up]) .k-wc-sentence {
+  display: none;
 }
 /* The foot's line is there once the content goes on under it. */
 .k-sheet[data-size="peek"]:not([data-moving]) .k-wc:not([data-cut]) .k-card-foot,

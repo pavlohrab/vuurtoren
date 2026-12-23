@@ -671,3 +671,74 @@ describe("as a region", () => {
     expect(chosen()).toBe("Word");
   });
 });
+
+describe("the sentence at the peek", () => {
+  /** Lines of 25 px: the pane has `room`, the sentence starts at 100 and takes three. */
+  function lay(room: number, moving = 0) {
+    const saved = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el.classList.contains("k-wc-dutch")
+        ? ({ lineHeight: "25px" } as CSSStyleDeclaration)
+        : saved(el, pseudo),
+    );
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("k-wc-dutch") ? 75 : 0;
+    });
+    // Moving, the sheet is laid out at full: the pane is taller by what is below the screen, less
+    // the tabs.
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      if (!this.classList.contains("k-wc-pane")) return 0;
+      return this.closest(".k-sheet[data-moving]") ? room + moving : room;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return { top: this.classList.contains("k-wc-dutch") ? 100 : 0 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("k-wc-english")) return 20;
+      if (!this.classList.contains("k-sheet")) return 0;
+      return this.dataset["size"] === "peek" && !this.hasAttribute("data-moving") ? PEEK : FULL;
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+  const short = () => {
+    const c = document.querySelector<HTMLElement>(".k-wc")!;
+    return [c.dataset["short"] ?? null, c.style.getPropertyValue("--wc-lines")];
+  };
+
+  it.each([
+    ["all of it fits", 197, [null, ""]],
+    ["the English does not: all three lines", 180, ["3", "3"]],
+    ["two whole lines", 160, ["2", "2"]],
+    ["no line: the sentence is left out", 110, ["0", "1"]],
+  ])("%s", async (_, room, want) => {
+    lay(room);
+    await atPeek();
+    expect(short()).toEqual(want);
+  });
+
+  // The pane at full is 340 px taller: 400 below the screen, less 60 of tabs.
+  it("is the same while it rises as at rest, also for a word that comes on the way", async () => {
+    lay(160, FULL - PEEK - TABS);
+    const user = userEvent.setup();
+    const { rerender } = render(<Page late={null} />);
+    await user.click(button("woont"));
+    expect(card()).toHaveAttribute("data-moving");
+    rerender(<Page late={wonen} />);
+    expect(card()).toHaveAttribute("data-moving");
+    expect(short()).toEqual(["2", "2"]);
+    await settle();
+    expect(short()).toEqual(["2", "2"]);
+  });
+  it("is fitted at the first frame of the rise", async () => {
+    lay(160, FULL - PEEK - TABS);
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.click(button("woont"));
+    expect(card()).toHaveAttribute("data-moving");
+    expect(short()).toEqual(["2", "2"]);
+  });
+});

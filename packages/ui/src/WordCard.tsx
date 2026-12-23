@@ -120,18 +120,41 @@ export function WordCard(p: WordCardProps) {
     onIndex: (i) => p.onTab(ALL[i]!),
   });
 
+  // While the sheet moves: the tabs over the panes, and the peek.
+  const rise = useRef<{ tabs: number; peek: number } | null>(null);
+  /** At the peek the sentence shows whole lines, and its English only when all of it fits. */
+  const fit = () => {
+    const [card, pane] = [root.current, panes()[0]];
+    const dutch = pane?.querySelector<HTMLElement>(".k-wc-dutch");
+    if (!card || !pane || !dutch) return;
+    card.removeAttribute("data-short");
+    card.style.removeProperty("--wc-lines");
+    // Moving, the pane is laid out as at full.
+    const below = rise.current ? rise.current.peek - rise.current.tabs : 0;
+    const room = pane.clientHeight - below;
+    const line = parseFloat(getComputedStyle(dutch).lineHeight);
+    const lines = Math.min(3, Math.round(dutch.scrollHeight / line));
+    const from = dutch.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const english = dutch.parentElement?.querySelector<HTMLElement>(".k-wc-english");
+    if (from + lines * line + (english ? english.offsetHeight + 2 : 0) <= room) return;
+    // The last line's own space may go under the foot, its letters not.
+    const whole = Math.min(lines, Math.max(0, Math.floor((room + 5 - from) / line)));
+    card.setAttribute("data-short", String(whole));
+    card.style.setProperty("--wc-lines", String(whole || 1));
+  };
   /** Resting at the peek with more than fits over the foot: an edge says that the text goes on. */
   const markCut = () => {
     const pane = panes()[0];
-    if (atPeek && pane)
-      root.current?.toggleAttribute("data-cut", pane.scrollHeight > pane.clientHeight + 16);
+    if (!atPeek || !pane) return;
+    fit();
+    root.current?.toggleAttribute("data-cut", pane.scrollHeight > pane.clientHeight + 16);
   };
   const landed = useEffectEvent(markCut);
+  const fitted = useEffectEvent(fit);
 
   // The sheet moves as one piece, laid out at full. The word keeps its place from the peek, the
   // tabs come in over it, and the foot stays at the screen's bottom.
   const isUp = useRef(false);
-  const tabsHeight = useRef<number | null>(null);
   const mountAll = useEffectEvent(() => {
     // Under a finger that drags: the drag goes first.
     if (before.length < ALL.length) startTransition(() => setShown({ wordId, tabs: ALL }));
@@ -143,14 +166,18 @@ export function WordCard(p: WordCardProps) {
         if (!card || !all || !row || !end) return;
         const details = end.querySelector<HTMLElement>("button.k-card-details");
         if (!at) {
-          tabsHeight.current = null;
+          rise.current = null;
           isUp.current = false;
           card.removeAttribute("data-up");
           for (const el of [all, row, end, details])
             if (el) el.style.transform = el.style.opacity = el.style.pointerEvents = "";
           return landed();
         }
-        tabsHeight.current ??= view.current?.offsetTop ?? 0;
+        if (!rise.current) {
+          rise.current = { tabs: view.current?.offsetTop ?? 0, peek: at.peek };
+          fitted();
+        }
+        const { tabs: over } = rise.current;
         const up = at.peek > 0 ? 1 - clamp01(at.y / at.peek) : 1;
         const left = at.y < at.peek - LEFT_PEEK || at.peek === 0;
         if (left !== isUp.current) {
@@ -158,7 +185,7 @@ export function WordCard(p: WordCardProps) {
           card.toggleAttribute("data-up", left);
           if (left) mountAll();
         }
-        all.style.transform = px(-(1 - up) * tabsHeight.current);
+        all.style.transform = px(-(1 - up) * over);
         row.style.opacity = String(Math.round(smooth((up - 0.15) / 0.7) * 1000) / 1000);
         row.style.pointerEvents = up < 0.9 ? "none" : "";
         end.style.transform = px(-Math.min(at.peek, Math.max(0, at.y)));
