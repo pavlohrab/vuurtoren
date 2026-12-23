@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",
+    "speed": "SPEED=1 playwright test today-speed --workers 1",
     "clips": "playwright test -c clips.config.ts"
   },
   "devDependencies": {

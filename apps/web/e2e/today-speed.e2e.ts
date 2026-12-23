@@ -1,12 +1,16 @@
 /**
- * How long Today takes for someone with years of answers (spec 5.7): 20,000 answers over 400 days
- * and 3,000 cards, on a processor slowed down 4 times, the stand-in for a phone.
+ * Today for someone with years of answers (spec 5.7): 20,000 answers over 400 days and more than
+ * 3,000 cards. What the first look of a day reads has a limit on every computer. The time, on a
+ * processor slowed down 4 times (the stand-in for a phone), says something on a quiet one only, so
+ * it has its own command: `pnpm --filter @app/web speed`.
  */
 import { type Page, expect, test } from "@playwright/test";
+import { loadavg } from "node:os";
 import type { AppServices } from "../src/services/types.js";
 import { loadDatabase, prepare } from "./dbWorker.js";
 import { type BigLogOptions, buildBigDatabase } from "./fixtures/bigLog.js";
 import { finishOnboarding } from "./onboarding.js";
+import { type Statement, sqliteSteps } from "./sqliteSteps.js";
 
 test.setTimeout(600_000);
 
@@ -16,8 +20,14 @@ const LEARNER: Omit<BigLogOptions, "projectionVersion"> = {
   cards: 3_000,
   seed: 7,
 };
+const TIMED = process.env["SPEED"] === "1";
 const SLOWER = 4;
 const RUNS = 3;
+/**
+ * The most one first look may read, a tenth above what it did in December 2026: 36 reads, 1,521
+ * rows, 2,011 KB and 1,198,442 steps.
+ */
+const MOST = { reads: 39, rows: 1_670, kilobytes: 2_210, steps: 1_320_000 };
 /** The app is done with its start when the database had nothing to do for this long. */
 const QUIET_MS = 2_000;
 
@@ -25,6 +35,8 @@ interface TestWindow {
   __vuurtoren?: { services: AppServices };
   dbWorker: Worker;
   lastAnswer: number;
+  /** What the app asked its database, while `recorded` runs. */
+  asked: (Statement & { id: number; rows: number; size: number })[];
 }
 
 const median = (list: readonly number[]) => [...list].sort((a, b) => a - b)[list.length >> 1]!;
@@ -88,9 +100,93 @@ const look = (page: Page) =>
     return Math.round(ms);
   });
 
-test("Today's first look takes under 300 ms with 20,000 answers on a slow phone", async ({
-  page,
-}) => {
+/** The app's database file, over the network: megabytes as a result take seconds. */
+async function databaseOf(page: Page): Promise<Uint8Array> {
+  let file: Buffer | null = null;
+  await page.route("**/database-now", async (route) => {
+    file = route.request().postDataBuffer();
+    await route.fulfill({ body: "" });
+  });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const { dbWorker } = window as unknown as TestWindow;
+        dbWorker.addEventListener("message", (ev: MessageEvent<{ id: number; result: Blob }>) => {
+          if (ev.data.id !== -11) return;
+          void fetch("/database-now", { method: "POST", body: ev.data.result }).then(() => done());
+        });
+        dbWorker.postMessage({ id: -11, op: "export" });
+      }),
+  );
+  await page.unroute("**/database-now");
+  return new Uint8Array(file!);
+}
+
+/** Write down every statement the app sends from now on, with the rows and size of its answer. */
+const record = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as TestWindow;
+    w.asked = [];
+    const { dbWorker } = w;
+    const post = dbWorker.postMessage.bind(dbWorker);
+    dbWorker.postMessage = (m: { id: number; op: string } & Statement) => {
+      if (m.op === "exec")
+        w.asked.push({ id: m.id, sql: m.sql, params: m.params, rows: 0, size: 0 });
+      post(m);
+    };
+    dbWorker.addEventListener("message", (ev: MessageEvent<{ id: number; result?: unknown }>) => {
+      const one = w.asked.find((x) => x.id === ev.data.id);
+      if (!one || !Array.isArray(ev.data.result)) return;
+      one.rows = ev.data.result.length;
+      one.size = JSON.stringify(ev.data.result).length;
+    });
+  });
+
+const loadNow = () => loadavg()[0]!.toFixed(1);
+
+test("Today's first look reads little of 20,000 answers", async ({ page }) => {
+  const bytes = await buildBigDatabase({ ...LEARNER, projectionVersion: 19 });
+  await openNew(page);
+  await loadDatabase(page, bytes);
+  await started(page);
+  await quiet(page);
+  await record(page);
+  // Two days without a plan yet.
+  for (const day of [1, 2]) {
+    await setDay(page, day);
+    const before = await databaseOf(page);
+    await page.evaluate(() => void ((window as unknown as TestWindow).asked = []));
+    const ms = await look(page);
+    const asked = await page.evaluate(() => (window as unknown as TestWindow).asked);
+    const reads = asked.filter((x) => /^\s*(SELECT|WITH)/i.test(x.sql));
+    const sum = (of: (x: (typeof reads)[number]) => number) => reads.reduce((n, x) => n + of(x), 0);
+    const steps = await sqliteSteps(before, asked);
+    const took = {
+      reads: reads.length,
+      rows: sum((x) => x.rows),
+      kilobytes: Math.round(sum((x) => x.size) / 1000),
+      steps: steps.reduce((n, x) => n + x, 0),
+    };
+    console.log(
+      `today() first look, day ${day}: ${JSON.stringify(took)}, ${ms} ms, load ${loadNow()}`,
+    );
+    const most = asked.map((x, i) => [steps[i]!, x.sql.replace(/\s+/g, " ").slice(0, 90)] as const);
+    console.log(
+      most
+        .sort((a, b) => b[0] - a[0])
+        .slice(0, 8)
+        .join("\n"),
+    );
+    // The words of lower levels that come early: the longest way through the plan.
+    for (const table of ["word_rung", "practice_answers a"])
+      expect(reads.some((x) => x.sql.includes(table) && x.sql.includes("AS rung"))).toBe(true);
+    for (const what of ["reads", "rows", "kilobytes", "steps"] as const)
+      expect(took[what], what).toBeLessThanOrEqual(MOST[what]);
+  }
+});
+
+test("Today's first look takes under 300 ms on a slow phone", async ({ page }) => {
+  test.skip(!TIMED, "only with SPEED=1, on a quiet computer");
   const bytes = await buildBigDatabase({ ...LEARNER, projectionVersion: 19 });
   await openNew(page);
   await loadDatabase(page, bytes);
@@ -98,17 +194,19 @@ test("Today's first look takes under 300 ms with 20,000 answers on a slow phone"
   await slowDown(page);
   const runs: number[] = [];
   const atStart: number[] = [];
+  const loads: string[] = [];
   for (let i = 0; i < RUNS; i++) {
+    await quiet(page);
     await setDay(page, 2 * i + 1);
+    loads.push(loadNow());
+    runs.push(await look(page));
+    await setDay(page, 2 * i + 2);
     await page.reload();
     await started(page);
     // In a row with everything else the app reads at its start: written down, without a limit.
     atStart.push(await look(page));
-    await quiet(page);
-    await setDay(page, 2 * i + 2);
-    runs.push(await look(page));
   }
-  console.log(`today() first look, ms: ${runs.join(", ")}`);
+  console.log(`today() first look, ms: ${runs.join(", ")}; load ${loads.join(", ")}`);
   console.log(`today() while the app starts, ms: ${atStart.join(", ")}`);
   expect(median(runs)).toBeLessThan(300);
 });
@@ -116,21 +214,14 @@ test("Today's first look takes under 300 ms with 20,000 answers on a slow phone"
 test("the first open of a 0.4.9 database rebuilds once, timed", async ({ page }) => {
   const bytes = await buildBigDatabase({ ...LEARNER, projectionVersion: 18 });
   await openNew(page);
-  await slowDown(page);
-  const rebuilds: number[] = [];
-  const starts: number[] = [];
-  for (let i = 0; i < RUNS; i++) {
-    await loadDatabase(page, bytes);
-    await started(page);
-    const times = await page.evaluate(() => ({
-      rebuilds: performance.getEntriesByName("projections:rebuild").map((m) => m.duration),
-      start: performance.now(),
-    }));
-    expect(times.rebuilds).toHaveLength(1);
-    rebuilds.push(Math.round(times.rebuilds[0]!));
-    starts.push(Math.round(times.start));
-  }
-  console.log(`version-19 rebuild, ms: ${rebuilds.join(", ")}`);
-  console.log(`the whole start with it, ms: ${starts.join(", ")}`);
-  expect(rebuilds.every((ms) => ms > 0)).toBe(true);
+  if (TIMED) await slowDown(page);
+  await loadDatabase(page, bytes);
+  await started(page);
+  const times = await page.evaluate(() => ({
+    rebuilds: performance.getEntriesByName("projections:rebuild").map((m) => m.duration),
+    start: performance.now(),
+  }));
+  expect(times.rebuilds).toHaveLength(1);
+  const [rebuild, start] = [times.rebuilds[0]!, times.start].map(Math.round);
+  console.log(`the rebuild ${rebuild} ms, the whole start ${start} ms, load ${loadNow()}`);
 });
