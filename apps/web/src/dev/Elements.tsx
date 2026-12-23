@@ -39,6 +39,8 @@ import {
   DropdownMenu,
   EmptyState,
   Input,
+  ItemMenu,
+  type ItemMenuEntry,
   Meter,
   NoticeLine,
   Plate,
@@ -55,6 +57,7 @@ import {
   RateButtons,
   ResultSheet,
   Select,
+  SelectBar,
   Sheet,
   StepSlider,
   Switch,
@@ -373,6 +376,52 @@ function TextMenu({ name }: { name: string }) {
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** A menu that is a sheet on a phone, with each kind of row, and the bar of a selection. */
+function ItemMenus() {
+  const [grouped, setGrouped] = useState(false);
+  const [source, setSource] = useState("all");
+  const [chosen, setChosen] = useState(2);
+  const items: ItemMenuEntry[] = [
+    { label: "Edit details", icon: <Pencil size={16} aria-hidden />, onSelect: () => {} },
+    { label: "Delete this text", icon: <Trash2 size={16} />, onSelect: () => {}, danger: true },
+    { label: "Share", icon: <Share2 size={16} />, onSelect: () => {}, disabled: true },
+    { label: "Group by level", checked: grouped, onChange: setGrouped },
+    {
+      label: "Source",
+      value: source,
+      options: [
+        { value: "all", label: "All" },
+        { value: "pdf", label: "PDF" },
+      ],
+      onPick: setSource,
+    },
+  ];
+  return (
+    <Part name="Menu as a sheet or a popover">
+      <div style={line}>
+        <ItemMenu
+          label="Menu of Unit 3: Wonen"
+          title={<span lang="nl">Unit 3: Wonen</span>}
+          items={items}
+          trigger={
+            <Button variant="ghost" icon aria-label="Menu of Unit 3: Wonen">
+              <MoreHorizontal size={18} />
+            </Button>
+          }
+        />
+        <Button variant="ghost" onClick={() => setChosen(2)}>
+          Select two texts
+        </Button>
+      </div>
+      {chosen ? (
+        <SelectBar count={`${chosen} texts`} onCancel={() => setChosen(0)}>
+          <Button variant="primary">Move to a shelf</Button>
+        </SelectBar>
+      ) : null}
+    </Part>
   );
 }
 
@@ -1404,6 +1453,7 @@ export function Elements() {
         <Part name="Menu">
           <TextMenu name="Menu of the sample text" />
         </Part>
+        <ItemMenus />
         <Controls />
         <Heads />
         <Counts />

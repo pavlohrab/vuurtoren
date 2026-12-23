@@ -1,11 +1,11 @@
-import { DropdownMenu, type DropdownMenuItem } from "@app/ui";
+import { type DropdownMenuItem, ItemMenu } from "@app/ui";
 import { MoreHorizontal } from "lucide-react";
 import "./menuButton.css";
 
 export type MenuItem = DropdownMenuItem;
 
-/** A quiet "…" button with a small menu. Used on Your texts covers and shelf headers, OCR review
- * and Courses. */
+/** A quiet "…" button with a small menu, a sheet on a phone. Used on Your texts covers and shelf
+ * headers, OCR review and Courses. */
 export function MenuButton({
   label,
   items,
@@ -17,9 +17,8 @@ export function MenuButton({
   className?: string;
 }) {
   return (
-    <DropdownMenu
-      align="end"
-      className="lib-menu"
+    <ItemMenu
+      label={label}
       items={items}
       trigger={
         <button

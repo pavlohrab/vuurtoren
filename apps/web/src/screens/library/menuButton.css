@@ -32,3 +32,19 @@
     height: 44px;
   }
 }
+
+/* On a cover of 0.5.0 (element 20): 32px, so it does not hide the title, and 44px to a finger
+   or a mouse by a ring around it. library.css shows it on hover and focus with a mouse. */
+[data-look="0.5"] .lib-menu-btn.lib-item-menu {
+  width: 32px;
+  height: 32px;
+  border-radius: 0;
+}
+[data-look="0.5"] .lib-menu-btn.lib-item-menu::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+}

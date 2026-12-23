@@ -242,8 +242,7 @@
 :root .lib-seg,
 :root .lib-seg-btn,
 :root .lib-search input,
-:root .lib-menu-btn,
-:root .lib-menu {
+:root .lib-menu-btn {
   border-radius: 0;
 }
 @media (max-width: 699px) {
