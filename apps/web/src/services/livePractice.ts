@@ -38,6 +38,7 @@ import {
 } from "@app/core";
 import { type StarterWord, starterBand, starterKey, starterLevelOf } from "@app/anki";
 import type {
+  AppEvent,
   GeneratedSentence,
   GeneratedSentenceSet,
   NativeKeyCard,
@@ -49,7 +50,8 @@ import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
 import { withoutMerged } from "./liveLearner.js";
-import { knownCredit, missedCheck } from "./liveToday.js";
+import type { LessonReview } from "./liveNative.js";
+import { checkMissed, knownCredit } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
@@ -186,14 +188,38 @@ export interface LivePracticeDeps {
       grade: Grade,
       ms: number,
       card: { id: number; since: number },
+      saved: (review: LessonReview) => void,
     ) => Promise<unknown>;
     introduce: (
       key: string,
       grade: "good" | "hard",
-      card?: { id: number; since: number },
+      card: { id: number; since: number } | undefined,
+      saved: (review: LessonReview) => void,
     ) => Promise<unknown>;
+    /** Saves `events` with a right review in the place of `review`. */
+    correct: (lang: string, review: LessonReview, events: AppEvent[]) => Promise<void>;
   };
 }
+/** What a miss wrote, for "I said it right". */
+interface Missed {
+  lang: string;
+  key: string;
+  at: number;
+  ms: number;
+  /** The ids of its answers: the first, then those of Try again. */
+  answers: string[];
+  /** The word's practice item before it. */
+  before: ItemState | undefined;
+  /** The review it gave the word's card. */
+  review?: LessonReview;
+  /** That review could not be saved, so the card still waits for its answer. */
+  unsaved?: true;
+  /** What takes a missed check back. */
+  back: AppEvent[];
+  /** The correction, once asked for. */
+  corrected?: Promise<AnswerResult> | undefined;
+}
+
 /** Most words per session that get AI sentences. */
 export const AI_WORDS_PER_SESSION = 8;
 /** A word with fewer good sentences than this gets AI sentences. */
@@ -2162,21 +2188,102 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** The new card its answer starts, when the word had one. */
     starts: number | undefined,
     correct: boolean,
-    ms: number,
+    { ms, at }: { ms: number; at: number },
+    saved: (review: LessonReview) => void = () => undefined,
   ): Promise<(() => Promise<unknown>) | null> {
     const evidence = deps.evidence?.();
     if (!evidence || repeat) return null;
     // The lesson can be of the day before: an answer on that day has done the card already.
-    const since = Math.min(handedOut.day || Infinity, studyDayStart(clock()));
+    const since = Math.min(handedOut.day || Infinity, studyDayStart(at));
     if (startsCard) {
       const card = starts === undefined ? undefined : { id: starts, since };
-      return () => evidence.introduce(key, correct ? "good" : "hard", card);
+      return () => evidence.introduce(key, correct ? "good" : "hard", card, saved);
     }
     if (cardId === undefined || askedRung === undefined) return null;
     // A right answer needs no look at the word's history.
     const passed = correct ? 0 : await passedForCard(lang, key);
     const grade = cardGrade({ correct, asked: askedRung, passed });
-    return () => evidence.exercise(key, grade, ms, { id: cardId, since });
+    return () => evidence.exercise(key, grade, ms, { id: cardId, since }, saved);
+  }
+
+  /** The misses of the lessons since the app started, by exercise. */
+  const misses = new Map<string, Missed>();
+
+  /** Keeps what an answer wrote when it was wrong. A second go adds to the first miss. */
+  function noteMiss(exercise: Exercise, correct: boolean, miss: Missed): Missed | undefined {
+    if (exercise.repeat) {
+      if (!correct) misses.get(exercise.id)?.answers.push(...miss.answers);
+      return undefined;
+    }
+    if (correct) misses.delete(exercise.id);
+    else misses.set(exercise.id, miss);
+    return miss;
+  }
+
+  /**
+   * "I said it right": a right answer in the place of the misses, at the time of the first one, so
+   * all that reads answers and reviews is as after a right first answer (S9).
+   */
+  async function correctMiss(
+    exercise: Exercise,
+    attempt: AttemptInput,
+    miss: Missed,
+  ): Promise<AnswerResult> {
+    const { lang, at, ms } = miss;
+    const grade = gradeAttempt(exercise, { ...attempt, ms, correct: true });
+    const key = exercise.fromTopic
+      ? exercise.key
+      : ((await repo.nativeWordsNow(lang)).get(exercise.key) ?? exercise.key);
+    const right = {
+      type: "ExerciseAnswered" as const,
+      lang,
+      key,
+      skill: exercise.skill,
+      kind: exercise.kind,
+      grade,
+      correct: true,
+      ms,
+      at,
+      corrects: miss.answers,
+    };
+    if (exercise.fromTopic) {
+      await repo.append({
+        ...right,
+        ...(exercise.topic ? { topic: exercise.topic } : {}),
+        ...(exercise.planRefs ? { planRefs: exercise.planRefs } : {}),
+        fromTopic: true,
+      });
+      ladderCache = null;
+      return { grade, correct: true };
+    }
+    if (!itemCache.has(lang) || key !== exercise.key) await loadItems(lang);
+    const items = itemCache.get(lang)!;
+    const held = items.get(itemId(key, exercise.skill));
+    const params = (await paramsInUse(lang)).get(exercise.skill);
+    const next = notBefore(
+      review(key === miss.key ? miss.before : held, key, exercise.skill, grade, at, params),
+      nextStudyDayStart(at),
+    );
+    // Not over a state set since the miss.
+    const [word] = miss.back.length ? await repo.wordsByKeys(lang, [key]) : [];
+    const events: AppEvent[] = [
+      { ...right, state: next },
+      ...(word?.state === "learning" ? miss.back : []),
+    ];
+    const evidence = deps.evidence?.();
+    if (miss.review && evidence) await evidence.correct(lang, miss.review, events);
+    else {
+      await repo.appendAll(events);
+      const gradeCard = miss.unsaved
+        ? await cardAnswer(lang, { ...exercise, key }, starting.get(exercise.key), true, miss)
+        : null;
+      await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));
+    }
+    // An answer given since, on another device, is the newer one.
+    if ((held?.lastReview ?? 0) <= at) items.set(itemId(key, exercise.skill), next);
+    rememberSentence(deps.storage, lang, key, exercise.prompt.sentence ?? "", true, grade);
+    ladderCache = null;
+    return { grade, correct: true, next };
   }
 
   async function answerExercise(
@@ -2184,6 +2291,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     attempt: AttemptInput,
     left?: AbortSignal,
   ): Promise<AnswerResult> {
+    const miss = attempt.saidRight ? misses.get(exercise.id) : undefined;
+    if (miss) {
+      // A second press gets the first one's answer. After a failed save it tries again.
+      miss.corrected ??= correctMiss(exercise, attempt, miss).catch((e: unknown) => {
+        miss.corrected = undefined;
+        throw e;
+      });
+      return miss.corrected;
+    }
     const lang = await deps.lang();
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
     const used =
@@ -2214,8 +2330,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const grade = gradeAttempt(exercise, full);
     const now = clock();
     // A grammar topic answer counts for the topic only: no schedule, no card, no sentence memory.
+    const ms = Math.max(0, Math.round(attempt.ms));
     if (exercise.fromTopic) {
-      await repo.append({
+      const { id } = await repo.append({
         type: "ExerciseAnswered",
         lang,
         key: exercise.key,
@@ -2223,12 +2340,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
         kind: exercise.kind,
         grade,
         correct: checked.correct,
-        ms: Math.max(0, Math.round(attempt.ms)),
+        ms,
         at: now,
         // A second go counts for no score and no item, so it names neither.
         ...(exercise.topic && !exercise.repeat ? { topic: exercise.topic } : {}),
         ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
         fromTopic: true,
+      });
+      noteMiss(exercise, checked.correct, {
+        lang,
+        key: exercise.key,
+        at: now,
+        ms,
+        answers: [id],
+        before: undefined,
+        back: [],
       });
       ladderCache = null;
       return {
@@ -2278,12 +2404,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
       { ...exercise, key },
       starting.get(exercise.key),
       checked.correct,
-      attempt.ms,
+      { ms: attempt.ms, at: now },
+      (saved) => {
+        if (written) written.review = saved;
+      },
     );
-    const missed =
+    const { missed, back } =
       exercise.knownCheck && !exercise.repeat && !checked.correct
-        ? await missedCheck(repo, lang, key, now)
-        : [];
+        ? await checkMissed(repo, lang, key, now)
+        : { missed: [], back: [] };
     const answered = {
       type: "ExerciseAnswered" as const,
       lang,
@@ -2292,19 +2421,32 @@ export function createLivePractice(deps: LivePracticeDeps) {
       kind: exercise.kind,
       grade,
       correct: checked.correct,
-      ms: Math.max(0, Math.round(attempt.ms)),
+      ms,
       at: now,
       state: next,
       ...extra,
     };
     // A missed check and its answer in one write: the app may close between two.
-    if (missed.length) await repo.appendAll([answered, ...missed]);
-    else await repo.append(answered);
+    const { id } = missed.length
+      ? (await repo.appendAll([answered, ...missed]))[0]!
+      : await repo.append(answered);
+    const written = noteMiss(exercise, checked.correct, {
+      lang,
+      key,
+      at: now,
+      ms,
+      answers: [id],
+      before: prev,
+      back,
+    });
     itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
     ladderCache = null;
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
-    await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));
+    await gradeCard?.().catch((e: unknown) => {
+      if (written) written.unsaved = true;
+      console.warn("Could not update the card:", e);
+    });
     return {
       grade,
       correct: checked.correct,

@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(22);
+    expect(PROJECTION_VERSION).toBe(24);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "22" },
+      { value: "24" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],

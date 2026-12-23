@@ -307,7 +307,13 @@ export interface PracticeLadder {
   stage?: number;
 }
 /** The learner's answer; correctness is decided by the engine, not the caller. */
-export type AttemptInput = Omit<Attempt, "correct">;
+export type AttemptInput = Omit<Attempt, "correct"> & {
+  /**
+   * "I said it right": the misses of this exercise were misheard. This answer takes their place,
+   * and the card review that the first one gave becomes a right one.
+   */
+  saidRight?: true;
+};
 export interface AnswerResult {
   grade: Grade;
   correct: boolean;

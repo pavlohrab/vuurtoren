@@ -245,6 +245,51 @@ async function addEvidence(
   );
 }
 
+/** Takes out the misses that a right answer stands in for ("I said it right"), wherever they count. */
+async function takeOutMisses(
+  driver: SqlDriver,
+  e: Extract<AppEvent, { type: "ExerciseAnswered" }>,
+  facts: StudyFacts,
+): Promise<void> {
+  if (!Array.isArray(e.corrects)) return;
+  const ids = JSON.stringify(e.corrects);
+  const rows = await driver.exec(
+    `SELECT key, at, topic, from_topic FROM practice_answers
+      WHERE lang = ? AND result = 0 AND id IN (SELECT value FROM json_each(?))`,
+    [e.lang, ids],
+  );
+  if (!rows.length) return;
+  await driver.exec(
+    `DELETE FROM practice_answers
+      WHERE lang = ? AND result = 0 AND id IN (SELECT value FROM json_each(?))`,
+    [e.lang, ids],
+  );
+  for (const r of rows) {
+    const at = Number(r["at"]);
+    facts.push({
+      lang: e.lang,
+      at,
+      takenBack: true,
+      lesson: true,
+      ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
+    });
+    if (Number(r["from_topic"]) === 1) continue;
+    await driver.exec(
+      `UPDATE word_evidence SET wrong = max(0, wrong - 1),
+          last_correct = CASE WHEN last_at = ?1 THEN 1 ELSE last_correct END,
+          last_at = CASE WHEN last_at = ?1 THEN ?2 ELSE last_at END
+        WHERE lang = ?3 AND key = ?4`,
+      [at, e.at, e.lang, String(r["key"])],
+    );
+  }
+  // The right answer has the time of the first miss, and it replaces the schedule of them all.
+  await driver.exec(
+    `UPDATE practice_items SET at = ?
+      WHERE lang = ? AND key = ? AND skill = ? AND at IN (SELECT value FROM json_each(?))`,
+    [e.at, e.lang, e.key, e.skill, JSON.stringify(rows.map((r) => Number(r["at"])))],
+  );
+}
+
 /** The merged seen ranges of each text, per database, with how many ranges they hold. */
 const seenUnions = new WeakMap<
   SqlDriver,
@@ -529,6 +574,7 @@ export async function applyOne(
       return;
     }
     case "ExerciseAnswered": {
+      await takeOutMisses(driver, e, facts);
       // An older answer names no topic; its kind may still be about one grammar page. A second
       // go in a topic session names none, since it counts for no score.
       const topic = e.topic ?? (e.fromTopic ? null : (topicOfKind(e.kind) ?? null));
@@ -602,7 +648,7 @@ export async function applyOne(
       return;
     case "WordStateSet":
       await setOverride(driver, ctx.hlc, e.lang, e.key, e.state, false);
-      await setKnownMark(driver, e.lang, e.key, e.state === "known", ctx.createdAt);
+      await setKnownMark(driver, e.lang, e.key, e.state === "known", e.markedAt ?? ctx.createdAt);
       return;
     case "MarkedKnownInAnki":
       await setOverride(driver, ctx.hlc, e.lang, e.key, "known", true);

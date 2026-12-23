@@ -26,6 +26,7 @@ import {
 } from "@app/core";
 import {
   BEFORE_MERGE,
+  correctOnMerged,
   undoOnMerged,
   addToMerged,
   applyMerges,
@@ -343,6 +344,95 @@ const MERGED_CARD = `SELECT c.id, c.deck, c.schedule, c.suspended, c.in_anki,
   FROM native_cards c
   WHERE c.id = coalesce((SELECT to_card FROM native_card_moves WHERE lang = ? AND card = ?), ?)`;
 
+/** The answers applied to a card after the one at `seq`, in that order. */
+const answersAfter = (driver: SqlDriver, cardId: number, seq: number) =>
+  driver.exec(
+    `SELECT id, at, rating, not_before, previous FROM native_reviews
+      WHERE card_id = ? AND rowid > ? AND rating > 0 ORDER BY rowid`,
+    [cardId, seq],
+  );
+
+/** What an answer makes of the card as it is now. */
+async function schedulerFor(driver: SqlDriver, lang: string, cardId: number) {
+  const deck = (await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [cardId]))[0];
+  const ctx = {
+    options: (await deckOptions(driver, lang)).get(String(deck?.["deck"])) ?? DEFAULT_DECK_OPTIONS,
+    params: (await paramsOf(driver, lang))?.params ?? DEFAULT_FSRS_PARAMS,
+    fuzz: false,
+  };
+  return (s: CardSchedule | undefined, rating: CardRating, at: number, notBefore?: number) =>
+    cardNotBefore(answerCard(s, rating, at, ctx), notBefore);
+}
+
+/** The card after `answers`, given to it as it is in `schedule`. Each one keeps the card before it. */
+async function replayAnswers(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  schedule: CardSchedule | undefined,
+  answers: readonly Row[],
+): Promise<CardSchedule | undefined> {
+  if (!answers.length) return schedule;
+  const answer = await schedulerFor(driver, lang, cardId);
+  for (const r of answers) {
+    await driver.exec("UPDATE native_reviews SET kind = ?, previous = ? WHERE id = ?", [
+      schedule ? REVIEW_KIND[schedule.state] : "learn",
+      schedule ? JSON.stringify(schedule) : null,
+      String(r["id"]),
+    ]);
+    schedule = answer(
+      schedule,
+      Number(r["rating"]) as CardRating,
+      Number(r["at"]),
+      r["not_before"] === null ? undefined : Number(r["not_before"]),
+    );
+  }
+  return schedule;
+}
+
+/**
+ * "I said it right": the lesson's review `id` gets the rating of `e`, in its own place, so the
+ * answers since then are given to the card as it is with it. A card that something else than an
+ * answer changed since (a mark "I know it", Learn it again) keeps its schedule.
+ */
+async function correctReview(
+  driver: SqlDriver,
+  e: Extract<AppEvent, { type: "CardReviewed" }>,
+  id: string,
+  cardId: number,
+  current: CardSchedule | undefined,
+): Promise<void> {
+  const row = (
+    await driver.exec(
+      `SELECT rowid AS seq, at, rating, previous FROM native_reviews
+        WHERE id = ? AND card_id = ? AND source = 'practice'`,
+      [id, cardId],
+    )
+  )[0];
+  if (!row) return;
+  const at = Number(row["at"]);
+  await driver.exec("UPDATE native_reviews SET rating = ? WHERE id = ?", [e.rating, id]);
+  if (row["previous"] === BEFORE_MERGE.studied || row["previous"] === BEFORE_MERGE.fresh) {
+    const was = { at, rating: Number(row["rating"]) as CardRating };
+    await correctOnMerged(driver, e.lang, cardId, was, e.rating);
+    return;
+  }
+  const later = await answersAfter(driver, cardId, Number(row["seq"]));
+  // Each answer started from the card as the one before it left it.
+  const starts = [
+    ...later.map((r) => (r["previous"] === null ? null : json<CardSchedule>(r["previous"]))),
+    current,
+  ];
+  if (![at, ...later.map((r) => Number(r["at"]))].every((t, i) => starts[i]?.lastReview === t))
+    return;
+  const before = row["previous"] === null ? undefined : json<CardSchedule>(row["previous"]);
+  const first = sameSchedule(before, e.previous)
+    ? e.schedule
+    : (await schedulerFor(driver, e.lang, cardId))(before, e.rating, at, e.notBefore);
+  const schedule = await replayAnswers(driver, e.lang, cardId, first, later);
+  await setSchedule(driver, cardId, schedule ?? null);
+}
+
 /**
  * Apply one native-mode event (inside the caller's transaction). Gives what it adds to a study day:
  * a review on the Review screen, or -1 for one taken back.
@@ -599,6 +689,10 @@ export async function applyNativeEvent(
       if (!row) return;
       const current = row["schedule"] === null ? undefined : json<CardSchedule>(row["schedule"]);
       const cardId = Number(row["id"]);
+      if (e.corrects !== undefined) {
+        await correctReview(driver, e, e.corrects, cardId, current);
+        return;
+      }
       const merged = row["merged"] === 1;
       if (merged && (await hasAnswer(driver, cardId, e))) return;
       // Given before the merged card's last answer: it counts, and the date stays.
@@ -661,40 +755,18 @@ export async function applyNativeEvent(
         await undoOnMerged(driver, e.lang, cardId, e.reviewId);
         return undone;
       }
-      let schedule = before === null ? undefined : json<CardSchedule>(before);
       await driver.exec("DELETE FROM native_reviews WHERE id = ?", [e.reviewId]);
       // Answers applied after this one (from another device, merged) still count: the card is
       // replayed from the schedule before the undone answer through each of them, in order.
       // Rows are inserted in the order events apply, which is clock order on every device.
-      const later = await driver.exec(
-        `SELECT id, at, rating, not_before FROM native_reviews
-          WHERE card_id = ? AND rowid > ? AND rating > 0 ORDER BY rowid`,
-        [cardId, Number(row["seq"])],
+      const later = await answersAfter(driver, cardId, Number(row["seq"]));
+      const schedule = await replayAnswers(
+        driver,
+        e.lang,
+        cardId,
+        before === null ? undefined : json<CardSchedule>(before),
+        later,
       );
-      if (later.length > 0) {
-        const deck = (await driver.exec("SELECT deck FROM native_cards WHERE id = ?", [cardId]))[0];
-        const ctx = {
-          options:
-            (await deckOptions(driver, e.lang)).get(String(deck?.["deck"])) ?? DEFAULT_DECK_OPTIONS,
-          params: (await paramsOf(driver, e.lang))?.params ?? DEFAULT_FSRS_PARAMS,
-          fuzz: false,
-        };
-        for (const r of later) {
-          await driver.exec("UPDATE native_reviews SET kind = ?, previous = ? WHERE id = ?", [
-            schedule ? REVIEW_KIND[schedule.state] : "learn",
-            schedule ? JSON.stringify(schedule) : null,
-            String(r["id"]),
-          ]);
-          const next = answerCard(
-            schedule,
-            Number(r["rating"]) as CardRating,
-            Number(r["at"]),
-            ctx,
-          );
-          const notBefore = r["not_before"];
-          schedule = cardNotBefore(next, notBefore === null ? undefined : Number(notBefore));
-        }
-      }
       await setSchedule(driver, cardId, schedule ?? null);
       return undone;
     }

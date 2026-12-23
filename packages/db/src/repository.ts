@@ -252,9 +252,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 24: an answer and a review that stand in for a miss (corrects), WordStateSet.markedAt.
  */
-export const PROJECTION_VERSION = 22;
+export const PROJECTION_VERSION = 24;
 
 /** Wrap every query function in the repository's queue. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -1077,6 +1077,8 @@ export async function createRepository(
                 ('ReadingProgress', 'ExerciseAnswered', 'ClozeAnswered', 'NoteAddedToAnki')
                 -- A page passed without being seen is no page read.
                 AND coalesce(json_extract(payload, '$.unseen'), 0) = 0
+                -- A miss that "I said it right" stands in for is no answer of its own.
+                AND (type <> 'ExerciseAnswered' OR id IN (SELECT id FROM practice_answers))
               ORDER BY created_at`,
             [Math.max(0, Math.floor(sinceMs))],
           )
@@ -1108,7 +1110,8 @@ export async function createRepository(
         const rows = await driver.exec(
           `SELECT json_extract(payload, '$.skill') AS skill, count(*) AS n FROM events
             WHERE type = 'ExerciseAnswered' AND json_extract(payload, '$.lang') = ?
-              AND json_extract(payload, '$.fromTopic') IS NOT 1 GROUP BY 1`,
+              AND json_extract(payload, '$.fromTopic') IS NOT 1
+              AND id IN (SELECT id FROM practice_answers) GROUP BY 1`,
           [lang],
         );
         return new Map(rows.map((r) => [String(r["skill"]) as Skill, Number(r["n"])]));
@@ -1120,6 +1123,7 @@ export async function createRepository(
           await driver.exec(
             `SELECT payload FROM events
               WHERE type = 'ExerciseAnswered' AND json_extract(payload, '$.lang') = ?
+                AND id IN (SELECT id FROM practice_answers)
               ORDER BY id DESC LIMIT ?`,
             [lang, Math.max(0, Math.floor(limit))],
           )

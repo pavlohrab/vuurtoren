@@ -75,6 +75,8 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   and decks are added when missing. `CardReviewed` sets the card's schedule and logs the answer
   with the schedule before it; `CardReviewUndone` drops the answer and restores the schedule
   before it, then replays any later answers to the card (from another device) on top.
+  With `corrects` ("I said it right") a `CardReviewed` changes the rating of that lesson review in
+  its place, and an `ExerciseAnswered` replaces the misses it names.
   `NativeCardsChanged` (mark known, study first, memory recomputed after tuning, a due date
   moved by reading) sets schedule, suspension or new-queue position; memory and reading changes
   apply to the card as it is then, and only while its last answer is still the one they were

@@ -1,0 +1,389 @@
+/** "I said it right" after a miss that was misheard: all is as after a right first answer (S9). */
+import {
+  type DayPlan,
+  type Exercise,
+  type ItemRef,
+  UNGRADED,
+  knownSchedule,
+  nextStudyDayStart,
+  ref,
+} from "@app/core";
+import type { AppEvent } from "@app/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  HOUR,
+  type Kit,
+  MIN,
+  type TodayKit,
+  answered,
+  cards,
+  closeAll,
+  saved,
+  sync,
+  todaySetup,
+} from "./todayTestKit.js";
+
+afterEach(closeAll);
+
+const START = DAY0 - 30 * DAY;
+const word = (key: string, state: "known" | "learning"): AppEvent => ({
+  type: "WordStateSet",
+  lang: "nl",
+  key,
+  state,
+});
+const DUE = ref.card(7);
+/** "fiets" with a due card and Build open, "huis" a saved word, "vis" due without a card. */
+const history = (): AppEvent[] => [
+  { type: "SettingChanged", key: "start:nl", value: START },
+  ...["wij", "zien", "niet"].map((k) => word(k, "known")),
+  ...["aap", "beer", "draak", "ezel", "vis"].map((k) => word(k, "learning")),
+  cards([{ key: "fiets", id: 7, due: DAY0 }]),
+  // Cards due on the days that a review can land on.
+  cards(
+    Array.from({ length: 40 }, (_, i) => ({
+      key: `d${i}`,
+      id: 200 + i,
+      due: DAY0 + (i % 17) * DAY,
+    })),
+  ),
+  saved(["huis"], 30),
+  ...[9, 7].map((d) => answered("fiets", DAY0 - d * DAY, { kind: "cloze-choice" })),
+  answered("vis", DAY0 - 3 * DAY, { due: DAY0 }),
+];
+const planEvent = (items: ItemRef[], day = DAY0): Extract<AppEvent, { type: "TodayPlanned" }> => {
+  const plan: DayPlan = {
+    day,
+    dayEnd: day + DAY,
+    stop: "A1",
+    minutes: 20,
+    pace: 30,
+    lessonSize: 10,
+    steps: [{ kind: "words", items }],
+    spread: 0,
+    grammarSaved: 0,
+  };
+  return { type: "TodayPlanned", lang: "nl", day, dayEnd: plan.dayEnd, plan };
+};
+
+async function kitOf(items: ItemRef[] = [DUE], o: Kit = {}) {
+  const kit = await todaySetup({ starter: [], ...o, events: [...history(), ...(o.events ?? [])] });
+  const e = planEvent(items);
+  await kit.repo.append(e);
+  return { ...kit, plan: e.plan };
+}
+type LessonKit = Awaited<ReturnType<typeof kitOf>>;
+
+/** The exercise of `r` as "Say this sentence". */
+async function say(kit: LessonKit, r: ItemRef): Promise<Exercise> {
+  const ex = (await kit.practice.lessonFromRefs([r], kit.plan)).find((e) => !UNGRADED.has(e.kind))!;
+  return { ...ex, kind: "say" };
+}
+const send = (kit: TodayKit, ex: Exercise, o: { right: boolean; saidRight?: true }) =>
+  kit.services.answerExercise(ex, {
+    exerciseId: ex.id,
+    answer: o.right ? ex.answer : "",
+    hintsUsed: 0,
+    ms: 3000,
+    ...(o.saidRight ? { saidRight: true } : {}),
+  });
+const miss = (kit: TodayKit, ex: Exercise) => send(kit, ex, { right: false });
+const saidRight = (kit: TodayKit, ex: Exercise) => send(kit, ex, { right: true, saidRight: true });
+const wait = (kit: TodayKit, ms: number) => kit.clock.set(kit.clock.now() + ms);
+
+const reviewsOf = async (kit: TodayKit, id = 7) =>
+  (await kit.repo.nativeCardReviews("nl", [id])).map((r) => r.rating);
+const log = async (kit: TodayKit) => (await kit.repo.events()).map((e) => e.event);
+
+/** What the app shows and plans with, on the day and on the next one. */
+async function read(kit: TodayKit) {
+  const { repo, services } = kit;
+  const now = kit.clock.now();
+  const look = async () => {
+    const { plan, progress } = (await services.today())!;
+    return {
+      steps: plan.steps,
+      progress,
+      counts: await services.todayCounts(),
+      history: await services.todayHistory(),
+      practice: await services.practiceOverview(),
+      sources: await services.lessonSources(null),
+    };
+  };
+  const stored = async () => ({
+    cards: (await repo.nativeCollection("nl", [])).cards,
+    reviews: await repo.nativeReviews("nl"),
+    answers: await repo.practiceAnswers("nl"),
+    items: await repo.practiceItems("nl"),
+    marks: await repo.knownMarks("nl"),
+    states: (await repo.words("nl", { statesOnly: true })).map((w) => [w.key, w.state]),
+    days: await repo.studyDays("nl", 0),
+  });
+  const out = { stored: await stored(), today: await look(), tomorrow: {} };
+  kit.clock.set(DAY0 + DAY + 5 * HOUR);
+  out.tomorrow = await look();
+  kit.clock.set(now);
+  await repo.rebuild();
+  expect(await stored()).toEqual(out.stored);
+  return out;
+}
+
+/** Misheard and then corrected, beside the same lesson with a right first answer. */
+async function both(
+  items: ItemRef[],
+  o: Kit = {},
+  between: (kit: LessonKit, ex: Exercise) => Promise<unknown> = async () => undefined,
+  change: Partial<Exercise> = {},
+) {
+  const corrected = await kitOf(items, o);
+  const ex = { ...(await say(corrected, items[0]!)), ...change };
+  const missed = await miss(corrected, ex);
+  expect(missed.correct).toBe(false);
+  await between(corrected, ex);
+  const result = await saidRight(corrected, ex);
+  expect(result).toMatchObject({ correct: true, grade: "good" });
+
+  const right = await kitOf(items, o);
+  await send(right, { ...(await say(right, items[0]!)), ...change }, { right: true });
+  right.clock.set(corrected.clock.now());
+  return { corrected, right };
+}
+
+describe("before: a second right answer without the button", () => {
+  it("leaves the review of the miss", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    await send(kit, ex, { right: true });
+    expect(await reviewsOf(kit)).toEqual([2]);
+  });
+});
+
+describe("I said it right", () => {
+  it.each([
+    ["a due card", DUE],
+    ["a new word", ref.newWord("huis")],
+    ["a word without a card", ref.item("vis", "recall")],
+  ])("%s is as after a right first answer, today and tomorrow", async (_, r) => {
+    const { corrected, right } = await both([r], {}, async (kit) => wait(kit, 5000));
+    expect(await read(corrected)).toEqual(await read(right));
+  });
+
+  it("the review is Good, in one write with the answer", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([2]);
+    const appendAll = vi.spyOn(kit.repo, "appendAll");
+    await saidRight(kit, ex);
+    expect(appendAll.mock.calls.map(([events]) => events.map((e) => e.type))).toEqual([
+      ["ExerciseAnswered", "CardReviewed"],
+    ]);
+    expect(await reviewsOf(kit)).toEqual([3]);
+  });
+
+  it("without a card writes the answer only", async () => {
+    const kit = await kitOf([ref.item("vis", "recall")]);
+    const ex = await say(kit, ref.item("vis", "recall"));
+    await miss(kit, ex);
+    await saidRight(kit, ex);
+    const { length } = await kitOf([ref.item("vis", "recall")]).then(log);
+    expect((await log(kit)).slice(length).map((e) => e.type)).toEqual([
+      "ExerciseAnswered",
+      "ExerciseAnswered",
+    ]);
+  });
+
+  it("an exercise by choice stores no review", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    delete ex.cardId;
+    await miss(kit, ex);
+    await saidRight(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([]);
+    expect((await kit.repo.practiceAnswers("nl")).at(-1)).toMatchObject({ result: 1, kind: "say" });
+  });
+
+  it("after 4:00 it still counts for the day of the miss", async () => {
+    const late = { now: DAY0 + DAY - 2000 };
+    const { corrected, right } = await both([DUE], late, async (kit) => wait(kit, 5000));
+    expect(await read(corrected)).toEqual(await read(right));
+  });
+
+  it("after a missed Try again both misses are gone", async () => {
+    const { corrected, right } = await both([DUE], {}, async (kit, ex) => {
+      wait(kit, 5000);
+      await miss(kit, { ...ex, repeat: true });
+      wait(kit, 5000);
+    });
+    expect(await read(corrected)).toEqual(await read(right));
+  });
+
+  describe("a check of I know it", () => {
+    const MARKED = DAY0 - DAY + HOUR;
+    const events = (due: number): AppEvent[] => [
+      cards([{ key: "boom", id: 40, due, lastReview: DAY0 - 9 * DAY }]),
+    ];
+    const mark = async (kit: TodayKit) => {
+      const now = kit.clock.now();
+      kit.clock.set(MARKED);
+      const { schedule } = (await kit.repo.nativeCard("nl", 40))!.card;
+      await kit.repo.appendAll([
+        word("boom", "known"),
+        {
+          type: "NativeCardsChanged",
+          lang: "nl",
+          reason: "known",
+          notSooner: true,
+          changes: [{ cardId: 40, schedule: knownSchedule(schedule, MARKED, () => 0.5) }],
+        },
+      ]);
+      kit.clock.set(now);
+      kit.practice.invalidate();
+    };
+    const check = async (o: { missed: boolean; due?: number }) => {
+      const kit = await kitOf([ref.known("boom")], { events: events(o.due ?? DAY0 + 3 * DAY) });
+      await mark(kit);
+      const ex = await say(kit, ref.known("boom"));
+      expect(ex.knownCheck).toBe(true);
+      if (o.missed) await miss(kit, ex);
+      return { kit, ex };
+    };
+
+    it("the word is marked again, from the same time, and its card goes back", async () => {
+      const { kit, ex } = await check({ missed: true });
+      const due = async () => (await kit.repo.nativeCard("nl", 40))!.card.schedule!.due;
+      expect((await kit.repo.word("nl", "boom"))!.state).toBe("learning");
+      expect(await due()).toBe(nextStudyDayStart(AT_9));
+      wait(kit, 5000);
+      await saidRight(kit, ex);
+      expect((await kit.repo.word("nl", "boom"))!.state).toBe("known");
+      expect(await due()).toBeGreaterThan(DAY0 + 20 * DAY);
+
+      const right = await check({ missed: false });
+      await send(right.kit, right.ex, { right: true });
+      right.kit.clock.set(kit.clock.now());
+      expect(await read(kit)).toEqual(await read(right.kit));
+    });
+
+    it("a word that is no longer Learning keeps its state", async () => {
+      const { kit, ex } = await check({ missed: true });
+      await kit.repo.append({ type: "WordStateSet", lang: "nl", key: "boom", state: "ignored" });
+      await saidRight(kit, ex);
+      expect((await kit.repo.word("nl", "boom"))!.state).toBe("ignored");
+    });
+  });
+
+  it("the word asked again in a later lesson of the day is its own exercise", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    await saidRight(kit, ex);
+    // The same exercise by choice, missed: its correction has no review to replace.
+    const again = { ...ex };
+    delete again.cardId;
+    await miss(kit, again);
+    await saidRight(kit, again);
+    expect(await reviewsOf(kit)).toEqual([3]);
+    expect((await log(kit)).filter((e) => e.type === "CardReviewed")).toHaveLength(2);
+  });
+});
+
+describe("only the lesson's own first review is replaced", () => {
+  it("a review given on Review before the lesson's answer stays", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await kit.services.answerReview(7, 1, 1000);
+    await miss(kit, ex);
+    await saidRight(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([1]);
+  });
+
+  it("a miss that gave no review gives none later, also when the day's review was undone", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    const { reviewId } = await kit.services.answerReview(7, 3, 1000);
+    await miss(kit, ex);
+    await kit.services.undoReview(7, reviewId);
+    await saidRight(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([]);
+  });
+
+  it("a review from another device in between stays, in every order", async () => {
+    const a = await kitOf([DUE], { deviceId: "a" });
+    const b = await todaySetup({ starter: [], deviceId: "b" });
+    await sync(a, b);
+    const ex = await say(a, DUE);
+    await miss(a, ex);
+    b.clock.set(AT_9 + MIN);
+    await b.services.answerReview(7, 4, 1000);
+    a.clock.set(AT_9 + 2 * MIN);
+    await sync(a, b);
+    await saidRight(a, ex);
+    await sync(a, b);
+    const card = async (k: TodayKit) => [
+      (await k.repo.nativeCard("nl", 7))!.card.schedule,
+      await k.repo.nativeCardReviews("nl", [7]),
+    ];
+    expect(await reviewsOf(a)).toEqual([3, 4]);
+    expect(await card(a)).toEqual(await card(b));
+    await b.repo.rebuild();
+    expect(await card(b)).toEqual(await card(a));
+  });
+});
+
+describe("when saving goes wrong", () => {
+  it("two presses at once write once, and one more after them writes nothing", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    const { length } = await log(kit);
+    const results = await Promise.all([saidRight(kit, ex), saidRight(kit, ex)]);
+    results.push(await saidRight(kit, ex));
+    expect(results.map((r) => r.correct)).toEqual([true, true, true]);
+    expect((await log(kit)).slice(length)).toHaveLength(2);
+    expect(await reviewsOf(kit)).toEqual([3]);
+  });
+
+  it("a failed save changes nothing, and the next press saves it all", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    await miss(kit, ex);
+    const { length } = await log(kit);
+    vi.spyOn(kit.repo, "appendAll").mockRejectedValueOnce(new Error("disk full"));
+    await expect(saidRight(kit, ex)).rejects.toThrow("disk full");
+    expect((await log(kit)).length).toBe(length);
+    await saidRight(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([3]);
+    expect((await log(kit)).length).toBe(length + 2);
+  });
+
+  it("a miss whose review was not saved gives the card its Good", async () => {
+    const kit = await kitOf();
+    const ex = await say(kit, DUE);
+    const append = kit.repo.append.bind(kit.repo);
+    const spy = vi
+      .spyOn(kit.repo, "append")
+      .mockImplementation((e) =>
+        e.type === "CardReviewed" ? Promise.reject(new Error("disk full")) : append(e),
+      );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await miss(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([]);
+    spy.mockRestore();
+    warn.mockRestore();
+    await saidRight(kit, ex);
+    expect(await reviewsOf(kit)).toEqual([3]);
+  });
+
+  it("closed after the miss, the miss stays as it was saved", async () => {
+    const kit = await kitOf();
+    await miss(kit, await say(kit, DUE));
+    await kit.repo.rebuild();
+    expect(await reviewsOf(kit)).toEqual([2]);
+    expect((await kit.repo.practiceAnswers("nl")).at(-1)).toMatchObject({ result: 0 });
+  });
+});

@@ -97,11 +97,13 @@ async function answersOn(
     `${t}.at >= json_extract(w.value, '$[0]') AND ${t}.at < json_extract(w.value, '$[1]')`;
   // CROSS JOIN: the days first, so that each finds its answers by the index.
   const answers = await driver.exec(
-    `SELECT w.key AS day, e.hlc, a.at, a.key, a.from_topic, a.plan_refs,
+    `SELECT w.key AS day, coalesce(first.hlc, e.hlc) AS hlc, a.at, a.key, a.from_topic, a.plan_refs,
             json_extract(e.payload, '$.skill') AS skill
        FROM json_each(?1) w
        CROSS JOIN practice_answers a ON a.lang = ?2 AND ${inWindow("a")}
-       JOIN events e ON e.id = a.id`,
+       JOIN events e ON e.id = a.id
+       -- "I said it right" was answered when its first miss was.
+       LEFT JOIN events first ON first.id = json_extract(e.payload, '$.corrects[0]')`,
     [windows, lang],
   );
   const reviews = await driver.exec(
@@ -264,7 +266,8 @@ async function markChanges(
 ): Promise<PracticeHistory["marks"]> {
   const rows = await driver.exec(
     `WITH names AS (SELECT value AS key FROM json_each(?2))
-     SELECT hlc, created_at AS at, json_extract(payload, '$.key') AS key,
+     SELECT hlc, coalesce(json_extract(payload, '$.markedAt'), created_at) AS at,
+            json_extract(payload, '$.key') AS key,
             type = 'MarkedKnownInAnki' OR coalesce(json_extract(payload, '$.state'), '') = 'known'
               AS known
        FROM events

@@ -740,7 +740,29 @@ export async function undoOnMerged(
   reviewId: string,
 ): Promise<void> {
   await driver.exec("DELETE FROM native_reviews WHERE id = ?", [reviewId]);
-  // What answers after the merge started from had this one in it.
+  await workOutMerged(driver, lang, cardId);
+}
+
+/** An answer from before the merge has another rating now: the schedule is worked out with it. */
+export async function correctOnMerged(
+  driver: SqlDriver,
+  lang: string,
+  cardId: number,
+  was: Pick<CardReview, "at" | "rating">,
+  rating: CardReview["rating"],
+): Promise<void> {
+  // The parts know the answer by its time and rating.
+  await driver.exec("UPDATE native_cards SET joined = replace(joined, ?, ?) WHERE id = ?", [
+    JSON.stringify(sameAnswerId(was)),
+    JSON.stringify(sameAnswerId({ at: was.at, rating })),
+    cardId,
+  ]);
+  await workOutMerged(driver, lang, cardId);
+}
+
+/** The schedule of a merged card from the answers it has now. */
+async function workOutMerged(driver: SqlDriver, lang: string, cardId: number): Promise<void> {
+  // What answers after the merge started from had the old answer in it.
   await driver.exec(
     `UPDATE native_reviews SET previous = ?
       WHERE card_id = ? AND previous IS NOT NULL AND previous <> ?`,
