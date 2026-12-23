@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import type { Skill } from "@app/core";
 import { Button } from "@app/ui";
 import { plural } from "../../format.js";
 import type { PracticeOverview } from "../../services/types.js";
@@ -27,7 +28,7 @@ interface NamedWordsProps {
   focus: string[] | null;
   o: PracticeOverview | undefined;
   loading: boolean;
-  effective: unknown[];
+  effective: Skill[];
   go: () => void;
   startLabel: string;
   quiet: boolean;
