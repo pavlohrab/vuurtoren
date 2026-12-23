@@ -622,7 +622,10 @@ describe("words marked known", () => {
         lang: "nl",
         reason: "reading",
         changes: [
-          { cardId: 11, due: { to: "now", at: DAY + 9, days: 0, dayEnd: DAY + 10, lastReview: DAY } },
+          {
+            cardId: 11,
+            due: { to: "now", at: DAY + 9, days: 0, dayEnd: DAY + 10, lastReview: DAY },
+          },
         ],
       }),
     ];

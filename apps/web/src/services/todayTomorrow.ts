@@ -3,7 +3,14 @@
  * makes the list of the next study day from what is known now, and the list is only counted. No plan
  * is written, and Today makes its own tomorrow.
  */
-import { type DayPlanInput, type ItemRef, buildDayPlan, nextStudyDayStart, parseRef, wordsHere } from "@app/core";
+import {
+  type DayPlanInput,
+  type ItemRef,
+  buildDayPlan,
+  nextStudyDayStart,
+  parseRef,
+  wordsHere,
+} from "@app/core";
 import { readPrefs } from "../screens/reader/readerPrefs.js";
 import { routePlace } from "./routePlace.js";
 import { dayPlanInput, windowOf } from "./todayInput.js";
