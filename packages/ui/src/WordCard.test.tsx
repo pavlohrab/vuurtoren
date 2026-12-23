@@ -799,3 +799,99 @@ describe("the sentence at the peek", () => {
     expect(short()).toEqual(["2", "2"]);
   });
 });
+
+describe("what a fault would go unnoticed in", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const left = [
+    [100, 300],
+    [160, 300],
+    [300, 300],
+  ] as [number, number][];
+  const right = [...left].reverse();
+  const onSentence = async () => {
+    const r = await atFull();
+    await r.user.click(tabOf("Sentence"));
+    return r;
+  };
+  /** A swipe back that starts on `el`. */
+  function swipeOn(el: Element) {
+    fire("pointerDown", 100, 300, "touch", el);
+    fire("pointerMove", 160, 300, "touch", el);
+  }
+
+  it("a swipe to the right goes to the tab before, at the finger's speed", async () => {
+    await onSentence();
+    drag(left, { ms: 40 });
+    expect(chosen()).toBe("Word");
+    expect(springs.at(-1)!.opts.velocity).toBeGreaterThan(0);
+  });
+  it("no swipe starts in an input", async () => {
+    await onSentence();
+    const input = screen.getByText("Structure of wonen").appendChild(document.createElement("input"));
+    swipeOn(input);
+    expect(track().style.transform).toBe("");
+  });
+  it("no swipe starts in what scrolls sideways itself", async () => {
+    await onSentence();
+    const wide = screen.getByText("Structure of wonen");
+    wide.style.overflowX = "auto";
+    Object.defineProperty(wide, "scrollWidth", { get: () => 900 });
+    swipeOn(wide);
+    expect(track().style.transform).toBe("");
+  });
+  it("no swipe starts while the sheet moves", async () => {
+    await onSentence();
+    card().setAttribute("data-moving", "");
+    swipeOn(track());
+    expect(track().style.transform).toBe("");
+  });
+  it("a card caught on its way down stays at full", async () => {
+    const { user } = await atFull();
+    await user.click(button("Close"));
+    expect(card()).toHaveAttribute("data-state", "closed");
+    fire("pointerDown", 200, 500, "touch", card());
+    fire("pointerMove", 200, 450, "touch", card());
+    fire("pointerMove", 200, 300, "touch", card());
+    fire("pointerUp", 200, 300, "touch", card());
+    await settle();
+    expect(card()).toHaveAttribute("data-state", "open");
+    expect(card()).toHaveAttribute("data-size", "full");
+  });
+  it("Word details fades as the card rises", async () => {
+    const { user } = await atPeek();
+    await user.click(button("Word details"));
+    act(() => springs.at(-1)!.opts.onUpdate(200));
+    const details = foot().querySelector<HTMLElement>("button.k-card-details")!;
+    expect(details.style.opacity).toBe("0.5");
+  });
+  it("the word is said as it changes at the peek, and not at full", async () => {
+    const { user } = await atPeek();
+    const word = () => document.querySelector("h2")!;
+    expect(word()).toHaveAttribute("aria-live", "polite");
+    await user.click(button("Word details"));
+    expect(word()).not.toHaveAttribute("aria-live");
+  });
+  it("more text than fits at the peek gets the line over the foot", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(100);
+    await atPeek();
+    expect(document.querySelector(".k-wc")).toHaveAttribute("data-cut");
+  });
+  it("another word starts at the top", async () => {
+    const { user } = await atPeek();
+    const pane = document.querySelector<HTMLElement>(".k-wc-pane")!;
+    let top = 50;
+    Object.defineProperty(pane, "scrollTop", { get: () => top, set: (n: number) => (top = n) });
+    await user.click(button("huis"));
+    expect(top).toBe(0);
+  });
+  it("a tab fades over the one before", async () => {
+    const { user } = await atFull();
+    const animate = vi.fn(() => ({ cancel() {}, onfinish: null, oncancel: null }));
+    const pane = document.querySelector<HTMLElement>(".k-wc-pane")!;
+    Object.assign(pane, { animate });
+    await user.click(tabOf("Sentence"));
+    expect(animate).toHaveBeenCalledWith([{ opacity: 1 }, { opacity: 0 }], expect.anything());
+    expect(pane).toHaveAttribute("data-out");
+  });
+});
