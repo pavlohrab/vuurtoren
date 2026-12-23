@@ -1926,6 +1926,46 @@ describe("I know it after a missed check", () => {
     for (const e of [added(STARTER), know("known"), learning]) await repo.append(e);
     expect((await repo.wordsByKeys("nl", ["fiets"])).map((w) => w.state)).toEqual(["learning"]);
   });
+
+  /** A device that has synced with one whose clock is five minutes ahead. */
+  async function besideFastClock(...seeds: Seed[]) {
+    clock = T0;
+    const { repo } = await device("one");
+    for (const s of seeds) await repo.append(added(s));
+    const fast = await createRepository(await createNodeDriver(), {
+      deviceId: "two",
+      now: () => clock + 5 * 60_000,
+    });
+    await fast.append({ type: "WordStateSet", lang: "nl", key: "kat", state: "known" });
+    await repo.importEvents(await fast.exportEvents());
+    return repo;
+  }
+  /** The state of "fiets", now and after a rebuild. */
+  async function states(repo: VuurtorenRepository) {
+    const now = (await repo.word("nl", "fiets"))!.state;
+    await repo.rebuild();
+    return [now, (await repo.word("nl", "fiets"))!.state];
+  }
+
+  it("makes the word known again beside a device with a fast clock", async () => {
+    const repo = await besideFastClock(STARTER);
+    for (const e of [know("known"), learning, know("known")]) await repo.append(e);
+    expect(await states(repo)).toEqual(["known", "known"]);
+    await repo.append(know("undo"));
+    expect(await states(repo)).toEqual(["learning", "learning"]);
+  });
+
+  it.each([
+    { what: "stayed", key: "fiets", cardId: 50 },
+    { what: "went", key: "fietsen", cardId: 200 },
+  ])("a merge keeps it for the word that $what, also with a fast clock", async (c) => {
+    const repo = await besideFastClock(STARTER, { ...ANKI, key: "fietsen" });
+    await repo.append({ type: "WordStateSet", lang: "nl", key: c.key, state: "learning" });
+    await repo.append(known(c.cardId, clock));
+    await repo.append(await merge(repo, 5, [20]));
+    expect(await states(repo)).toEqual(["known", "known"]);
+    expect((await repo.knownMarks("nl")).map((m) => m.key)).toEqual(["kat", "fiets"]);
+  });
 });
 
 /** The same numbers in every run (mulberry32). */

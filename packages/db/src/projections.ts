@@ -358,45 +358,54 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
 async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
   const words = await wordsNow(driver, lang);
   if (!words.size) return;
-  const marks = await driver.exec(
-    "SELECT key, at FROM known_marks WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
-    [lang, JSON.stringify([...words.keys()])],
-  );
-  for (const { key, at } of marks) {
-    await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ?", [lang, String(key)]);
-    await setKnownMark(driver, lang, String(key), true, Number(at));
+  const names = JSON.stringify([...words.keys(), ...words.values()]);
+  const ofNames = "WHERE lang = ? AND key IN (SELECT value FROM json_each(?))";
+  const marks = await driver.exec(`SELECT key, at FROM known_marks ${ofNames}`, [lang, names]);
+  if (!marks.length) return;
+  const states = await newestStates(driver, lang, words, names);
+  const kept = new Map<string, number>();
+  for (const r of marks) {
+    const key = String(r["key"]);
+    const word = words.get(key) ?? key;
+    const state = states.get(word);
+    let at = Number(r["at"]);
+    if (state?.state === "learning") {
+      // Setting Learning takes the mark of its own name away, so a mark under that name is newer,
+      // whatever the clocks say. It keeps a time after Learning, since its name can change here.
+      const { ms } = parseHlc(state.hlc);
+      if (key !== state.key && at <= ms) continue;
+      at = Math.max(at, ms + 1);
+    }
+    kept.set(word, Math.max(at, kept.get(word) ?? 0));
   }
-  await dropOlderMarks(driver, lang, words);
+  await driver.exec(`DELETE FROM known_marks ${ofNames}`, [lang, names]);
+  for (const [word, at] of kept)
+    await driver.exec("INSERT INTO known_marks (lang, key, at) VALUES (?,?,?)", [lang, word, at]);
 }
 
-/** Of the words merged into others: the marks older than the word's Learning state go. */
-async function dropOlderMarks(
+/** The newest state of each word merged with others, and the name it was set under. */
+async function newestStates(
   driver: SqlDriver,
   lang: string,
   words: ReadonlyMap<string, string>,
-): Promise<void> {
-  const names = JSON.stringify([...words.keys(), ...words.values()]);
-  const states = await driver.exec(
+  names: string,
+): Promise<Map<string, { key: string; state: string; hlc: string }>> {
+  const newest = new Map<string, { key: string; state: string; hlc: string }>();
+  for (const r of await driver.exec(
     `SELECT key, state, updated_hlc FROM word_overrides
       WHERE lang = ? AND key IN (SELECT value FROM json_each(?))`,
     [lang, names],
-  );
-  const newest = new Map<string, { state: string; hlc: string }>();
-  for (const r of states) {
-    const word = words.get(String(r["key"])) ?? String(r["key"]);
+  )) {
+    const key = String(r["key"]);
+    const word = words.get(key) ?? key;
     const hlc = String(r["updated_hlc"]);
     // Ignore under a name that went stays with that name.
-    if (r["state"] === "ignored" && word !== r["key"]) continue;
+    if (r["state"] === "ignored" && word !== key) continue;
     const had = newest.get(word);
-    if (!had || compareHlc(had.hlc, hlc) < 0) newest.set(word, { state: String(r["state"]), hlc });
+    if (!had || compareHlc(had.hlc, hlc) < 0)
+      newest.set(word, { key, state: String(r["state"]), hlc });
   }
-  for (const [word, { state, hlc }] of newest)
-    if (state === "learning")
-      await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ? AND at <= ?", [
-        lang,
-        word,
-        parseHlc(hlc).ms,
-      ]);
+  return newest;
 }
 
 /** Events that can change which word is which (`wordsNow`). */

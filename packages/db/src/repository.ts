@@ -580,22 +580,30 @@ export async function createRepository(
       if (!held || compareHlc(String(held["updated_hlc"]), String(r["updated_hlc"])) < 0)
         states.set(key, r);
     }
-    /** When each word was last marked I know it; read only when a word is set to Learning. */
-    const marked = new Map<string, number>();
+    /** The marks I know it of each word, under its names; read only when a word is Learning. */
+    const marked = new Map<string, { name: string; at: number }[]>();
     if ([...states.values()].some((r) => r["state"] === "learning"))
-      for (const r of await driver.exec(`SELECT key, at FROM known_marks WHERE lang = ?${k}`, kept))
-        marked.set(nowOf(String(r["key"])), Number(r["at"]));
+      for (const r of await driver.exec(
+        `SELECT key, at FROM known_marks WHERE lang = ?${k}`,
+        kept,
+      )) {
+        const mark = { name: String(r["key"]), at: Number(r["at"]) };
+        const word = nowOf(mark.name);
+        marked.set(word, [...(marked.get(word) ?? []), mark]);
+      }
+    /**
+     * I know it after a missed check: the newer mark wins, and its Undo brings Learning back.
+     * Setting Learning takes the mark of its own name away, so a mark under that name is newer.
+     * Only under another name do the times tell, and those can be of two clocks.
+     */
+    const markWins = (word: string, learning: Row): boolean =>
+      (marked.get(word) ?? []).some(
+        (m) => m.name === learning["key"] || m.at > parseHlc(String(learning["updated_hlc"])).ms,
+      );
     for (const [key, r] of states) {
       // An empty state is the tombstone left by WordStateCleared.
       if (r["state"] === "") continue;
-      // I know it after a missed check: the newer mark wins, and its Undo brings Learning back.
-      const at = marked.get(key);
-      if (
-        r["state"] === "learning" &&
-        at !== undefined &&
-        at > parseHlc(String(r["updated_hlc"])).ms
-      )
-        continue;
+      if (r["state"] === "learning" && markWins(key, r)) continue;
       for (const f of factsOf(key)) {
         f.override = String(r["state"]) as WordState;
         f.markedKnownInAnki = r["marked_anki"] === 1;
