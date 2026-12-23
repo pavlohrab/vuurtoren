@@ -693,15 +693,20 @@ for (const [title, stacked] of [
     await page.goto("/lesson?demo&day=kinds");
     await expect(page.locator(".practice-card .ex-ask")).toBeVisible();
     // The end's own styles are there now; the two buttons with a title of this length.
-    const [again, back, row] = await page.evaluate((name) => {
-      const host = document.body.appendChild(document.createElement("div"));
-      host.innerHTML = `<div class="ld" style="width:380px"><div class="ld-acts ld-acts-topic">
-        <button class="k-btn k-btn--secondary k-btn--lg">Practice again</button>
-        <a class="k-btn k-btn--primary k-btn--lg">Back to ${name}</a></div></div>`;
-      return ["button", "a", ".ld-acts"].map((of) =>
-        host.querySelector(of)!.getBoundingClientRect().toJSON(),
-      );
-    }, title);
+    const [again, back, row] = await page.evaluate(
+      ([name, under]) => {
+        const host = document.body.appendChild(document.createElement("div"));
+        // The filled button comes first in the page when the two stand under each other.
+        const ghost = `<button class="k-btn k-btn--secondary k-btn--lg">Practice again</button>`;
+        const filled = `<a class="k-btn k-btn--primary k-btn--lg">Back to ${name}</a>`;
+        host.innerHTML = `<div class="ld" style="width:380px"><div class="ld-acts ld-acts-topic">
+        ${under ? filled + ghost : ghost + filled}</div></div>`;
+        return ["button", "a", ".ld-acts"].map((of) =>
+          host.querySelector(of)!.getBoundingClientRect().toJSON(),
+        );
+      },
+      [title, stacked] as const,
+    );
     if (stacked) {
       expect(back!.bottom).toBeLessThanOrEqual(again!.top);
       expect(back!.width).toBe(row!.width);

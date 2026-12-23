@@ -1189,7 +1189,10 @@ describe("what Today said and what Start asks", () => {
       await ask();
       await kit.repo.append(answered(itemsOf(plan)[0]!.slice(2).split("\u0000")[0]!, AT_9));
       const v = await look(kit);
-      expect([v.counting, v.next]).toEqual([false, { index: 1, of: 2, left: 9, done: 1, cards: 0 }]);
+      expect([v.counting, v.next]).toEqual([
+        false,
+        { index: 1, of: 2, left: 9, done: 1, cards: 0 },
+      ]);
     });
   });
 });

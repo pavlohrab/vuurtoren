@@ -101,9 +101,9 @@
   visibility: hidden;
 }
 /* The end of a topic: a title that does not fit beside "Practice again" puts both buttons under
-   each other at full width, and the filled one, the last, comes first. */
+   each other at full width. TopicSummary then puts the filled one first. */
 .ld-acts-topic {
-  flex-wrap: wrap-reverse;
+  flex-wrap: wrap;
 }
 .ld-acts.ld-acts-topic > .k-btn {
   flex: 1 0 auto;

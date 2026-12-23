@@ -427,6 +427,26 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
   });
 
+  it("puts the filled button first for the keys when the two stand under each other", async () => {
+    // jsdom lays nothing out: each element stands under the one before it.
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 50;
+    });
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    const back = await screen.findByRole("link", { name: /^Back to/ });
+    const again = screen.getByRole("button", { name: "Practice again" });
+    expect(back.compareDocumentPosition(again)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    spy.mockRestore();
+  });
+
   it("ends a topic session with Practice done, the topic under it and its two numbers", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,

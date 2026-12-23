@@ -1,5 +1,5 @@
 /** The page after practicing one grammar topic: it counts for the topic only. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Count } from "@app/ui";
 import { plural } from "../../format.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -38,6 +38,37 @@ export function TopicSummary({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [cameAt]);
+  // Keys go the way the eye does: beside each other the filled button comes last, on top of the
+  // other it comes first.
+  const acts = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const row = acts.current!;
+    const look = () => {
+      const [a, b] = row.children as HTMLCollectionOf<HTMLElement>;
+      setStacked(a!.offsetTop !== b!.offsetTop);
+    };
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(look);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, []);
+  const again = (
+    <Button key="again" size="lg" onClick={onAgain}>
+      Practice again
+    </Button>
+  );
+  const back = (
+    <UpLink
+      key="back"
+      to="/grammar/$topic"
+      params={{ topic: topic.id }}
+      className="k-btn k-btn--primary k-btn--lg"
+    >
+      Back to {topic.title}
+    </UpLink>
+  );
   const number = (value: number, delay: number, label: string) => (
     <div>
       <b>
@@ -67,17 +98,8 @@ export function TopicSummary({
           skipped: no Dutch voice is available in this browser.
         </p>
       ) : null}
-      <div className="ld-acts ld-acts-topic">
-        <Button size="lg" onClick={onAgain}>
-          Practice again
-        </Button>
-        <UpLink
-          to="/grammar/$topic"
-          params={{ topic: topic.id }}
-          className="k-btn k-btn--primary k-btn--lg"
-        >
-          Back to {topic.title}
-        </UpLink>
+      <div className="ld-acts ld-acts-topic" ref={acts}>
+        {stacked ? [back, again] : [again, back]}
       </div>
     </Arriving>
   );

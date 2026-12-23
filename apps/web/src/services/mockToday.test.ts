@@ -196,7 +196,11 @@ describe("the demo's day moves on", () => {
     expect(t.next).toMatchObject({ index: 2, of: 4, done: 0 });
     expect(t.holds[1]).toMatchObject({ grammar: 8 });
     const next = (await s.startToday())!;
-    expect([next.lesson.index, next.exercises.length, next.before.done]).toEqual([2, t.next && "left" in t.next ? t.next.left : 0, 0]);
+    expect([next.lesson.index, next.exercises.length, next.before.done]).toEqual([
+      2,
+      t.next && "left" in t.next ? t.next.left : 0,
+      0,
+    ]);
     expect(await s.todayCounts()).toMatchObject({ counts: true, answers: 10 });
   });
 
