@@ -2,8 +2,10 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AIError } from "@app/ai";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
+import { AICheckError } from "../../services/errors.js";
 import { createMockServices } from "../../services/mock.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import type { AppServices } from "../../services/types.js";
@@ -54,5 +56,26 @@ describe("a lesson without a server", () => {
     fireEvent.click(screen.getByRole("button", { name: /talk now/ }));
     expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
     expect(answerExercise).not.toHaveBeenCalled();
+  });
+
+  it("an own sentence says it could not be checked, and the lesson goes on", async () => {
+    const compose: Exercise = {
+      id: "own-1",
+      kind: "compose",
+      skill: "recall",
+      key: "reis",
+      instruction: "Write your own sentence",
+      prompt: { text: "reis" },
+      answer: "reis",
+    };
+    const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
+    const { user, answerExercise } = await lesson([compose, gender]);
+    answerExercise.mockRejectedValueOnce(
+      new AICheckError(new AIError("Failed to fetch", "network")),
+    );
+    await user.type(screen.getByRole("textbox"), "Mijn reis was lang.");
+    await user.click(screen.getByRole("button", { name: /^Check/ }));
+    await user.click(await screen.findByRole("button", { name: /^Continue/ }));
+    expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
   });
 });

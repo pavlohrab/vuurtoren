@@ -1,7 +1,8 @@
-import { Mic, Square } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Mic } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Button } from "./Button.js";
 import { cn } from "./cn.js";
-import { shortcutBlocked } from "./ExerciseCard.js";
+import { shortcutBlocked, useFoot } from "./exercise/shared.js";
 import { micCause, micLine, type MicCause, type MicPlace } from "./microphone.js";
 
 /**
@@ -57,12 +58,19 @@ function useMicAgain(off: boolean, onBack: () => void) {
 }
 
 /** The mic for "Say this sentence": tap to talk, tap to stop; then what was heard is sent. */
+/** A press shorter than this is a tap: it starts, and the next one stops. */
+const TAP_MS = 300;
+
 export function SayIt({
   onHear,
   live,
   onHeard,
   micPlace,
   onBlocked,
+  onSkip,
+  onSkipAll,
+  serverLine,
+  onFoot,
 }: {
   onHear: ((recording: Blob) => Promise<string>) | undefined;
   live: { start: () => Promise<string>; stop: () => void } | undefined;
@@ -71,16 +79,22 @@ export function SayIt({
   micPlace: MicPlace;
   /** Speaking cannot work here, and why. */
   onBlocked?: (cause: MicCause) => void;
-  /** Not drawn yet: leave out this sentence, or all speaking, and what a missing server says. */
+  /** Leave out this sentence, or all speaking of the lesson. */
   onSkip?: () => void;
   onSkipAll?: () => void;
   serverLine?: string;
+  /** In a lesson: the button and the ways past go to the bottom bar. */
+  onFoot?: (foot: ReactNode) => void;
 }) {
   const [state, setState] = useState<"idle" | "on" | "listening">("idle");
   const [why, setWhy] = useState<string | null>(null);
   // The microphone can't work now: the button is off until something may have changed.
   const [blocked, setBlocked] = useState(false);
-  useMicAgain(blocked, () => setBlocked(false));
+  // It works again, so the line about it is no longer true.
+  useMicAgain(blocked, () => {
+    setBlocked(false);
+    setWhy(null);
+  });
   const noServer = !onHear && !live;
   const off = blocked || noServer;
   const lineId = useId();
@@ -97,6 +111,12 @@ export function SayIt({
   const liveRef = useRef(live);
   liveRef.current = live;
   const listeningLive = useRef(false);
+  // Counts the listens. One that was given up says and sends nothing.
+  const run = useRef(0);
+  // The finger or the space bar that is down now, and since when.
+  const press = useRef<number | null>(null);
+  // Held and let go before the microphone was ready, as during the system's question.
+  const letGo = useRef(false);
   useEffect(() => {
     // StrictMode unmounts and mounts again in development.
     alive.current = true;
@@ -130,18 +150,19 @@ export function SayIt({
   };
   /** The phone listens itself and stops after a pause, or on the second tap. */
   const startLive = async (l: NonNullable<typeof live>) => {
+    const mine = ++run.current;
     setState("on");
     listeningLive.current = true;
     try {
       const heard = await l.start().finally(() => (listeningLive.current = false));
-      if (!alive.current) return;
+      if (!alive.current || mine !== run.current) return;
       if (heard.trim()) onHeard(heard);
       else {
         setWhy("Nothing heard. Try again.");
         setState("idle");
       }
     } catch (err) {
-      if (!alive.current) return;
+      if (!alive.current || mine !== run.current) return;
       failed(
         err,
         err instanceof Error ? err.message : "Speech recognition didn't work. Try again.",
@@ -149,17 +170,21 @@ export function SayIt({
     }
   };
   const start = async () => {
-    if (asking.current) return;
+    if (asking.current || rec.current || listeningLive.current) return;
     setWhy(null);
+    letGo.current = false;
     if (live) return startLive(live);
+    const mine = ++run.current;
     let stream: MediaStream | null = null;
     try {
       asking.current = true;
-      stream = await navigator.mediaDevices
-        .getUserMedia({ audio: true })
-        .finally(() => (asking.current = false));
-      // Left while the browser asked: nothing would close this one later.
-      if (!alive.current) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } finally {
+        asking.current = false;
+      }
+      // Left, let go or gone elsewhere while the browser asked: nothing would close this one later.
+      if (!alive.current || letGo.current || mine !== run.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -213,43 +238,130 @@ export function SayIt({
     const r = rec.current;
     rec.current = null;
     if (!r) return;
+    const mine = run.current;
     setState("listening");
     try {
       const heard = await onHear!(await r.stop());
       // Gone meanwhile (the lesson ended): the answer belongs to no exercise now.
-      if (alive.current) onHeard(heard);
+      if (alive.current && mine === run.current) onHeard(heard);
     } catch {
       if (!alive.current) return;
       setWhy("Couldn't hear that. Try again.");
       setState("idle");
     }
   };
-  const press = () => {
+  /** A finger or the space bar goes down: start, or stop what a tap started. */
+  const down = () => {
+    if (off || state === "listening") return;
+    if (state === "on") return void stop();
+    press.current = Date.now();
+    void start();
+  };
+  /** It comes up, wherever it is by then. A tap leaves the microphone open. */
+  const up = () => {
+    const since = press.current;
+    press.current = null;
+    if (since === null || Date.now() - since < TAP_MS) return;
+    if (live || rec.current) void stop();
+    else letGo.current = true;
+  };
+  /** The M key, and a screen reader's click: as a tap. */
+  const tap = () => {
     if (off || state === "listening") return;
     void (state === "on" ? stop() : start());
   };
-  toggle.current = press;
-  return (
-    <div className="ex-say-it">
-      <button
-        type="button"
+  toggle.current = tap;
+  /** A call, another app or a touch taken away: close the microphone and send nothing. */
+  const giveUp = () => {
+    press.current = null;
+    if (!rec.current && !listeningLive.current) {
+      letGo.current = true;
+      return;
+    }
+    run.current++;
+    rec.current?.cancel();
+    rec.current = null;
+    if (listeningLive.current) live?.stop();
+    setState("idle");
+  };
+  const events = useRef({ up, giveUp });
+  events.current = { up, giveUp };
+  const onPhone = !!live;
+  useEffect(() => {
+    const lift = () => events.current.up();
+    const cancel = () => {
+      if (press.current !== null) events.current.giveUp();
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") events.current.giveUp();
+    };
+    // Android's own question takes the focus, and the phone's listening waits for it.
+    const away = () => {
+      if (!onPhone && rec.current) events.current.giveUp();
+    };
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", away);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pointerup", lift);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", away);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [onPhone]);
+  const line =
+    (noServer ? (serverLine ?? micLine("server", micPlace)) : why) ??
+    (state === "on" ? "Talking… tap to stop." : state === "listening" ? "Listening…" : "");
+  return useFoot(
+    onFoot,
+    <div className="ex-foot ex-say-it">
+      <p id={lineId} className="ex-mic-line" role="status">
+        {line}
+      </p>
+      <Button
+        variant="primary"
         className={cn("ex-mic", state === "on" && "on")}
-        disabled={state === "listening"}
-        aria-disabled={off || undefined}
+        aria-pressed={state === "on"}
+        aria-disabled={off || state === "listening" || undefined}
         aria-describedby={off ? lineId : undefined}
-        onClick={press}
-        aria-label={state === "on" ? "Stop and check" : "Start talking"}
+        onPointerDown={(ev) => {
+          if (ev.button === 0) down();
+        }}
+        onKeyDown={(ev) => {
+          // Enter is a click. Held down, it would start and stop over and over.
+          if (ev.key === "Enter" && ev.repeat) ev.preventDefault();
+          if (ev.key !== " ") return;
+          ev.preventDefault();
+          if (!ev.repeat) down();
+        }}
+        onKeyUp={(ev) => {
+          if (ev.key !== " ") return;
+          ev.preventDefault();
+          up();
+        }}
+        onClick={(ev) => {
+          if (ev.detail === 0) tap();
+        }}
+        onContextMenu={(ev) => ev.preventDefault()}
       >
-        {state === "on" ? <Square size={22} aria-hidden /> : <Mic size={26} aria-hidden />}
-      </button>
-      <span id={lineId} className="ex-hint" role="status">
-        {(noServer ? micLine("server", micPlace) : why) ??
-          (state === "on"
-            ? "Talking… tap to stop."
-            : state === "listening"
-              ? "Listening…"
-              : "Tap and say it.")}
-      </span>
-    </div>
+        <Mic size={18} aria-hidden />
+        Hold to speak
+      </Button>
+      {onSkip || onSkipAll ? (
+        <div className="ex-ways">
+          {onSkip ? (
+            <button type="button" className="ex-way" onClick={onSkip}>
+              Skip
+            </button>
+          ) : null}
+          {onSkipAll ? (
+            <button type="button" className="ex-way" onClick={onSkipAll}>
+              I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>,
   );
 }

@@ -998,7 +998,7 @@ describe("Practice session", () => {
         "Speaking needs the server that prepares texts. You can skip this one.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start talking" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Hold to speak" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -1028,7 +1028,7 @@ describe("Practice session", () => {
       const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
       const { answers, user } = setup([say, gender]);
       await beginRested(user);
-      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
       expect(
         await screen.findByText(/Settings → Apps → Vuurtoren → Permissions → Microphone/),
       ).toBeVisible();
@@ -1073,7 +1073,7 @@ describe("Practice session", () => {
       );
       const user = userEvent.setup();
       await beginRested(user);
-      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
       await user.click(await screen.findByRole("button", { name: "I said it right" }));
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "I said it right" })).not.toBeInTheDocument(),

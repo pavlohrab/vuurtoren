@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard } from "./ExerciseCard.js";
 import { MicError } from "./microphone.js";
@@ -26,7 +26,7 @@ function permission(state: PermissionState) {
   });
   return status;
 }
-const button = () => screen.getByRole("button", { name: "Start talking" });
+const button = () => screen.getByRole("button", { name: "Hold to speak" });
 const isOff = () => button().getAttribute("aria-disabled") === "true";
 const say = (over: Partial<Parameters<typeof SayIt>[0]> = {}) => (
   <SayIt onHear={vi.fn()} live={undefined} onHeard={vi.fn()} micPlace="browser" {...over} />
@@ -149,7 +149,8 @@ describe("SayIt when speaking cannot work", () => {
     fireEvent.focus(window);
     await act(async () => {});
     watch.disconnect();
-    expect(said).toEqual([NOT_ALLOWED]);
+    // Then it is taken away, which says nothing.
+    expect(said).toEqual([NOT_ALLOWED, ""]);
     expect(container.querySelectorAll('[role="status"],[role="alert"],[aria-live]')).toHaveLength(
       1,
     );
@@ -197,7 +198,7 @@ describe("SayIt after the microphone was allowed", () => {
     stop: vi.fn(),
   });
 
-  it("coming back from the settings turns the button on and keeps the line", async () => {
+  it("coming back from the settings turns the button on and takes the line away", async () => {
     const live = refusedThenHeard();
     const onHeard = vi.fn();
     render(say({ live, micPlace: "phone", onHeard }));
@@ -207,7 +208,7 @@ describe("SayIt after the microphone was allowed", () => {
     expect(isOff()).toBe(true);
     fireEvent.focus(window);
     expect(isOff()).toBe(false);
-    expect(screen.getByRole("status")).toHaveTextContent("Permissions → Microphone");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     await userEvent.click(button());
     expect(onHeard).toHaveBeenCalledWith("hallo");
   });
@@ -304,7 +305,7 @@ describe('"Say this sentence" after a refused microphone', () => {
 });
 
 describe("SayIt closes every microphone it opens", () => {
-  const stopButton = () => screen.getByRole("button", { name: "Stop and check" });
+  const stopButton = () => screen.getByRole("button", { name: "Hold to speak", pressed: true });
   const recording = async (ui = say()) => {
     const m = asking();
     const view = render(ui);
@@ -368,5 +369,148 @@ describe("SayIt closes every microphone it opens", () => {
     expect(m.track.stop).toHaveBeenCalled();
     await userEvent.click(stopButton());
     expect(onHeard).toHaveBeenCalledWith("hallo");
+  });
+});
+
+const settled = () => act(async () => {});
+const down = () => fireEvent.pointerDown(button(), { button: 0 });
+const up = (at: Element | Window = window) => fireEvent.pointerUp(at, { button: 0 });
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+describe("SayIt, holding and tapping", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const open = async (over: Partial<Parameters<typeof SayIt>[0]> = {}) => {
+    const m = asking();
+    const onHeard = vi.fn();
+    const onHear = vi.fn(async () => "hallo");
+    const view = render(say({ onHear, onHeard, ...over }));
+    return { ...m, ...view, onHear, onHeard };
+  };
+  const pressed = () => button().getAttribute("aria-pressed") === "true";
+
+  it("holding listens until you let go, also beside the button", async () => {
+    const m = await open();
+    down();
+    await m.allow();
+    expect(pressed()).toBe(true);
+    await wait(800);
+    up(document.body);
+    await settled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
+    expect(m.track.stop).toHaveBeenCalled();
+  });
+
+  it("a tap starts and a second tap stops", async () => {
+    const m = await open();
+    down();
+    await wait(100);
+    up();
+    await m.allow();
+    expect(pressed()).toBe(true);
+    await wait(2000);
+    down();
+    up();
+    await settled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
+    expect(pressed()).toBe(false);
+  });
+
+  it("the space bar holds and taps the same way", async () => {
+    const m = await open();
+    fireEvent.keyDown(button(), { key: " " });
+    await m.allow();
+    await wait(800);
+    fireEvent.keyDown(button(), { key: " ", repeat: true });
+    fireEvent.keyUp(button(), { key: " " });
+    await settled();
+    expect(m.onHeard).toHaveBeenCalledOnce();
+  });
+
+  it("let go while the system still asks: nothing is recorded, sent or said", async () => {
+    const m = await open();
+    down();
+    await wait(1500);
+    up();
+    await m.allow();
+    expect(m.track.stop).toHaveBeenCalled();
+    expect(pressed()).toBe(false);
+    expect(m.onHear).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ["the system takes the touch", () => fireEvent.pointerCancel(window)],
+    ["another window comes to the front", () => fireEvent.blur(window)],
+    [
+      "the page is hidden",
+      () => {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        fireEvent(document, new Event("visibilitychange"));
+      },
+    ],
+  ])("when %s, the microphone is closed and nothing is sent", async (_, happen) => {
+    const m = await open();
+    down();
+    await m.allow();
+    await wait(800);
+    happen();
+    await settled();
+    expect(m.track.stop).toHaveBeenCalled();
+    expect(pressed()).toBe(false);
+    expect(m.onHear).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it("the phone's listening is stopped and what comes after is dropped", async () => {
+    let end!: (heard: string) => void;
+    const live = {
+      start: vi.fn(() => new Promise<string>((ok) => (end = ok))),
+      stop: vi.fn(() => end("hallo")),
+    };
+    const onHeard = vi.fn();
+    render(say({ live, onHeard }));
+    down();
+    await wait(800);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    await settled();
+    expect(live.stop).toHaveBeenCalledOnce();
+    expect(onHeard).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});
+
+describe("SayIt's ways past and its lines", () => {
+  it("Skip leaves out one, I can't talk now leaves out all", async () => {
+    const skip = vi.fn();
+    const skipAll = vi.fn();
+    render(say({ onSkip: skip, onSkipAll: skipAll }));
+    await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect([skip.mock.calls.length, skipAll.mock.calls.length]).toEqual([1, 0]);
+    await userEvent.click(screen.getByRole("button", { name: /talk now/ }));
+    expect(skipAll).toHaveBeenCalledOnce();
+  });
+
+  const failing = async (err: Error, over: Partial<Parameters<typeof SayIt>[0]> = {}) => {
+    render(say({ live: { start: () => Promise.reject(err), stop: vi.fn() }, ...over }));
+    await userEvent.click(button());
+    return screen.getByRole("status").textContent;
+  };
+
+  it("a phone without Dutch speech says how to get it", async () => {
+    expect(await failing(new MicError("dutch"), { micPlace: "phone" })).toBe(
+      "This phone can't turn Dutch speech into text yet. Open your phone's settings, search for “speech” and download Dutch. You can skip this one.",
+    );
+  });
+
+  it("the Linux app without a microphone says what to check", async () => {
+    mic(new DOMException("", "NotFoundError"));
+    render(say({ micPlace: "linux" }));
+    await userEvent.click(button());
+    expect(screen.getByRole("status").textContent).toBe(
+      "Vuurtoren can't use a microphone on this computer. Check that a microphone is connected, or skip this exercise.",
+    );
   });
 });

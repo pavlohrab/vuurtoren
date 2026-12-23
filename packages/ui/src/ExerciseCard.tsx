@@ -195,18 +195,6 @@ function PromptText({
   );
 }
 
-/** The way past "Say this sentence": in a lesson in the bottom bar. */
-function SkipFoot({ onSkip, onFoot }: { onSkip: () => void; onFoot: ExerciseCardProps["onFoot"] }) {
-  return useFoot(
-    onFoot,
-    <div className="ex-foot">
-      <Button variant="ghost" onClick={onSkip}>
-        I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
-      </Button>
-    </div>,
-  );
-}
-
 /** One exercise: instruction, prompt, the answering control and, after answering, feedback. */
 export function ExerciseCard({
   exercise: e,
@@ -569,18 +557,16 @@ export function ExerciseCard({
       ) : null}
 
       {mode === "say" && !answered ? (
-        <>
-          <SayIt
-            onHear={onHear}
-            live={listenLive}
-            onHeard={(heard) => submit(heard)}
-            micPlace={micPlace}
-            {...(onSkip ? { onSkip } : {})}
-            {...(onSkipAll ? { onSkipAll } : {})}
-            {...(serverLine ? { serverLine } : {})}
-          />
-          {onSkipSpeaking ? <SkipFoot onSkip={onSkipSpeaking} onFoot={onFoot} /> : null}
-        </>
+        <SayIt
+          onHear={onHear}
+          live={listenLive}
+          onHeard={(heard) => submit(heard)}
+          micPlace={micPlace}
+          {...(onSkip ? { onSkip } : {})}
+          {...((onSkipAll ?? onSkipSpeaking) ? { onSkipAll: onSkipAll ?? onSkipSpeaking! } : {})}
+          {...(serverLine ? { serverLine } : {})}
+          {...(onFoot ? { onFoot } : {})}
+        />
       ) : null}
 
       {mode === "typed" || mode === "dictation" ? (

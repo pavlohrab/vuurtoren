@@ -25,6 +25,7 @@
 @import "./pageHead.css";
 @import "./lessonFrame.css";
 @import "./exercise/exercise.css";
+@import "./sayIt.css";
 @import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
@@ -2268,34 +2269,6 @@ svg.lucide {
 .ex-pair--miss {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-}
-.ex-say-it {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-}
-.ex-mic {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: none;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.ex-mic.on {
-  background: var(--danger);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 20%, transparent);
-}
-.ex-mic:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
-}
-.ex-mic[aria-disabled="true"] {
-  cursor: default;
 }
 .ex-diff {
   text-decoration-color: var(--danger);
