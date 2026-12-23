@@ -119,8 +119,8 @@ export function Session({
   useSteadyExercise(cardRef, feedback !== null);
 
   // Android Back in a lesson is the ×: the same check, then the result with its way back. While it
-  // asks, Back goes back to the lesson.
-  useBackClose(!confirmEnd, requestEnd);
+  // asks, Back goes back to the lesson. The × stays in the list then, under an open word card.
+  useBackClose(true, requestEnd);
   useBackClose(confirmEnd, cancelEnd);
 
   useEffect(() => {

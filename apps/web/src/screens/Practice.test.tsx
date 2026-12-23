@@ -7,6 +7,7 @@ import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import { play as playSound } from "../practice/feel.js";
+import { closeTopmost } from "../shell/backStack.js";
 import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
@@ -849,6 +850,34 @@ describe("Practice session", () => {
     await begin(user);
     await user.keyboard("{Escape}"); // nothing answered yet: ends straight away
     expect(await screen.findByText("No exercises were answered.")).toBeInTheDocument();
+  });
+
+  it("Back closes the word card first, also after End the session? was refused", async () => {
+    const choices = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice");
+    const { user } = setup(choices);
+    await begin(user);
+    await screen.findByRole("button", { name: "End session" });
+    await user.keyboard("1");
+    const token = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("#content .k-tok[role=button]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    await user.click(token);
+    const panel = screen.getByRole("complementary", { name: "Inspector" });
+    const asks = () => screen.queryByRole("group", { name: "End the session?" });
+    const back = () => act(() => void closeTopmost());
+    await waitFor(() => expect(panel).not.toHaveAttribute("inert"));
+    await user.click(screen.getByRole("button", { name: "End session" }));
+    expect(asks()).toBeInTheDocument();
+    back();
+    expect(asks()).toBeNull();
+    expect(panel).not.toHaveAttribute("inert");
+    back();
+    expect(asks()).toBeNull();
+    expect(panel).toHaveAttribute("inert");
+    back();
+    expect(asks()).toBeInTheDocument();
   });
 
   it("confirms Escape after an answer, then ends with the answer in the summary", async () => {
