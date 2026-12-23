@@ -41,11 +41,11 @@ async function tiles(page: Page, sentence: string) {
   for (const w of sentence.split(" ")) await words.getByRole("button", { name: w }).click();
   await page.getByRole("button", { name: /^Check/ }).click();
 }
-/** Answers, then goes on. A question and its result take no tap in their first 300 ms. */
+/** Answers, then goes on. A question takes no tap in its first 300 ms, and its result none in 400. */
 async function answer(page: Page, act: () => Promise<void>) {
   await act();
   await expect(page.locator(".ex-continue")).toBeVisible();
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(450);
   await page.locator(".ex-continue").click();
 }
 

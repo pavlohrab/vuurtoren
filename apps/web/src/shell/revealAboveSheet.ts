@@ -29,6 +29,8 @@ const SHEET_PEEK = 0.3;
 /** The new word card's peek, at most half the screen. */
 const CARD_PEEK = 401;
 const MARGIN = 24;
+/** In a lesson the room over the card is low: as far as an answer keeps from the panel (result.css). */
+const LESSON_MARGIN = 10;
 
 /** The peek's height: measured into `--sheet-peek` (useBottomSheet.ts), else a guess. */
 function peekHeight(sheet: HTMLElement): number {
@@ -61,12 +63,14 @@ function sheetTop(): number | null {
 }
 
 /** Where the lesson or the page stood before the card moved it, and what was on it then. */
-let stood: { box: HTMLElement; kept: Element | null; top: number } | null = null;
+let stood: { box: HTMLElement; kept: Element | null; top: number; text: number } | null = null;
+/** The part of the panel after an answer that scrolls inside it. */
+const panelText = (panel: Element | null) => panel?.querySelector<HTMLElement>(".k-result-text");
 
 /** Once per card: a second word does not move the place to go back to. */
 function remember(box: HTMLElement, kept: Element | null): void {
   if (stood?.box !== box || stood.kept?.isConnected === false)
-    stood = { box, kept, top: box.scrollTop };
+    stood = { box, kept, top: box.scrollTop, text: panelText(kept)?.scrollTop ?? 0 };
 }
 
 /**
@@ -77,7 +81,11 @@ export function standBack(): void {
   const was = stood;
   stood = null;
   if (!was?.box.isConnected || was.kept?.isConnected === false) return;
-  const back = () => void (was.box.scrollTop = was.top);
+  const text = panelText(was.kept);
+  const back = () => {
+    was.box.scrollTop = was.top;
+    if (text) text.scrollTop = was.text;
+  };
   back();
   // A smooth scroll that still ran takes one more step after this one.
   requestAnimationFrame(() => {
@@ -87,15 +95,16 @@ export function standBack(): void {
 
 export function revealAboveSheet(target: Element | null): void {
   if (!target) return;
-  const lesson = target.closest<HTMLElement>(".k-lesson-scroll");
-  const band = lesson?.querySelector<HTMLElement>(".ex-strip") ?? null;
+  // The panel after an answer stands under the part of the lesson that scrolls.
+  const frame = target.closest(".k-lesson");
+  const lesson = frame?.querySelector<HTMLElement>(".k-lesson-scroll");
+  const band = frame?.querySelector<HTMLElement>(".ex-strip") ?? null;
   if (lesson) remember(lesson, band);
   const was = band?.getBoundingClientRect();
   requestAnimationFrame(() => {
     if (lesson) {
-      if (!cardSheet()) return;
       revealInLesson(lesson, band, target);
-      if (band && was && band.closest(".practice-move"))
+      if (band && was && cardSheet() && band.dataset["motion"] === "on")
         flipFrom(band, was, { duration: MOTION.slow, property: "translate" });
       return;
     }
@@ -115,12 +124,12 @@ export function revealAboveSheet(target: Element | null): void {
 }
 
 /**
- * A lesson's frame ends at the card's peek (index.css) and its result stands there. The question
- * scrolls clear of the result, or the tapped word when it is not in the result.
+ * A lesson's frame ends at the card's peek, or beside its column on a computer (index.css), and the
+ * panel after an answer at the frame's end. A word of the panel is scrolled to inside it, and the
+ * question stays in sight over it. A word of the question is kept in sight itself.
  */
 function revealInLesson(lesson: HTMLElement, band: HTMLElement | null, target: Element): void {
   const inBand = !!band?.contains(target);
-  // A long result scrolls in itself on a phone on its side.
   if (inBand) target.scrollIntoView({ block: "nearest" });
   const el = inBand
     ? (lesson.querySelector(".ex-prompt") ?? lesson.querySelector(".ex-ask"))
@@ -128,7 +137,7 @@ function revealInLesson(lesson: HTMLElement, band: HTMLElement | null, target: E
   if (!el) return;
   const room = lesson.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  const under = r.bottom - (band?.getBoundingClientRect().top ?? room.bottom);
+  const under = r.bottom + LESSON_MARGIN - room.bottom;
   // Its first line stays in sight when it is higher than the room.
   const by = Math.min(Math.max(under, 0), r.top - room.top);
   if (by) lesson.scrollBy({ top: by, behavior: scrollBehavior() });

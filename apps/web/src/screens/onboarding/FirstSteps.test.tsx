@@ -27,9 +27,10 @@ describe("TryPractice", () => {
       await user.click(pick);
       const check = screen.queryByRole("button", { name: "Check" });
       if (check) await user.click(check);
-      await user.click(
-        await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
-      );
+      const go = await screen.findByRole("button", { name: i < 2 ? /^Continue/ : /^Next/ });
+      // The panel takes no press in its first 400 ms.
+      await new Promise((r) => setTimeout(r, 410));
+      await user.click(go);
     }
     expect(await screen.findByText("2 of 3 right")).toBeVisible();
     expect(onDone).not.toHaveBeenCalled();

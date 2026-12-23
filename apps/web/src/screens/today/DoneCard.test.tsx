@@ -34,10 +34,10 @@ function later<T>() {
 /** Answers `n` exercises of the demo's lesson right: the right choice moves by one each time. */
 async function answer(n: number, from = 0) {
   for (let i = from; i < from + n; i++) {
-    const exercise = await screen.findByRole("region", { name: "Exercise" });
+    await screen.findByRole("region", { name: "Exercise" });
     const before = document.querySelector(".practice-card")!.textContent;
     await userEvent.keyboard(String((i % 4) + 1));
-    await within(exercise).findByRole("button", { name: /^(Continue|Finish)/ });
+    await screen.findByRole("button", { name: /^(Continue|Finish)/ });
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(document.querySelector(".practice-card")?.textContent).not.toBe(before),

@@ -13,6 +13,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -24,7 +25,7 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
@@ -44,6 +45,10 @@ export interface ExerciseFeedback {
   note?: string;
   /** "Use it": the learner's sentence put right, when it wasn't. */
   better?: string;
+  /** A wrong choice: one line with both words and their meanings. */
+  line?: string;
+  /** The answer moved the word up a rung; `first` when this device says so for the first time. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 export interface ExerciseCardProps {
@@ -51,11 +56,11 @@ export interface ExerciseCardProps {
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
   checking?: boolean;
-  /** Said under a typed answer that could not be checked, with what the learner can do. */
-  notice?: ReactNode;
   /** The answer that was submitted (kept for colouring the choice buttons). */
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
+  /** The typed text or the tiles changed. */
+  onEdit?: () => void;
   onContinue: () => void;
   /** A new word's card: "I know it" before "Got it". */
   onKnown?: () => void;
@@ -91,6 +96,12 @@ export interface ExerciseCardProps {
   onTick?: () => void;
   /** The not-quite sound, for a pair that doesn't match. */
   onMiss?: () => void;
+  /** Said after a miss that comes back, for an exercise about a grammar topic. */
+  topicBack?: string;
+  /** "I said it right" was not saved: the panel says so, and the miss stays. */
+  saveError?: string;
+  /** Said the first time a word moves up to Write. */
+  toWrite?: (word: string) => string;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
   comesBack?: boolean;
   /** Tiles fly between the pool and the sentence (Practice's Movement; never with reduced motion). */
@@ -109,9 +120,10 @@ export interface ExerciseCardProps {
   keys?: boolean;
   /**
    * Takes the main button of a kind to the lesson's bottom bar; null when the card goes. It keeps
-   * its identity from render to render. Without it the button stands under the answers.
+   * its identity from render to render. Without it the button stands under the answers. With
+   * `result` it is the panel after an answer, which stands in the bar's place.
    */
-  onFoot?: (foot: ReactNode) => void;
+  onFoot?: (foot: ReactNode, result?: boolean) => void;
 }
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
@@ -199,7 +211,9 @@ export function ExerciseCard({
   exercise: e,
   feedback,
   checking = false,
-  notice,
+  topicBack,
+  saveError,
+  onEdit,
   submitted,
   onSubmit,
   onContinue,
@@ -221,6 +235,7 @@ export function ExerciseCard({
   sayDutch = false,
   onTick,
   onMiss,
+  toWrite,
   comesBack = false,
   again = false,
   onAnother,
@@ -318,13 +333,16 @@ export function ExerciseCard({
     if (!answered && (mode === "typed" || mode === "dictation")) inputRef.current?.focus();
   }, [e.id, answered, mode]);
 
+  const edited = useEffectEvent(() => onEdit?.());
+  useEffect(() => edited(), [text, picked]);
+
   // A check that ended without a result leaves the learner in the field (sending blurred it).
   const wasChecking = useRef(checking);
   useEffect(() => {
     if (wasChecking.current && !checking && !answered)
-      inputRef.current?.focus({ preventScroll: !!notice });
+      inputRef.current?.focus({ preventScroll: true });
     wasChecking.current = checking;
-  }, [checking, answered, notice]);
+  }, [checking, answered]);
 
   // The Dutch that is shown after answering: the whole sentence when there is one.
   const resultDutch =
@@ -390,8 +408,6 @@ export function ExerciseCard({
   // give the answer away).
   const sayFirst =
     (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say") && onSpeak;
-  // "Use it" with something to put right: the word was right, the sentence almost.
-  const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Cards and new words → Practice).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
@@ -541,6 +557,7 @@ export function ExerciseCard({
           submit={submit}
           onSpeak={onSpeak}
           say={say}
+          motion={motion}
         />
       ) : null}
 
@@ -603,7 +620,6 @@ export function ExerciseCard({
             setText={setText}
             inputRef={inputRef}
           />
-          {notice}
           <AnswerFoot
             e={e}
             mode={mode}
@@ -615,34 +631,36 @@ export function ExerciseCard({
             onFoot={onFoot}
           />
         </>
-      ) : !answered ? (
-        notice
       ) : null}
 
       {feedback ? (
-        <Result
-          e={e}
-          feedback={feedback}
-          mode={mode}
-          streak={streak}
-          missed={missed}
-          submitted={submitted}
-          betterSentence={betterSentence}
-          writingFeedback={writingFeedback}
-          onSpeak={onSpeak}
-          say={say}
-          resultSpeech={resultSpeech}
-          spoken={spoken}
-          resultDutch={resultDutch}
-          onWord={onWord}
-          comesBack={comesBack}
-          topic={topic}
-          onTryAgain={onTryAgain}
-          onSaidRight={onSaidRight}
-          onAnother={onAnother}
-          onContinue={onContinue}
-          continueLabel={continueLabel}
-        />
+        <ResultPlace onFoot={onFoot}>
+          <Result
+            e={e}
+            feedback={feedback}
+            mode={mode}
+            streak={streak}
+            submitted={submitted}
+            writingFeedback={writingFeedback}
+            onSpeak={onSpeak}
+            say={say}
+            spoken={spoken}
+            resultDutch={resultDutch}
+            onWord={onWord}
+            comesBack={comesBack}
+            topic={topic}
+            topicBack={topicBack}
+            toWrite={toWrite}
+            saveError={saveError}
+            onTryAgain={onTryAgain}
+            onSaidRight={onSaidRight}
+            onAnother={onAnother}
+            onContinue={onContinue}
+            continueLabel={continueLabel}
+            motion={motion}
+            keys={keys}
+          />
+        </ResultPlace>
       ) : null}
     </section>
   );

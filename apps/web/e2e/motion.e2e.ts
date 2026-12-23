@@ -85,6 +85,8 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
     return null;
   });
   expect(first).toBe("scale(0.6)");
+  // The panel takes no press in its first 400 ms.
+  await page.waitForTimeout(450);
   await cont.click();
   await expect(place).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
   await expect(card).toHaveCount(1);

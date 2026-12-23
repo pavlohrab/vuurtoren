@@ -2,7 +2,7 @@
  * Exercise generators. Each returns an Exercise or null when the word lacks the data the
  * kind needs. Pure: all randomness comes from the injected rng.
  */
-import { distractors } from "./distractors.js";
+import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { occurrences, rankSentences, targetSurface, wordCount } from "./sentences.js";
@@ -29,7 +29,8 @@ function base(
   rest: Omit<Exercise, "id" | "kind" | "skill" | "key">,
 ): Exercise {
   const id = `${kind}:${word.key}:${Math.floor(rng() * 36 ** 6).toString(36)}`;
-  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...rest };
+  const named = word.pos === "NOUN" && word.article ? { named: withArticle(word) } : {};
+  return { id, kind, skill: SKILL_OF[kind], key: word.key, ...named, ...rest };
 }
 
 const withArticle = (w: WordData) =>
@@ -76,6 +77,16 @@ const metSentence = (word: WordData): { sentence?: string } => {
   return s ? { sentence: s.text } : {};
 };
 
+/** The word that each choice belongs to, for the line under a wrong one. */
+function pairOf(choices: readonly { w: WordData; out: string }[]): Pick<Exercise, "pairOf"> {
+  const pairs = choices.flatMap(({ w, out }) =>
+    w.glosses[0] && (w.pos !== "NOUN" || w.article)
+      ? [[out, { nl: withArticle(w), en: w.glosses[0] }] as const]
+      : [],
+  );
+  return { pairOf: Object.fromEntries(pairs) };
+}
+
 /**
  * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
  * sentence from Anki or a text that the word was met in.
@@ -83,12 +94,13 @@ const metSentence = (word: WordData): { sentence?: string } => {
 const meaningChoice: Generator = (word, pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
-  const wrong = distractors(word, pool, 3, rng, "gloss");
+  const wrong = wrongChoices(word, pool, 3, rng, "gloss");
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("meaning-choice", word, rng, {
     instruction: "Choose the meaning",
     prompt: { text: withArticle(word), ...metSentence(word) },
-    choices: shuffle([gloss, ...wrong], rng),
+    choices: shuffle([gloss, ...wrong.map((c) => c.out)], rng),
+    ...pairOf([{ w: word, out: gloss }, ...wrong]),
     answer: gloss,
   });
 };
@@ -97,12 +109,13 @@ const meaningChoice: Generator = (word, pool, rng) => {
 const wordChoice: Generator = (word, pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
-  const wrong = distractors(word, pool, 3, rng, "lemma");
+  const wrong = wrongChoices(word, pool, 3, rng, "lemma");
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("word-choice", word, rng, {
     instruction: `Which Dutch word means “${gloss}”?`,
     prompt: { text: gloss, speak: withArticle(word) },
-    choices: shuffle([word.lemma, ...wrong], rng),
+    choices: shuffle([word.lemma, ...wrong.map((c) => c.out)], rng),
+    ...pairOf([{ w: word, out: word.lemma }, ...wrong]),
     answer: word.lemma,
   });
 };

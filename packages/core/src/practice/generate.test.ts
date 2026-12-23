@@ -30,6 +30,37 @@ describe("meaning-choice", () => {
   });
 });
 
+describe("the word of each choice", () => {
+  const withArticles = pool.map((w) => ({ ...w, article: "de" as const }));
+  const hond = word("hond", { article: "de", glosses: ["dog", "hound"] });
+
+  it.each(["meaning-choice", "word-choice"] as const)("%s has it for all", (kind) => {
+    const e = generate(kind, hond, withArticles, rng())!;
+    expect(Object.keys(e.pairOf!).sort()).toEqual([...e.choices!].sort());
+    expect(e.pairOf![e.answer]).toEqual({ nl: "de hond", en: "dog" });
+  });
+
+  it("a noun without its article has none", () => {
+    const e = generate("meaning-choice", hond, pool, rng())!;
+    expect(Object.keys(e.pairOf!)).toEqual(["dog"]);
+  });
+});
+
+describe("the word as it is named after an answer", () => {
+  const over = { sentences: [sentence("De hond slaapt.", "hond")], glosses: ["dog"] };
+
+  it("has its article in a typed exercise too", () => {
+    const hond = word("hond", { ...over, article: "de" });
+    expect(generate("cloze-typed", hond, [], rng())!.named).toBe("de hond");
+  });
+
+  it("is not there without a known article, or for a verb", () => {
+    expect(generate("cloze-typed", word("hond", over), [], rng())!.named).toBeUndefined();
+    const verb = word("lopen", { pos: "VERB", glosses: ["to walk"] });
+    expect(generate("write", verb, [], rng())!.named).toBeUndefined();
+  });
+});
+
 describe("meaning-choice in a sentence (S63)", () => {
   const hond = (sentences: WordData["sentences"]) => word("hond", { glosses: ["dog"], sentences });
   const inSentence = (w: WordData) =>

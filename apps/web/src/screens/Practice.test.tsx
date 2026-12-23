@@ -81,6 +81,17 @@ function arrived() {
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
 }
 
+/** This browser has no Dutch voice: a dictation is not in the lesson's number. */
+const PLAYABLE = MOCK_EXERCISES.filter((e) => e.kind !== "dictation").length;
+
+/** Presses a button on the panel after an answer, once it takes presses (400 ms). */
+async function onPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const button = await screen.findByRole("button", { name });
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+  await user.click(button);
+}
+
 async function begin(user: ReturnType<typeof userEvent.setup>) {
   // The page has no Start of its own: a lesson of the options starts from its address (?start=1).
   const there = await waitFor(
@@ -217,7 +228,7 @@ describe("Practice start view", () => {
     await screen.findByText(e.instruction);
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
     finishCount();
     const go = await screen.findByRole("button", { name: "Continue · 10 exercises" });
@@ -238,7 +249,7 @@ describe("Practice start view", () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
     const { user } = setup();
     await begin(user);
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     expect(document.querySelector(".k-lesson-counts .k-count")).toHaveAttribute(
       "data-motion",
       "off",
@@ -249,9 +260,9 @@ describe("Practice start view", () => {
   it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     await toGrammarAndBack(history);
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     expect(services.startPractice).toHaveBeenCalledTimes(1);
   });
@@ -384,7 +395,7 @@ describe("Practice session", () => {
     const user = userEvent.setup();
     await beginRested(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
     expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
@@ -417,7 +428,7 @@ describe("Practice session", () => {
     await place("1 of 1");
     arrived();
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await onPanel(user, "Finish");
     await user.click(
       await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
     );
@@ -537,7 +548,9 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice?start=1", { comesBack: true });
     await begin(user);
     await user.keyboard(String(ex.choices!.findIndex((c) => c !== ex.answer) + 1));
-    expect(await screen.findByText(/It comes back at the end/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("This word comes back at the end of the lesson."),
+    ).toBeInTheDocument();
     // Continue: the missed word's second go comes next, marked.
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/Missed earlier/)).toBeInTheDocument();
@@ -555,7 +568,7 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice?start=1", { another: async () => more });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     // The last question: the extra one comes, the lesson doesn't end.
     expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
@@ -568,7 +581,7 @@ describe("Practice session", () => {
     const { user } = setup(list, "/practice?start=1", { another: async () => null });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
@@ -596,8 +609,7 @@ describe("Practice session", () => {
     await begin(user);
     const wrong = list[0]!.choices!.findIndex((c) => c !== list[0]!.answer) + 1;
     await user.keyboard(String(wrong));
-    expect(await fed(/^Not quite$/)).toBeInTheDocument();
-    expect(screen.getByText(/Answer:/)).toHaveTextContent("canal");
+    expect(await fed(/^Not quite\. The answer is the canal\.$/)).toBeInTheDocument();
     expect(answers[0]!.answer).toBe(list[0]!.choices![wrong - 1]);
     // choices are locked now
     await user.keyboard("1");
@@ -857,7 +869,7 @@ describe("Practice session", () => {
       const user = userEvent.setup();
       await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
-      await user.click(await screen.findByRole("button", { name: "I said it right" }));
+      await onPanel(user, "I said it right");
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "I said it right" })).not.toBeInTheDocument(),
       );
@@ -884,7 +896,7 @@ describe("Practice session", () => {
     });
     await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
     // The slide on fake timers: no real timer races a timeout.
     vi.useFakeTimers();
@@ -1032,10 +1044,11 @@ describe("Practice session", () => {
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
-      const { user } = setup(choices);
+      // Without the correcting line, which stands in the place of the word and its speaker.
+      const { user } = setup(choices.map((e) => ({ ...e, pairOf: {} })));
       await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
+      await user.keyboard("2");
+      expect(await fed(/^Not quite\./)).toBeInTheDocument();
       await user.keyboard("{Tab}");
       // The speaker in the band; the prompt's speaker has the same name.
       const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
@@ -1452,7 +1465,9 @@ describe("a sentence the AI can't check", () => {
       "Ik fiets.{Enter}",
     );
     const alert = await screen.findByRole("alert");
-    arrived();
+    // The panel takes presses 400 ms after it came.
+    later += 401;
+    vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
     return alert;
   }
 
@@ -1465,7 +1480,11 @@ describe("a sentence the AI can't check", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(field()).toHaveValue("Ik fiets.");
     expect(field()).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    // Reached with Tab between the field and Check.
+    const on = screen.getByRole("button", { name: "Continue" });
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(field().compareDocumentPosition(on)).toBe(after);
+    expect(on.compareDocumentPosition(screen.getByRole("button", { name: "Check" }))).toBe(after);
     // Nothing to fix in Settings for this cause.
     expect(screen.queryByRole("link", { name: "AI settings →" })).not.toBeInTheDocument();
     // While it checks again, the error and Continue are gone.
@@ -1480,7 +1499,7 @@ describe("a sentence the AI can't check", () => {
     const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
     const { user } = await failing([choice, sentence("fiets")]);
     await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await onPanel(user, "Continue");
     await write(user);
     arrived();
     // The last one: the button says Finish, as the lesson's own does.

@@ -1,12 +1,15 @@
 /**
- * The hit note and the translation in the feedback strip after an exercise ("Not quite", "Yes")
- * are text: at least 4.5:1 on the strip in the light and the dark theme. Read from styles.css,
- * so a change to a token or to the strip's tint is checked too.
+ * The title, the small lines and the note in the panel after an exercise are text: at least 4.5:1
+ * on the plain and on the green panel, in the light and the dark theme, and so is Continue on its
+ * green. Read from the CSS, so a change to a token or to the panel's tint is checked too.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = ["styles.css", "lessonFrame.css", "exercise/result.css"]
+  .map((f) => readFileSync(`src/${f}`, "utf8"))
+  .join("\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as Rgb;
@@ -26,7 +29,7 @@ const contrast = (a: Rgb, b: Rgb) => {
 /** The tokens of a block that starts at `from` (the first definition of each after it). */
 function tokens(from: number): Record<string, Rgb> {
   const out: Record<string, Rgb> = {};
-  for (const name of ["surface", "ink", "ink-muted", "success", "danger"]) {
+  for (const name of ["surface-2", "sheet", "ink", "success"]) {
     const m = new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`).exec(css.slice(from));
     out[name] = hex(m![1]!);
   }
@@ -58,13 +61,25 @@ const THEMES = {
   dark: tokens(css.indexOf(':root[data-theme="dark"]')),
 };
 
-describe("feedback strip", () => {
-  for (const [theme, t] of Object.entries(THEMES))
-    for (const strip of ["right", "wrong"])
-      for (const text of ["explanation", "translation"])
-        it(`${theme}, ${strip}: .ex-${text} is at least 4.5:1`, () => {
-          const bg = colour(declared(`.ex-strip--${strip}`, "background"), t);
-          const ink = colour(declared(`.ex-strip .ex-${text}`, "color"), t);
+const PANELS = { right: '.k-result[data-tone="right"]', wrong: ".k-result" };
+
+describe("the panel after an answer", () => {
+  for (const [theme, t] of Object.entries(THEMES)) {
+    for (const [tone, panel] of Object.entries(PANELS))
+      it(`${theme}, ${tone}: its small lines are at least 4.5:1`, () => {
+        const bg = colour(declared(panel, "background"), t);
+        for (const line of [".ex-comes", ".ex-moved", ".ex-translation", ".ex-metin", ".k-link"]) {
+          const ink = colour(declared(`.k-result ${line}`, "color"), t);
           expect(contrast(ink, bg)).toBeGreaterThanOrEqual(4.5);
-        });
+        }
+      });
+    it(`${theme}: the title and Continue are at least 4.5:1 on their green`, () => {
+      const bg = colour(declared(PANELS.right, "background"), t);
+      const title = declared(".k-result.ex-strip--right .k-result-title", "color");
+      expect(contrast(colour(title, t), bg)).toBeGreaterThanOrEqual(4.5);
+      const button = `${PANELS.right} .k-btn--primary`;
+      const fill = colour(declared(button, "background"), t);
+      expect(contrast(colour(declared(button, "color"), t), fill)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

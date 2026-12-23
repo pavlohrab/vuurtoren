@@ -2,6 +2,7 @@ import type { Exercise } from "@app/core";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { Mark, type Mode, SpeakButton } from "./shared.js";
+import { Sparks } from "./Sparks.js";
 
 interface ChoicesProps {
   e: Exercise;
@@ -12,6 +13,7 @@ interface ChoicesProps {
   submit: (answer: string) => void;
   onSpeak: ExerciseCardProps["onSpeak"];
   say: (text: string, rate?: number) => void;
+  motion: boolean;
 }
 
 /** The answers to pick from, de or het among them. */
@@ -24,6 +26,7 @@ export function Choices({
   submit,
   onSpeak,
   say,
+  motion,
 }: ChoicesProps) {
   return (
     <div
@@ -44,6 +47,7 @@ export function Choices({
             key={c}
             type="button"
             className={cn("ex-choice", state && `ex-choice--${state}`)}
+            data-result={state === "idle" ? undefined : state}
             disabled={answered}
             aria-pressed={answered && c === submitted ? true : undefined}
             onClick={() => submit(c)}
@@ -55,7 +59,12 @@ export function Choices({
             >
               {c}
             </span>
-            {state === "right" || state === "wrong" ? <Mark right={state === "right"} /> : null}
+            {state === "right" || state === "wrong" ? (
+              <span className="ex-mark-place">
+                <Mark right={state === "right"} />
+                {motion && state === "right" && c === submitted ? <Sparks /> : null}
+              </span>
+            ) : null}
           </button>
         );
         return e.kind === "word-choice" && onSpeak ? (

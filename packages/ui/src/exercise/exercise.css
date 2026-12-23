@@ -40,14 +40,14 @@
   font-size: 13px;
   line-height: 1.45;
 }
-:root .k-lesson .ex-card > :not(.ex-strip) .ex-say {
+:root .k-lesson .ex-card .ex-say {
   width: 44px;
   height: 44px;
   border: 1px solid var(--line-strong);
   border-radius: 0;
   background: none;
 }
-:root .k-lesson .ex-card > :not(.ex-strip) .ex-say > svg {
+:root .k-lesson .ex-card .ex-say > svg {
   width: 18px;
   height: 18px;
 }
@@ -145,12 +145,38 @@
   flex: none;
   width: 18px;
   height: 18px;
-  margin-left: auto;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* At the end of its answer. The sparks leave from its middle. */
+.ex-mark-place {
+  position: relative;
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.ex-sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.ex-sparks i {
+  position: absolute;
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--known);
+  opacity: 0;
+}
+.ex-sparks i:nth-child(even) {
+  background: var(--accent);
 }
 .ex-mark--right {
   color: var(--known-ink);
@@ -397,10 +423,34 @@
 }
 
 /* ---------- Movement ---------- */
+/* A right answer turns green in --dur, its tick draws, one ring leaves the answer, and the sparks
+   leave the tick as it finishes. After a miss the chosen answer shakes (the app's index.css), and
+   the right one turns green 200 ms later, with its tick and nothing else. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-mark--right path {
     stroke-dasharray: 1;
-    animation: ex-mark-draw var(--dur) var(--ease-out) 150ms backwards;
+    animation: ex-mark-draw var(--dur) var(--ease-out) var(--mark-delay, 150ms) backwards;
+  }
+  .practice-move .ex-card--missed .ex-choice--right {
+    --mark-delay: 200ms;
+    transition-delay: 200ms;
+  }
+  .practice-move .ex-card:not(.ex-card--missed) .ex-choice--right {
+    position: relative;
+  }
+  .practice-move .ex-card:not(.ex-card--missed) .ex-choice--right::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: ex-ring var(--dur-slow) var(--ease-out) 150ms;
+  }
+  .practice-move .ex-sparks i {
+    animation:
+      ex-spark-fly var(--dur-slow) var(--ease-out) calc(300ms + var(--d)) both,
+      ex-spark-fade var(--dur-slow) linear calc(300ms + var(--d)) both;
   }
   .practice-move .ex-filled {
     animation: ex-fill var(--dur-fast) var(--ease-out);
@@ -409,6 +459,36 @@
 @keyframes ex-mark-draw {
   from {
     stroke-dashoffset: 1;
+  }
+}
+@keyframes ex-ring {
+  from {
+    box-shadow: 0 0 0 0 var(--known);
+    opacity: 0.7;
+  }
+  to {
+    box-shadow: 0 0 0 3px var(--known);
+    opacity: 0;
+  }
+}
+@keyframes ex-spark-fly {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: translate(var(--x), var(--y));
+  }
+}
+@keyframes ex-spark-fade {
+  0% {
+    opacity: 0;
+  }
+  1%,
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 @keyframes ex-fill {

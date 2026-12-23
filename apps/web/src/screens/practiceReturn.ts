@@ -19,6 +19,9 @@ export interface LiveLesson<E, A> {
   /** `SessionState.missed` and `before`, so that the counts go on too. */
   missed: ReadonlySet<string>;
   before: { done: number; right: number };
+  /** `SessionState.retried` and `secondGoes`: an open Try again goes on as one. */
+  retried: ReadonlySet<string>;
+  secondGoes: ReadonlyMap<string, string>;
   listening: boolean;
 }
 

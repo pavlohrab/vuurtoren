@@ -8,6 +8,7 @@ import {
   type ItemState,
   type Skill,
   SKILL_OF,
+  UNGRADED,
   pairCardsIn,
 } from "@app/core";
 import { checkAnswer, gradeAttempt, practiceStats, review } from "../practice/engine.js";
@@ -25,12 +26,25 @@ function ex(
   return { id: `mock-${key}-${kind}`, kind, skill: SKILL_OF[kind], key, instruction, ...rest };
 }
 
+/** The words of the demo's meaning choices. */
+export const MOCK_MEANINGS = {
+  canal: { nl: "de gracht", en: "canal" },
+  garden: { nl: "de tuin", en: "garden" },
+  bridge: { nl: "de brug", en: "bridge" },
+  shed: { nl: "de schuur", en: "shed" },
+};
+
 /** One of every kind first, then more of the common ones. */
 export const MOCK_EXERCISES: Exercise[] = [
   ex("meaning-choice", "gracht", "Choose the meaning", {
     prompt: { text: "de gracht" },
     choices: ["canal", "garden", "bridge", "shed"],
     answer: "canal",
+    pairOf: MOCK_MEANINGS,
+    metIn: {
+      text: "Ze woont in Utrecht, een mooie stad met veel grachten.",
+      title: "Een dag in Utrecht",
+    },
   }),
   ex("cloze-typed", "brug", "Type the missing word", {
     prompt: {
@@ -112,6 +126,12 @@ export const MOCK_EXERCISES: Exercise[] = [
     prompt: { text: "nemen" },
     choices: ["to take", "to name", "to give", "to need"],
     answer: "to take",
+    pairOf: {
+      "to take": { nl: "nemen", en: "to take" },
+      "to name": { nl: "noemen", en: "to name" },
+      "to give": { nl: "geven", en: "to give" },
+      "to need": { nl: "nodig hebben", en: "to need" },
+    },
   }),
 ];
 
@@ -184,6 +204,7 @@ export function createMockPractice(wait: () => Promise<void>) {
   const items = new Map<string, ItemState>();
   for (const s of seedStates(Date.now())) items.set(`${s.key}|${s.skill}`, s);
   let lastAnswer: number | null = null;
+  let movedUp = false;
 
   return {
     async practiceOverview(): Promise<PracticeOverview> {
@@ -257,11 +278,15 @@ export function createMockPractice(wait: () => Promise<void>) {
       const id = `${exercise.key}|${exercise.skill}`;
       const next = review(items.get(id), exercise.key, exercise.skill, grade, Date.now());
       items.set(id, next);
+      // The first right answer to a word shows how a word moves up.
+      const moves = checked.correct && !movedUp && !UNGRADED.has(exercise.kind);
+      if (moves) movedUp = true;
       return {
         grade,
         correct: checked.correct,
         ...(checked.note ? { note: checked.note } : {}),
         next,
+        ...(moves ? { movedUp: { rung: 2 as const, first: true } } : {}),
       };
     },
   };

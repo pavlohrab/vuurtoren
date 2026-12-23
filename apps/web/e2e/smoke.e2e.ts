@@ -61,6 +61,8 @@ async function answerOneExercise(page: Page): Promise<void> {
   const cont = page.getByRole("button", { name: /Continue/ });
   const second = place.and(page.locator('[aria-valuetext^="2 of "]'));
   await expect(cont.or(second)).toBeVisible();
+  // The panel takes no press in its first 400 ms.
+  await page.waitForTimeout(450);
   if (await cont.isVisible()) await cont.click();
   await expect(second).toBeVisible();
 }

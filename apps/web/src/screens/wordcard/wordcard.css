@@ -40,6 +40,33 @@
   -webkit-line-clamp: 2;
 }
 
+/* A phone on its side: the meaning comes right under the word, with the form beside it, so that it
+   shows over the foot when the card opens. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .k-sheet .wc-peek {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    margin-top: -4px;
+  }
+  .k-sheet .wc-peek > .wc-mean {
+    order: -1;
+    min-width: 0;
+  }
+  .k-sheet .wc-peek > .k-wc-sentence {
+    flex: 1 0 100%;
+  }
+  .k-sheet .k-wc .wc-mean .card-meaning,
+  .k-sheet .k-wc .wc-peek > .wc-form {
+    margin: 0;
+  }
+  .k-sheet[data-size="peek"]:not([data-moving]) .wc-mean p.card-meaning,
+  .k-sheet[data-moving] .k-wc:not([data-up]) .wc-mean p.card-meaning {
+    -webkit-line-clamp: 1;
+  }
+}
+
 .k-wc .wc-word {
   margin-top: 20px;
   padding-top: 16px;
