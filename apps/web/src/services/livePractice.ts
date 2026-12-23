@@ -461,10 +461,13 @@ const textVersion = (t: StoredText): string =>
     ":",
   );
 
-/** Create the practice part of AppServices. */
+/** The practice skills are tuned this long after the start, or when a lesson opens. */
+const TUNE_AFTER_MS = 20_000;
+
 /** Below this many known words a learner is a beginner: no perfect or past tense yet. */
 const BEGINNER_KNOWN = 800;
 
+/** Create the practice part of AppServices. */
 export function createLivePractice(deps: LivePracticeDeps) {
   /** The running lesson's input, for a missed word's second go. */
   let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
@@ -477,13 +480,39 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
     now: clock,
   });
-  /** Languages whose skills were checked for tuning in this session. */
-  const tuneChecked = new Set<string>();
+  /**
+   * Languages whose skills wait to be checked for tuning, or were in this session. The check reads
+   * every answer, so it waits until the app has started, or until a lesson has opened.
+   */
+  const tuneAt = performance.now() + TUNE_AFTER_MS;
+  const tuneChecked = new Map<string, "waits" | "done">();
   /** Tune the skills that are due, once a session, in the background (never awaited). */
-  function tuneInBackground(lang: string): void {
-    if (!deps.optimizer || tuneChecked.has(lang)) return;
-    tuneChecked.add(lang);
+  function tuneNow(lang: string): void {
+    if (!deps.optimizer || tuneChecked.get(lang) === "done") return;
+    tuneChecked.set(lang, "done");
     void tuning.autoTune(lang).catch((e: unknown) => console.warn("Practice tuning failed:", e));
+  }
+  function tuneLater(lang: string): void {
+    if (!deps.optimizer || tuneChecked.has(lang)) return;
+    tuneChecked.set(lang, "waits");
+    setTimeout(() => tuneNow(lang), Math.max(0, tuneAt - performance.now()));
+  }
+
+  /**
+   * The parameters the running lesson began with. They stay for its answers when a tuning ends
+   * during it, here or on another device.
+   */
+  let lessonParams: {
+    lang: string;
+    params: Promise<ReadonlyMap<Skill, readonly number[]>>;
+  } | null = null;
+  /** Open a lesson: what `build` makes, and the tuning after it, so the lesson does not wait. */
+  async function openLesson(build: () => Promise<Exercise[]>): Promise<Exercise[]> {
+    const lang = await deps.lang();
+    lessonParams = { lang, params: tuning.params(lang) };
+    const lesson = await build();
+    tuneNow(lang);
+    return lesson;
   }
 
   /** In-memory copy of practice_items per language (avoids re-reading every answer). */
@@ -540,7 +569,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.practiceLog(lang, 1),
       cardWords(lang),
     ]);
-    tuneInBackground(lang);
+    tuneLater(lang);
     const live = scheduledItems(items, infos, carded);
     const planned = await plannedItems(lang, live, now);
     // What was learned in practice stays learned when the word has a card.
@@ -1933,7 +1962,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     if (!itemCache.has(lang)) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(exercise.key, exercise.skill));
-    const params = (await tuning.params(lang)).get(exercise.skill);
+    const inUse = lessonParams?.lang === lang ? lessonParams.params : tuning.params(lang);
+    const params = (await inUse).get(exercise.skill);
     const next =
       exercise.repeat && prev
         ? prev
@@ -1999,12 +2029,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
   return {
     practiceOverview,
     practiceLadder,
-    startPractice,
-    startTopicPractice,
+    startPractice: (opts?: PracticeOptions) => openLesson(() => startPractice(opts)),
+    startTopicPractice: (opts: TopicPracticeOptions) => openLesson(() => startTopicPractice(opts)),
     topicPracticeReady,
     freshCount,
     countTopics,
-    lessonFromRefs,
+    lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
+      openLesson(() => lessonFromRefs(...a)),
     answerExercise,
     comeBack,
     anotherExample,

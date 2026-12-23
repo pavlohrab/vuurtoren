@@ -6,18 +6,20 @@ import {
   practiceParamsKey,
   review,
   studyDayStart,
+  type Exercise,
   type WordState,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { NlpError, type NlpClient, type PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createLiveGrammar } from "./liveGrammar.js";
 import { chunkText } from "./liveTexts.js";
 import { createLiveServices } from "./live.js";
 import { KNOWN_KINDS, createLivePractice, locateWord } from "./livePractice.js";
 import { toEloAnswers } from "./lessonSignals.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import type { RunOptimizer } from "../native/optimizer.js";
 
 const WORDS: [string, string, string, WordState][] = [
   ["huis", "house", "het", "known"],
@@ -250,6 +252,113 @@ describe("live practice", () => {
       review(undefined, first!.key, "gender", right.grade, at).stability,
       3,
     );
+  });
+
+  describe("tuning the skills by itself", () => {
+    const TUNED = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 8 ? w + 0.5 : w));
+    /** 400 answers in one skill, so it is due, and an optimizer that waits for `finish`. */
+    async function withDueSkill() {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      onTestFinished(() => void vi.useRealTimers());
+      const { repo } = await setup();
+      const start = Date.now() - 200 * 86_400_000;
+      await repo.appendAll(
+        Array.from({ length: 400 }, (_, i): AppEvent => {
+          const [key, at] = [`w${i % 80}`, start + i * 86_400_000 * 0.4];
+          return {
+            type: "ExerciseAnswered",
+            lang: "nl",
+            key,
+            skill: "gender",
+            kind: "gender",
+            grade: "good",
+            correct: true,
+            ms: 1000,
+            at,
+            state: review(undefined, key, "gender", "good", at),
+          };
+        }),
+      );
+      let finish = () => {};
+      const optimizer = vi.fn(
+        () =>
+          new Promise<Awaited<ReturnType<RunOptimizer>>>((done) => {
+            finish = () =>
+              done({
+                params: TUNED,
+                reviews: 400,
+                logLoss: 0.3,
+                rmse: 0.05,
+                previousLogLoss: 0.4,
+                previousRmse: 0.05,
+                improved: true,
+              });
+          }),
+      );
+      const before = new Map((await repo.practiceItems("nl")).map((i) => [i.key, i]));
+      const log = vi.spyOn(repo, "practiceLog");
+      const practice = createLivePractice({
+        repo,
+        lang: async () => "nl",
+        model: async () => repo.learnerModel("nl"),
+        dictionary: async (lemmas) =>
+          Object.fromEntries(
+            lemmas.map((w) => [w, [{ pos: "noun", glosses: [w], article: "de" }]]),
+          ),
+        composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: "de" }),
+        data: {
+          forms: async () => ({}),
+          sentences: async () => ({}),
+          similar: async () => ({}),
+          degraded: () => false,
+        } as unknown as PracticeData,
+        optimizer,
+      });
+      /** Reads of the whole answer log. */
+      const reads = () => log.mock.calls.filter(([, n]) => n !== 1).length;
+      /** Answers right; true when the word is scheduled with the tuned parameters. */
+      const tunedFor = async (ex: Exercise) => {
+        const attempt = { exerciseId: ex.id, answer: ex.answer, hintsUsed: 0, ms: 1500 };
+        const { next, grade } = await practice.answerExercise(ex, attempt);
+        const was = before.get(ex.key);
+        const by = (params?: readonly number[]) =>
+          review(was, ex.key, "gender", grade, next!.lastReview!, params).stability;
+        expect(by(TUNED)).not.toBeCloseTo(by(), 1);
+        expect([by(TUNED), by()]).toContain(next!.stability);
+        return next!.stability === by(TUNED);
+      };
+      return { practice, optimizer, reads, tunedFor, finish: () => finish() };
+    }
+
+    it("waits 20 s after the start, however often the overview is read", async () => {
+      const t = await withDueSkill();
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(t.reads()).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      await vi.waitFor(() => expect(t.optimizer).toHaveBeenCalledTimes(1));
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(t.reads()).toBe(1);
+    });
+
+    it("starts when a lesson opens, and that lesson keeps the values it began with", async () => {
+      const t = await withDueSkill();
+      await t.practice.practiceOverview();
+      const lesson = await t.practice.startPractice({ size: 5, skills: ["gender"] });
+      expect(lesson.length).toBeGreaterThan(1);
+      await vi.waitFor(() => expect(t.optimizer).toHaveBeenCalledTimes(1));
+      expect(await t.tunedFor(lesson[0]!)).toBe(false);
+      t.finish();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(t.optimizer).toHaveBeenCalledTimes(1);
+      expect(await t.tunedFor(lesson[1]!)).toBe(false);
+      const next = await t.practice.startPractice({ size: 5, skills: ["gender"] });
+      const other = next.find((e) => e.key !== lesson[0]!.key && e.key !== lesson[1]!.key)!;
+      expect(await t.tunedFor(other)).toBe(true);
+    });
   });
 
   it("is empty when no word is being learned or known", async () => {

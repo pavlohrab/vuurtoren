@@ -1068,7 +1068,7 @@ The FSRS optimizer is `fsrs-rs` compiled to WebAssembly (`@open-spaced-repetitio
 
 It runs by itself when the app opens. The first time is once the history holds 400 answers. After that it runs every 30 days (when there are new answers) or after 500 new answers, but not within a day of the last tuning on any device. **Optimize now** in Settings runs it at once and shows the reviews used and the log loss and RMSE before and after.
 
-**Practice skills** are tuned the same way, each on its own answers (`practiceTuning.ts` in `apps/web/src/services`, `packages/core/src/practice/tuning.ts`). A word's first answer in a skill counts as its learning answer, and the same rule decides when, first at 400 answers and then every 30 days or after 500 new answers. The parameters are stored like the cards', under the key `<language>:practice:<skill>`. New parameters apply from the next answer, and earlier practice answers are not replayed.
+**Practice skills** are tuned the same way, each on its own answers (`practiceTuning.ts` in `apps/web/src/services`, `packages/core/src/practice/tuning.ts`). A word's first answer in a skill counts as its learning answer, and the same rule decides when, first at 400 answers and then every 30 days or after 500 new answers. The parameters are stored like the cards', under the key `<language>:practice:<skill>`. The check runs 20 s after the app starts or when a lesson opens, whichever is first. New parameters are saved together and apply from the next lesson, and earlier practice answers are not replayed.
 
 ### 7.5 Word commands
 

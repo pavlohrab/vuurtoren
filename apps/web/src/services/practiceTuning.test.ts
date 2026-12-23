@@ -206,6 +206,31 @@ describe("practice skill tuning", () => {
     expect((await r.fsrsParams(practiceParamsKey("nl", "recall")))?.historySize).toBe(400);
   });
 
+  it("the skills change together, once all are tuned; one that fails holds up none", async () => {
+    const r = await freshRepo();
+    const last = Math.max(
+      await answer(r, "recall", 80, 5),
+      await answer(r, "gender", 80, 5, T0, "g"),
+      await answer(r, "listening", 80, 5, T0, "l"),
+    );
+    const { run } = fakeOptimizer({ trained: 0.3, current: 0.4 });
+    const during: number[] = [];
+    let calls = 0;
+    const tuning = createPracticeTuning({
+      repo: r,
+      now: () => last + DAY,
+      optimizer: async (seqs, current) => {
+        during.push((await tuning.params("nl")).size);
+        if (++calls === 2) throw new Error("stopped");
+        return run(seqs, current);
+      },
+    });
+    const tuned = await tuning.autoTune("nl");
+    expect(during).toEqual([0, 0, 0]);
+    expect(tuned).toHaveLength(2);
+    expect([...(await tuning.params("nl")).keys()].sort()).toEqual([...tuned].sort());
+  });
+
   it("does nothing without an optimizer", async () => {
     const r = await freshRepo();
     await answer(r, "recall", 80, 5);
