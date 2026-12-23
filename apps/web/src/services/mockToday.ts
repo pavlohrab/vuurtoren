@@ -226,6 +226,7 @@ export function createMockToday(
       return {
         plan: p,
         progress,
+        counting: false,
         size: LESSON_SIZE,
         minutes: minutesFor(progress.total, PACE),
         minutesLeft: minutesFor(progress.left, PACE),
@@ -234,6 +235,7 @@ export function createMockToday(
         ...lessonsOf(p),
       };
     },
+    todayCounted: () => wait(),
     async startToday() {
       await wait();
       if (!here()) return null;

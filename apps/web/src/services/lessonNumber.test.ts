@@ -15,6 +15,7 @@ import type { AppEvent } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { lessonCounts } from "../screens/lessonCounts.js";
 import { initSession } from "../screens/practiceSession.js";
+import type { TodayView } from "./types.js";
 import { practicableTopics } from "./grammarLevels.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -62,6 +63,10 @@ interface Learner {
   marked: number;
   ignored: number;
   grammar: boolean;
+  /** Usable sentences of each topic, where 40 are counted. */
+  sentences: number;
+  /** The language server is away until this many lessons are done. */
+  offline: number;
   /** Words due in two or three skills while their card waits. */
   twoSkills: number;
   /** Words due in two skills without any card. */
@@ -98,6 +103,8 @@ function learner(seed: number): Learner {
     marked: seed % 2 ? upTo(rng, 3) : 0,
     ignored: upTo(rng, 2),
     grammar: seed % 3 !== 2,
+    sentences: pick(rng, [0, 3, 5, 6, 40, 40]),
+    offline: seed % 6 === 1 ? 1 + upTo(rng, 2) : 0,
     twoSkills: upTo(rng, 5),
     noCard: upTo(rng, 2),
     twoCards: upTo(rng, 2),
@@ -183,12 +190,13 @@ function setUp(l: Learner, o: Partial<Kit> = {}) {
   const noSentence = (w: string) => w.startsWith("kaal") || w.startsWith("niets");
   const starter = dueItems(l.items, DAY0 - DAY);
   const marked = names("weet", l.marked);
-  const topics = l.grammar ? Object.fromEntries(TOPICS.map((t) => [t, 40])) : {};
+  const topics = (n: number) => (l.grammar ? Object.fromEntries(TOPICS.map((t) => [t, n])) : {});
   return todaySetup({
     profile: l.anki ? { mode: "connected" } : {},
     settings: { lessonSize: l.lessonSize, minutesPerDay: l.minutes },
-    topicCounts: topics,
-    topicSentences: topics,
+    topicCounts: topics(40),
+    topicSentences: topics(l.sentences),
+    offline: l.offline > 0,
     events: [
       { type: "SettingChanged", key: "start:nl", value: DAY0 - 40 * DAY },
       ...usedApp(),
@@ -290,6 +298,18 @@ async function answerOnReview(kit: TodayKit, line: string) {
   });
 }
 
+/** What Today says once it knows it: until then it gives no number for a grammar lesson. */
+async function told(kit: TodayKit, line: string): Promise<TodayView> {
+  const first = (await kit.services.today())!;
+  first.plan.steps.forEach((s) => expect(s.items.length, line).toBeGreaterThan(0));
+  expect(first.holds.includes(null) || first.next?.left === null, line).toBe(first.counting);
+  if (!first.counting) return first;
+  await kit.services.todayCounted();
+  const view = (await kit.services.today())!;
+  expect([view.counting, view.holds.includes(null)], line).toEqual([false, false]);
+  return view;
+}
+
 /** Every lesson of the day, from the first Start to the last. */
 async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
   const rng = createRng(l.seed + 1000);
@@ -304,7 +324,13 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       if (done % 2) on = other;
     }
     for (let i = 0; i < l.ignored && !done; i++) await changeAWord(on, rng);
-    const view = (await on.services.today())!;
+    // The server comes back, and a minute later it is asked again.
+    on.server.offline = done < l.offline;
+    on.clock.set(on.clock.now() + 2 * MIN);
+    let view = await told(on, where);
+    // Without another look Start opens what this one said, whatever is made since.
+    await on.services.todayCounted();
+    if (rng() < 0.5) view = await told(on, where);
     expect(view.holds, where).toHaveLength(view.progress.lessons);
     const start = await on.services.startToday(l.ai ? { aiSentences: true } : {});
     if (!start) {
@@ -330,8 +356,11 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       if (again) await answer(on, again, rng() > 0.2);
     }
     const after = (await on.services.today())!;
-    expect(view.progress.left - after.progress.left, line).toBe(chosen.length);
-    expect(total(after.holds[at]!), line).toBe(total(holds));
+    // A grammar lesson that the server gives back since that look is new in the day.
+    const back = after.progress.total - view.progress.total;
+    expect(l.offline ? Math.min(back, 0) : back, line).toBe(0);
+    expect(view.progress.left + back - after.progress.left, line).toBe(chosen.length);
+    if (!back) expect(total(after.holds[at]!), line).toBe(total(holds));
     if (rng() < 0.3) await answerOnReview(on, line);
     if (++done > 40) throw new Error(`${where}: the day does not end`);
   }

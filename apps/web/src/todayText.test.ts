@@ -38,6 +38,7 @@ function view(o: Of): TodayView {
       lessonsLeft,
       steps: [],
     },
+    counting: false,
     size,
     minutes: Math.round(o.total / 2),
     minutesLeft: Math.round((o.total - o.done) / 2),

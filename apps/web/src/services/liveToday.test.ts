@@ -563,7 +563,7 @@ describe("what is done", () => {
     const fromA1 = async (events: AppEvent[]) =>
       (
         await look(await setup({ starter: starterList(1, 20), events: [...usedApp(), ...events] }))
-      ).holds.map((h) => h.from);
+      ).holds.map((h) => h!.from);
     expect(await fromA1([])).toEqual(["A1", "A1"]);
     expect(await fromA1([saved(["w1"])])).toEqual([null, "A1"]);
   });
@@ -1040,10 +1040,14 @@ describe("the day's grammar", () => {
       deps: {
         practice: {
           freshCount: async (id) => (id === "modal-verbs" ? 90 : 0),
-          lessonFromRefs: async (refs) =>
-            refs.map(
-              (r) => ({ id: r, kind: "scramble", topic: "negation", fromTopic: true }) as never,
+          lessonFromRefs: async () => [],
+          grammarAhead: async (refs) => ({
+            exercises: refs.map(
+              (r) => ({ id: r, kind: "scramble", topic: "negation", planRefs: [r] }) as never,
             ),
+            unreachable: false,
+            opened: () => undefined,
+          }),
         },
       },
     });

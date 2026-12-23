@@ -38,23 +38,30 @@ export interface LessonSlot {
   refs: ItemRef[];
 }
 
-/** A grammar topic is one lesson at every lesson size. */
-function stepLessons(step: PlanStep, size: number): number {
-  return step.kind === "grammar" ? 1 : lessonCount(step.items.length, size);
+/** Items of the plan that no lesson asks. */
+export interface NotInLessons {
+  /** No exercise stands for them, so they are in no number. */
+  out?: ReadonlySet<ItemRef>;
+  /** Cards that only Review can ask: in the day's count. */
+  review?: ReadonlySet<ItemRef>;
 }
 
-function stepSlots(step: PlanStep, size: number): LessonSlot[] {
+/** A grammar topic is one lesson at every lesson size. A lesson with nothing to ask is none. */
+function stepSlots(step: PlanStep, size: number, not: NotInLessons): LessonSlot[] {
   const { kind, items } = step;
-  const count = stepLessons(step, size);
+  const count = kind === "grammar" ? 1 : lessonCount(items.length, size);
+  // Cut before anything is left out, so that no item moves to another lesson.
   return Array.from({ length: count }, (_, i) => ({
     step: kind,
-    refs: items.slice(i * size, i === count - 1 ? items.length : (i + 1) * size),
-  }));
+    refs: items
+      .slice(i * size, i === count - 1 ? items.length : (i + 1) * size)
+      .filter((r) => !not.out?.has(r) && !not.review?.has(r)),
+  })).filter((s) => s.refs.length > 0);
 }
 
 /** The day's lessons in lesson order: one of words and one of grammar in turn, words first. */
-export function lessonSlots(plan: DayPlan, size: number): LessonSlot[] {
-  const slotsOf = (steps: PlanStep[]) => steps.flatMap((s) => stepSlots(s, size));
+export function lessonSlots(plan: DayPlan, size: number, not: NotInLessons = {}): LessonSlot[] {
+  const slotsOf = (steps: PlanStep[]) => steps.flatMap((s) => stepSlots(s, size, not));
   const words = slotsOf(plan.steps.filter((s) => s.kind !== "grammar"));
   const grammar = slotsOf(plan.steps.filter((s) => s.kind === "grammar"));
   const turns = Array.from({ length: Math.max(words.length, grammar.length) }, (_, i) => i);
@@ -90,16 +97,24 @@ export interface PlanProgress {
   steps: StepProgress[];
 }
 
-export function planProgress(plan: DayPlan, facts: DoneFacts, size: number): PlanProgress {
-  const steps = plan.steps.map((s) => ({
-    kind: s.kind,
-    total: s.items.length,
-    done: s.items.filter((r) => isDone(r, facts)).length,
-    lessons: stepLessons(s, size),
-  }));
+export function planProgress(
+  plan: DayPlan,
+  facts: DoneFacts,
+  size: number,
+  not: NotInLessons = {},
+): PlanProgress {
+  const steps = plan.steps.map((s) => {
+    const items = s.items.filter((r) => !not.out?.has(r));
+    return {
+      kind: s.kind,
+      total: items.length,
+      done: items.filter((r) => isDone(r, facts)).length,
+      lessons: stepSlots(s, size, not).length,
+    };
+  });
   const total = steps.reduce((a, s) => a + s.total, 0);
   const done = steps.reduce((a, s) => a + s.done, 0);
-  const slots = lessonSlots(plan, size);
+  const slots = lessonSlots(plan, size, not);
   return {
     total,
     done,
@@ -123,8 +138,13 @@ export interface NextLesson {
 }
 
 /** The lessons with an undone item, in lesson order; none when the day is done. */
-export function openLessons(plan: DayPlan, facts: DoneFacts, size: number): NextLesson[] {
-  const slots = lessonSlots(plan, size);
+export function openLessons(
+  plan: DayPlan,
+  facts: DoneFacts,
+  size: number,
+  not: NotInLessons = {},
+): NextLesson[] {
+  const slots = lessonSlots(plan, size, not);
   return slots.flatMap((slot, i) => {
     const refs = [...new Set(slot.refs)].filter((r) => !isDone(r, facts));
     if (refs.length === 0) return [];
