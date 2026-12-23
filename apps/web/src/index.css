@@ -1611,6 +1611,14 @@
   background: var(--line);
   pointer-events: none;
 }
+/* Hint and Check stand on the frame itself, as Review's answers do. */
+.practice-card .ex-foot {
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+}
+.practice-card .ex-foot::before {
+  content: none;
+}
 .practice-card .ex-strip[data-writing-feedback] {
   position: relative;
   overflow-wrap: anywhere;
