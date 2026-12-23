@@ -116,8 +116,11 @@ export interface Words {
   day: number;
   /** How much of the day was done. */
   done: number;
+  total: number;
   html: Map<string, string>;
   sun: string | null;
+  /** The quiet way on under Continue reading, as it stood when the page was left. */
+  read?: string | undefined;
 }
 const todaysSun = (card: Element) =>
   card.closest(".td-page")?.querySelector(".td-week svg > path:last-child") ?? null;
@@ -126,15 +129,29 @@ export function wordsOf(card: Element, view: TodayView): Words {
   const html = new Map<string, string>();
   for (const line of [...LINES, COUNT]) {
     const el = card.querySelector(line);
-    if (el && !el.querySelector(".td-bar")) html.set(line, el.innerHTML);
+    if (!el || el.querySelector(".td-bar")) continue;
+    const copy = el.cloneNode(true) as Element;
+    for (const ghost of copy.querySelectorAll(".td-ghost")) ghost.remove();
+    html.set(line, copy.innerHTML);
   }
   return {
     day: view.plan.day,
     done: view.progress.done,
+    total: view.progress.total,
     html,
     sun: todaysSun(card)?.getAttribute("data-mark") ?? null,
   };
 }
+
+/** The filled way on under Continue reading, or the quiet one. */
+const wayOn = (card: Element, filled: boolean) =>
+  card
+    .closest(".td-page")
+    ?.querySelector<HTMLElement>(`.td-reading .cr-go.${filled ? "k-btn--primary" : "k-link"}`);
+export const quietWayOn = (card: Element) => wayOn(card, false)?.outerHTML;
+
+/** Continue reading fills this long after the light has landed, ms. */
+const READ_LAG = 150;
 
 const SPARKS = [[-21, -10, 0], [-6, -22, 30], [12, -17, 15], [22, -4, 45], [14, 12, 25]] as const; // prettier-ignore
 
@@ -301,7 +318,7 @@ export function playBeam(
       ],
       { duration: MOTION.reward, delay: land - 80, easing: MOTION.easeOut, fill: "both" },
     );
-    if (p.lamp && fire) {
+    if ((play.last || p.lamp) && fire) {
       const [box, r] = [beam.getBoundingClientRect(), fire.getBoundingClientRect()];
       SPARKS.forEach(([x, y, wait], i) => {
         const spark = add(beam, "span", i % 2 ? "td-spark td-spark--a" : "td-spark");
@@ -330,6 +347,24 @@ export function playBeam(
     }
 
     const { old } = p;
+    const filled = play.last ? wayOn(card, true) : null;
+    // The button is there from the start, so a tap reaches it. Its quiet look lies over it.
+    if (filled && old?.read && old.day === p.view.plan.day) {
+      const quiet = add(filled.parentElement!, "div", "td-ghost");
+      quiet.innerHTML = old.read;
+      Object.assign(quiet.style, { left: `${filled.offsetLeft}px`, top: `${filled.offsetTop}px` });
+      run(quiet, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: 120,
+        delay: land + READ_LAG,
+        easing: MOTION.easeOut,
+        fill: "both",
+      });
+      run(filled, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: MOTION.base,
+        delay: land + READ_LAG,
+        easing: MOTION.easeOut,
+      });
+    }
     if (old?.day === p.view.plan.day) {
       for (const line of [...LINES, COUNT]) {
         const el = card.querySelector<HTMLElement>(line);
@@ -407,4 +442,38 @@ export function playBeam(
   // The layer of weather takes 640 ms from the landing: a tap ends that too.
   const rest = new Promise((r) => setTimeout(r, p.moves ? land + 640 : 2 * FADE));
   void Promise.allSettled([rest, ...all.map((a) => a.finished)]).then(clear);
+}
+
+/** A sync changed the count while the card stands: the number rolls to the new one. */
+export function rollCount(card: HTMLElement, old: Words, view: TodayView): void {
+  const { done, total } = view.progress;
+  if (old.day !== view.plan.day || (old.done === done && old.total === total)) return;
+  const now = card.querySelector<HTMLElement>(`${COUNT} b`);
+  const before = document.createElement("span");
+  before.innerHTML = old.html.get(COUNT) ?? "";
+  const was = before.querySelector("b");
+  if (!now || !was || typeof now.animate !== "function") return;
+  if (was.textContent === now.textContent) return;
+  const way = done < old.done ? -1 : 1;
+  const o = { duration: MOTION.slow, easing: MOTION.easeOut };
+  was.className = "td-ghost";
+  was.setAttribute("inert", "");
+  was.setAttribute("aria-hidden", "true");
+  Object.assign(was.style, { left: `${now.offsetLeft}px`, top: `${now.offsetTop}px` });
+  now.parentElement!.append(was);
+  const gone = was.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: `translateY(${-60 * way}%)` },
+    ],
+    { ...o, fill: "forwards" },
+  );
+  now.animate(
+    [
+      { opacity: 0, transform: `translateY(${60 * way}%)` },
+      { opacity: 1, transform: "none" },
+    ],
+    o,
+  );
+  void gone.finished.catch(() => undefined).then(() => was.remove());
 }

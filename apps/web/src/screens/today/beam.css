@@ -39,12 +39,19 @@
   background: var(--accent);
 }
 .td-plate > .k-plate,
-.td-count {
+.td-count,
+.td-reading .cr-text {
   position: relative;
+}
+.td-count b {
+  display: inline-block;
 }
 :root .td-page .td-ghost {
   position: absolute;
   min-height: 0;
   margin: 0;
   pointer-events: none;
+}
+:root .td-page .td-ghost > .cr-go {
+  margin: 0;
 }

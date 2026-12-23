@@ -17,6 +17,8 @@ import {
   lessonsDone,
   playBeam,
   playOf,
+  quietWayOn,
+  rollCount,
   wordsOf,
   writeShown,
 } from "./beamPlay.js";
@@ -73,6 +75,8 @@ const LATE_MS = 2000;
 /** Shows once on the card what the lesson that just ended did, and draws the weather for it. */
 function useBeamPlay(view: TodayView | null) {
   const card = useRef<HTMLElement>(null);
+  /** The card has shown its count on this visit: a change of it now is a sync's. */
+  const counted = useRef(false);
   const moves = moving(useFeel());
   const weather = useWeather(view !== null, (now) => {
     const play = playOf(view);
@@ -85,7 +89,12 @@ function useBeamPlay(view: TodayView | null) {
     stood = wordsOf(card.current, view);
     const play = playOf(view);
     writeShown({ day: view.plan.day, done });
-    if (!play) return;
+    if (!play) {
+      if (counted.current && old && moves) rollCount(card.current, old, view);
+      counted.current = true;
+      return;
+    }
+    counted.current = true;
     forgetFinished();
     const { now, before, letGo } = weather;
     playBeam(card.current, play, {
@@ -98,6 +107,12 @@ function useBeamPlay(view: TodayView | null) {
       onEnd: () => flushSync(letGo),
     });
   });
+  useLayoutEffect(() => {
+    const plate = card.current;
+    return () => {
+      if (stood && plate) stood = { ...stood, read: quietWayOn(plate) };
+    };
+  }, []);
   const stands = view !== null;
   useEffect(() => {
     if (!stands) return;

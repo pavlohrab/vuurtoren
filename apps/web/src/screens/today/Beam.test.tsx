@@ -1,7 +1,7 @@
 /** The beam after a lesson: when it plays, and what a tap does to it. */
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFeel, DEFAULT_FEEL } from "../../practice/feel.js";
 import { forgetFinished, lessonFinished } from "../lessonToday.js";
 import { beamChange } from "./Beam.js";
@@ -11,7 +11,8 @@ import { demo, renderApp } from "./testKit.js";
 interface Played {
   el: Element;
   frames: Keyframe[];
-  finish: ReturnType<typeof vi.fn>;
+  options: KeyframeAnimationOptions;
+  finish: Mock<() => void>;
 }
 let played: Played[] = [];
 const fills = () => played.filter((p) => p.el.classList.contains("td-beam-fill"));
@@ -22,10 +23,10 @@ beforeEach(() => {
   localStorage.setItem("vuurtoren.note050", "seen");
   Object.assign(Element.prototype, {
     getAnimations: () => [],
-    animate(this: Element, frames: Keyframe[]) {
+    animate(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
       let end = () => {};
       const finished = new Promise<void>((r) => (end = r));
-      const a = { el: this, frames, finished, finish: vi.fn(() => end()) };
+      const a = { el: this, frames, options, finished, finish: vi.fn(() => end()) };
       played.push(a);
       return a;
     },
@@ -119,14 +120,35 @@ describe("after a lesson", () => {
     expect(screen.getByText(/^Lesson 2 of 4/)).toBeVisible();
   });
 
-  it("the last lesson turns the light, and without weather there are no sparks", async () => {
+  it("the last lesson turns the light, and five sparks leave the lantern", async () => {
     renderApp("/", demo({ day: "walkend" }));
     await finishLesson();
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
     await waitFor(() =>
       expect(played.some((p) => JSON.stringify(p.frames).includes("scaleY(0.12)"))).toBe(true),
     );
-    expect(sparks()).toHaveLength(0);
+    expect(new Set(sparks().map((p) => p.el)).size).toBe(5);
+  });
+
+  it("after the last lesson Continue reading fills 150 ms after the light lands", async () => {
+    renderApp("/", demo({ day: "walkend" }));
+    expect(await screen.findByRole("link", { name: /^(Continue|Start reading)$/ })).toHaveClass(
+      "k-link",
+    );
+    await finishLesson();
+    await waitFor(() => expect(sparks()).not.toHaveLength(0));
+    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    expect(button).toHaveClass("k-btn--primary");
+    const [fill] = played.filter((p) => p.el === button);
+    expect(fill!.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    // It starts at 150, the piece fills 60 behind it in 500, and 150 more.
+    expect(fill!.options.delay).toBe(860);
+    // Meanwhile the quiet link stands over it, and takes no tap.
+    const quiet = document.querySelector(".cr-text .td-ghost")!;
+    expect(quiet.querySelector(".k-link")).toHaveTextContent(button.textContent!);
+    expect(quiet).toHaveAttribute("inert");
+    await userEvent.click(button);
+    expect(document.querySelector(".td-ghost")).toBeNull();
   });
 
   it("lit again: five sparks leave the lantern", async () => {
@@ -247,5 +269,40 @@ describe("nothing plays", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Close the lesson" }));
     await start();
     expect(fills()).toHaveLength(0);
+  });
+});
+
+describe("a count that a sync changes while Today is on the screen", () => {
+  /** Two more items were done on another device. */
+  async function synced() {
+    let view = (await demo({ day: "walkend" }).today())!;
+    const more = { ...view, progress: { ...view.progress, done: view.progress.done + 2 } };
+    const app = renderApp("/", { ...demo({ day: "walkend" }), today: async () => view });
+    const row = await screen.findByRole("button", { name: /^\d+ of 40/ });
+    const before = row.querySelector("b")!.textContent!;
+    expect(rolls()).toHaveLength(0);
+    view = more;
+    await app.hideAndShow();
+    await waitFor(() => expect(row.querySelector("b")!.textContent).not.toBe(before));
+    return { row, before };
+  }
+  const rolls = () => played.filter((p) => p.el.closest(".td-count"));
+
+  it("rolls from the old number to the new one, and lights nothing", async () => {
+    const { row, before } = await synced();
+    const [old, now] = rolls();
+    expect(old!.el).toHaveTextContent(before);
+    expect(old!.el).toHaveAttribute("aria-hidden", "true");
+    expect(now!.el).toBe(row.querySelector("b"));
+    expect(rolls().map((p) => p.options.duration)).toEqual([300, 300]);
+    expect(fills()).toHaveLength(0);
+    act(() => rolls().forEach((p) => p.finish()));
+    await waitFor(() => expect(row.querySelector(".td-ghost")).toBeNull());
+  });
+
+  it("is just there with less motion", async () => {
+    writeFeel({ ...DEFAULT_FEEL, movement: false });
+    await synced();
+    expect(rolls()).toHaveLength(0);
   });
 });
