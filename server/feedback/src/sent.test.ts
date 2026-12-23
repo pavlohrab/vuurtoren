@@ -568,6 +568,25 @@ describe("the reports that Telegram refused", () => {
     for (const text of notes().slice(1)) expect(text.startsWith(LOST)).toBe(true);
   });
 
+  it("a report without a device: Pavlo is not told to ask for the picture", async () => {
+    f.env.FILES = undefined;
+    f.telegram.refused.add("sendPhoto");
+    await report(undefined, { files: true });
+    expect(notes()).toEqual([expect.stringMatching(new RegExp(`\\n\\n${LOST.replaceAll(".", "\\.")}$`))]);
+  });
+
+  it("sent again without its picture, a long report gets the note as its own message", async () => {
+    f.env.FILES = undefined;
+    f.telegram.refused.add("sendMessage").add("sendPhoto");
+    await report(ANNA, { files: true, text: "a".repeat(3950) });
+    f.telegram.refused.clear();
+    const before = f.telegram.calls.length;
+    await run(0.05);
+    expect(all("SELECT status FROM reports")).toEqual([{ status: "new" }]);
+    const after = f.telegram.calls.slice(before).map((c) => String(c.body.text));
+    expect(after).toContain(`${LOST} ${AGAIN}`);
+  });
+
   it("a full store: the report arrives with its picture and voice note", async () => {
     f.env.FILES!.put = () => Promise.reject(new Error("R2 is full"));
     await report(ANNA, { files: true });
