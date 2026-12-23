@@ -1,15 +1,26 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemMenu, type ItemMenuEntry } from "./ItemMenu.js";
 
-/** A screen of this width, as `max-width` queries see it. */
+/** A screen of this width, as `max-width` queries see it. The function it gives turns it. */
 function screenOf(width: number) {
+  let now = width;
+  const heard = new Set<() => void>();
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: width <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? -1),
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    get matches() {
+      return now <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? -1);
+    },
+    addEventListener: (_: string, changed: () => void) => heard.add(changed),
+    removeEventListener: (_: string, changed: () => void) => heard.delete(changed),
   }));
+  return (to: number) =>
+    act(() => {
+      now = to;
+      heard.forEach((changed) => changed());
+    });
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -148,5 +159,53 @@ describe("ItemMenu", () => {
       expect(onPick).toHaveBeenCalledWith("pdf");
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     });
+  });
+
+  it("a sheet up to 699 px, a popover from 700", () => {
+    expect(show(699)).toHaveAttribute("aria-haspopup", "dialog");
+    cleanup();
+    expect(show(700)).toHaveAttribute("aria-haspopup", "menu");
+  });
+
+  it("an open sheet closes when the phone is turned, and stays closed when turned back", async () => {
+    const user = userEvent.setup();
+    const turn = screenOf(412);
+    render(
+      <ItemMenu label="Menu of Het weer" items={ENTRIES} trigger={<button type="button">M</button>} />,
+    );
+    await user.click(screen.getByRole("button", { name: "M" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    turn(915);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("button", { name: "M" })).toHaveAttribute("aria-haspopup", "menu");
+    turn(412);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "M" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the sheet says what it acts on, and the button keeps its own click", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    screenOf(412);
+    render(
+      <ItemMenu
+        label="Menu of Het weer"
+        title={<span lang="nl">Het weer</span>}
+        items={ENTRIES}
+        trigger={
+          <button type="button" onClick={onClick}>
+            M
+          </button>
+        }
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "M" }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Het weer");
+  });
+
+  it("the sheet's rows are 500, as the mock's", () => {
+    const css = readFileSync(join(import.meta.dirname, "itemMenu.css"), "utf8");
+    expect(css.match(/\.k-item-row \{[^}]*\}/)![0]).toContain("font-weight: 500;");
   });
 });

@@ -71,6 +71,8 @@ export function ItemMenu({
 }) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
+  // A phone turned wide shows the popover. The sheet must not be open when it is turned back.
+  if (!phone && open) setOpen(false);
   if (!phone) return <DropdownMenu align="end" items={items} trigger={trigger} />;
 
   const button = trigger as Trigger;
