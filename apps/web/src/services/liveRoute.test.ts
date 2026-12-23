@@ -1,9 +1,16 @@
 /** The route as the screens and the day's list get it (spec S33 to S38). */
-import { type StarterWord, starterBand, starterDeck, starterLevelOfRank } from "@app/anki";
+import {
+  type StarterWord,
+  starterBand,
+  starterDeck,
+  starterKey,
+  starterLevelOfRank,
+} from "@app/anki";
 import type { StopLevel } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
+import { loadStarterWords } from "./starterWords.js";
 import { goalTopics } from "./liveRoute.js";
 import { firstLevelOf } from "./startStop.js";
 import { topicOrder } from "./topicOrder.js";
@@ -530,6 +537,33 @@ describe("grammar after a stop was left with open topics", () => {
     const { order } = await topicOrder(kit.repo, "nl", "A2", DAY0);
     expect(order).toEqual(goalTopics("A2"));
   });
+});
+
+it("a text without a level counts at the place, not further on", async () => {
+  const kit = await setup({
+    place: "A2",
+    events: [...textOf("own", 600), ...seen("own", [[0, 600]], DAY0 - DAY)],
+  });
+  const { stops } = (await kit.services.route()).state;
+  expect(stops.map((s) => s.goals.reading.have > 0)).toEqual([true, true, false, false]);
+});
+
+it('"de or het?" takes the nouns of the place after moving on', async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+  const kit = await setup({ place: "A1", listLeft: 0 });
+  await kit.services.moveOn("A1");
+  const services = createLiveServices(kit.repo, {
+    platform: { storage: memoryStorage(), fetch: (...a) => globalThis.fetch(...a) },
+  });
+  const asked = await services.startTopicPractice({
+    topicId: "de-het",
+    detects: ["diminutives"],
+    kinds: ["gender"],
+    size: 8,
+  });
+  const ranks = new Map((await loadStarterWords()).map((w) => [starterKey(w), w.rank]));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((x) => starterLevelOfRank(ranks.get(x.key)!) < 3)).toEqual([]);
 });
 
 it("a stop reached ahead of a lowered start level stays reached and blocks no way on", async () => {
