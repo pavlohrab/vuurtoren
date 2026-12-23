@@ -220,7 +220,7 @@ describe.each(["/lesson", "/review"])("no menus on %s", (url) => {
   it.each([true, false])("phone: %s", async (isPhone) => {
     layout(isPhone ? "phone" : "computer");
     renderApp(url, demo({ day: "normal" }));
-    await waitFor(() => expect(document.querySelector("#content .page")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector("#content :is(.page, .k-lesson)")).not.toBeNull());
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
     expect(document.querySelector(".topbar")).toBeNull();
   });
