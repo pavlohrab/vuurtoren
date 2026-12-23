@@ -506,6 +506,26 @@ describe("study_day", () => {
 });
 
 describe("the tables and the log", () => {
+  /** With the rows of the language first, SQLite read all the days again for each of them. */
+  it("a rebuild finds each study day by its key", async () => {
+    const { repo, driver } = await device();
+    for (const at of [D1, D2, D3])
+      await repo.append(answered({ key: "kat", kind: "say", correct: true, at }));
+    const plans: string[] = [];
+    const watched = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/^\s*(INSERT INTO|UPDATE) study_day/.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    await watched.rebuild();
+    expect(plans.some((p) => p.startsWith("SCAN"))).toBe(true);
+    expect(plans.filter((p) => p.includes("study_day") && !p.includes("day=?"))).toEqual([]);
+  });
+
   it("an event with an unusable time is left out, and the database still opens", async () => {
     const { repo, driver } = await device();
     const bad = [1e20, Number.NaN, "x" as never];

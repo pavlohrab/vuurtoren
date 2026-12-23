@@ -126,12 +126,14 @@ async function writePace(
     d.ms += Math.min(ANSWER_MAX_MS, Math.max(0, whole(Number(r["ms"]))));
     for (const item of itemsOf(r, i)) d.items.add(item);
   }
+  // The rows are there already. An UPDATE from the list reads the whole list again for each day of
+  // the language.
   await driver.exec(
-    `UPDATE study_day
-        SET ms = json_extract(j.value, '$[1]'), items = json_extract(j.value, '$[2]')
-       FROM json_each(?) j
-      WHERE study_day.lang = ? AND study_day.day = json_extract(j.value, '$[0]')`,
-    [JSON.stringify([...byDay].map(([day, d]) => [day, d.ms, d.items.size])), lang],
+    `INSERT INTO study_day (lang, day, answers, reviews, pages, ms, items)
+      SELECT ?, json_extract(value, '$[0]'), 0, 0, 0, json_extract(value, '$[1]'), json_extract(value, '$[2]')
+        FROM json_each(?) WHERE true
+      ON CONFLICT(lang, day) DO UPDATE SET ms = excluded.ms, items = excluded.items`,
+    [lang, JSON.stringify([...byDay].map(([day, d]) => [day, d.ms, d.items.size]))],
   );
 }
 
