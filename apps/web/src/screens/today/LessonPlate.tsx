@@ -40,12 +40,24 @@ function useStart() {
       here.current = false;
     };
   }, []);
-  const readAgain = async () => {
+  /** Until a read has ended. A sync cancels the one under way, and the wait for it ends too early. */
+  const readAgain = async (waits: () => boolean) => {
     await answersSaved();
-    await qc.refetchQueries({ queryKey: TODAY_KEY }, { cancelRefetch: false });
+    const ended = () => {
+      const day = qc.getQueryState(TODAY_KEY);
+      return day ? day.dataUpdateCount + day.errorUpdateCount : 0;
+    };
+    const before = ended();
+    do await qc.refetchQueries({ queryKey: TODAY_KEY }, { cancelRefetch: false });
+    while (waits() && ended() === before);
   };
   const open = async () => {
-    await Promise.race([readAgain(), new Promise((r) => setTimeout(r, CARD_WAIT))]);
+    let waits = true;
+    await Promise.race([
+      readAgain(() => waits && here.current),
+      new Promise((r) => setTimeout(r, CARD_WAIT)),
+    ]);
+    waits = false;
     if (!here.current) return;
     const now = qc.getQueryData<TodayView | null>(TODAY_KEY);
     if (now?.counting || (now?.next && !("review" in now.next)))

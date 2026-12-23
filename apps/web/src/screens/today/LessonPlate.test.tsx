@@ -217,6 +217,33 @@ describe("Start on a card that is being read again", () => {
     expect(push).toHaveBeenCalledOnce();
   });
 
+  it("a sync during the read: the lesson of the new day, not of the old one", async () => {
+    const known = await viewOf("normal");
+    const [first, second] = [held(), held()];
+    let now: () => Promise<TodayView | null> = async () => known;
+    // Writes the day down as old and cancels the read, as a sync does.
+    let sync = () => {};
+    const autoSync = vi.fn(() => new Promise<boolean>((r) => (sync = () => r(true))));
+    const { history, hideAndShow } = renderApp("/", {
+      ...demo({ day: "normal" }),
+      today: () => now(),
+      autoSync,
+    });
+    const start = await screen.findByRole("link", { name: "Start lesson" });
+    now = first.read;
+    await hideAndShow();
+    fireEvent.click(start);
+    now = second.read;
+    await act(async () => sync());
+    await pause(50);
+    expect(history.location.pathname).toBe("/");
+    expect(start).toHaveAttribute("aria-busy", "true");
+    second.done(await viewOf("done"));
+    expect(await screen.findByText("Done for today")).toBeVisible();
+    await pause(50);
+    expect(history.location.pathname).toBe("/");
+  });
+
   it("goes on when the read fails", async () => {
     const { start, at } = await oldCard(async () => {
       throw new Error("no");
