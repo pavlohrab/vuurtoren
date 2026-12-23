@@ -996,7 +996,7 @@ function WordsList() {
         {noStarterDecks ? (
           <p className="words-levels-hint">
             <Link to="/settings" search={{ section: "words" }}>
-              Add the common-word levels in Settings → Your words
+              Add the common-word levels in Settings → Cards and new words
             </Link>
           </p>
         ) : null}

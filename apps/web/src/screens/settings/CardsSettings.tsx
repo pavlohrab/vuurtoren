@@ -1,14 +1,14 @@
 /**
- * Settings → Your words, the cards part. Connected mode: "Move from Anki to Vuurtoren", or the same
- * from a deck file. Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
- * and FSRS tuning ("Optimise now").
+ * Settings → Cards and new words, the cards part. Connected mode: "Move from Anki to Vuurtoren", or
+ * the same from a deck file. Native mode: what Vuurtoren holds, importing a deck file, each deck's
+ * target retention, and FSRS tuning ("Optimise now").
  */
 import { starterBand, starterLevelOf } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import { DEFAULT_DECK_OPTIONS, type DeckOptions, defaultProfile } from "@app/core";
-import { Button, Input, Select, Skeleton, Spinner, useToast } from "@app/ui";
+import { Button, Select, Skeleton, Spinner, useToast } from "@app/ui";
 import { plural, relativeTime, savedBefore } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { saveFile } from "../../saveFile.js";
@@ -16,6 +16,7 @@ import type { DeckWithLoad, ImportSummary, NativeDeckSummary } from "../../servi
 import { errorText } from "../../services/errors.js";
 import { ConvertAnki } from "./ConvertAnki.js";
 import { MergeWords } from "./MergeWords.js";
+import { MinutesPerDay } from "./MinutesPerDay.js";
 
 /** Queries that change when cards come in or the mode changes. */
 const AFFECTED = ["languageProfile", "learner", "review", "words", "texts", "home"];
@@ -156,9 +157,9 @@ function NativeCards() {
       <ImportPackage />
       <MergeWords />
       {decks.data?.length ? <ExportPackage decks={decks.data.map((d) => d.name)} /> : null}
+      <MinutesPerDay />
       {decks.data?.length ? (
         <>
-          <NewWordsPerDay />
           <ReverseCards />
           <ReviewWeek />
         </>
@@ -357,41 +358,6 @@ const DAY_LOAD = [
   { value: "0", label: "Minimum" },
 ];
 
-/** Lighter days: weekdays with fewer reviews; due dates spread away from them. */
-/** New words a day, for all decks together: the one number most learners change. */
-function NewWordsPerDay() {
-  const services = useServices();
-  const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const save = useMutation({
-    mutationFn: (newWordsPerDay: number) => services.saveSettings({ newWordsPerDay }),
-    onSettled: async () => {
-      await qc.invalidateQueries({ queryKey: ["settings"] });
-      await qc.invalidateQueries({ queryKey: ["review"] });
-    },
-  });
-  if (!settings.data) return null;
-  return (
-    <section className="stack" aria-labelledby="new-words-h">
-      <h3 className="settings-h3" id="new-words-h">
-        New words a day
-      </h3>
-      <Input
-        type="number"
-        min={0}
-        max={200}
-        aria-label="New words a day"
-        className="cards-new-per-day"
-        defaultValue={settings.data.newWordsPerDay}
-        onBlur={(e) => {
-          const n = Math.max(0, Math.min(200, Math.round(Number(e.target.value))));
-          if (Number.isFinite(n) && n !== settings.data?.newWordsPerDay) save.mutate(n);
-        }}
-      />
-    </section>
-  );
-}
-
 /** English → Dutch cards for the words you learn, off at first. */
 function ReverseCards() {
   const services = useServices();
@@ -427,6 +393,7 @@ function ReverseCards() {
   );
 }
 
+/** Lighter days: weekdays with fewer reviews; due dates spread away from them. */
 function ReviewWeek() {
   const services = useServices();
   const qc = useQueryClient();

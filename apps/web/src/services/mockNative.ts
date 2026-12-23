@@ -109,7 +109,7 @@ export function createMockNative(
   const cards = demoCards(now());
   const starter = new Set<number>();
   let starterFrom = 1;
-  // Near matches merged or kept apart in Settings → Your words (mergeWords).
+  // Near matches merged or kept apart in Settings → Cards and new words (mergeWords).
   const merged = new Set<number>();
   const keptApart = new Set<string>();
   const undo = new Map<

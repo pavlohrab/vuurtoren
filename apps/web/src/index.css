@@ -1337,7 +1337,7 @@
   font: 700 28px var(--font-display);
   font-variant-numeric: tabular-nums;
 }
-/* Settings → Your words → Practice: a switch per line. */
+/* Settings → Cards and new words → Practice: a switch per line. */
 .feel-row {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1676,9 +1676,9 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-/* Movement (Settings → Your words → Practice; never with reduced motion): the next exercise slides in
-   after Continue (the first one is just there), a wrong answer shakes once, the band rises. Tiles fly
-   by FLIP in ExerciseCard. */
+/* Movement (Settings → Cards and new words → Practice; never with reduced motion): the next
+   exercise slides in after Continue (the first one is just there), a wrong answer shakes once, the
+   band rises. Tiles fly by FLIP in ExerciseCard. */
 @media (prefers-reduced-motion: no-preference) {
   .practice-move:not(.practice-first) .ex-card {
     animation: practice-in var(--dur) var(--ease-out);

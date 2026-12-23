@@ -24,14 +24,22 @@ function setup(url: string) {
 afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
 describe("Settings", () => {
-  it("has five sections in plain words, with Anki's connection at the top of Your words", async () => {
+  it("has five sections in plain words, with Anki's connection at the top of Cards and new words", async () => {
     setup("/settings");
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.firstChild?.nextSibling?.firstChild?.textContent);
-    expect(names).toEqual(["Your words", "Reading", "Your devices", "AI settings", "Data"]);
-    expect(screen.getByRole("heading", { level: 2, name: "Your words" })).toBeVisible();
+    expect(names).toEqual([
+      "Cards and new words",
+      "Reading",
+      "Your devices",
+      "AI settings",
+      "Data",
+    ]);
+    expect(screen.getByRole("heading", { level: 2, name: "Cards and new words" })).toBeVisible();
+    // With words in Anki there are no minutes to name.
+    expect(screen.getAllByText("Your cards and deck files.").length).toBeGreaterThan(0);
     const anki = screen.getByRole("group", { name: "Anki connection" });
     expect(await within(anki).findByText(/Anki is (connected|not connected)/)).toBeInTheDocument();
     // No theme picker here: the theme lives in the top bar only.

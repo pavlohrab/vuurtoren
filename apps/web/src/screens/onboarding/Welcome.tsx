@@ -759,7 +759,9 @@ export function Welcome() {
                   information, and choose that file here.
                 </p>
                 <ImportPackage />
-                <p className="ob-note">You can also import it later in Settings → Your words.</p>
+                <p className="ob-note">
+                  You can also import it later in Settings → Cards and new words.
+                </p>
               </>
             ) : null}
 

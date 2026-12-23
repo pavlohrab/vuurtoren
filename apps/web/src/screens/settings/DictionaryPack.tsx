@@ -1,5 +1,5 @@
 /**
- * The language data on a phone (Settings → Your words and the end of the welcome): the
+ * The language data on a phone (Settings → Cards and new words and the end of the welcome): the
  * `dictionary-nl` pack kept on the device gives words their meanings without a server. The APK
  * carries none (it stays small), so this offers the download with its size and shows its
  * progress. It comes from the data host (data.vuurtoren.app, fast through Cloudflare), else from

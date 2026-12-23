@@ -259,7 +259,7 @@ export function ServerStatus() {
       tone: s?.connected ? "ok" : "warn",
       value: s?.connected
         ? `Reachable from this browser${s.version ? `, AnkiConnect ${s.version}` : ""}`
-        : `Not reachable from this browser (${s?.state ?? why(anki.error)}): see Your words`,
+        : `Not reachable from this browser (${s?.state ?? why(anki.error)}): see Cards and new words`,
     });
   }
 

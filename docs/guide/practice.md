@@ -57,7 +57,7 @@ doesn't work yet.
 ## Sound
 
 Practice says the Dutch words for you and plays a short sound when you answer. You can turn this off
-in **Settings → Your words → Practice**.
+in **Settings → Cards and new words → Practice**.
 
 ## Keys on a computer
 

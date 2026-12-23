@@ -438,7 +438,7 @@ export function ExerciseCard({
   // the button always works).
   useEffect(() => {
     if (mode === "dictation" || e.kind === "listen-build") say(e.prompt.speak ?? e.answer);
-    // A Dutch word on its own is said as it appears (Settings → Your words → Practice).
+    // A Dutch word on its own is said as it appears (Settings → Cards and new words → Practice).
     else if (
       sayDutch &&
       (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "meet" || e.kind === "say")
@@ -591,7 +591,7 @@ export function ExerciseCard({
   const resultSpeech = spoken.text;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
-  // After answering, the right Dutch is said (Settings → Your words → Practice).
+  // After answering, the right Dutch is said (Settings → Cards and new words → Practice).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
     // A missed sentence is said once, as its tiles glide into order (below).

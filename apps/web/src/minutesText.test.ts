@@ -1,0 +1,62 @@
+import { MINUTES } from "@app/core";
+import { describe, expect, it } from "vitest";
+import { minutesStart, minutesText } from "./minutesText.js";
+
+describe("the line under Minutes a day", () => {
+  it("the kept texts, word for word", () => {
+    expect(minutesText("A2", 20)).toBe(
+      "If you study 20 minutes on 5 days a week, you reach the A2 goals in about 9 to 21 months. This is an estimate. Reading is not counted in the minutes.",
+    );
+    expect(minutesText("zero", 20)).toBe(
+      "If you study 20 minutes on 5 days a week, you reach the A1 goals in about 4 to 9 months and the A2 goals in about 10 to 23 months. This is an estimate. Reading is not counted in the minutes.",
+    );
+    expect(minutesText("A2", 10)).toBe(
+      "We have no good estimate of how long A2 takes at 10 minutes a day. Reading is not counted in the minutes.",
+    );
+    expect(minutesText("B1", 5)).toBe(
+      "5 minutes a day helps you keep the words you know. Reading is not counted in the minutes.",
+    );
+  });
+
+  // The numbers of spec 4.10 and decision 233.
+  it("every cell of the table", () => {
+    const cells = (["zero", "A2", "B1"] as const).flatMap((s) =>
+      MINUTES.map(
+        (m) =>
+          minutesText(s, m)
+            .match(/\d+ to \d+/g)
+            ?.join("|") ?? "-",
+      ),
+    );
+    expect(cells).toEqual([
+      ...["-", "9 to 27", "5 to 12|13 to 33", "4 to 9|10 to 23", "3 to 5|7 to 13", "2 to 3|5 to 9"],
+      ...["-", "-", "13 to 30", "9 to 21", "6 to 12|12 to 26", "4 to 8|8 to 15"],
+      ...["-", "-", "-", "-", "14 to 27", "7 to 14"],
+    ]);
+  });
+
+  it("with no number, a start from zero hears about A1", () => {
+    expect(minutesText("zero", 10)).toContain("the A1 goals in about 9 to 27 months.");
+    expect(minutesText("B1", 20)).toBe(
+      "We have no good estimate of how long B1 takes at 20 minutes a day. Reading is not counted in the minutes.",
+    );
+  });
+
+  it("a start at B2 has no estimate at any step, and hears nothing about B1", () => {
+    const none = (m: number) =>
+      `We have no good estimate of how long B2 takes at ${m} minutes a day. Reading is not counted in the minutes.`;
+    expect(MINUTES.map((m) => minutesText(minutesStart("B2"), m))).toEqual([
+      "5 minutes a day helps you keep the words you know. Reading is not counted in the minutes.",
+      ...[10, 15, 20, 30, 45].map(none),
+    ]);
+  });
+
+  it("starts the estimate at the stop the learner starts at", () => {
+    expect((["A1", "A2", "B1", "B2"] as const).map(minutesStart)).toEqual([
+      "zero",
+      "A2",
+      "B1",
+      "B2",
+    ]);
+  });
+});

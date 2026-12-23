@@ -208,8 +208,8 @@ export interface Settings {
    */
   reviewWeek: number[];
   /**
-   * Native mode: new words a day, across all decks together (words added while reading first,
-   * then the starter level). Each deck's own limit still applies within it.
+   * New words a day. Only 0.4.x uses it, as its limit. The carry-over reads it once to set
+   * `minutesPerDay`.
    */
   newWordsPerDay: number;
   /** The most minutes a day that Today plans, for words in Vuurtoren (spec S12). */

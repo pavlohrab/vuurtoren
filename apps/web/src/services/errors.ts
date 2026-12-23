@@ -29,7 +29,7 @@ export type SettingsPlace = {
   label: string;
 };
 export const SETTINGS_PLACES = {
-  words: { section: "words", label: "Your words" },
+  words: { section: "words", label: "Cards and new words" },
   devices: { section: "devices", label: "Your devices" },
   ai: { section: "ai", label: "AI settings" },
   data: { section: "data", label: "Data" },
