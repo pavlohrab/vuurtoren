@@ -200,6 +200,20 @@ describe("de-het from the starter nouns", () => {
     expect(new Set(xs).size).toBe(8);
   });
 
+  it("asks the learner's own nouns that waited longest first, more than 40 too", async () => {
+    const own = Array.from({ length: 48 }, (_, i) => `eigen${i}`);
+    const kit = await setup({
+      list: [],
+      practice: { topicMaterial: texts(own), ...withArticles },
+    });
+    const all: string[] = [];
+    for (let day = 0; day < 6; day++) {
+      kit.clock.set(AT_9 + day * DAY);
+      all.push(...asked(await lesson(kit)));
+    }
+    expect(new Set(all).size).toBe(48);
+  });
+
   it("asks no noun with two right articles or plural from the learner's texts either", async () => {
     const own = ["kat", "blog", "figuur", "data", "kleren"];
     const kit = await setup({

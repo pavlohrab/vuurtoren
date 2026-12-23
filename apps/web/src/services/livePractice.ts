@@ -1789,8 +1789,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       string,
       { lemma: string; pos: string; zipf: number; sentences: ExampleSentence[] }
     >();
+    // For "de or het?" the nouns that waited longest come first, also into the words kept.
+    const lastAsked =
+      opts.topicId === GENDER_TOPIC && !check
+        ? usedDays(deps.storage, opts.topicId, clock())
+        : undefined;
     if (needWords) {
-      for (const w of material.words) {
+      const found = lastAsked
+        ? [...material.words].sort((a, b) => lastAsked(a.key) - lastAsked(b.key))
+        : material.words;
+      for (const w of found) {
         const cur = byKey.get(w.key);
         if (cur) {
           if (!cur.sentences.some((s) => s.text === w.sentence.text))
@@ -1846,6 +1854,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       sentences: material.sentences,
       words,
       known: (form) => (model.get(form)?.pKnown ?? 0) >= KNOWN_RECALL,
+      ...(lastAsked ? { lastAsked } : {}),
     };
     const build = (sentences: readonly TopicSentence[]) =>
       buildTopicSession({ ...input, sentences, size: opts.size ?? 10 }, createRng(clock()));
@@ -1856,7 +1865,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (used && session.length < least) session = build(material.sentences);
     let meanings: ReadonlyMap<string, string> = new Map<string, string>();
     if (asksStarterNouns(opts.topicId) && session.length < (opts.size ?? 10)) {
-      const lastDay = check ? () => 0 : usedDays(deps.storage, opts.topicId, clock());
+      const lastDay = lastAsked ?? (() => 0);
       const more = await starterExercises(lang, opts.size ?? 10, session, lastDay);
       session = [...session, ...more.exercises];
       const had = new Set(words.map((w) => w.key));

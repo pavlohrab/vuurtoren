@@ -39,6 +39,8 @@ export interface TopicSessionInput {
   sentences: readonly TopicSentence[];
   /** Words of the hits, for the word kinds; also the distractor pool. */
   words: readonly WordData[];
+  /** When a word was last asked, 0 for never: those that waited longest come first. */
+  lastAsked?: (key: string) => number;
   /** Number of exercises (default 10). */
   size?: number;
   /** Does the learner know this word form? Absent: every word counts as known. */
@@ -148,7 +150,9 @@ export function buildTopicSession(input: TopicSessionInput, rng: Rng): Exercise[
 
   const fromWords: Exercise[] = [];
   const pool = [...input.words];
-  for (const w of shuffle(input.words, rng)) {
+  // A stable sort: words asked on the same day stay shuffled.
+  const last = input.lastAsked ?? (() => 0);
+  for (const w of shuffle(input.words, rng).sort((a, b) => last(a.key) - last(b.key))) {
     const narrowed: WordData = { ...w, sentences: sentencesWithHits(w.sentences, hitTexts) };
     for (const kind of shuffle(wordKinds, rng)) {
       const ex = generate(kind, narrowed, pool, rng);
