@@ -207,7 +207,9 @@ describe("Grammar topic page", () => {
       (_, el) => el?.textContent === "Hij belt zijn moeder elke dag op." && el.tagName === "P",
     );
     expect(own.compareDocumentPosition(tatoeba) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Practice" })).toHaveAttribute(
+    // In the page: the tab bar has a link Practice too.
+    const page = within(document.querySelector("#content") as HTMLElement);
+    expect(page.getByRole("link", { name: "Practice" })).toHaveAttribute(
       "href",
       "/grammar/separable-verbs/practice",
     );
@@ -878,7 +880,14 @@ describe("Practice shows only with 5 items", () => {
     cleanup();
     const ready = vi.fn(async () => false);
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
-    await screen.findByRole("link", { name: /Progress/ });
+    // The row in the page: the tab bar has a link Progress too.
+    await waitFor(() =>
+      expect(
+        within(document.querySelector("#content") as HTMLElement).getByRole("link", {
+          name: /Progress/,
+        }),
+      ).toBeInTheDocument(),
+    );
     await waitFor(() => expect(ready).toHaveBeenCalled());
     // The check has answered and the page has rendered that answer.
     await act(async () => {

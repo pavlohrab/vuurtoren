@@ -1,14 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
-import { retryDegraded } from "../../services/degraded.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { libraryCoverage } from "../Progress.js";
 import { shelfRows } from "./shelving.js";
-import { countLessonToday } from "../lessonToday.js";
 import { reviewMinutes } from "./TodayStrip.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
@@ -111,19 +109,17 @@ describe("Today helpers", () => {
 });
 
 describe("Today: the Today strip", () => {
-  it("opens on Today with the text to continue, what is due, and one primary action", async () => {
+  it("opens on Today with the text to continue and one primary action", async () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-    const today = await screen.findByRole("region", { name: "Today" });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
     const go = await within(today).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(go).toHaveAttribute("href", expect.stringMatching(/^\/read\//));
-    // The day's learning, a row of its own under the book. Connected to Anki: only exercises.
-    const row = await within(today).findByRole("group", { name: "Today" });
-    expect(
-      await within(row).findByRole("link", { name: /^\d+ exercises? today$/ }),
-    ).toHaveAttribute("href", "/practice?from=today");
-    expect(within(row).queryByText(/Review/)).toBeNull();
-    expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
+    // Connected to Anki the lesson card has no follower for the exercises (197).
+    expect(document.querySelector('#content a[href^="/practice"]')).toBeNull();
+    await waitFor(() =>
+      expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1),
+    );
     // The stories at the learner's level, then the learner's own texts, are in Library.
     await userEvent.click(screen.getByRole("link", { name: "Library" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Stories for you" })).toBeVisible();
@@ -138,7 +134,7 @@ describe("Today: the Today strip", () => {
       listTexts: (opts) =>
         opts?.quick ? Promise.resolve([{ ...book, coverage: null }]) : new Promise(() => {}),
     });
-    const today = await screen.findByRole("region", { name: "Today" });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(await within(today).findByText("Continue reading")).toBeVisible();
     expect(within(today).getByText("2 min left")).toBeVisible();
   });
@@ -150,7 +146,7 @@ describe("Today: the Today strip", () => {
       listTexts: (opts) =>
         opts?.quick ? Promise.resolve([{ ...opened, coverage: null }]) : new Promise(() => {}),
     });
-    const today = await screen.findByRole("region", { name: "Today" });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(await within(today).findByText("Next to read")).toBeVisible();
     expect(within(today).getByText("3 min")).toBeVisible();
   });
@@ -164,10 +160,10 @@ describe("Today: the Today strip", () => {
       opts?.quick ? Promise.resolve([a, b].map((t) => ({ ...t, coverage: null }))) : full,
     );
     setup({ listTexts });
-    const today = await screen.findByRole("region", { name: "Today" });
-    // The quick list is in, and so are the counts under the card.
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    // The quick list is in.
     await waitFor(() => expect(listTexts).toHaveBeenCalledWith({ quick: true }));
-    await within(today).findByRole("link", { name: /exercises? today$/ });
+    await act(async () => {});
     expect(within(today).queryByText("Next to read")).toBeNull();
     answer([a, b]);
     expect(await within(today).findByText("Next to read")).toBeVisible();
@@ -188,55 +184,9 @@ describe("Today: the Today strip", () => {
     ua.mockRestore();
   });
 
-  it("shows the cards due today as Review N cards (native)", async () => {
-    setup({}, { native: true });
-    const today = await screen.findByRole("region", { name: "Today" });
-    const review = await within(today).findByRole("link", { name: /^\d+ cards? today$/ });
-    expect(review).toHaveAttribute("href", "/review?from=today");
-  });
-
-  it("says No cards today and No exercises today, and practice done only after a lesson", async () => {
-    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    const none = {
-      reviewOverview: async () => ({
-        ...(await base.reviewOverview()),
-        due: 0,
-        fresh: 0,
-        waiting: 0,
-      }),
-      practiceOverview: async () => ({
-        ...(await base.practiceOverview()),
-        due: 0,
-        dueBySkill: {},
-      }),
-    };
-    setup(none, { native: true });
-    const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByRole("link", { name: "No cards today" })).toBeVisible();
-    expect(within(today).getByRole("link", { name: "Exercises done for today" })).toBeVisible();
-    expect(within(today).queryByText(/practice done|review/i)).toBeNull();
-  });
-
-  it("says practice done once a lesson was finished today", async () => {
-    countLessonToday();
-    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    setup(
-      {
-        practiceOverview: async () => ({
-          ...(await base.practiceOverview()),
-          due: 0,
-          dueBySkill: {},
-        }),
-      },
-      { native: true },
-    );
-    const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByRole("link", { name: "Practice done" })).toBeVisible();
-  });
-
   it("offers a story at the learner's level when there is nothing to continue", async () => {
     const { history } = setup({ listTexts: async () => [] });
-    const today = await screen.findByRole("region", { name: "Today" });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(
       await within(today).findByText(/A story at your level · about [ABC][12]/),
     ).toBeInTheDocument();
@@ -251,52 +201,5 @@ describe("Today: the Today strip", () => {
       "href",
       "/welcome",
     );
-  });
-});
-
-describe("Today row while counts load", () => {
-  it("shows no 'No cards today' or 'No exercises today' before the counts are in", async () => {
-    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    let asked = false;
-    setup(
-      {
-        reviewOverview: () => new Promise(() => {}),
-        practiceOverview: async () => {
-          asked = true;
-          return { ...(await base.practiceOverview()), due: 0, dueBySkill: {} };
-        },
-      },
-      { native: true },
-    );
-    await waitFor(() => expect(asked).toBe(true));
-    await new Promise((r) => setTimeout(r, 200));
-    expect(screen.queryByText("No cards today")).toBeNull();
-    expect(screen.queryByText("Exercises done for today")).toBeNull();
-  });
-  it("a failed first overview does not leave Today a skeleton (the app does not retry)", async () => {
-    setup({ reviewOverview: async () => Promise.reject(new Error("offline")) }, { native: true });
-    const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByRole("link", { name: /exercises?/i })).toBeVisible();
-  });
-
-  it("a failed refetch after a loaded overview keeps the Today row", async () => {
-    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
-    let calls = 0;
-    const reviewOverview = vi.fn(async () => {
-      if (++calls > 1) throw new Error("offline");
-      return base.reviewOverview();
-    });
-    setup({ reviewOverview }, { native: true });
-    const cards = /^\d+ cards? today$/;
-    await within(await screen.findByRole("region", { name: "Today" })).findByRole("link", {
-      name: cards,
-    });
-    // Try again in the degraded indicator refetches every query.
-    retryDegraded();
-    await waitFor(() => expect(reviewOverview.mock.calls.length).toBeGreaterThan(1));
-    await new Promise((r) => setTimeout(r, 100));
-    expect(
-      within(screen.getByRole("region", { name: "Today" })).getByRole("link", { name: cards }),
-    ).toBeVisible();
   });
 });

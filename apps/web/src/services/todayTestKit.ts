@@ -27,10 +27,17 @@ import {
   profileMode,
   studyDayStart,
 } from "@app/core";
-import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import {
+  type AppEvent,
+  type SqlDriver,
+  type VuurtorenRepository,
+  contentHash,
+  createRepository,
+} from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
+import { vi } from "vitest";
 import { type LiveDictionary, composeGlosses } from "./liveDictionary.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLiveNative } from "./liveNative.js";
@@ -185,6 +192,21 @@ export function cards(
 /** Review cards due from the day before DAY0 on, one a minute; ids from 100. */
 export const dueCards = (n: number, from = 100, due = DAY0 - DAY): AppEvent =>
   cards(names("card", n).map((key, i) => ({ key, id: from + i, due: due + i * MIN })));
+/** Due cards of words that no one gave English, with `sentence` on them when there is one. */
+export function withoutEnglish(keys: readonly string[], from: number, sentence = ""): AppEvent {
+  const added = cards(keys.map((key, i) => ({ key, id: from + i, due: DAY0 - DAY })));
+  if (added.type !== "NativeNotesAdded") return added;
+  const notes = added.notes.map((n) => {
+    const note = {
+      ...n,
+      fields: [n.fields[0]!, "", sentence, "", ""],
+      ...(sentence ? { sentence } : {}),
+    };
+    delete note.gloss;
+    return note;
+  });
+  return { ...added, notes };
+}
 /** Words saved while reading, the last one newest. */
 export const saved = (keys: readonly string[], from = 5000): AppEvent =>
   cards(keys.map((key, i) => ({ key, id: from + i, position: -(DAY0 - DAY + i) })));
@@ -193,6 +215,88 @@ export const saved = (keys: readonly string[], from = 5000): AppEvent =>
 export const usedApp = (at = DAY0 - DAY): AppEvent[] => [
   answered("ooit", at, { due: at + 90 * DAY }),
 ];
+
+export const stateSet = (key: string, state: "learning" | "known" | "ignored"): AppEvent => ({
+  type: "WordStateSet",
+  lang: "nl",
+  key,
+  state,
+});
+
+/** An analyzed text of these sentences; each word is its own lemma, `pos` for those it names. */
+export function storyText(id: string, text: string, pos: Record<string, string> = {}): AppEvent[] {
+  const starts = [...text.matchAll(/[^.]+\.?\s*/g)].map((m) => m.index);
+  const tokens = [...text.matchAll(/\p{L}+/gu)].map((m, i) => {
+    const lemma = m[0].toLowerCase();
+    return {
+      i,
+      text: m[0],
+      lemma,
+      alt_lemmas: [],
+      pos: pos[lemma] ?? "X",
+      morph: "",
+      dep: "",
+      head: i,
+      sent: starts.filter((s) => s <= m.index).length,
+      start: m.index,
+      end: m.index + m[0].length,
+      is_word: true,
+      particle_of: null,
+      zipf: 4,
+    };
+  });
+  return [
+    {
+      type: "TextImported",
+      textId: id,
+      title: id,
+      lang: "nl",
+      content: text,
+      source: { kind: "paste" },
+    },
+    { type: "TextAnalyzed", textId: id, contentHash: contentHash(text), tokens },
+  ] as unknown as AppEvent[];
+}
+
+/** Four words tapped in the text "t1". */
+export const FOUR = ["gracht", "brug", "fiets", "haven"];
+export const tappedFour = (at = AT_9 - HOUR): AppEvent[] => [
+  ...usedApp(),
+  ...storyText("t1", "Hier is een gracht. Daar is een brug. Een fiets. De haven."),
+  ...FOUR.map((key) => ({ type: "WordLookedUp", lang: "nl", key, textId: "t1", at }) as AppEvent),
+];
+
+/** Practice data of a server that is away. */
+export function neverAsked(): PracticeData {
+  const asked = () => Promise.reject(new Error("asked"));
+  return {
+    degraded: () => true,
+    forms: asked,
+    similar: asked,
+    sentences: asked,
+  } as unknown as PracticeData;
+}
+
+/** No dictionary entry and no sentence for these words, and no Dutch voice. */
+export function bare(keys: readonly string[]): Partial<LivePracticeDeps> {
+  const dictionary: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(
+      lemmas
+        .filter((l) => !keys.includes(l))
+        .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+    );
+  return {
+    dictionary,
+    dictionaryHere: async (lemmas) => ({ found: await dictionary(lemmas), pack: true }),
+    data: {
+      degraded: () => false,
+      forms: async () => ({}),
+      similar: async () => ({}),
+      sentences: async () => ({}),
+    } as unknown as PracticeData,
+    canHear: async () => false,
+  };
+}
 
 export interface Kit {
   /** Default: AT_9. */
@@ -213,6 +317,8 @@ export interface Kit {
   topicSentences?: Record<string, number>;
   /** The language server is away: no topic has a sentence. */
   offline?: boolean;
+  /** What the server says at the count of topics after the first look of a day. */
+  serverCounts?: Record<string, number>;
 }
 
 const open: VuurtorenRepository[] = [];
@@ -260,16 +366,21 @@ export async function todaySetup(o: Kit = {}) {
   const sentences = { ...o.topicSentences };
   const server = { offline: o.offline ?? false };
   const storage = o.storage ?? memoryStorage();
+  const pack: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(
+      lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+    );
   const practice = createLivePractice({
     repo,
     storage,
     now: clock.now,
     lang: async () => "nl",
     model: () => repo.learnerModel("nl"),
-    dictionary: async (lemmas) =>
-      Object.fromEntries(
-        lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
-      ),
+    dictionary: pack,
+    // A test with a dictionary of its own says what of it is on the device.
+    ...(o.practice?.dictionary
+      ? {}
+      : { dictionaryHere: async (lemmas) => ({ found: await pack(lemmas), pack: true }) }),
     composeGlosses,
     data: {
       degraded: () => false,
@@ -330,6 +441,18 @@ export async function todaySetup(o: Kit = {}) {
       },
       freshCount: async (id) => counts[id] ?? 0,
       grammarAhead: practice.grammarAhead,
+      askableRefs: practice.askableRefs,
+      englishAsked: practice.englishAsked,
+      ...(o.serverCounts
+        ? {
+            countTopics: async () => {
+              await new Promise((done) => setTimeout(done, 5));
+              if (server.offline) return false;
+              Object.assign(counts, o.serverCounts);
+              return true;
+            },
+          }
+        : {}),
     },
     starterWords: async () => starter,
     ...o.deps,
@@ -461,6 +584,20 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
     await kit.services.answerReview(id, correct ? 3 : 1, 2000);
   }
 }
+/** Runs `work` on fake time (vi.useFakeTimers) and says how long it waited for its timers. */
+export async function waited<T>(work: () => Promise<T>): Promise<{ ms: number; result: T }> {
+  const from = performance.now();
+  let end: { ms: number } | null = null;
+  const running = work().finally(() => (end = { ms: performance.now() - from }));
+  running.catch(() => undefined);
+  while (!end) {
+    // The database is not on fake time: let it finish before the time moves on.
+    for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+    if (!end) await vi.advanceTimersToNextTimerAsync();
+  }
+  return { ms: (end as { ms: number }).ms, result: await running };
+}
+
 /** Both devices get each other's events. */
 export async function sync(a: TodayKit, b: TodayKit): Promise<void> {
   const from = async (k: TodayKit) =>

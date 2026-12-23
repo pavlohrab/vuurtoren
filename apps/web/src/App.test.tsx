@@ -35,7 +35,7 @@ describe("App with mock services", () => {
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Vuurtoren, Today" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Continue reading" })).toBeInTheDocument();
   });
 
   it("one Words entry, opening the Words home with either kind of cards", async () => {

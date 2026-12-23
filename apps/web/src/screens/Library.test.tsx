@@ -329,22 +329,22 @@ describe("A newer Vuurtoren synced to this device", () => {
     render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
   }
 
-  it("is a note under the Today strip, only then", async () => {
+  it("is a note above the day's work, only then", async () => {
     show({ newerSynced: async () => true });
     const note = (await screen.findByText(NEWER)).closest('[role="note"]')!;
     expect(note).toHaveClass("banner");
     const strip = await waitFor(() => {
-      const found = document.querySelector(".today, .today-setup");
+      const found = document.querySelector(".td-reading");
       expect(found).not.toBeNull();
       return found!;
     });
-    expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it("is not there otherwise", async () => {
     const newerSynced = vi.fn(async () => false);
     show({ newerSynced });
-    await screen.findByRole("region", { name: "Today" });
+    await screen.findByRole("region", { name: "Continue reading" });
     await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
@@ -353,7 +353,7 @@ describe("A newer Vuurtoren synced to this device", () => {
     let newer = false;
     const newerSynced = vi.fn(async () => newer);
     show({ newerSynced, autoSync: async (why) => why === "focus" && newer });
-    await screen.findByRole("region", { name: "Today" });
+    await screen.findByRole("region", { name: "Continue reading" });
     await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
     newer = true;

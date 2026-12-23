@@ -116,6 +116,7 @@ export function createMockToday(
     lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
     answer: AppServices["answerExercise"];
     shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
+    daysInARow: () => boolean;
     day?: MockDay;
     now?: () => number;
   },
@@ -189,12 +190,16 @@ export function createMockToday(
     const month = new Date(today).getMonth();
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
     const current = day === "back" || day === "first" ? 0 : counted.length;
+    // Switched off, there is no run and no free day.
+    const on = deps.daysInARow();
+    if (!on)
+      for (const at of Object.keys(marks))
+        if (marks[Number(at)] === "free") marks[Number(at)] = "missed";
     return {
-      current,
-      best: day === "back" ? counted.length : current,
+      ...(on && { current, best: day === "back" ? counted.length : current }),
       marks,
       display:
-        current > 1
+        on && current > 1
           ? { kind: "run" as const, days: current }
           : { kind: "month" as const, days: thisMonth, month },
     };

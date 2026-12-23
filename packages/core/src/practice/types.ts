@@ -275,6 +275,16 @@ export interface SessionOptions {
   skills?: Skill[];
   /** Words that are never asked: they are only there as wrong choices. */
   othersOnly?: ReadonlySet<string>;
+  /**
+   * Only these kinds: one exercise a word, in the order of `words`, until there are `size`. States,
+   * skills and `newItems` are not read. With "pairs" alone the session has cards of five words.
+   */
+  kinds?: readonly ExerciseKind[];
+  /**
+   * With `kinds`: only sentences within the guard rail of the lessons, for this share of known words.
+   * A word without one gets only what needs no sentence.
+   */
+  coverage?: number;
 }
 
 /*
