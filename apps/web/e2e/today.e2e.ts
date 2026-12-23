@@ -215,3 +215,42 @@ test("Today: two columns from 1080 px of content, one below that", async ({ page
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await columns()).toBe("none");
 });
+
+test.describe("Today on a tablet on its side", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+  test("keeps a computer's sizes when the keyboard opens", async ({ page }) => {
+    await page.goto("/?demo&day=normal");
+    const title = page.locator("#content h1").first();
+    const edge = page.locator(".td-page");
+    await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
+    const sizes = async () => [
+      await title.evaluate((el) => getComputedStyle(el).fontSize),
+      await page.locator(".td-title").evaluate((el) => getComputedStyle(el).fontSize),
+      await edge.evaluate((el) => getComputedStyle(el).paddingLeft),
+      await page.locator(".k-plate").evaluate((el) => getComputedStyle(el).paddingLeft),
+    ];
+    expect(await sizes()).toEqual(["44px", "32px", "40px", "28px"]);
+    await page.getByRole("button", { name: "Command menu (Ctrl K)" }).tap();
+    await expect(page.getByRole("combobox")).toBeFocused();
+    await page.setViewportSize({ width: 1024, height: 420 });
+    await expect(page.locator("html")).toHaveAttribute("data-screen-keyboard", "");
+    expect(await sizes()).toEqual(["44px", "32px", "40px", "28px"]);
+  });
+});
+
+test("the cover in Continue reading has its title small, in the dark band", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?demo&day=normal");
+  const cover = page.locator(".cr-cover > .k-cover");
+  const title = cover.locator(".k-cover-title");
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  await expect(title).toHaveCSS("font-size", "13px");
+  await expect(title).toHaveCSS("color", "rgb(251, 246, 238)");
+  await expect(cover).toHaveCSS("background-color", "rgb(36, 32, 29)");
+  const c = (await cover.boundingBox())!;
+  const t = (await title.boundingBox())!;
+  expect(c.y + c.height - (t.y + t.height)).toBeLessThanOrEqual(1);
+  // Three lines of 13/1.2 with 9 px under them at most.
+  expect(t.height).toBeLessThanOrEqual(56);
+});

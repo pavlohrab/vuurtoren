@@ -324,8 +324,8 @@ function StartView({
         SKILLS.map((s) => s.skill).filter((s) => !effective.includes(s)),
       );
 
-  // ?start=1 (the command palette's "Start practice"): start once, then drop the flag so
-  // "Practise again" from the summary shows this view instead of starting by itself.
+  // ?start=1 (the command palette's "Start lesson" and Enter on Today): start once, then drop the
+  // flag so "Practise again" from the summary shows this view instead of starting by itself.
   const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);

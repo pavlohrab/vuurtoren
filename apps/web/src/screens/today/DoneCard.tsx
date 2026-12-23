@@ -1,18 +1,30 @@
 /** The card of a finished day. */
 import type { TodayView } from "../../services/types.js";
-import { doneLine } from "../../todayText.js";
+import { doneLine, tomorrowLine } from "../../todayText.js";
 import { MoreWords } from "./MoreWords.js";
 import { PlateRows } from "./PlateRows.js";
+import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
 
 export function DoneCard({ view }: { view: TodayView }) {
   const { lessons } = view.progress;
+  const { now, tomorrow } = useMoreToday();
+  const firstWeek = useFirstWeek();
   return (
-    <PlateRows
-      view={view}
-      title="Done for today"
-      line={doneLine(view)}
-      action={<MoreWords finished />}
-      beam={{ lessons, done: lessons, lit: true }}
-    />
+    <>
+      <PlateRows
+        view={view}
+        title="Done for today"
+        line={doneLine(view)}
+        oneLine
+        action={<MoreWords finished />}
+        beam={{ lessons, done: lessons, lit: true }}
+      />
+      {firstWeek ? (
+        // Its room is kept while tomorrow is asked, and when the card itself says the line.
+        <p className="td-tomorrow">
+          {tomorrow && now.name !== "tomorrow" ? tomorrowLine(tomorrow, true) : null}
+        </p>
+      ) : null}
+    </>
   );
 }

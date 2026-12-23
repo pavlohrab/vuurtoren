@@ -100,6 +100,11 @@ export function useTiles({
       right.push(k);
     }
     if (right.join() === picked.join()) return sayOnly();
+    // Movement off: the right order stands at once, and the sentence is still said.
+    if (!motion) {
+      setPicked(right);
+      return sayOnly();
+    }
     const t = window.setTimeout(() => {
       const map = new Map<number, DOMRect>();
       for (const el of builtRef.current?.querySelectorAll<HTMLElement>("[data-piece]") ?? [])
@@ -206,6 +211,7 @@ interface TilesProps {
   pieces: readonly string[];
   missed: boolean;
   answered: boolean;
+  motion: boolean;
   takeBack: (at: number | "last") => void;
   moveTiles: (next: SetStateAction<number[]>) => void;
   onTick: ExerciseCardProps["onTick"];
@@ -231,7 +237,14 @@ export function Tiles({
   holdTimer,
   touch,
   peek,
+  motion,
 }: TilesProps) {
+  // Movement off: nothing glides, so the right order is marked as soon as it stands.
+  const settled =
+    missed &&
+    !motion &&
+    picked.map((i) => bare(pieces[i] ?? "")).join(" ") ===
+      e.answer.split(/\s+/).map(bare).join(" ");
   return (
     <div className="ex-scramble">
       <div
@@ -252,6 +265,7 @@ export function Tiles({
               missed &&
                 bare(e.answer.split(/\s+/)[n] ?? "") !== bare(pieces[i] ?? "") &&
                 "ex-piece--wrong-place",
+              settled && "ex-piece--now-right",
             )}
             disabled={answered}
             onClick={() => takeBack(n)}
@@ -259,6 +273,9 @@ export function Tiles({
             {pieces[i]}
           </button>
         ))}
+        {!answered && picked.length < e.answer.split(/\s+/).length ? (
+          <span className="ex-slot" aria-hidden />
+        ) : null}
       </div>
       <div ref={poolRef} className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words">
         {pieces.map((p, i) => (
@@ -268,8 +285,10 @@ export function Tiles({
             type="button"
             className={cn("ex-piece", picked.includes(i) && "ex-piece--gone")}
             disabled={answered || picked.includes(i)}
-            onClick={() => {
+            onClick={(ev) => {
               if (holdTimer.current === -1) {
+                // The word panel takes a click outside it as a wish to close.
+                ev.nativeEvent.stopImmediatePropagation();
                 holdTimer.current = null;
                 return; // the press was a hold: it showed the meaning
               }

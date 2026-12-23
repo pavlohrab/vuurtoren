@@ -412,6 +412,12 @@ describe("the start", () => {
     expect(counts()).toBe("5 exercises to go");
   });
 
+  it("is named Lesson for a screen reader", async () => {
+    open(await day(), { at: "/lesson" });
+    await inLesson();
+    expect(screen.getByRole("heading", { level: 1, name: "Lesson" })).toBeInTheDocument();
+  });
+
   it("says once, at the start, that there is no Dutch voice", async () => {
     const app = open(await day(), { at: "/lesson" });
     await inLesson();

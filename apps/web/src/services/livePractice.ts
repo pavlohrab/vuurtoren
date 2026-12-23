@@ -59,6 +59,7 @@ import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
+  neverCounted,
   rememberServerExamples,
   rememberUsed,
   serverExamples,
@@ -1496,8 +1497,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       hears: () => Promise<boolean>;
       /** Kinds that a word cannot get. */
       cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
-      /** The text the words were tapped in. */
-      textId?: string | undefined;
+      /** The text the words were tapped in. With null only what needs no text and no voice counts. */
+      textId?: string | null | undefined;
       /** The merged names, when they were read already. */
       moved?: ReadonlyMap<string, string>;
     },
@@ -1522,7 +1523,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
     if (take(await described(async () => ({})), { cannot: silent })) return found;
     const words = await described(englishHere);
-    if (take(words, { cannot: silent })) return found;
+    if (take(words, { cannot: silent }) || o.textId === null) return found;
     const heard = await o.hears();
     if (heard && take(words, { cannot })) return found;
     if (
@@ -1565,15 +1566,34 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The words of `keys` that this device can ask now; a lesson that names them has an exercise for
-   * each. `textId` is the text they were tapped in. The switches do not count, as a named word is asked
-   * whatever is off.
+   * each. `textId` is the text they were tapped in; with null no text is read, and a word that can
+   * only be heard is left out. The switches do not count, as a named word is asked whatever is off.
    */
-  async function askableKeys(keys: readonly string[], textId?: string): Promise<Set<string>> {
+  async function askableKeys(
+    keys: readonly string[],
+    textId?: string | null,
+    { noVoice = false }: Pick<TodayOptions, "noVoice"> = {},
+  ): Promise<Set<string>> {
     const lang = await deps.lang();
     const moved = await repo.nativeWordsNow(lang);
     const infos = await repo.wordsByKeys(lang, [...namedWords(keys, moved)]);
-    const can = await askableHere(lang, infos, { hears: canHear, textId });
+    const hears = async () => !noVoice && (await canHear());
+    const can = await askableHere(lang, infos, { hears, textId });
     return new Set(keys.filter((key) => can.has(moved.get(key) ?? key)));
+  }
+
+  /** The words of `keys` as a slip shows them: a noun with its article, as far as this device knows. */
+  async function wordNames(keys: readonly string[]): Promise<string[]> {
+    const infos = await repo.wordsByKeys(await deps.lang(), [...keys]);
+    const infoOf = new Map(infos.map((w) => [w.key, w]));
+    const described = await describeWords(
+      keys.map((key) => ({ key, info: infoOf.get(key) ?? null })),
+      new Map(),
+      async (lemmas) => (await deps.dictionaryHere?.(lemmas))?.found ?? {},
+    );
+    return described.map(({ lemma, pos, article }) =>
+      article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+    );
   }
 
   /**
@@ -2190,7 +2210,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ]);
     let begun: string | undefined;
     for (const a of await repo.answersBetween(lang, plan.day, plan.dayEnd)) {
-      if (!a.topic || !a.planRefs?.length) continue;
+      // A word of a more-due lesson asked as a grammar kind has both, and is no grammar lesson.
+      if (!a.fromTopic || !a.topic || !a.planRefs?.length) continue;
       if (a.planRefs.some((r) => topicOfRef(r) === own)) begun ??= a.topic;
       else others.add(a.topic);
     }
@@ -2884,6 +2905,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
+   * Whether there is nothing left to ask the server for the count of a topic. A device that never
+   * had a count of any topic has no server to ask.
+   */
+  function topicCounted(topicId: string): boolean {
+    const kinds = (grammarTopic(topicId)?.practice ?? []) as ExerciseKind[];
+    return (
+      !kinds.some((k) => SENTENCE_KINDS.has(k)) ||
+      countedAt(deps.storage, topicId) !== null ||
+      neverCounted(deps.storage)
+    );
+  }
+
+  /**
    * Asks the server how many example sentences the first few of `topics` have, for the day's
    * grammar. A topic without a sentence kind cannot use them and is passed over, and so is one
    * counted lately. Stops at the first topic without an answer. True when any was counted.
@@ -3431,6 +3465,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       at: now,
       state: next,
       ...extra,
+      // The refs of a lesson of more due words. A second go names none.
+      ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
     };
     // A missed check and its answer in one write: the app may close between two.
     const { id } = missed.length
@@ -3473,7 +3509,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     topicPracticeReady,
     freshCount,
     countTopics,
+    topicCounted,
     askableKeys,
+    wordNames,
     askableRefs,
     /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
     englishAsked: () => firstEnglish,

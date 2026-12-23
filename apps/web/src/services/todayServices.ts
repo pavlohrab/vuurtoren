@@ -2,6 +2,7 @@
 import { createTodayDays } from "./todayDays.js";
 import { createTodayFacts } from "./todayFacts.js";
 import { createTodayGoal } from "./todayGoal.js";
+import { createTodayMore } from "./todayMore.js";
 import { createTodayPostcard } from "./todayPostcard.js";
 import { createTodayShelf } from "./todayShelf.js";
 import { createTodaySlips } from "./todaySlips.js";
@@ -21,5 +22,6 @@ export function createTodayServices(
     ...createTodayWeather(deps),
     ...createTodayFacts(deps),
     ...createTodaySlips(deps),
+    ...createTodayMore(deps),
   };
 }

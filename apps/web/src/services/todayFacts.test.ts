@@ -363,6 +363,19 @@ describe("the common words again", () => {
   });
 });
 
+describe("a lesson that was begun", () => {
+  it("says the cards it has left to ask", async () => {
+    const kit = await setup({ starter: starterList(1, 2), events: [...usedApp(), dueCards(1)] });
+    const view = (await kit.services.today())!;
+    expect(view.next).not.toHaveProperty("cards");
+    await answerRef(
+      kit,
+      itemsOf(view.plan).find((r) => r.startsWith("c"))!,
+    );
+    expect((await kit.services.today())!.next).toMatchObject({ done: 1, cards: 0 });
+  });
+});
+
 describe("the first week", () => {
   it("is 7 study days", async () => {
     const first = async (events: AppEvent[], now?: number) =>

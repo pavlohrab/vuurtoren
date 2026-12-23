@@ -56,6 +56,8 @@
   border: 1.5px solid var(--line-strong);
   border-radius: 0;
   background: transparent;
+  color: var(--ink);
+  font-size: 12px;
   font-weight: 600;
 }
 :root .beta-tag {
@@ -64,6 +66,27 @@
 }
 :root .k-chip {
   border-width: 1.5px;
+}
+
+:root :where(.shell[data-frame="computer"]) .sidebar .nav-link {
+  font-size: 15px;
+}
+/* The foot's two buttons look alike: a ruled box, with the key bare inside it. */
+:root .side-foot .k-btn.side-collapse {
+  border: 1px solid var(--line-strong);
+}
+@media (pointer: fine) {
+  :root .side-foot .k-btn.side-collapse {
+    width: 34px;
+    min-height: 30px;
+    height: 30px;
+  }
+}
+:root .side-foot .topbar-kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
 }
 
 /* ---------- Buttons: square, the secondary one ruled in ink ---------- */

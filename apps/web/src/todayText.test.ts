@@ -1,7 +1,15 @@
 import { type DayPlan, ref, studyDayStart } from "@app/core";
 import { describe, expect, it } from "vitest";
 import type { TodayView } from "./services/types.js";
-import { countLine, doneLine, lessonsLine, nextLine } from "./todayText.js";
+import {
+  awayLine,
+  cardsLeft,
+  countLine,
+  doneLine,
+  lessonsLine,
+  nextLine,
+  tomorrowLine,
+} from "./todayText.js";
 
 interface Of {
   total: number;
@@ -112,5 +120,61 @@ describe("the lines about the day", () => {
       null,
     ]);
     expect(lessonsLine(view({ total: 3, done: 3, lessons: 0 }))).toBeNull();
+  });
+});
+
+describe("the line about the days away", () => {
+  const FIRST = "You were away for 16 days.";
+  const BOTH = `${FIRST} Your words come back little by little, with only a few new ones at first.`;
+  const back = (days: number, items: string[]): TodayView => {
+    const v = view({ total: items.length, done: 0, lessons: 1 });
+    return { ...v, plan: { ...v.plan, away: { days }, steps: [{ kind: "words", items }] } };
+  };
+  it("nothing on a day that is no day back", () => {
+    expect(awayLine(view({ total: 4, done: 0, lessons: 1 }))).toBeNull();
+  });
+  it("both sentences when a word is due", () => {
+    expect(awayLine(back(16, [ref.card(1), ref.newWord("huis")]))).toBe(BOTH);
+    expect(awayLine(back(16, [ref.item("huis", "recall")]))).toBe(BOTH);
+  });
+  it("only the first when no word is due", () => {
+    expect(awayLine(back(16, [ref.newWord("huis"), ref.known("kat")]))).toBe(FIRST);
+  });
+  it("one day", () => {
+    expect(awayLine(back(1, []))).toBe("You were away for 1 day.");
+  });
+});
+
+describe("after the day's list", () => {
+  it("says what comes back tomorrow, and nothing when that is no word", () => {
+    expect(tomorrowLine({ items: 31, newStory: true }, false)).toBe(
+      "Tomorrow: 31 words come back.",
+    );
+    expect(tomorrowLine({ items: 1, newStory: true }, true)).toBe(
+      "Tomorrow: 1 word comes back, and a new story.",
+    );
+    expect(tomorrowLine({ items: 0, newStory: true }, true)).toBeNull();
+  });
+
+  it("cards are left as long as a lesson that is still open has some", () => {
+    const has = (cards: number) => ({
+      cards,
+      newWords: 5,
+      exercises: 0,
+      checks: 0,
+      grammar: 0,
+      from: null,
+    });
+    const day = view({ total: 20, done: 10, lessons: 2 });
+    const second = { index: 2, of: 2, left: 10, done: 0 };
+    expect(cardsLeft({ ...day, next: second, holds: [has(5), has(5)] })).toBe(true);
+    expect(cardsLeft({ ...day, next: second, holds: [has(5), has(0)] })).toBe(false);
+    expect(cardsLeft({ ...day, next: null, holds: [has(5), has(5)] })).toBe(false);
+    // Left halfway with only new words to go.
+    const begun = { ...second, done: 5, left: 5 };
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 0 }, holds: [has(5), has(5)] })).toBe(
+      false,
+    );
+    expect(cardsLeft({ ...day, next: { ...begun, cards: 2 }, holds: [has(5), has(5)] })).toBe(true);
   });
 });

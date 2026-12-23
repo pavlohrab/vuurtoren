@@ -1,13 +1,15 @@
-/** Lines of 0.5.0 that are not decided yet, with neutral words until they are. */
+/** Lines of 0.5.0. Those not decided yet have neutral words until they are. */
 export const NEW_TEXTS = {
-  noStory: "Nothing open. Pick a story in Library, or add a text of your own.",
-  topicBack: "It comes back at the end of the lesson.",
+  noStory: "There is no new story at your level right now. Choose another text in Library.",
+  topicBack: "This exercise comes back at the end of the lesson.",
   sayServer: "Speaking needs the server that prepares texts. You can skip this one.",
-  todayFailed: "Today's lessons could not be loaded.",
-  storiesFailed: "The stories could not be loaded.",
+  todayFailed: "Vuurtoren could not load your lessons for today. Press Try again.",
+  storiesFailed: "Vuurtoren could not load the stories. Press Try again.",
   nextDueOn: (day: string) => `The next one is due on ${day}.`,
-  nothingHere: "There is nothing to practice here yet.",
-  toWrite: (word: string) => `${word} moves up to Write.`,
+  nothingHere: "There is nothing to practice here right now. Choose another exercise.",
+  toWrite: (word: string) => `${word} moves up to Write, so next you write it yourself.`,
   todayWaiting: "Today, lessons waiting",
+  moreDue: (n: number) => `Practice ${n} more ${n === 1 ? "word that is" : "words that are"} due`,
+  moreDueHint: "You then have fewer words in the next days.",
   leftToday: (n: number) => `${n} left today`,
 };

@@ -457,6 +457,13 @@ describe("practiceSession", () => {
   });
 });
 
+it("skip-one leaves out this exercise only, and later speaking stays", () => {
+  const s = practiceSession(initSession([ex("a", "say"), ex("b", "say"), ex("c")]), {
+    type: "skip-one",
+  });
+  expect([s.index, s.exercises.length]).toEqual([1, 3]);
+});
+
 describe("I know it on a new word", () => {
   const meet = (key: string) => ({ ...ex(`meet-${key}`, "meet", key), prompt: { text: key } });
   const choice = (key: string) => ex(`choice-${key}`, "word-choice", key);
@@ -566,4 +573,9 @@ describe("I know it on a new word", () => {
       null,
     ]);
   });
+});
+
+it("skip-one is not counted as a listening exercise without a voice", () => {
+  const s = practiceSession(initSession([ex("a", "say"), ex("b")]), { type: "skip-one" });
+  expect(s.skipped).toBe(0);
 });

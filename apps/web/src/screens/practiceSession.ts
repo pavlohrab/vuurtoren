@@ -118,7 +118,7 @@ export type SessionEvent =
   | { type: "left"; step: number }
   | { type: "another-asked" }
   | { type: "another-found"; step: number; more: Exercise | null }
-  | { type: "try-again" | "skip-speaking" | "skip-unheard" };
+  | { type: "try-again" | "skip-speaking" | "skip-one" | "skip-unheard" };
 
 export function initSession(planned: Exercise[], resume?: Resume, before?: Before): SessionState {
   return {
@@ -381,6 +381,10 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       const exercises = s.exercises.filter((x, i) => i <= s.index || x.kind !== "say");
       return advance({ ...s, exercises });
     }
+
+    // Skip: this one goes by unanswered, and later speaking stays.
+    case "skip-one":
+      return advance(s);
 
     case "skip-unheard": {
       // A dictation without a Dutch voice is skipped and counted.
@@ -726,6 +730,11 @@ export function usePracticeSession(
     if (once()) dispatch({ type: "skip-speaking" });
   };
 
+  /** Skip: this one only. */
+  const skipOne = () => {
+    if (once()) dispatch({ type: "skip-one" });
+  };
+
   return {
     state: s,
     current,
@@ -739,5 +748,6 @@ export function usePracticeSession(
     another,
     tryAgain,
     skipSpeaking,
+    skipOne,
   };
 }

@@ -22,11 +22,28 @@ describe("command palette", () => {
     const { user, history } = setup();
     const dialog = await openPalette(user);
     expect(within(dialog).getByRole("option", { name: "Add text" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("option", { name: "Start practice" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "Start lesson" })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Exam" })).toBeInTheDocument();
     expect(await within(dialog).findByRole("option", { name: "Het weer" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("option", { name: "Start practice" }));
+    await user.click(within(dialog).getByRole("option", { name: "Start lesson" }));
+    // Words in Anki in this demo: a lesson by choice.
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
+  });
+
+  it.each([
+    ["normal", "/lesson"],
+    ["done", "/practice"],
+  ] as const)("Start lesson on the %s day opens %s", async (day, path) => {
+    const services = createMockServices({ latencyMs: 0, native: true, day });
+    // A page that has not read the day.
+    const history = createMemoryHistory({ initialEntries: ["/words"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const dialog = await openPalette(user);
+    await user.click(within(dialog).getByRole("option", { name: "Start lesson" }));
+    await waitFor(() => expect(history.location.pathname).toBe(path));
+    if (path === "/lesson")
+      expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
   });
 
   it("finds a word as you type and opens it in Words", async () => {
@@ -53,7 +70,7 @@ describe("command palette", () => {
     const { user, history } = setup();
     const trigger = await screen.findByRole("button", { name: "Open command palette" });
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "Start practice");
+    await user.type(screen.getByRole("combobox"), "Start lesson");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

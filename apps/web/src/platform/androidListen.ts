@@ -22,7 +22,8 @@ declare global {
 const MESSAGES: Record<string, string> = {
   unavailable: "This phone has no speech recognition.",
   permission: "The microphone isn't allowed.",
-  network: "Speech recognition needs the internet, and it isn't there.",
+  network:
+    "Your phone could not reach its speech service. Check your internet connection, then try again.",
   busy: "Speech recognition is busy. Try again.",
   language: "This phone can't recognize Dutch yet.",
   audio: "The microphone didn't work.",
@@ -31,7 +32,7 @@ const MESSAGES: Record<string, string> = {
 const CAUSES: Record<string, MicCause> = {
   permission: "denied",
   unavailable: "stt",
-  language: "stt",
+  language: "dutch",
 };
 const OTHER = "Speech recognition didn't work. Try again.";
 

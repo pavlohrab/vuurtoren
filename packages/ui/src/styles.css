@@ -24,6 +24,8 @@
 @import "./stepSlider.css";
 @import "./pageHead.css";
 @import "./lessonFrame.css";
+@import "./exercise/exercise.css";
+@import "./sayIt.css";
 @import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
@@ -2071,9 +2073,6 @@ svg.lucide {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
 }
-.ex-instruction {
-  margin: 0;
-}
 /* Practice lessons: the question as a heading, the English under
    it, the speaker, the Check button and the result strip at the bottom. */
 .ex-ask {
@@ -2110,10 +2109,6 @@ svg.lucide {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.ex-say--big {
-  width: 60px;
-  height: 60px;
 }
 .ex-say--slow {
   width: 40px;
@@ -2218,12 +2213,6 @@ svg.lucide {
   gap: 8px;
   font-size: 18px;
 }
-.ex-tag {
-  font: 600 12px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent);
-}
 .ex-meet {
   display: grid;
   gap: 8px;
@@ -2281,34 +2270,6 @@ svg.lucide {
 .ex-pair--miss {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-}
-.ex-say-it {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-}
-.ex-mic {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: none;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.ex-mic.on {
-  background: var(--danger);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 20%, transparent);
-}
-.ex-mic:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
-}
-.ex-mic[aria-disabled="true"] {
-  cursor: default;
 }
 .ex-diff {
   text-decoration-color: var(--danger);
@@ -2459,11 +2420,6 @@ svg.lucide {
 .ex-pieces {
   justify-content: center;
 }
-.ex-placeholder {
-  color: var(--ink-muted);
-  font-family: var(--font-ui);
-  font-size: 14px;
-}
 .ex-piece {
   font: inherit;
   font-size: 18px;
@@ -2569,38 +2525,12 @@ svg.lucide {
   gap: 8px;
   align-items: center;
 }
-.ex-listen {
-  display: flex;
-}
-.ex-feedback {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  border-radius: var(--radius-control);
-}
-.ex-feedback p {
-  margin: 0;
-}
-.ex-feedback--right {
-  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
-}
-.ex-feedback--wrong {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
-}
+
 .ex-verdict {
   display: flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
-}
-.ex-feedback--right .ex-verdict {
-  color: var(--success);
-}
-.ex-feedback--wrong .ex-verdict {
-  color: var(--danger);
 }
 .ex-explanation,
 .ex-translation {
@@ -2611,12 +2541,7 @@ svg.lucide {
 .ex-strip .ex-translation {
   color: color-mix(in srgb, var(--ink) 30%, var(--ink-muted));
 }
-.ex-sentence {
-  font-size: 17px;
-}
-.ex-feedback .ex-actions {
-  margin-top: 8px;
-}
+
 @media (max-width: 480px) {
   .ex-card {
     padding: 20px 16px;
@@ -3598,9 +3523,6 @@ svg.lucide {
 .ex-space-key,
 .ex-foot-keys {
   display: none;
-}
-.ex-foot .ex-hint-btn {
-  flex: none;
 }
 /* A key cap inside a button sits on the label's middle, not its baseline. */
 .k-btn .ex-key {

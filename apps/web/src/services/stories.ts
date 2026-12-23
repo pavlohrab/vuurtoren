@@ -315,7 +315,7 @@ export interface StoryCover {
   kind: BundledStory["kind"];
   credit?: string;
   /** Its first sentence. */
-  line?: string;
+  line: string;
   /** Share of the story's words the learner knows. */
   coverage: number;
   /** Different words in it that are new to the learner. */

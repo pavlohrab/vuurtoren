@@ -279,7 +279,7 @@ describe("Today: Continue reading", () => {
     const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
     const { history } = setup({ listTexts: async () => [done] });
     const today = await screen.findByRole("region", { name: "A story at your level" });
-    expect(today).toHaveTextContent(/[ABC][12], \d+ minutes?/);
+    expect(today).toHaveTextContent(/[ABC][12] \d+ minutes?/);
     await userEvent.click(within(today).getByRole("button", { name: /Start reading/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
@@ -294,7 +294,7 @@ describe("Today: Continue reading", () => {
     const book = text({ id: "b", level: "A2", wordCount: 800, lastSegment: 1, pages: 2 });
     setup({ listTexts: async () => [book] });
     const s = await screen.findByRole("region", { name: "Continue reading" });
-    await waitFor(() => expect(s).toHaveTextContent(/A2, \d+ minutes left/));
+    await waitFor(() => expect(s).toHaveTextContent(/A2 \d+ minutes left/));
     expect(s.textContent).not.toContain("·");
     expect(within(s).getByRole("link", { name: /Continue/ })).toBeVisible();
   });

@@ -59,13 +59,12 @@
 .k-pagehead-title[data-focus-from-open]:focus {
   outline: none;
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  .k-pagehead {
-    margin-bottom: 28px;
-  }
-  .k-pagehead .k-pagehead-title {
-    font-size: 44px;
-  }
+/* The app's frame says what a computer is, so a tablet keeps these when its keyboard opens. */
+:where(.shell[data-frame="computer"]) .k-pagehead {
+  margin-bottom: 28px;
+}
+:where(.shell[data-frame="computer"]) .k-pagehead .k-pagehead-title {
+  font-size: 44px;
 }
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
