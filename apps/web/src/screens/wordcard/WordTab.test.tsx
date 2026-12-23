@@ -85,7 +85,7 @@ describe("the Word tab", () => {
     const long = "agreement, arrangement (between two people)";
     show({ ...ENTRY, senseCards: [row(long, "bank~agreement")] } as InspectorEntry, {
       word: "bank",
-      entries: [{ ...BANK.entries[0]!, extras: { senses: [{ gloss: long, mark: undefined }] } }],
+      entries: [{ ...BANK.entries[0]!, extras: { senses: [{ gloss: long }] } }],
     });
     const learn = await screen.findByRole("button", { name: `Learn “${long}”` });
     expect(learn).toHaveTextContent("Learn “agreement”");
