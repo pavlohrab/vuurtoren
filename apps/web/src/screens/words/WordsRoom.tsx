@@ -84,7 +84,11 @@ export function useCurrentLevel(): LevelProgress | null {
  * The strip on top of the Words sub-pages (the lists, Practice, Progress): the way back to the
  * Words home, and where the learner stands.
  */
-export function WordsRoom({ origin }: { origin?: "practice" | "more" | undefined } = {}) {
+export function WordsRoom({
+  origin,
+}: {
+  origin?: "today" | "practice" | "more" | undefined;
+} = {}) {
   const level = useCurrentLevel();
   const router = useRouter();
   return (
@@ -94,6 +98,10 @@ export function WordsRoom({ origin }: { origin?: "practice" | "more" | undefined
         <button type="button" className="words-room-back" onClick={() => router.history.back()}>
           <ChevronLeft size={16} aria-hidden /> Back
         </button>
+      ) : origin === "today" ? (
+        <UpLink to="/" className="words-room-back">
+          <ChevronLeft size={16} aria-hidden /> Today
+        </UpLink>
       ) : origin ? (
         <UpLink to="/practice" className="words-room-back">
           <ChevronLeft size={16} aria-hidden /> Practice

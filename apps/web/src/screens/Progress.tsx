@@ -47,8 +47,8 @@ export function Progress() {
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
   const { from }: { from?: string } = useSearch({ from: "/progress" });
-  // Progress sits under Practice: that is where back goes unless it came from More.
-  const origin = from === "more" ? "more" : "practice";
+  // Back goes where it was opened from; without that it goes to Today, as Android's Back does.
+  const origin = from === "more" || from === "practice" ? from : "today";
   const activity = useQuery({
     queryKey: ["activity", WEEKS * 7],
     queryFn: () => services.activity(WEEKS * 7),

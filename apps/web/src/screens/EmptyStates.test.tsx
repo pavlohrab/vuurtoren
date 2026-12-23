@@ -116,25 +116,25 @@ describe("empty states", () => {
     expect(back).toHaveAttribute("href", "/practice");
   });
 
-  it("Progress with no origin (a direct load) goes back to Practice, like the lit tab", async () => {
+  it("Progress with no origin (a direct load) leads back to Today, as Android's Back does", async () => {
     setup("/progress");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
-      (l) => !nav.contains(l),
+    const back = (await screen.findAllByRole("link", { name: "Today" })).find(
+      (l) => !nav.contains(l) && l.classList.contains("words-room-back"),
     );
-    expect(back).toHaveAttribute("href", "/practice");
+    expect(back).toHaveAttribute("href", "/");
   });
 
-  it("the command palette opens Progress, with Practice as the way back", async () => {
+  it("the command palette opens Progress, with Today as the way back", async () => {
     const user = setup("/");
     await screen.findByRole("navigation", { name: "Main" });
     await user.keyboard("{Control>}k{/Control}");
     await user.click(await screen.findByRole("option", { name: /Progress/ }));
     const nav = screen.getByRole("navigation", { name: "Main" });
-    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
-      (l) => !nav.contains(l),
+    const back = (await screen.findAllByRole("link", { name: "Today" })).find(
+      (l) => !nav.contains(l) && l.classList.contains("words-room-back"),
     );
-    expect(back).toHaveAttribute("href", "/practice");
+    expect(back).toHaveAttribute("href", "/");
   });
 
   it("Progress with synced words but no recent activity keeps the full page", async () => {
