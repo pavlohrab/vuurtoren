@@ -1072,14 +1072,19 @@ export async function createRepository(
       read(async () =>
         (
           await driver.exec(
-            `SELECT type, created_at FROM events
-              WHERE created_at >= ? AND type IN
+            `SELECT type,
+                    -- "I said it right" counts when the exercise was done.
+                    CASE WHEN type = 'ExerciseAnswered'
+                          AND json_type(payload, '$.corrects') IS NOT NULL
+                      THEN json_extract(payload, '$.at') ELSE created_at END AS done
+               FROM events
+              WHERE created_at >= ?1 AND done >= ?1 AND type IN
                 ('ReadingProgress', 'ExerciseAnswered', 'ClozeAnswered', 'NoteAddedToAnki')
                 -- A page passed without being seen is no page read.
                 AND coalesce(json_extract(payload, '$.unseen'), 0) = 0
                 -- A miss that "I said it right" stands in for is no answer of its own.
                 AND (type <> 'ExerciseAnswered' OR id IN (SELECT id FROM practice_answers))
-              ORDER BY created_at`,
+              ORDER BY done`,
             [Math.max(0, Math.floor(sinceMs))],
           )
         )
@@ -1090,7 +1095,7 @@ export async function createRepository(
                 : r["type"] === "NoteAddedToAnki"
                   ? "added"
                   : "exercise",
-            at: Number(r["created_at"]),
+            at: Number(r["done"]),
           }))
           .concat(
             // Native reviews answered in Vuurtoren (an undone answer is gone from the table).

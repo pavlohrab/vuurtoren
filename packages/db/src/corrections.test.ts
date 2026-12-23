@@ -280,6 +280,16 @@ describe("a corrected answer", () => {
     expect(now.days.map((x) => x.answers)).toEqual([1]);
   });
 
+  it("is in Progress at the time of the exercise", async () => {
+    const d = await misheard("a");
+    d.at(AT + 14 * 60 * MIN);
+    await d.repo.append(rightAnswer([d.first]));
+    const { at } = (await read(d)).answers[0]!;
+    expect(at).toBe(AT);
+    expect(await d.repo.activity(0)).toEqual([{ kind: "exercise", at: AT }]);
+    expect(await d.repo.activity(AT + MIN)).toEqual([]);
+  });
+
   it("does not choose another plan for the day", async () => {
     const plan = (n: number): AppEvent => ({
       type: "TodayPlanned",
