@@ -245,6 +245,9 @@
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
   hyphens: auto;
 }
+:root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="inactive"] {
+  font-weight: 400;
+}
 /* One rule for the three tabs, which moves to the chosen one. */
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="active"] {
   border: 0;
