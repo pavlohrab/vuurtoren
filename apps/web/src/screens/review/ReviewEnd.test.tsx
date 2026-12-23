@@ -1,6 +1,6 @@
 /** Review's ends and its empty page. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -115,7 +115,7 @@ describe("when the next card comes", () => {
     expect(dueLine(at(27, 12), at(21, 9))).toBe("The next one is due on Sunday.");
   });
   it("names the date from seven days on", () => {
-    expect(dueLine(at(28, 12), at(21, 9))).toBe("The next one is due on 28 December.");
+    expect(dueLine(at(28, 12), at(21, 9))).toBe("The next one is due on December 28.");
   });
   it("says nothing without a next card", () => {
     expect(dueLine(at(21, 8), at(21, 9))).toBeNull();
@@ -131,6 +131,20 @@ describe("Review's empty page", () => {
     ).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: "Review" })).toBeVisible();
     expect(document.documentElement).not.toHaveAttribute("data-focus");
+  });
+
+  it("has the menus, with Words marked, and a card has none", async () => {
+    review({ reviewQueue: nothing() });
+    await screen.findByText(/^No cards are due now\./);
+    const menus = screen.getByRole("navigation", { name: "Main" });
+    expect(within(menus).getByRole("link", { name: "Words" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    cleanup();
+    review();
+    await screen.findByRole("button", { name: /Show answer/ });
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
   });
 
   it("goes back where you came from", async () => {
@@ -187,6 +201,22 @@ describe("words that are due after the list", () => {
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "due", count: 2, ids: [1, 2] }),
     );
+  });
+
+  it("with some left the empty page does not say that no cards are due", async () => {
+    review({ reviewQueue: nothing(Date.now() + 86_400_000), moreDueCards: async () => [1, 2] });
+    const first = await screen.findByRole("link", { name: due });
+    expect(screen.queryByText(/No cards are due now/)).toBeNull();
+    expect(screen.queryByText(/The next one is due/)).toBeNull();
+    const actions = [...first.parentElement!.children];
+    expect(actions.map((a) => a.textContent)).toEqual([
+      due,
+      "You then have fewer words in the next days.",
+      "Back to Words",
+      "Continue with learning words",
+    ]);
+    expect(first).toHaveClass("k-btn--primary");
+    expect(screen.getByRole("link", { name: "Back to Words" })).toHaveClass("k-btn--secondary");
   });
 
   it("are not waited for, and with none left come the new words", async () => {
