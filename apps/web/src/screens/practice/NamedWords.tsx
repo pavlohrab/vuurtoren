@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Skill } from "@app/core";
 import { Button } from "@app/ui";
 import { plural } from "../../format.js";
 import type { CountedOverview } from "../../services/types.js";
@@ -28,7 +27,6 @@ interface NamedWordsProps {
   focus: string[] | null;
   o: CountedOverview | undefined;
   loading: boolean;
-  effective: Skill[];
   go: () => void;
   startLabel: string;
   quiet: boolean;
@@ -43,7 +41,6 @@ export function NamedWords({
   focus,
   o,
   loading,
-  effective,
   go,
   startLabel,
   quiet,
@@ -75,11 +72,7 @@ export function NamedWords({
                 All due exercises
               </Link>
             ) : null}
-            <Button
-              variant="primary"
-              disabled={loading || effective.length === 0 || (!o && !focus)}
-              onClick={go}
-            >
+            <Button variant="primary" disabled={loading || (!o && !focus)} onClick={go}>
               {startLabel}
             </Button>
           </>

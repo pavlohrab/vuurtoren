@@ -170,11 +170,7 @@ describe("live practice", () => {
         at,
         state: { key, skill: "gender" } as never,
       });
-    const sources = await services.lessonSources!(text.id);
-    expect(sources.page).toMatchObject({ textId: text.id, title: "De brug", keys: ["huis"] });
-    expect(sources.mistakes.sort()).toEqual(["fiets", "huis"]);
-    expect(sources.weak).toEqual({ topic: "de-het", misses: 2 });
-    expect((await services.lessonSources!(null)).page).toBeNull();
+    expect((await services.lessonSources!()).weak).toEqual({ topic: "de-het", misses: 2 });
   });
 
   it("gives a missed word a second go of another kind (algorithms.md 5.7.8)", async () => {
@@ -643,11 +639,8 @@ describe("live practice: a tapped word comes back on its schedule", () => {
       const services = createLiveServices(repo);
       const o = await services.practiceOverview();
       expect(o.due).toBe(2);
-      // New words, the text lesson and the mistakes are as before.
+      // New words are as before.
       expect(o.newAvailable).toBe(2);
-      const sources = await services.lessonSources!("t1");
-      expect(sources.page?.keys).toEqual(["kat"]);
-      expect(sources.mistakes).toEqual([]);
       expect(lessonKeys(await services.startPractice({ dueOnly: true }))).toEqual(["fiets", "kat"]);
       // The session with fewer skills takes it too.
       const one = await services.startPractice({ dueOnly: true, skills: ["recognition"] });
@@ -666,7 +659,7 @@ describe("live practice: a tapped word comes back on its schedule", () => {
       expect(o.due).toBe(0);
       expect(o.tomorrow).toBe(1);
       expect(await services.startPractice({ dueOnly: true })).toEqual([]);
-      expect((await services.lessonSources!("t1")).tomorrow).toEqual(["kat"]);
+      expect((await services.lessonSources!()).tomorrow).toEqual(["kat"]);
     } finally {
       clock.mockRestore();
     }
@@ -887,7 +880,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     const { practice, ex } = await topicSetup();
     const wrong = ex.pieces!.slice().reverse().join(" ");
     expect((await practice.answerExercise(ex, attempt(wrong))).correct).toBe(false);
-    expect((await practice.lessonSources(null)).mistakes).toEqual([]);
+    expect((await practice.lessonSources()).weak).toBeNull();
   });
 
   it("a missed topic exercise comes back in its topic, never as a lesson word", async () => {

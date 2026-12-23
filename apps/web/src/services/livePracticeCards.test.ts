@@ -75,7 +75,7 @@ describe("a word with a started card is counted through its card only (S9)", () 
       // "brood" has a card and was never practiced: it is no new word here.
       newAvailable: 0,
     });
-    expect((await kit.services.lessonSources!(null)).tomorrow).toEqual(["peer"]);
+    expect((await kit.services.lessonSources!()).tomorrow).toEqual(["peer"]);
   });
 
   it.each([undefined, SOME])("is not in the due exercises (skills: %s)", async (skills) => {
@@ -135,7 +135,7 @@ describe("a word with a started card is counted through its card only (S9)", () 
   it("stays in the list of mistakes", async () => {
     const kit = await withCards();
     await kit.repo.append(answered("kaas", AT_9 - 60_000, { correct: false }));
-    expect((await kit.services.lessonSources!(null)).mistakes).toEqual(["kaas"]);
+    expect((await kit.services.slips("practice")).mistakes?.keys).toEqual(["kaas"]);
   });
 
   it("still counts as learned in practice", async () => {
@@ -156,7 +156,7 @@ describe("a word with a started card is counted through its card only (S9)", () 
       newAvailable: 1,
       learned: 6,
     });
-    expect((await kit.services.lessonSources!(null)).tomorrow).toEqual(["melk", "peer"]);
+    expect((await kit.services.lessonSources!()).tomorrow).toEqual(["melk", "peer"]);
     expect(asked(await kit.services.startPractice({ dueOnly: true, size: 20 }))).toEqual([
       "boom",
       "kaas",
