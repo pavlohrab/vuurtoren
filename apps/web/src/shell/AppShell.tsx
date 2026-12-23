@@ -37,6 +37,7 @@ import {
   type CommandGroup,
   type ReaderMode,
 } from "@app/ui";
+import { usePracticeOverview } from "../screens/practiceOverview.js";
 import { useServices } from "../services/context.js";
 import { cardsToday } from "../today.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
@@ -217,12 +218,7 @@ export function AppShell() {
   const native = review.data?.native === true;
   // Practice's badge, with Anki only; failures just hide it. Not asked in native mode: it read
   // every card at each start and word action.
-  const practice = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    staleTime: 60_000,
-    enabled: review.isSuccess && !native,
-  });
+  const practice = usePracticeOverview({ enabled: review.isSuccess && !native });
   useEffect(() => {
     let timer: number;
     const refreshAtDayStart = () => {

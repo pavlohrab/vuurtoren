@@ -76,6 +76,7 @@ import type {
   AnswerResult,
   AttemptInput,
   PracticeOptions,
+  LessonAsk,
   LessonSources,
   PracticeLadder,
   PracticeOverview,
@@ -178,6 +179,13 @@ const DEFAULT_SIZE = 20;
 /** Most sentences translated for one lesson (the translator is local but not instant). */
 const MAX_TRANSLATE = 80;
 const DAY_MS = 86_400_000;
+/** A due lesson prepared while the language server was away is tried again after this long. */
+const DEGRADED_MS = 10 * 60_000;
+
+/** The skills of a lesson when they are limited, else null (every skill). */
+function limited(skills: Skill[] | undefined): Skill[] | null {
+  return !skills || ALL_SKILLS.every((sk) => skills.includes(sk)) ? null : skills;
+}
 
 function practiceDayLimits(now: number): [number, number] {
   const tomorrow = nextStudyDayStart(now);
@@ -341,6 +349,16 @@ const textVersion = (t: StoredText): string =>
     ":",
   );
 
+/** A lesson and what it was made from. */
+interface Built {
+  exercises: Exercise[];
+  words: WordData[];
+  aiByKey: Map<string, GeneratedSentenceSet>;
+  /** For a missed word's second go (not with limited skills). */
+  input?: Omit<LessonInput, "size" | "only">;
+}
+const NO_LESSON: Built = { exercises: [], words: [], aiByKey: new Map() };
+
 /** Create the practice part of AppServices. */
 /** Below this many known words a learner is a beginner: no perfect or past tense yet. */
 const BEGINNER_KNOWN = 800;
@@ -383,9 +401,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
         unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
       ),
     );
+    const met = practisedToday(items, now);
     return unanswered
-      .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end)
+      .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end && !met.has(i.key))
       .map((i) => ({ ...i, due: Math.min(i.due, now) }));
+  }
+
+  /** Words answered this study day: their other due exercises wait until tomorrow. */
+  function practisedToday(items: ItemState[], now: number): Set<string> {
+    const day = studyDayStart(now);
+    return new Set(items.filter((i) => (i.lastReview ?? -Infinity) >= day).map((i) => i.key));
+  }
+
+  /** The items for a lesson that is not only the due ones: those of a word answered today wait. */
+  function withoutToday(items: ItemState[], now: number): ItemState[] {
+    const met = practisedToday(items, now);
+    const [tomorrow] = practiceDayLimits(now);
+    return items.map((i) => (i.due <= now && met.has(i.key) ? { ...i, due: tomorrow } : i));
   }
 
   function tomorrowItems(items: ItemState[], planned: ItemState[], now: number) {
@@ -401,12 +433,55 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return items;
   }
 
-  async function practiceOverview(): Promise<PracticeOverview> {
+  /**
+   * The lessons of due words as counted, so the lesson that starts is the one that was announced.
+   * One for each use (today, tomorrow, the skills left out), kept until its items change.
+   */
+  const dueLessons = new Map<
+    string,
+    { of: string; at: number; degraded: boolean; built: Promise<Built> }
+  >();
+
+  /** The lesson of these due items at `now`; the same one as long as the items are the same. */
+  function dueLesson(
+    use: "today" | "tomorrow" | "off",
+    ask: LessonAsk,
+    lang: string,
+    items: ItemState[],
+    infos: readonly WordInfo[],
+    now: number,
+    retry = false,
+  ): Promise<Built> {
+    if (items.length === 0) return Promise.resolve(NO_LESSON);
+    const state = new Map(infos.map((w) => [w.key, w.state]));
+    const of = JSON.stringify([
+      lang,
+      studyDayStart(now),
+      ask.size ?? null,
+      limited(ask.skills),
+      items.map((i) => [i.key, i.skill, state.get(i.key)]),
+    ]);
+    const had = dueLessons.get(use);
+    if (had?.of === of && !(retry && had.degraded && clock() - had.at > DEGRADED_MS))
+      return had.built;
+    const built = buildLessonFor({ ...ask, dueOnly: true }, lang, now, items);
+    const entry = { of, at: clock(), degraded: false, built };
+    dueLessons.set(use, entry);
+    built.then(
+      () => (entry.degraded = deps.data.degraded()),
+      () => {
+        if (dueLessons.get(use) === entry) dueLessons.delete(use);
+      },
+    );
+    return built;
+  }
+
+  async function practiceOverview(ask: LessonAsk = {}): Promise<PracticeOverview> {
     const lang = await deps.lang();
     const now = clock();
     const [items, infos, log] = await Promise.all([
       loadItems(lang),
-      // Keys and states are all the overview needs: no notes' text (3.7 MB on 5,000 words).
+      // Keys and states are all the counts need: no notes' text (3.7 MB on 5,000 words).
       repo.words(lang, { statesOnly: true }),
       repo.practiceLog(lang, 1),
     ]);
@@ -415,14 +490,34 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((i) => eligible.has(i.key));
     const planned = await plannedItems(lang, live, now);
+    const skills = limited(ask.skills);
+    const off = skills ? planned.filter((i) => !skills.includes(i.skill)) : [];
+    const today = (await dueLesson("today", ask, lang, planned, infos, now, true)).exercises;
+    const dueSkillOff = await dueLesson(
+      "off",
+      { size: off.length, skills: ALL_SKILLS.filter((sk) => !skills?.includes(sk)) },
+      lang,
+      off,
+      infos,
+      now,
+      true,
+    );
+    // With nothing left to do today, what has no exercise now is tried again tomorrow.
+    const [morning] = practiceDayLimits(now);
+    const next = tomorrowItems(live, today.length ? planned : [], now).map((i) => ({
+      ...i,
+      due: Math.min(i.due, morning),
+    }));
+    const tomorrow = await dueLesson("tomorrow", ask, lang, next, infos, morning, true);
     const stats = practiceStats(live, now);
     const dueBySkill: Partial<Record<Skill, number>> = {};
-    for (const item of planned) dueBySkill[item.skill] = (dueBySkill[item.skill] ?? 0) + 1;
+    for (const ex of today) dueBySkill[ex.skill] = (dueBySkill[ex.skill] ?? 0) + 1;
     const practised = new Set(items.map((i) => i.key));
     return {
-      due: planned.length,
+      due: today.length,
       dueBySkill,
-      tomorrow: tomorrowItems(live, planned, now).length,
+      ...(skills ? { dueSkillOff: dueSkillOff.exercises.length } : {}),
+      tomorrow: tomorrow.exercises.length,
       learned: stats.learned,
       bySkill: stats.bySkill,
       newAvailable: infos.filter((w) => w.state === "learning" && !practised.has(w.key)).length,
@@ -650,11 +745,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * A lesson (algorithms.md 5.7): the words with the highest need × use, each at the exercise the
    * Elo model and the guard rail choose. Used unless the learner limited the skills in Options.
    */
-  async function startLesson(
+  async function wordLesson(
     opts: PracticeOptions,
     lang: string,
     now: number,
-  ): Promise<Exercise[]> {
+    planned?: ItemState[],
+  ): Promise<Built> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
     const [infos, items, model, rows, reviewed, stair, tuned] = await Promise.all([
@@ -671,9 +767,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const focus = opts.keys ? new Set(opts.keys) : null;
     const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     const live = items.filter((item) => eligible.has(item.key));
-    const planned = await plannedItems(lang, live, now);
-    const states = opts.dueOnly ? planned : focus ? items : live;
-    if (opts.dueOnly && states.length === 0) return [];
+    const states = planned ?? (focus ? items : withoutToday(live, now));
     // A first pass with a neutral frequency picks the pool; word data (with the real frequency)
     // is only built for that pool, because it reads texts and asks the language server.
     const rough = lessonSignals(infos, answers, now, undefined, focus ?? undefined, today).filter(
@@ -694,17 +788,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       )
       .slice(0, Math.max(30, size * 4))
       .map((x) => x.s.key);
-    if (pool.length === 0) return [];
+    if (pool.length === 0) return NO_LESSON;
     const byKey = new Map(infos.map((w) => [w.key, w]));
     const { words, aiByKey } = await buildWordData(
       lang,
       pool.map((key) => ({ key, info: byKey.get(key)! })),
       model,
     );
-    if (opts.aiSentences) {
-      const report = await fillWithAI(lang, words, aiByKey, size);
-      opts.onAISentences?.(report);
-    }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
     await addTranslations(words);
@@ -743,25 +833,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     let knownCount = 0;
     for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
-    lastLesson = { words, signals, states, answers, now, speaking, writing, beginner };
+    const input = { words, signals, states, answers, now, speaking, writing, beginner };
     const exercises = buildLesson(
       {
-        words,
-        signals,
-        states,
-        answers,
+        ...input,
         size,
-        now,
-        speaking,
-        writing,
-        beginner,
         ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),
       },
       rng,
     );
-    return padWordChoices(exercises, words, lang);
+    return { exercises: await padWordChoices(exercises, words, lang), words, aiByKey, input };
   }
 
   /**
@@ -843,9 +926,52 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
     const lang = await deps.lang();
     const now = clock();
-    const skills = opts.skills;
-    if (!skills || ALL_SKILLS.every((sk) => skills.includes(sk)))
-      return startLesson(opts, lang, now);
+    let built: Built;
+    if (opts.dueOnly) {
+      const [items, infos] = await Promise.all([
+        loadItems(lang),
+        repo.words(lang, { statesOnly: true }),
+      ]);
+      const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
+      const live = items.filter((i) => eligible.has(i.key));
+      const planned = await plannedItems(lang, live, now);
+      const ask = {
+        ...(opts.size !== undefined ? { size: opts.size } : {}),
+        ...(opts.skills ? { skills: opts.skills } : {}),
+      };
+      built = opts.keys
+        ? await buildLessonFor(opts, lang, now, planned)
+        : await dueLesson("today", ask, lang, planned, infos, now);
+    } else built = await buildLessonFor(opts, lang, now);
+    if (built.input) lastLesson = built.input;
+    if (opts.aiSentences && built.words.length) {
+      const size = Math.max(1, opts.size ?? (built.input ? LESSON_WORDS : DEFAULT_SIZE));
+      opts.onAISentences?.(await fillWithAI(lang, built.words, built.aiByKey, size));
+    }
+    return built.exercises;
+  }
+
+  /** A lesson at `now`; of `planned` only, when these due items are given. */
+  function buildLessonFor(
+    opts: PracticeOptions,
+    lang: string,
+    now: number,
+    planned?: ItemState[],
+  ): Promise<Built> {
+    const skills = limited(opts.skills);
+    return skills
+      ? skillLesson(opts, skills, lang, now, planned)
+      : wordLesson(opts, lang, now, planned);
+  }
+
+  /** A lesson with fewer skills (algorithms.md 5.8). */
+  async function skillLesson(
+    opts: PracticeOptions,
+    skills: Skill[],
+    lang: string,
+    now: number,
+    planned?: ItemState[],
+  ): Promise<Built> {
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
     const [infos, items, model] = await Promise.all([
@@ -853,21 +979,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
       loadItems(lang),
       deps.model(),
     ]);
-    const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
-    const planned = await plannedItems(
-      lang,
-      items.filter((i) => eligible.has(i.key)),
-      now,
-    );
-    const sessionStates = opts.dueOnly ? planned : items;
-    if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
+    const sessionStates = planned ?? withoutToday(items, now);
+    if (planned && !planned.some((i) => skills.includes(i.skill))) return NO_LESSON;
     // "Practise these words": only the given words, due or not (scheduling is unchanged: the
     // copies below are only marked due so the session builder offers them).
     const focus = opts.keys ? new Set(opts.keys) : null;
     const chosen = focus
       ? infos.filter((w) => focus.has(w.key) && w.state !== "ignored")
       : chooseWords(infos, sessionStates, skills, Math.min(120, Math.max(60, size * 3)), now, rng);
-    if (chosen.length === 0) return [];
+    if (chosen.length === 0) return NO_LESSON;
     const sessionItems =
       focus && !opts.dueOnly
         ? items
@@ -881,10 +1001,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       model,
     );
 
-    if (opts.aiSentences) {
-      const report = await fillWithAI(lang, words, aiByKey, size);
-      opts.onAISentences?.(report);
-    }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
 
@@ -905,7 +1021,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    return padWordChoices(exercises, words, lang);
+    return { exercises: await padWordChoices(exercises, words, lang), words, aiByKey };
   }
 
   /**
@@ -1291,6 +1407,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** Forget the cached practice items and parameters (another device answered or tuned). */
     invalidate: () => {
       itemCache.clear();
+      dueLessons.clear();
       tuning.invalidate();
     },
   };

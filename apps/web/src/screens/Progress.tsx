@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Count, EmptyState, Skeleton } from "@app/ui";
+import { usePracticeOverview } from "./practiceOverview.js";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
 import { PageHeader, SectionHeader } from "../shell/PageHeader.js";
@@ -446,12 +447,7 @@ const SKILL_LABEL = {
 
 /** Practice: what is due and what is learned, the skills in a disclosure. */
 function PracticeSection() {
-  const services = useServices();
-  const q = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-  });
-  const p = q.data;
+  const p = usePracticeOverview({ live: true }).data;
   if (!p) return null;
   const skills = Object.keys(SKILL_LABEL) as (keyof typeof SKILL_LABEL)[];
   const top = Math.max(1, ...skills.map((k) => p.bySkill[k]));

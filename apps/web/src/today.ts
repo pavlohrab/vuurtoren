@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "./services/context.js";
 import { plural } from "./format.js";
+import { usePracticeOverview } from "./screens/practiceOverview.js";
 
 /** `cards` null: cards are reviewed in Anki, so only exercises count. */
 export function todayLine(cards: number | null, exercises: number): string {
@@ -46,11 +47,7 @@ export function useToday() {
     staleTime: 60_000,
     enabled: native,
   });
-  const practice = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    staleTime: 60_000,
-  });
+  const practice = usePracticeOverview();
   const r = review.data;
   const cards = native && r ? cardsToday(r) : null;
   const exercises = practice.data?.due ?? 0;

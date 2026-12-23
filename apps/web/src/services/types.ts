@@ -216,10 +216,16 @@ export interface LearnerSummary {
 
 /** What the Practice start screen and the sidebar badge show. */
 export interface PracticeOverview {
-  /** (word, skill) items whose review is due now. */
+  /**
+   * Exercises in the lesson of due words that `startPractice({ ...ask, dueOnly: true })` gives
+   * now: one for each due (word, skill) that an exercise can be made for, at most `ask.size`.
+   */
   due: number;
   dueBySkill?: Partial<Record<Skill, number>>;
+  /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
+  dueSkillOff?: number;
   laterToday?: number;
+  /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
@@ -307,9 +313,12 @@ export interface TopicPracticeOptions {
 }
 
 /** Options of a vocabulary practice session. */
-export interface PracticeOptions {
+/** The length and the skills of a lesson (all skills and the normal length when left out). */
+export interface LessonAsk {
   size?: number;
   skills?: Skill[];
+}
+export interface PracticeOptions extends LessonAsk {
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;
@@ -598,7 +607,7 @@ export interface AppServices
   /** Known words at the end of each of the last `weeks` (default 12) weeks, oldest first. */
   knownOverTime(weeks?: number): Promise<KnownPoint[]>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
-  practiceOverview(): Promise<PracticeOverview>;
+  practiceOverview(ask?: LessonAsk): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
   /**

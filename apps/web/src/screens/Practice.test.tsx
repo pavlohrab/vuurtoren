@@ -138,6 +138,30 @@ describe("Practice start view", () => {
     expect(await screen.findByText("10 exercises")).toBeInTheDocument();
   });
 
+  it("asks for the number with the length and skills the lesson will have", async () => {
+    stubSpeech([{ lang: "en-US" }]);
+    const base = createMockServices({ latencyMs: 0 });
+    const practiceOverview = vi.fn(async (ask?: { size?: number }) => ({
+      ...(await base.practiceOverview()),
+      due: ask?.size === 5 ? 5 : 6,
+      dueBySkill: { recognition: ask?.size === 5 ? 5 : 6 },
+      dueSkillOff: 2,
+    }));
+    const services: AppServices = { ...base, practiceOverview };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByText("6 exercises")).toBeInTheDocument();
+    // Without a Dutch voice there is no listening in the lesson, so none in the number.
+    const ask = practiceOverview.mock.lastCall![0] as { size: number; skills: string[] };
+    expect(ask).toEqual({ size: 10, skills: ["recognition", "recall", "form", "gender"] });
+    expect(screen.getByText(/^2 more exercises need a skill that’s off/)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Practice options"));
+    await user.click(screen.getByRole("button", { name: "5 words" }));
+    expect(await screen.findByText("5 exercises")).toBeInTheDocument();
+  });
+
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
     const { services, history } = setup(MOCK_EXERCISES, "/practice?start=1");
     await waitFor(() => expect(services.startPractice).toHaveBeenCalledTimes(1));
