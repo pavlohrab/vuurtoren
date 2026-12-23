@@ -47,3 +47,15 @@ export interface RouteState {
     goals: StopGoals;
   }[];
 }
+
+/** The fewest and the most months a goal may still take. */
+export type MonthRange = [from: number, to: number];
+
+/** How long each goal still takes at the learner's own pace; null where that cannot be said (S38b). */
+export interface GoalTimes {
+  words: MonthRange | null;
+  grammar: MonthRange | null;
+  reading: MonthRange | null;
+  /** The level takes as long as its slowest goal. */
+  level: MonthRange | null;
+}

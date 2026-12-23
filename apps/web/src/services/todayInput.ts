@@ -1,5 +1,6 @@
 /** What the day's plan is made from (spec S5, S7, S9, S12 to S14), read from the database. */
 import {
+  STARTER_LEVELS,
   type StarterWord,
   starterBand,
   starterKey,
@@ -309,21 +310,45 @@ function neverPracticed({ fresh, info, practiced, cardKeys }: NewCards) {
   });
 }
 
-/** The words saved while reading and never practiced, as the day's list takes them (S13). */
-export async function savedWords(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+/** The cards never answered, with what tells which of them are new words. */
+async function readNewCards(repo: VuurtorenRepository, lang: string): Promise<NewCards> {
   const [fresh, infos, items, started] = await Promise.all([
     repo.nativeFresh(lang),
     repo.words(lang, { statesOnly: true }),
     repo.practiceDue(lang),
     repo.nativeCardFacts(lang),
   ]);
-  const cards = neverPracticed({
-    fresh: fresh.filter((c) => c.position < 0),
+  return {
+    fresh,
     info: new Map(infos.map((w) => [w.key, w])),
     practiced: new Set(items.map((i) => i.key)),
     cardKeys: new Set(started.flatMap((c) => (c.key ? [c.key] : []))),
-  });
-  return new Set(cards.map((c) => c.key));
+  };
+}
+
+/** The words saved while reading and never practiced, as the day's list takes them (S13). */
+export async function savedWords(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+  const cards = await readNewCards(repo, lang);
+  const saved = cards.fresh.filter((c) => c.position < 0);
+  return new Set(neverPracticed({ ...cards, fresh: saved }).map((c) => c.key));
+}
+
+/**
+ * The learner has the starter words of every level of the stop, and the day's list finds no word
+ * among them that was never practiced (S38).
+ */
+export async function stopListUsedUp(
+  repo: VuurtorenRepository,
+  lang: string,
+  stop: StopLevel,
+  day: number,
+): Promise<boolean> {
+  const [cards, decks] = await Promise.all([readNewCards(repo, lang), repo.nativeDecks(lang, day)]);
+  const held = new Set(starterLevelsHeld(decks));
+  const levels = Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1);
+  if (levels.some((l) => starterBand(l) === stop && !held.has(l))) return false;
+  const lists = newWordLists({ ...cards, doneToday: new Set(), stop, starterFrom: 1 });
+  return lists.stop.length === 0;
 }
 
 /** The words never practiced, by where they come from; no word is in two lists (S13). */

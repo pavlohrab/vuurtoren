@@ -33,6 +33,7 @@ import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
 import { type MockDay, createMockToday, dayFromAddress } from "./mockToday.js";
+import { createMockRoute } from "./mockRoute.js";
 import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
@@ -875,6 +876,7 @@ export function createMockServices(
     ];
   };
 
+  const day = options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal");
   const services: AppServices = {
     ...profile.services,
     ...native,
@@ -884,8 +886,9 @@ export function createMockServices(
       lesson: () => practice.startPractice({}),
       answer: practice.answerExercise,
       shelf: demoShelf,
-      day: options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal"),
+      day,
     }),
+    ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),

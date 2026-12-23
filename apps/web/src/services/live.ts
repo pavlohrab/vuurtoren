@@ -27,7 +27,9 @@ import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
-import { firstLevelOf, startStop } from "./startStop.js";
+import { firstLevelOf } from "./startStop.js";
+import { createLiveRoute } from "./liveRoute.js";
+import { routePlace } from "./routePlace.js";
 import { createLiveToday } from "./liveToday.js";
 import { createTodayServices } from "./todayServices.js";
 import type { TodayDataDeps } from "./todayTypes.js";
@@ -284,7 +286,7 @@ export function createLiveServices(
     topicMaterial: grammar.topicMaterial,
     starter: {
       words: loadStarterWords,
-      stop: async () => startStop(await profile.current()),
+      stop: async () => routePlace(repo, await lang(), await profile.current()),
     },
     aiSentences: { ready: ai.aiReady, fill: ai.fillSentences },
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
@@ -480,6 +482,7 @@ export function createLiveServices(
       services: () => services,
       coverageOf: stories.newsKnown,
     }),
+    ...createLiveRoute({ ...todayDeps, services: () => services }),
     textGrammar: grammar.textGrammar,
     storedGrammar: grammar.storedGrammar,
     sentencePairs: pairs.sentencePairs,
