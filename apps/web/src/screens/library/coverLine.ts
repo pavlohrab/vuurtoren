@@ -1,7 +1,7 @@
 import { plural } from "../../format.js";
 
 /**
- * The line under a cover: "about A2 · 12 new words", "about A2" when nothing is new, "12 new words"
+ * The line under a cover: "about A2, 12 new words", "about A2" when nothing is new, "12 new words"
  * when there is no level, null when there is neither.
  */
 export function coverLine(
@@ -9,7 +9,7 @@ export function coverLine(
   newWords: number | null | undefined,
 ): string | null {
   const parts = coverLines(level, newWords);
-  return parts.length ? parts.join(" · ") : null;
+  return parts.length ? parts.join(", ") : null;
 }
 
 /** The same, one part per line, as the shelves show it (it fits under a phone's cover). */

@@ -80,7 +80,6 @@ function DetailsForm({ text, onClose }: { text: EditableText; onClose: () => voi
         lang="nl"
         value={title}
         maxLength={300}
-        autoFocus
         onChange={(e) => setTitle(e.target.value)}
         {...(text.importedTitle ? { hint: `Imported as "${text.importedTitle}"` } : {})}
       />

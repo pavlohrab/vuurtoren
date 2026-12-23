@@ -38,6 +38,8 @@
 @media (pointer: coarse) {
   [data-look="0.5"] .lib-menu-btn.lib-shelf-menu {
     height: 44px;
+    /* The row keeps the mock's 32px: the target reaches into the room around it. */
+    margin-block: -6px;
   }
 }
 /* While a cover is dragged over your shelf. */

@@ -71,6 +71,12 @@ export function LibraryTools({
           value={query}
           placeholder="Title, author, note"
           onChange={(e) => onQuery(e.target.value)}
+          // Esc with a word in the field empties it and nothing else.
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !query) return;
+            e.preventDefault();
+            onQuery("");
+          }}
         />
       </div>
       <div className="lib-tr">

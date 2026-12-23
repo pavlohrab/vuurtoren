@@ -3,7 +3,7 @@ import { coverLine, shelfLine } from "./coverLine.js";
 
 describe("coverLine", () => {
   it("says the level and the new words, or what there is of them", () => {
-    expect(coverLine("A2", 12)).toBe("about A2 · 12 new words");
+    expect(coverLine("A2", 12)).toBe("about A2, 12 new words");
     expect(coverLine("A2", 0)).toBe("about A2");
     expect(coverLine(null, 1)).toBe("1 new word");
     expect(coverLine(undefined, null)).toBeNull();

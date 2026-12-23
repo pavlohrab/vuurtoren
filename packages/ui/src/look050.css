@@ -402,6 +402,11 @@
   padding-bottom: 20px;
   background: var(--sheet);
 }
+/* A question's buttons stand 18px under its text, as in the mock. */
+:root .k-dialog[data-look="0.5"][role="alertdialog"] .k-dialog-actions {
+  margin-top: 8px;
+  padding-top: 2px;
+}
 
 /* ---------- Notices ---------- */
 /* An error in a section: a box on the page with a red line along its top. */

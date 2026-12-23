@@ -11,7 +11,7 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
 import { LibraryItem } from "./library/LibraryItem.js";
 import { AddingShelf } from "./library/AddingShelf.js";
-import { useTextImports } from "../services/textImports.js";
+import { useLandedTexts, useTextImports } from "../services/textImports.js";
 import { moveTexts } from "./library/moveTexts.js";
 import { MoveToShelfDialog, ShelfNameDialog } from "./library/ShelfDialogs.js";
 import {
@@ -23,6 +23,7 @@ import {
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
+import { useBackClose } from "../shell/backStack.js";
 import { useFirstVisit } from "../shell/firstVisit.js";
 import { leaveThen } from "../shell/listMotion.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
@@ -123,7 +124,8 @@ export function Library() {
   const [pendingDelete, setPendingDelete] = useState<TextListItem | null>(null);
   const [shelfToDelete, setShelfToDelete] = useState<Shelf | null>(null);
 
-  const adding = useTextImports().length > 0;
+  const importing = useTextImports().length;
+  const adding = useLandedTexts().length + importing > 0;
   const texts = useQuery({
     queryKey: ["texts"],
     queryFn: () => services.listTexts(),
@@ -159,7 +161,6 @@ export function Library() {
     },
     onError: (e) => toast("Could not delete the shelf", errorText(e)),
   });
-  /** A drop on a shelf: added there, and taken off the shelf it came from unless Ctrl was held. */
   /** The texts a drop carries: a story joins your texts first (once), then it's a text too. */
   const droppedIds = async (ids: string[], how: DropHow): Promise<string[]> =>
     how.story ? [await services.openStory(how.story)] : ids;
@@ -211,6 +212,8 @@ export function Library() {
   const [ankiLate, setAnkiLate] = useState<boolean>();
   if (away.known && ankiLate === undefined) setAnkiLate(summary.isPending);
   const searching = query.trim() !== "";
+  // A sync may delete a selected text: it is not counted and not moved.
+  const chosen = all.filter((t) => selected.has(t.id)).map((t) => t.id);
   /** The covers of these texts on the page, or only inside `within` (one shelf). */
   const leaving = (ids: string[], within = ".library") =>
     ids.flatMap((id) => [
@@ -246,7 +249,7 @@ export function Library() {
       }),
     details: setDetails,
     cover: setCoverFor,
-    move: (t) => setShelving({ ids: [t.id], label: t.title }),
+    move: (t) => setShelving({ ids: [t.id], label: `“${t.title}”` }),
     removeFromShelf: (t, row) =>
       void leaveThen(leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`), () =>
         shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
@@ -272,7 +275,9 @@ export function Library() {
       selected={selected.has(t.id)}
       dragIds={() => (selected.has(t.id) ? [...selected] : [t.id])}
       fromShelf={row?.own ? row.id : undefined}
-      onLongPress={selecting ? undefined : () => setShelving({ ids: [t.id], label: t.title })}
+      onLongPress={
+        selecting ? undefined : () => setShelving({ ids: [t.id], label: `“${t.title}”` })
+      }
       {...extra}
     />
   );
@@ -404,6 +409,11 @@ export function Library() {
     stopSelecting();
   };
 
+  // Android's Back, as Esc: the selection first, then the search and its tools.
+  useBackClose(selecting || searching || (toolsOpen && view !== "all"), () =>
+    selecting ? stopSelecting() : closeTools(),
+  );
+
   // In every other view of Your texts the row of a text being added stands first.
   const onShelves = Boolean(texts.data?.length) && !searching && view !== "all";
   const empty = texts.data?.length === 0 && !adding;
@@ -471,6 +481,8 @@ export function Library() {
               <LibraryTools
                 view={view}
                 onView={(v) => {
+                  // The tools stay open under the finger that changed the view.
+                  setToolsOpen(true);
                   setView(v);
                   writePref(VIEW_KEY, v);
                 }}
@@ -505,10 +517,8 @@ export function Library() {
 
       {selecting ? (
         <LibrarySelectionBar
-          count={selected.size}
-          onMove={() =>
-            setShelving({ ids: [...selected], label: plural(selected.size, "text", "texts") })
-          }
+          count={chosen.length}
+          onMove={() => setShelving({ ids: chosen, label: plural(chosen.length, "text", "texts") })}
           onDone={stopSelecting}
         />
       ) : null}

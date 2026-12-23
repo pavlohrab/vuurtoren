@@ -212,8 +212,7 @@
 @media (prefers-reduced-motion: reduce) {
   .lib-open .k-cover.k-cover--mounted,
   .lib-shelf,
-  .lib-item-menu,
-  .lib-bulk {
+  .lib-item-menu {
     transition: none;
     animation: none;
   }

@@ -286,7 +286,7 @@ describe("Library screen", () => {
     expect(screen.getByText("2 texts")).toBeInTheDocument();
     const bar = screen.getByRole("region", { name: "Selection" });
     await user.click(within(bar).getByRole("button", { name: /Move to/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Move “2 texts” to" });
+    const dialog = await screen.findByRole("dialog", { name: "Move 2 texts to" });
     await user.type(within(dialog).getByLabelText("New shelf"), "Stories");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(async () =>

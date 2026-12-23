@@ -958,6 +958,8 @@ describe("Scan pages on Android", () => {
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
     await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    // The row moves under the chips once the shelves are there: take it from that place.
+    await screen.findByRole("region", { name: "To read" });
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("Check this text")).toBeVisible();
     expect(within(adding).queryByText(/Waiting for you/)).toBeNull();

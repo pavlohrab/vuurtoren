@@ -39,7 +39,8 @@
 
 .k-selectbar {
   position: sticky;
-  bottom: var(--tabbar-h, 0px);
+  /* The page's scroller ends at the tabs already. */
+  bottom: 0;
   z-index: 20;
   display: flex;
   flex-wrap: wrap;

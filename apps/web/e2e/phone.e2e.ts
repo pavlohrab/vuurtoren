@@ -245,9 +245,9 @@ for (const size of SIZES) {
           return room;
         }),
       ).toBe("20px");
-      // The level's separator has room on both sides ("A1 · Start here").
-      await expect(page.locator(".lib-story-sep").first()).toBeVisible();
-      expect(await overflowing(page, ".k-pagehead *, .lib-card *")).toEqual([]);
+      // The level and its count stand in the head of Stories for you, inside the screen.
+      await expect(page.locator(".stories-level").first()).toBeVisible();
+      expect(await overflowing(page, ".k-pagehead *, .stories-head *, .lib-card *")).toEqual([]);
       await shot(page, SHOTS, `read-${size.width}`);
 
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
@@ -936,7 +936,8 @@ for (const size of SIZES) {
           .first()
           .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(await fontOf("body")).toBe(16);
-      expect(await fontOf(".lib-item-meta")).toBe(14);
+      // The one exception: the line under a cover is 13px, as in the mock.
+      expect(await fontOf(".lib-item-meta")).toBe(13);
       for (const path of [
         "/",
         "/settings?section=reading",
