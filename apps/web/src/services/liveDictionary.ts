@@ -523,6 +523,8 @@ export function createLiveDictionary({
    * there for the Words lists too, for those words only.
    */
   const listed = new Map<string, Dictionary[string]>();
+  /** The words in `listed` that the pack answered for. */
+  const fromPack = new Set<string>();
   async function dictionaryOnDevice(
     lemmas: string[],
     { orServer = false } = {},
@@ -536,7 +538,11 @@ export function createLiveDictionary({
         // text brought still answer for a few, and the rest must stay open for a later pack.
         for (const w of todo) if (Object.hasOwn(d, w)) listed.set(w, d[w]!);
       }
-      if (got) for (const w of todo) listed.set(w, got[w] ?? []);
+      if (got)
+        for (const w of todo) {
+          listed.set(w, got[w] ?? []);
+          fromPack.add(w);
+        }
     }
     const out: Dictionary = {};
     for (const w of lemmas) {
@@ -612,10 +618,15 @@ export function createLiveDictionary({
     dictionaryFor,
     dictionaryOnDevice,
     dictionaryHere,
-    /** Card glosses changed (Anki sync, another device): look them up again. */
+    /**
+     * Card glosses changed (Anki sync, another device): look them up again. The server's English for a
+     * word stays, one entry a word: the numbers of Today count on it, and no card changes it.
+     */
     clearGlosses: () => {
       glossCache.clear();
-      listed.clear();
+      for (const [w, entries] of listed)
+        if (fromPack.has(w) || entries.length === 0) listed.delete(w);
+      fromPack.clear();
     },
   };
 }

@@ -223,13 +223,6 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
         .filter((w) => !noEnglish(w))
         .map((w) => [w, [{ pos: "noun", glosses: [`${w}-en`], article: null }]]),
     );
-  /** What the server said, on a device without a pack. */
-  const heard: Awaited<ReturnType<typeof english>> = {};
-  const fromServer: LivePracticeDeps["dictionary"] = async (lemmas) => {
-    const got = await ask(() => english(lemmas)).catch(() => ({}));
-    Object.assign(heard, got);
-    return got;
-  };
   const topics = (n: number) => (l.grammar ? Object.fromEntries(TOPICS.map((t) => [t, n])) : {});
   kit = await todaySetup({
     profile: l.anki ? { mode: "connected" } : {},
@@ -237,6 +230,7 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
     ...(l.countedLater ? { serverCounts: topics(40) } : { topicCounts: topics(40) }),
     topicSentences: topics(l.sentences),
     offline: l.offline > 0,
+    ...(l.noPack ? { gloss: (lemmas) => ask(() => english(lemmas)) } : {}),
     events: [
       { type: "SettingChanged", key: "start:nl", value: DAY0 - 40 * DAY },
       ...usedApp(),
@@ -270,11 +264,7 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
       canListen: async () => !l.silent,
       aiUse: { ready: () => l.ai } as never,
       ...(l.noPack
-        ? {
-            dictionary: fromServer,
-            searchDictionary: fromServer,
-            dictionaryHere: async () => ({ found: { ...heard }, pack: false }),
-          }
+        ? {}
         : {
             dictionary: english,
             dictionaryHere: async (lemmas) => ({ found: await english(lemmas), pack: true }),
@@ -390,6 +380,8 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     await on.services.todayCounted();
     if (rng() < 0.5) view = await told(on, l, where);
     expect(view.holds, where).toHaveLength(view.progress.lessons);
+    // A sync between the look and Start changes nothing of what was said.
+    if (other) await sync(kit, other);
     const start = await on.services.startToday(opts);
     if (!start) {
       // What is left waits on Review: the day says how many, and ends there.
@@ -419,6 +411,7 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
       const again = right ? null : await on.practice.comeBack(e);
       if (again) await answer(on, again, rng() > 0.2);
     }
+    if (other) await sync(kit, other);
     const after = await told(on, l, line);
     // What the server gives since that look is new in the day: a grammar lesson, or English.
     const back = after.progress.total - view.progress.total;
@@ -703,6 +696,48 @@ describe("what Today said and what Start asks", () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  describe("a sync, on a device without a pack", () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => `woord${i}`);
+    const learnerOf = (keys = eleven) =>
+      todaySetup({
+        starter: [],
+        settings: { lessonSize: 10 },
+        events: [...usedApp(), ...dueItems(keys.length, DAY0 - DAY, keys)],
+        gloss: async (lemmas) => {
+          await new Promise((done) => setTimeout(done, 5));
+          return bare([]).dictionary!(lemmas);
+        },
+        practice: { data: bare([]).data!, canHear: async () => false },
+      });
+    const numbers = async (kit: TodayKit) => {
+      await look(kit);
+      await kit.services.todayCounted();
+      return look(kit);
+    };
+
+    it("between the look and Start leaves the number", async () => {
+      const kit = await learnerOf();
+      expect((await numbers(kit)).next).toMatchObject({ left: 11 });
+      kit.dropCaches();
+      expect(keysOf((await kit.services.startToday())!.exercises)).toHaveLength(11);
+    });
+
+    it.each([MIN / 3, 5 * MIN])(
+      "after 6 of 11 does not end the day, at a look %d ms later",
+      async (ms) => {
+        const kit = await learnerOf();
+        await numbers(kit);
+        const asked = graded((await kit.services.startToday())!.exercises);
+        for (const e of asked.slice(0, 6)) await answer(kit, e);
+        kit.dropCaches();
+        kit.clock.set(AT_9 + ms);
+        const v = await look(kit);
+        expect(v.progress).toMatchObject({ total: 11, left: 5, finished: false });
+        expect(await doneDays(kit)).toEqual([]);
+      },
+    );
   });
 
   describe("the list that gets grammar once the topics are counted", () => {
