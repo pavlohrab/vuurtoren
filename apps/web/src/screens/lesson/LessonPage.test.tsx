@@ -196,6 +196,21 @@ describe("what Today's card says is what the lesson asks", () => {
     60_000,
   );
 
+  it("× after a miss: its second go still comes after Go on", async () => {
+    const app = open(await day());
+    await app.user.click((await card()).start);
+    await inLesson();
+    // A miss, seen by its second go under "to retry".
+    await answerUntil(app, () => / to retry/.test(counts()));
+    const done = app.answers().length;
+    const retry = /\d+ to retry/.exec(counts())![0];
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/"));
+    await app.user.click(await screen.findByRole("link", { name: "Go on" }));
+    await inLesson();
+    expect(counts()).toBe(`${done} answered, ${retry}, ${5 - done} exercises to go`);
+  }, 60_000);
+
   it("a reload in the lesson goes on at the first item without an answer", async () => {
     const kit = await day();
     const app = open(kit, { at: "/lesson" });
@@ -418,6 +433,45 @@ describe("the start", () => {
     expect(screen.queryByText(NO_VOICE)).toBeNull();
     expect(app.startToday).toHaveBeenCalledWith(expect.objectContaining({ noVoice: false }));
   });
+});
+
+it("a kept lesson with other answers than the day has does not go on", async () => {
+  const word = (key: string) =>
+    ({
+      id: key,
+      key,
+      kind: "meaning-choice",
+      skill: "recognition",
+      instruction: "Choose the meaning",
+      prompt: { text: key },
+      choices: [`${key}-en`, "wrong"],
+      answer: `${key}-en`,
+    }) as Exercise;
+  const lesson = { step: "words", refs: [], index: 1, of: 1 } as never;
+  const [a, b, c] = ["een", "twee", "drie"].map(word) as [Exercise, Exercise, Exercise];
+  const of = (exercises: Exercise[], done: number) => ({
+    lesson,
+    stepName: "Your words",
+    exercises,
+    before: { done, right: done },
+  });
+  // One more of the lesson was answered elsewhere; what is open is the same.
+  const startToday = vi
+    .fn<AppServices["startToday"]>()
+    .mockResolvedValueOnce(of([a, b, c], 0))
+    .mockResolvedValue(of([b, c], 2));
+  const app = open(await day(), {
+    at: "/lesson?from=today",
+    more: { startToday, answerExercise: async () => ({ grade: "good", correct: true }) },
+  });
+  await inLesson();
+  await app.user.keyboard("1");
+  await screen.findByRole("button", { name: /^Continue/ });
+  await app.user.keyboard("{Escape}");
+  await waitFor(() => expect(app.at()).toBe("/"));
+  act(() => app.history.push("/lesson?from=today"));
+  await inLesson();
+  expect(counts()).toBe("2 answered, 2 exercises to go");
 });
 
 it("back from a grammar page, a second go that is all that is left still comes", async () => {
