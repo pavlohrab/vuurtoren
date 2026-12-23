@@ -230,6 +230,44 @@
   padding-top: 0;
   border-top: 0;
 }
+/* Minutes a day, at most (MinutesPerDay.tsx): the name with its value, the slider, the line. */
+.mins {
+  display: flex;
+  flex-direction: column;
+}
+.mins-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.mins-head h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+.mins-value {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mins-line {
+  display: grid;
+  margin-top: var(--s-1);
+  line-height: 1.5;
+}
+.mins-line > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.mins-line > [data-room] {
+  visibility: hidden;
+}
+.mins-line > [data-room]::before {
+  content: attr(data-room);
+}
 /* Advanced > Server status: one hairline row per check, a dot for its state. */
 .server-status {
   margin-top: var(--s-4);

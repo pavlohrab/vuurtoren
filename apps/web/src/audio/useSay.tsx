@@ -97,8 +97,8 @@ export function PlayButton({
   size?: "sm" | "md";
   check?: { key: string; what: () => Promise<Saying | null> | Saying | null };
   /**
-   * Play once by itself whenever this changes (a new card), when Settings → Your words → Practice
-   * says to say the word when a card opens.
+   * Play once by itself whenever this changes (a new card), when Settings → Cards and new words →
+   * Practice says to say the word when a card opens.
    */
   autoPlay?: string;
 }) {

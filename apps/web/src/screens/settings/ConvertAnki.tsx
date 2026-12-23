@@ -1,6 +1,6 @@
 /**
  * Make my Anki words Vuurtoren words: what converts, one of the learner's own words before and
- * after, and Convert. Settings → Your words saves a backup
+ * after, and Convert. Settings → Cards and new words saves a backup
  * first; the welcome (right after the move from Anki, which keeps Anki as it was) does not.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,7 +125,7 @@ function Counts({ c }: { c: AnkiConversion }) {
   );
 }
 
-/** Settings → Your words: shown while there are Anki words to convert. */
+/** Settings → Cards and new words: shown while there are Anki words to convert. */
 export function ConvertAnki() {
   const conversion = useAnkiConversion();
   const { run, progress } = useConvert(true);

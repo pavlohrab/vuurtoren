@@ -17,14 +17,17 @@ count as reviews too. If you review in Anki, Anki keeps its own schedule.
 
 ## New words
 
-Ten new words join your review every day. You can change that in **Settings → Your words → New
-words a day**. The words you added while reading come first.
+You choose the most minutes a day in **Settings → Cards and new words → Minutes a day, at most**,
+from 5 to 45. It starts at 20. The words that are due and your new words share these minutes, so a
+day with many due words brings fewer new ones. Of every 10 new words, about 3 come from your level
+and the others from the words you saved while reading, as long as you have enough of them. With your
+words in Anki this setting is not there.
 
 If you don't use your own decks, Vuurtoren gives you about 5000 of the most common Dutch words, each
 with an example sentence, and starts with the most common ones.
 
-If you were away for a while, you don't come back to hundreds of cards: a day has a limit, and
-the rest waits for the next days.
+If you were away for a while, you don't come back to hundreds of cards: a day takes what fits in
+your minutes, and the rest waits for the next days.
 
 ## Practice and the exam
 
@@ -66,7 +69,7 @@ words → Merge your words**.
 ## English → Dutch
 
 Your cards ask the Dutch word and you say what it means. To also review the other way, turn on
-**Also review English → Dutch** in **Settings → Your words**. Each word gets a second card once you
+**Also review English → Dutch** in **Settings → Cards and new words**. Each word gets a second card once you
 know it, so you get more reviews a day.
 
 If you use Anki, see [Anki](anki.md).

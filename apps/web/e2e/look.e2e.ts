@@ -280,7 +280,7 @@ const SCREENS: Screen[] = [
     },
   },
   { id: "settings", open: (page, phone) => openSettings(page, phone, null) },
-  { id: "settings-words", open: (page, phone) => openSettings(page, phone, "Your words") },
+  { id: "settings-words", open: (page, phone) => openSettings(page, phone, "Cards and new words") },
   { id: "settings-reading", open: (page, phone) => openSettings(page, phone, "Reading") },
   { id: "settings-devices", open: (page, phone) => openSettings(page, phone, "Your devices") },
   { id: "settings-ai", open: (page, phone) => openSettings(page, phone, "AI") },

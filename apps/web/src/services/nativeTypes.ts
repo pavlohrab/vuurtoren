@@ -66,7 +66,7 @@ export interface ConvertExample {
   after: { headword: string; gloss: string; sentence: string; picture: boolean; deck: string };
 }
 
-/** What Make my Anki words Vuurtoren words would do (Settings → Your words). */
+/** What Make my Anki words Vuurtoren words would do (Settings → Cards and new words). */
 export interface AnkiConversion {
   /** Anki word notes Vuurtoren knows: they convert. */
   words: number;

@@ -118,7 +118,7 @@ export interface LiveNativeDeps {
   saveBackup?: (bytes: Uint8Array, fileName: string) => void;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
   reviewWeek?: () => Promise<readonly number[]>;
-  /** English → Dutch cards on (Settings → Your words). */
+  /** English → Dutch cards on (Settings → Cards and new words). */
   reverseCards?: () => Promise<boolean>;
   now?: () => number;
 }

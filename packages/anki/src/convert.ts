@@ -1,9 +1,10 @@
 /**
- * Make an Anki word note a Vuurtoren word note, when words move in and in Settings → Your words. The
- * note keeps its id, so its cards and their reviews stay. A word of the starter list becomes the
- * same note Vuurtoren makes for it (meaning, article, sentence, recordings) and goes into its
- * level; a rarer word gets the dictionary's meaning and goes to Rarer words. The note's pictures
- * are kept, on the back, and everything else it said is kept in `more`. Pure but for the clip ids.
+ * Make an Anki word note a Vuurtoren word note, when words move in and in Settings → Cards and new
+ * words. The note keeps its id, so its cards and their reviews stay. A word of the starter list
+ * becomes the same note Vuurtoren makes for it (meaning, article, sentence, recordings) and goes
+ * into its level; a rarer word gets the dictionary's meaning and goes to Rarer words. The note's
+ * pictures are kept, on the back, and everything else it said is kept in `more`. Pure but for the
+ * clip ids.
  */
 import {
   DEFAULT_DECK_OPTIONS,

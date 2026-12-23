@@ -1,8 +1,8 @@
 /**
  * Words: what is due today first (Start opens the review in focus mode), then your level; the
  * computer also has your list. With Vuurtoren's own cards the day's work is the review queue,
- * as in Anki: due cards first, then new words up to the daily limit (Settings → Your words).
- * Connected to Anki, the reviews happen in Anki and Words shows the lists.
+ * as in Anki: due cards first, then new words up to the daily limit (Settings → Cards and new
+ * words). Connected to Anki, the reviews happen in Anki and Words shows the lists.
  */
 import { cardsToday, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";

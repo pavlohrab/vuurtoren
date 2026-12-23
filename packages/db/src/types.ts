@@ -543,9 +543,9 @@ export type AppEvent =
       sentenceTranslation?: string;
     }
   /**
-   * Native mode: Anki word notes made Vuurtoren word notes (Settings → Your words). Each note
-   * keeps its id, so its cards and their reviews stay; the note's type and fields are replaced,
-   * and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
+   * Native mode: Anki word notes made Vuurtoren word notes (Settings → Cards and new words). Each
+   * note keeps its id, so its cards and their reviews stay; the note's type and fields are
+   * replaced, and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
    * (the word's rank, so new words come in order of how common they are).
    */
   | {
@@ -600,7 +600,7 @@ export type AppEvent =
       type: "NativeCardsChanged";
       lang: string;
       /** "undo": an "I know it" taken back (the earlier schedules restored). */
-      /** "reverse": English → Dutch cards suspended or back (Settings → Your words). */
+      /** "reverse": English → Dutch cards suspended or back (Settings → Cards and new words). */
       reason: "known" | "first" | "memory" | "reading" | "undo" | "reverse";
       changes: NativeCardChange[];
       /**
