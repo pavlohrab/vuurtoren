@@ -201,6 +201,21 @@ describe("the page", () => {
     expect(cards()).toEqual(["lesson", "reading"]);
   });
 
+  it("a finished lesson ends reading first: the old order does not come back", async () => {
+    let order: "lesson" | "reading" = "reading";
+    const todayFirst = vi.fn(async () => order);
+    const app = renderApp("/", { ...demo({ day: "normal" }), todayFirst });
+    await start();
+    expect(cards()).toEqual(["reading", "lesson"]);
+    act(() => app.history.push("/library"));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    order = "lesson";
+    await app.hideAndShow();
+    act(() => app.history.push("/"));
+    await start();
+    await waitFor(() => expect(cards()).toEqual(["lesson", "reading"]));
+  });
+
   it("today() fails: the page says so and offers another try", async () => {
     let broken = true;
     const services = demo({ day: "normal" });
@@ -298,6 +313,17 @@ describe("a day that stays unsure", () => {
     expect(screen.getByText(NEW_TEXTS.todayFailed)).toBeVisible();
   });
 
+  it("an open new day does not keep yesterday's card", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const old = await viewOf("normal");
+    let view = old;
+    const app = renderApp("/", { ...demo({ day: "normal" }), today: async () => view });
+    await start();
+    view = { ...old, next: null, plan: { ...old.plan, dayEnd: old.plan.dayEnd + 86_400_000 } };
+    await app.hideAndShow();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+  });
 });
 
 describe("a day marked old while the page was away", () => {
