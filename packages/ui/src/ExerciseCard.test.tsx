@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, ExerciseKind } from "@app/core";
-import { ExerciseCard, ExerciseProgress } from "./ExerciseCard.js";
+import { ExerciseCard } from "./ExerciseCard.js";
 
 const cloze: Exercise = {
   id: "e1",
@@ -311,22 +311,6 @@ describe("ExerciseCard de or het", () => {
     expect(strip).not.toHaveTextContent("Answer:");
     await user.click(screen.getByRole("button", { name: "Play het jaar" }));
     expect(onSpeak).toHaveBeenLastCalledWith("het jaar", undefined);
-  });
-});
-
-describe("ExerciseProgress (G9, G10)", () => {
-  it("the lesson bar says where you are, as the count beside it does", () => {
-    const { container } = render(<ExerciseProgress done={2} at={3} total={10} />);
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "3 of 10");
-    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
-    expect(bar.style.getPropertyValue("--p")).toBe("0.2");
-  });
-  it("the progress bar scales to its share and has no shine", () => {
-    const { container } = render(<ExerciseProgress done={3} at={4} total={10} />);
-    const bar = container.querySelector<HTMLElement>(".ex-progress-bar")!;
-    expect(bar.style.getPropertyValue("--p")).toBe("0.3");
-    expect(bar.style.width).toBe("");
-    expect(container.querySelector(".ex-progress-shine")).toBeNull();
   });
 });
 
@@ -734,5 +718,63 @@ describe("the speaker in the result band is named by what it says", () => {
       answer: "gracht",
       says: "gracht",
     });
+  });
+});
+
+describe("the card's keys", () => {
+  const exercise = {
+    id: "w-gracht",
+    kind: "meaning-choice",
+    skill: "recognition",
+    key: "gracht",
+    instruction: "Choose the meaning",
+    prompt: { text: "de gracht" },
+    choices: ["canal", "bridge"],
+    answer: "canal",
+  } as Exercise;
+
+  it("do nothing when they are switched off", async () => {
+    const onSubmit = vi.fn();
+    const props = { exercise, onSubmit, onContinue: vi.fn(), feedback: null };
+    const { rerender } = render(<ExerciseCard {...props} keys={false} />);
+    await userEvent.keyboard("1");
+    expect(onSubmit).not.toHaveBeenCalled();
+    rerender(<ExerciseCard {...props} />);
+    await userEvent.keyboard("1");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("a held Enter does not press Continue (keys: %s)", (keys) => {
+    const props = { exercise, onSubmit: vi.fn(), onContinue: vi.fn(), keys };
+    render(<ExerciseCard {...props} feedback={{ correct: true }} submitted="canal" />);
+    const go = screen.getByRole("button", { name: /^Continue/ });
+    // False: the browser does not press the button.
+    expect(fireEvent.keyDown(go, { key: "Enter", repeat: true })).toBe(false);
+    expect(props.onContinue).not.toHaveBeenCalled();
+  });
+
+  it("Space on Continue still plays the Dutch, unless Tab went there", async () => {
+    const onSpeak = vi.fn();
+    const onContinue = vi.fn();
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        onSubmit={vi.fn()}
+        onContinue={onContinue}
+        onSpeak={onSpeak}
+        feedback={{ correct: true }}
+        submitted="canal"
+      />,
+    );
+    const go = screen.getByRole("button", { name: /^Continue/ });
+    go.focus();
+    await userEvent.keyboard(" ");
+    expect(onSpeak).toHaveBeenCalledWith("de gracht");
+    expect(onContinue).not.toHaveBeenCalled();
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    expect(go).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(onContinue).toHaveBeenCalledTimes(1);
   });
 });

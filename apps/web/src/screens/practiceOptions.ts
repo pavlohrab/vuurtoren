@@ -12,7 +12,7 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
 /** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
 export const SIZES = [5, 10, 15];
 
-const OPTIONS_KEY = "vuurtoren.practice.options";
+export const OPTIONS_KEY = "vuurtoren.practice.options";
 
 export interface StartOptions {
   skills: Skill[];

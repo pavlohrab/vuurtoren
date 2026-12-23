@@ -174,15 +174,6 @@ describe("bars move by scale (I3, I5)", () => {
 });
 
 describe("one lesson step (G5, G6, G9)", () => {
-  it("the lesson's top bar moves only with Movement on", () => {
-    const rules = cssRules(indexCss);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="on"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*none/);
-  });
   it("a card slides in only after Continue, never the first one", () => {
     const rules = cssRules(indexCss);
     expect(rules.find((r) => r.selector === ".practice-move .ex-card")).toBeUndefined();
@@ -224,9 +215,7 @@ describe("pairs and a miss (G7, G8)", () => {
     );
   });
   it("lesson motion uses tokens only", () => {
-    const move = cssRules(indexCss).filter(
-      (r) => r.selector.includes(".practice-move") || r.selector.includes(".practice-top["),
-    );
+    const move = cssRules(indexCss).filter((r) => r.selector.includes(".practice-move"));
     expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
   });
 });

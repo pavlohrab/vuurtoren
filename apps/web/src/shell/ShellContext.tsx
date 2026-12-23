@@ -22,6 +22,8 @@ export interface PageHeader {
 
 export interface ShellState {
   setHeader(header: PageHeader | null): void;
+  /** No tab bar, top bar or sidebar until the returned function is called. */
+  holdMenusOff(): () => void;
   mode: ReaderMode;
   setMode(mode: ReaderMode): void;
   /** DOM node in the top bar, after the title, where a reader page portals its controls. */
