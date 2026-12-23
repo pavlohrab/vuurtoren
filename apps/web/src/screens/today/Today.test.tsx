@@ -228,6 +228,13 @@ describe("the page", () => {
     await waitFor(() => expect(cards()).toEqual(["lesson", "reading"]));
   });
 
+  it("today() and the review count both fail: still the line and Try again", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail, reviewOverview: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
   it("today() fails: the page says so and offers another try", async () => {
     let broken = true;
     const services = demo({ day: "normal" });

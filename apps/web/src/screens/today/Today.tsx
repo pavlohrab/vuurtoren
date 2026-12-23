@@ -59,7 +59,7 @@ export function Today() {
   useEffect(() => {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
-  const anki = !view && ((known && !native) || (hadNone && (today.loading || !known)));
+  const anki = !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],
