@@ -17,6 +17,7 @@ import {
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import { useServices } from "../../services/context.js";
 import type { AddSource } from "../../services/profileTypes.js";
+import { useBackClose } from "../../shell/backStack.js";
 import { useWordActions } from "../useWordActions.js";
 import { SentenceTab } from "./SentenceTab.js";
 import { WordPeek, WordTab } from "./WordTab.js";
@@ -24,6 +25,8 @@ import { YourCardTab } from "./YourCardTab.js";
 
 /** A second press this soon after the first is the end of a double tap. */
 const DOUBLE_TAP_MS = 300;
+/** A press this soon after Undo went was meant for Undo, not for the button in its place. */
+const LATE_UNDO_MS = 500;
 
 /**
  * Esc for the card that opened last. It listens from the start, so it hears the key before a
@@ -59,6 +62,8 @@ export interface WordCardPaneProps {
   /** Another number for each tap: the card then starts again, also for the same word. */
   tap?: number;
   onClose?(): void;
+  /** The panel that holds the card is shut, and the card is still in it. */
+  shut?: boolean;
   onDone?(act: CardAct, key: string): void;
 }
 
@@ -83,6 +88,9 @@ export function WordCardPane(p: WordCardPaneProps) {
   const openWord = (key: string) =>
     setAt({ ...at, tab: "word", steps: [...at.steps, { key, from: entry?.lemma ?? word }] });
   const backWord = () => setAt({ ...at, tab: "word", steps: at.steps.slice(0, -1) });
+
+  // The system Back goes one word back, as Esc does. A sheet does this itself.
+  useBackClose(as === "region" && !!step && !p.shut, backWord);
 
   const byForm = written && !step;
   const key = step?.key ?? word;
@@ -124,6 +132,12 @@ export function WordCardPane(p: WordCardPaneProps) {
   const { addDeck } = actions.deckChoice;
 
   /** False for the second press of a double tap. */
+  const undoWent = useRef(-Infinity);
+  const canUndo = !!does.onUndo;
+  useLayoutEffect(() => {
+    if (!canUndo) return;
+    return () => void (undoWent.current = performance.now());
+  }, [canUndo]);
   const take = (): boolean => {
     const now = performance.now();
     if (now - pressed.current < DOUBLE_TAP_MS) return false;
@@ -132,6 +146,7 @@ export function WordCardPane(p: WordCardPaneProps) {
   };
   const onAct = (act: CardAct) => {
     if (!take()) return;
+    if (act === "relearn" && performance.now() - undoWent.current < LATE_UNDO_MS) return;
     if (act === "retry") return void inspect.refetch();
     const run = {
       add: does.onAddToAnki,

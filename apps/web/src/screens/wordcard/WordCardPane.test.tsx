@@ -401,6 +401,67 @@ describe("the word card outside the reader", () => {
     expect(services.addToAnki).toHaveBeenCalledTimes(1);
   });
 
+  it("Undo has its 5 seconds from when it can be used", { timeout: 20_000 }, async () => {
+    const { services } = store();
+    const user = open(services);
+    await user.click(word("gracht"));
+    const learn = await button("Learn “gracht-en”");
+    const load = services.inspectForm;
+    services.inspectForm = (form) =>
+      new Promise((ok) => setTimeout(() => ok(load(form)), 5500));
+    await user.click(learn);
+    await waitFor(async () => expect(await button("Undo")).toBeEnabled(), { timeout: 8000 });
+  });
+
+  it("a late press on Undo does not hit the button that takes its place", async () => {
+    const { services, now } = store();
+    const user = open(services);
+    await user.click(word("gracht"));
+    await user.click(await button("I know it"));
+    await button("Undo");
+    const again = await within(foot()).findByRole(
+      "button",
+      { name: "Learn it again" },
+      { timeout: 7000 },
+    );
+    fireEvent.click(again);
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(services.relearnWord).not.toHaveBeenCalled();
+    await act(() => new Promise((r) => setTimeout(r, 520)));
+    await user.click(again);
+    await waitFor(() => expect(now.get("gracht")).toBe("new"));
+  }, 20_000);
+
+  it("in the panel, Back goes one word back, then to what closes the card", async () => {
+    const { services } = store();
+    services.wordEntry = async (w) => ({
+      word: w,
+      entries: [
+        { pos: "noun", article: null, glosses: [w], family: w === "gracht" ? ["grachtje"] : [] },
+      ],
+    });
+    // The shell's own entry: it closes the panel.
+    const shell = vi.fn();
+    const pop = pushBack(shell);
+    const user = open(services);
+    await user.click(word("gracht"));
+    await user.click(await screen.findByRole("button", { name: "grachtje" }));
+    await region("grachtje");
+    act(() => void closeTopmost());
+    await region("gracht");
+    expect(shell).not.toHaveBeenCalled();
+    act(() => void closeTopmost());
+    expect(shell).toHaveBeenCalledTimes(1);
+    // A card that was shut on its second word takes no Back.
+    await later();
+    await user.click(await screen.findByRole("button", { name: "grachtje" }));
+    await region("grachtje");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    act(() => void closeTopmost());
+    expect(shell).toHaveBeenCalledTimes(2);
+    pop();
+  });
+
   it("a word that did not load has Try again", async () => {
     const { services } = store();
     const load = services.inspectForm;

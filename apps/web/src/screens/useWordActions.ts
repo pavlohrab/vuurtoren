@@ -82,18 +82,8 @@ export function useWordActions(
   // The mutations take the entry they act on as a variable, never "whatever is loaded now".
   // The word just added to my words, for a few seconds: its card offers Undo (native only).
   const [justAdded, setJustAdded] = useState<{ key: string; noteId: number } | null>(null);
-  useEffect(() => {
-    if (!justAdded) return;
-    const t = setTimeout(() => setJustAdded(null), UNDO_MS);
-    return () => clearTimeout(t);
-  }, [justAdded]);
   // The word just marked known, for a few seconds: Undo puts its cards back (native only).
   const [justKnown, setJustKnown] = useState<{ key: string; undo: KnownUndo } | null>(null);
-  useEffect(() => {
-    if (!justKnown) return;
-    const t = setTimeout(() => setJustKnown(null), UNDO_MS);
-    return () => clearTimeout(t);
-  }, [justKnown]);
   const addToAnki = useMutation({
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
@@ -190,6 +180,17 @@ export function useWordActions(
   });
   // Of every screen, also of a card that was closed with its action still running.
   const busy = useIsMutating({ mutationKey: WORD_ACT }) > 0;
+  // Undo is off while an action runs, and its time starts when it can be used.
+  useEffect(() => {
+    if (!justAdded || busy) return;
+    const t = setTimeout(() => setJustAdded(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [justAdded, busy]);
+  useEffect(() => {
+    if (!justKnown || busy) return;
+    const t = setTimeout(() => setJustKnown(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [justKnown, busy]);
 
   return {
     deckChoice,

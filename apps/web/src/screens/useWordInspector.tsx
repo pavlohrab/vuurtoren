@@ -96,7 +96,7 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
       {(size) => <WordCardPane as="sheet" atPeek={size === "peek"} {...card} />}
     </WordCardSheet>
   ) : inspectorEl ? (
-    createPortal(<WordCardPane as="region" {...card} />, inspectorEl)
+    createPortal(<WordCardPane as="region" shut={!isOpen} {...card} />, inspectorEl)
   ) : null;
 
   return { open, openKey, current: isOpen ? target.word : null, portal };
