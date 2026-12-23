@@ -182,9 +182,12 @@ export function changedHere(
   return JSON.stringify(next);
 }
 
-/** Whether Anki had the card on hold at the last import. */
-export const onHoldInAnki = (inAnki: string | null): boolean =>
-  inAnki !== null && holdOf(json<InAnki>(inAnki).cards) === true;
+/** Whether Anki had the card on hold at the last import, and it was not changed here since. */
+export function onHoldInAnki(inAnki: string | null): boolean {
+  if (inAnki === null) return false;
+  const { cards, here, known } = json<InAnki>(inAnki);
+  return !here && !known && holdOf(cards) === true;
+}
 
 /**
  * An answer given here to a card that an import put on hold: the device that gave it did not know

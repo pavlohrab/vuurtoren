@@ -569,15 +569,46 @@ describe("a card on hold", () => {
     expect(await onHold(d)).toBe(false);
   });
 
+  /** 300 new cards, none studied. */
+  const newCards = (hold: boolean) =>
+    file(...Array.from({ length: 300 }, (_, i) => ({ id: 20 + i, answers: [], hold })));
+
   it("a file without any schedule or hold says nothing about holds", async () => {
     // As Anki writes a file without scheduling: every card new, none on hold.
-    const words = (hold: boolean) =>
-      file(...Array.from({ length: 300 }, (_, i) => ({ id: 20 + i, answers: [], hold })));
+    const words = (hold: boolean): Added => ({ ...newCards(hold), origin: "apkg" });
     const d = await one(async (x) => {
       await bring(x, words(true));
       expect(await bring(x, words(false))).toEqual([]);
     });
     expect((await tables(d)).cards.filter((c) => c["suspended"] === 1)).toHaveLength(300);
+  });
+
+  it("over the connection to Anki, every card released and none studied is released", async () => {
+    const d = await one(async (x) => {
+      await bring(x, newCards(true));
+      await bring(x, newCards(false));
+    });
+    expect((await tables(d)).cards.filter((c) => c["suspended"] === 1)).toHaveLength(0);
+  });
+
+  it("the English to Dutch setting off and on does not count as a change of the card", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], false));
+      await change(x, 3, "reverse", true);
+      await change(x, 4, "reverse", false);
+      await bring(x, at([6], true));
+    });
+    expect(await onHold(d)).toBe(true);
+  });
+
+  it("taken off hold here, then the setting off and on: the card comes back", async () => {
+    const d = await one(async (x) => {
+      await bring(x, at([], true));
+      await change(x, 2, "first", false);
+      await change(x, 3, "reverse", true);
+      await change(x, 4, "reverse", false);
+    });
+    expect(await onHold(d)).toBe(false);
   });
 
   it.each([
@@ -1042,11 +1073,13 @@ describe("random histories of one card", () => {
         answersHere.delete(e.reviewId);
       } else if (e.type === "NativeCardsChanged") {
         const next = e.changes[0]!.suspended!;
-        // The setting gives back no card that Anki has on hold.
-        if (e.reason === "reverse" && !next && setting && anki?.hold) setting = false;
+        // The setting holding a card or giving it back is no change of the learner's own.
+        const bySetting: boolean = e.reason === "reverse" && (setting || !hold);
+        // The setting gives back no card that Anki has on hold and that was not changed here.
+        if (e.reason === "reverse" && !next && setting && anki?.hold && !changed) setting = false;
         else {
           if (e.reason === "reverse" && !(hold && next)) setting = next;
-          [hold, changed, byImport] = [next, true, false];
+          [hold, changed, byImport] = [next, changed || !bySetting, false];
         }
       } else if (e.type === "NativeNotesAdded" || e.type === "NativeReviewsAdded") {
         const ids = (e.reviews ?? []).map(sameAnswerId);

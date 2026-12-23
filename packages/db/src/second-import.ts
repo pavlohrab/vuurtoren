@@ -79,7 +79,10 @@ async function newAnswers(
   let open: (Brought & { holds: ImportedHold[] }) | undefined;
   const holds = await repo.nativeHolds(lang);
   // A file from Anki without scheduling has every card new and none on hold: that says nothing.
-  const told = events.some((e) => e.cards.some((c) => c.schedule ?? c.suspended));
+  // Over the connection to Anki the real hold is always read.
+  const told = events.some(
+    (e) => e.origin === "anki" || e.cards.some((c) => c.schedule ?? c.suspended),
+  );
   const inFile = byCard(events.flatMap((e) => (e.origin === "vuurtoren" ? [] : (e.reviews ?? []))));
   /** Card here → the cards of the file for it, which can stand in several events. */
   const files = new Map<number, { origin: Brought["origin"]; cards: Added["cards"] }>();

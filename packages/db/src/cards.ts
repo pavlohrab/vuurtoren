@@ -206,13 +206,15 @@ async function changeCards(
   for (const c of changes) {
     const card = cards.get(c.cardId);
     if (!card) continue;
+    // The setting holding a card or giving it back is not a change of the card by the learner.
+    const bySetting = reason === "reverse" && (card.held === 1 || card.suspended === 0);
     // The setting gives back no card that Anki has on hold: it is on hold for that now.
     if (reason === "reverse" && c.suspended === false && card.held && onHoldInAnki(card.inAnki)) {
       card.held = 0;
       card.set.held = true;
       continue;
     }
-    if (c.schedule !== undefined || c.suspended !== undefined)
+    if (!bySetting && (c.schedule !== undefined || c.suspended !== undefined))
       card.inAnki = changedHere(card.inAnki, {
         known: reason === "known",
         ...(reason === "undo" && !again.asked ? { undoneAt: again.at } : {}),
