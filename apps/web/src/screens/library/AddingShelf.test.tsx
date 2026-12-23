@@ -14,7 +14,7 @@ function show() {
 const list = () => screen.findByRole("list", { name: "Texts being added" });
 const paste = {
   kind: "paste",
-  text: "Het weer van morgen.",
+  content: "Het weer van morgen.",
   title: "Het weer van morgen",
 } as const;
 
@@ -51,5 +51,41 @@ describe("Texts being added", () => {
       "href",
       "/import",
     );
+  });
+});
+
+describe("A row of a text being added", () => {
+  it("is a spinner, the title and the sentence, with the step on a second line", async () => {
+    textImports.start(paste, (_i, hooks) => {
+      hooks.onProgress("Analyzing the text…");
+      return new Promise(() => {});
+    });
+    show();
+    const row = within(await list()).getByRole("link");
+    expect(row).toHaveTextContent("This text is being added. You can go on reading.");
+    expect(row.querySelector(".k-spinner")).not.toBeNull();
+    expect(row.querySelector(".adding-step")).toHaveTextContent("Analyzing the text…");
+    expect(row.querySelector(".k-cover")).toBeNull();
+  });
+
+  it("a failed text has no spinner", async () => {
+    textImports.start(paste, () => Promise.reject(new Error("no"))).done.catch(() => {});
+    show();
+    const row = within(await list()).getByRole("link");
+    await within(row).findByText("This text could not be added.");
+    expect(row.querySelector(".k-spinner")).toBeNull();
+    expect(row).not.toHaveTextContent("being added");
+  });
+});
+
+describe("Where the row stands", () => {
+  it("is under the shelf chips, above the shelves", async () => {
+    textImports.start(paste, () => new Promise(() => {}));
+    show();
+    const chip = await screen.findByRole("button", { name: /All shelves/ });
+    const shelf = await screen.findByRole("heading", { level: 3, name: "To read" });
+    const rows = await list();
+    expect(chip.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -13,6 +13,7 @@ import { useReaderPrefs } from "../reader/readerPrefs.js";
 import { pickStory } from "./dailyPick.js";
 import { CoverArtwork } from "./LibraryTextCover.js";
 import "./daily.css";
+import "./storiesShelf.css";
 
 /** Open a daily item: it joins Your texts on the Daily shelf (once) and the reader opens it. */
 function useOpenDaily() {
@@ -112,12 +113,12 @@ export function TodaySection() {
         ) : null}
       </div>
       {earlier.length ? (
-        <details className="k-disclosure daily-earlier">
+        <details className="lib-fold daily-earlier">
           <summary>
-            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-            Earlier days
+            <ChevronRight size={16} aria-hidden />
+            Stories and news from earlier days
           </summary>
-          <div className="k-disclosure-body daily-earlier-body">
+          <div className="daily-earlier-body">
             {earlier.map((d) => {
               const id = `daily-day-${d.date}`;
               return (
@@ -128,7 +129,12 @@ export function TodaySection() {
                   <ul className="daily-news-list" aria-labelledby={id}>
                     {[...(d.story ? [d.story] : []), ...d.news].map((c) => (
                       <li key={c.slug}>
-                        <DailyRow item={c} pending={open.isPending} onOpen={() => openItem(c)} />
+                        <DailyRow
+                          item={c}
+                          earlier
+                          pending={open.isPending}
+                          onOpen={() => openItem(c)}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -145,10 +151,13 @@ export function TodaySection() {
 /** A line of a day's list: the title, then the story's level or the news item's outlets. */
 function DailyRow({
   item,
+  earlier = false,
   pending,
   onOpen,
 }: {
   item: DailyCard;
+  /** A row of an earlier day: its facts with commas, the level first in bold. */
+  earlier?: boolean;
   pending: boolean;
   onOpen: () => void;
 }) {
@@ -164,10 +173,21 @@ function DailyRow({
             {src}
           </span>
         ))}
-        <span>
-          {sources.length ? "" : `about ${item.level} · `}
-          {item.words} words · {item.newWords} new
-        </span>
+        {earlier ? (
+          <span>
+            {sources.length ? null : (
+              <>
+                <b>{item.level}</b>,{" "}
+              </>
+            )}
+            {item.words} words, {item.newWords} new
+          </span>
+        ) : (
+          <span>
+            {sources.length ? "" : `about ${item.level} · `}
+            {item.words} words · {item.newWords} new
+          </span>
+        )}
       </span>
       {item.opened ? <span className="daily-meta daily-opened">In your texts</span> : null}
     </button>

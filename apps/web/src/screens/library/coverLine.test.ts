@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverLine, shelfLine, storyHue } from "./coverLine.js";
+import { coverLine, shelfLine } from "./coverLine.js";
 
 describe("coverLine", () => {
   it("says the level and the new words, or what there is of them", () => {
@@ -15,9 +15,5 @@ describe("coverLine", () => {
     expect(shelfLine({ ...t, newWords: null, started: false, minutes: 1 })).toBe("1 minute");
     expect(shelfLine({ ...t, finished: true })).toBe("Finished");
     expect(shelfLine({ ...t, finished: true, waiting: true })).toBe("Waiting for your computer");
-  });
-  it("gives a story the same colour every time", () => {
-    expect(storyHue("de-koe-op-de-toren")).toBe(storyHue("de-koe-op-de-toren"));
-    expect(storyHue("x")).toMatch(/^var\(--pair-hue-[1-8]\)$/);
   });
 });

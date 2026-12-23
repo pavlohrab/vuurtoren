@@ -406,7 +406,7 @@ export function createCourseImport(ctx: CourseContext) {
     for (const unit of units) {
       onProgress?.({ stage: "texts", done: step++, total, message: `Texts of ${unit.title}` });
       for (const t of readingTexts(blocks, unit)) {
-        if (library.some((x) => x.title === t.title)) {
+        if (library.some((x) => x.title === t.title || x.title === t.oldTitle)) {
           texts++;
           continue;
         }

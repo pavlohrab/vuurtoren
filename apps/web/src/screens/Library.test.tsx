@@ -133,11 +133,11 @@ describe("Library screen", () => {
   );
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
-    const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });
+    const a1 = await screen.findByRole("region", { name: /A1, Start here/ });
     expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
-    // A book cover with its level and new words under it.
-    expect(within(a1).getAllByText(/^about A1$/).length).toBeGreaterThan(0);
+    // A book cover with how long it takes under it; the row's head says the level.
+    expect(within(a1).getAllByText(/^\d+ minutes?$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const first = history.location.pathname;
@@ -245,7 +245,7 @@ describe("Library screen", () => {
       "/library",
       createMockServices({ latencyMs: 0, demoLibrary: true }),
     );
-    await openMenu(user, "Unit 3 · Wonen");
+    await openMenu(user, "Unit 3: Wonen");
     await user.click(await screen.findByRole("menuitem", { name: "Open its course unit" }));
     await waitFor(() => expect(history.location.pathname).toBe("/courses/demo-course/3"));
   });
@@ -460,9 +460,11 @@ describe("The day's story and news in Library", () => {
   it("lists the earlier days in a closed disclosure, newest first, each with its story and news", async () => {
     const { user, history } = setup("/library");
     const daily = await findDaily();
-    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    const earlier = within(daily)
+      .getByText("Stories and news from earlier days")
+      .closest("details")!;
     expect(earlier).not.toHaveAttribute("open");
-    await user.click(within(earlier).getByText("Earlier days"));
+    await user.click(within(earlier).getByText("Stories and news from earlier days"));
     const days = within(earlier).getAllByRole("heading", { level: 3 });
     expect(days.map((h) => h.textContent)).toEqual([dayMonth(localDate(Date.now() - 864e5))]);
     // The demo learner is at B1: yesterday's B1 story, and its news.
@@ -483,7 +485,7 @@ describe("The day's story and news in Library", () => {
     setup("/library", services);
     const daily = await findDaily();
     await within(daily).findByRole("button", { name: "Een kat onder de auto" });
-    expect(within(daily).queryByText("Earlier days")).toBeNull();
+    expect(within(daily).queryByText("Stories and news from earlier days")).toBeNull();
   });
 
   it("marks the items the learner has opened: In your texts", async () => {
@@ -501,7 +503,9 @@ describe("The day's story and news in Library", () => {
     expect(within(cold).getByText("In your texts")).toBeInTheDocument();
     const bridge = within(daily).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
     expect(within(bridge).queryByText("In your texts")).toBeNull();
-    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    const earlier = within(daily)
+      .getByText("Stories and news from earlier days")
+      .closest("details")!;
     const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
     expect(within(train).getByText("In your texts")).toBeInTheDocument();
     const soup = within(earlier).getByRole("button", { name: /Een pan vol soep/ });

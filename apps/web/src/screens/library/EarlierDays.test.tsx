@@ -21,3 +21,23 @@ describe("A daily text", () => {
     expect(await screen.findByText("Could not open it")).toBeInTheDocument();
   });
 });
+
+describe("Stories and news from earlier days", () => {
+  it("no dot in an earlier day's row", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/library"] })} />,
+    );
+    const daily = await screen.findByRole("region", { name: "Today's story and news" });
+    const fold = (await within(daily).findByText("Stories and news from earlier days")).closest(
+      "details",
+    )!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold.textContent).not.toContain("·");
+    const soup = within(fold).getByRole("button", { name: /Een pan vol soep/ });
+    expect(soup.querySelector("b")!.textContent).toBe("B1");
+    expect(soup).toHaveTextContent(/B1, \d+ words, \d+ new/);
+    const train = within(fold).getByRole("button", { name: /Meer mensen met de trein/ });
+    expect(train).toHaveTextContent(/RTL Nieuws.*\d+ words, \d+ new/);
+  });
+});

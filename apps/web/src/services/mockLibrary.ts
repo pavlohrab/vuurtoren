@@ -76,7 +76,7 @@ const DEMO_TEXTS: {
   segment?: number;
 }[] = [
   {
-    title: "Unit 3 · Wonen",
+    title: "Unit 3: Wonen",
     kind: "paste",
     ref: "course:demo-course:3",
     content:
@@ -86,7 +86,7 @@ const DEMO_TEXTS: {
     segment: 1,
   },
   {
-    title: "Unit 4 · Werk",
+    title: "Unit 4: Werk",
     kind: "paste",
     ref: "course:demo-course:4",
     content:

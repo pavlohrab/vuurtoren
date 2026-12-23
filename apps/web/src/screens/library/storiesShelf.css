@@ -1,0 +1,74 @@
+/* Stories for you (StoriesShelf.tsx), and the fold it shares with the earlier days
+   (TodaySection.tsx). The covers and their row are those of your shelves. */
+.lib-stories {
+  --lib-cover-w: 128px;
+  --lib-cover-gap: 16px;
+}
+.stories-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.stories-head > h2 {
+  margin: 0;
+}
+.stories-level {
+  margin: 0 0 0 auto;
+  font-size: var(--fs-13);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.stories-level > b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.stories-level > span {
+  margin-inline-start: 4px;
+}
+.stories-skeleton {
+  flex: none;
+  width: var(--lib-cover-w);
+  aspect-ratio: 4 / 5;
+}
+.stories-other {
+  margin-top: 16px;
+}
+:where(.shell[data-frame="phone"]) {
+  .lib-stories {
+    --lib-cover-w: 112px;
+    --lib-cover-gap: 12px;
+  }
+}
+
+.lib-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.lib-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.lib-fold > summary > svg {
+  flex: none;
+  transition: transform var(--dur) var(--ease);
+}
+.lib-fold[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.lib-fold-hint {
+  font-size: var(--fs-13);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-fold > summary > svg {
+    transition: none;
+  }
+}

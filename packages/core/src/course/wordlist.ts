@@ -107,6 +107,10 @@ function isProse(par: string): boolean {
 
 export interface ReadingText {
   title: string;
+  /** The same text's title as it was stored before the colon; such texts keep it. */
+  oldTitle: string;
+  /** The title without the unit's name. */
+  part: string;
   text: string;
   kind: "text" | "transcript";
   page: number;
@@ -120,6 +124,12 @@ function reflow(par: string): string {
     .replace(/\s{2,}/g, " ")
     .trim();
 }
+
+const titled = (unit: Unit, part: string) => ({
+  title: `${unit.title}: ${part}`,
+  oldTitle: `${unit.title} · ${part}`,
+  part,
+});
 
 /**
  * Reading texts of a unit: prose paragraphs inside its exercise/other blocks (kind "text") and
@@ -140,7 +150,7 @@ export function readingTexts(blocks: readonly Block[], unit: Unit): ReadingText[
       const text = reflow(b.text);
       if (wordsIn(text) >= 20) {
         out.push({
-          title: `${unit.title} · luisterteksten`,
+          ...titled(unit, "luisterteksten"),
           text: b.text
             .split(/\n{2,}/)
             .map(reflow)
@@ -155,7 +165,7 @@ export function readingTexts(blocks: readonly Block[], unit: Unit): ReadingText[
     if (explicit) {
       if (b.kind !== "text") continue;
       out.push({
-        title: `${unit.title} · ${b.label ?? `blz. ${b.page}`}`,
+        ...titled(unit, b.label ?? `blz. ${b.page}`),
         text: b.text
           .split(/\n{2,}/)
           .map(reflow)
@@ -174,7 +184,7 @@ export function readingTexts(blocks: readonly Block[], unit: Unit): ReadingText[
       .map(reflow);
     if (prose.length === 0) continue;
     out.push({
-      title: `${unit.title} · ${b.label ?? `blz. ${b.page}`}`,
+      ...titled(unit, b.label ?? `blz. ${b.page}`),
       text: prose.join("\n\n"),
       kind: "text",
       page: b.page,

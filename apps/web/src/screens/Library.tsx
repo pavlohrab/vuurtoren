@@ -375,9 +375,12 @@ export function Library() {
         />
       );
     });
-    body = [picker, ...shelfViews];
+    // A text being added stands under the chips, above the shelves it will join.
+    body = [picker, <AddingShelf key="adding" />, ...shelfViews];
   }
 
+  // In every other view of Your texts the row of a text being added stands first.
+  const onShelves = Boolean(texts.data?.length) && !searching && view !== "all";
   const empty = texts.data?.length === 0 && !adding;
   const awayLine = away.away ? (
     <NoticeLine>
@@ -431,7 +434,7 @@ export function Library() {
             </div>
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. */}
-            <AddingShelf />
+            {onShelves ? null : <AddingShelf />}
             {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
             {texts.data && texts.data.length > 0 && toolsShown ? (
               <LibraryTools
