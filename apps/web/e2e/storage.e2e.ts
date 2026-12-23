@@ -28,7 +28,7 @@ async function withOneText(page: Page): Promise<void> {
   await expect(theText(page)).toBeVisible();
 }
 
-/** Add a text, and go back to Read. */
+/** Add a text, and go back to Library. */
 async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/import");
   await page.getByLabel("Title").fill(title);
@@ -53,7 +53,7 @@ test("a reload during a long statement finds the texts again", async ({ page }) 
   });
   await page.reload();
   await expect(theText(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/library$/);
 });
 
 test("files that stay busy: the page says so, waits, and opens the texts", async ({
@@ -139,7 +139,7 @@ test.describe("storage that fails", () => {
       await setBroken(page, true);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Vuurtoren could not start" })).toBeVisible();
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page).toHaveURL(/\/library$/);
       await setBroken(page, false);
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(theText(page)).toBeVisible();

@@ -49,6 +49,6 @@ test("a story dragged onto a shelf joins your texts there", async ({ page }) => 
   await page.mouse.up();
   await expect(page.locator(".k-toast").getByText("Moved to “News”")).toBeVisible();
   await expect(news.getByRole("link", { name: "Klaas Vaak" })).toBeVisible();
-  // It stays where it was read from: Read is still open, not the reader.
-  expect(new URL(page.url()).pathname).toBe("/");
+  // It stays where it was read from: Library is still open, not the reader.
+  expect(new URL(page.url()).pathname).toBe("/library");
 });
