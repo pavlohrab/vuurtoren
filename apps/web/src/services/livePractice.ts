@@ -738,7 +738,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     texts: readonly AnalysedText[],
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
-    for (const text of texts) sentencesFromTexts(text.tokens, text.content, model, keys, out);
+    let since = performance.now();
+    for (const text of texts) {
+      sentencesFromTexts(text.tokens, text.content, model, keys, out);
+      // Long texts take a while, and the screen is in use meanwhile: let it draw in between.
+      if (performance.now() - since < 12) continue;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      since = performance.now();
+    }
     return out;
   }
 
