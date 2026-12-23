@@ -5,6 +5,7 @@ import type {
   Exercise,
   ExerciseKind,
   Grade,
+  GoalTimes,
   GrammarHit,
   ItemState,
   LESSON_SIZES,
@@ -13,11 +14,14 @@ import type {
   NextLesson,
   PlanProgress,
   ReadingOutcome,
+  RouteState,
   Rung,
   SegmentPlan,
   SentencePairs,
   Skill,
   StaircaseState,
+  StopGoals,
+  StopLevel,
   TopicScore,
   WordRungRow,
   WordState,
@@ -143,6 +147,31 @@ export interface TodayServices {
    * when everything is done, and when only cards for Review are left.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
+}
+
+/** The route with its goals (spec S33 to S38). */
+export interface RouteView {
+  state: RouteState;
+  /** The goals of the stop where the learner is. */
+  current: StopGoals;
+  /** The stop whose one-time sheet is still to show: reached, and not moved on from. */
+  sheet: StopLevel | null;
+  /** The next stop is offered: no word of this one is new, or in Anki its goals are done. */
+  listUsedUp: boolean;
+  /** How long the goals still take; null as long as nothing can be said. */
+  times: GoalTimes | null;
+}
+
+export interface RouteServices {
+  /** The route as it is now. It writes down when a stop is seen with its goals done, once. */
+  route(): Promise<RouteView>;
+  /** The sheet of a reached stop was shown. It shows once, on all devices together. */
+  sheetSeen(stop: StopLevel): Promise<void>;
+  /**
+   * Goes on to the next stop. Rejects when the goals are not done and the list is not used up, and
+   * after the last stop. Does nothing when the learner is past `from` already.
+   */
+  moveOn(from: StopLevel): Promise<void>;
 }
 
 export interface Settings {
@@ -468,7 +497,8 @@ export interface AppServices
     NativeServices,
     SyncServices,
     TodayServices,
-    TodayDataServices {
+    TodayDataServices,
+    RouteServices {
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its

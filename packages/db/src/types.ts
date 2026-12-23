@@ -14,6 +14,7 @@ import type {
   OutlineEntry,
   Rung,
   TopicScore,
+  WordSteps,
   NativeDeck,
   NativeNote,
   NativeNoteRevision,
@@ -34,6 +35,7 @@ import type {
   Unit,
   UnitWord,
   WordState,
+  StopLevel,
 } from "@app/core";
 import type { HoldState } from "./cards-hold.js";
 
@@ -367,6 +369,31 @@ export type AppEvent =
       /** Start of the next study day, ms. */
       dayEnd: number;
       plan: DayPlan;
+    }
+  | {
+      /** The learner went on to the next lighthouse of the route (spec S38). It never goes back. */
+      type: "RouteMovedOn";
+      lang: string;
+      from: StopLevel;
+      to: StopLevel;
+      at: number;
+    }
+  | {
+      /**
+       * The goals of a lighthouse were seen done (S37). The earliest of a lighthouse holds, so
+       * a goal that drops later does not take it away.
+       */
+      type: "RouteStopReached";
+      lang: string;
+      stop: StopLevel;
+      at: number;
+    }
+  | {
+      /** The sheet of a lighthouse whose goals are done was shown; it shows once (S38). */
+      type: "RouteStopSheetSeen";
+      lang: string;
+      stop: StopLevel;
+      at: number;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -759,6 +786,9 @@ export const EVENT_VERSIONS = {
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
   TodayPlanned: 1,
+  RouteMovedOn: 1,
+  RouteStopReached: 1,
+  RouteStopSheetSeen: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -1438,6 +1468,12 @@ export interface Repository {
    * these days, also when the day began in another time zone (at most 12 hours apart).
    */
   todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
+  /** The moves on along the route, oldest first, in the same order on every device. */
+  routeMoves(lang: string): Promise<{ from: StopLevel; to: StopLevel; at: number }[]>;
+  /** The lighthouses reached, each with the first time its goals were seen done. */
+  routeReached(lang: string): Promise<Partial<Record<StopLevel, number>>>;
+  /** The lighthouses whose sheet was shown, on any device. */
+  routeSheetsSeen(lang: string): Promise<Set<StopLevel>>;
   /** How cards and words were practiced, to tell how they stood on a day that is over. */
   practiceHistory(
     lang: string,
@@ -1458,14 +1494,18 @@ export interface Repository {
   /**
    * Answers with a grammar topic, by time and then event id: topic session answers, and word
    * answers whose exercise is about a grammar page. A right answer with a hint is right. With
-   * `after`, only those later than it.
+   * `after`, only those later than it, and with `before` those earlier.
    */
   topicAnswers(
     lang: string,
     after?: number,
+    before?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
-  /** The last exam attempt, conversation and grammar topic, each with its time. */
-  lastUsed(lang: string): Promise<LastUsed>;
+  /**
+   * The last exam attempt, conversation and grammar topic, each with its time. With `until`, the
+   * last by that time.
+   */
+  lastUsed(lang: string, until?: number): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
   /** Words that are ignored, with the time they were. */
@@ -1502,6 +1542,11 @@ export interface Repository {
    * it, and is asked by the name it has now.
    */
   passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
+  /**
+   * Each word with an answer, by key: when it was first answered, right or wrong, and when it
+   * passed each rung. As in `passedRungs`, a word has the answers of the words merged into it.
+   */
+  wordSteps(lang: string): Promise<WordSteps[]>;
   /**
    * The rung of the hardest right answer of each of `keys` before `before` (null: of all), as a learner
    * keeps from before the start day. Answers with a hint count, grammar topic answers do not.

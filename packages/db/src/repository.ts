@@ -2,6 +2,7 @@
  * Repository over any `SqlDriver`: appends events and keeps projections in sync, answers queries.
  */
 import {
+  type StopLevel,
   addEvidence,
   type AppEvidence,
   type AnalyzedToken,
@@ -272,9 +273,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 23: counted_texts, counted_ranges. 24: an answer and a review that stand in for a miss (corrects).
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 23: counted_texts, counted_ranges. 24: an answer and a review that stand in for a miss (corrects). 25: route_moves, route_reached, route_sheets.
  */
-export const PROJECTION_VERSION = 24;
+export const PROJECTION_VERSION = 25;
 
 /** Wrap every query function in the repository's queue. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -982,25 +983,54 @@ export async function createRepository(
         ),
       ),
 
+    routeMoves: (lang) =>
+      read(async () =>
+        (
+          await driver.exec(
+            "SELECT from_stop, to_stop, at FROM route_moves WHERE lang = ? ORDER BY at, id",
+            [lang],
+          )
+        ).map((r) => ({
+          from: String(r["from_stop"]) as StopLevel,
+          to: String(r["to_stop"]) as StopLevel,
+          at: Number(r["at"]),
+        })),
+      ),
+
+    routeReached: (lang) =>
+      read(async () =>
+        Object.fromEntries(
+          (await driver.exec("SELECT stop, at FROM route_reached WHERE lang = ?", [lang])).map(
+            (r) => [String(r["stop"]), Number(r["at"])],
+          ),
+        ),
+      ),
+
+    routeSheetsSeen: (lang) =>
+      read(async () => {
+        const rows = await driver.exec("SELECT stop FROM route_sheets WHERE lang = ?", [lang]);
+        return new Set(rows.map((r) => String(r["stop"]) as StopLevel));
+      }),
+
     startDay: (lang) =>
       read(async () => {
         const rows = await driver.exec("SELECT day FROM start_days WHERE lang = ?", [lang]);
         return rows[0] ? Number(rows[0]["day"]) : null;
       }),
 
-    topicAnswers: (lang, after) =>
+    topicAnswers: (lang, after, before) =>
       read(async () => {
         const rows = (await packedRows(
           driver,
           "topic, result, at",
           "at, id",
-          "FROM practice_answers WHERE lang = ? AND at > ? AND topic IS NOT NULL",
-          [lang, after ?? Number.MIN_SAFE_INTEGER],
+          "FROM practice_answers WHERE lang = ? AND at > ? AND at < ? AND topic IS NOT NULL",
+          [lang, after ?? Number.MIN_SAFE_INTEGER, before ?? Number.MAX_SAFE_INTEGER],
         )) as [string, number, number][];
         return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
       }),
 
-    lastUsed: (lang) => read(() => lastUsed(driver, lang)),
+    lastUsed: (lang, until) => read(() => lastUsed(driver, lang, until)),
 
     knownMarks: (lang) =>
       read(async () =>

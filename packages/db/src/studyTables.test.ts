@@ -289,6 +289,27 @@ describe("word_rung", () => {
     for (const r of reads) expect(r).toContain("lang=? AND key=?");
   });
 
+  it("wordSteps: the first answer of each word and the time at each rung, in one read", async () => {
+    const { repo, driver } = await device();
+    await repo.append(right(D1, { correct: false }));
+    await repo.append(right(D1 - HOUR, { key: "k", fromTopic: true }));
+    for (const at of [D1 + HOUR, D2, D3]) await repo.append(right(at));
+    for (const at of [D2, D3]) await repo.append(right(at, { kind: "dictation" }));
+    await repo.append(right(D3, { key: "hond" }));
+    let reads = 0;
+    const watched = await createRepository({
+      ...driver,
+      exec: (sql, params) => (reads++, driver.exec(sql, params)),
+    });
+    reads = 0;
+    expect(await watched.wordSteps("nl")).toEqual([
+      { key: "hond", firstAt: D3, reachedAt: [null, null, null] },
+      { key: "kat", firstAt: D1, reachedAt: [D2, null, D3] },
+    ]);
+    expect(reads).toBe(1);
+    expect(await repo.wordSteps("de")).toEqual([]);
+  });
+
   it("answers that come in the wrong order count their days once, in time order", async () => {
     const { repo, driver } = await device();
     // A clock that was set back: the log's order is not the order of the answer times.
@@ -413,6 +434,12 @@ describe("topic_score", () => {
     const { repo } = await device();
     for (const at of [D1, D2, D3]) await repo.append(topicAnswer("negation", true, at));
     expect((await repo.topicAnswers("nl", D2)).map((a) => a.at)).toEqual([D3]);
+  });
+
+  it("topicAnswers: those before a time", async () => {
+    const { repo } = await device();
+    for (const at of [D1, D2, D3]) await repo.append(topicAnswer("negation", true, at));
+    expect((await repo.topicAnswers("nl", undefined, D2)).map((a) => a.at)).toEqual([D1]);
   });
 
   it("a word answer counts for the topic of its kind, a second go for none", async () => {

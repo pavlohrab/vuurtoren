@@ -89,6 +89,11 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   the newest when nothing is answered. `known_marks` keeps the words marked "I know it" until the
   mark is taken back, and `last_active` the time of the last activity per language, also when the
   text read is deleted later.
+- **Route**: `RouteMovedOn` is a move to the next lighthouse (`route_moves`, read by time and then
+  id), `RouteStopReached` the first time a lighthouse was seen with its goals done
+  (`route_reached`, the earliest time holds) and `RouteStopSheetSeen` that its sheet was shown
+  (`route_sheets`). An event with a broken field or an unknown level stays in the log and changes
+  no table.
 - **Merged words**: `NativeCardsMerged` makes the notes of one word one note.
   `native_note_moves` and `native_card_moves` keep where each note and card went, and the word of
   the note. Later events about a card that went reach the card that stayed. Exercises, marks and

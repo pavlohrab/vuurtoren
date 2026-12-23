@@ -31,6 +31,8 @@ const item = (kind: NewsItem["kind"], slug: string, level: NewsItem["level"] = "
 
 interface Given {
   stop?: StopLevel;
+  /** The stop they moved on to. */
+  movedTo?: StopLevel;
   daily?: boolean;
   storyKnown?: number;
   newsKnown?: number;
@@ -40,6 +42,12 @@ interface Given {
   /** Text ids in Your texts. */
   texts?: string[];
 }
+
+/** What the shelf reads to know where the learner is. */
+const route = (to?: StopLevel) => ({
+  lang: async () => "nl",
+  repo: { routeMoves: async () => (to ? [{ from: "A2", to, at: NOW }] : []) },
+});
 
 /** The shelf over the real Daily shelf, with one day of news from memory. */
 async function setup(o: Given = {}) {
@@ -59,6 +67,7 @@ async function setup(o: Given = {}) {
     },
   });
   const services = createTodayShelf({
+    ...route(o.movedTo),
     services: () => stories.services,
     profile: async () => ({ starterFrom: firstLevelOf(o.stop ?? "A2") }),
     coverageOf: async (_date: string, slug: string) => {
@@ -72,6 +81,12 @@ async function setup(o: Given = {}) {
 const slugs = async (o: Given) => (await (await setup(o)).services.todayShelf()).map((e) => e.slug);
 
 describe("the Optional shelf", () => {
+  it("has the story of the stop the learner moved on to", async () => {
+    const items = [item("story", "a2", "A2"), item("story", "b1", "B1")];
+    expect(await slugs({ items, storyKnown: 0.96 })).toEqual(["a2"]);
+    expect(await slugs({ items, storyKnown: 0.96, movedTo: "B1" })).toEqual(["b1"]);
+  });
+
   it("a story at 96% known shows, one at 89% does not", async () => {
     expect(
       (await (await setup({ storyKnown: 0.96 })).services.todayShelf()).map((e) => [
@@ -218,6 +233,7 @@ describe("the shelf over the stored news", () => {
     const kit = offline();
     await knowAll(kit);
     const shelf = createTodayShelf({
+      ...route(),
       services: () => kit.stories.services,
       profile: async () => ({ starterFrom: firstLevelOf("A2") }),
       coverageOf: kit.stories.newsKnown,

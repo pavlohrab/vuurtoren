@@ -3,7 +3,7 @@ import { minutesFor } from "../screens/reader/bookMath.js";
 import { pickStory } from "../screens/library/dailyPick.js";
 import { readingWpm } from "../textPages.js";
 import type { DailyCard } from "./news.js";
-import { startStop } from "./startStop.js";
+import { routePlace } from "./routePlace.js";
 import type { ShelfEntry, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
 /** A text is offered when this share of its words is known. */
@@ -20,7 +20,7 @@ export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "
   }
 
   async function todayShelf(): Promise<ShelfEntry[]> {
-    const stop = startStop(await deps.profile());
+    const stop = await routePlace(deps.repo, await deps.lang(), await deps.profile());
     if (stop === "B2") return [];
     // The newest stored day. Nothing with Daily off or another language than Dutch.
     const [day] = await deps.services().newsShelf({ later: true });

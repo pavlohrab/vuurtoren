@@ -27,7 +27,7 @@ import {
 } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { type AppEvent, type HeldPlan, type VuurtorenRepository, takeTurn } from "@app/db";
-import { startStop } from "./startStop.js";
+import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
   dayPlanInput,
@@ -328,7 +328,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return !open.every((r) => isDone(r, done));
   }
 
-  async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
+  async function build(
+    lang: string,
+    window: { day: number; dayEnd: number; stop?: StopLevel },
+  ): Promise<DayPlan> {
     // The words come from a file and are needed after most reads: loaded while those run.
     void orElse(async () => deps.starterWords(), []);
     // A start day that can't be written now is written at a later start.
@@ -340,7 +343,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       lang,
       ...window,
       now: clock(),
-      stop: startStop(profile),
+      stop: window.stop ?? (await routePlace(repo, lang, profile)),
       starterFrom: profile.starterFrom ?? 1,
       settings,
       freshCount: deps.practice.freshCount,
@@ -360,14 +363,18 @@ export function createLiveToday(deps: LiveTodayDeps) {
   /** Sentences were counted since the plan was made. */
   let counted = false;
 
+  /** The stop that the list of now should have. */
+  const stopNow = async (lang: string, plan: DayPlan): Promise<StopLevel> =>
+    stopOfList(repo, lang, await deps.profile(), plan);
+
   /** Why the plan of now may have to be made again; empty when there is nothing new. */
-  async function news({ plan, late }: HeldPlan): Promise<string> {
+  async function news(lang: string, { plan, late }: HeldPlan): Promise<string> {
     const settings = await deps.settings();
     const why: string[] = [];
     if (plan.minutes !== minutesOf(settings)) why.push("minutes");
     if (plan.lessonSize !== undefined && plan.lessonSize !== lessonSizeOf(settings))
       why.push("size");
-    if (plan.stop !== startStop(await deps.profile())) why.push("stop");
+    if (plan.stop !== (await stopNow(lang, plan))) why.push("stop");
     if (late !== null) why.push(`late ${late}`);
     if (counted && !plan.steps.some((s) => s.kind === "grammar")) why.push("counts");
     // An empty list has nothing to keep: it fills when words come in.
@@ -393,12 +400,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
       return { lang, plan: await keep(lang, await build(lang, windowOf(clock()))), first: true };
     }
     const { plan } = held;
-    const why = await news(held);
+    const why = await news(lang, held);
     if (why === "" || why === looked) return { lang, plan };
     // A list never changes under someone who began it, on any device.
     const { facts } = await givenFacts(lang, plan);
     if (itemsOf(plan).some((r) => isDone(r, facts))) return { lang, plan };
-    const again = await build(lang, plan);
+    const { day, dayEnd } = plan;
+    const again = await build(lang, { day, dayEnd, stop: await stopNow(lang, plan) });
     looked = why;
     if (JSON.stringify(again) === JSON.stringify(plan)) return { lang, plan };
     await keep(lang, again);

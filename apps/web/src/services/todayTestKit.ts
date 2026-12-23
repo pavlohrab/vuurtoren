@@ -45,6 +45,7 @@ import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { LiveTexts } from "./liveTexts.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
+import { createLiveRoute } from "./liveRoute.js";
 import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import { createTodayServices } from "./todayServices.js";
@@ -465,6 +466,7 @@ export async function todaySetup(o: Kit = {}) {
       services: () => all.services!,
       coverageOf: async () => 0,
     }),
+    ...createLiveRoute({ ...todayDeps, services: () => all.services! }),
     inspectWord,
     markKnown,
     undoKnown,

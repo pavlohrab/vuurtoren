@@ -1,8 +1,12 @@
 /** The week's postcard (spec S56). */
 import { studyDayHere, studyDayStart } from "@app/core";
 import { sentencesOf } from "../sentence.js";
+import { storySlugOf } from "./stories.js";
 import { addDays, daysBetween } from "./todayDays.js";
 import type { Postcard, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
+
+/** A heading ends without one of these. A closing quote or bracket may follow. */
+const SENTENCE_END = /[.!?…][\p{Pe}\p{Pf}"'“]*$/u;
 
 export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices, "weekPostcard"> {
   const { repo } = deps;
@@ -10,7 +14,7 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
 
   /**
    * The first sentence that starts inside the last range seen, or inside the one before it when
-   * none does. Only of texts that are still there as they were read.
+   * none does. Never a heading. Only of texts that are still there as they were read.
    */
   async function sentenceRead(
     lang: string,
@@ -20,18 +24,38 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
     const seen = (await repo.readRanges(lang, from)).filter((r) => r.at >= from && r.at < until);
     const texts = new Map<
       string,
-      { title: string; chars: number; all: { start: number; text: string }[] } | null
+      {
+        title: string;
+        chars: number;
+        headings: Set<number>;
+        all: { start: number; text: string }[];
+      } | null
     >();
     for (const r of seen.reverse()) {
       let text = texts.get(r.textId);
       if (text === undefined) {
         const t = await repo.getText(r.textId);
-        text = t && { title: t.title, chars: t.content.length, all: sentencesOf(t) };
+        text = t && {
+          title: t.title,
+          chars: t.content.length,
+          headings: new Set(t.outline?.map((o) => o.char)),
+          // Without an analysis the text is cut after "Dhr." and at line breaks, so only our own
+          // stories are taken. They can still be cut after a quote, and the piece that follows
+          // starts with a small letter.
+          all: t.tokens?.length || storySlugOf(t.sourceRef) ? sentencesOf(t) : [],
+        };
         texts.set(r.textId, text);
       }
       if (text?.chars !== r.chars) continue;
+      const { headings } = text;
       const first = text.all.find(
-        (s) => s.start >= r.start && s.start < r.end && /\p{L}/u.test(s.text),
+        (s) =>
+          s.start >= r.start &&
+          s.start < r.end &&
+          !headings.has(s.start) &&
+          /\p{L}/u.test(s.text) &&
+          !/^\p{Ll}/u.test(s.text) &&
+          SENTENCE_END.test(s.text.trimEnd()),
       );
       if (first) return { text: first.text.trim().replace(/\s+/g, " "), title: text.title };
     }

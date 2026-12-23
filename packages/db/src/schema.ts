@@ -528,6 +528,28 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     // A file of a development build can have the projection version already, with these empty.
     `DELETE FROM meta WHERE key = 'projection_version'`,
   ],
+  [
+    // The route: the moves on, the first time each lighthouse was reached, and the lighthouses
+    // whose sheet was shown.
+    `CREATE TABLE route_moves (
+       id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       from_stop TEXT NOT NULL,
+       to_stop TEXT NOT NULL,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE TABLE route_reached (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
+    `CREATE TABLE route_sheets (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -549,6 +571,9 @@ export const PROJECTION_TABLES = [
   "practice_items",
   "practice_answers",
   "today_plans",
+  "route_moves",
+  "route_reached",
+  "route_sheets",
   "known_marks",
   "last_active",
   "talk_langs",
@@ -605,7 +630,10 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
   return err instanceof Error && err.name === "SchemaTooNewError";
 }
 
-/** The schema of 0.4.9, and the one of 0.5.0. No release has a schema between them. */
+/**
+ * The schema of 0.4.9, and the first of 0.5.0 that no development build changes any more. No
+ * release has a schema between them.
+ */
 const V049 = 23;
 const V050 = 26;
 
@@ -660,7 +688,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  if (current === V050) await addMissing(driver);
+  if (current >= V050) await addMissing(driver);
   for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);

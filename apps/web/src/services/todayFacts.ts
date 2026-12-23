@@ -141,7 +141,8 @@ export function createTodayFacts(
     },
 
     async lastPart() {
-      const { exam, talk, topic } = await repo.lastUsed(await deps.lang());
+      // A time after now is of a clock that ran ahead: that use would stay the last one.
+      const { exam, talk, topic } = await repo.lastUsed(await deps.lang(), clock());
       const used: (Used | null)[] = [
         exam && { part: { kind: "exam", part: examPartName(exam.part) }, at: exam.at },
         talk === null ? null : { part: { kind: "talk" }, at: talk },
@@ -150,7 +151,11 @@ export function createTodayFacts(
           : null,
         remembered(clock()),
       ];
-      return used.reduce((a, b) => (b && (!a || b.at >= a.at) ? b : a), null)?.part ?? null;
+      const last = used.reduce((a, b) => (b && (!a || b.at >= a.at) ? b : a), null)?.part ?? null;
+      // The exam page writes no part, also on the way back from one: the last attempt names it.
+      if (last?.kind === "exam" && last.part === null && exam)
+        return { kind: "exam", part: examPartName(exam.part) };
+      return last;
     },
 
     async commonWordsAgain() {
