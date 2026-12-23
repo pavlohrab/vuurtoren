@@ -2,7 +2,7 @@
 
 The app's feedback button sends reports here. Each one is stored for 90 days, at Cloudflare and in
 your Telegram, where it comes with **Make issue** and **Done**. If you reply to the message in
-Telegram, the tester sees your reply in the app, if they agreed to replies.
+Telegram, the tester sees your reply in the app.
 
 **Make issue** shows you the exact GitHub issue. It becomes public only when you press **Make it
 public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
@@ -31,6 +31,7 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
    npx wrangler d1 create vuurtoren-feedback      # put its database_id into wrangler.toml
    npx wrangler r2 bucket create vuurtoren-feedback   # optional, needs R2 turned on
    npx wrangler d1 execute vuurtoren-feedback --remote --file=schema.sql
+   npx wrangler r2 bucket lifecycle add vuurtoren-feedback feedback-90-days --expire-days 90   # with R2
    ```
 4. **Secrets.** Each one asks for its value:
    ```sh
@@ -61,11 +62,13 @@ to their app. To switch it on once:
 1. Make a Telegram group, open its settings and turn on Topics.
 2. Add the bot and make it an admin with "Manage topics" and "Delete messages" (an admin bot sees
    every message).
-3. Send any message in the group, open
-   `https://api.telegram.org/bot<token>/getUpdates` and copy the chat id (it starts with `-100`).
-4. If the bot has already sent reports to another chat with a version that had no `/delete`, clear
-   the old numbers first. A message's number counts per chat, so in the new group the same number is
-   another message. Delete the old messages in Telegram yourself.
+3. Send any message in the group and copy the link of that message.
+   `https://t.me/c/1234567890/5` means that the chat id is `-1001234567890`.
+4. If the bot ever sent reports to another chat with a version that had no `/delete`, or you are
+   not sure, clear the old numbers first. A message's number counts per chat, so in the new group
+   the same number is another message. After it, each sender gets a new topic with the next report.
+   What you write in an old topic no longer reaches the tester. Delete the old messages in Telegram
+   yourself.
    ```sh
    npx wrangler d1 execute vuurtoren-feedback --remote --command "UPDATE reports SET tg_message = NULL; UPDATE testers SET topic = NULL"
    ```
@@ -110,11 +113,11 @@ The bot can't delete a public issue. It gives you the links, and you delete thos
 
 ### What the server does not know
 
-- Of the reports from before this version it knows only the first message in Telegram. The pictures,
-  recordings, logs and form messages of that time you delete yourself. If a report has a topic, they
-  go with the topic.
-- A report from someone who did not agree to answers has no sender, so `/delete` can't find it. It
-  goes after 90 days.
+- Of the reports from before this version it knows at most the first message in Telegram. Delete
+  everything else from that time yourself, also your own answers. A topic goes only when its sender
+  has been quiet for 90 days, so old messages in a topic that is in use stay until you delete them.
+- Someone who cleared the app's data, or uses a second device, is a new sender with a new topic.
+  Write `/delete` in each topic.
 - If the connection breaks at the moment a message is sent, the server may not get its number. In a
   topic the message goes with the topic. In the log of the Worker you find "is not written down" when
   only the database failed.
