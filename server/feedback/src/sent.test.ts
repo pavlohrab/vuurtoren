@@ -780,6 +780,23 @@ describe("/delete", () => {
     expect(f.telegram.left()).toEqual([]);
   });
 
+  it("says to read the new question only when Telegram showed one", async () => {
+    await report(ANNA);
+    await pavlo("/delete", { topic: topicOf(ANNA) });
+    // The old button. The one of a question that Telegram refused is never on Pavlo's screen.
+    const old = dataOf("Delete everything");
+    day(1);
+    await report(ANNA);
+    f.telegram.refused.add("sendMessage");
+    await pressAt(old, 4);
+    expect(toast()).toBe("The sender wrote again.");
+    expect(f.telegram.all("editMessageReplyMarkup")).toEqual([]);
+    f.telegram.refused.clear();
+    await pressAt(old, 4);
+    expect(toast()).toBe("The sender wrote again. Read the new question.");
+    expect(count("reports")).toBe(2);
+  });
+
   it("a new question works while Telegram still refuses the first deletion", async () => {
     await report(ANNA);
     await pavlo("/delete", { topic: topicOf(ANNA) });

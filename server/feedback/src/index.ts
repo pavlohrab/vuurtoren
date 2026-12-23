@@ -721,8 +721,9 @@ async function pressedDelete(env: Env, callback: string, data: string, at: TgMes
   }
   const running = await env.DB.prepare("SELECT created FROM deleting WHERE who = ?").bind(who).first();
   if (q && q.newest > newest) {
-    if (await askQuestion(env, at, q)) await noButtons();
-    await answer("The sender wrote again. Read the new question.");
+    const asked = await askQuestion(env, at, q);
+    if (asked) await noButtons();
+    await answer(asked ? "The sender wrote again. Read the new question." : "The sender wrote again.");
     return;
   }
   // A confirmed question deletes nothing more. A newer one does: Pavlo's newer answers go too.
