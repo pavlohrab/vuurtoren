@@ -1167,13 +1167,14 @@ Requests skip the browser cache. The store of a place is built once and kept whi
 
 Every place holds the same files:
 
-| Path                                           | What it holds                                                                            |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `vuurtoren/vault.json`                         | the data key under the passphrase and recovery-key locks, and a check value              |
-| `vuurtoren/devices/<device>/<lastId>.kev`      | events of one device after the previous file, up to `lastId`                             |
-| `vuurtoren/devices/<device>/<lastId>.base.kev` | a part: older events of the device merged into one file (Folding, below), up to `lastId` |
-| `vuurtoren/devices/<device>/device.kev`        | the device's name and when it last wrote it                                              |
-| `vuurtoren/blobs/<hmac>.kbl`                   | an image or sound                                                                        |
+| Path                                              | What it holds                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `vuurtoren/vault.json`                            | the data key under the passphrase and recovery-key locks, and a check value              |
+| `vuurtoren/devices/<device>/<lastId>.kev`         | events of one device after the previous file, up to `lastId`                             |
+| `vuurtoren/devices/<device>/<lastId>.base.kev`    | a part: older events of the device merged into one file (Folding, below), up to `lastId` |
+| `vuurtoren/devices/<device>/<lastId>.refused.kev` | events the other devices refused after a restore with 0.4.9 or older, sent again         |
+| `vuurtoren/devices/<device>/device.kev`           | the device's name and when it last wrote it                                              |
+| `vuurtoren/blobs/<hmac>.kbl`                      | an image or sound                                                                        |
 
 Apart from Start (9.6), a device writes only its own folder and blobs (named by content), so services that copy files around (Syncthing, Dropbox, iCloud Drive) never see two devices write one file. Each file names the range it holds (`after`, `last`). A reader checks it against the file's name and takes its cursor from it. A file whose earlier neighbor has not arrived yet waits, and after a day it is taken anyway.
 
@@ -1239,7 +1240,7 @@ When the key store has no key for the place, sync stops by itself and Settings a
 
 **Start** then writes every event the device holds, each device's in that device's folder, with the blobs they use (`seedSyncData`). So a device that joins later also gets what came from devices that never join again, such as a lost phone. The device's own folder goes first. Only the devices that sync there are listed, because the others' names are not written. A place that refuses another device's folder (an older server, your computer) leaves that device out, and Start goes on. A Start that stops halfway starts the fill again at the next sync. When a device whose folder was filled joins, it goes on after the last file there and sends only what that file does not hold, so nothing is lost or sent twice.
 
-**A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices. The events it had sent stay under the old id, and Start writes them in the old id's folder.
+**A restored backup** gets a new device id (two devices restored from one backup never share one). Its events not yet sent move to the new id (same event ids, so a device that has them skips them), so they still reach the other devices. Their clocks name the new id too, because a device refuses an event whose clock names another device. The events it had sent stay under the old id, and Start writes them in the old id's folder. Up to 0.4.9 a restore left the old id in the clocks, and the other devices refused those events. A device with such events sends them again once, as `<lastId>.refused.kev` in its own folder. Devices from the next version on read that file, and older ones leave it alone.
 
 **On a Vuurtoren server** a sync token belongs to one device. The first device folder it writes is its own, and it writes only to that folder and to the blobs. It may create `vault.json` when there is none. Replacing it needs the server's token or the sync token that made it. When no sync token holds that right (after Start new sync or Put back), the first sync token to write the vault takes it. The sync token that made the vault may also write a device folder that no token owns, and never one that another token owns. A device that connects again takes its folder over with its new token. Stop syncing gives the device's token back (`DELETE /api/sync/token`), and a token can give back only itself. When it held the right to replace the vault, the next device to write the vault takes it. Offline, or on an older server, the token stays until **Remove**. A server keeps at most 20 sync tokens. All sync files share a quota (`VUURTOREN_SYNC_QUOTA_MB`, 2 GB). With sign-in off the server refuses a request from another site. A site in `VUURTOREN_ALLOWED_ORIGINS` is let through only when the browser does not mark the request cross-site (a subdomain of the server's own site, for example), because a request with `Sec-Fetch-Site: cross-site` is refused before the list is read.
 

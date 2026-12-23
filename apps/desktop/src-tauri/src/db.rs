@@ -445,7 +445,8 @@ pub fn put_back_before_restore(db: &Path) -> Result<bool, String> {
 /// Sync sends a device's own events. So that the backup's events not yet sent still reach the
 /// other devices, they move to the new id (same event ids, so a device that has them skips
 /// them), and the old id's events up to the last one sent count as received. Without any sync
-/// bookkeeping, all of the old id's events move: none were sent.
+/// bookkeeping, all of the old id's events move: none were sent. The clock of a moved event names
+/// the new id too, and `sent` goes: see `prepareImported` in packages/db/src/backup.ts.
 fn move_unsent(conn: &Connection, device_id: &str) -> rusqlite::Result<()> {
     let meta = |key: &str| -> Option<Json> {
         conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
@@ -476,7 +477,10 @@ fn move_unsent(conn: &Connection, device_id: &str) -> rusqlite::Result<()> {
             "DELETE FROM events WHERE id IN (SELECT id FROM temp.unsent)",
             [],
         )?;
-        conn.execute("UPDATE temp.unsent SET device_id = ?1", [device_id])?;
+        conn.execute(
+            "UPDATE temp.unsent SET device_id = ?1, hlc = substr(hlc, 1, 22) || ?1",
+            [device_id],
+        )?;
         conn.execute_batch(
             "INSERT INTO events SELECT * FROM temp.unsent; DROP TABLE temp.unsent;",
         )?;
@@ -489,6 +493,7 @@ fn move_unsent(conn: &Connection, device_id: &str) -> rusqlite::Result<()> {
                 received.insert(old.clone(), Json::String(sent.clone()));
             }
             next.insert("received".into(), Json::Object(received));
+            next.remove("sent");
             conn.execute(
                 "UPDATE meta SET value = ?1 WHERE key = 'sync_state'",
                 [Json::Object(next).to_string()],
@@ -679,7 +684,7 @@ mod tests {
         let c = Connection::open(path).unwrap();
         c.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, hlc TEXT NOT NULL);
              INSERT INTO meta VALUES ('device_id', '\"old\"'), ('projection_version', '3');",
         )
         .unwrap();
@@ -738,7 +743,7 @@ mod tests {
         let c = Connection::open(path).unwrap();
         c.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, payload TEXT);
+             CREATE TABLE events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, hlc TEXT NOT NULL, payload TEXT);
              CREATE TRIGGER events_no_update BEFORE UPDATE ON events
                BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
              INSERT INTO meta VALUES ('device_id', '\"oldoldoldold\"'), ('projection_version', '3');",
@@ -748,7 +753,7 @@ mod tests {
         let ids: Vec<String> = ["01A", "01B", "01C"].map(String::from).to_vec();
         for (id, word) in ids.iter().zip(["fiets", "huis", "boom"]) {
             c.execute(
-                "INSERT INTO events VALUES (?1, 'oldoldoldold', ?2)",
+                "INSERT INTO events VALUES (?1, 'oldoldoldold', '001793534400000-00002-oldoldoldold', ?2)",
                 [id.as_str(), word],
             )
             .unwrap();
@@ -789,7 +794,7 @@ mod tests {
         let ids = backup_with_events(&file, true);
         prepare_import(&file, 5, "newnewnewnew").unwrap();
         let c = Connection::open(&file).unwrap();
-        // The new id sends from where the old one stopped: just the third word.
+        // The new id has just the third word, and has sent nothing yet (no `sent`).
         assert_eq!(
             device_of(&c),
             vec![
@@ -802,7 +807,6 @@ mod tests {
             sync_state(&c),
             Some(json!({
                 "vault": "v",
-                "sent": ids[1],
                 "received": { "other": "x", "oldoldoldold": ids[1] },
             }))
         );
@@ -821,6 +825,15 @@ mod tests {
             .collect();
         assert_eq!(device_of(&c), new);
         assert_eq!(sync_state(&c), None);
+        // The clock names the new id too, else the other devices refuse the event.
+        let clocks: Vec<String> = c
+            .prepare("SELECT DISTINCT hlc FROM events")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(clocks, vec!["001793534400000-00002-newnewnewnew"]);
     }
 
     /// The three files of a restore: the live one, the old one moved aside, the backup.
@@ -923,7 +936,7 @@ mod tests {
             .execute_batch(
                 "UPDATE meta SET value = '\"backup\"' WHERE key = 'device_id';
                  WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 500)
-                 INSERT INTO events SELECT printf('%026d', n), 'phone' FROM c;",
+                 INSERT INTO events SELECT printf('%026d', n), 'phone', '001793534400000-00000-phone' FROM c;",
             )
             .unwrap();
         let bytes = fs::read(&file).unwrap();
