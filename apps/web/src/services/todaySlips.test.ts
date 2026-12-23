@@ -715,6 +715,19 @@ describe("Ten more new words", () => {
     expect((await more(kit))!.usedToday).toBe(false);
   });
 
+  it("a word that was answered before today is no new word at its first card answer", async () => {
+    const before = DAY0 - 2 * 24 * HOUR;
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        answered("brug", before, { due: DAY0 + 20 * 24 * HOUR }),
+        cards([{ key: "brug", id: 7000 }]),
+      ],
+    });
+    await kit.services.answerReview(7000, 3, 2000);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
   it("the switches that are off and a missing voice reach the lesson", async () => {
     // The service still hears a voice, so only what the page says keeps the sound out. A kit for
     // each lesson, as a later one gets other kinds than were handed out.

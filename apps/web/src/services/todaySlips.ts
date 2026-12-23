@@ -263,9 +263,15 @@ export function createTodaySlips(
     plan: DayPlan,
     today: ReadonlySet<number>,
   ): Promise<boolean> {
+    // A word practiced before without its card is no new word at its first card answer.
+    const answeredBefore = new Set(
+      w.answers.filter((a) => a.at < plan.day).map((a) => w.moved.get(a.key) ?? a.key),
+    );
     const keys = new Set(
       w.cards.flatMap((c) =>
-        c.key && today.has(c.id) && !w.planned.has(w.wordOf(c.key)) ? [c.key] : [],
+        c.key && today.has(c.id) && !answeredBefore.has(c.key) && !w.planned.has(w.wordOf(c.key))
+          ? [c.key]
+          : [],
       ),
     );
     if (keys.size === 0) return false;
