@@ -26,20 +26,21 @@ import { readStartOptions, saveStartOptions, type StartOptions } from "./practic
 import { usePracticeOverview } from "./practiceOverview.js";
 import { plural } from "../format.js";
 import { useTodayView } from "./today/useTodayView.js";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type Skill } from "@app/core";
+import { LESSON_SIZE, type Skill } from "@app/core";
 import { cameBackToLesson, clearLesson, rememberLessonEntry } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
-import { useSoundUnlock } from "../practice/feel.js";
+import { readFeel, useSoundUnlock } from "../practice/feel.js";
+import { lessonSizeOf } from "../services/todayInput.js";
+import type { Settings } from "../services/types.js";
 import { useServices } from "../services/context.js";
 import { serverUnreachable } from "../services/errors.js";
 import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
-import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { NEW_TEXTS } from "../texts050.js";
 import { countLessonToday } from "./lessonToday.js";
@@ -110,13 +111,13 @@ function PracticeSession({
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const [lastOptions, setLastOptions] = useState<StartOptions & { noVoice?: boolean }>(
-    readStartOptions,
-  );
+  const [lastOptions, setLastOptions] = useState<
+    StartOptions & { size?: number; noVoice?: boolean }
+  >(readStartOptions);
   const [reviewOnly, setReviewOnly] = useState(false);
   const [foundNone, setFoundNone] = useState(false);
   const start = async (
-    size: number,
+    asked: number | undefined,
     skills: Skill[],
     aiSentences: boolean,
     dueOnly = false,
@@ -124,9 +125,11 @@ function PracticeSession({
   ) => {
     setError(null);
     setReviewOnly(dueOnly);
-    setLastOptions({ size, skills, ai: aiSentences, noVoice });
     setPhase({ name: "loading" });
     try {
+      // A lesson that was left has no size of its own.
+      const size = asked ?? lessonSizeOf(await services.getSettings());
+      setLastOptions({ size, skills, ai: aiSentences, noVoice });
       const exercises = await makeLesson(services, {
         size,
         skills,
@@ -170,11 +173,12 @@ function PracticeSession({
     preparing.current = true;
     setBusy(from);
     setFailed(null);
+    // As they are at the click: a switch turned while the lesson is made does not change it.
+    const { skills, ai } = readStartOptions();
+    const off = offSkills();
     try {
       await dutchVoiceAvailable();
       const noVoice = noVoiceNow();
-      const { skills, ai } = readStartOptions();
-      const off = offSkills();
       const aiSentences = ai && (await services.aiStatus().catch(() => null))?.configured === true;
       const fill = aiSentences ? { aiSentences } : {};
       const voice = noVoice ? { noVoice } : {};
@@ -401,12 +405,28 @@ function StartView({
   const client = useQueryClient();
   const quiet = useNoServer();
   const wide = useWideDesk();
-  const aiReady = useAIReady();
+  // Undefined until it is known, so that the reason for no key is not said before.
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() }).data;
+  const aiReady = ai?.configured === true;
   const [initial] = useState(readStartOptions);
   const [aiFill, setAIFill] = useState(initial.ai);
   const [skills, setSkills] = useState<Skill[]>(initial.skills);
-  const [size, setSize] = useState(initial.size);
-  const overview = usePracticeOverview({ options: { size, skills }, live: true });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
+  const saveSize = useMutation({
+    mutationFn: async (lessonSize: NonNullable<Settings["lessonSize"]>) => {
+      await services.saveSettings({ lessonSize });
+      await client.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
+  // What was chosen shows at once; a save that failed goes back to the saved one.
+  const size =
+    (saveSize.isPending ? saveSize.variables : undefined) ??
+    (settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE);
+  const overview = usePracticeOverview({
+    options: { size, skills },
+    live: true,
+    enabled: !settings.isPending,
+  });
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -424,8 +444,8 @@ function StartView({
     enabled: !focus,
   });
   useEffect(() => {
-    saveStartOptions({ skills, size, ai: aiFill });
-  }, [skills, size, aiFill]);
+    saveStartOptions({ skills, ai: aiFill });
+  }, [skills, aiFill]);
   const o = overview.data;
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
@@ -437,7 +457,7 @@ function StartView({
   // ?start=1 (the command palette's "Start lesson" and Enter on Today): start once, then drop the
   // flag so "Practise again" from the summary shows this view instead of starting by itself.
   const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
-  const ready = voice !== undefined && (canStart || !!focus);
+  const ready = voice !== undefined && !settings.isPending && (canStart || !!focus);
   // Read since the page came, also in part: an older answer does not say that nothing is left.
   const counted =
     (overview.isError && !overview.isFetching) ||
@@ -476,17 +496,17 @@ function StartView({
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
     <PracticeOptions
-      // The mock folds them; on the page of named words a computer has them open.
-      wide={!!focus && wide}
-      effective={effective}
-      size={size}
-      aiReady={aiReady}
-      aiFill={aiFill}
-      skills={skills}
+      on={effective}
       noVoice={noVoice}
       toggle={toggle}
-      setSize={setSize}
+      size={size}
+      setSize={(n) => saveSize.mutate(n)}
+      sizeError={saveSize.error}
+      aiReady={ai?.configured}
+      aiFill={aiFill}
       setAIFill={setAIFill}
+      // With words in Anki the exercises that are due are not counted here.
+      left={anki ? 0 : (o?.dueSkillOff ?? 0)}
     />
   );
   const startLabel = loading
@@ -578,7 +598,7 @@ function StartView({
             end={
               <>
                 {options}
-                {wide ? <LessonKeys /> : null}
+                {wide && readFeel().keysForAnswers ? <LessonKeys /> : null}
               </>
             }
           />
