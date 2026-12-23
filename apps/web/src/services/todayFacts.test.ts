@@ -251,6 +251,24 @@ describe("the part used last", () => {
     expect(await a.services.lastPart()).toEqual({ kind: "grammar", topic: "negation" });
   });
 
+  it("a use from a clock that ran ahead is not the last part, and hides no earlier one", async () => {
+    const later = DAY0 + 90 * DAY;
+    const ahead: AppEvent[] = [
+      ...examTaken(later, "knm"),
+      ...topicAnswersOn("modal-verbs", 1, later),
+    ];
+    const { services, repo, clock } = await setup({ events: [...examTaken(DAY0 - DAY), ...ahead] });
+    expect(await services.lastPart()).toEqual({ kind: "exam", part: "Lezen" });
+    await repo.append(topicAnswered("negation", DAY0 - HOUR));
+    expect(await services.lastPart()).toEqual({ kind: "grammar", topic: "negation" });
+    // A conversation gets its time from the clock that wrote it.
+    const now = clock.now();
+    clock.set(later);
+    await repo.append(talk);
+    clock.set(now);
+    expect(await services.lastPart()).toEqual({ kind: "grammar", topic: "negation" });
+  });
+
   it("a broken or old value on the device is as good as none", async () => {
     const { services } = await setup({ events: examTaken(DAY0 - DAY) });
     const at = DAY0;

@@ -1000,7 +1000,7 @@ export async function createRepository(
         return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
       }),
 
-    lastUsed: (lang) => read(() => lastUsed(driver, lang)),
+    lastUsed: (lang, until) => read(() => lastUsed(driver, lang, until)),
 
     knownMarks: (lang) =>
       read(async () =>

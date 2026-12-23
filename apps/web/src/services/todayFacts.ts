@@ -141,7 +141,8 @@ export function createTodayFacts(
     },
 
     async lastPart() {
-      const { exam, talk, topic } = await repo.lastUsed(await deps.lang());
+      // A time after now is of a clock that ran ahead: that use would stay the last one.
+      const { exam, talk, topic } = await repo.lastUsed(await deps.lang(), clock());
       const used: (Used | null)[] = [
         exam && { part: { kind: "exam", part: examPartName(exam.part) }, at: exam.at },
         talk === null ? null : { part: { kind: "talk" }, at: talk },

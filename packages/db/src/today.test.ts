@@ -1533,6 +1533,21 @@ describe("what was used last", () => {
     expect((await repo.lastUsed("nl")).topic).toEqual({ topic: "negation", at: DAY });
   });
 
+  it("only what was used by the time asked for", async () => {
+    const repo = await memRepo();
+    for (const [when, part] of [
+      [DAY, "knm"],
+      [DAY + 100, "lezen"],
+    ] as const) {
+      await repo.append(exam(part, when));
+      await repo.append(topic(part, when));
+    }
+    expect(await repo.lastUsed("nl", DAY)).toMatchObject({
+      exam: { part: "knm", at: DAY },
+      topic: { topic: "knm", at: DAY },
+    });
+  });
+
   it("another language has its own", async () => {
     const repo = await memRepo();
     await repo.append(exam("lezen", DAY, "de"));
