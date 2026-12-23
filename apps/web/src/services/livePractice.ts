@@ -534,16 +534,27 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The parameters the running lesson began with. They stay for its answers when a tuning ends
-   * during it, here or on another device.
+   * during it, here or on another device. A read that failed is not kept: the next answer reads
+   * them again.
    */
   let lessonParams: {
     lang: string;
-    params: Promise<ReadonlyMap<Skill, readonly number[]>>;
+    params: Promise<ReadonlyMap<Skill, readonly number[]>> | null;
   } | null = null;
+  function paramsInUse(lang: string) {
+    const lesson = lessonParams;
+    if (lesson?.lang !== lang) return tuning.params(lang);
+    if (lesson.params) return lesson.params;
+    const params = tuning.params(lang);
+    lesson.params = params;
+    params.catch(() => (lesson.params = null));
+    return params;
+  }
   /** Open a lesson: what `build` makes, and the tuning after it, so the lesson does not wait. */
   async function openLesson(build: () => Promise<Exercise[]>): Promise<Exercise[]> {
     const lang = await deps.lang();
-    lessonParams = { lang, params: tuning.params(lang) };
+    lessonParams = { lang, params: null };
+    void paramsInUse(lang);
     const lesson = await build();
     tuneNow(lang);
     return lesson;
@@ -2162,8 +2173,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const key = (await repo.nativeWordsNow(lang)).get(exercise.key) ?? exercise.key;
     if (!itemCache.has(lang) || key !== exercise.key) await loadItems(lang);
     const prev = itemCache.get(lang)!.get(itemId(key, exercise.skill));
-    const inUse = lessonParams?.lang === lang ? lessonParams.params : tuning.params(lang);
-    const params = (await inUse).get(exercise.skill);
+    const params = (await paramsInUse(lang)).get(exercise.skill);
     const next =
       exercise.repeat && prev
         ? prev
