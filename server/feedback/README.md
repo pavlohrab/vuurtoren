@@ -60,6 +60,7 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
 
 Each sender gets their own topic in a Telegram group, and what you write in that topic goes back
 to their app. Only text goes back. A photo or a file stays in Telegram, and the bot tells you so.
+If you edit an answer later, the sender keeps the first text.
 To switch it on once:
 
 1. Make a Telegram group, open its settings and turn on Topics.
