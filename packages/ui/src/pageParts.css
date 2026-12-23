@@ -72,6 +72,10 @@
 .k-slip-w {
   font: 400 16px/1.35 var(--font-reading);
 }
+.k-slip-w u {
+  text-decoration: underline 1px var(--learn);
+  text-underline-offset: 3px;
+}
 .k-slip-line {
   color: var(--ink-muted);
   font-size: 13px;

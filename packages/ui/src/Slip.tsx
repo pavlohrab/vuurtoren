@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 export interface SlipProps {
   title: string;
@@ -6,6 +6,8 @@ export interface SlipProps {
   big?: string;
   /** Dutch words. */
   words?: string[];
+  /** The words are mistakes: each is underlined. */
+  missed?: boolean;
   line?: string;
   onOpen: () => void;
   /** What it opens is being prepared: it takes no second press. */
@@ -17,7 +19,7 @@ export interface SlipProps {
 }
 
 /** A small framed button (element 10). Slips stand in a `.k-slips` box, two in a row. */
-export function Slip({ title, big, words, line, onOpen, busy, error, meter }: SlipProps) {
+export function Slip({ title, big, words, missed, line, onOpen, busy, error, meter }: SlipProps) {
   return (
     <div className="k-slip-cell">
       <button
@@ -36,7 +38,14 @@ export function Slip({ title, big, words, line, onOpen, busy, error, meter }: Sl
         <span className="k-slip-foot">
           {words?.length ? (
             <span className="k-slip-w" lang="nl">
-              {words.join(", ")}
+              {missed
+                ? words.map((word, i) => (
+                    <Fragment key={word}>
+                      {i ? ", " : null}
+                      <u>{word}</u>
+                    </Fragment>
+                  ))
+                : words.join(", ")}
             </span>
           ) : null}{" "}
           {line ? <span className="k-slip-line">{line}</span> : null}

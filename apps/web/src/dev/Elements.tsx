@@ -1072,6 +1072,7 @@ function PlateAndSlips() {
             title="Your mistakes this week"
             big="6"
             words={["de afspraak", "verhuizen", "het gesprek"]}
+            missed
             onOpen={() => setOpened("Your mistakes this week")}
           />
           <Slip

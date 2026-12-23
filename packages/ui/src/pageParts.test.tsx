@@ -47,6 +47,16 @@ describe("Slip", () => {
       screen.getByRole("button", { name: /Your mistakes this week.*6.*de gracht/ }),
     ).toBeInTheDocument();
   });
+  it("underlines each word you got wrong, and says them as one line", () => {
+    const { container } = render(
+      <Slip title="Your mistakes" words={["de gracht", "lopen"]} missed onOpen={vi.fn()} />,
+    );
+    expect([...container.querySelectorAll("u")].map((u) => u.textContent)).toEqual([
+      "de gracht",
+      "lopen",
+    ]);
+    expect(screen.getByText(/de gracht/).parentElement).toHaveTextContent("de gracht, lopen");
+  });
   it("opens on a press", async () => {
     const onOpen = vi.fn();
     render(<Slip title="More new words" onOpen={onOpen} />);
