@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Library as LibraryIcon, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { EmptyState, Skeleton, useToast } from "@app/ui";
+import { NoticeLine, PageHead, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import type { Shelf } from "../services/libraryTypes.js";
 import type { TextListItem } from "../services/types.js";
-import { PageHeader } from "../shell/PageHeader.js";
+import { SyncStoppedLine } from "../shell/DegradedIndicator.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
 import { LibraryItem } from "./library/LibraryItem.js";
@@ -39,7 +39,9 @@ import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
-import { useBrowserAppAlone, useAddTextOffered } from "../platform/canAddTexts.js";
+import { useAddTextOffered, useBrowserAppState, useCanAddTexts } from "../platform/canAddTexts.js";
+import { useAway } from "./library/useAway.js";
+import { LibraryLoading } from "./library/LibraryLoading.js";
 
 const VIEW_KEY = "vuurtoren.library.view";
 const SORT_KEY = "vuurtoren.library.sort";
@@ -63,16 +65,19 @@ function writePref(key: string, value: string): void {
 }
 
 /**
- * Library: what there is to read. The day's story and news on top (Add text and the update and
- * support notes with them), then Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
+ * Library: what there is to read. Under the head the notes, then Stories for you (the bundled
+ * stories, the learner's level first), then Your texts: a bookshelf
  * of rows of covers (Reading now, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
- * and shelf actions.
+ * and shelf actions. The day's story and
+ * news with the earlier days close the page.
  */
 export function Library() {
   // A phone without its server cannot prepare a text: its texts come from the computer.
-  const canAdd = useAddTextOffered();
-  const alone = useBrowserAppAlone();
+  const offered = useAddTextOffered();
+  const browser = useBrowserAppState();
+  const away = useAway();
+  const canAdd = useCanAddTexts() && !away.away;
   const services = useServices();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -93,7 +98,7 @@ export function Library() {
     writePref(PICK_KEY, id);
   };
   const [sort, setSort] = useState<SortKey>(() =>
-    readPref(SORT_KEY, ["recent", "title", "coverage"], "recent"),
+    readPref(SORT_KEY, ["opened", "recent", "title", "coverage"], "opened"),
   );
   const [query, setQuery] = useState("");
   // The tools of Your texts (view, search, sort, shelves, select) wait behind one control.
@@ -274,13 +279,7 @@ export function Library() {
   const toolsShown = toolsOpen || selecting || searching || view === "all";
   let body: ReactNode;
   if (texts.isPending) {
-    body = (
-      <div className="shelf" aria-busy>
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} style={{ aspectRatio: "4 / 5", borderRadius: 12 }} />
-        ))}
-      </div>
-    );
+    body = <LibraryLoading />;
   } else if (texts.isError) {
     body = (
       <ErrorNotice
@@ -290,31 +289,30 @@ export function Library() {
       />
     );
   } else if (texts.data.length === 0) {
-    // A text being added stands in AddingShelf above.
-    body = adding ? null : (
-      <EmptyState
-        icon={<LibraryIcon size={20} />}
-        title="No texts of your own yet"
-        description={
-          canAdd
-            ? "Start with a story above, or paste an article, add a web page, a PDF or a photo."
-            : alone
-              ? "Start with a story above."
-              : "Start with a story above. Your own texts come from your computer, so add them there and they come to the phone when you sync. If you have your own server, you can add them on the phone too."
-        }
-        action={
-          canAdd ? (
-            <Link to="/import" className="k-btn k-btn--secondary">
+    // A text being added stands in AddingShelf above. The browser without a server has its line
+    // above, and until that is known nothing is said.
+    body =
+      adding || browser === "alone" || browser === "unknown" ? null : (
+        <div className="lib-lone">
+          <p>
+            You have no texts of your own yet.
+            {canAdd
+              ? " Add a web page, a PDF, a photo of a page or a pasted text."
+              : offered
+                ? null
+                : " On a phone you add them through your computer or a server."}
+          </p>
+          {canAdd ? (
+            <Link to="/import" className="k-btn k-btn--primary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
-          ) : alone ? undefined : (
+          ) : offered ? null : (
             <Link to="/settings" search={{ section: "devices" }} className="k-btn k-btn--secondary">
               Connect a server
             </Link>
-          )
-        }
-      />
-    );
+          )}
+        </div>
+      );
   } else if (searching) {
     body = (
       <>
@@ -382,12 +380,20 @@ export function Library() {
     body = [picker, ...shelfViews];
   }
 
+  const empty = texts.data?.length === 0 && !adding;
+  const awayLine = away.away ? (
+    <NoticeLine>
+      Your {away.away} cannot be reached right now. What you read and practice is saved on this
+      phone and syncs when it is back. You can add texts again then.
+    </NoticeLine>
+  ) : null;
+
   return (
-    <div className="page library" data-selecting={selecting ? "" : undefined}>
-      <PageHeader
+    <div className="page library" data-look="0.5" data-selecting={selecting ? "" : undefined}>
+      <PageHead
         title="Library"
-        actions={
-          canAdd ? (
+        action={
+          canAdd && !empty ? (
             <Link to="/import" className="k-btn k-btn--secondary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
@@ -395,45 +401,55 @@ export function Library() {
         }
       />
 
-      <LibraryNotes needsAnki={needsAnki} />
+      {/* What stands under the head is drawn once it is known whether the server is away. */}
+      {away.known ? (
+        <>
+          <SyncStoppedLine />
+          {away.at === "top" ? awayLine : null}
 
-      {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
-      <TodaySection />
-      {/* The built-in stories, under the story and the news of the day: one entry for them. */}
-      <StoriesShelf />
+          <LibraryNotes needsAnki={needsAnki} />
 
-      <section className="lib-own" aria-labelledby="lib-own-h">
-        <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
-          Your texts
-        </h2>
-        {alone ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
-        {/* Texts still being prepared, or that failed, until they are ready or removed. */}
-        <AddingShelf />
-        {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
-        {texts.data && texts.data.length > 0 && toolsShown ? (
-          <LibraryTools
-            view={view}
-            onView={(v) => {
-              setView(v);
-              writePref(VIEW_KEY, v);
-            }}
-            query={query}
-            onQuery={setQuery}
-            sort={sort}
-            onSort={(v) => {
-              setSort(v);
-              writePref(SORT_KEY, v);
-            }}
-            source={source}
-            onSource={setSource}
-            onNewShelf={() => setNaming({ open: true })}
-            selecting={selecting}
-            onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
-          />
-        ) : null}
+          {/* The built-in stories: one entry for them. */}
+          <StoriesShelf />
 
-        {body}
-      </section>
+          <section className="lib-own" aria-labelledby="lib-own-h">
+            <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
+              Your texts
+            </h2>
+            {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
+            {/* Texts still being prepared, or that failed, until they are ready or removed. */}
+            <AddingShelf />
+            {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
+            {texts.data && texts.data.length > 0 && toolsShown ? (
+              <LibraryTools
+                view={view}
+                onView={(v) => {
+                  setView(v);
+                  writePref(VIEW_KEY, v);
+                }}
+                query={query}
+                onQuery={setQuery}
+                sort={sort}
+                onSort={(v) => {
+                  setSort(v);
+                  writePref(SORT_KEY, v);
+                }}
+                source={source}
+                onSource={setSource}
+                onNewShelf={() => setNaming({ open: true })}
+                selecting={selecting}
+                onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
+              />
+            ) : null}
+
+            {body}
+          </section>
+
+          {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
+          <TodaySection />
+          {away.at === "end" ? awayLine : null}
+        </>
+      ) : null}
 
       {selecting ? (
         <LibrarySelectionBar

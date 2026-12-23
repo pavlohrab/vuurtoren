@@ -1,12 +1,13 @@
 /** Library's page: its head, the away line, the empty Library, loading and the error. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
+import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
 vi.mock("../platform/index.js", async (load) => {
@@ -19,6 +20,7 @@ afterEach(() => {
   resetDegraded();
   vi.mocked(currentDevice).mockReset();
   localStorage.clear();
+  for (const j of textImports.list()) textImports.remove(j.id);
 });
 
 function phone() {
@@ -29,26 +31,131 @@ function phone() {
 type Place = { kind: string; label: string; computer?: boolean } | null;
 const SERVER: Place = { kind: "server", label: "vuurtoren.example" };
 
-function show(patch: Partial<AppServices> = {}, place?: Place) {
+function show(patch: Partial<AppServices> = {}, place?: Place, error: string | null = null) {
   const base = createMockServices({ latencyMs: 0 });
   const services: AppServices = { ...base, ...patch };
   if (place !== undefined) {
-    services.syncStatus = async () => ({ ...(await base.syncStatus()), place }) as never;
+    services.syncStatus = async () =>
+      ({ ...(await base.syncStatus()), place, error, stopped: null }) as never;
   }
-  render(<App services={services} history={createMemoryHistory({ initialEntries: ["/library"] })} />);
+  render(
+    <App services={services} history={createMemoryHistory({ initialEntries: ["/library"] })} />,
+  );
   return { services, user: userEvent.setup() };
 }
 
 const serverGone = () => act(() => reportDegraded("nlp", "The server cannot be reached."));
 const addText = () => screen.queryByRole("link", { name: "Add text" });
 
+const AWAY_SERVER =
+  "Your server cannot be reached right now. What you read and practice is saved on this phone and syncs when it is back. You can add texts again then.";
+const EMPTY_CAN =
+  "You have no texts of your own yet. Add a web page, a PDF, a photo of a page or a pasted text.";
+const away = () => screen.getByText(AWAY_SERVER);
+/** `b` comes after `a` on the page. */
+const follows = (a: Node, b: Node) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 describe("Library's page", () => {
-  it("keeps Add text while the phone's server is away (B3)", async () => {
+  it("Add text goes with the server and its row stays", async () => {
     phone();
+    textImports.start(
+      { kind: "paste", content: "Hallo.", title: "Mijn brief" },
+      () => new Promise<string>(() => undefined),
+    );
     show({}, SERVER);
     expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
+    await screen.findByRole("heading", { name: "Stories for you" });
     serverGone();
-    expect(addText()).not.toBeNull();
+    expect(addText()).toBeNull();
+    expect(screen.getByText("Mijn brief")).toBeInTheDocument();
+    // Lost while the page is open: the line comes at the page's end, so nothing moves.
+    expect(follows(screen.getByRole("heading", { name: "Your texts" }), away())).toBe(true);
+  });
+
+  it("has the away line under the head when the last sync did not finish", async () => {
+    phone();
+    show({}, SERVER, "no answer");
+    const line = await screen.findByText(AWAY_SERVER);
+    const stories = await screen.findByRole("heading", { name: "Stories for you" });
+    expect(follows(line, stories)).toBe(true);
+    expect(addText()).toBeNull();
+  });
+
+  it("says Your computer when the phone syncs with one", async () => {
+    phone();
+    show({}, { kind: "server", label: "Your computer", computer: true }, "no answer");
+    expect(
+      await screen.findByText(AWAY_SERVER.replace("Your server", "Your computer")),
+    ).toBeVisible();
+  });
+
+  it("puts the line of a stopped sync under the head", async () => {
+    phone();
+    act(() => reportDegraded("sync", "Sync stopped.", undefined, 1, { stopped: true }));
+    show({}, SERVER);
+    const lines = () => document.querySelectorAll(".sync-stopped-line");
+    await screen.findByRole("heading", { name: "Stories for you" });
+    expect(lines()).toHaveLength(1);
+    expect(follows(screen.getByRole("heading", { level: 1 }), lines()[0]!)).toBe(true);
+  });
+
+  it("an empty Library has one Add text", async () => {
+    show({ listTexts: async () => [] });
+    expect(await screen.findByText(EMPTY_CAN)).toBeVisible();
+    const links = screen.getAllByRole("link", { name: "Add text" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveClass("k-btn--primary");
+  });
+
+  it("says on a phone alone how to add texts, with no Add text", async () => {
+    phone();
+    show({ listTexts: async () => [] }, null);
+    expect(
+      await screen.findByText(
+        "You have no texts of your own yet. On a phone you add them through your computer or a server.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Connect a server" })).toBeInTheDocument();
+    expect(addText()).toBeNull();
+  });
+
+  it("offers no Add text on an empty Library while the server is away", async () => {
+    phone();
+    show({ listTexts: async () => [] }, SERVER, "no answer");
+    expect(await screen.findByText("You have no texts of your own yet.")).toBeVisible();
+    expect(addText()).toBeNull();
+  });
+
+  it("last opened is the default, and a stored choice is kept", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const one = (await base.listTexts())[0]!;
+    const texts = [
+      { ...one, id: "a", title: "Appel", createdAt: 3, readAt: undefined },
+      { ...one, id: "b", title: "Boom", createdAt: 1, readAt: 10 },
+      { ...one, id: "c", title: "Citroen", createdAt: 2, readAt: undefined },
+    ] as never;
+    localStorage.setItem("vuurtoren.library.view", "all");
+    const titles = async () =>
+      (
+        await within(await screen.findByRole("list", { name: "All texts" })).findAllByRole(
+          "button",
+          { name: /^Menu of / },
+        )
+      ).map((b) => b.getAttribute("aria-label")!.slice("Menu of ".length));
+    show({ listTexts: async () => texts });
+    expect(await titles()).toEqual(["Boom", "Appel", "Citroen"]);
+    cleanup();
+    localStorage.setItem("vuurtoren.library.sort", "title");
+    show({ listTexts: async () => texts });
+    expect(await titles()).toEqual(["Appel", "Boom", "Citroen"]);
+  });
+
+  it("draws the skeleton only after 150 ms", async () => {
+    show({ listTexts: () => new Promise(() => undefined) });
+    await screen.findByRole("heading", { name: "Your texts" });
+    expect(document.querySelector(".lib-own .k-skeleton")).toBeNull();
+    await waitFor(() => expect(document.querySelector(".lib-own .k-skeleton")).not.toBeNull());
   });
 
   it("says when the texts could not be loaded, with Try again (B55)", async () => {

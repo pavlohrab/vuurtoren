@@ -423,15 +423,12 @@
   font-weight: 600;
 }
 
-:where(.shell[data-frame="phone"]) {
-  /* Read's header keeps Add text beside the title. */
-  .library .page-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "title actions"
-      "lede lede";
-  }
-  .library .page-actions {
-    margin-top: 0;
-  }
+/* ---------- The page (the mock's frames library and library-empty) ---------- */
+.library .lib-own {
+  margin-bottom: var(--s-6);
+}
+.lib-lone p {
+  max-width: 46ch;
+  margin: 0 0 16px;
+  color: var(--ink);
 }

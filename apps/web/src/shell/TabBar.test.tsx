@@ -157,8 +157,8 @@ describe("the phone's tab bar", () => {
     renderApp("/", demo({ day: "normal" }));
     await screen.findByRole("heading", { level: 1, name: "Today" });
     expect(document.querySelector(".topbar")).toBeNull();
-    await userEvent.click(within(await main()).getByRole("link", { name: "Library" }));
-    await screen.findByRole("heading", { level: 1, name: "Library" });
+    await userEvent.click(within(await main()).getByRole("link", { name: "Words" }));
+    await screen.findByRole("heading", { level: 1, name: "Words" });
     expect(document.querySelector(".topbar")).not.toBeNull();
   });
 });
@@ -212,8 +212,8 @@ describe("the sidebar", () => {
 
   it("leaves those to the top bar on a page that keeps it", async () => {
     computer();
-    renderApp("/library", demo({ day: "normal" }));
-    await screen.findByRole("heading", { level: 1, name: "Library" });
+    renderApp("/words", demo({ day: "normal" }));
+    await screen.findByRole("heading", { level: 1, name: "Words" });
     expect(screen.getAllByRole("button", { name: "Open command palette" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Collapse sidebar" })).toHaveLength(1);
   });

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 
-function setup(path = "/library") {
+function setup(path = "/words") {
   const services = createMockServices({ latencyMs: 0 });
   const history = createMemoryHistory({ initialEntries: [path] });
   render(<App services={services} history={history} />);

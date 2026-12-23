@@ -63,6 +63,11 @@ describe("Your texts logic", () => {
   });
 
   it("sorts by recent, title (Dutch, accent-blind) and coverage", () => {
+    expect(sortTexts([a, { ...b, readAt: 5 }, c], "opened").map((t) => t.id)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
     expect(sortTexts([a, b, c], "recent").map((t) => t.id)).toEqual(["a", "c", "b"]);
     expect(sortTexts([a, b, c], "title").map((t) => t.id)).toEqual(["b", "a", "c"]);
     expect(sortTexts([a, b, c], "coverage").map((t) => t.id)).toEqual(["c", "a", "b"]);
@@ -370,11 +375,11 @@ describe("The day's story and news in Library", () => {
   const noDaily = () => screen.queryByRole("region", { name: "Today's story and news" });
   afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
-  it("shows Today above Stories for you: the story at the learner's level and the news", async () => {
+  it("shows Today under Your texts: the story at the learner's level and the news", async () => {
     const { user, history } = setup("/library");
     const daily = await findDaily();
-    const stories = screen.getByRole("heading", { name: "Stories for you" });
-    expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const own = screen.getByRole("heading", { name: "Your texts" });
+    expect(daily.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     // The demo learner knows about 2650 words: B1, so the B1 story.
     const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
     expect(within(story).getByText(/^about B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
