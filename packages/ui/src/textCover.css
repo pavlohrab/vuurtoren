@@ -131,3 +131,12 @@
     animation: none;
   }
 }
+
+/* Forced colors paint the line and the band in the page's color, which hides them. */
+@media (forced-colors: active) {
+  .k-cover-line > span,
+  .k-cover-band {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

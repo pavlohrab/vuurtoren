@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TextCover } from "./TextCover.js";
 
@@ -113,5 +113,48 @@ describe("TextCover, mounted (element 20)", () => {
     );
     expect(cover(drawn.container)).toHaveAttribute("data-picture");
     expect(cover(drawn.container).querySelector(".drawn")).not.toBeNull();
+  });
+
+  it("a picture that does not load gives way to the title cover", () => {
+    const at = (url: string) => (
+      <TextCover look="mounted" title="Het weer" kind="url" imageUrl={url} />
+    );
+    const { container, rerender } = render(at("blob:gone"));
+    fireEvent.error(cover(container).querySelector("img")!);
+    expect(cover(container).querySelector("img")).toBeNull();
+    expect(cover(container)).not.toHaveAttribute("data-picture");
+    expect(cover(container).querySelector(".k-cover-room .k-cover-title")).not.toBeNull();
+    expect(cover(container).querySelector(".k-cover-kind")).toHaveTextContent("Web page");
+    // Another picture gets its own try.
+    rerender(at("blob:new"));
+    expect(cover(container).querySelector("img")).toHaveAttribute("src", "blob:new");
+  });
+
+  it("a title slot stands in place of the printed title", () => {
+    const { container } = render(
+      <TextCover
+        look="mounted"
+        title="Het weer"
+        kind="paste"
+        titleSlot={<button type="button">Open Het weer</button>}
+      />,
+    );
+    expect(cover(container).querySelector("button")).toHaveTextContent("Open Het weer");
+    expect(cover(container).querySelector(".k-cover-title")).toBeNull();
+  });
+
+  it("a share above 1 is a full line", () => {
+    const { container } = render(
+      <TextCover look="mounted" title="Het weer" kind="paste" progress={1.4} />,
+    );
+    expect(line(container)!.style.transform).toBe("scaleX(1)");
+  });
+
+  it("forced colors keep the line and the band", () => {
+    const css = readFileSync(join(import.meta.dirname, "textCover.css"), "utf8");
+    const rule = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(rule).toMatch(/\.k-cover-line > span,\s*\.k-cover-band \{/);
+    expect(rule).toContain("forced-color-adjust: none;");
+    expect(rule).toContain("background: Highlight;");
   });
 });

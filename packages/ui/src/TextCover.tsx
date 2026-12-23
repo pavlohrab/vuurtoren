@@ -8,7 +8,7 @@ import {
   MessagesSquare,
   Sparkles,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { cn } from "./cn.js";
 import { useMotion } from "./motion.js";
 
@@ -122,8 +122,11 @@ export function TextCover({
   children,
 }: TextCoverProps) {
   const moves = useMotion();
+  // The mounted cover's picture that did not load: its title cover stands in.
+  const [broken, setBroken] = useState<string | null>(null);
   if (look === "mounted") {
-    const picture = Boolean(imageUrl) || Boolean(children);
+    const src = imageUrl === broken ? null : imageUrl;
+    const picture = Boolean(src) || Boolean(children);
     const read = finished ? 0 : Math.max(0, Math.min(1, progress ?? 0));
     const name = titleSlot ?? (
       <span className="k-cover-title" lang="nl" dir="auto">
@@ -137,7 +140,15 @@ export function TextCover({
         data-picture={picture ? "" : undefined}
         data-finished={finished ? "" : undefined}
       >
-        {imageUrl ? <img className="k-cover-img" src={imageUrl} alt="" draggable={false} /> : null}
+        {src ? (
+          <img
+            className="k-cover-img"
+            src={src}
+            alt=""
+            draggable={false}
+            onError={() => setBroken(src)}
+          />
+        ) : null}
         {children}
         {picture ? (
           name
