@@ -260,7 +260,7 @@ describe("feedback delivery", () => {
       run: async () => undefined,
     };
     const env: Env = {
-      DB: { prepare: () => stmt }, APP_KEY: "test", TG_TOKEN: "test", TG_CHAT_ID: "123",
+      DB: { prepare: () => stmt, batch: async () => [] }, APP_KEY: "test", TG_TOKEN: "test", TG_CHAT_ID: "123",
       TG_SECRET: "test", GITHUB_TOKEN: "test", GITHUB_REPO: "test/test", SALT: "test",
     };
     const telegram = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>

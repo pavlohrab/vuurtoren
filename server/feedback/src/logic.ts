@@ -295,6 +295,8 @@ export interface Contact {
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
+export const isEmail = (text: string) => EMAIL.test(text);
+
 /** The form as sent; `website` is the hidden field only bots fill in (then: drop, quietly). */
 export function readContact(
   raw: unknown,
