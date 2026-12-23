@@ -2,7 +2,7 @@
 import { type StarterWord, starterLevelOfRank } from "@app/anki";
 import { type Exercise, type StopLevel, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LivePracticeDeps } from "./livePractice.js";
 import { starterNouns } from "./starterNouns.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -14,6 +14,7 @@ import {
   answer,
   cards,
   closeAll,
+  plansMade,
   todaySetup,
   topicAnswered,
   usedApp,
@@ -78,6 +79,13 @@ async function setup(
 const lesson = (kit: Awaited<ReturnType<typeof setup>>, size = 8, topicId = "de-het") =>
   kit.services.startTopicPractice({ topicId, detects: ["diminutives"], kinds: ["gender"], size });
 const asked = (xs: readonly Exercise[]) => xs.map((x) => x.key);
+/** The topic's count, with what a day's plan has read by then. */
+const count = async (kit: Awaited<ReturnType<typeof setup>>, topicId = "de-het", stop = "A1") =>
+  kit.practice.freshCount(topicId, {
+    cards: await kit.repo.nativeCardFacts("nl"),
+    words: await kit.repo.words("nl", { statesOnly: true }),
+    stop: stop as StopLevel,
+  });
 const withArticles: Partial<LivePracticeDeps> = {
   dictionary: async (lemmas) =>
     Object.fromEntries(lemmas.map((l) => [l, [{ pos: "noun", glosses: ["x"], article: "de" }]])),
@@ -212,7 +220,7 @@ describe("de-het from the starter nouns", () => {
   it("adds none to another topic of the gender kind", async () => {
     const kit = await setup();
     expect(await lesson(kit, 8, "diminutives")).toEqual([]);
-    expect(await kit.practice.freshCount("diminutives")).toBe(0);
+    expect(await count(kit, "diminutives")).toBe(0);
   });
 
   it("makes the topic page ready, and a missed noun gets another one", async () => {
@@ -237,13 +245,57 @@ describe("de-het from the starter nouns", () => {
       list,
       events: Array.from({ length: 7 }, (_, i) => topicAnswered("de-het", DAY0 - DAY + i)),
     });
-    expect(await kit.practice.freshCount("de-het")).toBe(5);
+    expect(await count(kit)).toBe(5);
     expect(await lesson(kit)).toHaveLength(8);
+  });
+
+  it("counts from what the plan has read, with no read of cards or words of its own", async () => {
+    const kit = await setup({ started: keys(1, 30) });
+    const read = {
+      cards: await kit.repo.nativeCardFacts("nl"),
+      words: await kit.repo.words("nl", { statesOnly: true }),
+      stop: "A1" as const,
+    };
+    const cardReads = vi.spyOn(kit.repo, "nativeCardFacts");
+    const wordReads = vi.spyOn(kit.repo, "words");
+    expect(await kit.practice.freshCount("de-het", read)).toBe(60);
+    expect(cardReads).not.toHaveBeenCalled();
+    expect(wordReads).not.toHaveBeenCalled();
+  });
+
+  it("adds no read of all cards or words to the day's plan", async () => {
+    const reads = async (starter: boolean) => {
+      const kit: Awaited<ReturnType<typeof setup>> = await setup({
+        started: keys(1, 30),
+        // A practice without a starter list, to compare with.
+        ...(starter ? {} : { practice: { starter: undefined } as object }),
+        kit: {
+          now: AT_9,
+          deps: {
+            practice: {
+              lessonFromRefs: (...a) => kit.practice.lessonFromRefs(...a),
+              freshCount: (...a) => kit.practice.freshCount(...a),
+            },
+          },
+        },
+      });
+      const cardReads = vi.spyOn(kit.repo, "nativeCardFacts");
+      const wordReads = vi.spyOn(kit.repo, "words");
+      await kit.services.today();
+      const [made] = await plansMade(kit.repo);
+      const plan = (made!.event as Extract<AppEvent, { type: "TodayPlanned" }>).plan;
+      const topics = plan.steps.map((s) => s.topic).filter(Boolean);
+      return { topics, cards: cardReads.mock.calls.length, words: wordReads.mock.calls.length };
+    };
+    const withNouns = await reads(true);
+    const without = await reads(false);
+    expect(withNouns.topics).toContain("de-het");
+    expect([withNouns.cards, withNouns.words]).toEqual([without.cards, without.words]);
   });
 
   it("counts 0 and makes no lesson where the starter list has no noun to ask", async () => {
     const kit = await setup({ list: [] });
-    expect(await kit.practice.freshCount("de-het")).toBe(0);
+    expect(await count(kit)).toBe(0);
     expect(await lesson(kit)).toEqual([]);
   });
 

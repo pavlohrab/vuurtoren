@@ -25,7 +25,14 @@ import {
 import { grammarTopic } from "@app/content";
 import type { HeldPlan, VuurtorenRepository } from "@app/db";
 import { startStop } from "./startStop.js";
-import { dayPlanInput, lessonSizeOf, minutesOf, orElse, windowOf } from "./todayInput.js";
+import {
+  type PlanSources,
+  dayPlanInput,
+  lessonSizeOf,
+  minutesOf,
+  orElse,
+  windowOf,
+} from "./todayInput.js";
 import { topicOrder } from "./topicOrder.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
 
@@ -51,7 +58,7 @@ export interface LiveTodayDeps {
       plan: DayPlan,
       opts?: { aiSentences?: boolean },
     ): Promise<Exercise[]>;
-    freshCount(topicId: string): Promise<number>;
+    freshCount: PlanSources["freshCount"];
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };

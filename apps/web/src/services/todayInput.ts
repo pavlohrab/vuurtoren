@@ -46,10 +46,18 @@ const EARLY_SINCE_ANSWER_MS = 5 * DAY_MS;
 /** New words listed for a day; the biggest day holds 180 items. */
 const NEW_LISTED = 200;
 
+/** What a plan has read by the time its topics are counted. */
+export interface PlanRead {
+  /** The cards that were answered. */
+  cards: readonly NativeCardFacts[];
+  words: readonly WordInfo[];
+  stop: StopLevel;
+}
+
 export interface PlanSources {
   repo: VuurtorenRepository;
   /** Sentences of a topic not seen lately, read on the device. */
-  freshCount: (topicId: string) => Promise<number>;
+  freshCount: (topicId: string, read: PlanRead) => Promise<number>;
   starterWords: () => Promise<readonly StarterWord[]>;
   /** The words of the learner's first story in the order of the text, or null. */
   firstStory?: ((stop: StopLevel) => Promise<readonly string[] | null>) | undefined;
@@ -187,9 +195,13 @@ export async function dayPlanInput(
   }
 
   const { order, allMastered } = await topicOrder(repo, lang, stop, day);
+  const read: PlanRead = { cards: started, words: infos, stop };
   const topics = await Promise.all(
     // All asked together: the count reads the log once for them all.
-    order.map(async (topic) => ({ topic, fresh: await orElse(() => o.freshCount(topic), 0) })),
+    order.map(async (topic) => ({
+      topic,
+      fresh: await orElse(() => o.freshCount(topic, read), 0),
+    })),
   );
 
   return {

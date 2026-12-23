@@ -60,6 +60,7 @@ import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import { topicOrder } from "./topicOrder.js";
+import type { PlanRead } from "./todayInput.js";
 import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns } from "./starterNouns.js";
 import {
   STEP_OF,
@@ -1615,18 +1616,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const asksStarterNouns = (topicId: string) =>
     topicId === GENDER_TOPIC && deps.starter !== undefined;
 
-  /**
-   * The starter nouns "de or het?" can ask: those the learner knows (a started card, or marked
-   * known), then the open stop's. Three reads and the profile's.
-   */
-  async function starterPool(lang: string, rng: () => number) {
-    if (!deps.starter) return { known: [], open: [] };
-    const [words, stop, cards, infos] = await Promise.all([
-      deps.starter.words(),
-      deps.starter.stop(),
+  /** What the starter nouns are picked from. A day's plan has read it already. */
+  async function starterRead(lang: string): Promise<PlanRead> {
+    const [stop, cards, words] = await Promise.all([
+      deps.starter!.stop(),
       repo.nativeCardFacts(lang),
       repo.words(lang, { statesOnly: true }),
     ]);
+    return { stop, cards, words };
+  }
+
+  /**
+   * The starter nouns "de or het?" can ask: those the learner knows (a started card, or marked
+   * known), then the open stop's.
+   */
+  async function starterPool({ cards, words: infos, stop }: PlanRead, rng: () => number) {
+    if (!deps.starter) return { known: [], open: [] };
+    const words = await deps.starter.words();
     const of = (state: WordInfo["state"]) =>
       infos.filter((w) => w.state === state).map((w) => w.key);
     const known = new Set([
@@ -1671,7 +1677,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     lastDay: (key: string) => number,
   ) {
     const rng = createRng(clock());
-    const pool = await starterPool(lang, rng);
+    const pool = await starterPool(await starterRead(lang), rng);
     const taken = new Set(own.map((x) => splitMeaningKey(x.key).lemma));
     const free = (n: StarterNoun) => !taken.has(n.key);
     const known = pool.known.filter(free);
@@ -1698,12 +1704,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * About how many sentences a topic has that the learner did not have in the last 60 days: the
    * hit sentences in their texts and the server examples of the last look, less the answers.
    */
-  async function freshCount(topicId: string): Promise<number> {
+  async function freshCount(topicId: string, read?: PlanRead): Promise<number> {
     counting ??= countFacts().finally(() => (counting = null));
     const { hits, answered } = await counting;
     let there = ownSentences(topicId, hits).size + serverExamples(deps.storage, topicId);
     if (asksStarterNouns(topicId)) {
-      const nouns = await starterPool(await deps.lang(), createRng(clock()));
+      const had = read ?? (await starterRead(await deps.lang()));
+      const nouns = await starterPool(had, createRng(clock()));
       there += nouns.known.length + nouns.open.length;
     }
     return Math.max(0, there - (answered.get(topicId) ?? 0));
