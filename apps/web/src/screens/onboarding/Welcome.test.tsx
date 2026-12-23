@@ -6,6 +6,7 @@ import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
+import { loadStarterIndex } from "../words/WordsRoom.js";
 import type { AppServices } from "../../services/types.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 
@@ -354,7 +355,12 @@ describe("onboarding", () => {
     );
     // The saved wizard is at its last step, after the Anki import.
     localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "known", usesAnki: true }));
-    setup({ words: words as never });
+    // A word whose card is known counts at Understand.
+    const wordRungs = async () => {
+      const { rank } = await loadStarterIndex();
+      return [...rank].map(([key, r]) => ({ key, rank: r, credit: 1 as const, use: false }));
+    };
+    setup({ words: words as never, wordRungs });
     const around = await screen.findByText(/around (A\d|B\d)/);
     const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
     expect(band).not.toBe("A1");

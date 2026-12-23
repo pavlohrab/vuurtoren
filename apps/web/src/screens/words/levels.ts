@@ -4,7 +4,7 @@
  * whether or not the starter decks exist. Words outside the list are "Other words".
  */
 import { type StarterWord, starterKey, starterLevelName, starterLevelOfRank } from "@app/anki";
-import { type WordState, splitMeaningKey } from "@app/core";
+import { type WordRungRow, type WordState, splitMeaningKey } from "@app/core";
 
 /** Ranks and levels of the starter list, by key. */
 export interface StarterIndex {
@@ -171,6 +171,31 @@ export function levelProgress(
     } else if (state === "learning") p.learning++;
   }
   return [...out.values()];
+}
+
+/**
+ * The words with the state that the counts of levels go by: known is a word at Understand or above
+ * (spec S61), as Progress and the words goal count it. A row for each word or meaning with a rung
+ * that `words` lacks is added.
+ */
+export function byCredit(
+  words: readonly (NamedWord & { state: WordState })[],
+  rungs: readonly WordRungRow[],
+): (NamedWord & { state: WordState })[] {
+  const known = new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : [])));
+  const listed = new Set(words.map((w) => w.key));
+  return [
+    ...words.map((w) => {
+      if (w.state === "ignored") return w;
+      const state: WordState = known.has(w.key)
+        ? "known"
+        : w.state === "known"
+          ? "learning"
+          : w.state;
+      return state === w.state ? w : { ...w, state };
+    }),
+    ...[...known].filter((k) => !listed.has(k)).map((key) => ({ key, state: "known" as const })),
+  ];
 }
 
 /** "312 of 500 known · 48 learning" (the learning part only when there are some). */

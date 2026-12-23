@@ -131,6 +131,8 @@ export interface TodayDataServices {
   minutesNotice(): Promise<Minutes | null>;
   minutesNoticeSeen(): Promise<void>;
   todayFirst(): Promise<"lesson" | "reading">;
+  /** The words whose new card stands in front: saved while reading, or kept for learning. */
+  keptForLearning(): Promise<string[]>;
   savedWaiting(): Promise<{ waiting: number; aDay: number } | null>;
   lastPart(): Promise<LastPart | null>;
   commonWordsAgain(): Promise<boolean>;

@@ -7,7 +7,7 @@ import {
   parseSource,
   parseView,
   type WordRow,
-} from "./Words.js";
+} from "./wordsList.js";
 
 describe("parseView", () => {
   it("reads the states of old addresses as New", () => {

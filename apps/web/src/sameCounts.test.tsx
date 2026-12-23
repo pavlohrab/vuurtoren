@@ -3,14 +3,15 @@
  */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { levelKnown } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
 import type { AppServices, TextListItem } from "./services/types.js";
 import { minutesLeft } from "./textPages.js";
 import { minutesFor } from "./screens/reader/bookMath.js";
-import { loadStarterIndex } from "./screens/words/WordsRoom.js";
-import { levelLabel, levelProgress } from "./screens/words/levels.js";
+import { loadLevels, loadStarterIndex } from "./screens/words/WordsRoom.js";
+import { levelLabel } from "./screens/words/levels.js";
 
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
@@ -87,17 +88,21 @@ describe("today's cards", () => {
 
 describe("your level", () => {
   it("opening a word on the Words desk does not change how many words of a level you know", async () => {
-    // Every level number (ring, desk list, strip) is levelProgress over services.words.
+    // Every level number (ring, desk list, strip) is loadLevels.
     const s = createMockServices({ latencyMs: 0, synced: true });
-    const index = await loadStarterIndex();
-    const keys = [...index.rank.keys()];
-    const known = async () =>
-      levelProgress(index, await s.words({ keys, withMeanings: true, limit: 100_000 })).map(
-        (p) => p.known,
-      );
+    const known = async () => (await loadLevels(s)).levels.map((p) => p.known);
     const before = await known();
     for (const w of await s.words({ limit: 20 })) await s.inspectWord(w.key);
     expect(await known()).toEqual(before);
+  });
+
+  it("the demo's words are as many on Check your level as by their rungs", async () => {
+    const s = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const rungs = await s.wordRungs();
+    const levels = (["A1", "A2", "B1", "B2"] as const).map((l) => levelKnown(rungs, l));
+    const known = (await loadLevels(s)).levels.reduce((n, p) => n + p.known, 0);
+    expect(known).toBeGreaterThan(0);
+    expect(levels.reduce((a, b) => a + b)).toBe(known);
   });
 
   it("the phone's level chips name each level as the computer's level list does", async () => {

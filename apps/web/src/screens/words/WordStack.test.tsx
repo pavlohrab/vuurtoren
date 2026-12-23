@@ -881,4 +881,67 @@ describe("the word stack's words left", () => {
     expect(left).not.toContain(start);
     expect(left.at(-1)).toBe(start - 1);
   });
+
+  it("does not go down and up for a word that counts as known already", async () => {
+    // Its card is still learning, but it was right on two days.
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const { rank } = await loadStarterIndex();
+    const [word] = (await base.words({ state: "learning", limit: 1000 })).filter(
+      (w) => (rank.get(w.key) ?? 9999) <= 500,
+    );
+    const services: AppServices = {
+      ...base,
+      words: async (opts = {}) =>
+        (await base.words(opts)).map((w) =>
+          // More cards than this one.
+          w.state === "known" ? { ...w, state: "learning" as const } : w,
+        ),
+      wordRungs: async () => [
+        ...(await base.wordRungs()).filter((r) => r.key !== word!.key),
+        { key: word!.key, rank: rank.get(word!.key)!, credit: 1, use: false },
+      ],
+    };
+    const markKnown = vi.spyOn(services, "markKnown");
+    left.length = 0;
+    const view = render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/all?layout=cards&level=1"] })}
+      />,
+    );
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    const start = left.at(-1)!;
+    await ready();
+    const user = userEvent.setup();
+    // Keep learning goes on to its card and changes no number.
+    let gone = 0;
+    while ((await card()).querySelector("h2")!.textContent!.split(" ").at(-1) !== word!.key) {
+      await user.keyboard("{ArrowLeft}");
+      await ready();
+      if (++gone > 60) throw new Error("the word is not in the pile");
+    }
+    await user.keyboard("{ArrowRight}");
+    await screen.findByText(/Marked as known/);
+    await wait(50);
+    view.unmount();
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
+    expect(new Set(left)).toEqual(new Set([start]));
+  });
+
+  it("goes by the words of its own level only", async () => {
+    // The first word met while reading is not in this level.
+    const { user } = setup("/words/all?layout=cards&level=9");
+    left.length = 0;
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    const start = left.at(-1)!;
+    const level = screen.getByRole("radio", { checked: true }).textContent!;
+    await user.click(screen.getByRole("radio", { name: "Met while reading" }));
+    await ready();
+    await user.keyboard("{ArrowRight}");
+    await screen.findByText(/Marked as known/);
+    left.length = 0;
+    await user.click(screen.getByRole("radio", { name: level }));
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    expect(new Set(left)).toEqual(new Set([start]));
+  });
 });

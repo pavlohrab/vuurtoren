@@ -26,7 +26,7 @@ import {
   useState,
 } from "react";
 import { clipId, wordClipText } from "@app/anki";
-import { isMeaningKey, metMeaningEntry } from "@app/core";
+import { metMeaningEntry, splitMeaningKey } from "@app/core";
 import {
   Button,
   Count,
@@ -45,87 +45,17 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { type StarterIndex, levelLabel, levelOf, rankOf } from "./levels.js";
-import {
-  ALL_WORDS,
-  levelReads,
-  loadStarterIndex,
-  useCurrentLevel,
-  useLevelProgress,
-} from "./WordsRoom.js";
+import { levelLabel, levelOf } from "./levels.js";
+import { type Pile, loadPile } from "./wordPiles.js";
+import { loadStarterIndex, useCurrentLevel, useKnownWords, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
-
-/** Which words the stack holds. */
-export type StackChoice = "reading" | "learning" | "new" | `level:${number}`;
-
-/** One card of the stack. */
-export interface StackCard {
-  key: string;
-  article?: string | undefined;
-  gloss?: string | undefined;
-  /** A meaning met while reading: the sentence it was met in. */
-  sentence?: string | undefined;
-  sentenceHighlight?: [number, number] | undefined;
-}
 
 export type StackAnswer = "known" | "learn";
 
 /** How long (ms) an answer waits for Undo before it is saved. */
 const UNDO_MS = 5000;
-/** Cards loaded per choice. */
-const STACK_SIZE = 200;
-
-const LIVE_STATES = new Set(["unknown", "seen", "learning"]);
-
-/**
- * The cards of a choice: words met while reading as they come, the others most common first
- * (by their starter rank; words outside the starter list after them).
- */
-async function loadStack(
-  services: AppServices,
-  choice: StackChoice,
-  index: StarterIndex | undefined,
-): Promise<StackCard[]> {
-  const card = (w: {
-    key: string;
-    article?: string | undefined;
-    gloss?: string | undefined;
-    sentence?: string | undefined;
-    sentenceHighlight?: [number, number] | undefined;
-  }) => ({
-    key: w.key,
-    article: w.article,
-    gloss: w.gloss,
-    ...(choice === "reading" && w.sentence && isMeaningKey(w.key)
-      ? {
-          sentence: w.sentence,
-          ...(w.sentenceHighlight ? { sentenceHighlight: w.sentenceHighlight } : {}),
-        }
-      : {}),
-  });
-  if (choice === "reading") return (await services.wordsToDecide({ limit: STACK_SIZE })).map(card);
-  if (choice === "learning")
-    return (await services.words({ state: "learning", limit: STACK_SIZE })).map(card);
-  const rank = (k: string) => index?.rank.get(k) ?? Number.MAX_SAFE_INTEGER;
-  if (choice === "new") {
-    const [seen, fresh] = await Promise.all([
-      services.words({ state: "seen", limit: ALL_WORDS }),
-      services.words({ state: "unknown", limit: ALL_WORDS }),
-    ]);
-    return [...seen, ...fresh]
-      .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key))
-      .slice(0, STACK_SIZE)
-      .map(card);
-  }
-  const level = Number(choice.slice("level:".length));
-  if (!index) return [];
-  const keys = [...index.rank.keys()].filter((k) => levelOf(index, k) === level);
-  return (await services.words({ keys, limit: ALL_WORDS }))
-    .filter((w) => LIVE_STATES.has(w.state))
-    .sort((a, b) => rankOf(index, a)! - rankOf(index, b)!)
-    .slice(0, STACK_SIZE)
-    .map(card);
-}
+/** The cards a pile opens with. */
+const FIRST_PAGE = { from: 0, size: 200 };
 
 /**
  * Save one answer with the word sheet's own actions: I know it is `markKnown`; Keep learning is
@@ -162,12 +92,6 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
-interface SavingAnswer {
-  key: string;
-  /** Once it is saved: how often the level's counts had been read by then. */
-  reads?: number;
-}
-
 export function WordStack({
   levels,
   initialChoice,
@@ -177,7 +101,7 @@ export function WordStack({
   /** The starter levels to offer as chips. */
   levels: readonly number[];
   /** The set to open on (the level ring's own level); without it, as below. */
-  initialChoice?: StackChoice | undefined;
+  initialChoice?: Pile | undefined;
   /** Show a word's details in the word sheet. */
   onOpen: (key: string) => void;
   /** Open the list to find a word. */
@@ -191,14 +115,15 @@ export function WordStack({
   const { play, playing } = useSay();
   // Opens on the set asked for; else on the words met while reading, and with none yet, on the
   // learner's current level.
-  const [picked, setChoice] = useState<StackChoice | null>(initialChoice ?? null);
+  const [picked, setChoice] = useState<Pile | null>(initialChoice ?? null);
   const current = useCurrentLevel();
   const progress = useLevelProgress();
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   /** Known answers on their way: words left stays down for them until the level's counts have them. */
-  const [saving, setSaving] = useState<readonly SavingAnswer[]>([]);
+  const [saved, setSaved] = useState<readonly string[]>([]);
+  const knownWords = useKnownWords();
   const pendingRef = useRef<Pending | null>(null);
   const entries = useRef(new Map<string, InspectorEntry>());
 
@@ -208,21 +133,21 @@ export function WordStack({
     staleTime: Infinity,
   });
   const reading = useQuery({
-    queryKey: ["words", "stack", "reading", "none"],
-    queryFn: () => loadStack(services, "reading", undefined),
+    queryKey: ["words", "stack", "reading"],
+    queryFn: () => loadPile(services, "reading", FIRST_PAGE),
     enabled: picked === null,
   });
-  const [opened, setOpened] = useState<StackChoice | null>(null);
+  const [opened, setOpened] = useState<Pile | null>(null);
   if (picked === null && opened === null && reading.data) {
     if (reading.data.length > 0) setOpened("reading");
     else if (current) setOpened(`level:${current.level}`);
     else if (levels.length === 0) setOpened("reading");
   }
-  const choice: StackChoice = picked ?? opened ?? "reading";
+  const choice: Pile = picked ?? opened ?? "reading";
   const stack = useQuery({
-    queryKey: ["words", "stack", choice, index.data ? "index" : "none"],
-    queryFn: () => loadStack(services, choice, index.data),
-    enabled: (picked !== null || opened !== null) && (!choice.startsWith("level:") || !!index.data),
+    queryKey: ["words", "stack", choice],
+    queryFn: () => loadPile(services, choice, FIRST_PAGE),
+    enabled: picked !== null || opened !== null,
   });
   const cards = (stack.data ?? []).filter((c) => !answered.includes(c.key));
   const top = cards[0] ?? null;
@@ -266,21 +191,17 @@ export function WordStack({
         pendingRef.current = null;
         setPending(null);
       }
-      if (p.answer === "known") setSaving((s) => [...s, { key: p.key }]);
+      if (p.answer === "known") setSaved((s) => [...s, p.key]);
       void (async () => {
         try {
           const e = entries.current.get(p.key) ?? (await services.inspectWord(p.key));
           await saveAnswer(services, e, p.answer, deck);
-          // The next counts have this answer. Waiting for the refetch would not do: another write
-          // cancels it, and the wait ends with the old counts.
-          const reads = levelReads(qc);
-          setSaving((s) => s.map((a) => (a.key === p.key ? { ...a, reads } : a)));
           void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
           for (const k of WORD_VIEWS) void qc.invalidateQueries({ queryKey: [k] });
         } catch (err) {
           // Back on the list as it was: just there, as after an undo.
           setAnswered((a) => a.filter((k) => k !== p.key));
-          setSaving((s) => s.filter((a) => a.key !== p.key));
+          setSaved((s) => s.filter((k) => k !== p.key));
           toast(
             p.answer === "known"
               ? "Could not mark the word as known"
@@ -429,21 +350,26 @@ export function WordStack({
     },
   });
 
-  const chips: { id: StackChoice; label: string }[] = [
+  const chips: { id: Pile; label: string }[] = [
     { id: "reading", label: "Met while reading" },
     { id: "learning", label: "Learning" },
     { id: "new", label: "New" },
-    ...levels.map((l) => ({ id: `level:${l}` as StackChoice, label: levelLabel(index.data, l) })),
+    ...levels.map((l) => ({ id: `level:${l}` as Pile, label: levelLabel(index.data, l) })),
   ];
   // Words left in a level: the slice's size less its known words, as in the strip on top
   // ("69 of 500 known"), so the two add up; with Anki the stack holds fewer.
   const stackLevel = choice.startsWith("level:") ? Number(choice.slice("level:".length)) : null;
   const inLevel = progress.data?.find((p) => p.level === stackLevel);
-  // `dataUpdatedAt` is read so that every new count renders, also one with the same numbers.
-  const reads = progress.dataUpdatedAt ? levelReads(qc) : 0;
-  const notCounted = saving.filter((a) => a.reads === undefined || a.reads === reads).length;
+  // The words answered here that the level's counts do not have yet. Waiting for the refetch would
+  // not do: another write cancels it, and the wait ends with the old counts.
+  const waiting = pending?.answer === "known" ? [...saved, pending.key] : saved;
+  const notCounted = waiting
+    .map((key) => splitMeaningKey(key).lemma)
+    .filter(
+      (word) => index.data && levelOf(index.data, word) === stackLevel && !knownWords?.has(word),
+    );
   const leftCount = inLevel
-    ? Math.max(0, inLevel.size - inLevel.known - notCounted - (pending?.answer === "known" ? 1 : 0))
+    ? Math.max(0, inLevel.size - inLevel.known - new Set(notCounted).size)
     : null;
   // The number rolls down as words go, and up again on Undo. A saved answer counts until the
   // level's counts come back with it, so the number does not roll up and down again.

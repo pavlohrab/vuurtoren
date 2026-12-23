@@ -6,7 +6,7 @@ import { App } from "../../App.js";
 import { forgetVisits } from "../../shell/firstVisit.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
-import { loadRows } from "./Words.js";
+import { loadRows } from "./wordsList.js";
 
 function setup(url: string, patch: Partial<AppServices> = {}) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0 }), ...patch };

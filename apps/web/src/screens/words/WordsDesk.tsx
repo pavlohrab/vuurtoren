@@ -47,7 +47,6 @@ import {
   PAGE_SIZE,
   type WordColumns,
   type WordRow,
-  type WordsSearch,
   type WordsView,
   loadLevelRows,
   loadRows,
@@ -55,8 +54,10 @@ import {
   parseSource,
   parseView,
   readColumns,
-} from "./Words.js";
-import { ALL_WORDS, loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
+} from "./wordsList.js";
+import type { WordsSearch } from "./Words.js";
+import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
+import { useWordCounts } from "./wordPiles.js";
 import "./wordsDesk.css";
 
 const DAY_MS = 86_400_000;
@@ -147,27 +148,7 @@ export function WordsDesk() {
     placeholderData: keepPreviousData,
   });
   // How many words each folder holds.
-  const counts = useQuery({
-    queryKey: ["words", "desk-counts", native],
-    queryFn: async () => {
-      const [all, decide, due] = await Promise.all([
-        services.words({ limit: ALL_WORDS }),
-        services.wordsToDecide({ limit: ALL_WORDS, countOnly: true }),
-        native ? services.dueWords({ limit: ALL_WORDS }) : Promise.resolve([]),
-      ]);
-      const by = (s: string) => all.filter((w) => w.state === s).length;
-      return {
-        decide: decide.length,
-        due: due.length,
-        new: by("unknown") + by("seen"),
-        learning: by("learning"),
-        known: by("known"),
-        ignored: by("ignored"),
-        all: all.length,
-      } as Record<WordsView, number>;
-    },
-    staleTime: 15_000,
-  });
+  const counts = useWordCounts();
   const today = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -311,12 +292,12 @@ export function WordsDesk() {
       : view === "all"
         ? "All words"
         : (FOLDERS.find((f) => f.id === view)?.label ?? "Words"));
-  const total = view === "all" && level === null && !source ? counts.data?.all : undefined;
+  const total = view === "all" && level === null && !source ? counts?.all : undefined;
   const subtitle =
     view === "decide"
-      ? `${plural(counts.data?.decide ?? list.length, "new word")} you met while reading`
+      ? `${plural(counts?.decide ?? list.length, "new word")} you met while reading`
       : view === "due"
-        ? `${plural(counts.data?.due ?? list.length, "word")} for today`
+        ? `${plural(counts?.due ?? list.length, "word")} for today`
         : `${plural(total ?? list.length, "word")}${list.length >= limit && total === undefined ? "+" : ""}`;
   const fromTexts = (texts.data ?? [])
     .filter((t) => (t.newTypes ?? 0) > 0)
@@ -368,10 +349,10 @@ export function WordsDesk() {
           <h2 className="wd-over wd-gh">Words</h2>
           {FOLDERS.filter(
             // Nothing ignores a word any more: the folder is there only for old ones.
-            (f) => (!f.native || native) && (f.id !== "ignored" || (counts.data?.ignored ?? 0) > 0),
+            (f) => (!f.native || native) && (f.id !== "ignored" || (counts?.ignored ?? 0) > 0),
           ).map((f) => {
             const on = view === f.id && level === null && !source;
-            const n = counts.data?.[f.id];
+            const n = counts?.[f.id];
             return (
               <button
                 key={f.id}
@@ -702,11 +683,7 @@ export function WordsDesk() {
             row={row}
             folder={folder}
             at={at}
-            count={
-              level === null && !source && !params.q && counts.data
-                ? counts.data[view]
-                : list.length
-            }
+            count={level === null && !source && !params.q && counts ? counts[view] : list.length}
             band={bandOf(chosenKey)}
             nextAt={next.data?.[chosenKey]}
             textTitle={textTitle(entry?.textId)}

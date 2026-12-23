@@ -38,6 +38,8 @@ import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
 import { englishTokens } from "./livePairs.js";
+import { loadStarterWords } from "./starterWords.js";
+import { type StarterWord, starterKey } from "@app/anki";
 import {
   type BundledStory,
   loadStories,
@@ -718,6 +720,43 @@ export function createMockServices(
     };
   };
 
+  /** The starter words by key, each at its best rank. */
+  const starterRanks = async () => {
+    const ranks = new Map<string, StarterWord>();
+    for (const w of await loadStarterWords()) {
+      const key = starterKey(w);
+      if ((ranks.get(key)?.rank ?? Infinity) > w.rank) ranks.set(key, w);
+    }
+    return ranks;
+  };
+  /** Starter words looked at that the demo does not have: they come in with an answer. */
+  const looked = new Map<string, LexEntry>();
+  const starterWord = async (key: string): Promise<LexEntry | undefined> => {
+    const w = (await starterRanks()).get(key);
+    if (!w) return undefined;
+    const entry: LexEntry = {
+      key,
+      pos: w.pos,
+      gloss: w.gloss,
+      state: "unknown",
+      pKnown: 0,
+      decks: [],
+      inAnki: false,
+      lookups: 0,
+      anki: { status: "absent", prioritized: false, markedKnown: false },
+      ankiState: { state: "unknown", pKnown: 0 },
+      overridden: false,
+      ...(w.article ? { article: w.article } : {}),
+    };
+    looked.set(key, entry);
+    return entry;
+  };
+  const held = (key: string): LexEntry | undefined => {
+    const e = lexicon.get(key) ?? looked.get(key);
+    if (e) lexicon.set(key, e);
+    return e;
+  };
+
   const infoOf = (e: LexEntry): WordInfo => ({
     key: e.key,
     state: e.state,
@@ -1227,7 +1266,7 @@ export function createMockServices(
     async addToAnki(entry, opts) {
       await wait();
       sessionActivity.push({ kind: "added", at: Date.now() });
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       const noteId = nextNoteId++;
       const deck = profile.deckFor("reading", opts?.deck);
       if (e) {
@@ -1265,7 +1304,7 @@ export function createMockServices(
     async markKnown(entry, opts) {
       await wait();
       const deck = profile.deckFor("reading", opts?.deck);
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       if (!e) throw new Error("Unknown word");
       const added = e.anki.status === "absent";
       const before = { ...e, decks: [...e.decks] };
@@ -1302,12 +1341,18 @@ export function createMockServices(
       Object.assign(e, back.before);
     },
 
-    // The demo has no answers and no starter ranks: a known word counts as Understand.
+    // The demo has no answers: a known word counts as Understand.
     async wordRungs() {
       await wait();
+      const ranks = await starterRanks();
       return [...lexicon.values()]
         .filter((e) => e.state === "known")
-        .map((e) => ({ key: e.key, rank: null, credit: 1 as const, use: false }));
+        .map((e) => ({
+          key: e.key,
+          rank: ranks.get(e.key)?.rank ?? null,
+          credit: 1 as const,
+          use: false,
+        }));
     },
 
     async creditRung(key) {
@@ -1337,7 +1382,7 @@ export function createMockServices(
 
     async setWordState(key, state) {
       await wait();
-      const e = lexicon.get(key);
+      const e = held(key);
       if (!e) return;
       e.state = state;
       e.overridden = true;
@@ -1537,7 +1582,7 @@ export function createMockServices(
 
     async inspectWord(key: string): Promise<InspectorEntry> {
       await wait();
-      const e = lexicon.get(key);
+      const e = lexicon.get(key) ?? (await starterWord(key));
       if (!e) throw new Error("Unknown word");
       for (const t of texts.values()) {
         const tokens = t.tokens ?? [];

@@ -3,16 +3,19 @@
  * its sub-pages (the lists, Practice, Progress) share one strip on top with the way back and
  * where the learner stands (the current starter level). Shared level helpers live here.
  */
-import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { RARER_GROUPS, rarerGroupOf, starterBand } from "@app/anki";
+import { splitMeaningKey } from "@app/core";
 import { Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
+import type { AppServices } from "../../services/types.js";
 import {
   type LevelProgress,
   type StarterIndex,
+  byCredit,
   currentLevel,
   levelProgress,
   progressText,
@@ -31,32 +34,50 @@ export function loadStarterIndex(): Promise<StarterIndex> {
   return starterIndexCache;
 }
 
-const LEVEL_PROGRESS = ["words", "level-progress"];
+interface Levels {
+  levels: LevelProgress[];
+  /** Every word that counts as known, also outside the starter list. */
+  known: ReadonlySet<string>;
+}
 
-/** How often the counts of the levels came in: it goes up when a read ends, not when one is cancelled. */
-export const levelReads = (qc: QueryClient): number =>
-  qc.getQueryState(LEVEL_PROGRESS)?.dataUpdateCount ?? 0;
+/**
+ * Known and learning words per starter level. A word is known from the rung it counts at, so
+ * Words, Today and Progress say one number.
+ */
+export async function loadLevels(services: AppServices): Promise<Levels> {
+  const idx = await loadStarterIndex();
+  const keys = [...idx.rank.keys()];
+  const [words, rungs, sources] = await Promise.all([
+    services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
+    services.wordRungs(),
+    services.wordSources().catch(() => null),
+  ]);
+  return {
+    levels: levelProgress(idx, byCredit(words, rungs), new Set(sources?.fromAnki)),
+    known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
+  };
+}
 
-/** Known and learning words per starter level (shared by Words, the room strip and Read). */
-export function useLevelProgress(enabled = true) {
+function useLevels<T>(select: (l: Levels) => T, enabled = true) {
   const services = useServices();
   return useQuery({
-    queryKey: LEVEL_PROGRESS,
-    queryFn: async () => {
-      const idx = await loadStarterIndex();
-      const keys = [...idx.rank.keys()];
-      const sources = await services.wordSources().catch(() => null);
-      return levelProgress(
-        idx,
-        await services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
-        new Set(sources?.fromAnki),
-      );
-    },
+    queryKey: ["words", "level-progress"],
+    queryFn: () => loadLevels(services),
+    select,
     enabled,
     staleTime: 60_000,
     retry: false,
   });
 }
+
+const levelsOf = (l: Levels) => l.levels;
+const knownOf = (l: Levels) => l.known;
+
+/** Known and learning words per starter level (shared by Words, the room strip and Read). */
+export const useLevelProgress = (enabled = true) => useLevels(levelsOf, enabled);
+
+/** The words that the levels count as known: undefined until they are read. */
+export const useKnownWords = () => useLevels(knownOf).data;
 
 /**
  * Rarer words (beyond the starter list, converted from Anki): how many in each group of how

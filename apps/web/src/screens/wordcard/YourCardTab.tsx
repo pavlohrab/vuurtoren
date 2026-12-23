@@ -8,7 +8,7 @@ import { type InspectorEntry, type InspectorReview, STAGE_NAMES } from "@app/cor
 import { deckName, WordStateChip } from "@app/ui";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
-import { nextIn } from "../words/Words.js";
+import { nextIn } from "../words/wordsList.js";
 import "./wordcard.css";
 
 const ANSWER = { 1: "Again", 2: "Hard", 3: "Good", 4: "Easy" } as const;
