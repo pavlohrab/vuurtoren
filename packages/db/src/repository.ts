@@ -1018,14 +1018,14 @@ export async function createRepository(
         return rows[0] ? Number(rows[0]["day"]) : null;
       }),
 
-    topicAnswers: (lang, after) =>
+    topicAnswers: (lang, after, before) =>
       read(async () => {
         const rows = (await packedRows(
           driver,
           "topic, result, at",
           "at, id",
-          "FROM practice_answers WHERE lang = ? AND at > ? AND topic IS NOT NULL",
-          [lang, after ?? Number.MIN_SAFE_INTEGER],
+          "FROM practice_answers WHERE lang = ? AND at > ? AND at < ? AND topic IS NOT NULL",
+          [lang, after ?? Number.MIN_SAFE_INTEGER, before ?? Number.MAX_SAFE_INTEGER],
         )) as [string, number, number][];
         return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
       }),
