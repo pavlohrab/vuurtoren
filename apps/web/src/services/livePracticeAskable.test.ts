@@ -20,6 +20,7 @@ import {
   DAY0,
   HOUR,
   type Kit,
+  answer,
   answered,
   bare,
   cards,
@@ -175,7 +176,7 @@ describe("what the app says can be asked is what the lessons ask", () => {
     const kit = await todaySetup(o);
     const plan = planOf(refs);
     const opts = { off, ...(noVoice ? { noVoice } : {}) };
-    const said = await kit.practice.askableRefs(refs, plan, opts);
+    const said = await kit.practice.askableRefs(refs, opts);
     const lesson = graded(await kit.practice.lessonFromRefs(refs, plan, opts));
     const given = new Set(lesson.flatMap(refsDone).filter((r) => refs.includes(r)));
     // Only a server that knows more than the device can add to it.
@@ -239,13 +240,13 @@ describe("a server that is away or does not answer", () => {
         canHear: async () => false,
       },
     });
-    expect(await kit.practice.askableRefs(refs, planOf(refs))).toEqual(new Set());
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set());
     // Two looks at once ask once.
-    await kit.practice.askableRefs(refs, planOf(refs));
+    await kit.practice.askableRefs(refs);
     expect(searchDictionary).toHaveBeenCalledTimes(1);
     answer();
     await new Promise((done) => setImmediate(done));
-    expect(await kit.practice.askableRefs(refs, planOf(refs))).toEqual(new Set([refs[0]]));
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set([refs[0]]));
   });
 });
 
@@ -264,7 +265,7 @@ describe("what is kept about a word follows what changes", () => {
       events,
       practice: { ...bare(["markt", "leeg"]), ...o },
     });
-    const look = (opts = {}) => kit.practice.askableRefs(refs, planOf(refs), opts);
+    const look = (opts = {}) => kit.practice.askableRefs(refs, opts);
     return { kit, look };
   };
 
@@ -380,7 +381,7 @@ describe("what a sync changes in a text", () => {
 });
 
 describe("a word that was heard today", () => {
-  it("is said to be asked only when there is another way", async () => {
+  it("is asked in another way when it has one, and again by ear when it has not", async () => {
     const refs = ["markt", "huis"].map((k) => ref.item(k, "recall"));
     const kit = await todaySetup({
       starter: [],
@@ -388,14 +389,47 @@ describe("a word that was heard today", () => {
       practice: { ...bare(["markt"]), canHear: async () => true },
     });
     const plan = planOf(refs);
-    expect(await kit.practice.askableRefs(refs, plan)).toEqual(new Set(refs));
-    const first = await kit.practice.lessonFromRefs(refs, plan);
-    expect(keysOf(first).size).toBe(2);
-    // Its only kind was handed out, so the day's next lesson passes it over.
-    const said = await kit.practice.askableRefs(refs, plan);
-    const next = graded(await kit.practice.lessonFromRefs(refs, plan));
-    expect(said).toEqual(new Set([refs[1]]));
-    expect(next.map((e) => e.key)).toEqual(["huis"]);
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set(refs));
+    for (let lesson = 0; lesson < 3; lesson++) {
+      const asked = graded(await kit.practice.lessonFromRefs(refs, plan));
+      expect(asked.map((e) => e.key).sort()).toEqual(["huis", "markt"]);
+      expect(asked.find((e) => e.key === "markt")!.kind).toBe("dictation");
+      if (lesson > 0) expect(asked.find((e) => e.key === "huis")!.kind).not.toBe("dictation");
+      expect(await kit.practice.askableRefs(refs)).toEqual(new Set(refs));
+    }
+  });
+
+  it("is not used up by a lesson that was left: the next one asks the others", async () => {
+    const none = list("leeg", 3);
+    const kit = await todaySetup({
+      starter: [],
+      events: [...usedApp(), ...dueItems(3, DAY0 - DAY, none)],
+      practice: { ...bare(none), canHear: async () => true },
+    });
+    const { plan } = (await kit.services.today())!;
+    const refs = plan.steps.flatMap((s) => s.items);
+    const first = graded((await kit.services.startToday())!.exercises);
+    expect(first).toHaveLength(3);
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set(refs));
+    await answer(kit, first[0]!);
+    const next = await kit.services.startToday();
+    expect(keysOf(next!.exercises)).toEqual(new Set(first.slice(1).map((e) => e.key)));
+    expect((await kit.services.today())!.progress).toMatchObject({ finished: false, left: 2 });
+  });
+
+  it("is not asked by ear again once the voice is gone", async () => {
+    let voice = true;
+    const refs = [ref.item("markt", "recall")];
+    const kit = await todaySetup({
+      starter: [],
+      events: [...usedApp(), ...dueItems(1, DAY0 - HOUR, ["markt"])],
+      practice: { ...bare(["markt"]), canHear: async () => voice },
+    });
+    const plan = planOf(refs);
+    expect(graded(await kit.practice.lessonFromRefs(refs, plan))).toHaveLength(1);
+    voice = false;
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set());
+    expect(graded(await kit.practice.lessonFromRefs(refs, plan))).toEqual([]);
   });
 });
 
@@ -485,7 +519,7 @@ describe("words that cannot be asked do not hold up the ones after them", () => 
     const plan = (await kit.services.today())!.plan;
     const refs = plan.steps.flatMap((s) => s.items);
     expect(refs).toHaveLength(4);
-    expect(await kit.practice.askableRefs(refs, plan)).toEqual(new Set());
+    expect(await kit.practice.askableRefs(refs)).toEqual(new Set());
     expect(await kit.services.startToday()).toBeNull();
     expect((await kit.services.today())!.progress).toMatchObject({ finished: true, left: 0 });
   });

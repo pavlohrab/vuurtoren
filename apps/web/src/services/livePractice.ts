@@ -1244,12 +1244,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The words and cards among `refs` that a lesson of the day would ask on this device now. A grammar
-   * ref is never in it, and neither is a card without a word, which is answered on Review.
+   * ref is never in it, and neither is a card without a word, which is answered on Review. What the
+   * day's lessons handed out changes nothing: a word with no other kind gets the same one again.
    */
   async function askableRefs(
     refs: readonly ItemRef[],
-    plan: DayPlan,
-    { noVoice = false }: TodayOptions = {},
+    { noVoice = false }: Pick<TodayOptions, "noVoice"> = {},
   ): Promise<Set<ItemRef>> {
     const lang = await deps.lang();
     const parsed = refs.map((r) => ({ r, p: parseRef(r) }));
@@ -1267,10 +1267,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (keyOf.size === 0) return new Set();
     const moved = await repo.nativeWordsNow(lang);
     const keys = [...new Set(keyOf.values())].filter((key) => !moved.has(key));
-    const { day, kinds } = handedOut;
     const can = await askableHere(lang, await repo.wordsByKeys(lang, keys), {
       hears: async () => !noVoice && (await canHear()),
-      cannot: (key) => (day === plan.day && kinds.get(key)) || NO_KINDS,
     });
     return new Set([...keyOf].flatMap(([r, key]) => (can.has(key) ? [r] : [])));
   }
@@ -1515,14 +1513,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const beginner = await isBeginner(lang, model);
     // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
     const planDay = plan !== undefined || held !== null;
+    const handed = plan ? await kindsNotToAsk(heard && !plan.noVoice) : null;
     const rules = {
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
       ...((plan ?? byName)?.avoid ? { avoid: (plan ?? byName)!.avoid } : {}),
-      ...(plan
-        ? { cannot: await kindsNotToAsk(heard && !plan.noVoice) }
-        : heard
-          ? {}
-          : { cannot: () => HEARD }),
+      ...(handed ? { cannot: handed.cannot } : heard ? {} : { cannot: () => HEARD }),
     };
     const ask = {
       speaking,
@@ -1531,18 +1526,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(stair ? { coverage: stair.targetCoverage } : {}),
       ...rules,
     };
-    const own = words.filter((w) => !others.has(w.key));
-    const nothing = own.filter((w) => focus?.has(w.key) && !canAsk(w, words, ask));
-    if (nothing.length > 0) {
-      // What the app said can be asked is asked, also when it knew more then: a sentence of the text
-      // the word was tapped in, or something of a server that is away now.
-      const infosOf = nothing.map((w) => byKey.get(w.key)!);
+    const nothing = () => words.filter((w) => focus?.has(w.key) && !canAsk(w, words, ask));
+    // What the app said can be asked is asked, also when it knew more then: a sentence of the text
+    // the word was tapped in, or something of a server that is away now.
+    const lookAgain = async (left: readonly WordData[]) => {
+      if (left.length === 0) return;
+      const infosOf = left.map((w) => byKey.get(w.key)!);
       const can = await askableHere(lang, infosOf, {
         hears: async () => true,
         cannot: rules.cannot,
       });
       words.forEach((w, i) => (words[i] = can.get(w.key) ?? w));
-    }
+    };
+    await lookAgain(nothing());
+    // Words with no other kind than what today's lessons handed out get that again.
+    const again = new Set(nothing().flatMap((w) => (handed?.allowAgain(w.key) ? [w.key] : [])));
+    if (again.size > 0) await lookAgain(nothing().filter((w) => again.has(w.key)));
+    const own = words.filter((w) => !others.has(w.key));
     const limit = focus ? timeLimit(CHOICES_MS) : null;
     if (focus && limit) {
       const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
@@ -1670,16 +1670,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The language server can hear speech. */
   const canSpeak = async () => (await deps.canListen?.().catch(() => false)) ?? false;
 
-  /** Per word, the kinds a plan lesson leaves out on this device now. */
-  async function kindsNotToAsk(
-    listening = true,
-  ): Promise<(key: string) => ReadonlySet<ExerciseKind>> {
+  /**
+   * Per word, the kinds a plan lesson leaves out on this device now. After `allowAgain` only the
+   * device counts for that word; it says whether that adds a kind.
+   */
+  async function kindsNotToAsk(listening = true): Promise<{
+    cannot: (key: string) => ReadonlySet<ExerciseKind>;
+    allowAgain: (key: string) => boolean;
+  }> {
     // With Listening out there is nothing to ask the device.
     const hears = listening && (await canHear());
-    const { kinds } = handedOut;
     // A copy: what this lesson hands out must not change the lesson itself.
-    const had = new Map([...kinds].map(([key, xs]) => [key, new Set(xs)]));
-    return (key) => new Set([...(hears ? [] : HEARD), ...(had.get(key) ?? [])]);
+    const had = new Map([...handedOut.kinds].map(([key, xs]) => [key, new Set(xs)]));
+    return {
+      cannot: (key) => new Set([...(hears ? [] : HEARD), ...(had.get(key) ?? [])]),
+      allowAgain: (key) => had.delete(key),
+    };
   }
 
   function rememberHandedOut(exercises: readonly Exercise[]): void {
