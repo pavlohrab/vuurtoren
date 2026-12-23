@@ -232,9 +232,9 @@ function TodayRow() {
       >
         <span className="today-tile-n">
           {exercises === undefined ? (
-            // Still being counted: the number's place.
-            <span className="k-skeleton" style={{ width: "1.5em" }} aria-hidden>
-              {"\u00a0"}
+            // Still being counted: the place of a number like 10.
+            <span className="k-skeleton" style={{ color: "transparent" }} aria-hidden>
+              10
             </span>
           ) : exercises > 0 ? (
             fmt(exercises)
