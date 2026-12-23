@@ -88,7 +88,8 @@ Screens only talk to `AppServices` (`services/types.ts`) through `useServices()`
 The service worker is `apps/web/sw/sw.js`. The `vuurtoren-sw` plugin in `vite.config.ts` fills it
 in and emits it as `/sw.js`, in the built app only. It precaches the app shell (scripts, styles,
 SQLite wasm, latin fonts, icons, `offline.html`) and answers navigations network first, falling
-back to the cached shell when offline. It never touches `/api`, `/nlp`, `/anki` or other origins.
+back to the cached shell when offline, and to `offline.html` for that page's own address. It
+never touches `/api`, `/nlp`, `/anki` or other origins.
 
 ### Services
 
