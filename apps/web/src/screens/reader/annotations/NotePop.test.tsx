@@ -421,6 +421,16 @@ describe("Notes in the reader", () => {
     expect(before(rowOf(hl), noteBox())).toBe(true);
   });
 
+  it("a color whose highlight could not be saved says so (S3)", async () => {
+    const { services } = await open([]);
+    vi.spyOn(services, "addAnnotation").mockRejectedValue(new Error("The disk is full."));
+    await holdOn(word("Utrecht"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Highlight in green" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    expect(boxes()).toEqual([]);
+  });
+
   it("each mark is named from its quote and comes after the text, in reading order", async () => {
     // Saved out of reading order: the later highlight first.
     await open([
