@@ -26,7 +26,9 @@ async function open(text = "t-utrecht", wrap?: (s: AppServices) => AppServices, 
   await waitFor(() => expect(document.querySelector(".scroll-flow .k-tok")).not.toBeNull(), SLOW);
   return { inspect };
 }
-const isOpen = () => screen.queryByRole("heading", { level: 2, name: /trein/ }) !== null;
+const sheet = () => document.querySelector('.k-sheet[data-state="open"]');
+const shows = () => document.querySelector(".k-wc-pane:not([inert]) h2")?.textContent;
+const cardOf = (name: RegExp) => waitFor(() => expect(shows()).toMatch(name), SLOW);
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 /** A finger down on the word and up again after `ms`, with the click a browser then sends. */
 async function press(el: HTMLElement, ms: number) {
@@ -44,15 +46,94 @@ async function press(el: HTMLElement, ms: number) {
 }
 
 describe("the word card over the text", () => {
-  it("a hold on a word with the card open selects it, with no lookup", async () => {
+  it("a hold at the peek selects and counts no lookup, and the card closes", async () => {
     fakePhoneSheet();
     const { inspect } = await open();
     await userEvent.click(flowWord("trein"));
-    await waitFor(() => expect(isOpen()).toBe(true), SLOW);
+    await cardOf(/trein/);
+    expect(sheet()).not.toBeNull();
     expect(inspect).toHaveBeenCalledTimes(1);
     await press(flowWord("neemt"), LONG_PRESS_MS + 50);
     expect(await screen.findByRole("dialog", { name: "Selection" }, SLOW)).toBeInTheDocument();
     expect(inspect).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
+  });
+
+  it("a hold that ends early, or moves, leaves the card", async () => {
+    fakePhoneSheet();
+    const { inspect } = await open();
+    await userEvent.click(flowWord("trein"));
+    await cardOf(/trein/);
+    const el = flowWord("neemt");
+    fireEvent.pointerDown(el, { isPrimary: true, button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(el, { clientX: 0, clientY: 12 });
+    await wait(LONG_PRESS_MS + 50);
+    expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull();
+    expect(sheet()).not.toBeNull();
+    expect(inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tap on plain text closes the card and reaches nothing under it", async () => {
+    fakePhoneSheet();
+    const { inspect } = await open();
+    await userEvent.click(flowWord("trein"));
+    await cardOf(/trein/);
+    const seen = vi.fn();
+    const lift = document.querySelector(".scroll-lift")!;
+    lift.addEventListener("click", seen);
+    fireEvent.click(lift);
+    await waitFor(() => expect(sheet()).toBeNull());
+    expect(seen).not.toHaveBeenCalled();
+    expect(flowWord("trein")).toHaveFocus();
+    expect(inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second word at the peek loads with one lookup, and a late answer for the first is dropped", async () => {
+    fakePhoneSheet();
+    let late: () => void = () => {};
+    const { inspect } = await open("t-utrecht", (s) => ({
+      ...s,
+      inspect: async (id, i) => {
+        if (i === Number(flowWord("trein").dataset["i"]))
+          await new Promise<void>((r) => (late = r));
+        return s.inspect(id, i);
+      },
+    }));
+    await userEvent.click(flowWord("trein"));
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    await userEvent.click(flowWord("grachten"));
+    await cardOf(/gracht/);
+    await screen.findByRole("button", { name: "I know it" }, SLOW);
+    await act(async () => late());
+    await wait(50);
+    expect(shows()).toMatch(/gracht/);
+    expect(inspect).toHaveBeenCalledTimes(2);
+  });
+
+  it("Show in the text closes the card on a computer too, and shows the chip", async () => {
+    await open("t-regen");
+    await userEvent.click(flowWord("bel"));
+    await cardOf(/opbellen/);
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: /^Show in the text: / }, SLOW))[0]!,
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".inspector-panel")).toHaveAttribute("inert"),
+    );
+    expect(screen.getByRole("group", { name: "Show grammar" })).toBeInTheDocument();
+  });
+
+  it("I know it changes the word on the page at once, and the card says it with no toast", async () => {
+    await open("t-utrecht", undefined, true);
+    await userEvent.click(flowWord("grachten"));
+    await cardOf(/gracht/);
+    expect(flowWord("grachten")).not.toHaveAttribute("data-label", "known");
+    await userEvent.click(await screen.findByRole("button", { name: "I know it" }, SLOW));
+    await waitFor(() => expect(flowWord("grachten")).toHaveAttribute("data-label", "known"));
+    expect(await screen.findByText(/, marked just now$/)).toBeInTheDocument();
+    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
   });
 
   it("Ctrl and a click on a word of Side by side opens the Sentence tab; its English colors the pair", async () => {

@@ -535,8 +535,9 @@
   box-sizing: border-box;
   height: 100%;
 }
-/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). */
-body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
+/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
+   reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
+:root:not([data-book]) body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
   padding-bottom: calc(min(401px, 50dvh) + 48px);
 }
 /* A lesson's frame ends at the card's peek, so the result stands above it. */

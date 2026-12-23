@@ -6,6 +6,7 @@
  * so a later visit to Grammar from elsewhere never sends you to an old text.
  */
 import { createContext, useContext } from "react";
+import type { CardTab } from "@app/ui";
 
 const KEY = "vuurtoren.readerReturn";
 
@@ -17,8 +18,8 @@ export interface ReaderReturn {
   focusTopic: string | null;
   /** The grammar topic the reader opened. */
   topic: string;
-  /** The word card as it was: the words opened from it. */
-  card?: { stack: string[] };
+  /** The word card as it was: the words opened from it, and its tab. */
+  card?: { stack: string[]; tab?: CardTab };
 }
 
 function read(): ReaderReturn | null {

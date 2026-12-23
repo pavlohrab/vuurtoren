@@ -20,11 +20,14 @@ export function DictionaryMissing() {
     <p className="k-hint word-dict-missing">
       {status.data.downloading
         ? "The dictionary is still downloading. Meanings get better once it's here."
-        : `No dictionary ${packPlace()} yet. `}
+        : `No dictionary ${packPlace()} yet. Open `}
       {status.data.downloading ? null : (
-        <Link to="/settings" search={{ section: "reading" }} className="k-link">
-          Get it (Reading) →
-        </Link>
+        <>
+          <Link to="/settings" search={{ section: "reading" }} className="k-link">
+            Settings → Reading
+          </Link>{" "}
+          and press Download the dictionary.
+        </>
       )}
     </p>
   );

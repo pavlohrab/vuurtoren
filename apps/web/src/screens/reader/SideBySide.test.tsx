@@ -100,7 +100,7 @@ describe("side by side", () => {
     const [, second] = await openSideBySide();
     await userEvent.click(word("nl", "binnen", second));
     expect(word("nl", "binnen", second)).toHaveAttribute("data-selected", "true");
-    const panel = await screen.findByLabelText("Word details", {}, SLOW);
+    const panel = await screen.findByRole("region", { name: "binnen" }, SLOW);
     expect(within(panel).getByRole("heading", { name: "binnen" })).toBeInTheDocument();
   });
 

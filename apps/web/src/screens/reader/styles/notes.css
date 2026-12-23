@@ -44,6 +44,13 @@
     calc(8px + var(--reader-card, 0px))
   );
 }
+/* At the card's peek; pulled up, above its foot, or the toast would leave the screen. */
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"]) {
+  --reader-card: min(401px, 50dvh);
+}
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"][data-size="full"]) {
+  --reader-card: calc(180px + var(--safe-bottom, 0px));
+}
 /* The choices of a note sit a finger apart. */
 .reader-hard .k-noteline-body {
   column-gap: 20px;

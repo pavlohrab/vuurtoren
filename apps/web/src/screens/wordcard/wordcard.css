@@ -377,3 +377,68 @@
   font-size: 15px;
   font-weight: 600;
 }
+
+/* Grammar on the Word tab (WordGrammar.tsx): the reader's old card has its own frame for it. */
+.k-wc .word-grammar {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+.k-wc .word-grammar-list {
+  gap: 18px;
+}
+.k-wc .word-grammar-order {
+  padding: 0;
+  border: 0;
+}
+.k-wc .word-grammar-line p {
+  color: var(--ink);
+}
+.k-wc .word-grammar-actions {
+  gap: 0 24px;
+  min-height: 32px;
+}
+:root .k-wc[data-look="0.5"] .word-grammar-actions .k-link {
+  min-height: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.k-wc .word-grammar-focus,
+.k-wc .word-grammar-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.k-wc .word-grammar-more {
+  margin-top: 14px;
+}
+.k-wc .word-grammar-more summary {
+  list-style: none;
+}
+.k-wc .word-grammar-more summary::-webkit-details-marker {
+  display: none;
+}
+.k-wc .word-grammar-more[open] summary svg {
+  transform: rotate(90deg);
+}
+/* Drawn as high as their line and pressed on 44 px. */
+.k-wc :is(.word-grammar-actions .k-link, .word-grammar-focus, .word-grammar-more summary) {
+  position: relative;
+}
+.k-wc :is(.word-grammar-actions .k-link, .word-grammar-focus, .word-grammar-more summary)::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* The reader's Sentence tab: the Dutch as on the tab outside it, its English 15 px. */
+.k-wc .sentence-panel-text [lang="en"] {
+  margin-top: 2px;
+  font-size: 15px;
+}

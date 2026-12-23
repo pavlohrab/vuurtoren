@@ -37,6 +37,7 @@ export function useReaderSelection({
   contents: { bookLayout, bookLayoutKey },
   pageRef,
   noteWordsRef,
+  onHold,
 }: {
   textId: string;
   data: ReadingView | null | undefined;
@@ -56,6 +57,8 @@ export function useReaderSelection({
   bookAt: { screen: number; screens: number };
   contents: Pick<ReturnType<typeof useReaderContents>, "bookLayout" | "bookLayoutKey">;
   pageRef: RefObject<HTMLDivElement | null>;
+  /** A hold selected a word, or opened a highlight's bar. */
+  onHold: () => void;
   /** The words an open note is about: set here. */
   noteWordsRef: RefObject<() => DOMRect | null>;
 }) {
@@ -170,7 +173,10 @@ export function useReaderSelection({
     onSelect: (s) => {
       setHlHeld(null);
       // A hold starts on one word; the held finger then extends from it.
-      if (s.first === s.last) setSelHeld(s.first);
+      if (s.first === s.last) {
+        setSelHeld(s.first);
+        onHold();
+      }
       setSel(s);
     },
     // A hold on a highlight opens its bar instead of a new selection.
@@ -179,6 +185,7 @@ export function useReaderSelection({
       if (!h) return false;
       setSel(null);
       setHlHeld({ annId: h.a.annId, i });
+      onHold();
       return true;
     },
   });

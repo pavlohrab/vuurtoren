@@ -10,30 +10,41 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { formLine } from "@app/core";
+import type { CardTab } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { InspectorEntry, ReadingView } from "../../services/types.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { useWordEntry } from "./WordEntry.js";
 
 export interface WordCardState {
   /** Words opened from the card, the shown one last. */
   stack: string[];
+  tab: CardTab;
 }
 
 export function useWordCard(initial?: Partial<WordCardState> | null) {
   const [stack, setStack] = useState<string[]>(initial?.stack ?? []);
+  const [tab, setTab] = useState<CardTab>(initial?.tab ?? "word");
+  /** Another number for each tap: the card then starts again, also for the same word. */
+  const [tap, setTap] = useState(0);
 
-  const openWord = useCallback(
-    (w: string) => setStack((st) => (st.at(-1) === w ? st : [...st, w])),
-    [],
-  );
-  const backWord = useCallback(() => setStack((st) => st.slice(0, -1)), []);
-  /** Another word of the text: the card starts over for it, in the view it was in. */
-  const restart = useCallback(() => setStack([]), []);
-  /** The card closed: the next one opens small, with nothing stacked. */
+  const openWord = useCallback((w: string) => {
+    setStack((st) => (st.at(-1) === w ? st : [...st, w]));
+    setTab("word");
+  }, []);
+  const backWord = useCallback(() => {
+    setStack((st) => st.slice(0, -1));
+    setTab("word");
+  }, []);
+  /** Another word of the text: the card starts over for it. */
+  const restart = useCallback(() => {
+    setStack([]);
+    setTab("word");
+    setTap((n) => n + 1);
+  }, []);
+  /** The card closed: the next one opens with nothing stacked. */
   const close = useCallback(() => setStack([]), []);
   useBackClose(stack.length > 0, backWord);
-  return { stack, openWord, backWord, restart, close };
+  return { stack, tab, setTab, tap, openWord, backWord, restart, close };
 }
 
 /** The words of the reader's card: the text's word, and the one opened from the card. */
@@ -42,6 +53,8 @@ export function useCardWords(
   data: ReadingView | null | undefined,
   selected: number | null,
   stack: readonly string[],
+  /** Off, it keeps what it has and asks for nothing. */
+  enabled = true,
 ) {
   const services = useServices();
   // The query data always belongs to the current key; keepPreviousData only avoids a flash, so
@@ -49,7 +62,7 @@ export function useCardWords(
   const inspect = useQuery({
     queryKey: ["inspect", textId, selected],
     queryFn: () => services.inspect(textId, selected as number),
-    enabled: selected !== null,
+    enabled: enabled && selected !== null,
     placeholderData: keepPreviousData,
   });
   const entry: InspectorEntry | null =
@@ -58,13 +71,11 @@ export function useCardWords(
   const openedEntry = useQuery({
     queryKey: ["inspect-word", opened],
     queryFn: () => services.inspectWord(opened as string),
-    enabled: opened !== null,
+    enabled: enabled && opened !== null,
   });
   /** What the card shows: the word opened from the card, else the text's word. */
   const shown: InspectorEntry | null = opened ? (openedEntry.data ?? null) : entry;
-  /** The shown word's dictionary entry, for the card's parts (one request, shared). */
-  const dict = useWordEntry(shown?.lemma, shown?.pos ?? "");
   /** What the page's form is ("doet … open · present, ze"), for the text's own word. */
   const formInfo = !opened && selected !== null && data ? formLine(data.tokens, selected) : null;
-  return { inspect, entry, opened, openedEntry, shown, dict, formInfo };
+  return { inspect, entry, opened, openedEntry, shown, formInfo };
 }

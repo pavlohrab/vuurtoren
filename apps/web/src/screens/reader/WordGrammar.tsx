@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronRight, Highlighter } from "lucide-react";
 import { useReaderLeave } from "./readerReturn.js";
 import { useMemo } from "react";
 import {
@@ -49,7 +50,7 @@ export function wordGrammarLines(
 }
 
 /**
- * "Grammar of this word" in the reader's inspector: 1–3 short lines on why the word has this
+ * The section Grammar of the word card's Word tab: 1–3 short lines on why the word has this
  * form, the word order of its clause for a finite verb, each with its topic page and (when the
  * topic occurs in the text) "Show in the text". Further lines and the topic rules are collapsed.
  */
@@ -99,7 +100,7 @@ export function WordGrammar({
               aria-label={`Show in the text: ${l.topic.title}`}
               onClick={() => l.topic && onFocus(l.topic)}
             >
-              Show in the text
+              <Highlighter size={14} aria-hidden /> Show in the text
             </button>
           ) : null}
         </div>
@@ -109,14 +110,16 @@ export function WordGrammar({
 
   return (
     <section className="word-grammar" aria-label="Grammar of this word">
-      <div className="k-overline">Grammar of this word</div>
+      <h3>Grammar</h3>
       <ul className="word-grammar-list">
         {shown.map((l) => row(l))}
         {order ? row(order, "word-grammar-order") : null}
       </ul>
       {more.length > 0 || topics.length > 0 ? (
         <details className="word-grammar-more">
-          <summary>More about this word</summary>
+          <summary>
+            <ChevronRight size={14} aria-hidden /> More about this word
+          </summary>
           {more.length > 0 ? (
             <ul className="word-grammar-list">{more.map((l) => row(l))}</ul>
           ) : null}
