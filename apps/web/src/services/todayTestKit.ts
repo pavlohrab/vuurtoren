@@ -29,11 +29,14 @@ import { type AppEvent, type SqlDriver, type VuurtorenRepository, createReposito
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
-import { composeGlosses } from "./liveDictionary.js";
+import { type LiveDictionary, composeGlosses } from "./liveDictionary.js";
+import { createLearnerCache } from "./liveLearner.js";
 import { createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
+import type { LiveTexts } from "./liveTexts.js";
 import { type LiveTodayDeps, createLiveToday } from "./liveToday.js";
+import { createLiveWords } from "./liveWords.js";
 import { mergeGroup, mergedEvents } from "./mergeWords.js";
 import type { Settings } from "./types.js";
 
@@ -325,9 +328,26 @@ export async function todaySetup(o: Kit = {}) {
       throw new Error("no files");
     },
   });
+  const { inspectWord, markKnown, undoKnown } = createLiveWords({
+    repo,
+    lang: async () => "nl",
+    learner: createLearnerCache(repo, async () => "nl"),
+    dictionary: { dictionaryFor: async () => ({}) } as unknown as LiveDictionary,
+    texts: { view: async () => null } as unknown as LiveTexts,
+    profile: async () => profile,
+    starterWords: async () => starter,
+    todayWords: async () => [],
+    anki: () => Promise.reject(new Error("no Anki")),
+    ankiSnapshot: () => Promise.reject(new Error("no Anki")),
+    nlp: () => Promise.reject(new Error("no server")),
+    synced: () => undefined,
+  }).services;
   const services = {
     ...practice,
     ...native.services,
+    inspectWord,
+    markKnown,
+    undoKnown,
     today: today.today,
     startToday: today.startToday,
     saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),

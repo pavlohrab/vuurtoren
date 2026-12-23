@@ -52,6 +52,8 @@ export interface ExerciseCardProps {
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
   onContinue: () => void;
+  /** A new word's card: "I know it" before "Got it". */
+  onKnown?: () => void;
   /** Speak a text (dictation); `rate` below 1 is slower. */
   onSpeak?: (text: string, rate?: number) => void;
   /** Label of the continue button (e.g. "Finish" on the last exercise). */
@@ -194,6 +196,7 @@ export function ExerciseCard({
   submitted,
   onSubmit,
   onContinue,
+  onKnown,
   onSpeak,
   continueLabel = "Continue",
   onWord,
@@ -601,7 +604,12 @@ export function ExerciseCard({
           {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
         </div>
         <div className="ex-foot">
-          <Button variant="primary" className="ex-check" onClick={onContinue}>
+          {onKnown ? (
+            <Button className="ex-known" disabled={checking} onClick={onKnown}>
+              I know it
+            </Button>
+          ) : null}
+          <Button variant="primary" className="ex-check" disabled={checking} onClick={onContinue}>
             Got it <kbd className="ex-key">Enter</kbd>
           </Button>
         </div>

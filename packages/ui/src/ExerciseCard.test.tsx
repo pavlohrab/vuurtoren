@@ -467,6 +467,35 @@ describe("ExerciseCard for a screen reader", () => {
     expect(screen.getByRole("button", { name: "Play de gracht" })).toBeInTheDocument();
   });
 
+  it("a new word has I know it before Got it, and Enter stays Got it", () => {
+    const meet = {
+      ...cloze,
+      kind: "meet",
+      prompt: { text: "de gracht", hint: "canal" },
+    } as Exercise;
+    const onKnown = vi.fn();
+    const onContinue = vi.fn();
+    const props = { feedback: null, onSubmit: noop, onContinue };
+    const card = (exercise: Exercise, more: object = { onKnown }) => (
+      <ExerciseCard exercise={exercise} {...props} {...more} />
+    );
+    const { rerender } = render(card(meet));
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual(["I know it", expect.stringContaining("Got it")]);
+    fireEvent.click(screen.getByRole("button", { name: "I know it" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect([onKnown.mock.calls.length, onContinue.mock.calls.length]).toEqual([1, 1]);
+    // While the mark is saved neither button answers, nor does Enter.
+    rerender(card(meet, { onKnown, checking: true }));
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    rerender(card(meet, {}));
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+    rerender(card(cloze));
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
+  });
+
   it("the speaker before the answer names the word", () => {
     const gender = {
       ...cloze,

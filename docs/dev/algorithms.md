@@ -892,6 +892,8 @@ A text in which you looked up two or more words ends with those words and "Pract
 
 A word without a card that you never practiced is shown first as a "new word" card, with its sound, meaning and sentence. When three or more such words start at the first step, a short match-pairs round comes before the exercises. Neither is graded.
 
+With words in Vuurtoren, the "new word" card also has **I know it**. It marks the word known, as its word card does, and takes the word's exercises out of the lesson. Undo brings them back.
+
 #### 5.7.8 The lesson
 
 The goal is one lesson a day, with no streaks. A lesson has about 10 words (Short 5, Normal 10, Long 15), each once. A second recall in the same lesson adds little for the time it takes<sup>31,42</sup>, and recalling it again on a later day adds much more<sup>49</sup>. A miss shows the right answer<sup>50</sup>. For gender, the -e ending, the perfect, separable verbs, verb forms and word order, it also gives one line on the rule and a link to the grammar page, because correcting mistakes and teaching grammar rules both help<sup>3,51,52,53</sup>. The word then comes back once at the end, one step easier.

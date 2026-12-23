@@ -29,7 +29,7 @@ type ActionProps = Pick<
 const UNDO_MS = 5000;
 
 /** Cached views that show word states; refreshed after any word action. */
-const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "practice", "reading"];
+export const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "practice", "reading"];
 
 /**
  * Mutations for the inspector. `refresh` runs after a successful action, with the word's new

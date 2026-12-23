@@ -122,11 +122,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
 
-  /** The answers and reviews in the plan's window, by what they do. */
+  /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
-    const [answers, reviewed] = await Promise.all([
+    const [answers, reviewed, marks] = await Promise.all([
       repo.answersBetween(lang, plan.day, plan.dayEnd),
       repo.reviewedCardIds(lang, plan.day, plan.dayEnd),
+      repo.knownMarks(lang),
     ]);
     const words = answers.filter((a) => !a.fromTopic);
     const cards = await repo.nativeCardFacts(lang, reviewed);
@@ -144,6 +145,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
         keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
         cards: new Set(reviewed),
         planRefs: new Set(answers.flatMap((a) => a.planRefs ?? [])),
+        marked: new Set(
+          marks.filter((m) => m.at >= plan.day && m.at < plan.dayEnd).map((m) => m.key),
+        ),
       },
     };
   }

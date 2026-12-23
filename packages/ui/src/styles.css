@@ -2100,6 +2100,10 @@ svg.lucide {
   min-height: 46px;
   font-size: 15px;
 }
+.ex-foot .ex-known {
+  min-height: 46px;
+  font-size: 15px;
+}
 .ex-strip {
   display: flex;
   flex-direction: column;

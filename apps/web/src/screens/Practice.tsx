@@ -919,6 +919,7 @@ function Session({
   inspector: WordInspectorHandle;
 }) {
   const services = useServices();
+  const native = useNativeMode();
   const navigate = useNavigate();
   // On the phone, its own recogniser hears "Say this sentence" (no server needed).
   const phoneListens = useQuery({
@@ -964,6 +965,7 @@ function Session({
     saidRight,
     goNext,
     goOnUnchecked,
+    markKnown,
     another,
     tryAgain,
     skipSpeaking,
@@ -1097,10 +1099,11 @@ function Session({
           key={current.id}
           exercise={current}
           feedback={feedback}
-          checking={busy && current.kind === "use"}
+          checking={busy && (current.kind === "use" || current.kind === "meet")}
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
           onContinue={goNext}
+          {...(native && services.undoKnown ? { onKnown: () => void markKnown() } : {})}
           {...(error && checkFailed
             ? {
                 notice: (

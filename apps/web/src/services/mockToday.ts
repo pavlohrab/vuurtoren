@@ -23,6 +23,7 @@ const NOTHING_DONE = {
   keys: new Set<string>(),
   cards: new Set<number>(),
   planRefs: new Set<string>(),
+  marked: new Set<string>(),
 };
 
 export function createMockToday(

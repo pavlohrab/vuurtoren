@@ -11,6 +11,8 @@ export function isDone(r: ItemRef, facts: DoneFacts): boolean {
       return facts.cards.has(p.cardId);
     case "g":
       return facts.planRefs.has(r);
+    case "n":
+      return facts.keys.has(p.key) || facts.marked.has(p.key);
     default:
       return facts.keys.has(p.key);
   }
