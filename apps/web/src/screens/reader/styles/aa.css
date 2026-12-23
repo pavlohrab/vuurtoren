@@ -10,10 +10,6 @@
   display: flex;
   flex-direction: column;
 }
-.k-sheet .aa-body {
-  padding: 0 calc(16px + var(--safe-right)) calc(20px + env(safe-area-inset-bottom, 0px))
-    calc(16px + var(--safe-left));
-}
 .aa-section {
   display: flex;
   flex-direction: column;
@@ -77,7 +73,8 @@ label.aa-line {
 .aa-line .k-field {
   margin-left: auto;
 }
-.aa-line .k-select-trigger {
+/* Past look050.css, which draws a row's select smaller. */
+:root .aa-body .k-select-trigger.k-select-trigger--row {
   width: auto;
   min-height: 44px;
   gap: 8px;
@@ -168,4 +165,12 @@ label.aa-line {
 }
 .aa-opt[data-swatch="night"]::before {
   background: #0f0e0d;
+}
+.aa-slide .k-slider-track {
+  height: 4px;
+  background: var(--line-strong);
+}
+.aa-slide .k-slider-thumb {
+  width: 18px;
+  height: 18px;
 }

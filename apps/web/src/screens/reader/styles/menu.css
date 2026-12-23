@@ -129,3 +129,9 @@
   color: var(--ink);
   letter-spacing: -0.02em;
 }
+/* The computer's menu is a little narrower, as the mock draws it. */
+@media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
+  .rmenu:not(.rmenu--grammar) {
+    width: 300px;
+  }
+}
