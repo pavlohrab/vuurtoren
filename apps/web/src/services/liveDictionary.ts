@@ -19,6 +19,7 @@ import {
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { EntryResult, NlpClient } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
+import { formBase } from "./formBase.js";
 import { nlpOutage } from "./liveSettings.js";
 
 export type Dictionary = Awaited<ReturnType<NlpClient["gloss"]>>;
@@ -580,6 +581,18 @@ export function createLiveDictionary({
   }
 
   /**
+   * The word that a form belongs to, from the pack on the device (formBase.ts). Null without a
+   * pack: with no dictionary "grachten" may be a word of its own.
+   */
+  const baseHere = (form: string, sentence?: string): Promise<string | null> =>
+    formBase(
+      form,
+      sentence,
+      async (words) => (await localGloss?.(words)) ?? {},
+      async (word) => (await localEntry?.(word))?.word ?? null,
+    ).catch(() => null);
+
+  /**
    * Sentence translations and in-context meanings already known (a text's stored extras): the
    * word sheet then needs no language server for them.
    */
@@ -630,6 +643,7 @@ export function createLiveDictionary({
     dictionaryFor,
     dictionaryOnDevice,
     dictionaryHere,
+    baseHere,
     /**
      * Card glosses changed (Anki sync, another device): look them up again. The server's English for a
      * word stays, one entry a word: the numbers of Today count on it, and no card changes it.

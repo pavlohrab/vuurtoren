@@ -532,6 +532,22 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return text;
   }
 
+  /** The learner has this word: with a card, as a meaning's card, or with a state of its own. */
+  async function isOwn(l: string, key: string): Promise<boolean> {
+    if ((await repo.word(l, key))?.noteIds.length) return true;
+    const state = (await learner.model()).get(key)?.state ?? "unknown";
+    return state !== "unknown" && state !== "seen";
+  }
+
+  const serverThere = async (l: NlpLang, form: string): Promise<boolean> => {
+    try {
+      await (await deps.nlp()).analyzeText(l, [form]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
     // A meaning key (`bank~bench`): the word's dictionary, the meaning's own card.
@@ -767,9 +783,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async inspectForm(form: string, sentence?: string): Promise<InspectorEntry> {
       const wanted = normalizeKey(form);
       let key = wanted;
+      const l = await lang();
+      let away = false;
       if (sentence) {
         try {
-          const l = await lang();
           const [analysis] = await (await deps.nlp()).analyzeText(l as NlpLang, [sentence]);
           const tok = analysis?.tokens.find((t) => t.is_word && normalizeKey(t.text) === wanted);
           if (tok) {
@@ -777,8 +794,14 @@ export function createLiveWords(deps: LiveWordsDeps) {
             key = tokenKey(tok, await learner.model(), split);
           }
         } catch {
-          // No language server: look the form itself up (the reader shows the same).
+          away = true;
         }
+      }
+      // No language server: the dictionary on the device says which word the form is of, unless
+      // the form is a word of the learner's own.
+      if ((away || !sentence) && !(await isOwn(l, wanted))) {
+        const base = await dictionary.baseHere(wanted, sentence);
+        if (base && (away || !(await serverThere(l as NlpLang, form)))) key = base;
       }
       const entry = await inspectWord(key);
       if (!sentence) return { ...entry, surface: form };
