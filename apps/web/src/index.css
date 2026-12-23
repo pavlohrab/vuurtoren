@@ -541,6 +541,10 @@
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
   padding-bottom: calc(min(401px, 50dvh) + 48px);
 }
+/* A lesson's frame ends at the card's peek, so the result stands above it. */
+body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
+  padding-bottom: min(401px, 50dvh);
+}
 /* The bottom sheet's grab handle: only where the panel is a sheet (below 900px). */
 .sheet-grip {
   display: none;
@@ -1805,6 +1809,23 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
     }
     .ex-foot {
       padding: 6px 0 calc(8px + var(--safe-bottom));
+    }
+  }
+}
+/* The word card leaves as little on a phone on its side. Continue waits until it is closed, and a
+   long result scrolls, so the question stays in sight. */
+@media (max-height: 559px) and (pointer: coarse) {
+  body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
+    .k-lesson-counts,
+    .ex-continue {
+      display: none;
+    }
+    .k-lesson-head {
+      padding-bottom: 4px;
+    }
+    .ex-strip {
+      max-height: 25dvh;
+      overflow-y: auto;
     }
   }
 }

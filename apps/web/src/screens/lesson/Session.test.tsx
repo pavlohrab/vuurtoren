@@ -9,6 +9,7 @@ import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
+import { layout } from "../../shell/testLayout.js";
 import { clearLesson } from "../practiceReturn.js";
 
 const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
@@ -185,6 +186,28 @@ describe("where leaving goes", () => {
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
     await leave(app.user);
     expect(shell).toHaveAttribute("data-inspector", "closed");
+    expect(frame()).not.toBeNull();
+    await leave(app.user);
+    await waitFor(() => expect(app.at()).toBe("/library"));
+  });
+});
+
+describe("the word card over the lesson on a phone", () => {
+  beforeEach(() => layout("phone"));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["Esc", LEAVE.Esc],
+    ["Back", LEAVE.Back],
+  ])("%s closes the card first, then the lesson", async (_way, leave) => {
+    const app = await run(WORDS);
+    await app.user.keyboard("1");
+    await next();
+    await rested();
+    await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
+    await waitFor(() => expect(document.querySelector(".k-sheet .k-wc")).not.toBeNull());
+    await leave(app.user);
+    await waitFor(() => expect(document.querySelector(".k-sheet")).toBeNull());
     expect(frame()).not.toBeNull();
     await leave(app.user);
     await waitFor(() => expect(app.at()).toBe("/library"));

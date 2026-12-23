@@ -885,3 +885,51 @@ test("a meter has the full width of a plain block", async ({ page }) => {
   const { width, height } = await box(meter);
   expect([width, height]).toEqual([300, 4]);
 });
+
+test.describe("a tapped word in the result", () => {
+  for (const [width, height, as] of [
+    [412, 915, "sheet"],
+    [915, 412, "sheet"],
+    [800, 1000, "panel"],
+  ] as const)
+    test.describe(`${width} x ${height}`, () => {
+      test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+      test(`the card is a ${as}, and the question and the word stay in sight`, async ({ page }) => {
+        await page.goto("/?demo");
+        await page.goto("/practice?words=gracht&start=1&demo");
+        const answer = page.locator(".practice-card .ex-choice").first();
+        await takesTaps(page, answer);
+        await answer.tap();
+        const word = page.locator(".ex-strip-dutch [data-word]").last();
+        const card = page.locator(as === "sheet" ? ".k-sheet .k-wc" : ".inspector-panel .k-wc");
+        const seen = (part: Locator) =>
+          part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + 2, r.bottom - 2].every((y) => {
+              const at = document.elementFromPoint(r.x + r.width / 2, y);
+              return !!at && (el.contains(at) || at.contains(el));
+            });
+          });
+        const lesson = page.locator(".k-lesson");
+        const end = () =>
+          page.locator(".ex-strip").evaluate((el) => el.getBoundingClientRect().bottom);
+        for (const close of ["Esc", "×"]) {
+          await word.tap();
+          await expect(card).toBeVisible();
+          for (const part of [page.locator(".ex-prompt").first(), word]) {
+            await expect.poll(() => seen(part)).toBe(true);
+            await expect(part).toBeInViewport({ ratio: 1 });
+          }
+          const x = card.getByRole("button", { name: "Close" });
+          await expect(x).toBeInViewport({ ratio: 1 });
+          if (close === "Esc") await page.keyboard.press("Escape");
+          else await x.tap();
+          await expect(card).toBeHidden();
+          await expect(lesson).toBeVisible();
+          await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
+          await expect.poll(end).toBeCloseTo(height, 0);
+        }
+      });
+    });
+});
