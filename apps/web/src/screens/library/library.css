@@ -432,3 +432,6 @@
   margin: 0 0 16px;
   color: var(--ink);
 }
+.library .k-noteline {
+  margin-bottom: 20px;
+}
