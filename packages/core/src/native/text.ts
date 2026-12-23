@@ -23,3 +23,12 @@ export function nextStudyDayStart(ms: number): number {
   d.setDate(d.getDate() + 1);
   return d.getTime();
 }
+
+/**
+ * How many dates lie between `from` and `to`, in local time: 0 on the same date. It counts from
+ * midnight, as the next review is said everywhere, and a change of the clock adds no day.
+ */
+export function calendarDays(from: number, to: number): number {
+  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  return Math.round((midnight(to) - midnight(from)) / 86_400_000);
+}

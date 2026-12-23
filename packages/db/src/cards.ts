@@ -16,6 +16,7 @@ import {
   type NativeNotetype,
   type WordKnowledge,
   answerCard,
+  calendarDays,
   cardNotBefore,
   retryDue,
   classifyCard,
@@ -866,7 +867,7 @@ async function views(
 }
 
 function dueText(due: number, now: number): string {
-  const days = Math.ceil((due - now) / DAY_MS);
+  const days = calendarDays(now, due);
   if (days <= 0) return "due today";
   return days === 1 ? "due tomorrow" : `due in ${days} days`;
 }

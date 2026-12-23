@@ -9,7 +9,7 @@ import {
   nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
@@ -76,6 +76,41 @@ const imported: Extract<AppEvent, { type: "NativeNotesAdded" }> = {
 
 /** The same with one new card. */
 const oneNew = { ...imported, cards: imported.cards.filter((c) => c.id !== 103) };
+
+describe("when a review card is due", () => {
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "Europe/Amsterdam";
+  });
+  afterAll(() => {
+    process.env.TZ = zone;
+  });
+
+  async function dueText(due: Date, now: Date) {
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    const [status] = await repo.nativeNoteStatus("nl", [11], now.getTime());
+    return status?.cards[0]?.dueText;
+  }
+
+  it("counts calendar days, on both sides of midnight", async () => {
+    const due = new Date(2026, 11, 25, 14);
+    expect(await dueText(due, new Date(2026, 11, 23, 9))).toBe("due in 2 days");
+    expect(await dueText(due, new Date(2026, 11, 24, 23, 59))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 1))).toBe("due today");
+    expect(await dueText(due, new Date(2026, 11, 26, 1))).toBe("due today");
+  });
+
+  it("counts calendar days across a change of the clock", async () => {
+    // Summer time starts on 28 March 2027 and ends on 31 October 2027.
+    const spring = new Date(2027, 2, 29, 0, 30);
+    expect(await dueText(spring, new Date(2027, 2, 27, 12))).toBe("due in 2 days");
+    const autumn = new Date(2027, 10, 1, 23, 30);
+    expect(await dueText(autumn, new Date(2027, 9, 31, 0, 30))).toBe("due tomorrow");
+  });
+});
 
 describe("native card store", () => {
   it("Undo after Add: a removed note takes its card and reviews with it, the rest stays", async () => {
