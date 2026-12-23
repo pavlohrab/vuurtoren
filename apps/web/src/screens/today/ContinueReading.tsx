@@ -5,14 +5,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Button, SectionHead, TextCover } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
-import { loadStories, nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
+import { nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
 import { storyCoverUrl } from "../../services/storyCovers.js";
 import type { TextListItem } from "../../services/types.js";
 import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
+import { readLocal, writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { LibraryTextCover } from "../library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "../library/StoriesShelf.js";
@@ -30,6 +31,9 @@ function lineAt(content: string, at: number): string {
   }
   return "";
 }
+
+/** The title shown last, whose lines the loading card keeps room for. */
+const TITLE_KEY = "vuurtoren.today.title";
 
 const minutes = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"}`;
 
@@ -122,6 +126,7 @@ function Line({ text }: { text: string | undefined }) {
 }
 
 function Open({ text: t, started, main }: { text: TextListItem; started: boolean; main: boolean }) {
+  useEffect(() => writeLocal(TITLE_KEY, t.title), [t.title]);
   const services = useServices();
   const line = useQuery({
     queryKey: ["firstLine", t.id, t.lastSegment, t.place?.char],
@@ -170,12 +175,7 @@ function Story({
   main: boolean;
 }) {
   const openStory = useOpenStory();
-  const line = useQuery({
-    queryKey: ["firstLine", "story", story.slug],
-    queryFn: async () =>
-      lineAt((await loadStories()).find((s) => s.slug === story.slug)?.content ?? "", 0),
-    staleTime: Infinity,
-  });
+  useEffect(() => writeLocal(TITLE_KEY, story.title), [story.title]);
   const act = {
     disabled: openStory.isPending,
     onClick: () => openStory.mutate(story.slug),
@@ -196,7 +196,7 @@ function Story({
           {story.title}
         </h3>
         <Meta level={story.level} time={minutes(minutesFor(story.words, readingWpm()))} />
-        <Line text={line.isError ? "" : line.data} />
+        <Line text={story.line} />
         {main ? (
           <Button variant="primary" className="cr-go" {...act}>
             Start reading
@@ -218,7 +218,13 @@ function Waiting() {
       <span className="cr-cover k-skeleton" />
       <div className="cr-text">
         <div className="cr-t">
-          <Bar width="70%" />
+          {readLocal(TITLE_KEY) ? (
+            <span className="k-skeleton" lang="nl">
+              {readLocal(TITLE_KEY)}
+            </span>
+          ) : (
+            <Bar width="70%" />
+          )}
         </div>
         <div className="cr-meta">
           <Bar width="8rem" />

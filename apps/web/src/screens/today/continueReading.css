@@ -48,6 +48,10 @@
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
+/* The loading card's title keeps its lines and is not read. */
+.cr-t > .k-skeleton {
+  color: transparent;
+}
 .cr-meta {
   margin: 4px 0 0;
   color: var(--ink-muted);
