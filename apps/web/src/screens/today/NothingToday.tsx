@@ -1,5 +1,5 @@
 /** A day with nothing to do: new words, the common words again, or the way to Practice. */
-import { STARTER_LEVELS } from "@app/anki";
+import { STARTER_LEVELS, starterBand } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
@@ -16,7 +16,11 @@ export function NothingToday() {
   const id = useId();
   const again = useQuery({
     queryKey: ["commonWordsAgain"],
-    queryFn: () => services.commonWordsAgain(),
+    // With the level the words are added from, which names them. The day's plan can be further on.
+    queryFn: async () =>
+      (await services.commonWordsAgain())
+        ? { from: (await services.languageProfile())?.starterFrom ?? 1 }
+        : null,
     refetchOnMount: "always",
   });
   return (
@@ -30,7 +34,7 @@ export function NothingToday() {
         </h2>
         <div className="td-act">
           {again.data ? (
-            <CommonWords />
+            <CommonWords from={again.data.from} />
           ) : (
             <MoreWords
               finished={false}
@@ -51,22 +55,25 @@ export function NothingToday() {
 }
 
 /** Adds the common words, as the first setup does, and opens their lesson. */
-function CommonWords() {
+function CommonWords({ from }: { from: number }) {
   const services = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const add = useMutation({
     mutationFn: async () => {
-      const profile = await services.languageProfile();
       await services.addStarterLevels({
         levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
-        from: profile?.starterFrom ?? 1,
+        from,
       });
       // The day's list was empty. A look of Today makes it anew; Start alone would keep it.
-      await services.today();
+      // The words are added also when this read fails: then Today reads again and makes the list.
+      return services.today().then(
+        () => true,
+        () => false,
+      );
     },
-    onSuccess: async () => {
-      await navigate({ to: "/lesson", search: { from: "today", next: "1" } });
+    onSuccess: async (read) => {
+      if (read) await navigate({ to: "/lesson", search: { from: "today", next: "1" } });
       for (const queryKey of [TODAY_KEY, ["review"], ["words"], ["learner"], ["home"]])
         void qc.invalidateQueries({ queryKey });
     },
@@ -81,7 +88,7 @@ function CommonWords() {
         onClick={() => add.mutate()}
       >
         {add.isPending ? <span className="k-spinner" aria-hidden="true" /> : null}
-        Start with the most common A1 words
+        Start with the most common {starterBand(from)} words
         {add.isPending ? null : <ArrowRight size={14} aria-hidden />}
       </button>
       {add.isError ? (

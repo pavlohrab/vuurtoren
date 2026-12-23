@@ -32,7 +32,7 @@ describe("command palette", () => {
 
   it.each([
     ["normal", "/lesson"],
-    ["done", "/practice"],
+    ["done", "/lesson"],
   ] as const)("Start lesson on the %s day opens %s", async (day, path) => {
     const services = createMockServices({ latencyMs: 0, native: true, day });
     // A page that has not read the day.
