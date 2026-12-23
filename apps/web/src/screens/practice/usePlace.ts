@@ -20,7 +20,7 @@ export function usePlace(
   });
   useLayoutEffect(() => {
     if (!there) return;
-    const now = none ? 0 : Math.round(ref.current?.getBoundingClientRect().height ?? 0);
+    const now = none ? 0 : (ref.current?.getBoundingClientRect().height ?? 0);
     if (none || now > 0) writeLocal(key, String(now));
   }, [key, there, none]);
   return { ref, height };

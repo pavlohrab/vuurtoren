@@ -37,7 +37,14 @@ export function DayRow({ view, unseen }: { view: TodayView | undefined; unseen: 
       <li>
         <RowLink
           icon={<Lighthouse size={20} />}
-          label={line ?? <Skeleton style={{ width: "11rem", height: "0.8em" }} />}
+          label={
+            line ?? (
+              <span className="pg-line">
+                {"\u00a0"}
+                <Skeleton style={{ width: "11rem", height: "0.8em" }} />
+              </span>
+            )
+          }
           line="Open Today"
           link={<Link to="/" />}
         />
@@ -127,7 +134,7 @@ export function PracticeGroups({
   const hasWords = !!(more || mistakes || met);
   // By the size of the screen, as the slips stand differently on it. Usual: three slips.
   const at = wide ? "wide" : "phone";
-  const room = usePlace(`words.${at}`, wide ? 243 : 285, !!slips && !error, !hasWords);
+  const room = usePlace(`words.${at}`, wide ? 266 : 285, !!slips && !error, !hasWords);
   const later = usePlace(`tomorrow.${at}`, 0, wide && !!tomorrow, !tomorrow?.length);
   const pairs: ChosenLesson = { kinds: ["pairs"] };
   const words =
@@ -194,6 +201,7 @@ export function PracticeGroups({
         weak={weak}
         fresh={fresh}
         weakFresh={weakFresh}
+        place={at}
       />
     </Group>
   );

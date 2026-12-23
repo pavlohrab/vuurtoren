@@ -16,6 +16,7 @@ export function GrammarTopics({
   weak,
   fresh,
   weakFresh,
+  place,
 }: {
   /** Both undefined until they are read. */
   topics: GrammarSlip[] | undefined;
@@ -24,6 +25,8 @@ export function GrammarTopics({
   fresh: Fresh;
   /** Of the weak one's misses. */
   weakFresh: Fresh;
+  /** The size of the screen. */
+  place: "wide" | "phone";
 }) {
   const services = useServices();
   const client = useQueryClient();
@@ -37,7 +40,11 @@ export function GrammarTopics({
   const check = useTopicReady(weakTopic);
 
   const there = !!topics && weak !== undefined && !scores.isPending;
-  const room = usePlace("topics", 296, there && !(weakTopic && check.isPending));
+  const room = usePlace(
+    `topics.${place}`,
+    place === "wide" ? 194 : 211,
+    there && !(weakTopic && check.isPending),
+  );
   if (!there) return <Skeleton style={{ width: "100%", height: room.height, borderRadius: 0 }} />;
 
   const slip = (id: string, title: string, percent: number | null, line: string, at: Fresh) => (

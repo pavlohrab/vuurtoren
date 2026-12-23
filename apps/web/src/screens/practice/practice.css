@@ -5,6 +5,11 @@
 .pg-games .k-slip {
   min-height: 72px;
 }
+/* A row's line that is still read is as high as a line of text. */
+.pg-line {
+  display: flex;
+  align-items: center;
+}
 .pg-said {
   margin: 0;
   padding-block: 6px;
