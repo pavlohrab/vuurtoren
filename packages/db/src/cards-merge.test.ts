@@ -306,6 +306,13 @@ async function fromAnswers(repo: VuurtorenRepository) {
     if (!a.fromTopic) d.done.add(`${a.key} ${a.skill}`);
     else if (a.topic) d.done.add(`answer ${i}`);
   }
+  const hardest = new Map<string, number>();
+  for (const a of await repo.practiceAnswers("nl"))
+    if (a.result >= 0.5 && !a.fromTopic)
+      for (const { rung } of rungsReached([{ kind: a.kind as never, at: a.at }]))
+        hardest.set(a.key, Math.max(rung, hardest.get(a.key) ?? 0));
+  const keys = [...hardest.keys()];
+  expect(await repo.rungsBefore("nl", null, keys)).toEqual(new Map(hardest));
   return {
     rungs: [...right]
       .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -1721,7 +1728,7 @@ describe("a merge and the tables Today reads", () => {
     await checked(d);
   });
 
-  it("the reads of the plan take either name and count both", async () => {
+  it("the reads of the plan count both words", async () => {
     const d = await single(STARTER, NEAR);
     await d.repo.append(right("fietsen", 2, "recall"));
     await d.repo.append(right("fiets", 1, "recall"));
@@ -1729,9 +1736,6 @@ describe("a merge and the tables Today reads", () => {
     await d.repo.append(await merge(d.repo, 5, [20]));
     const before = T0 - 1.5 * DAY;
     expect(await d.repo.rungsBefore("nl", before, ["fiets"])).toEqual(new Map([["fiets", 3]]));
-    // Named by the word that went, as an open screen can: the word that stayed.
-    expect(await d.repo.rungsBefore("nl", before, ["fietsen"])).toEqual(new Map([["fiets", 3]]));
-    expect(await d.repo.passedRungs("nl", ["fietsen"])).toEqual(new Map([["fiets", 3]]));
     const due = await d.repo.practiceDue("nl");
     expect(due.map((i) => [i.key, i.skill, i.lastReview])).toEqual([
       ["fiets", "recall", T0 - DAY],

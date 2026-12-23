@@ -1397,7 +1397,8 @@ export interface Repository {
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**
    * The highest rung each word has passed (`passedRung`), of `keys` when given; a word that passed
-   * none is left out.
+   * none is left out. Here and in `rungsBefore`, a word has the answers of the words merged into
+   * it, and is asked by the name it has now.
    */
   passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
   /**

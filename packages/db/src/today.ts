@@ -12,7 +12,7 @@ import {
   reviewRefs,
   studyDayStart,
 } from "@app/core";
-import { BEFORE_MERGE, cardsNow, wordsNow } from "./cards-merge.js";
+import { BEFORE_MERGE, WORDS_NOW } from "./cards-merge.js";
 import type { HeldPlan, Repository, SqlDriver, SqlValue } from "./types.js";
 
 /** Writes the start day once per language: the study day of `now`, when none is there yet. */
@@ -35,10 +35,19 @@ interface Moved {
   words: ReadonlyMap<string, string>;
 }
 
-const movedOf = async (driver: SqlDriver, lang: string): Promise<Moved> => ({
-  cards: await cardsNow(driver, lang),
-  words: await wordsNow(driver, lang),
-});
+/** In one statement, since every look at Today asks it. */
+async function movedOf(driver: SqlDriver, lang: string): Promise<Moved> {
+  const rows = await driver.exec(
+    `SELECT card AS was, to_card AS "to", 1 AS card FROM native_card_moves WHERE lang = ?
+     UNION ALL SELECT key, "to", 0 FROM (${WORDS_NOW})`,
+    [lang, lang],
+  );
+  const of = (card: number) => rows.filter((r) => r["card"] === card);
+  return {
+    cards: new Map(of(1).map((r) => [Number(r["was"]), Number(r["to"])])),
+    words: new Map(of(0).map((r) => [String(r["was"]), String(r["to"])])),
+  };
+}
 
 /**
  * A ref of a plan from before a merge, as the card or word that stayed. Two refs of a plan can

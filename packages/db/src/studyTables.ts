@@ -23,7 +23,7 @@ import {
   studyDayStart,
   topicScore,
 } from "@app/core";
-import { withMerged, wordsNow } from "./cards-merge.js";
+import { WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
 import { insertMany, packedRows } from "./driver-core.js";
 import type { SqlDriver, SqlValue, StudyDay } from "./types.js";
 
@@ -298,7 +298,7 @@ export function studyQueries(driver: SqlDriver) {
         `SELECT key, max(rung) AS rung FROM word_rung
           WHERE lang = ? ${keys ? "AND key IN (SELECT value FROM json_each(?))" : ""}
             AND reached_at IS NOT NULL GROUP BY key`,
-        keys ? [lang, JSON.stringify([...withMerged(await wordsNow(driver, lang), keys)])] : [lang],
+        keys ? [lang, JSON.stringify(keys)] : [lang],
       );
       return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
     },
@@ -308,27 +308,26 @@ export function studyQueries(driver: SqlDriver) {
       before: number | null,
       keys: readonly string[],
     ): Promise<Map<string, Rung>> {
-      const words = await wordsNow(driver, lang);
-      // CROSS JOIN: the words first, so each one's answers are found by the index.
+      // Each word, and the ones that went into it. CROSS JOIN: these first, so the answers of each
+      // are found by the index.
       const rows = await driver.exec(
-        `SELECT a.key, max(k.value) AS rung
-           FROM json_each(?) w
-           CROSS JOIN practice_answers a ON a.lang = ? AND a.key = w.value AND a.at < ?
+        `WITH asked AS (SELECT value AS key FROM json_each(?)),
+              words AS (SELECT key AS was, key AS now FROM asked
+                        UNION ALL SELECT key, "to" FROM (${WORDS_NOW}) WHERE "to" IN asked)
+         SELECT w.now AS key, max(k.value) AS rung
+           FROM words w
+           CROSS JOIN practice_answers a ON a.lang = ? AND a.key = w.was AND a.at < ?
            CROSS JOIN json_each(?) k ON k.key = a.kind
-          WHERE a.result >= 0.5 AND a.from_topic = 0 GROUP BY a.key`,
+          WHERE a.result >= 0.5 AND a.from_topic = 0 GROUP BY w.now`,
         [
-          JSON.stringify([...withMerged(words, keys)]),
+          JSON.stringify(keys),
+          lang,
           lang,
           before ?? Number.MAX_SAFE_INTEGER,
           JSON.stringify(RUNG_OF_KIND),
         ],
       );
-      const out = new Map<string, Rung>();
-      for (const r of rows) {
-        const key = words.get(String(r["key"])) ?? String(r["key"]);
-        out.set(key, Math.max(out.get(key) ?? 0, Number(r["rung"])) as Rung);
-      }
-      return out;
+      return new Map(rows.map((r) => [String(r["key"]), Number(r["rung"]) as Rung]));
     },
 
     async topicScores(lang: string, now: number): Promise<Record<string, TopicScore>> {

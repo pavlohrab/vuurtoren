@@ -98,6 +98,14 @@ export async function cardsNow(
   return new Map(rows.map((r) => [Number(r["card"]), Number(r["to_card"])]));
 }
 
+/** `wordsNow` as a statement for one language, its parameter: `key`, `to`, and the note that went. */
+export const WORDS_NOW = `
+  SELECT m.key AS key, n.key AS "to", max(m.note) AS note
+    FROM native_note_moves m JOIN native_notes n ON n.id = m.to_note
+   WHERE m.lang = ? AND m.key IS NOT NULL AND n.key <> m.key
+     AND NOT EXISTS (SELECT 1 FROM native_notes o WHERE o.lang = m.lang AND o.key = m.key)
+   GROUP BY m.key`;
+
 /**
  * The words that went with a merged note, each with the word of the note that stayed. What is kept
  * by word (exercises, marks, the day's plan) counts for that one. A word that has a note of its own
@@ -109,10 +117,7 @@ export async function wordsNow(
   key?: string,
 ): Promise<ReadonlyMap<string, string>> {
   const rows = await driver.exec(
-    `SELECT m.key AS key, n.key AS "to" FROM native_note_moves m JOIN native_notes n ON n.id = m.to_note
-      WHERE m.lang = ? AND m.key IS NOT NULL AND n.key <> m.key ${key === undefined ? "" : "AND m.key = ?"}
-        AND NOT EXISTS (SELECT 1 FROM native_notes o WHERE o.lang = m.lang AND o.key = m.key)
-      ORDER BY m.note`,
+    key === undefined ? WORDS_NOW : `SELECT * FROM (${WORDS_NOW}) WHERE key = ?`,
     key === undefined ? [lang] : [lang, key],
   );
   return new Map(rows.map((r) => [String(r["key"]), String(r["to"])]));
