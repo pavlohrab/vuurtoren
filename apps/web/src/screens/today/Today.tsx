@@ -18,6 +18,7 @@ import { SetupCard } from "./SetupCard.js";
 import { TodayNotes } from "./TodayNotes.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
+import { useFirstWeek } from "./useMoreToday.js";
 import { useTodayView } from "./useTodayView.js";
 import "./today.css";
 
@@ -51,6 +52,8 @@ export function Today() {
   const services = useServices();
   const today = useTodayView();
   const view = today.view ?? null;
+  // Asked on every kind of day, so that the first done day knows it already.
+  useFirstWeek(view !== null);
   const native = useNativeMode();
   const known = useNativeModeKnown();
   // A list from today() says the words are here, whatever the count of them said.

@@ -27,11 +27,24 @@ import type { Slips, TodayDataServices } from "./todayTypes.js";
 import type { AppServices, TodayServices } from "./types.js";
 
 const DAYS = ["normal", "half", "done", "first", "none", "back"] as const;
-export type MockDay = (typeof DAYS)[number];
+/**
+ * The other ends of a finished day: 23 due words left, none left, the ten new words begun too, and
+ * the first day when it is done.
+ */
+const ENDS = {
+  due23: { day: "done", due: 23, moreUsed: false },
+  clear: { day: "done", due: 0, moreUsed: false },
+  added: { day: "done", due: 0, moreUsed: true },
+  firstdone: { day: "first", due: 0, moreUsed: false },
+} as const;
+type End = keyof typeof ENDS;
+export type MockDay = (typeof DAYS)[number] | End;
+const isEnd = (day: string): day is End => Object.hasOwn(ENDS, day);
 
 /** The day `?day=` asks for; the normal day without one. */
 export function dayFromAddress(): MockDay {
   const asked = new URLSearchParams(globalThis.location?.search).get("day");
+  if (asked && isEnd(asked)) return asked;
   return DAYS.find((d) => d === asked) ?? "normal";
 }
 
@@ -62,7 +75,7 @@ const facts = (cards: number, fresh: number, grammarDone: boolean) => ({
   planRefs: new Set(grammarDone ? grammar.items : []),
   marked: new Set<string>(),
 });
-const DONE: Partial<Record<MockDay, ReturnType<typeof facts>>> = {
+const DONE: Partial<Record<string, ReturnType<typeof facts>>> = {
   half: facts(14, 0, true),
   done: facts(22, 10, true),
 };
@@ -100,6 +113,19 @@ const MORE: Word[] = [
 ];
 /** The words that are due and did not fit in the finished day, for two lessons. */
 const DUE = [...MET, ...MISTAKES];
+/** Ten more of them, for the day with three lessons. */
+const DUE_TOO: Word[] = [
+  ["fiets", "de fiets", "bicycle"],
+  ["huis", "het huis", "house"],
+  ["brug", "de brug", "bridge"],
+  ["school", "de school", "school"],
+  ["tuin", "de tuin", "garden"],
+  ["raam", "het raam", "window"],
+  ["stoel", "de stoel", "chair"],
+  ["water", "het water", "water"],
+  ["straat", "de straat", "street"],
+  ["winkel", "de winkel", "shop"],
+];
 /** One exercise for each of these words. */
 const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
   of.map(([key, shown, gloss], i) => {
@@ -151,20 +177,23 @@ export function createMockToday(
     now?: () => number;
   },
 ): TodayServices & TodayDataServices & Pick<AppServices, "answerExercise"> {
-  const day = deps.day ?? "normal";
+  const asked = deps.day ?? "normal";
+  const end = isEnd(asked) ? ENDS[asked] : null;
+  const day = isEnd(asked) ? ENDS[asked].day : asked;
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
   const stop = day === "first" ? "A1" : "A2";
-  const done = DONE[day] ?? facts(0, 0, false);
-  let moreUsed = false;
+  const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
+  let moreUsed: boolean = end?.moreUsed ?? false;
+  const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
   /** The due words that were answered after the list. */
   const dueDone = new Set<string>();
-  const dueNow = () => (here() && day === "done" ? DUE.filter(([key]) => !dueDone.has(key)) : []);
+  const dueNow = () => (here() && day === "done" ? due.filter(([key]) => !dueDone.has(key)) : []);
   let noteSeen = false;
 
   const plan = (): DayPlan => {
     const now = clock();
-    const steps: Record<MockDay, PlanStep[]> = {
+    const steps: Record<typeof day, PlanStep[]> = {
       normal: [words(22, 10), grammar],
       half: [words(22, 10), grammar],
       done: [words(22, 10), grammar],
@@ -218,6 +247,8 @@ export function createMockToday(
     } else if (day !== "first") {
       for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
       if (DONE[day]) mark(0, "counted");
+    } else if (end) {
+      mark(0, "counted");
     }
     const counted = Object.entries(marks).filter(([, m]) => m === "counted");
     const month = new Date(today).getMonth();
@@ -239,7 +270,14 @@ export function createMockToday(
   }
 
   const slips = (): Slips => {
-    if (day === "first") return { met: null, mistakes: null, more: null, topics: [] };
+    if (day === "first")
+      // The first day has new words to go on with, and nothing yet to look back on.
+      return {
+        met: null,
+        mistakes: null,
+        more: end && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+        topics: [],
+      };
     return {
       met: { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: slip(MISTAKES),
@@ -306,7 +344,7 @@ export function createMockToday(
       return answer({ counts: answers >= LESSON_SIZE, answers, size: LESSON_SIZE });
     },
     weekPostcard: () => answer(null),
-    tomorrowDue: () => answer(here() ? { items: 31, newStory: true } : null),
+    tomorrowDue: () => answer(here() ? { items: day === "first" ? 8 : 31, newStory: true } : null),
     wordsGoal: () => {
       if (!here()) return answer(null);
       const parts: GoalPart[] =
@@ -350,9 +388,9 @@ export function createMockToday(
       return lessonOf(MORE, "more");
     },
     moreDue: () => {
-      const due = dueNow();
-      const refs = due.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
-      return answer(due.length > 0 ? { refs, left: due.length } : null);
+      const left = dueNow();
+      const refs = left.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
+      return answer(left.length > 0 ? { refs, left: left.length } : null);
     },
     async startMoreDue() {
       await wait();

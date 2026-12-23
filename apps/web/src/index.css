@@ -2117,6 +2117,9 @@
   justify-self: start;
   margin-bottom: var(--s-5);
 }
+.practice-next-due > .k-hint {
+  margin: 6px 0 0;
+}
 /* Next steps: one list with hairline rows. */
 .practice-next-link {
   display: flex;
