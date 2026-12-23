@@ -610,6 +610,26 @@ describe("words marked known", () => {
     await repo.importEvents(events);
     expect((await read(repo)).sort()).toEqual(["boom", "kat", "w30"]);
   });
+  it("wordsMoved has marks taken back and marks from Anki, of one language, in the window", async () => {
+    const events = [
+      at(1, words),
+      at(3, { type: "WordStateCleared", lang: "nl", key: "weg" }),
+      at(4, { type: "MarkedKnownInAnki", lang: "nl", key: "anki" } as AppEvent),
+      at(5, { type: "WordStateSet", lang: "de", key: "hund", state: "known" }),
+      // At the end of the window: the next day's.
+      at(9, {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "reading",
+        changes: [
+          { cardId: 11, due: { to: "now", at: DAY + 9, days: 0, dayEnd: DAY + 10, lastReview: DAY } },
+        ],
+      }),
+    ];
+    const repo = await memRepo();
+    await repo.importEvents(events);
+    expect([...(await repo.wordsMoved("nl", DAY + 3, DAY + 9))].sort()).toEqual(["anki", "weg"]);
+  });
 });
 
 describe("the last activity", () => {

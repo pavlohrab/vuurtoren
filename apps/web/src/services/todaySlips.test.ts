@@ -674,6 +674,24 @@ describe("Ten more new words", () => {
     }
   });
 
+  it("names no word that only a voice could ask, with a voice or without", async () => {
+    const mute = ["stil0", "stil1"];
+    const added = withoutEnglish(mute, 700);
+    if (added.type !== "NativeNotesAdded") throw new Error("no notes");
+    // Never answered, and saved: the first of the new words.
+    const fresh = added.cards.map(({ schedule: _, ...c }, i) => ({ ...c, position: -(DAY0 + i) }));
+    const kit = await todaySetup({
+      starter: starterList(1, 20),
+      events: [...usedApp(), { ...added, cards: fresh }],
+      practice: { ...bare(mute), canHear: async () => true },
+    });
+    for (const noVoice of [false, true]) {
+      const { keys } = (await kit.services.slips("today", { noVoice })).more!;
+      expect(keys).toHaveLength(10);
+      expect(keys.filter((k) => mute.includes(k))).toEqual([]);
+    }
+  });
+
   it("a double tap starts one lesson", async () => {
     const kit = await todaySetup({ events: usedApp() });
     const built = kit.lessonsBuilt();

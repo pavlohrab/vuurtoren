@@ -27,6 +27,7 @@ import {
   dueCards,
   dueItems,
   itemsOf,
+  joinWords,
   refsOf,
   saved,
   stateSet,
@@ -310,6 +311,36 @@ describe("More that is due", () => {
     expect(after.left).toBe(before.left - 4);
   });
 
+  it("a mark or a moved card under a merged name is that of the word that stayed", async () => {
+    const kit = await setup({
+      events: [
+        cards([
+          { key: "fietsen", id: 7000, due: DAY0 - DAY },
+          { key: "fiets", id: 7001, due: DAY0 - DAY },
+        ]),
+      ],
+    });
+    await joinWords(kit.repo, "fietsen", "fiets");
+    const [went, stayed] = [...(await kit.repo.nativeWordsNow("nl"))][0]!;
+    const movedSince = async (at: number, event: AppEvent) => {
+      kit.clock.set(at);
+      await kit.repo.append(event);
+      return [...(await kit.repo.wordsMoved("nl", at, at + MIN))];
+    };
+    expect(await movedSince(AT_9 + HOUR, stateSet(went, "learning"))).toEqual([stayed]);
+    for (const [i, cardId] of [7000, 7001].entries()) {
+      const at = AT_9 + (2 + i) * HOUR;
+      const due = { to: "now", at, days: 0, dayEnd: DAY1, lastReview: DAY0 - DAY } as const;
+      const moved = await movedSince(at, {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "reading",
+        changes: [{ cardId, due }],
+      });
+      expect(moved).toEqual([stayed]);
+    }
+  });
+
   it("new words chosen by hand change nothing", async () => {
     const kit = await todaySetup({
       settings: { minutesPerDay: 5 },
@@ -349,6 +380,35 @@ describe("More that is due", () => {
       expect(asked.some((k) => k.startsWith("stil"))).toBe(!noVoice);
       expect(await kit.services.moreDue()).toBeNull();
     }
+  });
+
+  it("the look waits for the English that the server is asked about", async () => {
+    const asked = Array.from({ length: 5 }, (_, i) => `vraag${i}`);
+    const kit = await setup({
+      // Due after the others, so the list has none of them.
+      events: [dueCards(10, 100, DAY0 - 2 * DAY), withoutEnglish(asked, 700)],
+      practice: { canHear: async () => false },
+      gloss: async (lemmas) => {
+        await new Promise((done) => setTimeout(done, 20));
+        return Object.fromEntries(
+          lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+        );
+      },
+    });
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    expect((await kit.services.moreDue())!.refs).toHaveLength(5);
+  });
+
+  it("a lesson that is not told about the voice goes by the last look", async () => {
+    const mute = Array.from({ length: 4 }, (_, i) => `stil${i}`);
+    const kit = await setup({
+      events: [dueCards(14, 100, DAY0 - 2 * DAY), withoutEnglish(mute, 700)],
+      practice: { ...bare(mute), canHear: async () => true },
+    });
+    await finishDay(kit, { noVoice: true });
+    const lesson = graded(await kit.services.startMoreDue());
+    expect(lesson).toHaveLength(4);
+    expect(lesson.filter((e) => e.key.startsWith("stil"))).toEqual([]);
   });
 
   it.each<[string, TodayOptions, NonNullable<Kit["practice"]>]>([

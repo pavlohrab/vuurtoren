@@ -20,6 +20,7 @@ import {
   itemsOf,
   memoryStorage,
   plansMade,
+  refsOf,
   starterList,
   stateSet,
   todaySetup,
@@ -72,6 +73,16 @@ describe("Tomorrow's count", () => {
     expect(t.newStory).toBe(true);
     expect(t.items).toBeGreaterThan(8);
     expect(await countOfTomorrow(kit)).toBe(t.items);
+  });
+
+  it("counts no check of a marked word", async () => {
+    const kit = await setup({ now: D1 + 20 * HOUR, events: mixedDue() });
+    for (const key of ["vink0", "vink1", "vink2"]) await kit.repo.append(stateSet(key, "known"));
+    const said = (await kit.services.tomorrowDue())!.items;
+    kit.clock.set(D2 + 5 * HOUR);
+    const { plan } = (await kit.services.today())!;
+    expect(refsOf(plan, "k")).not.toEqual([]);
+    expect(said).toBe(comeBack(plan).length);
   });
 
   it("holds no more than the minutes of the day", async () => {
@@ -128,6 +139,20 @@ describe("Tomorrow's count", () => {
     expect((await kit.services.tomorrowDue())!.items).toBe(3);
     kit.clock.set(D2 + 5 * HOUR);
     expect((await kit.services.today())!.progress.total).toBe(3);
+  });
+
+  it("counts a word that can only be heard only with a voice", async () => {
+    const mute = ["stil0", "stil1"];
+    const count = async (noVoice: boolean) => {
+      const kit = await setup({
+        now: D1 + 20 * HOUR,
+        events: [...dueItems(2, D1 - DAY, mute), ...dueItems(3, D1 - DAY)],
+        practice: { ...bare(mute), canHear: async () => true },
+      });
+      await kit.services.today({ noVoice });
+      return (await kit.services.tomorrowDue())!.items;
+    };
+    expect([await count(false), await count(true)]).toEqual([5, 3]);
   });
 
   it("leaves out an early word of a lower level, which is not due", async () => {
