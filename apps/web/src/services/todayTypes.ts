@@ -137,6 +137,6 @@ export interface TodayDataServices {
 export type TodayDataDeps = LiveTodayDeps & {
   services: () => AppServices;
   /** The list as Today sees it. */
-  list: Pick<ReturnType<typeof createLiveToday>, "listNow" | "noteDone">;
+  list: Pick<ReturnType<typeof createLiveToday>, "listNow" | "doneDays" | "noteDone">;
   storage: KeyValueStorage;
 };

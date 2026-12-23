@@ -20,6 +20,7 @@ import {
   openLessons,
   parseRef,
   planProgress,
+  studyDayHere,
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
@@ -201,29 +202,47 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return withGone(lang, plan, (await givenFacts(lang, plan)).facts);
   }
 
-  /** The days this run of the app wrote down as finished. */
-  const noted = new Set<string>();
+  /** The days this run of the app wrote down, per language, by their start here. */
+  const noted = new Map<string, Set<number>>();
+  const notedIn = (lang: string): Set<number> => {
+    const days = noted.get(lang) ?? new Set();
+    noted.set(lang, days);
+    return days;
+  };
+
+  /** The days written down as counted, by their start here, also those still being written. */
+  async function doneDays(lang: string, from = deps.repo): Promise<ReadonlySet<number>> {
+    const stored = await from.doneDays(lang);
+    return new Set([...stored.map(studyDayHere), ...notedIn(lang)]);
+  }
 
   /**
-   * Writes down that the lists of these days were finished, so that the days count from now on,
-   * whatever happens to the lists or their words. Nobody waits for it.
+   * Writes down that these days counted, so that they count from now on, whatever happens to their
+   * answers, their lists or the lesson size. Nobody waits for it.
    */
   function noteDone(lang: string, days: readonly number[]): void {
-    const fresh = days.map((day) => `done:${lang}:${day}`).filter((key) => !noted.has(key));
+    const mine = notedIn(lang);
+    const fresh = days.filter((day) => !mine.has(studyDayHere(day)));
     if (fresh.length === 0) return;
-    for (const key of fresh) noted.add(key);
+    for (const day of fresh) mine.add(studyDayHere(day));
     void takeTurn(deps.repo, () => "later")
-      .appendAll(fresh.map((key) => ({ type: "SettingChanged" as const, key, value: true })))
+      .appendAll(
+        fresh.map((day) => ({
+          type: "SettingChanged" as const,
+          key: `done:${lang}:${day}`,
+          value: true,
+        })),
+      )
       // The next look tries again.
-      .catch(() => fresh.forEach((key) => noted.delete(key)));
+      .catch(() => fresh.forEach((day) => mine.delete(studyDayHere(day))));
   }
 
   /** After a look at a list that is finished: the day counts when something was answered in it. */
   async function noteFinished(lang: string, { day }: DayPlan): Promise<void> {
-    if (noted.has(`done:${lang}:${day}`)) return;
+    if (notedIn(lang).has(studyDayHere(day))) return;
     const later = takeTurn(deps.repo, () => "later");
     if ((await answersOnDay(later, lang, day)) === 0) return;
-    if (!(await later.doneDays(lang)).includes(day)) noteDone(lang, [day]);
+    if (!(await doneDays(lang, later)).has(studyDayHere(day))) noteDone(lang, [day]);
   }
 
   /** The list of now and whether Today shows it as finished, for the days that count. Makes none. */
@@ -444,6 +463,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     startToday,
     doneFacts,
     listNow: () => waitingFor("normal", listNow),
+    doneDays,
     noteDone,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>

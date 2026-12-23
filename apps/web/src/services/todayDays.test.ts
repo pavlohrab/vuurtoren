@@ -254,7 +254,7 @@ describe("what counts as a day", () => {
         ...topicAnswersOn(NEGATION, 10, D1),
         planned(D2, list, 15),
         ...topicAnswersOn(NEGATION, 10, D2),
-        // No plan: only the size of now is known.
+        // No plan: only the size of now is known, until the day was seen as counted.
         ...topicAnswersOn(NEGATION, 10, D3),
       ],
       settings: { lessonSize: 15 },
@@ -265,6 +265,8 @@ describe("what counts as a day", () => {
     };
     expect(await marks()).toEqual([true, false, false]);
     await services.saveSettings({ lessonSize: 10 });
+    expect(await marks()).toEqual([true, true, true]);
+    await services.saveSettings({ lessonSize: 15 });
     expect(await marks()).toEqual([true, true, true]);
   });
 
@@ -435,11 +437,144 @@ describe("a list smaller than a lesson", () => {
   });
 });
 
-describe("a finished list of any size", () => {
-  const doneEvents = async ({ repo }: TodayKit) =>
-    (await repo.events()).flatMap(({ event: e }) =>
-      e.type === "SettingChanged" && e.key.startsWith("done:") ? [[e.key, e.value]] : [],
+const doneEvents = async ({ repo }: TodayKit) =>
+  (await repo.events()).flatMap(({ event: e }) =>
+    e.type === "SettingChanged" && e.key.startsWith("done:") ? [[e.key, e.value]] : [],
+  );
+/** What the app writes in the background is written. */
+const written = async (kit: TodayKit, n: number) => {
+  await vi.waitFor(async () => expect(await doneEvents(kit)).toHaveLength(n));
+  await new Promise((r) => setTimeout(r, 20));
+  return doneEvents(kit);
+};
+
+describe("a day that was shown as counted", () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => studyDayStart(D1 + i * DAY + 6 * HOUR));
+  const last = twelve.at(-1)!;
+  const anki = () =>
+    setup({ profile: connected, starter: [], now: last + 9 * HOUR, events: runOf(12, D1) });
+
+  it("stays with words in Anki and a larger lesson size, today too", async () => {
+    const kit = await anki();
+    const history = await kit.services.todayHistory();
+    expect([history.current, history.best]).toEqual([12, 12]);
+    await kit.services.saveSettings({ lessonSize: 15 });
+    // Also at once, before it is written.
+    expect(await kit.services.todayHistory()).toEqual(history);
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: true, answers: 10 });
+    expect((await written(kit, 12)).sort()).toEqual(twelve.map((day) => [`done:nl:${day}`, true]));
+    await kit.repo.rebuild();
+    expect(await kit.services.todayHistory()).toEqual(history);
+  });
+
+  it("is written once, with many looks and with looks at the same moment", async () => {
+    const kit = await anki();
+    for (let i = 0; i < 3; i++)
+      await Promise.all([
+        kit.services.todayCounts(),
+        kit.services.todayHistory(),
+        kit.services.todayCounts(),
+        kit.services.todayHistory(),
+      ]);
+    expect(await written(kit, 12)).toHaveLength(12);
+  });
+
+  it("stays when the lesson size goes down and up again", async () => {
+    const list = Array.from({ length: 20 }, (_, i) => ref.item(`x${i}`, "recall"));
+    const { services } = await setup({
+      now: D5 + 9 * HOUR,
+      events: [
+        ...startDayOn(D1),
+        ...[D1, D2, D3, D4, D5].flatMap((day, i) => [
+          planned(day, list, 10),
+          ...topicAnswersOn(NEGATION, i % 2 ? 7 : 10, day),
+        ]),
+      ],
+    });
+    const runs = [];
+    for (const lessonSize of [10, 5, 10] as const) {
+      await services.saveSettings({ lessonSize });
+      runs.push((await services.todayHistory()).current);
+    }
+    expect(runs).toEqual([1, 5, 5]);
+  });
+
+  it("is there on a device whose older app emptied the deleted text", async () => {
+    const a = await setup({
+      deviceId: "a",
+      now: D2 + 9 * HOUR,
+      events: [
+        ...startDayOn(D1),
+        ...textOf("t1", 1800),
+        ...seen("t1", [[0, 1800]], D1 + 6 * HOUR),
+        { type: "TextDeleted", textId: "t1" },
+      ],
+    });
+    const history = await a.services.todayHistory();
+    expect(history.marks[D1]).toBe("counted");
+    await written(a, 1);
+    // What compact of 0.4.9 leaves of the text: no content, and no number of words.
+    const b = await setup({ deviceId: "b", now: D2 + 9 * HOUR });
+    await b.repo.importEvents(
+      (await a.repo.exportEvents(undefined, 9999, "a")).map((e) =>
+        e.event.type === "TextImported" ? { ...e, event: { ...e.event, content: "" } } : e,
+      ),
     );
+    expect((await b.services.textsRead()).map((t) => t.words)).toEqual([0]);
+    expect(await b.services.todayHistory()).toEqual(history);
+  });
+
+  it("stays when an answer of it is undone", async () => {
+    const kit = await setup({ starter: [], events: [...startDayOn(D1), dueCards(12)] });
+    for (const r of itemsOf((await kit.services.today())!.plan).slice(0, 10))
+      await answerRef(kit, r);
+    expect((await kit.services.todayCounts()).counts).toBe(true);
+    const review = (await kit.repo.events()).findLast((e) => e.event.type === "CardReviewed")!;
+    await kit.services.undoReview((review.event as { cardId: number }).cardId, review.id);
+    expect(await kit.services.todayCounts()).toMatchObject({ counts: true, answers: 9 });
+    expect(await written(kit, 1)).toEqual([[`done:nl:${D1}`, true]]);
+  });
+
+  it("is written only when it counts, and only from the start day on", async () => {
+    const kit = await setup({
+      now: D4 + 9 * HOUR,
+      starter: [],
+      events: [
+        ...topicAnswersOn(NEGATION, 10, D1),
+        ...startDayOn(D2),
+        ...topicAnswersOn(NEGATION, 9, D2),
+        ...topicAnswersOn(NEGATION, 10, D3),
+      ],
+    });
+    await kit.services.today();
+    await kit.today.reviewPlan();
+    await kit.services.todayCounts();
+    expect((await kit.services.todayHistory()).marks[D1]).toBe("counted");
+    expect(await written(kit, 1)).toEqual([[`done:nl:${D3}`, true]]);
+  });
+
+  it("is written with the day of its plan, and not again in another time zone", async () => {
+    const at = (date: number, hour: number) => new Date(2026, 5, date, hour).getTime();
+    vi.stubEnv("TZ", "America/New_York");
+    const there = studyDayStart(at(18, 12));
+    const kit = await setup({
+      now: at(18, 20),
+      starter: [],
+      events: [
+        ...startDayOn(there),
+        planned(there, [ref.item("x", "recall")]),
+        ...topicAnswersOn(NEGATION, 10, there),
+      ],
+    });
+    vi.stubEnv("TZ", "Europe/Amsterdam");
+    kit.clock.set(at(19, 12));
+    for (let i = 0; i < 2; i++)
+      expect((await kit.services.todayHistory()).marks[at(18, 4)]).toBe("counted");
+    expect(await written(kit, 1)).toEqual([[`done:nl:${there}`, true]]);
+  });
+});
+
+describe("a finished list of any size", () => {
   const known = (key: string): AppEvent => ({
     type: "WordStateSet",
     lang: "nl",
