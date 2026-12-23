@@ -82,7 +82,7 @@ for (const size of SIZES) {
 test.describe("Practice with a long card on a phone 360x780", () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
 
-  test("the answer bar has the page's background, and no help line", async ({ page }) => {
+  test("no card text runs under the answer bar, and no help line", async ({ page }) => {
     await page.goto("/?demo");
     await expect(page.getByText("Demo data")).toBeVisible();
     await page.goto("/review");
@@ -97,10 +97,10 @@ test.describe("Practice with a long card on a phone 360x780", () => {
         group.getByRole("button", { name: new RegExp(`^${label}\\s*\\S+$`) }),
       ).toBeVisible();
     }
-    const bg = (sel: string) =>
-      page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(await bg(".review-actions")).toBe(await bg("html"));
-    const bar = await box(page, ".review-actions");
+    // The bar stands under the part that scrolls, not over it.
+    const content = await box(page, ".k-lesson-scroll");
+    const bar = await box(page, ".k-lesson-pinned");
+    expect(bar.top).toBeGreaterThanOrEqual(content.bottom);
     expect(bar.bottom).toBeLessThanOrEqual(780);
   });
 });
@@ -121,7 +121,7 @@ async function longReview(page: Page, side: "front" | "back"): Promise<void> {
     await expect(page.getByRole("group", { name: "How well did you know it?" })).toBeVisible();
   }
   await page.locator(".review-sentence").evaluate((el, long) => {
-    el.textContent = long.repeat(6);
+    el.textContent = long.repeat(8);
   }, LONG);
   // Past the grade buttons' arming: they take a press 300 ms after Show answer.
   await page.waitForTimeout(320);
@@ -132,19 +132,22 @@ for (const size of COMPUTERS) {
     test.use({ viewport: size });
 
     for (const side of ["front", "back"] as const) {
-      test(`the ${side} scrolls inside itself and the buttons stay on screen`, async ({ page }) => {
+      test(`the ${side} scrolls in the frame and the buttons stay on screen`, async ({ page }) => {
         await longReview(page, side);
-        const top = await box(page, ".review-top");
+        const top = await box(page, ".k-lesson-head");
         const card = await box(page, ".review-card");
-        const bar = await box(page, ".review-actions");
+        const content = await box(page, ".k-lesson-scroll");
+        const bar = await box(page, ".k-lesson-pinned");
         expect(card.top).toBeGreaterThanOrEqual(top.bottom);
-        expect(bar.top).toBeGreaterThanOrEqual(card.bottom);
+        expect(bar.top).toBeGreaterThanOrEqual(content.bottom);
         expect(bar.bottom).toBeLessThanOrEqual(size.height);
         expect(
           await page.locator(".content").evaluate((el) => el.scrollHeight - el.clientHeight),
         ).toBeLessThanOrEqual(1);
         expect(
-          await page.locator(".review-card").evaluate((el) => el.scrollHeight - el.clientHeight),
+          await page
+            .locator(".k-lesson-scroll")
+            .evaluate((el) => el.scrollHeight - el.clientHeight),
         ).toBeGreaterThan(50);
         await shot(page, SHOTS, `review-${side}-long-${size.width}x${size.height}`);
       });
@@ -157,14 +160,15 @@ test.describe("Practice with a long card in landscape 844x390", () => {
 
   test("the answer buttons can be reached", async ({ page }) => {
     await longReview(page, "back");
-    const answered = page.getByRole("status").filter({ hasText: "answered" });
-    await expect(answered).toHaveText(/^0 answered/);
+    const counts = page.getByRole("status").filter({ hasText: "to go" });
+    // Nothing answered yet: the count of 0 is left out.
+    await expect(counts).toHaveText(/^\d+ cards to go$/);
     const good = page
       .getByRole("group", { name: "How well did you know it?" })
       .getByRole("button", { name: /^Good/ });
     await good.scrollIntoViewIfNeeded();
     await expect(good).toBeInViewport();
     await good.tap();
-    await expect(answered).toHaveText(/^1 answered/);
+    await expect(counts).toHaveText(/^1 answered/);
   });
 });

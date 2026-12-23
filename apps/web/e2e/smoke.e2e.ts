@@ -187,7 +187,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
   // Not the word on the copy of the card that flies off.
   await expect(page.locator(".review-word:not(.k-swipe-copy *)")).not.toHaveText(firstWord);
   // The next card shows before the answer is saved; the count moves after it.
-  await expect(page.locator(".review-progress")).toContainText("1 answered");
+  await expect(page.locator(".k-lesson-counts [role=status]")).toContainText("1 answered");
   const nextDay = await page.evaluate(() => {
     const next = new Date();
     next.setHours(4, 0, 1, 0);

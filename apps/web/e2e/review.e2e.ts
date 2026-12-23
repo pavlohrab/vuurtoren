@@ -24,7 +24,7 @@ function transformParts(t: string): { x: number; y: number; scale: number } {
   return { x: Number(tr?.[1] ?? 0), y: Number(tr?.[2] ?? 0), scale: Number(sc?.[1] ?? 1) };
 }
 
-/** The first thrown copy that lands on the app root while `act` runs, with its animation. */
+/** The first thrown copy that lands in Review's frame while `act` runs, with its animation. */
 async function nextCopy(
   page: Page,
   act: () => Promise<void>,
@@ -33,7 +33,7 @@ async function nextCopy(
   duration: number;
   easing: string;
   lean: string | null;
-  onRoot: boolean;
+  inFrame: boolean;
 }> {
   const seen = page.evaluate(
     () =>
@@ -42,11 +42,11 @@ async function nextCopy(
         duration: number;
         easing: string;
         lean: string | null;
-        onRoot: boolean;
+        inFrame: boolean;
       }>((done) => {
-        const root = document.getElementById("root")!;
+        const frame = document.querySelector(".k-lesson")!;
         const watch = new MutationObserver(() => {
-          const copy = root.querySelector(":scope > .k-swipe-copy");
+          const copy = frame.querySelector(":scope > .k-swipe-copy");
           const a = copy?.getAnimations()[0];
           if (!copy || !a) return;
           watch.disconnect();
@@ -59,10 +59,10 @@ async function nextCopy(
             duration: Number(effect.getTiming().duration),
             easing: String(effect.getTiming().easing),
             lean: copy.getAttribute("data-swipe"),
-            onRoot: copy.parentElement === root,
+            inFrame: copy.parentElement === frame,
           });
         });
-        watch.observe(root, { childList: true });
+        watch.observe(frame, { childList: true });
       }),
   );
   await act();
@@ -184,7 +184,7 @@ test("H1 H2 H4: the card follows, a copy flies and the next one rises (412)", as
   });
   // The card showed Good before it was let go, and its copy flies without it.
   expect(leanBefore).toBe("right");
-  expect(flick.onRoot).toBe(true);
+  expect(flick.inFrame).toBe(true);
   expect(flick.lean).toBeNull();
   expect(flick.keyframes[0]!.transform).toMatch(/^translate\(120px, 0px\) rotate\(4deg\)/);
   expect(flick.duration).toBeGreaterThanOrEqual(200);
@@ -292,8 +292,9 @@ test.describe("Review on a phone 412x915", () => {
     // Not the thrown copy, which keeps the card's classes while it flies.
     const card = page.locator(".review-card:not(.k-swipe-copy)");
     const word = card.locator(".review-word");
-    const answered = page.getByRole("status").filter({ hasText: "answered" });
-    await expect(answered).toHaveText(/^0 answered/);
+    const counts = page.getByRole("status").filter({ hasText: "to go" });
+    // Nothing answered yet: the count of 0 is left out.
+    await expect(counts).toHaveText(/^\d+ cards to go$/);
     // No help line: the answer buttons carry the arrows of their swipes.
     await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
     const first = await word.textContent();
@@ -308,7 +309,7 @@ test.describe("Review on a phone 412x915", () => {
     // A short slow drag springs back.
     await swipe(page, [x, y], [x, y + 40], { pause: 80 });
     await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^0 answered/);
+    await expect(counts).toHaveText(/^\d+ cards to go$/);
     await expect(word).toHaveText(first!);
 
     // Held down past the threshold, the card shows Hard; let go, it flies down.
@@ -324,22 +325,23 @@ test.describe("Review on a phone 412x915", () => {
     await expect(card).toHaveAttribute("data-swipe", "down");
     await touch("touchEnd");
     await cdp.detach();
-    await expect(answered).toHaveText(/^1 answered/);
+    await expect(counts).toHaveText(/^1 answered/);
     await expect(word).not.toHaveText(first!);
 
-    // A card longer than the screen scrolls up and down inside itself and answers nothing.
+    // A card longer than the room makes the frame scroll, up and down, and answers nothing.
     await card.locator(".review-sentence").evaluate((el) => {
       el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
     });
-    await expect(card).toHaveAttribute("data-long", "");
-    const top = () => card.evaluate((el) => el.scrollTop);
+    const scroller = page.locator(".k-lesson-scroll");
+    await expect(scroller).toHaveAttribute("data-long", "");
+    const top = () => scroller.evaluate((el) => el.scrollTop);
     await swipe(page, [x, y + 200], [x, y - 200], { pause: 30 });
     await expect.poll(top).toBeGreaterThan(100);
     const scrolled = await top();
     await swipe(page, [x, y - 200], [x, y + 100], { pause: 30 });
     await expect.poll(top).toBeLessThan(scrolled);
     await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^1 answered/);
+    await expect(counts).toHaveText(/^1 answered/);
     await expect(card).not.toHaveAttribute("data-swipe");
   });
 });
@@ -376,5 +378,83 @@ test.describe("Review's swipe on the front, 412x915", () => {
     await expect(answered).toHaveText(/1 answered/);
     await page.waitForTimeout(600);
     await expect(answered).toHaveText(/1 answered/);
+  });
+});
+
+/** Twice the text, as Android's font setting does to the px sizes. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".k-lesson, .k-lesson *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
+  });
+
+test.describe("Review's frame on a phone", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("three fast swipes all count", async ({ page }) => {
+    const card = await demoReview(page);
+    await page.waitForTimeout(600);
+    const box = (await card.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // Each starts where the last one did, 0, 30 and 60 ms after the one before.
+    for (const wait of [0, 30, 60]) {
+      await page.waitForTimeout(wait);
+      await swipe(page, [x - 60, y], [x + 120, y], { pause: 10 });
+    }
+    await expect(page.getByRole("status").filter({ hasText: "to go" })).toHaveText(/^3 answered/);
+  });
+
+  test("at 200% text a long card scrolls in the frame, the next one starts at its top", async ({
+    page,
+  }) => {
+    const card = await demoReview(page);
+    await doubleText(page);
+    await card.locator(".review-sentence").evaluate((el) => {
+      el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(60);
+    });
+    const scroller = page.locator(".k-lesson-scroll");
+    await expect(scroller).toHaveAttribute("data-long", "");
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const show = page.getByRole("button", { name: "Show answer" });
+    await expect(show).toBeInViewport({ ratio: 1 });
+    await show.tap();
+    const ratings = page.getByRole("group", { name: "How well did you know it?" });
+    for (const button of await ratings.getByRole("button").all())
+      await expect(button).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(PAST_ARMING);
+    await ratings.getByRole("button", { name: /Good/ }).tap();
+    await expect(page.getByRole("status").filter({ hasText: "to go" })).toHaveText(/^1 answered/);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+    // Nothing runs off sideways.
+    expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("the thrown copy keeps the card's size, and Tab goes on from the card", async ({ page }) => {
+    const card = await demoReview(page);
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Play de fiets" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    // The demo has no clip for the sentence and the browser no Dutch voice.
+    await expect(page.getByRole("button", { name: "No recording" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Show answer" })).toBeFocused();
+    const size = (await card.boundingBox())!;
+    await page.waitForTimeout(600);
+    const x = size.x + size.width / 2;
+    const y = size.y + size.height / 2;
+    const sizes = page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          new MutationObserver(() => {
+            const copy = document.querySelector<HTMLElement>(".k-lesson > .k-swipe-copy");
+            if (copy) done(copy.offsetWidth);
+          }).observe(document.querySelector(".k-lesson")!, { childList: true });
+        }),
+    );
+    await swipe(page, [x - 60, y], [x + 120, y], { pause: 10 });
+    expect(await sizes).toBe(size.width);
   });
 });
