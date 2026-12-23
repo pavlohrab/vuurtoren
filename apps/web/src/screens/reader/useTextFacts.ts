@@ -118,7 +118,7 @@ export function useAboutText(data: ReadingView | null | undefined, hits: readonl
         : null;
     const levels = levelsLine(words, story ? story.grammarLevel : grammarLevel(hits));
     const count = `${data.text.wordCount.toLocaleString("en")} words`;
-    return levels ? `${levels} · ${count}` : count;
+    return levels ? `${levels}, ${count}` : count;
   }, [data, ranksQ.data, hits, storyQ.data]);
   return aboutText;
 }

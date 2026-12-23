@@ -106,7 +106,7 @@ export function ReaderBar({
   known: number;
   /** "82% of this text known". */
   knownTitle: string;
-  /** "A1 words · A2 grammar · 233 words", or null. */
+  /** "A1 words, A2 grammar, 233 words", or null. */
   about: string | null;
   showContents: boolean;
   contentsOpen: boolean;

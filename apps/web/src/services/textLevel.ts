@@ -88,5 +88,5 @@ export function levelsLine(
   const parts = [words ? `${words} words` : null, grammar ? `${grammar} grammar` : null].filter(
     Boolean,
   );
-  return parts.length ? parts.join(" · ") : null;
+  return parts.length ? parts.join(", ") : null;
 }
