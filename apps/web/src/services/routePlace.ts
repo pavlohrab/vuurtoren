@@ -21,8 +21,9 @@ export async function routePlace(
 }
 
 /**
- * The stop a list of the day should have. It keeps the one it was made with when the learner moved
- * on during its day (S6). A new start level and a move from before the day change it.
+ * The stop a list of the day should have. It keeps the one it was made with when that lies between
+ * the place at the start of its day and the place now, so moves of its day leave it (S6). A new
+ * start level and a move from before the day change it.
  */
 export async function stopOfList(
   repo: VuurtorenRepository,
@@ -32,8 +33,10 @@ export async function stopOfList(
 ): Promise<StopLevel> {
   const start = startStop(profile);
   const moves = await repo.routeMoves(lang);
-  if (list.stop === placeOf({ start, moves })) return list.stop;
-  return placeOf({ start, moves: moves.filter((m) => m.at < list.day) });
+  const before = placeOf({ start, moves: moves.filter((m) => m.at < list.day) });
+  const at = STOPS.indexOf(list.stop);
+  const kept = at >= STOPS.indexOf(before) && at <= STOPS.indexOf(placeOf({ start, moves }));
+  return kept ? list.stop : before;
 }
 
 /** The stops below `stop` that the learner left before their goals were done. */

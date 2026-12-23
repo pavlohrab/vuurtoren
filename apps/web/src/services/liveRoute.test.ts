@@ -487,3 +487,13 @@ describe("the list of a level is used up", () => {
     expect(await usedUp(kit)).toBe(false);
   });
 });
+
+it("two moves on one day leave today's list as it is", async () => {
+  const kit = await setup({ place: "A1", goalsDone: "A2", events: goalsOf("A1") });
+  await kit.services.moveOn("A1");
+  const list = (await kit.services.today())!.plan;
+  expect(list.stop).toBe("A2");
+  await kit.services.moveOn("A2");
+  expect((await kit.services.today())!.plan).toEqual(list);
+  expect(await plansMade(kit.repo)).toHaveLength(1);
+});
