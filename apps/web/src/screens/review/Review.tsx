@@ -309,8 +309,7 @@ export function Review() {
           return;
         }
         const uses = firstAnswer || returned.current.delete(answered);
-        const counted =
-          !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
+        const counted = !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
         setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId, counted }]);
         setAnswerCount((n) => n + 1);
         if (counted) {

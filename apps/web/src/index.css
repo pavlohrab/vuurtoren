@@ -1455,10 +1455,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice > * {
   max-width: 100%;
 }
-/* The head's rule goes across the page. */
-.practice > .k-pagehead {
-  align-self: stretch;
-}
 .practice .page-lede {
   margin-bottom: 0;
 }
