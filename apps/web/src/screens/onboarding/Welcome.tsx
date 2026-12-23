@@ -851,7 +851,13 @@ export function Welcome() {
                 ) : null}
                 {/* A phone: the dictionary comes down now, and one yes or no for the recordings. */}
                 <DictionaryPack autoStart onlyProblems />
-                <RecordingsPack ask />
+                <RecordingsPack
+                  ask
+                  // Beside words in Anki nothing else may be left here: Not now goes on.
+                  onNotNow={
+                    joinedAnki ? () => void (starter.isPending || starter.mutate()) : undefined
+                  }
+                />
               </>
             ) : null}
 

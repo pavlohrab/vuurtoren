@@ -10,11 +10,14 @@ import type { AppServices } from "../../services/types.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 
 // The dictionary line is its own component; here only where it is shown matters.
+// Once installed it shows nothing on these screens.
+const dictionary = vi.hoisted(() => ({ installed: false }));
 vi.mock("../settings/DictionaryPack.js", () => ({
   DictionaryPackKeeper: () => null,
-  DictionaryPack: (p: { onlyProblems?: boolean }) => (
-    <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
-  ),
+  DictionaryPack: (p: { onlyProblems?: boolean }) =>
+    p.onlyProblems && dictionary.installed ? null : (
+      <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
+    ),
 }));
 
 vi.mock("../../platform/index.js", async (load) => {
@@ -711,6 +714,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
   const real = currentDevice();
   afterEach(async () => {
     vi.mocked(currentDevice).mockImplementation(() => real);
+    dictionary.installed = false;
     await closeDevices();
   });
   const SOURCE = defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected").sources[0]!;
@@ -862,5 +866,80 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     await view.user.click(await screen.findByRole("button", { name: "Yes" }));
     await connect(view);
     expect(await screen.findByLabelText("Choose a file")).toBeInTheDocument();
+  });
+
+  // Both parts of the dictionary step go away when done: it must never be left with only Next.
+  const ASK = "Download recordings of the words?";
+  /** At the step after the server one, the dictionary in and the recordings still to answer. */
+  async function atRecordings(computer?: Partial<LanguageProfile>) {
+    dictionary.installed = true;
+    const view = await phoneBeside(computer);
+    let installed = false;
+    const audio = {
+      status: async () => ({ installed, bytes: 1000, download: 1000, received: 0 }),
+      install: async () => {
+        installed = true;
+        return "release" as const;
+      },
+      remove: async () => {},
+    };
+    vi.mocked(currentDevice).mockReturnValue({
+      ...real,
+      kind: "android",
+      bridge: { audio } as unknown as NonNullable<typeof real.bridge>,
+    });
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    if (computer) await connect(view);
+    else await view.user.click(await screen.findByRole("button", { name: "Not now" }));
+    await heading(computer ? DICTIONARY : WORDS);
+    await screen.findByText(ASK);
+    return view;
+  }
+  const inAnki: Partial<LanguageProfile> = { mode: "connected", sources: [SOURCE] };
+  const notNow = () => screen.getByRole("button", { name: "Not now" });
+
+  it("beside words in Anki, Not now at the recordings goes on to the next step", async () => {
+    const view = await atRecordings(inAnki);
+    await view.user.click(notNow());
+    expect(await heading("Your first story is ready")).toBeVisible();
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
+  });
+
+  it("Not now with a slow sync: the question stays until the next step, and runs once", async () => {
+    const view = await atRecordings(inAnki);
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const real = view.phone.sync.syncNow.bind(view.phone.sync);
+    const syncNow = vi.spyOn(view.phone.sync, "syncNow").mockImplementation(async () => {
+      await held;
+      return real();
+    });
+    await view.user.click(notNow());
+    expect(screen.getByText(ASK)).toBeVisible();
+    await view.user.click(notNow());
+    expect(syncNow).toHaveBeenCalledTimes(1);
+    release();
+    expect(await heading("Your first story is ready")).toBeVisible();
+  });
+
+  it("beside words in Anki, the recordings downloaded: the step never shows only Next", async () => {
+    const view = await atRecordings(inAnki);
+    let empty = 0;
+    const watch = new MutationObserver(() => {
+      if (!document.getElementById("audio-pack-h")) empty++;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await view.user.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText(/The recordings are on this phone/)).toBeVisible();
+    watch.disconnect();
+    expect(empty).toBe(0);
+  });
+
+  it("a phone on its own: Not now stays on the step", async () => {
+    const view = await atRecordings();
+    await view.user.click(notNow());
+    expect(screen.queryByText(ASK)).toBeNull();
+    expect(screen.getByRole("heading", { name: WORDS })).toBeVisible();
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
   });
 });
