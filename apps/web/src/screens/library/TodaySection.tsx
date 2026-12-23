@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useSyncExternalStore } from "react";
 import { useServices } from "../../services/context.js";
 import type { DailyCard } from "../../services/news.js";
 import { dayMonth } from "../../format.js";
@@ -37,7 +36,7 @@ export function TodaySection() {
   if (!earlier.length) return null;
   const openItem = (c: DailyCard) => open.mutate({ date: c.date, slug: c.slug });
   return (
-    <section className="daily" aria-label="Earlier stories and news">
+    <section className="daily" aria-label="Earlier days">
       <details className="k-disclosure daily-earlier">
         <summary>
           <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />

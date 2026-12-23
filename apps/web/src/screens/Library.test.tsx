@@ -366,8 +366,8 @@ describe("A newer Vuurtoren synced to this device", () => {
 
 describe("The earlier days of stories and news in Library", () => {
   /** Today's own story and news are on Today (Optional.test.tsx). */
-  const findDaily = () => screen.findByRole("region", { name: "Earlier stories and news" });
-  const noDaily = () => screen.queryByRole("region", { name: "Earlier stories and news" });
+  const findDaily = () => screen.findByRole("region", { name: "Earlier days" });
+  const noDaily = () => screen.queryByRole("region", { name: "Earlier days" });
   const openEarlier = async (user: ReturnType<typeof userEvent.setup>) => {
     const earlier = within(await findDaily())
       .getByText("Earlier days")

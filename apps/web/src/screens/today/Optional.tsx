@@ -69,7 +69,7 @@ export function Optional({ view, known }: { view: TodayView | null; known: boole
         <div className="opt-shelf" aria-hidden>
           {[0, 1, 2].map((n) => (
             <div key={n} className="opt-book">
-              <span className="cr-cover k-skeleton" />
+              <span className="opt-cover k-skeleton" />
               <Skeleton style={{ width: "70%" }} />
               <span className="opt-meta">
                 <Skeleton style={{ width: "100%" }} />
@@ -183,7 +183,7 @@ function Book({
       disabled={pending}
       onClick={onOpen}
     >
-      <span className="cr-cover" aria-hidden>
+      <span className="opt-cover" aria-hidden>
         <TextCover
           title={e.title}
           kind="paste"
