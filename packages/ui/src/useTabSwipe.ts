@@ -204,9 +204,19 @@ export function useTabSwipe(o: {
     return () => el.removeEventListener("touchmove", move);
   }, [view]);
 
+  // A turned phone: the move was for the old width, so it ends.
+  const turned = useEffectEvent(() => {
+    const s = live.current;
+    if (s.x !== null && view.current?.clientWidth !== s.width) rest();
+  });
   useEffect(() => {
     const s = live.current;
-    return () => void s.spring?.stop();
+    const onResize = () => turned();
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      s.spring?.stop();
+    };
   }, []);
 
   return {

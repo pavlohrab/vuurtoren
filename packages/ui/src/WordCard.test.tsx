@@ -479,6 +479,26 @@ describe("a swipe between the tabs", () => {
     expect(card()).not.toHaveAttribute("data-drag");
     expect(track().style.transform).toBe("translateX(-30px)");
   });
+  it("a turned phone ends a move: the tab is in place at once", async () => {
+    await atFull();
+    drag(
+      [
+        [300, 300],
+        [250, 300],
+        [100, 300],
+      ],
+      { ms: 200 },
+    );
+    const run = springs.at(-1)!;
+    // A bar of the browser coming or going is no turn.
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(run.stop).not.toHaveBeenCalled();
+    Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 900 });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(run.stop).toHaveBeenCalled();
+    expect(track().style.transform).toBe("");
+    expect(chosen()).toBe("Sentence");
+  });
   it("a press catches it on its way, and gives no click", async () => {
     await atFull();
     drag(
