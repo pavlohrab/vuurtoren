@@ -277,6 +277,19 @@ async function changeAWord(kit: TodayKit, rng: Rng) {
   kit.practice.invalidate();
 }
 
+/** A card of the list is answered on Review: the day has one item less to do. */
+async function answerOnReview(kit: TodayKit, line: string) {
+  const { plan, open } = (await kit.today.reviewPlan())!;
+  const card = open.find((r) => r.startsWith("c:"));
+  if (!card) return;
+  const before = (await kit.services.today())!.progress;
+  await kit.services.answerReview(Number(card.slice(2)), 3, 2000);
+  expect((await kit.services.today())!, `${line}, then ${card} on Review`).toMatchObject({
+    plan,
+    progress: { total: before.total, left: before.left - 1 },
+  });
+}
+
 /** Every lesson of the day, from the first Start to the last. */
 async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
   const rng = createRng(l.seed + 1000);
@@ -309,10 +322,17 @@ async function theDay(l: Learner, kit: TodayKit, other?: TodayKit) {
     expect([counts.total, counts.answered], line).toEqual([total(holds), start.before.done]);
     // Now and then a lesson is left halfway: the next Start goes on with the rest of it.
     const chosen = rng() < 0.3 ? asked.slice(0, Math.ceil(asked.length / 2)) : asked;
-    for (const e of chosen) await answer(on, e, rng() > 0.2);
+    for (const e of chosen) {
+      const right = rng() > 0.2;
+      await answer(on, e, right);
+      // A miss comes back later in the lesson and counts for nothing.
+      const again = right ? null : await on.practice.comeBack(e);
+      if (again) await answer(on, again, rng() > 0.2);
+    }
     const after = (await on.services.today())!;
     expect(view.progress.left - after.progress.left, line).toBe(chosen.length);
     expect(total(after.holds[at]!), line).toBe(total(holds));
+    if (rng() < 0.3) await answerOnReview(on, line);
     if (++done > 40) throw new Error(`${where}: the day does not end`);
   }
   return done;
