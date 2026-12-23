@@ -12,7 +12,7 @@ const MORE = 10;
 
 export function createTodayMore(
   deps: TodayDataDeps,
-): Pick<TodayDataServices, "moreDue" | "startMoreDue"> {
+): Pick<TodayDataServices, "moreDue" | "startMoreDue" | "moreDueCards"> {
   const { repo, list, practice } = deps;
 
   /** What is due after the list; null as long as the list is not done. */
@@ -97,6 +97,13 @@ export function createTodayMore(
       const refs = words.map((e) => e.ref);
       said = { day: now.plan.day, refs };
       return { refs, left: now.due.length };
+    },
+    async moreDueCards() {
+      const now = await read();
+      if (!now || now.due.length === 0) return [];
+      const facts = await repo.nativeCardFacts(await deps.lang());
+      const cardOf = new Map(facts.filter((c) => !c.suspended).map((c) => [c.key, c.id]));
+      return now.due.flatMap((e) => cardOf.get(e.key) ?? []).slice(0, MORE);
     },
     startMoreDue: (opts) =>
       (making ??= lesson(opts).finally(() => {

@@ -9,20 +9,16 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
   { skill: "gender", label: "Gender", long: "de or het" },
   { skill: "listening", label: "Listening", long: "Listening" },
 ];
-/** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
-export const SIZES = [5, 10, 15];
-
 export const OPTIONS_KEY = "vuurtoren.practice.options";
 
 export interface StartOptions {
   skills: Skill[];
-  size: number;
   ai: boolean;
 }
 
-/** The options last used on this device (all skills, 20 exercises, AI sentences on). */
+/** The options last used on this device (all skills, AI sentences on). */
 export function readStartOptions(): StartOptions {
-  const fallback: StartOptions = { skills: SKILLS.map((s) => s.skill), size: 10, ai: true };
+  const fallback: StartOptions = { skills: SKILLS.map((s) => s.skill), ai: true };
   const raw = readLocalJSON(OPTIONS_KEY);
   if (!raw || typeof raw !== "object") return fallback;
   const r = raw as Partial<Record<keyof StartOptions, unknown>>;
@@ -32,12 +28,15 @@ export function readStartOptions(): StartOptions {
     : [];
   return {
     skills: skills.length ? skills : fallback.skills,
-    size: typeof r.size === "number" && SIZES.includes(r.size) ? r.size : fallback.size,
     ai: typeof r.ai === "boolean" ? r.ai : fallback.ai,
   };
 }
 
-/** Remembers the options of the last lesson. */
+/**
+ * Remembers the options. An older version's `size` stays beside them: services/carryOver.ts moves
+ * it to the settings, and tries again at the next start when it could not.
+ */
 export function saveStartOptions(options: StartOptions): void {
-  writeLocalJSON(OPTIONS_KEY, options);
+  const { size } = (readLocalJSON(OPTIONS_KEY) ?? {}) as { size?: unknown };
+  writeLocalJSON(OPTIONS_KEY, { ...options, ...(typeof size === "number" ? { size } : {}) });
 }

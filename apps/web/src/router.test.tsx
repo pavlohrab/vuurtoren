@@ -64,8 +64,8 @@ describe("addresses", () => {
   });
 
   it.each([
-    ["/review?from=read", "Back to Library"],
-    ["/review?from=library", "Back to Library"],
+    ["/review?from=read", "Back to Words"],
+    ["/review?from=library", "Back to Words"],
     ["/review?from=today", "Back to Today"],
     ["/review", "Back to Words"],
   ])("%s says where it goes back to: %s", async (path, label) => {

@@ -16,7 +16,8 @@ export function usePlace(
   const ref = useRef<HTMLDivElement>(null);
   const [height] = useState(() => {
     const kept = Number(readLocal(key) ?? usual);
-    return Number.isFinite(kept) && kept >= 0 ? kept : usual;
+    // No part is near this high: a broken value would push the page far down.
+    return kept >= 0 && kept <= 1000 ? kept : usual;
   });
   useLayoutEffect(() => {
     if (!there) return;

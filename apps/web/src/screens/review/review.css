@@ -142,27 +142,43 @@
   margin: 0 0 12px;
   text-align: center;
 }
+/* The mock's bare page at the end: 56px above, 16px at the sides, 40px under. */
 .review-end {
   display: grid;
   gap: var(--s-3);
   justify-items: start;
-  padding: var(--s-6) 0;
+  width: 100%;
+  padding: 56px 16px 40px;
 }
 .review-end-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 30px;
-  font-weight: 600;
+  font: 800 34px/0.95 var(--font-title);
+  letter-spacing: -0.02em;
 }
-.review-end-lede {
+.review-end-lede,
+.review-end-hint,
+.review-none-line {
   margin: 0;
+}
+.review-end-lede,
+.review-end-hint {
   color: var(--ink-muted);
+}
+.review-none-line {
+  max-width: 46ch;
+  margin-bottom: 20px;
 }
 .review-end-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
   margin-top: var(--s-3);
+}
+.review-none .review-end-actions {
+  margin-top: 0;
+}
+.review-end-hint {
+  flex-basis: 100%;
 }
 :where(.shell[data-frame="phone"]) {
   .review-end-actions > * {

@@ -1265,8 +1265,10 @@ export interface NativeCollection {
  * limits (in deck order), or `learning` cards already learned, reviewed ahead of their date.
  */
 export interface QueueExtra {
-  kind: "new" | "learning";
+  kind: "new" | "learning" | "due";
   count: number;
+  /** `due`: the cards of the words that are due after Today's list. */
+  ids?: readonly number[];
 }
 
 export interface NativeQueue {
