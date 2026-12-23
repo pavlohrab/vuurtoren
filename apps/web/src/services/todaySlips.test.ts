@@ -194,6 +194,26 @@ describe("Words you met while reading", () => {
     expect((await met(kit))?.keys).toEqual(["markt"]);
   });
 
+  it("a word that can only be heard is not named on a page without a Dutch voice", async () => {
+    // The service still hears a voice that the page no longer has.
+    const kit = await todaySetup({
+      events: [...tappedFour(), answered("haven", AT_9 - HOUR, { correct: false })],
+      practice: { ...bare(["haven", "fiets"]), canHear: async () => true },
+    });
+    const heard = await kit.services.slips("practice");
+    expect([heard.met!.keys, heard.mistakes!.keys]).toEqual([
+      ["fiets", "brug", "gracht"],
+      ["haven"],
+    ]);
+    const silent = await kit.services.slips("practice", { noVoice: true });
+    expect([silent.met!.keys, silent.mistakes]).toEqual([["brug", "gracht"], null]);
+    const { keys } = silent.met!;
+    const asked = await kit.services.startPractice({ keys, size: keys.length, noVoice: true });
+    expect(new Set(asked.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.key))).toEqual(
+      new Set(keys),
+    );
+  });
+
   it("a text that was deleted has no slip", async () => {
     const kit = await todaySetup({
       events: [...tappedFour(), ...textOf("t2", 400), ...tapped("t2", ["markt"], AT_9 - MIN)],

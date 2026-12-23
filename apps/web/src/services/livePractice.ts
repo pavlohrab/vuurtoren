@@ -1571,11 +1571,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function askableKeys(
     keys: readonly string[],
     textId?: string | null,
+    { noVoice = false }: Pick<TodayOptions, "noVoice"> = {},
   ): Promise<Set<string>> {
     const lang = await deps.lang();
     const moved = await repo.nativeWordsNow(lang);
     const infos = await repo.wordsByKeys(lang, [...namedWords(keys, moved)]);
-    const can = await askableHere(lang, infos, { hears: canHear, textId });
+    const hears = async () => !noVoice && (await canHear());
+    const can = await askableHere(lang, infos, { hears, textId });
     return new Set(keys.filter((key) => can.has(moved.get(key) ?? key)));
   }
 

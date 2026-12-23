@@ -135,7 +135,11 @@ export interface TodayDataServices {
   firstWeek(): Promise<boolean>;
   storyEnd(textId: string): Promise<{ knows90: boolean; levelLine: boolean }>;
   storyEndSeen(): Promise<void>;
-  slips(place: "today" | "practice"): Promise<Slips>;
+  /**
+   * `noVoice` is what the page knows about a Dutch voice, so that the words named are those that
+   * the lesson asks.
+   */
+  slips(place: "today" | "practice", opts?: Pick<TodayOptions, "noVoice">): Promise<Slips>;
   /**
    * A lesson of the words that `more` names, with one exercise for each. A call while it is being
    * made gets the same lesson.

@@ -46,6 +46,9 @@ const MORE = 10;
 const TOPICS = 3;
 const NONE: ReadonlySet<string> = new Set();
 
+/** What the page says about a Dutch voice. */
+type Voice = Pick<TodayOptions, "noVoice">;
+
 /** Monday 4:00 of the week that `now` is in. */
 function mondayOf(now: number): number {
   const day = studyDayStart(now);
@@ -161,9 +164,10 @@ export function createTodaySlips(
 
   const askable = async (
     keys: readonly string[],
-    textId?: string | null,
+    textId: string | null | undefined,
+    voice: Voice,
   ): Promise<ReadonlySet<string>> =>
-    (await deps.practice.askableKeys?.(keys, textId)) ?? new Set(keys);
+    (await deps.practice.askableKeys?.(keys, textId, voice)) ?? new Set(keys);
 
   async function slipOf(keys: string[]): Promise<Slip> {
     const shown = keys.slice(0, SHOWN);
@@ -176,7 +180,12 @@ export function createTodaySlips(
    * The tapped words of one text. The texts are asked about one at a time, in the order they would be
    * taken in, until no other can take the place of the best one.
    */
-  async function metSlip(lang: string, w: Words, { least, pick }: Place): Promise<Slips["met"]> {
+  async function metSlip(
+    lang: string,
+    w: Words,
+    { least, pick }: Place,
+    voice: Voice,
+  ): Promise<Slips["met"]> {
     const [lookups, texts] = await Promise.all([repo.lookups(lang), repo.listTexts()]);
     const titles = new Map(texts.map((t) => [t.id, t.title]));
     const practiced = new Set([
@@ -198,13 +207,18 @@ export function createTodaySlips(
         return { ...(await slipOf(best.keys)), textId, title: titles.get(textId)! };
       }
       if (!next) return null;
-      for (const key of await askable(next.keys, next.textId)) can.add(key);
+      for (const key of await askable(next.keys, next.textId, voice)) can.add(key);
       looked.push(...left.filter((t) => t.textId === next.textId));
       left = left.filter((t) => t.textId !== next.textId);
     }
   }
 
-  async function mistakesSlip(lang: string, w: Words, { least }: Place): Promise<Slip | null> {
+  async function mistakesSlip(
+    lang: string,
+    w: Words,
+    { least }: Place,
+    voice: Voice,
+  ): Promise<Slip | null> {
     const now = clock();
     const week = mondayOf(now);
     const misses = w.answers.filter((a) => a.at >= week && a.result < 0.5);
@@ -231,7 +245,7 @@ export function createTodaySlips(
       return !w.ignored.has(word) && !w.planned.has(word);
     });
     if (!mistakesExtra(open, NONE, week, least)) return null;
-    const can = await askable([...new Set(open.map((m) => m.key))]);
+    const can = await askable([...new Set(open.map((m) => m.key))], undefined, voice);
     // By the whole key: of two meanings one can be askable and the other not.
     const asked = open.filter((m) => can.has(m.key));
     const found = mistakesExtra(asked, NONE, week, least);
@@ -282,6 +296,7 @@ export function createTodaySlips(
     w: Words,
     plan: DayPlan,
     today: ReadonlySet<number>,
+    voice: Voice,
   ): Promise<string[]> {
     const [items, profile] = await Promise.all([repo.practiceDue(lang), deps.profile()]);
     const taken = new Set([
@@ -303,7 +318,7 @@ export function createTodaySlips(
       if (left.length === 0) break;
       const next = left.slice(0, look);
       left = left.slice(look);
-      const can = await askable(next, null);
+      const can = await askable(next, null, voice);
       for (const key of next) {
         const word = w.wordOf(key);
         // By the whole key: of two meanings one can be askable and the other not.
@@ -315,10 +330,10 @@ export function createTodaySlips(
     return keys;
   }
 
-  async function moreSlip(lang: string, w: Words): Promise<Slips["more"]> {
+  async function moreSlip(lang: string, w: Words, voice: Voice): Promise<Slips["more"]> {
     if (!w.here || !w.plan) return null;
     const today = await cardsToday(lang, w.plan);
-    const keys = await moreKeys(lang, w, w.plan, today);
+    const keys = await moreKeys(lang, w, w.plan, today, voice);
     if (keys.length === 0) return null;
     return { ...(await slipOf(keys)), usedToday: await begunOutside(lang, w, w.plan, today) };
   }
@@ -368,7 +383,7 @@ export function createTodaySlips(
     const lang = await deps.lang();
     const w = await readWords(lang);
     if (!w.here || !w.plan) return [];
-    const keys = await moreKeys(lang, w, w.plan, await cardsToday(lang, w.plan));
+    const keys = await moreKeys(lang, w, w.plan, await cardsToday(lang, w.plan), opts ?? {});
     if (keys.length === 0) return [];
     return deps.practice.lessonFromRefs(keys.map(ref.newWord), w.plan, opts);
   }
@@ -376,14 +391,14 @@ export function createTodaySlips(
   let making: Promise<Exercise[]> | null = null;
 
   return {
-    async slips(place) {
+    async slips(place, voice = {}) {
       const lang = await deps.lang();
       const words = await readWords(lang);
       const at = PLACES[place];
       return {
-        met: await metSlip(lang, words, at),
-        mistakes: await mistakesSlip(lang, words, at),
-        more: await moreSlip(lang, words),
+        met: await metSlip(lang, words, at, voice),
+        mistakes: await mistakesSlip(lang, words, at, voice),
+        more: await moreSlip(lang, words, voice),
         topics: await topicSlips(lang, words, place),
       };
     },
