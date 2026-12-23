@@ -222,15 +222,7 @@
   flex: none;
   color: var(--ink-muted);
 }
-/* The chip of Show grammar floats under a bar with no room for it, over the top of the text. */
 @container rbar (max-width: 899px) {
-  .rbar .gfocus {
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 16px;
-    background: var(--surface);
-    box-shadow: var(--shadow-pop);
-  }
   :root .rbar .k-tabs-trigger {
     padding: 0 8px;
   }

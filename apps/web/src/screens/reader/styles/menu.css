@@ -6,9 +6,6 @@
   max-height: var(--radix-popover-content-available-height, 80dvh);
   overflow-y: auto;
 }
-.rmenu--grammar {
-  width: min(340px, calc(100vw - 32px));
-}
 .rmenu-summary {
   margin: 0;
   padding: var(--s-2) var(--s-2) var(--s-2);

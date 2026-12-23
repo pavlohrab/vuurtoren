@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { grammarTopic, type GrammarTopic } from "@app/content";
+import { suggestTopics } from "./grammarMarks.js";
 import { FocusChip, GrammarTopics, MarkPop, type PickerTopic } from "./ReaderGrammar.js";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -45,7 +48,9 @@ describe("a mark's note", () => {
         openMarkData={{
           sent: 0,
           topic: separable,
-          hits: [{ topic: "separable-verbs", sent: 0, tokens: [0], note: "bel … op" }],
+          hits: [
+            { topic: "separable-verbs", sent: 0, tokens: [0], start: 0, end: 3, note: "bel … op" },
+          ],
         }}
         setOpenMark={vi.fn()}
         chooseFocus={vi.fn()}
@@ -95,5 +100,42 @@ describe("the chip", () => {
     expect(fns.onChange).toHaveBeenCalled();
     expect(fns.onStep.mock.calls).toEqual([[-1], [1]]);
     expect(fns.onClear).toHaveBeenCalled();
+  });
+});
+
+describe("Show grammar in the new look", () => {
+  it("frequent topics are last in Suggested", () => {
+    // The present tense is a frequent topic at A1: it would score above an A2 topic.
+    const topics = [entry(topic("present-tense"), 3), entry(separable, 2)];
+    picker({ topics, suggested: suggestTopics(topics, { level: "A1" }) });
+    const [first, second] = screen.getAllByRole("option");
+    expect(first).toHaveTextContent(separable.title);
+    expect(first).not.toHaveAttribute("data-freq");
+    expect(second).toHaveAttribute("data-freq");
+    expect(within(first!).getByText(separable.level).tagName).toBe("B");
+    expect(first).toHaveTextContent(`${separable.level} 2`);
+  });
+
+  it("none has no arrows", () => {
+    chip({ count: 0, current: null, canStep: false });
+    const group = screen.getByRole("group", { name: "Show grammar" });
+    expect(within(group).getByText("none")).toBeInTheDocument();
+    expect(within(group).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("every target of the chip is 44 px", () => {
+    // jsdom lays nothing out: the sizes are read from the stylesheet.
+    const css = readFileSync(join(__dirname, "styles/grammar.css"), "utf8");
+    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    expect(rule(".gfocus-btn")).toContain("width: 44px");
+    expect(rule(".gfocus-btn")).toContain("height: 44px");
+    expect(rule(".gfocus-topic")).toContain("min-height: 44px");
+  });
+
+  it("the look is set on the chip, the picker and the note", () => {
+    chip();
+    picker();
+    expect(screen.getByRole("group", { name: "Show grammar" })).toHaveAttribute("data-look", "0.5");
+    expect(screen.getByRole("searchbox").closest("[data-look='0.5']")).not.toBeNull();
   });
 });

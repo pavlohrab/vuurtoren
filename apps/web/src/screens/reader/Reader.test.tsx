@@ -280,6 +280,23 @@ describe("grammar margin marks", () => {
     await waitFor(() => expect(within(focus).getByRole("status")).toHaveTextContent("1 on screen"));
   });
 
+  it("Esc closes the picker the chip opened, and the focus goes back to the chip", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup();
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
+    const change = screen.getByRole("button", { name: "Show grammar: Separable verbs. Change" });
+    await userEvent.click(change);
+    await screen.findByRole("dialog", { name: "Choose a grammar topic" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(change).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Show grammar" })).toBeInTheDocument();
+  });
+
   it("the topics chosen last come first in Suggested, also when the text opens again", async () => {
     const openPicker = async () => {
       await screen.findAllByRole("button", { name: "More reading options" }, SLOW);

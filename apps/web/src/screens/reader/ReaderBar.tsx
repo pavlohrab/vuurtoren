@@ -1,5 +1,5 @@
 import { ChevronLeft, Maximize2, MoreHorizontal, PanelLeft, TableOfContents } from "lucide-react";
-import type { ComponentProps, MouseEvent, RefObject } from "react";
+import { type ComponentProps, type MouseEvent, type RefObject, useRef } from "react";
 import { type HelpLevel, helpLevel } from "@app/core";
 import { Button, type ReaderMode, Tabs } from "@app/ui";
 import type { AppServices } from "../../services/types.js";
@@ -150,6 +150,17 @@ export function ReaderBar({
   /** Null without bookmarks on this device. */
   ribbon: RibbonState | null;
 }) {
+  /** The picker was opened by the chip's topic: closing it gives the focus back there. */
+  const fromChip = useRef(false);
+  const backToChip = (e: Event) => {
+    if (!fromChip.current) return;
+    fromChip.current = false;
+    // Not after "Stop showing grammar": the chip is gone, and ⋯ takes the focus.
+    const topic = document.querySelector<HTMLElement>(".gfocus-topic");
+    if (!topic) return;
+    e.preventDefault();
+    topic.focus({ preventScroll: true });
+  };
   const contentsButton = (where: "desk" | "phone") => (
     <Button
       variant="ghost"
@@ -197,6 +208,7 @@ export function ReaderBar({
           onStep={grammar.onStep}
           onClear={() => grammar.onChange(null)}
           onChange={() => {
+            fromChip.current = true;
             onMenuView("grammar");
             onMenuOpen(true);
           }}
@@ -279,6 +291,7 @@ export function ReaderBar({
           onEditDetails={onEditDetails}
           onMarkNotRead={onMarkNotRead}
           onShortcuts={onShortcuts}
+          onCloseAutoFocus={backToChip}
         />
         {ribbon ? (
           <Ribbon

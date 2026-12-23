@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useReaderLeave } from "./readerReturn.js";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GrammarTopic } from "@app/content";
 import { AnchoredPopover } from "@app/ui";
 import { inline } from "../Markdown.js";
-import type { MarginMark } from "./grammarMarks.js";
+import { isFrequent, type MarginMark } from "./grammarMarks.js";
 
 /**
  * What an open margin mark shows: the topic, this sentence's note, a one-line rule, a link to
@@ -22,11 +22,9 @@ function MarkCard({
 }) {
   const leave = useReaderLeave();
   return (
-    <div className="gmark-card">
-      <p className="gmark-card-title">
-        <span>{topic.title}</span>
-        <span className="gmark-card-level">{topic.level}</span>
-      </p>
+    <div className="gmark-card" data-look="0.5">
+      <p className="gmark-card-title">{topic.title}</p>
+      <p className="gmark-card-level">{topic.level}</p>
       {note ? <p className="gmark-card-note">{note}</p> : null}
       <p className="gmark-card-rule">{inline(topic.summary)}</p>
       <div className="gmark-card-actions">
@@ -82,20 +80,23 @@ export function GrammarTopics({
       type="button"
       role="option"
       aria-selected={value?.id === t.topic.id}
+      // Suggested lists the frequent topics last, and shows them quieter.
+      data-freq={group === "s" && isFrequent(t.topic) ? "" : undefined}
       className="gpick-item"
       onClick={() => onChange(t.topic)}
     >
       <span className="gpick-item-title">{t.topic.title}</span>
       <span className="gpick-item-meta">
-        {t.topic.level} · {t.count}
+        <b>{t.topic.level}</b> {t.count}
       </span>
     </button>
   );
   return (
-    <div className="gpick">
+    <div className="gpick" data-look="0.5">
       <label className="gpick-search">
-        <Search size={14} aria-hidden />
+        <Search size={16} aria-hidden />
         <input
+          className="k-input"
           type="search"
           value={query}
           placeholder="Search topics"
@@ -168,8 +169,25 @@ export function FocusChip({
   onClear: () => void;
   onChange: () => void;
 }) {
+  // The chip floats over the top of the text: it stands under the line ‹ › led to, when it
+  // would cover it.
+  const chip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = chip.current;
+    if (!el) return;
+    el.style.removeProperty("translate");
+    if (current === null) return;
+    const box = el.getBoundingClientRect();
+    // All of the lines it is on: a place can run over two.
+    const lines = [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
+      hit.getBoundingClientRect(),
+    );
+    if (!lines.some((r) => r.top < box.bottom && r.bottom > box.top)) return;
+    const bottom = Math.max(...lines.map((r) => r.bottom));
+    el.style.setProperty("translate", `0 ${Math.ceil(bottom - box.top) + 8}px`);
+  });
   return (
-    <div className="gfocus" role="group" aria-label="Show grammar">
+    <div ref={chip} className="gfocus" role="group" aria-label="Show grammar" data-look="0.5">
       <button
         type="button"
         className="gfocus-topic"
@@ -180,7 +198,7 @@ export function FocusChip({
       </button>
       <span className="gfocus-count" role="status">
         <span aria-hidden>
-          · {count === 0 ? "none" : current === null ? count : `${current + 1}/${count}`}
+          {count === 0 ? "none" : current === null ? count : `${current + 1}/${count}`}
         </span>
         <span className="k-sr">
           {count === 0
@@ -198,7 +216,7 @@ export function FocusChip({
             aria-label="Previous one"
             onClick={() => onStep(-1)}
           >
-            <ChevronLeft size={15} aria-hidden />
+            <ChevronLeft size={20} aria-hidden />
           </button>
           <button
             type="button"
@@ -206,7 +224,7 @@ export function FocusChip({
             aria-label="Next one"
             onClick={() => onStep(1)}
           >
-            <ChevronRight size={15} aria-hidden />
+            <ChevronRight size={20} aria-hidden />
           </button>
         </>
       ) : null}
@@ -216,7 +234,7 @@ export function FocusChip({
         aria-label="Stop showing grammar (Esc)"
         onClick={onClear}
       >
-        <X size={14} aria-hidden />
+        <X size={20} aria-hidden />
       </button>
     </div>
   );

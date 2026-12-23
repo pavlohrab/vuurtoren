@@ -72,6 +72,7 @@ export function ReaderMenu({
   onEditDetails,
   onMarkNotRead,
   onShortcuts,
+  onCloseAutoFocus,
 }: {
   /** The ⋯ button. */
   buttonRef: Ref<HTMLButtonElement>;
@@ -102,6 +103,7 @@ export function ReaderMenu({
   /** Read by mistake: the text's progress back to the start (only when it has some). */
   onMarkNotRead?: (() => void) | undefined;
   onShortcuts: () => void;
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const close = (then: () => void) => () => {
     onOpenChange(false);
@@ -117,6 +119,7 @@ export function ReaderMenu({
       label={view === "grammar" ? "Choose a grammar topic" : "More reading options"}
       className={view === "grammar" ? "rmenu rmenu--grammar" : "rmenu"}
       align="end"
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       trigger={
         <button
           ref={buttonRef}
