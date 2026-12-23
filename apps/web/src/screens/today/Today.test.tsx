@@ -276,6 +276,26 @@ describe("the day is read again", () => {
   });
 });
 
+describe("a day marked old while the page was away", () => {
+  it("shows the card loading, not the old lesson, until it is read", async () => {
+    const view = await viewOf("normal");
+    const later = await viewOf("done");
+    let next: Promise<TodayView> = Promise.resolve(view);
+    const app = renderApp("/", { ...demo({ day: "normal" }), today: () => next });
+    await start();
+    act(() => app.history.push("/library"));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    let say!: (v: TodayView) => void;
+    next = new Promise((done) => (say = done));
+    await app.hideAndShow();
+    act(() => app.history.push("/"));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
+    await act(async () => say(later));
+    expect(await screen.findByText("Done for today")).toBeVisible();
+  });
+});
+
 describe("without a Dutch voice", () => {
   it("today() hears it, on every page that asks", async () => {
     const services = demo({ day: "normal" });

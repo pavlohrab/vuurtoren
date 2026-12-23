@@ -20,7 +20,9 @@ export function useTodayView() {
   const services = useServices();
   const qc = useQueryClient();
   const query = useQuery({ ...todayQuery(services, qc), refetchOnMount: "always" });
-  const view = query.data;
+  // A day marked old while the page was away is not shown before it is read again.
+  const [old] = useState(() => qc.getQueryState(TODAY_KEY)?.isInvalidated ?? false);
+  const view = old && !query.isFetchedAfterMount ? undefined : query.data;
 
   // What a lesson can ask goes by the voice, so another answer about it is another day.
   const voice = useDutchVoice();
