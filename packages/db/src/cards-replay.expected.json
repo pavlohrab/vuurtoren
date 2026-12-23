@@ -34,7 +34,7 @@
       "held": 0,
       "joined": null,
       "again_at": null,
-      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 103,
@@ -49,7 +49,7 @@
       "held": 0,
       "joined": null,
       "again_at": 1772366400005,
-      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 104,
@@ -64,7 +64,7 @@
       "held": 0,
       "joined": null,
       "again_at": null,
-      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 105,
@@ -139,7 +139,7 @@
       "held": 0,
       "joined": null,
       "again_at": 1772366400005,
-      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     }
   ],
   "native_decks": [
