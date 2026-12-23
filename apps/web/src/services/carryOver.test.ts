@@ -1,6 +1,6 @@
 import { MINUTES_DEFAULT } from "@app/core";
 import { describe, expect, it } from "vitest";
-import { carryOver050 } from "./carryOver.js";
+import { carryOver050, forgetCarryOver } from "./carryOver.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { Settings } from "./types.js";
 
@@ -21,6 +21,7 @@ function fakeDevice({ local, synced = {}, arrives }: Device) {
   const storage = {
     getItem: (k: string) => items.get(k) ?? null,
     setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: (k: string) => void items.delete(k),
   } as Storage;
   const deps = {
     settings: async (): Promise<Settings> => ({ ...DEFAULT_SETTINGS, ...data }),
@@ -57,6 +58,19 @@ describe("settings carried over from 0.4.x", () => {
     await carryOver050(a.deps);
     expect(a.saved).toEqual([{ minutesPerDay: 20, minutesNotice: "open" }]);
     expect((await a.deps.settings()).newWordsPerDay).toBe(10);
+  });
+
+  it("a restored backup of 0.4.x is carried over again", async () => {
+    const a = fakeDevice({ synced: { minutesPerDay: 20 } });
+    await carryOver050(a.deps);
+    forgetCarryOver(a.deps.storage);
+    const saved: Partial<Settings>[] = [];
+    await carryOver050({
+      ...a.deps,
+      stored: async () => ({ newWordsPerDay: 20 }),
+      save: async (s) => void saved.push(s),
+    });
+    expect(saved).toEqual([{ minutesPerDay: 45, minutesNotice: "open" }]);
   });
 
   it("a device that joins waits for the first sync", async () => {

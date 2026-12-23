@@ -435,6 +435,12 @@ describe("the sync at the start", () => {
     expect(performance.now() - again).toBeLessThan(1000);
   });
 
+  it("a start day that can't be written does not stop Today", async () => {
+    const startDay = () => Promise.reject(new Error("disk full"));
+    const kit = await setup({ deps: { startDay } });
+    expect((await look(kit)).progress.total).toBe(10);
+  });
+
   it("a sync that fails does not hold the day", async () => {
     const kit = await setup({ deps: { synced: () => Promise.reject(new Error("offline")) } });
     const from = performance.now();

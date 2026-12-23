@@ -32,6 +32,15 @@ function ownSize(storage: Storage): Settings["lessonSize"] | undefined {
   }
 }
 
+/** The data was replaced by a backup, which may be one of 0.4.x: look at it again. */
+export function forgetCarryOver(storage: Storage): void {
+  try {
+    storage.removeItem(DONE);
+  } catch {
+    // Storage blocked: then nothing was noted either.
+  }
+}
+
 export async function carryOver050({
   stored,
   save,

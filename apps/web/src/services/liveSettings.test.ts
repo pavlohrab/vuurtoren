@@ -884,6 +884,33 @@ describe("what 0.5.0 keeps apart from 0.4.x", () => {
   });
 });
 
+it("what arrives while a setting is saved is not lost from the app's copy", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "computer" });
+  const config = createLiveSettings({
+    repo,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  await config.settings();
+  const append = repo.append.bind(repo);
+  vi.spyOn(repo, "append").mockImplementationOnce(async (e) => {
+    await append({ type: "SettingChanged", key: "settings050.minutesPerDay", value: 45 });
+    config.invalidate();
+    return append(e);
+  });
+  await config.services.saveSettings({ theme: "dark" });
+  expect(await config.settings()).toMatchObject({ minutesPerDay: 45, theme: "dark" });
+  await Promise.all([
+    config.services.saveSettings({ theme: "light" }),
+    config.services.saveSettings({ lessonSize: 15 }),
+  ]);
+  expect(await config.settings()).toMatchObject({ theme: "light", lessonSize: 15 });
+  await repo.close();
+});
+
 describe("two devices and what 0.5.0 added", () => {
   async function real(deviceId: string) {
     const repo = await createRepository(await createNodeDriver(), { deviceId });

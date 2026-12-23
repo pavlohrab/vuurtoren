@@ -568,7 +568,12 @@ export function createLiveSettings({
           delete persisted.newWordsPerDay;
         await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
       }
-      cache = next;
+      // What a sync or another save brought meanwhile stays: only this change is laid over it.
+      if (cache) {
+        cache = { ...cache, ...patch };
+        if (next.translationSourceSince === undefined) delete cache.translationSourceSince;
+        else cache.translationSourceSince = next.translationSourceSince;
+      }
       if ("newWords" in patch || "lang" in patch) changed();
     },
 

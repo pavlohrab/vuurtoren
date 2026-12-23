@@ -247,7 +247,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
   async function build(lang: string, window: { day: number; dayEnd: number }): Promise<DayPlan> {
     // The words come from a file and are needed after most reads: loaded while those run.
     void orElse(async () => deps.starterWords(), []);
-    await deps.startDay?.();
+    // A start day that can't be written now is written at a later start.
+    await orElse(async () => deps.startDay?.(), undefined);
     const settings = await deps.settings();
     const profile = await deps.profile();
     const input = await dayPlanInput({
