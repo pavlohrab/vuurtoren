@@ -501,8 +501,30 @@ interface TgMessage {
   is_topic_message?: boolean;
 }
 
-/** What can come from Telegram without text. None of it reaches the app. */
-const FILE_KINDS = ["photo", "document", "video", "animation", "audio", "voice", "video_note", "sticker"] as const;
+/**
+ * What a person can send in Telegram that is no text. None of it reaches the app. Telegram's own
+ * messages (a new topic name, a pinned message) are not in the list.
+ */
+const NOT_TEXT = [
+  "photo",
+  "live_photo",
+  "document",
+  "video",
+  "animation",
+  "audio",
+  "voice",
+  "video_note",
+  "sticker",
+  "location",
+  "venue",
+  "contact",
+  "poll",
+  "checklist",
+  "dice",
+  "game",
+  "story",
+  "paid_media",
+] as const;
 
 interface TgUpdate {
   callback_query?: {
@@ -510,7 +532,7 @@ interface TgUpdate {
     data?: string;
     message?: TgMessage;
   };
-  message?: TgMessage & Partial<Record<(typeof FILE_KINDS)[number], unknown>> & {
+  message?: TgMessage & Partial<Record<(typeof NOT_TEXT)[number], unknown>> & {
     text?: string;
     reply_to_message?: { message_id: number };
   };
@@ -541,7 +563,7 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
       await askDelete(env, m, text, about);
       return ok;
     }
-    // A photo or a file too: it does not go to the app, but it has to be deleted one day.
+    // What is no text too: it does not go to the app, but it has to be deleted one day.
     // Telegram can bring the same message again. The row in `sent` says that it was here already.
     if (text && about.device)
       await env.DB.prepare(
@@ -556,8 +578,8 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
       await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about).catch(
         (e) => console.error(e),
       );
-    } else if (about.device && FILE_KINDS.some((kind) => m[kind])) {
-      await send(env, "sendMessage", { ...under(env, m), text: "The sender does not get photos or files. Write your answer as text." }, about).catch(
+    } else if (about.device && NOT_TEXT.some((kind) => m[kind])) {
+      await send(env, "sendMessage", { ...under(env, m), text: "The sender gets only text. Write your answer as text." }, about).catch(
         (e) => console.error(e),
       );
     }

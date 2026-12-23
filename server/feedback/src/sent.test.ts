@@ -156,8 +156,8 @@ const NOT_YET = "Not everything is deleted yet. We try again every hour.";
 const USAGE =
   "Write /delete in the topic of a sender, or as a reply to a report. For the form on the site, write /delete name@example.org.";
 
-describe("a photo or a file that Pavlo sends", () => {
-  const NOTICE = "The sender does not get photos or files. Write your answer as text.";
+describe("what Pavlo sends that is no text", () => {
+  const NOTICE = "The sender gets only text. Write your answer as text.";
   const notices = () => f.telegram.all("sendMessage").filter((c) => c.body.text === NOTICE);
 
   const media = async (kind: string, at: { topic?: number; answers?: number }) => {
@@ -174,7 +174,26 @@ describe("a photo or a file that Pavlo sends", () => {
     return id;
   };
 
-  it.each(["photo", "document", "video", "animation", "audio", "voice", "video_note", "sticker"])(
+  it.each([
+    "photo",
+    "live_photo",
+    "document",
+    "video",
+    "animation",
+    "audio",
+    "voice",
+    "video_note",
+    "sticker",
+    "location",
+    "venue",
+    "contact",
+    "poll",
+    "checklist",
+    "dice",
+    "game",
+    "story",
+    "paid_media",
+  ])(
     "in a topic, a %s gets one answer that says it stays there",
     async (kind) => {
       await report(ANNA);
