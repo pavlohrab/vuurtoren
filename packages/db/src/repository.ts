@@ -49,7 +49,7 @@ import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays, practiceHistory } from "./today.js";
-import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
+import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
 import { canApply, eventVersion } from "./types.js";
@@ -1004,8 +1004,13 @@ export async function createRepository(
     ignoredMarks: (lang) =>
       read(async () => {
         const rows = await driver.exec(
-          "SELECT key, updated_hlc FROM word_overrides WHERE lang = ? AND state = 'ignored' ORDER BY key",
-          [lang],
+          // Of the states of one word under its names the newest counts, as in `loadWords`.
+          `SELECT key, updated_hlc FROM word_overrides o WHERE lang = ?1 AND state = 'ignored'
+              AND NOT EXISTS (SELECT 1 FROM (${WORDS_NOW}) w
+                JOIN word_overrides n ON n.lang = ?1 AND n.key = w.key
+               WHERE w."to" = o.key AND n.state <> 'ignored' AND n.updated_hlc > o.updated_hlc)
+            ORDER BY key`,
+          [lang, lang],
         );
         return rows.map((r) => ({
           key: String(r["key"]),
