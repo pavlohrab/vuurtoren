@@ -56,6 +56,8 @@ export function useAutoSync(services: AppServices, queryClient: QueryClient): vo
       pending = null;
       try {
         if (await autoSync(why)) await queryClient.invalidateQueries();
+        // Nothing came in, or it failed: how it ended is still news (Library's away line).
+        else await queryClient.invalidateQueries({ queryKey: ["sync", "status"] });
       } catch {
         // A failed sync shows in the degraded indicator and Settings → Your devices.
       } finally {

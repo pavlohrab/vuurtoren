@@ -10,8 +10,21 @@ import { closeUpdate, noteToShow, updateClosedNow } from "./libraryNotes.js";
 import { SupportCard } from "./SupportCard.js";
 import { UpdateCard } from "./UpdateCard.js";
 
-export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
+export function AnkiLine() {
   const navigate = useNavigate();
+  return (
+    <NoticeLine
+      action={{
+        label: "Connect Anki",
+        onAct: () => void navigate({ to: "/settings", search: { section: "words" } }),
+      }}
+    >
+      Connect Anki so Vuurtoren can adapt the text translations to your level.
+    </NoticeLine>
+  );
+}
+
+export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
   const check = checksForUpdates();
   // Asks GitHub for the next visit. What shows now is the last answer, read before the first
   // paint: a card that came later would push the page down.
@@ -28,9 +41,16 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
     ? null
     : noteToShow({ update: !!update, support, updateClosedNow: updateClosedNow() });
 
-  /** The answered card fades and the page closes up. */
+  /** The answered card fades and the page closes up. The focus goes to the page's title. */
   const leave = (card: Element | null) =>
-    void leaveThen(card ? [card] : [], () => setAnswered(true));
+    void leaveThen(card ? [card] : [], () => {
+      setAnswered(true);
+      const title = document.querySelector<HTMLElement>(".library h1");
+      if (title) {
+        title.tabIndex = -1;
+        title.focus();
+      }
+    });
 
   return (
     <>
@@ -45,16 +65,7 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
       ) : null}
       {note === "support" ? <SupportCard onDone={leave} /> : null}
 
-      {needsAnki ? (
-        <NoticeLine
-          action={{
-            label: "Connect Anki",
-            onAct: () => void navigate({ to: "/settings", search: { section: "words" } }),
-          }}
-        >
-          Connect Anki so Vuurtoren can adapt the text translations to your level.
-        </NoticeLine>
-      ) : null}
+      {needsAnki ? <AnkiLine /> : null}
     </>
   );
 }
