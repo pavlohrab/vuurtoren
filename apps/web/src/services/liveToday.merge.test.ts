@@ -204,6 +204,21 @@ describe("a merge on a day with a plan", () => {
     expect(await finish(kit)).toHaveLength(2);
   });
 
+  it("the word that went is no new word of a day, also when it was looked up", async () => {
+    const kit = await todaySetup({
+      starter: starterList(1, 3),
+      events: [
+        ...usedApp(),
+        cards(NEAR),
+        { type: "WordLookedUp", lang: "nl", key: "fietsen", textId: "t" },
+        { type: "WordLookedUp", lang: "nl", key: "kade", textId: "t" },
+      ],
+    });
+    await joinWords(kit.repo, "fiets", "fietsen");
+    const { plan } = await look(kit);
+    expect(refsOf(plan, "n").sort()).toEqual(["kade", "w1", "w2", "w3"]);
+  });
+
   it("'I know it' on one of the two does the merged new word", async () => {
     const { phone, laptop } = await pair([
       cards([

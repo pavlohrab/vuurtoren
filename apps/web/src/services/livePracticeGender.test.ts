@@ -14,6 +14,7 @@ import {
   answer,
   cards,
   closeAll,
+  joinWords,
   plansMade,
   todaySetup,
   topicAnswered,
@@ -111,6 +112,16 @@ describe("de-het from the starter nouns", () => {
       });
       expect(x.explanation).toContain(`${x.answer} ${x.key}`);
     }
+  });
+
+  it("a noun that went into another word is as known as that word", async () => {
+    // n1001 is of a later stop: it is asked for its card only.
+    const list = [...nouns(1, 6), ...nouns(1001, 1002)];
+    const kit = await setup({ list, started: ["n1001", "n1002"] });
+    const before = await count(kit);
+    await joinWords(kit.repo, "n1002", "n1001");
+    expect(await count(kit)).toBe(before);
+    expect(asked(await lesson(kit)).sort()).toEqual([...keys(1, 6), "n1001", "n1002"].sort());
   });
 
   it("fills with the open stop's nouns, most common first, after the started ones", async () => {

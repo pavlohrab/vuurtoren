@@ -1714,16 +1714,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function starterPool({ cards, words: infos, stop }: PlanRead, rng: () => number) {
     if (!deps.starter) return { known: [], open: [] };
     const words = await deps.starter.words();
+    const moved = [...(await repo.nativeWordsNow(await deps.lang()))];
+    /** With the words that went into one of them. */
+    const all = (keys: ReadonlySet<string>) =>
+      new Set([...keys, ...moved.flatMap(([from, to]) => (keys.has(to) ? [from] : []))]);
     const of = (state: WordInfo["state"]) =>
       infos.filter((w) => w.state === state).map((w) => w.key);
-    const known = new Set([
-      // A card of one meaning is a card of the word.
-      ...cards.flatMap((c) => (c.key ? [splitMeaningKey(c.key).lemma] : [])),
-      ...of("known"),
-    ]);
+    const known = all(new Set([...cards.flatMap((c) => c.key ?? []), ...of("known")]));
     return nounsToAsk(starterNouns(words), {
-      known,
-      ignored: new Set(of("ignored")),
+      // A card of one meaning is a card of the word.
+      known: new Set([...known].flatMap((k) => [k, splitMeaningKey(k).lemma])),
+      ignored: all(new Set(of("ignored"))),
       stop,
       rng,
     });

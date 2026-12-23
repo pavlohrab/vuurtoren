@@ -314,4 +314,30 @@ describe("a card of today's list that was answered in Anki today", () => {
     const { exercises } = (await kit.services.startToday())!;
     expect(new Set(exercises.map((e) => e.key))).toEqual(new Set(["hond"]));
   });
+
+  it.each([
+    ["not due again today", 9 * DAY],
+    ["missed and due again today", 6 * HOUR],
+  ])("before the first look, it is on no list, at any look (%s)", async (_, wait) => {
+    const kit = await todaySetup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        cards([
+          { key: "kat", id: 1, due: DAY0 - HOUR },
+          { key: "hond", id: 2, due: DAY0 - HOUR },
+          // The other side of the same word, not started: the word had its answer today.
+          { key: "kat", id: 3, noteId: 1000 },
+        ]),
+      ],
+    });
+    const file = cards([{ key: "kat", id: 1, due: DAY0 + wait, lastReview: DAY0 + HOUR }], {
+      origin: "apkg",
+    }) as Extract<AppEvent, { type: "NativeNotesAdded" }>;
+    file.reviews = [{ cardId: 1, at: DAY0 + HOUR, rating: 1, kind: "review", durationMs: 1000 }];
+    await kit.repo.appendAll(await newInImport(kit.repo, "nl", [file]));
+    const first = (await kit.services.today())!;
+    expect(first.plan.steps.flatMap((s) => s.items)).toEqual(["c:2"]);
+    expect((await kit.services.today())!.progress).toEqual(first.progress);
+  });
 });

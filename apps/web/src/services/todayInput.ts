@@ -110,10 +110,13 @@ export async function dayPlanInput(
   const cardById = new Map(started.map((c) => [c.id, c]));
   /** Words whose card was answered: their practice items are retired (S9). */
   const cardKeys = new Set(started.flatMap((c) => (c.key ? [c.key] : [])));
-  /** Words answered today already; the plan holds what is still to do. */
+  /** Words answered today already, here or in Anki; the plan holds what is still to do. */
   const doneToday = new Set([
     ...today.filter((a) => !a.fromTopic).map((a) => a.key),
     ...reviewed.flatMap((id) => cardById.get(id)?.key ?? []),
+    ...started.flatMap(({ key, schedule }) =>
+      key && schedule && schedule.lastReview >= day && schedule.lastReview < dayEnd ? [key] : [],
+    ),
   ]);
 
   // A clock set ahead leaves an activity after now: it reads as one of today.
