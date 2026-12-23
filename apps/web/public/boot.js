@@ -1,12 +1,32 @@
-/* global window, document, navigator, matchMedia, location, performance, requestAnimationFrame, setTimeout, localStorage, sessionStorage, HTMLScriptElement */
+/* global window, document, navigator, matchMedia, location, performance, requestAnimationFrame, setTimeout, clearTimeout, localStorage, sessionStorage, HTMLScriptElement */
 // The start screen's drawing starts once the first frame is on screen, so its first moments
 // don't drop frames (src/start.ts and src/bootSplash.ts count from here).
 (function () {
   // A script or the styles of the app did not load (src/start.ts, or that file itself): try the page once more,
   // then show the offline page, which has a way to try again. Otherwise the loading screen stays.
   var failed = false;
+  // Firefox stops the files still coming when the page is left, and reports each as failed. Such a
+  // failure waits. It counts if the page is still here after a while (leaving was called off), or
+  // comes back from the back cache.
+  var leaving = false;
+  var missed = false;
+  var wait;
+  function stayed() {
+    clearTimeout(wait);
+    leaving = false;
+    if (missed) window.__vuurtorenBootFailed();
+  }
+  window.addEventListener("beforeunload", function () {
+    leaving = true;
+    clearTimeout(wait);
+    wait = setTimeout(stayed, 20000);
+  });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted) stayed();
+  });
   window.__vuurtorenBootFailed = function () {
-    if (failed) return;
+    if (leaving) missed = true;
+    if (leaving || failed) return;
     failed = true;
     try {
       if (sessionStorage.getItem("vuurtoren-boot-retry") !== "1") {

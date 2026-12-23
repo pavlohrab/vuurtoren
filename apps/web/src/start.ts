@@ -20,6 +20,29 @@ type BootWindow = Window & {
 };
 const page = window as BootWindow;
 
+// For a start without boot.js, or with an older one. Firefox reports the files it stops when the
+// page is left as failed, so the way to the offline page waits, as in boot.js.
+let leaving = false;
+let missed = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+function offline(): void {
+  if (leaving) missed = true;
+  else if (location.pathname !== "/offline.html") location.replace("/offline.html");
+}
+function stayed(): void {
+  clearTimeout(timer);
+  leaving = false;
+  if (missed) offline();
+}
+window.addEventListener("beforeunload", () => {
+  leaving = true;
+  clearTimeout(timer);
+  timer = setTimeout(stayed, 20_000);
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) stayed();
+});
+
 /** The lines are drawn this long after the first frame (index.html). */
 const LINES_MS = 1550;
 
@@ -33,7 +56,7 @@ async function load(): Promise<void> {
     console.error("The app did not load:", e);
     // After an update the service worker of the version before can still give its own boot.js.
     if (page.__vuurtorenBootFailed) page.__vuurtorenBootFailed();
-    else if (location.pathname !== "/offline.html") location.replace("/offline.html");
+    else offline();
     return;
   }
   try {
