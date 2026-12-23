@@ -1362,6 +1362,17 @@ describe("I know it on a new word", () => {
     expect(services.undoKnown).not.toHaveBeenCalled();
   });
 
+  it("left when the marked word was all that remained: the start page, no lesson to go on with", async () => {
+    const { services, history } = await lessonOf([meet("kat"), choice("kat")]);
+    await userEvent.click(await known());
+    act(() => history.push("/words"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    act(() => history.push("/practice?words=kat"));
+    expect(await screen.findByRole("button", { name: /^Start/ })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull();
+    expect(services.undoKnown).not.toHaveBeenCalled();
+  });
+
   it("left while the mark is saved, the lesson goes on without the word", async () => {
     const mark = held({ undo: UNDO });
     const { history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")], {
