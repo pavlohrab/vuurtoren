@@ -36,7 +36,7 @@ import {
   parseRef,
   studyDayStart,
 } from "@app/core";
-import { type StarterWord, starterBand, starterLevelOf } from "@app/anki";
+import { type StarterWord, starterBand, starterKey, starterLevelOf } from "@app/anki";
 import type {
   GeneratedSentence,
   GeneratedSentenceSet,
@@ -48,7 +48,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
-import { missedCheck } from "./liveToday.js";
+import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
@@ -71,6 +71,8 @@ import {
   cardGrade,
   openRung,
   passedRung,
+  creditRung,
+  type WordRungRow,
   type Rung,
   missesByPoint,
   comeBack as engineComeBack,
@@ -650,6 +652,50 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The stages worked out once and kept until the next answer (a word card asks often). */
   let ladderCache: { lang: string; at: number; built: Promise<Map<string, number[]>> } | null =
     null;
+  /** The words that have something to count, or only `only`, with the rung each counts at. */
+  async function rungRows(only?: string): Promise<WordRungRow[]> {
+    const lang = await deps.lang();
+    const [rows, infos, marked, startDay, starter] = await Promise.all([
+      repo.practiceAnswers(lang, only),
+      only === undefined ? repo.words(lang, { statesOnly: true }) : repo.wordsByKeys(lang, [only]),
+      knownCredit(repo, lang),
+      repo.startDay(lang),
+      deps.starter?.words() ?? [],
+    ]);
+    // A word of the learner model that is known has a known card, or is marked.
+    const known = new Set(infos.filter((w) => w.state === "known").map((w) => w.key));
+    const answers = new Map<string, EloAnswer[]>();
+    for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
+      if (a.fromTopic) continue;
+      const of = answers.get(a.key);
+      if (of) of.push(a);
+      else answers.set(a.key, [a]);
+    }
+    const ranks = new Map<string, number>();
+    for (const w of starter) {
+      const key = starterKey(w);
+      ranks.set(key, Math.min(w.rank, ranks.get(key) ?? Infinity));
+    }
+    const keys = only === undefined ? new Set([...answers.keys(), ...marked, ...known]) : [only];
+    return [...keys].map((key) => {
+      const of = answers.get(key) ?? [];
+      return {
+        key,
+        rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
+        credit: creditRung(of, key, startDay, {
+          marked: marked.has(key),
+          cardKnown: known.has(key),
+        }),
+        use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
+      };
+    });
+  }
+
+  async function wordRung(key: string): Promise<Rung> {
+    const word = (await repo.nativeWordsNow(await deps.lang())).get(key) ?? key;
+    return (await rungRows(word))[0]!.credit;
+  }
+
   async function practiceLadder(key?: string): Promise<PracticeLadder> {
     const lang = await deps.lang();
     if (!ladderCache || ladderCache.lang !== lang || clock() - ladderCache.at > 10 * 60_000)
@@ -2234,6 +2280,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   return {
     practiceOverview,
     practiceLadder,
+    wordRungs: () => rungRows(),
+    creditRung: wordRung,
     startPractice: (opts?: PracticeOptions) => openLesson(() => startPractice(opts)),
     startTopicPractice: (opts: TopicPracticeOptions) => openLesson(() => startTopicPractice(opts)),
     topicPracticeReady,
