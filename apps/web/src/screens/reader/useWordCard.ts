@@ -7,8 +7,13 @@
  * Back undoes one step: back one word, then the card closes (the page does that last step).
  * There is one entry: the card grows into it when pulled up, so no "full entry" state.
  */
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import { formLine } from "@app/core";
+import { useServices } from "../../services/context.js";
+import type { InspectorEntry, ReadingView } from "../../services/types.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { useWordEntry } from "./WordEntry.js";
 
 export interface WordCardState {
   /** Words opened from the card, the shown one last. */
@@ -29,4 +34,37 @@ export function useWordCard(initial?: Partial<WordCardState> | null) {
   const close = useCallback(() => setStack([]), []);
   useBackClose(stack.length > 0, backWord);
   return { stack, openWord, backWord, restart, close };
+}
+
+/** The words of the reader's card: the text's word, and the one opened from the card. */
+export function useCardWords(
+  textId: string,
+  data: ReadingView | null | undefined,
+  selected: number | null,
+  stack: readonly string[],
+) {
+  const services = useServices();
+  // The query data always belongs to the current key; keepPreviousData only avoids a flash, so
+  // placeholder data (the previously selected word) is treated as "still loading".
+  const inspect = useQuery({
+    queryKey: ["inspect", textId, selected],
+    queryFn: () => services.inspect(textId, selected as number),
+    enabled: selected !== null,
+    placeholderData: keepPreviousData,
+  });
+  const entry: InspectorEntry | null =
+    selected !== null && !inspect.isPlaceholderData ? (inspect.data ?? null) : null;
+  const opened = stack.at(-1) ?? null;
+  const openedEntry = useQuery({
+    queryKey: ["inspect-word", opened],
+    queryFn: () => services.inspectWord(opened as string),
+    enabled: opened !== null,
+  });
+  /** What the card shows: the word opened from the card, else the text's word. */
+  const shown: InspectorEntry | null = opened ? (openedEntry.data ?? null) : entry;
+  /** The shown word's dictionary entry, for the card's parts (one request, shared). */
+  const dict = useWordEntry(shown?.lemma, shown?.pos ?? "");
+  /** What the page's form is ("doet … open · present, ze"), for the text's own word. */
+  const formInfo = !opened && selected !== null && data ? formLine(data.tokens, selected) : null;
+  return { inspect, entry, opened, openedEntry, shown, dict, formInfo };
 }

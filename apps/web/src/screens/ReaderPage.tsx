@@ -1,143 +1,68 @@
-import { PracticeStepLine } from "./PracticeLadder.js";
-import { grammarLevel, levelsLine, roughTextLevel, starterRanks } from "../services/textLevel.js";
-import {
-  keepPreviousData,
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { HighlightColor } from "@app/db";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
-import { minutesLeft } from "../textPages.js";
-import { type FlowAnchor, wordAtChar } from "./reader/flowAnchor.js";
+import { type FlowAnchor } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
-import { takeVolumeKeys } from "../platform/volumeKeys.js";
-import { useWordCard } from "./reader/useWordCard.js";
+import { useCardWords, useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
 import { phoneWide, useBars } from "./reader/useBars.js";
-import { type ReaderLayer, useReaderKeys } from "./reader/useReaderKeys.js";
+import { useFlowPlan } from "./reader/useFlowPlan.js";
+import { useReaderSettings } from "./reader/useReaderSettings.js";
+import { useFocusMode, useFullScreen } from "./reader/useFocusMode.js";
+import { useReaderBookmarks } from "./reader/useReaderBookmarks.js";
+import { useFocusAfterJump, useReaderContents } from "./reader/useReaderContents.js";
+import { useReaderEnglish } from "./reader/useReaderEnglish.js";
+import {
+  useGrammarChoice,
+  useGrammarHits,
+  useMarkContext,
+  useReaderGrammar,
+} from "./reader/useReaderGrammar.js";
+import { useReaderSearch } from "./reader/useReaderSearch.js";
+import { useReaderSelection } from "./reader/useReaderSelection.js";
+import { useAboutText, useFactsForReport, useMinutesLeft } from "./reader/useTextFacts.js";
+import { useWordLift } from "./reader/useWordLift.js";
+import { type ReaderLayer, useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
-import { ReaderEnd, ReaderFinish } from "./reader/ReaderEnd.js";
+import { ReaderCard } from "./reader/ReaderCard.js";
+import { ReaderFinish } from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
-import { ClozeEmpty, HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
-import { bookmarkScreens, wordScreens } from "./reader/annotations/bookPlace.js";
-import { ContentsPanel } from "./reader/annotations/ContentsPanel.js";
-import { ContentsTab } from "./reader/annotations/ContentsTab.js";
-import { ExportButton } from "./reader/annotations/ExportButton.js";
-import { HighlightsTab } from "./reader/annotations/HighlightsTab.js";
-import {
-  SearchField,
-  SearchResults,
-  searchStatus,
-  useTextSearch,
-} from "./reader/annotations/SearchBox.js";
-import { useJump } from "./reader/annotations/useJump.js";
-import { useHeldPage } from "./reader/heldPage.js";
+import { MarkPop } from "./reader/ReaderGrammar.js";
+import { ReaderPanel } from "./reader/ReaderPanel.js";
+import { ReaderSelection } from "./reader/ReaderSelection.js";
+import { HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
+import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
-import { bookmarkPlace, headingAt } from "./reader/annotations/places.js";
-import { useAnnotations } from "./reader/annotations/useAnnotations.js";
-import { pageBounds, type Sel, selRange } from "./reader/annotations/selection.js";
-import { HighlightBar } from "./reader/annotations/HighlightBar.js";
-import { NotePop } from "./reader/annotations/NotePop.js";
-import {
-  highlightAt,
-  highlightedTokens,
-  HighlightLayer,
-  NoteMarks,
-  type PlacedHighlight,
-  placeHighlights,
-  wordSpan,
-} from "./reader/annotations/HighlightLayer.js";
-import {
-  SelectionBar,
-  selBox,
-  selectedWords,
-  sentenceRun,
-} from "./reader/annotations/SelectionBar.js";
-import { SelectionLayer } from "./reader/annotations/SelectionLayer.js";
-import { wordEl } from "./reader/annotations/wordIndex.js";
-import { type PairMark, TranslatePop } from "./reader/annotations/TranslatePop.js";
-import { useHoldSelect } from "./reader/annotations/useHoldSelect.js";
-import {
-  formLine,
-  glossTargets,
-  headingMap,
-  hitsInSentence,
-  paragraphStarts,
-  relabelKey,
-  seenShare,
-  type SegmentPlan,
-  type SentencePairs,
-  textDifficulty,
-  wordOrderNote,
-} from "@app/core";
-import { type GrammarTopic, grammarTopic } from "@app/content";
-import {
-  AnchoredPopover,
-  Reader,
-  readingThemeStyle,
-  scrollBehavior,
-  SideBySide,
-  type StructureNote,
-  WordInspector,
-  useToast,
-} from "@app/ui";
+import { headingMap, relabelKey, textDifficulty } from "@app/core";
+import { useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
-import { storySlugOf } from "../services/stories.js";
-import type { InspectorEntry } from "../services/types.js";
-import { notesFor } from "./GrammarNotes.js";
-import {
-  type MarginMark,
-  hitsForTopic,
-  levelFromVocabulary,
-  marginMarks,
-  noteRecentTopic,
-  readRecentTopics,
-  suggestTopics,
-  topicsInText,
-} from "./reader/grammarMarks.js";
-import { MarkCard } from "./reader/ReaderGrammar.js";
 import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
-import { WordGrammar } from "./reader/WordGrammar.js";
 import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
 import "./reader/reader.css";
-import { SentencePanel, SimplifyPage } from "./ReaderAI.js";
+import { SimplifyPage } from "./ReaderAI.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
-import { useDebounced } from "../useDebounced.js";
 import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
 import { errorText, underlyingError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
 import { usePageHeader, useShell } from "../shell/ShellContext.js";
-import { liftAboveSheet } from "../shell/revealAboveSheet.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
-import { type PageView, useReadingSession } from "./readingSession.js";
+import { useReadingSession } from "./readingSession.js";
 import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
-import { dictionaryCard, useWordEntry } from "./reader/WordEntry.js";
-import { DictionaryMissing } from "./reader/DictionaryMissing.js";
-import { SentenceTab } from "./reader/SentenceTab.js";
-import { onFullScreenLeft, setFullScreen } from "../platform/fullScreen.js";
-import { setReadingFacts } from "../feedback/readingFacts.js";
 import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
 import { useGoUp } from "../shell/UpLink.js";
-import { topicsReadyChanged } from "./grammar/topicReady.js";
 
 const HARD_SEEN = "vuurtoren-hard-seen:";
-/** No search spans: one array, so the layer is not drawn again for an empty one. */
-const NO_SPANS: readonly { first: number; last: number }[] = [];
 
 /** Contents' column on a computer (reader.css, .contents-panel). */
 const CONTENTS_W = 330;
@@ -152,30 +77,6 @@ const toolsInUse = () =>
   document.querySelector(
     '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"], [role="alertdialog"]',
   ) !== null;
-
-/** The sentence numbers of a page's words, in text order. */
-function sentencesOf(p: SegmentPlan, tokens: readonly { sent: number }[]): number[] {
-  return [...new Set(p.tokens.map((t) => tokens[t.i]?.sent).filter((s) => s !== undefined))].sort(
-    (a, b) => a - b,
-  );
-}
-
-/** Gloss mode translates at least this many words on a page (unless the dial is off). */
-const GLOSS_MIN = 2;
-/**
- * Where a margin mark's popover goes: under the line of the last marked word, from the reading
- * column's left edge, so the underlined words stay visible above it.
- */
-function belowHits(tokens: readonly number[]): DOMRect {
-  const reader = document.querySelector(".k-reader")?.getBoundingClientRect();
-  let best: DOMRect | null = null;
-  for (const i of tokens) {
-    const r = document.querySelector(`.k-reader [data-i="${i}"]`)?.getBoundingClientRect();
-    if (r && (!best || r.bottom > best.bottom)) best = r;
-  }
-  if (!best || !reader) return reader ?? new DOMRect();
-  return new DOMRect(reader.left, best.top, 0, best.height);
-}
 
 /**
  * Route component. Keying the page on the text id makes TanStack's reuse of the mounted
@@ -240,7 +141,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
    * the card closes.
    */
   const card = useWordCard(back?.card);
-  const { stack, openWord, backWord, close: closeCard } = card;
+  const { stack, backWord, close: closeCard } = card;
   /** The restored word's sheet has not opened yet: closing logic must not clear it. */
   const restoring = useRef(back?.selected != null);
   /** The "this text is hard for you" note was closed for this text. */
@@ -249,12 +150,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [hardOffered, setHardOffered] = useState(false);
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
-  /** Grammar: the focus topic, the open margin mark and the focus hit jumped to. */
-  const [focusTopic, setFocusTopic] = useState<GrammarTopic | null>(() =>
-    back?.focusTopic ? (grammarTopic(back.focusTopic) ?? null) : null,
-  );
-  const [openMark, setOpenMark] = useState<{ sent: number; el: HTMLElement } | null>(null);
-  const [hitIndex, setHitIndex] = useState<number | null>(null);
+  const grammarChoice = useGrammarChoice(back?.focusTopic);
+  const { focusTopic, setFocusTopic, openMark, setOpenMark, setHitIndex } = grammarChoice;
 
   const data = reading.data;
   const plans = data?.plans;
@@ -297,24 +194,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       card: { stack },
     });
 
-  // The plan of the current segment is frozen when the segment starts: answers are keyed by
-  // token index, so word actions or a window-focus refetch must not move clozes or amber
-  // words under the learner. It is refreshed on segment change or when `epoch` changes.
-  const livePlan = plans?.[current];
-  const [frozen, setFrozen] = useState<{
-    segment: number;
-    epoch: number;
-    plan: SegmentPlan;
-  } | null>(null);
-  if (
-    livePlan &&
-    segment !== null &&
-    (frozen === null || frozen.segment !== current || frozen.epoch !== epoch)
-  ) {
-    setFrozen({ segment: current, epoch, plan: livePlan });
-  }
-  const plan =
-    frozen && frozen.segment === current && frozen.epoch === epoch ? frozen.plan : undefined;
+  const { plan, flowPlans, flowPlan, setFrozen } = useFlowPlan({ plans, current, segment, epoch });
 
   useEffect(() => {
     if (data?.analysisPending) return;
@@ -333,28 +213,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // The end of a text plays the chime: wake the sound on the reader's first tap or key, as
   // Practice does (browsers keep audio asleep until a gesture).
   useSoundUnlock();
-  const [readingFocus, setReadingFocus] = useState(false);
+  const { readingFocus, setReadingFocus } = useFocusMode();
   // Both page modes show the text as one flow: Book turns it (BookPages.tsx), Scroll scrolls it
   // (ScrollFlow.tsx). While the analysis runs the text shows plain instead (below).
   const flow = !data?.analysisPending;
   const book = prefs.pages === "turn" && flow;
-  // The flow: every segment's plan, the current one held as it was frozen.
-  const flowPlans = useMemo(
-    () => (plan ? (plans ? plans.map((p, i) => (i === current ? plan : p)) : [plan]) : []),
-    [plans, plan, current],
-  );
-  // Side by side in the book: the whole flow as one plan.
-  const flowPlan = useMemo(
-    () =>
-      flowPlans.length > 1
-        ? {
-            ...flowPlans[0]!,
-            segment: { ...flowPlans[0]!.segment, charEnd: flowPlans.at(-1)!.segment.charEnd },
-            tokens: flowPlans.flatMap((p) => p.tokens),
-          }
-        : plan,
-    [flowPlans, plan],
-  );
   const bookRef = useRef<BookHandle | null>(null);
   const scrollRef = useRef<ScrollHandle | null>(null);
   const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
@@ -381,58 +244,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const flowStart = plan ? { char: startPlace?.char ?? plan.segment.charStart } : null;
   const { onOpen, savePlaceSoon, onPass, forgetPlace } = usePlaceSave(textId, plans, current);
 
-  // Bookmarks: the ribbon marks the paragraph at the top (Scroll) or the page's first paragraph
-  // (Book), and shows filled while the screen holds a bookmarked paragraph.
-  const annotations = useAnnotations(textId);
-  const canBookmark = services.addAnnotation != null && services.removeAnnotation != null;
-  const content = data?.text.content;
-  const starts = useMemo(() => (content ? paragraphStarts(content) : []), [content]);
-  const charOf = (i: number) => data?.tokens[i]?.start;
-  /** The words on screen; in Scroll the opening place until the reader scrolls. */
-  const ribbonAnchor: FlowAnchor | null =
-    at ?? (flowStart ? { first: null, i: -1, char: flowStart.char, last: null } : null);
-  const ribbonPlace = ribbonAnchor
-    ? bookmarkPlace(starts, ribbonAnchor, book ? "book" : "scroll", charOf)
-    : null;
-  const screenEnd = book && ribbonAnchor?.last != null ? charOf(ribbonAnchor.last) : undefined;
-  const bookmarksHere =
-    ribbonPlace === null
-      ? []
-      : annotations.bookmarks.filter((a) =>
-          screenEnd !== undefined
-            ? a.start >= ribbonPlace && a.start <= screenEnd
-            : a.start === ribbonPlace,
-        );
-  const ribbonLabel = book ? "Bookmark this page" : "Bookmark this paragraph";
-  /** A bookmark being saved: a quick second tap waits for it. */
-  const bookmarking = useRef(false);
-  const toggleBookmark = () => {
-    if (!canBookmark || ribbonPlace === null || content === undefined || bookmarking.current)
-      return;
-    // Every bookmark on the screen goes, as one removal with one Undo.
-    if (bookmarksHere.length > 0) {
-      annotations.remove(bookmarksHere, "You removed the bookmark.");
-      return;
-    }
-    const end = starts.find((s) => s > ribbonPlace) ?? content.length;
-    const segment = plans?.findIndex(
-      (p) => ribbonPlace >= p.segment.charStart && ribbonPlace < p.segment.charEnd,
-    );
-    bookmarking.current = true;
-    annotations
-      .add({
-        textId,
-        kind: "bookmark",
-        start: ribbonPlace,
-        end: ribbonPlace,
-        segment: segment === undefined || segment < 0 ? current : segment,
-        quote: content.slice(ribbonPlace, end).trimEnd().slice(0, 80),
-      })
-      .catch((e: unknown) => toast("The bookmark could not be saved.", errorText(e)))
-      .finally(() => {
-        bookmarking.current = false;
-      });
-  };
+  const bookmarks = useReaderBookmarks({ textId, data, plans, current, book, at, flowStart });
+  const { annotations, canBookmark, ribbonPlace, toggleBookmark } = bookmarks;
   /** The characters on screen, from its first word to the end of its last. */
   const screenRange = useMemo(() => {
     const first = screenWords ? data?.tokens[screenWords.first] : undefined;
@@ -449,7 +262,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     startDone,
     anchorChar: at?.char,
     screen: screenRange,
-    view: (seg) => pageView(seg),
+    view: (seg) => english.pageView(seg),
     setSegment,
     onFinished: () => {
       resetSegmentState();
@@ -457,13 +270,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     },
     onPass,
   });
-  const { revealed, credits, pageTaps, finishing, complete, setComplete, wpm, resetPage } = session;
+  const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
     setHitIndex(null);
     setSelected(null);
     resetPage();
-  }, [resetPage]);
+  }, [resetPage, setOpenMark, setHitIndex]);
 
   usePageHeader(data?.text.title ?? "Reading", {
     reader: !complete && !data?.analysisPending,
@@ -476,29 +289,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
     [plans, plan],
   );
-  // The ranges seen for 2 s on every device before this visit, for the minutes left. Not kept
-  // after the visit: the next one asks again, with this visit's ranges in it.
-  const seenBefore = useQuery({
-    queryKey: ["seenRanges", textId],
-    queryFn: async () => (await services.seenRanges?.(textId)) ?? [],
-    gcTime: 0,
-  });
-  const { visitSeen } = session;
-  // The minutes left as the library counts them, from the characters not seen yet, in Book and
-  // in Scroll. Pages read on an app from before seen ranges count as seen from the start.
-  const minutes = useMemo(() => {
-    if (!data || !seenBefore.data) return null;
-    const legacy = Math.min(data.text.legacySegment ?? 0, data.plans.length);
-    const legacyEnd = legacy > 0 ? (data.plans[legacy - 1]?.segment.charEnd ?? 0) : 0;
-    const share = seenShare(
-      [{ start: 0, end: legacyEnd }, ...seenBefore.data, ...visitSeen],
-      data.text.content.length,
-    );
-    return minutesLeft(
-      { ...data.text, pages: data.plans.length, seenShare: share, rangesRecorded: true },
-      wpm,
-    );
-  }, [data, wpm, seenBefore.data, visitSeen]);
+  const minutes = useMinutesLeft(textId, data, session);
   const flowChar = at?.char ?? flowStart?.char;
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
@@ -521,35 +312,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [simplifyAt, setSimplifyAt] = useState<number | null>(null);
   useBackClose(simplifyAt !== null, () => setSimplifyAt(null));
-  /** A book on the Android phone is full screen while open (below); focus mode leaves it so. */
-  const phoneBook = useRef(false);
-  useEffect(() => {
-    if (!readingFocus) return;
-    document.documentElement.dataset["readingFocus"] = "";
-    // The whole screen: no system bars, no window frame (fullScreen.ts).
-    setFullScreen(true);
-    const stop = onFullScreenLeft(() => setReadingFocus(false));
-    return () => {
-      stop();
-      // The phone's book stays full screen after focus mode (below).
-      if (!phoneBook.current) setFullScreen(false);
-      delete document.documentElement.dataset["readingFocus"];
-    };
-  }, [readingFocus]);
-  // A book on the Android phone fills the screen while it's open: no status or navigation bar
-  // (a swipe from the edge shows them for a moment). Not tied to the controls: bars coming and
-  // going would move the text. Scroll too, so both modes look the same.
-  useEffect(() => {
-    if (!flow || !window.VuurtorenScreen || !phoneWide()) return;
-    phoneBook.current = true;
-    setFullScreen(true);
-    return () => {
-      phoneBook.current = false;
-      setFullScreen(false);
-    };
-  }, [flow]);
-  // Android's back gesture leaves focus mode first.
-  useBackClose(readingFocus, () => setReadingFocus(false));
+  useFullScreen({ readingFocus, setReadingFocus, flow });
 
   /** The word chosen, as the page last showed it. */
   const selectedRef = useRef(selected);
@@ -608,447 +371,59 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       ?.focus({ preventScroll: true });
   }, [inspectorOpen, closeCard]);
 
-  // The query data always belongs to the current key; keepPreviousData only avoids a flash, so
-  // placeholder data (the previously selected word) is treated as "still loading".
-  const inspect = useQuery({
-    queryKey: ["inspect", textId, selected],
-    queryFn: () => services.inspect(textId, selected as number),
-    enabled: selected !== null,
-    placeholderData: keepPreviousData,
-  });
-  const entry: InspectorEntry | null =
-    selected !== null && !inspect.isPlaceholderData ? (inspect.data ?? null) : null;
-  const opened = stack.at(-1) ?? null;
-  const openedEntry = useQuery({
-    queryKey: ["inspect-word", opened],
-    queryFn: () => services.inspectWord(opened as string),
-    enabled: opened !== null,
-  });
-  /** What the card shows: the word opened from the card, else the text's word. */
-  const shown: InspectorEntry | null = opened ? (openedEntry.data ?? null) : entry;
-  /** The shown word's dictionary entry, for the card's parts (one request, shared). */
-  const dict = useWordEntry(shown?.lemma, shown?.pos ?? "");
-  /** What the page's form is ("doet … open · present, ze"), for the text's own word. */
-  const formInfo = !opened && selected !== null && data ? formLine(data.tokens, selected) : null;
+  const words = useCardWords(textId, data, selected, stack);
 
-  // Reader settings: the help dial (which words get a translation) and the new-word budget.
-  const settingsQ = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const [helpDraft, setHelpDraft] = useState<number | null>(null);
-  const help = helpDraft ?? settingsQ.data?.help ?? 0.25;
-  // The English is asked for where the slider rests, not at each step on the way: each new set
-  // of words is a request to the language server, seconds each.
-  const glossHelp = useDebounced(help, 300);
-  const saveSettings = useMutation({
-    mutationFn: (patch: Parameters<typeof services.saveSettings>[0]) =>
-      services.saveSettings(patch),
-    onSuccess: async (_r, patch) => {
-      await qc.invalidateQueries({ queryKey: ["settings"] });
-      if ("newWords" in patch) {
-        // A new budget re-plans the text: refetch, then start the segment again from the
-        // fresh plan (the old answers were keyed to the old blanks).
-        await qc.invalidateQueries({ queryKey: ["reading", textId] });
-        void qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
-        resetSegmentState();
-        setEpoch((n) => n + 1);
-      }
-    },
-    onError: (e) => toast("Could not save the reading setting", errorText(e)),
-    onSettled: () => setHelpDraft(null),
+  const { settingsQ, help, setHelpDraft, glossHelp, saveSettings } = useReaderSettings({
+    textId,
+    resetSegmentState,
+    setEpoch,
   });
 
   // Grammar: hits are detected once per text and stored. The reader shows them as quiet
   // margin marks, or all hits of one focus topic.
   // They are also loaded when a word is selected, as context for "Explain this sentence".
   const marksOn = settingsQ.data?.grammarMarks ?? true;
-  // Hits of an older grammar version stay shown while the newer ones are made.
-  const storedGrammarQ = useQuery({
-    queryKey: ["grammar", "stored", textId],
-    queryFn: () => services.storedGrammar?.(textId) ?? null,
-    enabled: data != null && !data.analysisPending && services.storedGrammar != null,
-    staleTime: Infinity,
-  });
-  const grammarQ = useQuery({
-    queryKey: ["grammar", "text", textId],
-    queryFn: () => services.textGrammar(textId),
-    enabled: data != null && !data.analysisPending,
-    staleTime: Infinity,
-    retry: 1,
-    placeholderData: () => storedGrammarQ.data ?? undefined,
-  });
-  // Fresh hits can make a grammar topic ready for practice.
-  const hitsAt = grammarQ.isSuccess && !grammarQ.isPlaceholderData ? grammarQ.dataUpdatedAt : 0;
-  useEffect(() => {
-    if (hitsAt) topicsReadyChanged(qc);
-  }, [hitsAt, qc]);
-  // For a report sent from here: what this device shows, to compare with another's.
-  useEffect(() => {
-    if (!data || !plan) return;
-    setReadingFacts({
-      text: textId,
-      analyzer: data.text.analyzerVersion ?? "unknown",
-      analysedAt: data.text.analyzedAt ? new Date(data.text.analyzedAt).toISOString() : "unknown",
-      words: data.tokens.filter((t) => t.is_word).length,
-      page: `${current + 1} of ${data.plans.length}`,
-      mode,
-      staircase: data.staircase,
-      pageCoverage: Math.round(plan.coverage * 1000) / 1000,
-      highlighted: plan.introduce.length,
-      glossed: plan.gloss.length,
-      clozes: plan.clozes.length,
-      grammarHits: grammarQ.data?.length ?? "not loaded",
-      prefs,
-    });
-  }, [data, plan, current, mode, prefs, grammarQ.data, textId]);
-  useEffect(() => () => setReadingFacts(null), []);
-  const hits = useMemo(() => grammarQ.data ?? [], [grammarQ.data]);
-  // The text's levels, apart: its words (frequency bands) and its grammar.
-  const ranksQ = useQuery({
-    queryKey: ["starter-ranks"],
-    queryFn: () => starterRanks(),
-    staleTime: Infinity,
-  });
-  // A story has its levels from its own analysis, the same as on its cover.
-  const storyQ = useQuery({
-    queryKey: ["stories"],
-    queryFn: () => services.storyShelf(),
-    enabled: !!storySlugOf(data?.text.sourceRef),
-  });
-  const aboutText = useMemo(() => {
-    if (!data) return null;
-    const slug = storySlugOf(data.text.sourceRef);
-    const story = slug ? storyQ.data?.find((c) => c.slug === slug) : undefined;
-    const words = story
-      ? story.wordsLevel
-      : ranksQ.data
-        ? roughTextLevel(data.tokens, ranksQ.data)
-        : null;
-    const levels = levelsLine(words, story ? story.grammarLevel : grammarLevel(hits));
-    const count = `${data.text.wordCount.toLocaleString("en")} words`;
-    return levels ? `${levels} · ${count}` : count;
-  }, [data, ranksQ.data, hits, storyQ.data]);
-  const learnerQ = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
-  const [recent, setRecent] = useState(readRecentTopics);
-  const markContext = useMemo(
-    () => ({
-      level: levelFromVocabulary(learnerQ.data?.vocabEstimate),
-      recentTopics: new Set(recent),
-    }),
-    [learnerQ.data?.vocabEstimate, recent],
-  );
-  const selectedSent = selected !== null ? data?.tokens[selected]?.sent : undefined;
-  const sentenceGrammar = useMemo(
-    () =>
-      selectedSent === undefined
-        ? []
-        : notesFor(hitsInSentence(hits, selectedSent)).map(({ topic, note }) => ({
-            id: topic.id,
-            title: topic.title,
-            note,
-          })),
-    [hits, selectedSent],
-  );
+  const { grammarQ, hits } = useGrammarHits(textId, data);
+  useFactsForReport({ textId, data, plan, current, mode, prefs, grammarQ });
+  const aboutText = useAboutText(data, hits);
+  const { markContext, setRecent } = useMarkContext();
 
   // Translations by mode: Read shows none (clean text; click a word for its meaning), Cloze
   // only the blanks' meanings (the hint), Gloss whatever the dial selects.
   // Blanks: always in Cloze mode; in Gloss mode only when the user turns them on.
   const blanks = mode === "cloze" || (mode === "gloss" && (settingsQ.data?.glossClozes ?? false));
-  // The segments that get their English, in the order they are asked for: the current one, three
-  // ahead (a spread shows up to four), the one behind. Then the ones asked for before: a segment
-  // behind the reader keeps its English, because dropping it moved the text after a turn. One
-  // the reader was never near is not asked for: its English would move the text as it lands.
-  const near = useMemo(
-    () => [current, current + 1, current + 2, current + 3, current - 1].filter((k) => !!plans?.[k]),
-    [plans, current],
-  );
-  // What was asked for counts for one way of asking. A new plan (`epoch`), mode or help setting
-  // lays the text out again anyway, and keeping the list would ask for all of it again at once.
-  // A new text mounts a new ReaderPage (its key). "Read it again" keeps the list: those answers
-  // are here.
-  const askKey = [epoch, mode, glossHelp, blanks, prefs.clozeMeaning].join();
-  const [asked, setAsked] = useState<{ key: string; segs: number[] }>({ key: askKey, segs: [] });
-  const helpSegs = useMemo(() => {
-    const before = asked.key === askKey ? asked.segs : [];
-    return [...near, ...before.filter((k) => !near.includes(k) && !!plans?.[k])];
-  }, [near, asked, askKey, plans]);
-  // The words that get help, per segment. One query per segment, so moving on fetches only the
-  // new one.
-  const glossSets = useMemo(() => {
-    if (!plan) return [];
-    return helpSegs
-      .map((k): [number, SegmentPlan] => [k, k === current ? plan : plans![k]!])
-      .map(([seg, p]) => {
-        let idx: number[] = [];
-        // Detached particles ("op" in "bel ... op") share their verb's translation: show it once.
-        if (mode === "gloss") {
-          const dial = glossTargets(
-            p.tokens.filter((t) => data?.tokens[t.i]?.particle_of == null),
-            glossHelp,
-            GLOSS_MIN,
-          );
-          idx = blanks ? [...new Set([...dial, ...p.clozes])] : dial;
-        } else if (mode === "cloze" && prefs.clozeMeaning) idx = [...p.clozes];
-        return { seg, idx: [...new Set(idx)].sort((a, b) => a - b) };
-      })
-      .filter((g) => g.idx.length > 0);
-  }, [plan, plans, current, helpSegs, glossHelp, mode, data?.tokens, blanks, prefs.clozeMeaning]);
-  // The segment on screen first; the others once it is in (SPEED: the language server takes
-  // seconds per request, and five at once kept the one on screen waiting).
-  const glossHere = glossSets.find((g) => g.seg === current);
-  /**
-   * The token indices of page `seg` whose English is on screen, or null when every word's is
-   * (Side by side). A tapped particle is looked up as its verb, so its verb's index counts.
-   */
-  const englishOnScreen = (seg: number): ReadonlySet<number> | null =>
-    mode === "side" ? null : new Set(glossSets.find((g) => g.seg === seg)?.idx ?? []);
-  /** How page `seg` shows, for the reading session. */
-  const pageView = (seg: number): PageView => ({ blanks, english: englishOnScreen(seg) });
-  const glossHereKey = glossHere ? ["glosses", textId, current, glossHere.idx.join(",")] : null;
-  const hereReady = !glossHereKey || qc.getQueryState(glossHereKey)?.status === "success";
-  const glossData = useQueries({
-    queries: glossSets.map((g) => ({
-      queryKey: ["glosses", textId, g.seg, g.idx.join(",")],
-      queryFn: () => services.glosses(textId, g.idx),
-      placeholderData: keepPreviousData,
-      enabled: g.seg === current || hereReady,
-    })),
-    // One value that only changes when an answer does.
-    combine: (rs) => rs.map((r) => r.data),
+  const english = useReaderEnglish({
+    textId,
+    data,
+    plan,
+    plans,
+    current,
+    epoch,
+    mode,
+    glossHelp,
+    blanks,
+    prefs,
+    hits,
+    words,
   });
-  const { glosses, glossNotes } = useMemo(() => {
-    const text: Record<number, string> = {};
-    const notes: Record<number, string> = {};
-    glossSets.forEach((g, k) => {
-      for (const i of g.idx) {
-        const got = glossData[k]?.[i];
-        if (got) text[i] = got.text;
-        if (got?.note) notes[i] = got.note;
-      }
-    });
-    return { glosses: text, glossNotes: notes };
-  }, [glossSets, glossData]);
-
-  // The pages whose grammar shows: the same ones as the English, in Book too (a spread shows two
-  // pages, and a mark sits in the margin, so it does not move the text).
-  const grammarPages = useMemo(
-    () => helpSegs.map((k) => flowPlans[k]).filter((p) => p !== undefined),
-    [helpSegs, flowPlans],
-  );
-  const pageTokens = useMemo(
-    () => new Set(grammarPages.flatMap((p) => p.tokens.map((t) => t.i))),
-    [grammarPages],
-  );
-  // Side by side: the page's sentences with their English and word pairs, and a word-order
-  // note per sentence for the structure view.
-  const side = mode === "side";
-
   const audio = useReaderAudio();
-  // The sentences that get their English, per segment (the same segments, the same order), one
-  // query per segment.
-  const pairSets = useMemo(() => {
-    if (!plan || !side || !data) return [];
-    return helpSegs.map((seg) => ({
-      seg,
-      sents: sentencesOf(seg === current ? plan : plans![seg]!, data.tokens),
-    }));
-  }, [plan, plans, current, helpSegs, side, data]);
-  const sentenceList = useMemo(() => pairSets.flatMap((p) => p.sents), [pairSets]);
-  const pairKey = (p: (typeof pairSets)[number]) => ["pairs", textId, p.seg, p.sents.join(",")];
-  // The segment on screen first here too.
-  const pairsHere = pairSets.find((p) => p.seg === current && p.sents.length > 0);
-  const pairsReady = !pairsHere || qc.getQueryState(pairKey(pairsHere))?.status === "success";
-  // Remember what is asked for now. The ones near wait for the current one, so they count once
-  // it is in.
-  const asking = !plan ? [] : hereReady && pairsReady ? near : [current];
-  const askedSegs = asked.key === askKey ? asked.segs : [];
-  if (asked.key !== askKey || asking.some((k) => !askedSegs.includes(k)))
-    setAsked({ key: askKey, segs: [...new Set([...askedSegs, ...asking])] });
-  const pairData = useQueries({
-    queries: pairSets.map((p) => ({
-      queryKey: pairKey(p),
-      queryFn: () => services.sentencePairs(textId, p.sents),
-      enabled: p.sents.length > 0 && (p.seg === current || pairsReady),
-      staleTime: Infinity,
-      // Without pairs because the language server was not ready: ask again until it answers;
-      // slowly when every sentence already shows its English (a phone away from its computer).
-      refetchInterval: (q: { state: { data?: SentencePairs[] | undefined } }) => {
-        const d = q.state.data;
-        if (!d?.some((x) => x.retry)) return false;
-        return d.some((x) => x.retry && !x.english) ? 4000 : 30_000;
-      },
-    })),
-    combine: (rs) => rs.map((r) => r.data),
+  const grammar = useReaderGrammar({
+    data,
+    plan,
+    hits,
+    marksOn,
+    english,
+    flowPlans,
+    screenWords,
+    selected,
+    setSelected,
+    closeCard,
+    markContext,
+    setRecent,
+    ...grammarChoice,
   });
-  const sentencePairs = useMemo(
-    () => new Map(pairData.flatMap((d) => d ?? []).map((x) => [x.sent, x])),
-    [pairData],
-  );
-  // The Sentence tab's word pairs: the English lights up with the Dutch.
-  const tabSent = entry && !opened ? data?.tokens[entry.tokenIndex]?.sent : undefined;
-  const tabPairsQ = useQuery({
-    queryKey: ["pairs", textId, "tab", tabSent],
-    queryFn: () => services.sentencePairs(textId, [tabSent as number]),
-    enabled: tabSent !== undefined && !sentencePairs.has(tabSent),
-    staleTime: Infinity,
-  });
-  const tabPairs =
-    tabSent === undefined ? undefined : (sentencePairs.get(tabSent) ?? tabPairsQ.data?.[0]);
-  const orderNotes = useMemo(() => {
-    const out = new Map<number, StructureNote>();
-    if (!side || !data) return out;
-    for (const sent of sentenceList) {
-      const n = wordOrderNote(hits, sent, data.tokens);
-      if (n) out.set(sent, { label: n.label, note: n.note });
-    }
-    return out;
-  }, [side, data, hits, sentenceList]);
 
-  const marks = useMemo(() => {
-    const out = new Map<number, MarginMark>();
-    if (!marksOn || focusTopic || side) return out;
-    // Each page on its own, so a page keeps its marks while the reader scrolls.
-    for (const p of grammarPages) {
-      const sents = new Set(sentencesOf(p, data?.tokens ?? []));
-      for (const [sent, m] of marginMarks(hits, markContext, sents))
-        if (!out.has(sent)) out.set(sent, m);
-    }
-    return out;
-  }, [marksOn, focusTopic, hits, markContext, grammarPages, data?.tokens, side]);
-  const markLabels = useMemo(
-    () => new Map([...marks].map(([sent, m]) => [sent, `Grammar: ${m.topic.title}`])),
-    [marks],
-  );
-  const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
-  // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
-  // highlighting and ‹ ›).
-  const focusHits = useMemo(
-    () =>
-      focusTopic
-        ? hitsForTopic(hits, focusTopic).filter((h) => h.tokens.some((i) => pageTokens.has(i)))
-        : [],
-    [focusTopic, hits, pageTokens],
-  );
-  const spotlights = useMemo(() => {
-    const shown = focusTopic ? focusHits : (openMarkData?.hits ?? []);
-    if (shown.length === 0) return undefined;
-    const label = focusTopic?.title ?? openMarkData?.topic.title ?? "";
-    const out = new Map<number, string>();
-    for (const h of shown) for (const i of h.tokens) out.set(i, label);
-    return out;
-  }, [focusTopic, focusHits, openMarkData]);
-  // The pages near the reader change as they read: the hit jumped to stays the same one.
-  const [hitsWere, setHitsWere] = useState(focusHits);
-  if (plan && hitsWere !== focusHits) {
-    setHitsWere(focusHits);
-    const hit = hitIndex !== null ? hitsWere[hitIndex] : undefined;
-    if (hit) {
-      const k = focusHits.indexOf(hit);
-      setHitIndex(k >= 0 ? k : null);
-    }
-  }
-  // The count covers the hits on screen.
-  const screenHits = useMemo(
-    () =>
-      screenWords
-        ? focusHits.filter((h) =>
-            h.tokens.some((i) => i >= screenWords.first && i <= screenWords.last),
-          )
-        : focusHits,
-    [focusHits, screenWords],
-  );
-  const hitOnScreen = hitIndex === null ? -1 : screenHits.indexOf(focusHits[hitIndex]!);
-  const currentHitTokens = useMemo(
-    () => new Set(hitIndex !== null ? (focusHits[hitIndex]?.tokens ?? []) : []),
-    [hitIndex, focusHits],
-  );
-  const pickerTopics = useMemo(() => topicsInText(hits), [hits]);
-  const suggestedTopics = useMemo(
-    () => suggestTopics(pickerTopics, markContext),
-    [pickerTopics, markContext],
-  );
-  const chooseFocus = (topic: GrammarTopic | null) => {
-    setOpenMark(null);
-    setHitIndex(null);
-    setFocusTopic(topic);
-    if (topic) {
-      noteRecentTopic(topic.id);
-      setRecent(readRecentTopics());
-    }
-  };
-  /** "Show in the text" from the Sentence tab: the phone has no margin marks. */
-  const focusTopicById = (id: string) => {
-    const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
-    if (!t) return;
-    chooseFocus(t);
-    // On a phone the sheet covers the text: close it, so the marks show.
-    if (window.matchMedia?.("(max-width: 699px)").matches) {
-      setSelected(null);
-      closeCard();
-    }
-  };
-  const stepHit = (dir: 1 | -1) => {
-    if (focusHits.length === 0) return;
-    const n = focusHits.length;
-    // The first step goes to a hit on screen, or to the nearest one in that direction.
-    const { first: from, last: to } = screenWords ?? { first: 0, last: Infinity };
-    const start =
-      dir === 1
-        ? focusHits.findIndex((h) => h.tokens.some((i) => i >= from))
-        : focusHits.findLastIndex((h) => h.tokens.some((i) => i <= to));
-    const next =
-      hitIndex !== null ? (hitIndex + dir + n) % n : start >= 0 ? start : dir === 1 ? 0 : n - 1;
-    setHitIndex(next);
-    const first = focusHits[next]?.tokens[0];
-    const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
-    el?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
-    el?.focus({ preventScroll: true });
-  };
-
-  // The lift Scroll kept at the end of the text does not carry over to Book.
-  useEffect(() => {
-    liftRest.current = 0;
-  }, [book]);
-  // While a word's sheet is open, lift the text so the word stays above its peek, as the sheet
-  // slides up and fills with the entry. Pulling the card up or down leaves the text where it is.
-  // Scroll lifts too: scrolling would move the place.
-  useEffect(() => {
-    if (!flow || selected === null || !inspectorOpen) {
-      liftRest.current = 0;
-      return;
-    }
-    const sheet = document.querySelector<HTMLElement>(".inspector-panel");
-    if (!sheet) return;
-    let frame = 0;
-    const run = () => {
-      // A drag writes the sheet's style on every move, and the peek stays where it is.
-      if (sheet.dataset["dragging"] !== undefined) return;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const word = document.querySelector(
-          `.book-flow .k-tok[data-i="${selected}"], .scroll-flow .k-tok[data-i="${selected}"]`,
-        );
-        const px = liftAboveSheet(word, document.querySelector(".book, .scroll-flow"));
-        if (px !== null) setLift(Math.max(px, liftRest.current));
-      });
-    };
-    run();
-    // Measured while the sheet still slides up, the word can look clear of it: measure again
-    // as the slide goes on, in case it ends before this listens.
-    const later = [window.setTimeout(run, 200), window.setTimeout(run, 450)];
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(run) : null;
-    ro?.observe(sheet);
-    // The sheet's box keeps its size when the entry arrives. Only the peek's height in its style
-    // says where the peek comes to rest now.
-    const grown = new MutationObserver(run);
-    grown.observe(sheet, { attributeFilter: ["style"] });
-    sheet.addEventListener("transitionend", run);
-    return () => {
-      cancelAnimationFrame(frame);
-      later.forEach((t) => window.clearTimeout(t));
-      ro?.disconnect();
-      grown.disconnect();
-      sheet.removeEventListener("transitionend", run);
-    };
-  }, [flow, selected, inspectorOpen]);
+  useWordLift({ flow, book, selected, inspectorOpen, setLift, liftRestRef: liftRest });
 
   // Contents: a column on the left on a computer, a sheet on a phone.
   const [contentsOpen, setContentsOpen] = useState(false);
@@ -1093,19 +468,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setSegment(n);
   };
 
-  // ← → and the volume keys turn the book's page, or scroll a screen.
-  useEffect(() => {
-    stepRef.current = (dir) => {
-      if (book) bookRef.current?.turn(dir);
-      else scrollRef.current?.step(dir);
-    };
-  });
   // Android: the volume keys turn or scroll while the text is open, when that setting is on.
   const volumeOn = flow && !!plan && prefs.volumeKeys && !complete;
-  useEffect(() => {
-    if (!volumeOn) return;
-    return takeVolumeKeys((dir) => stepRef.current(dir));
-  }, [volumeOn]);
+  useReaderStep({ stepRef, book, bookRef, scrollRef, volumeOn });
 
   // Kept while the tokens are the same: saving the place refetches the text, not its words.
   const tokens = data?.tokens;
@@ -1141,86 +506,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (phoneWide() && !byLift) setBare(true);
     savePlaceSoon(a.char);
   };
-  const bookLayoutKey = [
-    prefs.size,
-    prefs.leading,
-    prefs.font,
-    prefs.margins,
-    prefs.spread,
-    prefs.justify,
-    prefs.english,
-  ].join("-");
-  /**
-   * Book's layout as BookPages set it on the stage (column, gap, screens). A page turn leaves it;
-   * a relayout or a resize changes it.
-   */
-  const [bookLayout, setBookLayout] = useState("");
-  const readBookLayout = useStableHandler(() => {
-    const stage = pageRef.current?.querySelector<HTMLElement>(".book");
-    const v = (name: string) => stage?.style.getPropertyValue(name) ?? "";
-    const next = stage
-      ? [v("--book-col"), v("--book-gap"), v("--book-vw"), v("--book-per")].join("/")
-      : "";
-    setBookLayout(next);
-  });
-  useEffect(() => {
-    const stage = book ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
-    if (!stage) return;
-    readBookLayout();
-    const mo = new MutationObserver(() => readBookLayout());
-    mo.observe(stage, { attributes: true, attributeFilter: ["style"] });
-    return () => mo.disconnect();
-  }, [book, epoch, plan, readBookLayout]);
-  // Book: the screen of each bookmark, and of each heading while Contents is open, in one sweep
-  // over the words. It is measured when they or the layout change, not on a page turn.
-  const placeChars = useMemo(
-    () =>
-      book
-        ? [
-            ...annotations.bookmarks.map((a) => a.start),
-            ...(contentsOpen ? outline.map((h) => h.char) : []),
-          ]
-        : [],
-    [book, annotations.bookmarks, contentsOpen, outline],
-  );
-  const [placed, setPlaced] = useState<{ chars: number[]; screens: number[]; marks: number }>({
-    chars: [],
-    screens: [],
-    marks: 0,
-  });
-  useLayoutEffect(() => {
-    const stage =
-      placeChars.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
-    const screens = stage
-      ? bookmarkScreens(stage, placeChars, starts, charOfToken, bookAt.screens)
-      : [];
-    setPlaced((was) =>
-      was.chars.join() === placeChars.join() && was.screens.join() === screens.join()
-        ? was
-        : { chars: placeChars, screens, marks: annotations.bookmarks.length },
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the bookmarks come in placeChars
-  }, [placeChars, starts, charOfToken, bookAt.screens, bookLayout, bookLayoutKey]);
-  /** Book: a tick on the scrub bar for each screen with a bookmark. */
-  const ticks = useMemo(
-    () => [...new Set(placed.screens.slice(0, placed.marks))].sort((a, b) => a - b),
-    [placed],
-  );
-  /** Book: the page (from 1) of each heading and bookmark in Contents. */
-  const contentsPages = useMemo(
-    () => new Map(placed.screens.map((screen, k) => [placed.chars[k]!, screen + 1])),
-    [placed],
-  );
-  // Scroll: a mark in the margin beside each bookmarked paragraph.
-  const bookmarkMarks = useMemo(
-    () => annotations.bookmarks.map((a) => ({ char: a.start, annId: a.annId, quote: a.quote })),
-    [annotations.bookmarks],
-  );
-  const removeMark = (annId: string) =>
-    annotations.remove(
-      annotations.bookmarks.filter((a) => a.annId === annId),
-      "You removed the bookmark.",
-    );
   /** Where the focus goes as Contents opens: the row where the reader is, or the search field. */
   const [contentsAt, setContentsAt] = useState<"row" | "search">("row");
   const toggleContents = (at: "row" | "search" = "row") => {
@@ -1230,392 +515,78 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     setContentsAt(at);
     setContentsOpen((v) => !v);
   };
-  useEffect(() => {
-    searchKeyRef.current = () => {
-      if (!contentsOpen) return toggleContents("search");
-      document.querySelector<HTMLElement>("#reader-contents .contents-search input")?.focus();
-    };
-  });
-  /**
-   * Book: the place a jump from Contents went to, and the screen it landed on (null until the book
-   * reports it). While that screen shows, the reader is there, not at the screen's first word.
-   */
-  const [jumpedTo, setJumpedTo] = useState<{ char: number; screen: number | null } | null>(null);
-  /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
-  const placeChar =
-    book && jumpedTo?.screen === bookAt.screen
-      ? jumpedTo.char
-      : book && at?.first != null
-        ? charOfToken(at.first)
-        : ribbonAnchor?.char;
-  const currentHeading = placeChar === undefined ? null : headingAt(outline, placeChar);
-  /** Book: the last jump's target was on the screen on show. */
-  const jumpHere = useRef(false);
   /**
    * A phone jump that moved the text: closing gave the focus to the Contents button; if the bars
    * went down with it, the focus goes to the word jumped to once the text has landed there.
    */
   const focusAfterJump = useRef<number | null>(null);
-  const jump = useJump(book ? "book" : "scroll", bookRef, scrollRef, pageRef, {
-    charOf: charOfToken,
-    screens: bookAt.screens,
-    screen: bookAt.screen,
-    paragraphs: starts,
-    onHere: () => {
-      jumpHere.current = true;
-    },
-  });
   /** The words an open note is about (set below, with the selection). */
   const noteWords = useRef<() => DOMRect | null>(() => null);
-  // A field in use holds the page's height: the keyboard does not lay the text out again.
-  const heldJump = useHeldPage(flow && !complete, pageRef, () => noteWords.current());
-  /** `to.word`: a highlight's word, not a heading's or a bookmark's paragraph (useJump). */
-  const jumpFromContents = (char: number, to?: { word?: boolean }) => {
-    const phone = phoneWide();
-    // On a phone the sheet goes, so the text shows.
-    if (phone) setContentsOpen(false);
-    // Only pages the learner sees count: the pages a jump skips are not recorded as read.
-    session.setJumping(true);
-    // Set first: the book may report the screen it lands on during the jump.
-    setJumpedTo(book ? { char, screen: null } : null);
-    jumpHere.current = false;
-    focusAfterJump.current = null;
-    const moved = jump(char, to);
-    const text = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
-    heldJump(text ? wordAtChar(text, char, charOfToken) : null, () => jumpFromContents(char, to));
-    if (moved) {
-      if (phone) focusAfterJump.current = char;
-      return;
-    }
-    session.setJumping(false);
-    // Already on show: the reader is at it. Refused during a turn: not yet.
-    setJumpedTo(book && jumpHere.current ? { char, screen: bookAt.screen } : null);
-  };
-  // Search in this text, on top of Contents. A result's jump goes to the screen that holds the
-  // match's first word, as a highlight's does, and marks the match there until the next tap.
-  const [searchQuery, setSearchQuery] = useState("");
-  /**
-   * The text searched. In Cloze an open blank's word is hidden in it (underscores, as long as the
-   * word), so the search neither finds it nor shows it in a snippet.
-   */
-  const searchContent = useMemo(() => {
-    const content = data?.text.content ?? "";
-    if (!blanks || !data) return content;
-    const open = flowPlans
-      .flatMap((p) => p.clozes)
-      .filter((i) => !credits.has(i) && !revealed.has(i))
-      .map((i) => data.tokens[i]!)
-      .sort((a, b) => a.start - b.start);
-    let out = "";
-    let at = 0;
-    for (const t of open) {
-      out += content.slice(at, t.start) + "_".repeat(t.end - t.start);
-      at = t.end;
-    }
-    return out + content.slice(at);
-  }, [data, blanks, flowPlans, credits, revealed]);
-  const { search, flush: flushSearch } = useTextSearch(searchContent, outline, searchQuery);
-  /** The result jumped to last (its start), marked in the list. */
-  const [searchAt, setSearchAt] = useState<number | null>(null);
-  /** Its words, marked in the text until the next tap. Never saved. */
-  const [searchMark, setSearchMark] = useState<{ first: number; last: number } | null>(null);
-  /** Every match's words, while the search is on. */
-  const searchSpans = useMemo(() => {
-    if (!search || !tokens) return [];
-    const out: { first: number; last: number }[] = [];
-    for (const hit of search.all) {
-      const span = wordSpan(tokens, hit.start, hit.end);
-      if (span) out.push(span);
-    }
-    return out;
-  }, [search, tokens]);
-  /** On a computer the tints go while Contents is closed; the phone's stay after its sheet. */
-  const tinting = contentsOpen || phoneWide();
-  /** Tinted: every match's words but the one marked. Never saved. */
-  const searchTint = useMemo(
-    () =>
-      !tinting
-        ? NO_SPANS
-        : searchMark
-          ? searchSpans.filter((f) => f.first !== searchMark.first || f.last !== searchMark.last)
-          : searchSpans,
-    [searchSpans, searchMark, tinting],
-  );
-  /** Where a hit's jump goes: its first word's start (the start of a match inside a word). */
-  const hitChar = useCallback(
-    (hit: { start: number; end: number }) => {
-      const span = tokens ? wordSpan(tokens, hit.start, hit.end) : null;
-      return span ? tokens![span.first]!.start : hit.start;
-    },
-    [tokens],
-  );
-  /** A hit's first word on the live text, from the words' index. */
-  const hitWord = useCallback(
-    (root: HTMLElement, hit: { start: number; end: number }) => {
-      const span = tokens ? wordSpan(tokens, hit.start, hit.end) : null;
-      return span ? wordEl(root, span.first) : null;
-    },
-    [tokens],
-  );
-  const jumpToHit = (hit: { start: number; end: number }) => {
-    setSearchAt(hit.start);
-    setSearchMark(tokens ? wordSpan(tokens, hit.start, hit.end) : null);
-    jumpFromContents(hitChar(hit), { word: true });
-  };
-  useEffect(() => {
-    const page = pageRef.current;
-    if (!searchMark || !page) return;
-    const off = () => setSearchMark(null);
-    page.addEventListener("pointerdown", off, true);
-    page.addEventListener("click", off, true);
-    return () => {
-      page.removeEventListener("pointerdown", off, true);
-      page.removeEventListener("click", off, true);
-    };
-  }, [searchMark]);
-  /** Book: the page (from 1) of each result, by its start, while Contents shows them. */
-  const pagedHits = useMemo(
-    () => (book && contentsOpen && search ? search.groups.flatMap((g) => g.hits) : []),
-    [book, contentsOpen, search],
-  );
-  const [hitPages, setHitPages] = useState<ReadonlyMap<number, number>>(new Map());
-  useLayoutEffect(() => {
-    const stage =
-      pagedHits.length > 0 ? pageRef.current?.querySelector<HTMLElement>(".book") : null;
-    // Each hit's first word, from the words' index (the one the highlight layer keeps on the
-    // live text): no sweep over every word of the text.
-    const root = stage?.querySelector<HTMLElement>(":scope > .book-inner .book-flow .reader-turn");
-    const words = root ? pagedHits.map((h) => hitWord(root, h)) : [];
-    const screens = stage ? wordScreens(stage, words, bookAt.screens) : [];
-    const pages = new Map(
-      screens.flatMap((screen, k) =>
-        screen === null ? [] : [[pagedHits[k]!.start, screen + 1] as const],
-      ),
-    );
-    setHitPages((was) =>
-      was.size === pages.size && [...pages].every(([c, p]) => was.get(c) === p) ? was : pages,
-    );
-    // The layout (bookLayout, bookLayoutKey) moves the words: measured again.
-  }, [pagedHits, hitWord, bookAt.screens, bookLayout, bookLayoutKey]);
-
-  useEffect(() => {
-    const char = focusAfterJump.current;
-    if (char === null || !at || (book && jumpedTo?.screen == null)) return;
-    focusAfterJump.current = null;
-    // The bars stayed up: the Contents button has the focus (returnFocus).
-    if (!bare) return;
-    const flow = pageRef.current?.querySelector<HTMLElement>(".book-flow, .scroll-flow");
-    let word = flow ? wordAtChar(flow, char, charOfToken) : null;
-    // A Book jump to a paragraph can land on the page it runs on to: the screen's first word.
-    if (book && word && at.first != null && Number(word.dataset["i"]) < at.first)
-      word = flow?.querySelector<HTMLElement>(`[data-i="${at.first}"]`) ?? word;
-    word?.focus({ preventScroll: true });
-  }, [at, book, jumpedTo, charOfToken, bare]);
-
-  // Press and hold a word to select it; the selection bar opens on the selection.
-  const [turnEl, setTurnEl] = useState<HTMLDivElement | null>(null);
-  const [sel, setSel] = useState<Sel | null>(null);
-  /** A selection handle is being dragged: the bar waits. */
-  const [selDragging, setSelDragging] = useState(false);
-  /** The selection is scrolled out of the text area: the bar hides until it is back. */
-  const [selAway, setSelAway] = useState(false);
-  const tokenCount = data?.tokens.length ?? 0;
-  /**
-   * The words a selection may cover. In Book the words on screen, and none until the book has
-   * reported them, so a selection never reaches a hidden page.
-   */
-  const selBounds = useMemo(
-    () =>
-      !book
-        ? pageBounds({ first: null, i: 0, char: 0, last: null }, tokenCount, "scroll")
-        : screenWords
-          ? pageBounds({ ...screenWords, i: screenWords.first, char: 0 }, tokenCount, "book")
-          : null,
-    [book, screenWords, tokenCount],
-  );
-  // The learner's highlights, where they are in the text now.
-  const placedHighlights = useMemo(
-    () => (data ? placeHighlights(annotations.highlights, data.text.content, data.tokens) : []),
-    [annotations.highlights, data],
-  );
-  /** Translate is open on this selection (a new selection closes it). */
-  const [translateFor, setTranslateFor] = useState<Sel | null>(null);
-  const translating = sel !== null && translateFor === sel;
-  /** The note's pane is open on this selection (a new selection closes it). */
-  const [noteFor, setNoteFor] = useState<Sel | null>(null);
-  const notingSel = sel !== null && noteFor === sel;
-  /** Translate's colored pairs: on the words while its pane is open, never saved. */
-  const [pairMarks, setPairMarks] = useState<readonly PairMark[]>([]);
-  const trPaneId = useId();
-  const notePaneId = useId();
-  /** The selected sentences: with Translate open the bar sits against them, never over them. */
-  const trAround = useMemo(
-    () => (sel && data ? sentenceRun(data.tokens, sel) : undefined),
-    [data, sel],
-  );
-  /** The selected Dutch words, whose English Translate marks. */
-  const trLit = useMemo(
-    () => (sel && data ? selectedWords(data.tokens, sel) : undefined),
-    [data, sel],
-  );
-  /**
-   * The words on a highlight's or a Translate pair's box: on them a to-learn fill gives way, so the
-   * box shows; the word's line stays. The search's matches do the same through the layer
-   * (data-found), so a search does not draw every word again.
-   */
-  const highlighted = useMemo(() => {
-    const s = highlightedTokens(placedHighlights);
-    if (!pairMarks.length) return s;
-    const all = new Set(s);
-    for (const m of pairMarks) for (const i of m.tokens) all.add(i);
-    return all;
-  }, [placedHighlights, pairMarks]);
-  /** The selected sentences, in text order. */
-  const selSents = useMemo(() => {
-    if (!sel || !data) return [];
-    const out = new Set<number>();
-    for (let i = sel.first; i <= sel.last; i++) {
-      const t = data.tokens[i];
-      if (t) out.add(t.sent);
-    }
-    return [...out];
-  }, [sel, data]);
-  /** A sentence's Dutch, from its first token to its last. */
-  const sentenceText = (n: number) => {
-    const ts = data?.tokens.filter((t) => t.sent === n) ?? [];
-    return ts.length ? data!.text.content.slice(ts[0]!.start, ts[ts.length - 1]!.end) : "";
-  };
-  /** The colors of the highlights over these tokens. */
-  const colorsUnder = (tokens: number[]) =>
-    placedHighlights
-      .filter((p) => tokens.some((i) => i >= p.first && i <= p.last))
-      .map((p) => p.a.color ?? "yellow");
-  /** The highlight whose bar is open, and the word held to open it (the bar sits on it). */
-  const [hlHeld, setHlHeld] = useState<{
-    annId: string;
-    i: number;
-    /** A note saved on a selection: the bar sits on all its words, on the side the bar had. */
-    last?: number;
-    side?: "top" | "bottom";
-  } | null>(null);
-  /** The side the selection's bar sits on: the highlight's bar a note saved opens there too. */
-  const selBarSide = useRef<"top" | "bottom">("top");
-  const onSelBarSide = useCallback((s: "top" | "bottom") => {
-    selBarSide.current = s;
-  }, []);
-  /** The word a selection's hold started on: over both pages of a spread its bar sits there. */
-  const [selHeld, setSelHeld] = useState<number | undefined>(undefined);
-  const hlOpen = placedHighlights.find((p) => p.a.annId === hlHeld?.annId) ?? null;
-  /** The words the highlight's bar sits on: one object while it stays open on them. */
-  const hlSel = useMemo(
-    () => (hlHeld ? { first: hlHeld.i, last: hlHeld.last ?? hlHeld.i } : null),
-    [hlHeld],
-  );
-  /** The note's pane is open on the highlight bar (another highlight's bar closes it). */
-  const [notingHl, setNotingHl] = useState<{ annId: string; i: number } | null>(null);
-  const notingOpenHl = notingHl !== null && notingHl === hlHeld;
-  const hold = useHoldSelect({
-    root: turnEl,
-    stage: () => (book ? (pageRef.current?.querySelector<HTMLElement>(".book") ?? null) : null),
-    enabled: flow && !complete,
-    bounds: selBounds,
-    onSelect: (s) => {
-      setHlHeld(null);
-      // A hold starts on one word; the held finger then extends from it.
-      if (s.first === s.last) setSelHeld(s.first);
-      setSel(s);
-    },
-    // A hold on a highlight opens its bar instead of a new selection.
-    takeHold: (i) => {
-      const h = highlightAt(placedHighlights, i);
-      if (!h) return false;
-      setSel(null);
-      setHlHeld({ annId: h.a.annId, i });
-      return true;
-    },
-  });
-  useEffect(() => {
-    noteWords.current = () => {
-      const box = selBox(turnEl, sel ?? hlSel, sel ? selHeld : undefined);
-      return box.height > 0 ? box : null;
-    };
-  });
-  const closeSel = useCallback(() => setSel(null), []);
-  const closeHl = useCallback(() => setHlHeld(null), []);
-  /** The focus goes back to word `i` as the bar closes (as Esc does), not to the page's top. */
-  const focusWord = (i: number | undefined) => {
-    if (turnEl && i !== undefined) wordEl(turnEl, i)?.focus({ preventScroll: true });
-  };
-  /** A bar's button closes it: the focus goes to the first selected word. */
-  const doneSel = () => {
-    focusWord(sel?.first);
-    setSel(null);
-  };
-  const doneHl = () => {
-    focusWord(hlHeld?.i);
-    setHlHeld(null);
-  };
-  /** A swatch on a fresh selection saves it as a highlight in that color. */
-  const highlightSel = (color: HighlightColor) => {
-    if (!sel || !data) return;
-    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
-    doneSel();
-    annotations
-      .add({ textId, kind: "highlight", color, ...range })
-      .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
-  };
-  /**
-   * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
-   * highlight's bar opens on it, showing the note.
-   */
-  const noteSel = (note: string) => {
-    if (!sel || !data) return;
-    const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
-    const { first, last } = sel;
-    const side = selBarSide.current;
-    doneSel();
-    annotations
-      .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
-      .then(
-        // Unless another bar opened meanwhile. Where the selection's bar was, on the same side.
-        (annId) => setHlHeld((cur) => cur ?? { annId, i: first, last, side }),
-        (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
-      );
-  };
-  /** A tap on a note mark: the highlight's bar, with its note. */
-  const openNote = (h: PlacedHighlight) => {
-    setSel(null);
-    setHlHeld({ annId: h.a.annId, i: h.last });
-  };
-  /** The text area (Book's stage, Scroll's scroller): the selection shows only inside it. */
-  const selArea = () => turnEl?.closest<HTMLElement>(book ? ".book" : ".scroll-flow") ?? null;
-  /** The bar and the handles sit on the text, so they wear its reading theme. */
-  const selStyle = useMemo(
-    () => (prefs.theme !== "app" ? readingThemeStyle(prefs.theme) : undefined),
-    [prefs.theme],
-  );
-  // A page turn, a relayout or another view takes the selection away.
-  const selKey = [bookAt.screen, bookLayout, bookLayoutKey, epoch, book, mode].join("|");
-  /**
-   * The text laid out again (its screens counted again, a blank answered): the highlights are
-   * measured again. A page turn moves them with the text, so it is not one.
-   */
-  const hlLayoutKey = [
-    bookLayout,
-    bookLayoutKey,
-    epoch,
+  const contents = useReaderContents({
+    flow,
     book,
-    mode,
-    bookAt.screens,
+    complete,
+    epoch,
+    plan,
+    prefs,
+    outline,
+    bookmarks,
+    at,
+    bookAt,
+    charOfToken,
+    session,
+    pageRef,
+    bookRef,
+    scrollRef,
+    searchKeyRef,
+    noteWordsRef: noteWords,
+    focusAfterJumpRef: focusAfterJump,
+    contentsOpen,
+    setContentsOpen,
+    toggleContents,
+  });
+  const { bookLayoutKey, setJumpedTo } = contents;
+  const find = useReaderSearch({
+    data,
+    outline,
     blanks,
-    prefs.pages,
-  ].join("|");
-  const [selShownAt, setSelShownAt] = useState(selKey);
-  if (selShownAt !== selKey) {
-    setSelShownAt(selKey);
-    setSel(null);
-    setHlHeld(null);
-  }
+    flowPlans,
+    session,
+    book,
+    bookAt,
+    contents,
+    contentsOpen,
+    pageRef,
+  });
+
+  useFocusAfterJump({
+    focusAfterJumpRef: focusAfterJump,
+    at,
+    book,
+    contents,
+    charOfToken,
+    bare,
+    pageRef,
+  });
+
+  const selection = useReaderSelection({
+    textId,
+    data,
+    plans,
+    annotations,
+    flow,
+    book,
+    complete,
+    epoch,
+    mode,
+    blanks,
+    prefs,
+    screenWords,
+    bookAt,
+    contents,
+    pageRef,
+    noteWordsRef: noteWords,
+  });
   if (!data || !plan || data.analysisPending)
     return (
       <ReaderStates
@@ -1680,78 +651,39 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <HardTextNote onMode={setMode} onClose={closeHard} />
     ) : null;
   const pageBody = (
-    <>
-      {/* Every page shows as one flow, so the notice is for the whole text. */}
-      {mode === "cloze" && flowPlans.every((p) => p.clozes.length === 0) ? <ClozeEmpty /> : null}
-      <div key="flow" ref={setTurnEl} className="reader-turn">
-        {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
-        <HighlightLayer
-          highlights={placedHighlights}
-          pairs={pairMarks}
-          found={searchTint}
-          match={searchMark}
-          layoutKey={hlLayoutKey}
-        />
-        {side ? (
-          <SideBySide
-            key={`flow-${epoch}`}
-            text={data.text.content}
-            tokens={data.tokens}
-            plan={flowPlan ?? plan}
-            pairs={sentencePairs}
-            visibility={prefs.english}
-            notes={orderNotes}
-            selectedToken={selected}
-            onTokenClick={onTokenClick}
-            onSentenceOpen={(_sent, i) => {
-              onTokenClick(i);
-              setSentenceFor((cur) => ({ n: (cur?.n ?? 0) + 1, token: i }));
-            }}
-            sentenceAction={audio.sentenceButton}
-            {...(headings ? { headings } : {})}
-            highlighted={highlighted}
-          />
-        ) : (
-          <Reader
-            key={`flow-${epoch}`}
-            text={data.text.content}
-            tokens={data.tokens}
-            plans={flowPlans}
-            selectedToken={selected}
-            revealed={revealed}
-            mode={mode}
-            blanks={blanks}
-            glosses={glosses}
-            glossNotes={glossNotes}
-            {...(spotlights ? { spotlights } : {})}
-            spotlightCurrent={currentHitTokens}
-            marks={markLabels}
-            openMark={openMark?.sent ?? null}
-            onMarkClick={onMarkClick}
-            focusParagraphs={!book && prefs.highlightParagraph}
-            {...(headings ? { headings } : {})}
-            highlighted={highlighted}
-            onTokenClick={onTokenClick}
-            onClozeAnswer={session.onClozeAnswer}
-          />
-        )}
-        {/* Last, so the note marks come after the text in the focus order. */}
-        <NoteMarks highlights={placedHighlights} onNote={openNote} />
-      </div>
-      <ReaderEnd
-        textId={textId}
-        sourceRef={data.text.sourceRef}
-        book={book}
-        pageTaps={pageTaps}
-        finishing={finishing}
-        onFinish={() => void session.finishFlow()}
-      />
-    </>
+    <ReaderText
+      textId={textId}
+      data={data}
+      plan={plan}
+      flowPlan={flowPlan}
+      flowPlans={flowPlans}
+      headings={headings}
+      book={book}
+      epoch={epoch}
+      mode={mode}
+      blanks={blanks}
+      prefs={prefs}
+      selected={selected}
+      session={session}
+      english={english}
+      grammar={grammar}
+      openMark={openMark}
+      onMarkClick={onMarkClick}
+      selection={selection}
+      find={find}
+      audio={audio}
+      onTokenClick={onTokenClick}
+      setSentenceFor={setSentenceFor}
+    />
   );
 
   const showContents = flow && !complete;
   const ribbon = canBookmark
-    ? { marked: bookmarksHere.length > 0, label: ribbonLabel, onToggle: toggleBookmark }
+    ? {
+        marked: bookmarks.bookmarksHere.length > 0,
+        label: bookmarks.ribbonLabel,
+        onToggle: toggleBookmark,
+      }
     : null;
 
   return (
@@ -1781,14 +713,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onMode={setMode}
           grammar={{
             value: focusTopic,
-            topics: pickerTopics,
-            suggested: suggestedTopics,
-            onChange: chooseFocus,
+            topics: grammar.pickerTopics,
+            suggested: grammar.suggestedTopics,
+            onChange: grammar.chooseFocus,
             unavailable: grammarQ.isError,
-            count: screenHits.length,
-            current: hitOnScreen < 0 ? null : hitOnScreen,
-            canStep: focusHits.length > 0,
-            onStep: stepHit,
+            count: grammar.screenHits.length,
+            current: grammar.hitOnScreen < 0 ? null : grammar.hitOnScreen,
+            canStep: grammar.focusHits.length > 0,
+            onStep: grammar.stepHit,
           }}
           readingFocus={readingFocus}
           onReadingFocus={setReadingFocus}
@@ -1877,12 +809,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             justify={prefs.justify}
             lang={data.text.lang}
             margin={
-              bookmarkMarks.length > 0 && ribbonPlace !== null ? (
+              contents.bookmarkMarks.length > 0 && ribbonPlace !== null ? (
                 <MarginMarks
-                  marks={bookmarkMarks}
+                  marks={contents.bookmarkMarks}
                   topChar={ribbonPlace}
                   removable={canBookmark && !phoneWide()}
-                  onRemove={removeMark}
+                  onRemove={contents.removeMark}
                   charOf={charOfToken}
                 />
               ) : null
@@ -1902,104 +834,13 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             />
           </div>
         ) : null}
-        {sel && turnEl && selBounds ? (
-          <SelectionLayer
-            root={turnEl}
-            sel={sel}
-            bounds={selBounds}
-            onChange={setSel}
-            onDrag={setSelDragging}
-            onClose={closeSel}
-            area={selArea}
-            onAway={setSelAway}
-            quiet={translating && pairMarks.length > 0}
-            {...(selStyle ? { style: selStyle } : {})}
-          />
-        ) : null}
-        <SelectionBar
-          root={turnEl}
-          sel={hold.busy || selDragging ? null : sel}
-          onColor={highlightSel}
-          {...(selHeld !== undefined ? { held: selHeld } : {})}
-          onNote={() => {
-            setTranslateFor(null);
-            setNoteFor(notingSel ? null : sel);
-          }}
-          noting={notingSel}
-          onTranslate={() => {
-            setNoteFor(null);
-            setTranslateFor(translating ? null : sel);
-          }}
-          translating={translating}
-          paneId={trPaneId}
-          notePaneId={notePaneId}
-          {...(trAround ? { around: trAround } : {})}
-          onClose={closeSel}
-          onSide={onSelBarSide}
-          away={selAway}
-          area={sel ? selArea() : null}
-          {...(selStyle ? { style: selStyle } : {})}
-        >
-          {translating ? (
-            <TranslatePop
-              id={trPaneId}
-              textId={textId}
-              sents={selSents}
-              sentenceText={sentenceText}
-              {...(trLit ? { lit: trLit } : {})}
-              colorsUnder={colorsUnder}
-              onMarks={setPairMarks}
-            />
-          ) : notingSel ? (
-            <NotePop id={notePaneId} onSave={noteSel} onClose={() => setNoteFor(null)} />
-          ) : null}
-        </SelectionBar>
-        <HighlightBar
-          root={turnEl}
-          a={hold.busy || !hlOpen ? null : hlOpen.a}
-          sel={hlSel}
-          {...(hlHeld?.side ? { side: hlHeld.side } : {})}
-          paneId={notePaneId}
-          onColor={(c) => hlOpen && annotations.setColor(hlOpen.a, c)}
-          onNote={() => setNotingHl(notingOpenHl ? null : hlHeld)}
-          noting={notingOpenHl}
-          onRemove={() => {
-            if (!hlOpen) return;
-            doneHl();
-            annotations.remove([hlOpen.a], "You removed the highlight.");
-          }}
-          onClose={closeHl}
-          area={hlOpen ? selArea() : null}
-          {...(selStyle ? { style: selStyle } : {})}
-        >
-          {notingOpenHl && hlOpen ? (
-            <NotePop
-              id={notePaneId}
-              a={hlOpen.a}
-              onSave={(note) => {
-                annotations.setNote(hlOpen.a, note);
-                setNotingHl(null);
-              }}
-              onClose={() => setNotingHl(null)}
-            />
-          ) : null}
-        </HighlightBar>
-        <AnchoredPopover
-          anchor={openMarkData ? (openMark?.el ?? null) : null}
-          onClose={() => setOpenMark(null)}
-          label={openMarkData ? `Grammar: ${openMarkData.topic.title}` : "Grammar"}
-          measure={() => belowHits(openMarkData?.hits.flatMap((h) => h.tokens) ?? [])}
-          side="bottom"
-          className="gmark-pop"
-        >
-          {openMarkData ? (
-            <MarkCard
-              topic={openMarkData.topic}
-              note={openMarkData.hits[0]?.note}
-              onFocus={() => chooseFocus(openMarkData.topic)}
-            />
-          ) : null}
-        </AnchoredPopover>
+        <ReaderSelection textId={textId} annotations={annotations} selection={selection} />
+        <MarkPop
+          openMark={openMark}
+          openMarkData={grammar.openMarkData}
+          setOpenMark={setOpenMark}
+          chooseFocus={grammar.chooseFocus}
+        />
         {flow ? (
           <ReaderFloats
             marginRef={marginRef}
@@ -2017,187 +858,40 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           flowChar={flowChar}
           minutes={minutes}
           bookAt={bookAt}
-          ticks={ticks}
+          ticks={contents.ticks}
           onJump={(n) => bookRef.current?.go(n)}
         />
-        {inspectorEl
-          ? createPortal(
-              <>
-                <WordInspector
-                  entry={shown}
-                  loading={
-                    opened
-                      ? !openedEntry.data && !openedEntry.isError
-                      : selected !== null && !entry && !inspect.isError
-                  }
-                  error={
-                    opened && openedEntry.isError
-                      ? errorText(openedEntry.error)
-                      : selected !== null && inspect.isError
-                        ? errorText(inspect.error)
-                        : null
-                  }
-                  onRetry={() => void (opened ? openedEntry.refetch() : inspect.refetch())}
-                  headerAction={audio.wordButton(shown)}
-                  form={formInfo}
-                  card={
-                    shown
-                      ? dictionaryCard(
-                          shown,
-                          dict,
-                          audio.say,
-                          openWord,
-                          formInfo?.said.includes("…") ? (
-                            <p className="k-card-note" lang="nl">
-                              {formInfo.said} is one verb
-                            </p>
-                          ) : null,
-                          <PracticeStepLine wordKey={shown.key} />,
-                          actions.senseStudy(shown),
-                        )
-                      : undefined
-                  }
-                  backTo={
-                    opened
-                      ? { label: stack.at(-2) ?? entry?.lemma ?? "", onBack: backWord }
-                      : undefined
-                  }
-                  {...actions.props(shown)}
-                  wordExtra={
-                    shown && entry ? (
-                      <>
-                        <DictionaryMissing />
-                        {opened ? null : (
-                          <WordGrammar
-                            tokens={data.tokens}
-                            index={entry.tokenIndex}
-                            hits={hits}
-                            article={entry.article}
-                            onFocus={chooseFocus}
-                          />
-                        )}
-                      </>
-                    ) : null
-                  }
-                  {...(sentenceFor ? { sentenceFor } : {})}
-                  sentencePanel={
-                    entry && entry.sentence && tabSent !== undefined ? (
-                      <SentenceTab
-                        key={tabSent}
-                        tokens={data.tokens}
-                        sent={tabSent}
-                        text={data.text.content}
-                        sentence={entry.sentence}
-                        translation={entry.sentenceTranslation}
-                        pairs={tabPairs}
-                        grammar={sentenceGrammar}
-                        onFocusTopic={focusTopicById}
-                      />
-                    ) : (
-                      <SentencePanel
-                        sentence={entry?.sentence}
-                        translation={entry?.sentenceTranslation}
-                        grammar={sentenceGrammar}
-                        onFocusTopic={focusTopicById}
-                      />
-                    )
-                  }
-                />
-              </>,
-              inspectorEl,
-            )
-          : null}
+        {inspectorEl ? (
+          <ReaderCard
+            inspectorEl={inspectorEl}
+            data={data}
+            selected={selected}
+            card={card}
+            words={words}
+            audio={audio}
+            actions={actions}
+            hits={hits}
+            sentenceFor={sentenceFor}
+            english={english}
+            grammar={grammar}
+          />
+        ) : null}
       </div>
       {/* Beside the page, not in it: the panel keeps the app theme, as the bar and the word card
           do. Until the highlights come it has one tab. */}
       {showContents ? (
-        <>
-          <ContentsPanel
-            open={contentsOpen}
-            onClose={() => setContentsOpen(false)}
-            modal={phoneWide()}
-            startAt={contentsAt}
-            status={searchStatus(search)}
-            search={
-              <SearchField
-                value={searchQuery}
-                onChange={(q) => {
-                  setSearchQuery(q);
-                  setSearchAt(null);
-                  // Other words: the last jump's mark goes.
-                  setSearchMark(null);
-                }}
-                onEnter={() => {
-                  // What is typed now, not the search still waiting for the typing to stop.
-                  const first = flushSearch()?.groups[0]?.hits[0];
-                  if (first) jumpToHit(first);
-                }}
-              />
-            }
-            results={
-              search ? (
-                <SearchResults
-                  search={search}
-                  lang={data.text.lang}
-                  current={searchAt}
-                  {...(book ? { pageOf: (c: number) => hitPages.get(c) ?? null } : {})}
-                  onJump={jumpToHit}
-                />
-              ) : null
-            }
-            returnFocus={() =>
-              document
-                .querySelector<HTMLElement>(
-                  phoneWide() ? ".rbar-contents--phone" : ".rbar-contents--desk",
-                )
-                ?.focus({ preventScroll: true })
-            }
-            tabs={[
-              {
-                id: "contents",
-                label: "Contents",
-                panel: (
-                  <ContentsTab
-                    outline={outline}
-                    bookmarks={annotations.bookmarks}
-                    current={currentHeading}
-                    lang={data.text.lang}
-                    {...(book ? { pageOf: (c: number) => contentsPages.get(c) ?? null } : {})}
-                    onJump={jumpFromContents}
-                    onRemoveBookmark={(a) => annotations.remove([a], "You removed the bookmark.")}
-                  />
-                ),
-              },
-              {
-                id: "highlights",
-                label: "Highlights",
-                count: annotations.highlights.length,
-                panel: (
-                  <HighlightsTab
-                    outline={outline}
-                    highlights={annotations.highlights}
-                    content={data.text.content}
-                    lang={data.text.lang}
-                    onJump={(c) => jumpFromContents(c, { word: true })}
-                    footer={
-                      canExport ? (
-                        <ExportButton
-                          title={data.text.title}
-                          outline={outline}
-                          highlights={annotations.highlights}
-                          content={data.text.content}
-                        />
-                      ) : undefined
-                    }
-                  />
-                ),
-              },
-            ]}
-          />
-          {contentsOpen ? (
-            <div className="contents-scrim" aria-hidden onClick={() => setContentsOpen(false)} />
-          ) : null}
-        </>
+        <ReaderPanel
+          data={data}
+          book={book}
+          outline={outline}
+          annotations={annotations}
+          contentsOpen={contentsOpen}
+          setContentsOpen={setContentsOpen}
+          contentsAt={contentsAt}
+          contents={contents}
+          canExport={canExport}
+          find={find}
+        />
       ) : null}
     </ReaderLeave.Provider>
   );

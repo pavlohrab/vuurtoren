@@ -1,4 +1,7 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
+import { takeVolumeKeys } from "../../platform/volumeKeys.js";
+import type { BookHandle } from "./BookPages.js";
+import type { ScrollHandle } from "./ScrollFlow.js";
 
 /**
  * Elements that use the arrow keys themselves, so ← → do not turn the page there. A plain button
@@ -134,4 +137,32 @@ export function useReaderKeys(p: ReaderKeys): void {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+}
+
+/** What a step does in Book and in Scroll, and the volume keys. */
+export function useReaderStep({
+  stepRef,
+  book,
+  bookRef,
+  scrollRef,
+  volumeOn,
+}: {
+  /** Set here. */
+  stepRef: RefObject<(dir: 1 | -1) => void>;
+  book: boolean;
+  bookRef: RefObject<BookHandle | null>;
+  scrollRef: RefObject<ScrollHandle | null>;
+  volumeOn: boolean;
+}) {
+  // ← → and the volume keys turn the book's page, or scroll a screen.
+  useEffect(() => {
+    stepRef.current = (dir) => {
+      if (book) bookRef.current?.turn(dir);
+      else scrollRef.current?.step(dir);
+    };
+  });
+  useEffect(() => {
+    if (!volumeOn) return;
+    return takeVolumeKeys((dir) => stepRef.current(dir));
+  }, [volumeOn, stepRef]);
 }

@@ -3,13 +3,15 @@ import { useReaderLeave } from "./readerReturn.js";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { useState } from "react";
 import type { GrammarTopic } from "@app/content";
+import { AnchoredPopover } from "@app/ui";
 import { inline } from "../Markdown.js";
+import type { MarginMark } from "./grammarMarks.js";
 
 /**
  * What an open margin mark shows: the topic, this sentence's note, a one-line rule, a link to
  * the topic page and "Show in the text" (marks the topic all through the text).
  */
-export function MarkCard({
+function MarkCard({
   topic,
   note,
   onFocus,
@@ -217,5 +219,53 @@ export function FocusChip({
         <X size={14} aria-hidden />
       </button>
     </div>
+  );
+}
+
+/**
+ * Where a margin mark's popover goes: under the line of the last marked word, from the reading
+ * column's left edge, so the underlined words stay visible above it.
+ */
+function belowHits(tokens: readonly number[]): DOMRect {
+  const reader = document.querySelector(".k-reader")?.getBoundingClientRect();
+  let best: DOMRect | null = null;
+  for (const i of tokens) {
+    const r = document.querySelector(`.k-reader [data-i="${i}"]`)?.getBoundingClientRect();
+    if (r && (!best || r.bottom > best.bottom)) best = r;
+  }
+  if (!best || !reader) return reader ?? new DOMRect();
+  return new DOMRect(reader.left, best.top, 0, best.height);
+}
+
+/** The popover of the open margin mark. */
+export function MarkPop({
+  openMark,
+  openMarkData,
+  setOpenMark,
+  chooseFocus,
+}: {
+  openMark: { sent: number; el: HTMLElement } | null;
+  /** The open mark's topic and hits, or undefined when none is open. */
+  openMarkData: MarginMark | undefined;
+  setOpenMark: (open: null) => void;
+  chooseFocus: (topic: GrammarTopic) => void;
+}) {
+  return (
+    <AnchoredPopover
+      anchor={openMarkData ? (openMark?.el ?? null) : null}
+      onClose={() => setOpenMark(null)}
+      label={openMarkData ? `Grammar: ${openMarkData.topic.title}` : "Grammar"}
+      measure={() => belowHits(openMarkData?.hits.flatMap((h) => h.tokens) ?? [])}
+      side="bottom"
+      className="gmark-pop"
+    >
+      {openMarkData ? (
+        <MarkCard
+          topic={openMarkData.topic}
+          note={openMarkData.hits[0]?.note}
+          onFocus={() => chooseFocus(openMarkData.topic)}
+        />
+      ) : null}
+    </AnchoredPopover>
   );
 }
