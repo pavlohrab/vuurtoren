@@ -703,19 +703,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const word = splitMeaningKey(to).lemma;
       if (went !== undefined) ranks.set(word, Math.min(went, ranks.get(word) ?? Infinity));
     }
+    // An ignored word is in no count and no goal.
+    const ignored = new Set(
+      infos.flatMap((w) => (w.state === "ignored" && !moved.has(w.key) ? [w.key] : [])),
+    );
     const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
-    return [...keys].map((key) => {
-      const of = answers.get(key) ?? [];
-      return {
-        key,
-        rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
-        credit: creditRung(of, key, startDay, {
-          marked: marked.has(key),
-          cardKnown: known.has(key),
-        }),
-        use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
-      };
-    });
+    return [...keys]
+      .filter((key) => !ignored.has(key))
+      .map((key) => {
+        const of = answers.get(key) ?? [];
+        return {
+          key,
+          rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
+          credit: creditRung(of, key, startDay, {
+            marked: marked.has(key),
+            cardKnown: known.has(key),
+          }),
+          use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
+        };
+      });
   }
 
   /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
@@ -724,7 +730,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const word = (await repo.nativeWordsNow(lang)).get(key) ?? key;
     const meanings = word.includes("~") ? [] : await repo.meaningWords(lang, [word]);
     const rows = await rungRows([word, ...meanings.map((w) => w.key)]);
-    return Math.max(...rows.map((r) => r.credit)) as Rung;
+    return Math.max(0, ...rows.map((r) => r.credit)) as Rung;
   }
 
   async function practiceLadder(key?: string): Promise<PracticeLadder> {

@@ -1790,6 +1790,19 @@ describe("one credit rung for every word count", () => {
     expect(rows.map((r) => [r.key, r.credit])).toEqual([["fiets", 1]]);
   });
 
+  it("leaves an ignored word out of every count", async () => {
+    const kit = await setup([
+      right("huis", DAY0 + MIN),
+      right("huis", DAY0 + DAY + MIN),
+      knownCard("brug", 7000),
+      { type: "WordStateSet", lang: "nl", key: "huis", state: "ignored" },
+      { type: "WordStateSet", lang: "nl", key: "brug", state: "ignored" },
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    expect(await kit.services.wordRungs()).toEqual([]);
+    expect(await kit.services.creditRung("huis")).toBe(0);
+  });
+
   it("gives a merged word the best rank of its names, and so each of its meanings", async () => {
     const card = (key: string, id: number) => knownCard(key, id);
     const kit = await setup([
