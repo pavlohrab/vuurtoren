@@ -375,11 +375,9 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       await shot(page, SHOTS, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less" }).click();
-      // A tap on the line at the foot closes the sheet (the bar's title is the way back).
-      await withControls(page, async () => {
-        await page.locator(".book-left").click({ timeout: 2000 });
-        await expect(sheet).toHaveCount(0, { timeout: 2000 });
-      });
+      // A tap on plain text above the peek closes the sheet.
+      await page.locator(".book-vp").click({ position: { x: 3, y: 3 } });
+      await expect(sheet).toHaveCount(0);
     });
 
     test("a long word on the card: the speaker and the close button stay off the forms", async ({
@@ -926,8 +924,11 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
       // The word sheet's close button.
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
-      expect(await small(".inspector-head button", 44)).toEqual([]);
+      await expect(page.locator(CARD)).toBeVisible();
+      await page.waitForTimeout(500);
+      // The handle and Close.
+      await expect(page.locator(".k-sheet .k-sheet-strip button").first()).toBeVisible();
+      expect(await small(".k-sheet .k-sheet-strip button", 44)).toEqual([]);
     });
 
     test("phone type: 16px text, 14px supporting lines, nothing wider than the screen", async ({
