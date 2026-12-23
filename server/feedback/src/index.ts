@@ -70,11 +70,7 @@ interface R2Object {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 interface R2Bucket {
-  put(
-    key: string,
-    value: ArrayBuffer,
-    opts?: { httpMetadata?: { contentType?: string } },
-  ): Promise<unknown>;
+  put(key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   get(key: string): Promise<R2Object | null>;
   delete(keys: string | string[]): Promise<void>;
 }
@@ -185,12 +181,7 @@ async function sendUnsent(env: Env): Promise<void> {
         "image/jpeg",
         voice ? await voice.arrayBuffer() : null,
         "audio/webm",
-        {
-          screenshot: !!shot,
-          voice: !!voice,
-          missing: !!body.picture && !shot,
-          voiceMissing: !!body.voice && !voice,
-        },
+        { screenshot: !!shot, voice: !!voice, missing: !!body.picture && !shot, voiceMissing: !!body.voice && !voice },
       );
     } catch (e) {
       console.error(e);
@@ -199,10 +190,7 @@ async function sendUnsent(env: Env): Promise<void> {
     await env.DB.batch(
       messageId
         ? [
-            env.DB.prepare("UPDATE reports SET tg_message = ?, status = 'new' WHERE id = ?").bind(
-              messageId,
-              u.id,
-            ),
+            env.DB.prepare("UPDATE reports SET tg_message = ?, status = 'new' WHERE id = ?").bind(messageId, u.id),
             env.DB.prepare("DELETE FROM state WHERE what = 'unsent:' || ?").bind(u.id),
           ]
         : [
@@ -232,10 +220,8 @@ async function report(req: Request, env: Env): Promise<Response> {
     logFile instanceof File && logFile.size > 0
       ? (await logFile.arrayBuffer()).slice(-LIMITS.logBytes)
       : null;
-  if (shot && shot.size > LIMITS.screenshotBytes)
-    return json(413, { error: "The picture is too big." });
-  if (audio && audio.size > LIMITS.voiceBytes)
-    return json(413, { error: "The voice note is too long." });
+  if (shot && shot.size > LIMITS.screenshotBytes) return json(413, { error: "The picture is too big." });
+  if (audio && audio.size > LIMITS.voiceBytes) return json(413, { error: "The voice note is too long." });
   if (!hasContent(r, { screenshot: !!shot, voice: !!audio }))
     return json(400, { error: "Say what went wrong first." });
 
@@ -244,9 +230,7 @@ async function report(req: Request, env: Env): Promise<Response> {
     return json(200, { ok: true, id: r.id });
 
   const ip = await addressHash(req.headers.get("cf-connecting-ip") ?? "", env.SALT);
-  const recent = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM reports WHERE ip = ? AND created > ?",
-  )
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE ip = ? AND created > ?")
     .bind(ip, Date.now() - 3_600_000)
     .first<{ n: number }>();
   if ((recent?.n ?? 0) >= LIMITS.perHour)
@@ -258,9 +242,7 @@ async function report(req: Request, env: Env): Promise<Response> {
   const keep = async (file: string, bytes: ArrayBuffer | null, contentType: string | undefined) => {
     if (!bytes || !env.FILES) return false;
     try {
-      await env.FILES.put(`${r.id}/${file}`, bytes, {
-        httpMetadata: { contentType: contentType! },
-      });
+      await env.FILES.put(`${r.id}/${file}`, bytes, { httpMetadata: { contentType: contentType! } });
       return true;
     } catch (e) {
       console.error(e);
@@ -283,27 +265,16 @@ async function report(req: Request, env: Env): Promise<Response> {
       r.id,
       Date.now(),
       ip,
-      JSON.stringify({
-        ...r,
-        ...(shotBytes ? { picture: true } : {}),
-        ...(audioBytes ? { voice: true } : {}),
-      }),
+      JSON.stringify({ ...r, ...(shotBytes ? { picture: true } : {}), ...(audioBytes ? { voice: true } : {}) }),
       transcript,
       r.replyTo ?? null,
     )
     .run();
 
   await takeOver(env).catch((e) => console.error(e));
-  const messageId = await sendToPavlo(
-    env,
-    r,
-    transcript,
-    shotBytes,
-    shot?.type,
-    audioBytes,
-    audio?.type,
-    kept,
-  ).catch(() => null);
+  const messageId = await sendToPavlo(env, r, transcript, shotBytes, shot?.type, audioBytes, audio?.type, kept).catch(
+    () => null,
+  );
   // Telegram said no (an outage, a limit): the report stays "unsent" and the hourly job tries again.
   await env.DB.prepare("UPDATE reports SET tg_message = ?, status = ? WHERE id = ?")
     .bind(messageId, messageId ? "new" : "unsent", r.id)
@@ -333,9 +304,7 @@ async function topicFor(env: Env, r: Report): Promise<number | null> {
         message_thread_id: row.topic,
         name: topicTitle(r),
       });
-      await env.DB.prepare("UPDATE testers SET name = ? WHERE device = ?")
-        .bind(r.name, r.replyTo)
-        .run();
+      await env.DB.prepare("UPDATE testers SET name = ? WHERE device = ?").bind(r.name, r.replyTo).run();
     }
     return row.topic;
   }
@@ -430,10 +399,7 @@ async function sendToPavlo(
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
     if (topic) f.set("message_thread_id", String(topic));
-    f.set(
-      "caption",
-      [headline(r), preview, "The full report is in the file."].filter(Boolean).join("\n\n"),
-    );
+    f.set("caption", [headline(r), preview, "The full report is in the file."].filter(Boolean).join("\n\n"));
     f.set("reply_markup", JSON.stringify(buttons(r.id)));
     f.set("document", new Blob([text], { type: "text/plain" }), `${r.id}-feedback.txt`);
     sent = await send(env, "sendDocument", f, about);
@@ -453,19 +419,13 @@ async function sendToPavlo(
   }
   // Pavlo deleted the topic himself: the next hour makes a new one.
   if (topic && sent && topicGone(sent))
-    await env.DB.prepare("DELETE FROM topics WHERE chat = ? AND topic = ?")
-      .bind(env.TG_CHAT_ID, topic)
-      .run();
+    await env.DB.prepare("DELETE FROM topics WHERE chat = ? AND topic = ?").bind(env.TG_CHAT_ID, topic).run();
   const id = sent?.ok ? (sent.result?.message_id ?? null) : null;
-  if (id && shot && text.length > 1024)
-    lost = !(await photo(shot, "Screenshot", id).catch(() => null))?.ok;
+  if (id && shot && text.length > 1024) lost = !(await photo(shot, "Screenshot", id).catch(() => null))?.ok;
   if (id && lost && !noted)
-    await send(
-      env,
-      "sendMessage",
-      { chat_id: env.TG_CHAT_ID, ...where, reply_to_message_id: id, text: note },
-      about,
-    ).catch(() => null);
+    await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, ...where, reply_to_message_id: id, text: note }, about).catch(
+      () => null,
+    );
   if (id && kept.voiceMissing)
     await send(
       env,
@@ -512,13 +472,7 @@ async function sendToPavlo(
 }
 
 /** The log as a file under the report's message. If it does not arrive, Pavlo reads where it is. */
-async function sendLog(
-  env: Env,
-  r: Report,
-  messageId: number,
-  log: ArrayBuffer,
-  kept: boolean,
-): Promise<void> {
+async function sendLog(env: Env, r: Report, messageId: number, log: ArrayBuffer, kept: boolean): Promise<void> {
   const topic = await topicFor(env, r).catch(() => null);
   const f = new FormData();
   f.set("chat_id", env.TG_CHAT_ID);
@@ -580,11 +534,10 @@ interface TgUpdate {
     data?: string;
     message?: TgMessage;
   };
-  message?: TgMessage &
-    Partial<Record<(typeof NOT_TEXT)[number], unknown>> & {
-      text?: string;
-      reply_to_message?: { message_id: number };
-    };
+  message?: TgMessage & Partial<Record<(typeof NOT_TEXT)[number], unknown>> & {
+    text?: string;
+    reply_to_message?: { message_id: number };
+  };
 }
 
 async function telegram(req: Request, plain: Env): Promise<Response> {
@@ -621,23 +574,16 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
       )
         .bind(about.report ?? "", about.device, text, Date.now(), env.TG_CHAT_ID, m.message_id)
         .run();
-    if ((about.device || about.contact) && m.message_id)
-      await writeDown(env, m.message_id, about, true);
+    if ((about.device || about.contact) && m.message_id) await writeDown(env, m.message_id, about, true);
     // A confirmation that breaks must not make Telegram bring the message again.
     if (text && about.device) {
-      await send(
-        env,
-        "sendMessage",
-        { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." },
-        about,
-      ).catch((e) => console.error(e));
+      await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about).catch(
+        (e) => console.error(e),
+      );
     } else if (about.device && NOT_TEXT.some((kind) => m[kind])) {
-      await send(
-        env,
-        "sendMessage",
-        { ...under(env, m), text: "The sender gets only text. Write your answer as text." },
-        about,
-      ).catch((e) => console.error(e));
+      await send(env, "sendMessage", { ...under(env, m), text: "The sender gets only text. Write your answer as text." }, about).catch(
+        (e) => console.error(e),
+      );
     }
   }
   return ok;
@@ -727,15 +673,9 @@ async function questionFor(env: Env, device: string): Promise<Question> {
        (SELECT 1 FROM deleting d WHERE d.who = 'device:' || reply_to AND reports.created <= d.created)
        ORDER BY created DESC LIMIT 1`,
     ).bind(device),
-    env.DB.prepare(
-      "SELECT issue FROM reports WHERE reply_to = ? AND issue IS NOT NULL ORDER BY created",
-    ).bind(device),
+    env.DB.prepare("SELECT issue FROM reports WHERE reply_to = ? AND issue IS NOT NULL ORDER BY created").bind(device),
   ]);
-  const {
-    n,
-    newest,
-    unknown: old,
-  } = facts!.results[0] as { n: number; newest: number | null; unknown: number | null };
+  const { n, newest, unknown: old } = facts!.results[0] as { n: number; newest: number | null; unknown: number | null };
   const links = issues!.results.map((r) => String(r.issue));
   const text = n
     ? `This deletes ${allOf(n, "report")} from this sender in Telegram and at Cloudflare, with the pictures, voice notes and logs. It also deletes your answers and the sender's name. You can't undo it.`
@@ -748,13 +688,7 @@ async function questionFor(env: Env, device: string): Promise<Question> {
       ...(await unknown(env, !!old)),
       // Telegram takes 4096 characters.
       ...(links.length
-        ? [
-            [
-              links.length === 1 ? DELETE_ISSUE : DELETE_ISSUES,
-              ...links.slice(0, 40),
-              ...(links.length > 40 ? [`and ${links.length - 40} more`] : []),
-            ].join("\n"),
-          ]
+        ? [[links.length === 1 ? DELETE_ISSUE : DELETE_ISSUES, ...links.slice(0, 40), ...(links.length > 40 ? [`and ${links.length - 40} more`] : [])].join("\n")]
         : []),
     ],
     contacts: [],
@@ -777,10 +711,7 @@ async function questionForAddress(env: Env, address: string): Promise<Question |
     about: { contact: last.id },
     newest: last.id,
     text: `This deletes ${allOf(mine.length, "message")} from ${address}, in Telegram and at Cloudflare. You can't undo it.`,
-    notes: await unknown(
-      env,
-      mine.some((c) => c.created < since),
-    ),
+    notes: await unknown(env, mine.some((c) => c.created < since)),
     contacts: mine.map((c) => c.id),
   };
 }
@@ -836,19 +767,10 @@ async function askDelete(env: Env, m: TgMessage, text: string, about: About): Pr
 }
 
 /** Delete everything, or Cancel. */
-async function pressedDelete(
-  env: Env,
-  callback: string,
-  data: string,
-  at: TgMessage,
-): Promise<void> {
+async function pressedDelete(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
   // The press must not come again because an answer failed: it can be on its way already.
   const answer = (text?: string, more: { show_alert?: boolean } = {}) =>
-    tg(env, "answerCallbackQuery", {
-      callback_query_id: callback,
-      ...(text ? { text } : {}),
-      ...more,
-    }).catch(() => null);
+    tg(env, "answerCallbackQuery", { callback_query_id: callback, ...(text ? { text } : {}), ...more }).catch(() => null);
   const noButtons = () =>
     tg(env, "editMessageReplyMarkup", {
       chat_id: env.TG_CHAT_ID,
@@ -873,14 +795,10 @@ async function pressedDelete(
     if (device) q = await questionFor(env, device);
     who = `device:${device}`;
   } else {
-    const row = await env.DB.prepare("SELECT email FROM contacts WHERE id = ?")
-      .bind(newest)
-      .first<{ email: string }>();
+    const row = await env.DB.prepare("SELECT email FROM contacts WHERE id = ?").bind(newest).first<{ email: string }>();
     if (row) q = await questionForAddress(env, row.email);
   }
-  const running = await env.DB.prepare("SELECT created FROM deleting WHERE who = ?")
-    .bind(who)
-    .first();
+  const running = await env.DB.prepare("SELECT created FROM deleting WHERE who = ?").bind(who).first();
   if (q && q.newest > newest) {
     const asked = await askQuestion(env, at, q);
     if (asked) await noButtons();
@@ -906,11 +824,7 @@ async function pressedDelete(
     await send(
       env,
       "sendMessage",
-      {
-        chat_id: env.TG_CHAT_ID,
-        text: q.notes.join("\n\n"),
-        link_preview_options: { is_disabled: true },
-      },
+      { chat_id: env.TG_CHAT_ID, text: q.notes.join("\n\n"), link_preview_options: { is_disabled: true } },
       {},
     ).catch((e) => console.error(e));
   if (env.used) env.used.end = 34;
@@ -918,10 +832,7 @@ async function pressedDelete(
     ? await deleteSender(env, q.about.device)
     : await deleteContact(env, newest);
   const known = q.notes.some((n) => !n.startsWith(DELETE_ISSUE) && !n.startsWith(DELETE_ISSUES));
-  await answer(
-    left ? DELETE_GOES_ON : known ? DELETED_KNOWN : DELETED,
-    left ? { show_alert: true } : {},
-  );
+  await answer(left ? DELETE_GOES_ON : known ? DELETED_KNOWN : DELETED, left ? { show_alert: true } : {});
 }
 
 interface ReportRow {
@@ -936,27 +847,20 @@ const WARNING =
   "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
 const NOT_SHOWN = "Telegram did not show the issue. Try again.";
 const UNKNOWN = "We don't know if GitHub made the issue. Look on GitHub before you press again.";
-const UNFINISHED =
-  "We already asked GitHub to make this issue. If it is not on GitHub, try again in an hour.";
+const UNFINISHED = "We already asked GitHub to make this issue. If it is not on GitHub, try again in an hour.";
 
 /** A button under one of Pavlo's messages. Only "public" reaches GitHub. */
 async function pressed(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
   const [what, id = "", read] = data.split(":");
   const answer = (text?: string, more: { show_alert?: boolean } = {}) =>
-    tg(env, "answerCallbackQuery", {
-      callback_query_id: callback,
-      ...(text ? { text } : {}),
-      ...more,
-    });
+    tg(env, "answerCallbackQuery", { callback_query_id: callback, ...(text ? { text } : {}), ...more });
   const setButtons = (messageId: number, rows: object[][]) =>
     tg(env, "editMessageReplyMarkup", {
       chat_id: env.TG_CHAT_ID,
       message_id: messageId,
       reply_markup: { inline_keyboard: rows },
     });
-  const row = await env.DB.prepare(
-    "SELECT body, transcript, issue, tg_message, reply_to FROM reports WHERE id = ?",
-  )
+  const row = await env.DB.prepare("SELECT body, transcript, issue, tg_message, reply_to FROM reports WHERE id = ?")
     .bind(id)
     .first<ReportRow>();
   if (!row) {
@@ -976,9 +880,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
     await setButtons(at.message_id, []);
     await answer();
   } else if (what === "issue" || what === "public") {
-    const made = (url: string) => [
-      [issueButton(url), { text: "Done", callback_data: `done:${id}` }],
-    ];
+    const made = (url: string) => [[issueButton(url), { text: "Done", callback_data: `done:${id}` }]];
     if (row.issue) {
       await setButtons(at.message_id, made(row.issue));
       await answer("The issue is on GitHub.");
@@ -1014,9 +916,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
     try {
       url = await makeIssue(env, r, row.transcript);
       if (url)
-        await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?")
-          .bind(url, id)
-          .run();
+        await env.DB.prepare("UPDATE reports SET issue = ?, status = 'issue' WHERE id = ?").bind(url, id).run();
       else await env.DB.prepare("UPDATE reports SET status = 'new' WHERE id = ?").bind(id).run();
     } catch (e) {
       // The issue may be there: "making" stays, so that another press can't make a second one.
@@ -1026,14 +926,11 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       return;
     }
     if (!url) {
-      await answer(
-        "GitHub refused the issue. Check if the GitHub token is still valid, and then press Make it public again.",
-      );
+      await answer("GitHub refused the issue. Check if the GitHub token is still valid, and then press Make it public again.");
       return;
     }
     await setButtons(at.message_id, made(url));
-    if (row.tg_message && row.tg_message !== at.message_id)
-      await setButtons(row.tg_message, made(url));
+    if (row.tg_message && row.tg_message !== at.message_id) await setButtons(row.tg_message, made(url));
     await answer("The issue is on GitHub.");
   }
 }
@@ -1073,11 +970,7 @@ async function makeIssue(env: Env, r: Report, transcript: string | null): Promis
       "user-agent": "vuurtoren-feedback",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      title: issueTitle(r, transcript),
-      body: issueBody(r, transcript),
-      labels: issueLabels(r),
-    }),
+    body: JSON.stringify({ title: issueTitle(r, transcript), body: issueBody(r, transcript), labels: issueLabels(r) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (res.status >= 400 && res.status < 500) {
@@ -1100,9 +993,7 @@ async function replies(url: URL, env: Env): Promise<Response> {
   // Only the replies read here: one that came in meanwhile waits for the next ask.
   const ids = rows.results.map((r) => r.id);
   if (ids.length)
-    await env.DB.prepare(
-      `UPDATE replies SET delivered = ? WHERE id IN (${ids.map(() => "?").join(",")})`,
-    )
+    await env.DB.prepare(`UPDATE replies SET delivered = ? WHERE id IN (${ids.map(() => "?").join(",")})`)
       .bind(Date.now(), ...ids)
       .run();
   return json(200, {
@@ -1132,9 +1023,7 @@ async function contact(req: Request, env: Env): Promise<Response> {
   if ("bot" in read) return answer(200, { ok: true });
   if ("error" in read) return answer(400, { error: read.error });
   const ip = await addressHash(req.headers.get("cf-connecting-ip") ?? "", env.SALT);
-  const recent = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM contacts WHERE ip = ? AND created > ?",
-  )
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE ip = ? AND created > ?")
     .bind(ip, Date.now() - 3_600_000)
     .first<{ n: number }>();
   if ((recent?.n ?? 0) >= 5)
@@ -1151,9 +1040,7 @@ async function contact(req: Request, env: Env): Promise<Response> {
   // Telegram takes 4096 characters. A longer one comes as a file, like a long report.
   let sent;
   if (text.length <= 4096)
-    sent = await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text }, about).catch(
-      () => null,
-    );
+    sent = await send(env, "sendMessage", { chat_id: env.TG_CHAT_ID, text }, about).catch(() => null);
   else {
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
@@ -1163,9 +1050,7 @@ async function contact(req: Request, env: Env): Promise<Response> {
   }
   // Refused or broken: nothing stays, so that the visitor can send it again.
   if (!sent?.ok) {
-    await env.DB.prepare("DELETE FROM contacts WHERE id = ?")
-      .bind(row?.id ?? null)
-      .run();
+    await env.DB.prepare("DELETE FROM contacts WHERE id = ?").bind(row?.id ?? null).run();
     return answer(503, { error: "We could not send your message. Try again later." });
   }
   return answer(200, { ok: true });
