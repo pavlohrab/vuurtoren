@@ -569,6 +569,17 @@ describe("a card on hold", () => {
     expect(await onHold(d)).toBe(false);
   });
 
+  it("a file without any schedule or hold says nothing about holds", async () => {
+    // As Anki writes a file without scheduling: every card new, none on hold.
+    const words = (hold: boolean) =>
+      file(...Array.from({ length: 300 }, (_, i) => ({ id: 20 + i, answers: [], hold })));
+    const d = await one(async (x) => {
+      await bring(x, words(true));
+      expect(await bring(x, words(false))).toEqual([]);
+    });
+    expect((await tables(d)).cards.filter((c) => c["suspended"] === 1)).toHaveLength(300);
+  });
+
   it("an older file changes nothing", async () => {
     for (const now of [true, false]) {
       const d = await one(async (x) => {
