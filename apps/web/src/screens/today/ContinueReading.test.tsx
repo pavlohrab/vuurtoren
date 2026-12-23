@@ -6,8 +6,8 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { libraryCoverage } from "../Progress.js";
-import { shelfRows } from "./shelving.js";
-import { reviewMinutes } from "./TodayStrip.js";
+import { shelfRows } from "../library/shelving.js";
+import { reviewMinutes } from "../library/TodayStrip.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
 function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}) {
@@ -168,6 +168,33 @@ describe("Today: the Today strip", () => {
     answer([a, b]);
     expect(await within(today).findByText("Next to read")).toBeVisible();
     expect(within(today).getByRole("link", { name: "Tekst B" })).toBeVisible();
+  });
+
+  it("the cover of a text read to 55% has the line at 55%", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 11, pages: 20 });
+    setup({ listTexts: async () => [book] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    await within(today).findByText("Continue reading");
+    const line = today.querySelector<HTMLElement>(".today-progress")!;
+    expect(line.style.getPropertyValue("--done")).toBe("55%");
+  });
+
+  it("the cover is a link that a screen reader does not hear", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 2, pages: 5 });
+    setup({ listTexts: async () => [book] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    await within(today).findByText("Continue reading");
+    const cover = today.querySelector('a[aria-hidden="true"]')!;
+    expect(cover).toHaveAttribute("href", "/read/b");
+    expect(cover).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("with no text and no story: today's line", async () => {
+    setup({ listTexts: async () => [], storyShelf: async () => [] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    expect(
+      await within(today).findByText("Pick a story below, or add a text of your own."),
+    ).toBeVisible();
   });
 
   it("on an iPhone in Safari: add it to the Home Screen, once", async () => {
