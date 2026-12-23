@@ -119,14 +119,49 @@ describe("de-het from the starter nouns", () => {
     expect(asked(await lesson(kit))).toEqual(keys(1001, 1008));
   });
 
-  it("asks no noun the learner never met while the started ones make a lesson", async () => {
+  /** Asks a lesson on the n-th study day from the first. */
+  const onDay = async (kit: Awaited<ReturnType<typeof setup>>, n: number) => {
+    kit.clock.set(AT_9 + n * DAY);
+    return asked(await lesson(kit));
+  };
+  const among = (xs: readonly string[], list: readonly string[]) =>
+    xs.filter((k) => list.includes(k));
+
+  it("asks the known nouns that waited longest first", async () => {
+    const kit = await setup({ started: keys(21, 40) });
+    const first = await onDay(kit, 0);
+    const second = await onDay(kit, 1);
+    expect(among(second, first)).toEqual([]);
+    const later = await onDay(kit, 10);
+    const never = keys(21, 40).filter((k) => !first.includes(k) && !second.includes(k));
+    expect(later.slice(0, 4).sort()).toEqual(never);
+    expect(among(later.slice(4), first)).toHaveLength(4);
+  });
+
+  it("asks no unmet noun while enough known ones have waited 3 days", async () => {
     const kit = await setup({ started: keys(21, 30) });
-    const first = asked(await lesson(kit));
-    const second = asked(await lesson(kit));
-    // The two not shown yet come first, then others that were.
+    const first = await onDay(kit, 0);
+    const later = await onDay(kit, 3);
+    const left = keys(21, 30).filter((k) => !first.includes(k));
+    expect(later.slice(0, 2).sort()).toEqual(left);
+    expect(among(later, keys(21, 30))).toHaveLength(8);
+  });
+
+  it("lets a noun asked in the last 3 days wait behind 4 unmet ones at most", async () => {
+    const kit = await setup({ started: keys(21, 30) });
+    const first = await onDay(kit, 0);
+    const second = await onDay(kit, 2);
     const left = keys(21, 30).filter((k) => !first.includes(k));
     expect(second.slice(0, 2).sort()).toEqual(left);
-    expect(second.filter((k) => !keys(21, 30).includes(k))).toEqual([]);
+    expect(second.slice(2, 6)).toEqual(keys(1, 4));
+    expect(among(second.slice(6), first)).toHaveLength(2);
+  });
+
+  it("holds no unmet noun back while the learner knows fewer than 8", async () => {
+    const kit = await setup({ started: keys(21, 27) });
+    await onDay(kit, 0);
+    // The first lesson had the 7 and n1, so the next most common ones come.
+    expect(await onDay(kit, 1)).toEqual(keys(2, 9));
   });
 
   it("counts a noun marked known as one the learner knows", async () => {

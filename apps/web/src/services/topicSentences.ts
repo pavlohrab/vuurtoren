@@ -75,6 +75,19 @@ export function usedSentences(
   return hashes.size ? (sentence) => hashes.has(hashOf(sentence)) : undefined;
 }
 
+/** The study day a sentence was last in a lesson of the topic, 0 when not in the last 60 days. */
+export function usedDays(
+  storage: KeyValueStorage | undefined,
+  topicId: string,
+  now: number,
+): (sentence: string) => number {
+  const days = read(storage, USED_KEY)[topicId] ?? {};
+  return (sentence) => {
+    const day = days[hashOf(sentence)];
+    return recent(day, now) ? (day as number) : 0;
+  };
+}
+
 /** The sentences of a lesson made now; days older than 60 are dropped. */
 export function rememberUsed(
   storage: KeyValueStorage | undefined,

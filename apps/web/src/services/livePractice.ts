@@ -53,13 +53,14 @@ import {
   rememberServerExamples,
   rememberUsed,
   serverExamples,
+  usedDays,
   usedSentences,
 } from "./topicSentences.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
 import { topicOrder } from "./topicOrder.js";
-import { type StarterNoun, nounsToAsk, starterNouns } from "./starterNouns.js";
+import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns } from "./starterNouns.js";
 import {
   STEP_OF,
   stageOf,
@@ -1618,7 +1619,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * The starter nouns "de or het?" can ask: those the learner knows (a started card, or marked
    * known), then the open stop's. Three reads and the profile's.
    */
-  async function starterPool(lang: string, rng: () => number, shown?: (key: string) => boolean) {
+  async function starterPool(lang: string, rng: () => number) {
     if (!deps.starter) return { known: [], open: [] };
     const [words, stop, cards, infos] = await Promise.all([
       deps.starter.words(),
@@ -1637,7 +1638,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       known,
       ignored: new Set(of("ignored")),
       stop,
-      shown,
       rng,
     });
   }
@@ -1668,14 +1668,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
     lang: string,
     size: number,
     own: readonly Exercise[],
-    shown: ((key: string) => boolean) | undefined,
+    lastDay: (key: string) => number,
   ) {
     const rng = createRng(clock());
-    const pool = await starterPool(lang, rng, shown);
+    const pool = await starterPool(lang, rng);
     const taken = new Set(own.map((x) => splitMeaningKey(x.key).lemma));
     const free = (n: StarterNoun) => !taken.has(n.key);
     const known = pool.known.filter(free);
-    const asked = [...known, ...pool.open.filter(free)].slice(0, Math.max(0, size - own.length));
+    const asked = lessonNouns(
+      { known, open: pool.open.filter(free) },
+      {
+        size,
+        places: Math.max(0, size - own.length),
+        today: studyDayStart(clock()),
+        lastDay,
+      },
+    );
     const words = [...new Set([...asked, ...known])].map(nounData);
     const meanings = new Map([...asked, ...known].map((n) => [n.key, n.gloss]));
     const exercises = words.slice(0, asked.length).flatMap((w) => {
@@ -1841,7 +1849,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (used && session.length < least) session = build(material.sentences);
     let meanings: ReadonlyMap<string, string> = new Map<string, string>();
     if (asksStarterNouns(opts.topicId) && session.length < (opts.size ?? 10)) {
-      const more = await starterExercises(lang, opts.size ?? 10, session, used);
+      const lastDay = check ? () => 0 : usedDays(deps.storage, opts.topicId, clock());
+      const more = await starterExercises(lang, opts.size ?? 10, session, lastDay);
       session = [...session, ...more.exercises];
       const had = new Set(words.map((w) => w.key));
       input.words = [...words, ...more.words.filter((w) => !had.has(w.key))];
