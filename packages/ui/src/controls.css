@@ -137,25 +137,13 @@ label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
 
 /* A setting row's label (element 16). */
 label:has(> .k-switch-box) .k-control-label,
-label:has(> .k-switch-box) > .k-control-label,
 .k-setting .k-control-label {
   font-weight: 500;
-}
-.k-setting:has(:is(.k-switch, .k-checkbox)[aria-disabled="true"]) .k-control-label {
-  opacity: 0.45;
 }
 /* At large text a long word breaks and does not run off the page. */
 .k-control-label {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-/* NumberFlow keeps its number and the words after it on one line: the words may go under. */
-.k-count number-flow-react {
-  max-width: 100%;
-  white-space: normal;
-}
-.k-count number-flow-react::part(number) {
-  white-space: nowrap;
 }
 
 /* Forced colors paint a field that is off like one that is on: the system's gray says it. The

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { Meter } from "./Meter.js";
 
 export interface SlipProps {
   title: string;
@@ -40,7 +41,7 @@ export function Slip({ title, big, words, missed, line, onOpen, busy, error, met
             <span className="k-slip-w" lang="nl">
               {missed
                 ? words.map((word, i) => (
-                    <Fragment key={word}>
+                    <Fragment key={i}>
                       {i ? ", " : null}
                       <u>{word}</u>
                     </Fragment>
@@ -49,11 +50,7 @@ export function Slip({ title, big, words, missed, line, onOpen, busy, error, met
             </span>
           ) : null}{" "}
           {line ? <span className="k-slip-line">{line}</span> : null}
-          {meter === undefined ? null : (
-            <span className="k-meter" aria-hidden="true">
-              <i style={{ width: `${meter}%` }} />
-            </span>
-          )}
+          {meter === undefined ? null : <Meter value={meter} />}
         </span>
         {busy ? <span className="k-spinner" aria-hidden="true" /> : null}
       </button>

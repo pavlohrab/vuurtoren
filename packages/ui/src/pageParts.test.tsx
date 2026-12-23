@@ -1,6 +1,6 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { SectionHead } from "./SectionHead.js";
 import { SettingRow } from "./SettingRow.js";
 import { Slip } from "./Slip.js";
 import { Switch } from "./Switch.js";
+import { cssRules } from "./test-fixtures.js";
 
 /** A style sheet's text without its comments. Tests run from packages/ui. */
 const css = (name: string) =>
@@ -74,7 +75,7 @@ describe("Slip", () => {
       />,
     );
     expect(screen.getByText("lopen").closest("[lang]")).toHaveAttribute("lang", "nl");
-    expect(container.querySelector(".k-meter")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector(".k-share")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   });
   it("when busy says so, takes no press and keeps its name", async () => {
@@ -85,6 +86,17 @@ describe("Slip", () => {
     expect(slip).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(slip);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("keeps its meter between 0 and 100", () => {
+    const { container } = render(<Slip title="Word order" meter={140} onOpen={vi.fn()} />);
+    expect(container.querySelector<HTMLElement>(".k-share > i")!.style.width).toBe("100%");
+  });
+  it("takes the same word twice", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<Slip title="Your mistakes" words={["bank", "bank"]} missed onOpen={vi.fn()} />);
+    expect(screen.getAllByText("bank")).toHaveLength(2);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
   it("shows its error outside the button", () => {
     render(
@@ -189,6 +201,36 @@ describe("NoticeLine", () => {
   });
 });
 
+describe("the names of the new parts", () => {
+  /** Every style sheet under `dir`. */
+  const sheets = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? sheets(join(dir, e.name))
+        : e.name.endsWith(".css")
+          ? [join(dir, e.name)]
+          : [],
+    );
+  /** The classes a sheet gives a look of their own: a selector that is one class and no more. */
+  const named = (file: string) =>
+    cssRules(readFileSync(file, "utf8"))
+      .flatMap((r) => r.selector.split(","))
+      .map((s) => s.trim())
+      .filter((s) => /^\.[\w-]+$/.test(s));
+
+  it.each(["src/pageParts.css", "src/lessonFrame.css"])(
+    "%s takes no name that is in use",
+    (own) => {
+      const others = [...sheets("src"), ...sheets("../../apps/web/src")].filter((f) => f !== own);
+      expect(others.length).toBeGreaterThan(20);
+      const taken = new Set(others.flatMap(named));
+      const names = named(own);
+      expect(names.length).toBeGreaterThan(10);
+      expect(names.filter((n) => taken.has(n))).toEqual([]);
+    },
+  );
+});
+
 describe("the findings of the look review", () => {
   it("5: the menu sheet's list has no line at its top and its end", () => {
     expect(css("sheet.css")).toMatch(/\.k-sheet--menu \.k-list \{[^}]*border-top: 0/);
@@ -216,7 +258,7 @@ describe("the findings of the look review", () => {
     expect(css("controls.css")).toMatch(
       /\.k-control-label \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere/,
     );
-    expect(css("controls.css")).toMatch(/\.k-count number-flow-react \{[^}]*white-space: normal/);
+    expect(css("pageParts.css")).toMatch(/\.k-count number-flow-react \{[^}]*white-space: normal/);
   });
   it("12: a field that is off is gray in forced colors", () =>
     expect(css("controls.css")).toMatch(

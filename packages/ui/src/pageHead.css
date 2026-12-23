@@ -75,3 +75,7 @@
   .k-btn.k-btn--icon.k-btn--secondary {
   border-color: transparent;
 }
+/* A notice line under the head: the head's rule is its top line already (pageParts.css). */
+.k-pagehead + .k-noteline:not([data-tone="problem"]) {
+  border-top: 0;
+}

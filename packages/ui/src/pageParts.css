@@ -1,5 +1,6 @@
 /* The parts of a page: Plate.tsx, Slip.tsx, SectionHead.tsx, RowLink.tsx, SettingRow.tsx,
-   Meter.tsx and NoticeLine.tsx. They are used on pages with data-look="0.5" only. */
+   Meter.tsx and NoticeLine.tsx. They are used on pages with data-look="0.5" only. Count.tsx, which
+   every page uses, has its wrapping here. */
 
 /* ---------- Plate ---------- */
 .k-plate {
@@ -80,7 +81,7 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
-.k-slip .k-meter {
+.k-slip .k-share {
   margin-top: 2px;
 }
 /* Busy: the spinner lies over the faded words, so the slip keeps its size. */
@@ -100,24 +101,35 @@
 }
 
 /* ---------- Meter ---------- */
-.k-meter {
+/* Not .k-meter, which is CoverageMeter's (styles.css). */
+.k-share {
   display: block;
   height: 4px;
   background: var(--line-strong);
 }
-.k-meter > i {
+.k-share > i {
   display: block;
   height: 100%;
   background: var(--known);
 }
 @media (forced-colors: active) {
-  .k-meter {
+  .k-share {
     border: 1px solid CanvasText;
   }
-  .k-meter > i {
+  .k-share > i {
     forced-color-adjust: none;
     background: Highlight;
   }
+}
+
+/* ---------- Count ---------- */
+/* NumberFlow keeps its number and the words after it on one line: the words may go under. */
+.k-count number-flow-react {
+  max-width: 100%;
+  white-space: normal;
+}
+.k-count number-flow-react::part(number) {
+  white-space: nowrap;
 }
 
 /* ---------- Section head ---------- */
@@ -178,6 +190,10 @@
   position: absolute;
   inset: 0;
 }
+/* Its control is off: the label dims too, as beside a switch (controls.css). */
+.k-setting:has(:is(.k-switch, .k-checkbox)[aria-disabled="true"]) .k-control-label {
+  opacity: 0.45;
+}
 .k-setting-control {
   position: relative;
   z-index: 1;
@@ -204,10 +220,6 @@
   border-bottom: 1px solid var(--line-strong);
   color: var(--ink);
   font-size: 13px;
-}
-/* Under the page head's rule there is one rule already. */
-.k-pagehead + .k-noteline:not([data-tone="problem"]) {
-  border-top: 0;
 }
 .k-noteline[data-tone="problem"] {
   border-top: 2px solid var(--danger);
