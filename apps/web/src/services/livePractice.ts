@@ -192,6 +192,8 @@ export interface LivePracticeDeps {
   };
   /** Resolves when nothing of the day's list is being counted. */
   dayCounted?: () => Promise<void>;
+  /** Makes the day's list when there is none. Waits for no count, and for a sync only a moment. */
+  dayListed?: () => Promise<void>;
   now?: () => number;
   /**
    * The bundled stories' analysis: forms seen there fill in where the language server gives none
@@ -2467,7 +2469,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const lang = await deps.lang();
     const now = clock();
     if (opts.kinds) return lessonOfKinds(opts.kinds, opts, lang, now);
-    if (opts.dueOnly && !opts.keys) return openDueLesson(opts, lang, now);
+    if (opts.dueOnly && !opts.keys) return openDueLesson(opts, lang);
     if (opts.keys && !opts.dueOnly) {
       const { skills } = opts;
       const left = skills ? ALL_SKILLS.filter((sk) => !skills.includes(sk)) : [];
@@ -2483,11 +2485,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** The lesson of due words that was counted, or a new one when they changed since. */
-  async function openDueLesson(
-    opts: PracticeOptions,
-    lang: string,
-    now: number,
-  ): Promise<Exercise[]> {
+  async function openDueLesson(opts: PracticeOptions, lang: string): Promise<Exercise[]> {
+    // The lesson goes by the rules of the day's list. Without them it can be empty.
+    if (deps.dayListed && !(await repo.planAt(lang, clock())))
+      await deps.dayListed().catch((e: unknown) => {
+        console.warn("The lesson starts without the day's list:", e);
+      });
+    const now = clock();
     const ask: LessonAsk = {
       ...(opts.size !== undefined ? { size: opts.size } : {}),
       ...(opts.skills ? { skills: opts.skills } : {}),

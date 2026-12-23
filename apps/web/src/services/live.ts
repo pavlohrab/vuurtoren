@@ -300,6 +300,7 @@ export function createLiveServices(
     optimizer: workerOptimizer,
     evidence,
     dayCounted: () => today.dayCounted(),
+    dayListed: () => today.dayListed(),
     // Forms seen in the bundled stories, for blanks without the language server.
     storyTokens: async () => (await loadStories()).map((s) => s.tokens),
   });

@@ -1230,6 +1230,75 @@ describe("the count of Practice on the first opening of a day, while a sync runs
     );
   });
 
+  describe.each<[string, Skill, string]>([
+    ["verb forms", "form", "form-cloze"],
+    ["de or het", "gender", "gender"],
+  ])("Start on Practice before the day's list is there, 8 due as %s", (_name, skill, kind) => {
+    const start = async (kit: TodayKit) =>
+      graded(await kit.practice.startPractice({ ...ask, dueOnly: true }));
+
+    it("waits for the list, which waits for the sync", async () => {
+      const kit = await setUp(skill, kind, slow);
+      expect(await start(kit)).toHaveLength(8);
+      expect((await kit.practice.practiceOverview(ask)).due).toBe(8);
+    });
+
+    it("a sync that hangs holds it up for 2 seconds, and not again", async () => {
+      const kit = await setUp(skill, kind, () => new Promise(() => undefined));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        const first = await waited(() => start(kit));
+        expect(first.result).toHaveLength(8);
+        expect(first.ms).toBeLessThanOrEqual(2000);
+        const again = await waited(() => start(kit));
+        expect([again.result.length, again.ms]).toEqual([8, 0]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it("the lesson stays the same with a slow server and another sync before Start", async () => {
+    const device = (deviceId: string, keys: string[], o: Partial<Kit> = {}) =>
+      todaySetup({
+        deviceId,
+        starter: [],
+        events: [
+          ...usedApp(),
+          ...keys.map((key, i) =>
+            answered(key, DAY0 - 2 * DAY + i, { skill: "gender", kind: "gender", due: DAY0 + i }),
+          ),
+        ],
+        gloss: async (lemmas) => {
+          await new Promise((done) => setTimeout(done, 100));
+          return bare([]).dictionary!(lemmas);
+        },
+        practice: { data: bare([]).data!, canHear: async () => false },
+        ...o,
+      });
+    const other = await device("e", []);
+    let syncing: Promise<void> | null = null;
+    const kit: TodayKit = await device("d", names("woord", 11), {
+      deps: { synced: () => (syncing ??= slow().then(() => sync(kit, other))) },
+    });
+    const [, { due }] = await Promise.all([
+      kit.services.today(),
+      kit.practice.practiceOverview({ ...ask, size: 20 }),
+    ]);
+    await kit.services.todayCounted();
+    const { next } = (await kit.services.today())!;
+    expect(syncing).not.toBeNull();
+    expect([due, next]).toEqual([11, { index: 1, of: 1, left: 11, done: 0 }]);
+    await sync(kit, other);
+    const practice = await kit.practice.startPractice({ ...ask, size: 20, dueOnly: true });
+    expect(graded(practice)).toHaveLength(11);
+    await sync(kit, other);
+    const asked = graded((await kit.services.startToday())!.exercises);
+    expect(asked).toHaveLength(11);
+    for (const e of asked) await answer(kit, e);
+    expect((await kit.services.today())!.progress).toMatchObject({ done: 11, finished: true });
+  });
+
   it("Start waits for no count, and the day's count not for that of Practice", async () => {
     let end = () => {};
     const synced = new Promise<void>((done) => (end = done));
