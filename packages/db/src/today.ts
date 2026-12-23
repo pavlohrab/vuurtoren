@@ -354,20 +354,26 @@ export async function practiceHistory(
 }
 
 /** See `Repository.lastUsed`. */
-export async function lastUsed(driver: SqlDriver, lang: string): Promise<LastUsed> {
-  const newest = async (sql: string) => (await driver.exec(sql, [lang]))[0];
+export async function lastUsed(
+  driver: SqlDriver,
+  lang: string,
+  until = Number.MAX_SAFE_INTEGER,
+): Promise<LastUsed> {
+  const newest = async (sql: string) => (await driver.exec(sql, [lang, until]))[0];
   const exam = await newest(
     `SELECT json_extract(payload, '$.part') AS part, json_extract(payload, '$.at') AS at FROM events
       WHERE type = 'ExamAttempt' AND json_extract(payload, '$.lang') = ?
+        AND json_extract(payload, '$.at') <= ?
       ORDER BY 2 DESC, id DESC LIMIT 1`,
   );
   const talk = await newest(
     `SELECT max(created_at) AS at FROM events
-      WHERE type = 'ConversationStarted' AND json_extract(payload, '$.lang') = ?`,
+      WHERE type = 'ConversationStarted' AND json_extract(payload, '$.lang') = ?
+        AND created_at <= ?`,
   );
   const topic = await newest(
     `SELECT topic, at FROM practice_answers
-      WHERE lang = ? AND from_topic = 1 AND topic IS NOT NULL AND plan_refs IS NULL
+      WHERE lang = ? AND from_topic = 1 AND topic IS NOT NULL AND plan_refs IS NULL AND at <= ?
       ORDER BY at DESC, id DESC LIMIT 1`,
   );
   return {
