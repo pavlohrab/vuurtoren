@@ -87,6 +87,35 @@ const ownText = (textId: string, content: string): AppEvent => ({
   source: { kind: "paste" },
 });
 
+type TestKit = Awaited<ReturnType<typeof setup>>;
+
+/** A text's sentences and their words, as the language server gives them: one ends at a blank line too. */
+const split = (content: string): string[][] =>
+  content
+    .split(/\n\s*\n|(?<=[.!?…]["”]?)\s+/u)
+    .map((s) => s.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? []);
+
+/** Stores the analysis of a text: the words of each of its sentences. */
+async function analyze(
+  kit: TestKit,
+  textId: string,
+  content: string,
+  sentences: string[][] = split(content),
+) {
+  let at = 0;
+  const tokens = sentences.flatMap((words, sent) =>
+    words.map((text) => {
+      const start = content.indexOf(text, at);
+      at = start + text.length;
+      return { text, lemma: text, alt_lemmas: [], sent, start, end: at };
+    }),
+  ) as unknown as AnalyzedToken[];
+  const saved = await kit.repo.saveTextAnalysis({
+    ...{ textId, contentHash: contentHash(content), tokens },
+  });
+  expect(saved).toBe(true);
+}
+
 const SLUG = "de-kat-van-iedereen";
 
 describe("the numbers of the postcard", () => {
@@ -273,26 +302,49 @@ describe("the sentence of the postcard", () => {
     expect((await kit.services.weekPostcard(MON1))!.sentence!.text).toBe("De zin loopt door.");
   });
 
-  /** Stores the analysis of a text: the words of each of its sentences. */
-  async function analyze(
-    kit: Awaited<ReturnType<typeof setup>>,
-    textId: string,
-    content: string,
-    sentences: string[][],
-  ) {
-    let at = 0;
-    const tokens = sentences.flatMap((words, sent) =>
-      words.map((text) => {
-        const start = content.indexOf(text, at);
-        at = start + text.length;
-        return { text, lemma: text, alt_lemmas: [], sent, start, end: at };
-      }),
-    ) as unknown as AnalyzedToken[];
-    const saved = await kit.repo.saveTextAnalysis({
-      ...{ textId, contentHash: contentHash(content), tokens },
+  /** The sentence for one text read whole, after an analysis on this device. */
+  async function sentenceOf(content: string, outline?: number[]) {
+    const text = ownText("a", content) as Extract<AppEvent, { type: "TextImported" }>;
+    const headings = outline?.map((char) => ({ level: 1 as const, text: "", char }));
+    const kit = await setup({
+      events: [
+        ...topicDay,
+        headings ? { ...text, outline: headings } : text,
+        ...seen("a", [[0, content.length]], SAT1),
+      ],
     });
-    expect(saved).toBe(true);
+    await analyze(kit, "a", content);
+    return (await kit.services.weekPostcard(MON1))!.sentence?.text ?? null;
   }
+
+  it("is never a heading", async () => {
+    expect(await sentenceOf("Hoofdstuk 3\n\nHet was laat.")).toBe("Het was laat.");
+    // One with a question mark is known by the outline of the text.
+    const asked = "Waar is de kat?\n\nHet was laat.";
+    expect(await sentenceOf(asked, [0])).toBe("Het was laat.");
+    expect(await sentenceOf(asked)).toBe("Waar is de kat?");
+  });
+
+  it("ends like a sentence, also with a closing quote or bracket after it", async () => {
+    for (const end of ["Het was laat!", "Was het laat?", "Het was laat…", "Hij zei: “Laat.”"])
+      expect(await sentenceOf(`Een kop\n\n${end}`)).toBe(end);
+    expect(await sentenceOf("Een kop\n\n(Het was laat.)")).toBe("(Het was laat.)");
+    expect(await sentenceOf("Alleen een kop")).toBeNull();
+  });
+
+  it("comes from the range before when the last one has only a heading", async () => {
+    const content = "Het was laat.\n\nHoofdstuk 3";
+    const kit = await setup({
+      events: [
+        ...topicDay,
+        ownText("a", content),
+        ...seen("a", [[0, 13]], FRI1),
+        ...seen("a", [[15, content.length]], SAT1),
+      ],
+    });
+    await analyze(kit, "a", content);
+    expect((await kit.services.weekPostcard(MON1))!.sentence!.text).toBe("Het was laat.");
+  });
 
   it("goes by the sentences of the text's analysis", async () => {
     const content = "Dhr. Jansen komt om half vier.";
