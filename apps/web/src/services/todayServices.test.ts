@@ -34,11 +34,20 @@ afterEach(closeAll);
 describe("the contract of Today's data", () => {
   it("every service answers before its task is done", async () => {
     const { services } = await todaySetup();
-    expect(await services.slips("today")).toEqual({
+    const slips = await services.slips("today");
+    expect(slips.more!.keys).toHaveLength(10);
+    expect(slips).toEqual({
       met: null,
       mistakes: null,
-      more: null,
-      topics: [],
+      more: { ...slips.more, usedToday: false },
+      topics: [
+        {
+          id: "dates-and-time",
+          title: "Dates, days and telling the time",
+          percent: null,
+          state: "new",
+        },
+      ],
     });
     expect(await services.todayFirst()).toBe("lesson");
     expect(await services.weather()).toBeNull();
@@ -51,7 +60,11 @@ describe("the contract of Today's data", () => {
       [],
       [],
     ]);
-    expect(await s.startMoreWords()).toEqual([]);
+    const slip = (await s.slips("today")).more!;
+    const lesson = await s.startMoreWords();
+    expect(new Set(lesson.flatMap((e) => (e.kind === "pairs" ? [] : [e.key])))).toEqual(
+      new Set(slip.keys),
+    );
     expect([await s.commonWordsAgain(), await s.firstWeek()]).toEqual([false, false]);
     expect([
       await s.weekPostcard(DAY0),

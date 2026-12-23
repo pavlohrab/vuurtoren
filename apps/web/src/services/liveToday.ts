@@ -89,8 +89,8 @@ export interface LiveTodayDeps {
       refs: readonly ItemRef[],
       opts: { noVoice: boolean; read?: RefFacts },
     ): Promise<Set<ItemRef>>;
-    /** The same for named words, with the text they were tapped in. */
-    askableKeys?(keys: readonly string[], textId?: string): Promise<Set<string>>;
+    /** The same for named words, with the text they were tapped in; null reads no text. */
+    askableKeys?(keys: readonly string[], textId?: string | null): Promise<Set<string>>;
     /** The words with their article, as far as this device knows. Without it the words alone. */
     wordNames?(keys: readonly string[]): Promise<string[]>;
     /** The open question to the server for the English of words that it was not asked about before. */

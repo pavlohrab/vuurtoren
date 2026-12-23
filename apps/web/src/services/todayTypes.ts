@@ -69,6 +69,7 @@ export interface GrammarSlip {
 export interface Slips {
   met: (Slip & { textId: string; title: string }) | null;
   mistakes: Slip | null;
+  /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
   topics: GrammarSlip[];
 }
@@ -130,7 +131,11 @@ export interface TodayDataServices {
   storyEnd(textId: string): Promise<{ knows90: boolean; levelLine: boolean }>;
   storyEndSeen(): Promise<void>;
   slips(place: "today" | "practice"): Promise<Slips>;
-  startMoreWords(): Promise<Exercise[]>;
+  /**
+   * A lesson of the words that `more` names, with one exercise for each. A call while it is being
+   * made gets the same lesson.
+   */
+  startMoreWords(opts?: TodayOptions): Promise<Exercise[]>;
 }
 
 /** What each of the files behind Today's data gets. */

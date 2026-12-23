@@ -1496,8 +1496,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       hears: () => Promise<boolean>;
       /** Kinds that a word cannot get. */
       cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
-      /** The text the words were tapped in. */
-      textId?: string | undefined;
+      /** The text the words were tapped in. With null only what needs no text and no voice counts. */
+      textId?: string | null | undefined;
       /** The merged names, when they were read already. */
       moved?: ReadonlyMap<string, string>;
     },
@@ -1522,7 +1522,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
     if (take(await described(async () => ({})), { cannot: silent })) return found;
     const words = await described(englishHere);
-    if (take(words, { cannot: silent })) return found;
+    if (take(words, { cannot: silent }) || o.textId === null) return found;
     const heard = await o.hears();
     if (heard && take(words, { cannot })) return found;
     if (
@@ -1565,10 +1565,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The words of `keys` that this device can ask now; a lesson that names them has an exercise for
-   * each. `textId` is the text they were tapped in. The switches do not count, as a named word is asked
-   * whatever is off.
+   * each. `textId` is the text they were tapped in; with null no text is read, and a word that can
+   * only be heard is left out. The switches do not count, as a named word is asked whatever is off.
    */
-  async function askableKeys(keys: readonly string[], textId?: string): Promise<Set<string>> {
+  async function askableKeys(
+    keys: readonly string[],
+    textId?: string | null,
+  ): Promise<Set<string>> {
     const lang = await deps.lang();
     const moved = await repo.nativeWordsNow(lang);
     const infos = await repo.wordsByKeys(lang, [...namedWords(keys, moved)]);

@@ -2,21 +2,34 @@
  * The slips of words and grammar, for Optional on Today and for Practice. Everything is read from the
  * database, so the slips are the same after a restart and on another device.
  */
+import { grammarTopic } from "@app/content";
 import {
   type DayPlan,
+  type Exercise,
   type Tap,
   metExtra,
   mistakesExtra,
   mondayFirst,
   parseRef,
+  ref,
   splitMeaningKey,
   studyDayStart,
   wordsHere,
 } from "@app/core";
 import type { NativeCardFacts, WordInfo } from "@app/db";
 import { addDays } from "./todayDays.js";
-import { orElse } from "./todayInput.js";
-import type { Slip, Slips, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import { routePlace } from "./routePlace.js";
+import { newWordOrder, orElse } from "./todayInput.js";
+import type {
+  GrammarSlip,
+  Slip,
+  Slips,
+  TodayDataDeps,
+  TodayDataServices,
+  TodayOptions,
+} from "./todayTypes.js";
+import { topicOrder } from "./topicOrder.js";
 
 /** Fewest words of a slip, and the text whose tapped words are taken. */
 const PLACES = {
@@ -26,6 +39,10 @@ const PLACES = {
 type Place = (typeof PLACES)[keyof typeof PLACES];
 /** The words a slip shows. */
 const SHOWN = 3;
+/** The words of More new words. */
+const MORE = 10;
+/** The topics on Practice. */
+const TOPICS = 3;
 const NONE: ReadonlySet<string> = new Set();
 
 /** Monday 4:00 of the week that `now` is in. */
@@ -74,7 +91,7 @@ export function createTodaySlips(
     return (await orElse(() => deps.list.reviewPlan(), null))?.plan ?? null;
   }
 
-  /** What both slips of words go by. */
+  /** What the slips of words go by. */
   async function readWords(lang: string) {
     const here = wordsHere(await deps.profile());
     const plan = here ? await planNow(lang) : null;
@@ -96,6 +113,10 @@ export function createTodaySlips(
       wordsOf(infos.filter((w) => w.state === state).map((w) => w.key));
     const listed = (plan?.steps ?? []).flatMap((s) => s.items).map(parseRef);
     return {
+      here,
+      plan,
+      infos,
+      fresh,
       moved,
       wordOf,
       cards,
@@ -137,7 +158,10 @@ export function createTodaySlips(
     return ids.map((id) => keyOf.get(id) ?? null);
   }
 
-  const askable = async (keys: readonly string[], textId?: string): Promise<ReadonlySet<string>> =>
+  const askable = async (
+    keys: readonly string[],
+    textId?: string | null,
+  ): Promise<ReadonlySet<string>> =>
     (await deps.practice.askableKeys?.(keys, textId)) ?? new Set(keys);
 
   async function slipOf(keys: string[]): Promise<Slip> {
@@ -213,6 +237,135 @@ export function createTodaySlips(
     return found && slipOf(found.keys);
   }
 
+  /**
+   * Whether a word outside the day's list got its card today, in a lesson or on Review. `today` has
+   * the ids of the cards answered today. A meaning is a word of its own here. It is read from the
+   * answers, so every device says the same.
+   */
+  async function begunOutside(
+    lang: string,
+    w: Words,
+    plan: DayPlan,
+    today: ReadonlySet<number>,
+  ): Promise<boolean> {
+    const keys = new Set(
+      w.cards.flatMap((c) =>
+        c.key && today.has(c.id) && !w.planned.has(w.wordOf(c.key)) ? [c.key] : [],
+      ),
+    );
+    if (keys.size === 0) return false;
+    // By the whole key: the cards of these words, both directions.
+    const cards = w.cards.filter((c) => c.key && keys.has(c.key));
+    const reviews = await repo.nativeCardReviews(
+      lang,
+      cards.map((c) => c.id),
+    );
+    const begunBefore = new Set(
+      cards.flatMap((c) => {
+        const own = reviews.filter((r) => r.cardId === c.id);
+        // A card can come in with its schedule and without its answers.
+        const older = own.some((r) => r.at < plan.day) || (c.schedule?.reps ?? 0) > own.length;
+        return older ? [c.key] : [];
+      }),
+    );
+    return [...keys].some((key) => !begunBefore.has(key));
+  }
+
+  /** The ids of the cards answered today. */
+  const cardsToday = async (lang: string, { day, dayEnd }: DayPlan): Promise<ReadonlySet<number>> =>
+    new Set((await repo.cardAnswers(lang, day, dayEnd)).map((a) => a.cardId));
+
+  /** The next new words after the list, those that this device can ask. */
+  async function moreKeys(
+    lang: string,
+    w: Words,
+    plan: DayPlan,
+    today: ReadonlySet<number>,
+  ): Promise<string[]> {
+    const [items, profile] = await Promise.all([repo.practiceDue(lang), deps.profile()]);
+    const taken = new Set([
+      ...w.planned,
+      ...w.answers.filter((a) => a.at >= plan.day).map((a) => w.wordOf(a.key)),
+      ...w.cards.flatMap((c) => (c.key && today.has(c.id) ? [w.wordOf(c.key)] : [])),
+    ]);
+    let left = newWordOrder({
+      fresh: w.fresh,
+      info: new Map(w.infos.map((i) => [i.key, i])),
+      practiced: new Set(items.map((i) => i.key)),
+      cardKeys: new Set(w.cards.flatMap((c) => c.key ?? [])),
+      stop: plan.stop,
+      starterFrom: profile.starterFrom ?? 1,
+    });
+    const keys: string[] = [];
+    for (let look = MORE; keys.length < MORE; look *= 2) {
+      left = left.filter((key) => !taken.has(w.wordOf(key)));
+      if (left.length === 0) break;
+      const next = left.slice(0, look);
+      left = left.slice(look);
+      const can = await askable(next, null);
+      for (const key of next) {
+        const word = w.wordOf(key);
+        // By the whole key: of two meanings one can be askable and the other not.
+        if (keys.length === MORE || !can.has(key) || taken.has(word)) continue;
+        taken.add(word);
+        keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  async function moreSlip(lang: string, w: Words): Promise<Slips["more"]> {
+    if (!w.here || !w.plan) return null;
+    const today = await cardsToday(lang, w.plan);
+    const keys = await moreKeys(lang, w, w.plan, today);
+    if (keys.length === 0) return null;
+    return { ...(await slipOf(keys)), usedToday: await begunOutside(lang, w, w.plan, today) };
+  }
+
+  /** On Today one topic of the stop that the day's list has not, on Practice the next three. */
+  async function topicSlips(
+    lang: string,
+    { plan }: Words,
+    place: "today" | "practice",
+  ): Promise<GrammarSlip[]> {
+    const day = plan?.day ?? studyDayStart(clock());
+    const stop = plan?.stop ?? (await routePlace(repo, lang, await deps.profile()));
+    const [{ order }, scores] = await Promise.all([
+      topicOrder(repo, lang, stop, day),
+      repo.topicScores(lang, day),
+    ]);
+    const open = order.flatMap((id): GrammarSlip[] => {
+      const score = scores[id];
+      if (score?.state === "mastered") return [];
+      const answers = score?.answers ?? 0;
+      return [
+        {
+          id,
+          title: grammarTopic(id)?.title ?? "Grammar",
+          percent: score && answers > 0 ? score.percent : null,
+          state: answers > 0 ? "progress" : "new",
+        },
+      ];
+    });
+    if (place === "practice") return open.slice(0, TOPICS);
+    const listed = new Set((plan?.steps ?? []).map((s) => s.topic));
+    return open
+      .filter((t) => GRAMMAR_LEVELS[t.id] === stop && !listed.has(t.id))
+      .sort((a, b) => (b.percent ?? -1) - (a.percent ?? -1))
+      .slice(0, 1);
+  }
+
+  async function moreLesson(opts?: TodayOptions): Promise<Exercise[]> {
+    const lang = await deps.lang();
+    const w = await readWords(lang);
+    if (!w.here || !w.plan) return [];
+    const keys = await moreKeys(lang, w, w.plan, await cardsToday(lang, w.plan));
+    if (keys.length === 0) return [];
+    return deps.practice.lessonFromRefs(keys.map(ref.newWord), w.plan, opts);
+  }
+  /** The lesson that is being made. */
+  let making: Promise<Exercise[]> | null = null;
+
   return {
     async slips(place) {
       const lang = await deps.lang();
@@ -221,10 +374,13 @@ export function createTodaySlips(
       return {
         met: await metSlip(lang, words, at),
         mistakes: await mistakesSlip(lang, words, at),
-        more: null,
-        topics: [],
+        more: await moreSlip(lang, words),
+        topics: await topicSlips(lang, words, place),
       };
     },
-    startMoreWords: async () => [],
+    startMoreWords: (opts) =>
+      (making ??= moreLesson(opts).finally(() => {
+        making = null;
+      })),
   };
 }

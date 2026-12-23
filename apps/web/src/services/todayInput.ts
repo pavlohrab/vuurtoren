@@ -343,7 +343,7 @@ function waitingChecks(o: {
 }
 
 /** What tells which cards are of words never practiced. */
-interface NewCards {
+export interface NewCards {
   /** By position: saved words first, the newest one lowest, then the starter words by rank. */
   fresh: readonly { key: string | null; deck: string; position: number }[];
   info: ReadonlyMap<string, WordInfo>;
@@ -382,6 +382,16 @@ export async function savedWords(repo: VuurtorenRepository, lang: string): Promi
   const cards = await readNewCards(repo, lang);
   const saved = cards.fresh.filter((c) => c.position < 0);
   return new Set(neverPracticed({ ...cards, fresh: saved }).map((c) => c.key));
+}
+
+/**
+ * The words with a card that were never practiced, in the order the day's list takes them (S13):
+ * saved words, the stop's words, those of lower levels, and words from Anki. A word that was only
+ * tapped has no card, so it is not one of them.
+ */
+export function newWordOrder(o: NewCards & { stop: StopLevel; starterFrom: number }): string[] {
+  const { saved, stop, lower, fromAnki } = newWordLists({ ...o, doneToday: new Set() });
+  return [...saved, ...stop, ...lower, ...fromAnki];
 }
 
 /**

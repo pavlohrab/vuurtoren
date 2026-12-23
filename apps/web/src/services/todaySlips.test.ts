@@ -1,9 +1,10 @@
 /** The slips of Today and Practice, on the real services. */
-import { UNGRADED, nextStudyDayStart } from "@app/core";
+import { ALL_SKILLS, type Exercise, UNGRADED, nextStudyDayStart, splitMeaningKey } from "@app/core";
+import { grammarTopic } from "@app/content";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LivePracticeDeps } from "./livePractice.js";
-import { MON2, SUN1, tapped, textOf } from "./todayEvents.js";
+import { MON2, SUN1, startDayOn, tapped, textOf, topicAnswersOn } from "./todayEvents.js";
 import {
   AT_9,
   DAY0,
@@ -24,6 +25,7 @@ import {
   refsOf,
   saved,
   scheduleDue,
+  starterList,
   stateSet,
   storyText,
   sync,
@@ -31,7 +33,10 @@ import {
   todaySetup,
   topicAnswered,
   usedApp,
+  withoutEnglish,
 } from "./todayTestKit.js";
+import type { TodayOptions } from "./todayTypes.js";
+import { topicOrder } from "./topicOrder.js";
 import type { PracticeOptions } from "./types.js";
 
 afterEach(closeAll);
@@ -413,5 +418,319 @@ describe("Your mistakes this week", () => {
     const { keys } = (await mistakes(kit))!;
     const lesson = await kit.services.startPractice({ keys, size: keys.length });
     expect(lesson.map((e) => e.key)).toContain("markt");
+  });
+});
+
+describe("Ten more new words", () => {
+  const more = async (kit: TodayKit) => (await kit.services.slips("today")).more;
+  const progress = async (kit: TodayKit) => (await kit.services.today())!.progress;
+  const graded = (lesson: readonly Exercise[]) => lesson.filter((e) => !UNGRADED.has(e.kind));
+  const lemmas = (keys: readonly string[]) => keys.map((k) => splitMeaningKey(k).lemma);
+  /** A list of 10 items a day, 2 or 3 of them new. */
+  const short = { settings: { minutesPerDay: 5 as const } };
+
+  it("leave today's count alone, also halfway, after a restart and after a sync", async () => {
+    const kit = await todaySetup({ events: [...usedApp(), dueCards(3)], deviceId: "a" });
+    const before = await progress(kit);
+    const slip = (await more(kit))!;
+    expect([slip.keys.length, slip.words.length, slip.usedToday]).toEqual([10, 3, false]);
+    const lesson = await kit.services.startMoreWords();
+    expect(await progress(kit)).toEqual(before);
+    expect(lesson.filter((e) => e.kind === "meet").map((e) => e.key)).toEqual(
+      graded(lesson).map((e) => e.key),
+    );
+    for (const e of graded(lesson).slice(0, 4)) await answer(kit, e);
+    expect(await progress(kit)).toEqual(before);
+
+    const restarted = await todaySetup({
+      events: (await kit.repo.events()).map((e) => e.event),
+      deviceId: "c",
+      starter: [],
+    });
+    expect(await progress(restarted)).toEqual(before);
+
+    for (const e of graded(lesson).slice(4)) await answer(kit, e, false);
+    expect(await progress(kit)).toEqual(before);
+    const after = (await more(kit))!;
+    expect(after.usedToday).toBe(true);
+    expect(after.keys.filter((k) => slip.keys.includes(k))).toEqual([]);
+
+    const other = await todaySetup({ deviceId: "b", starter: [] });
+    await sync(kit, other);
+    expect(await progress(other)).toEqual(before);
+    expect(await more(other)).toEqual(after);
+  });
+
+  it("after a finished day the day stays finished", async () => {
+    const kit = await todaySetup({ ...short, events: [...usedApp(), dueCards(3)] });
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    const before = await progress(kit);
+    expect(before.finished).toBe(true);
+    // The list's own new words are no use of ten more.
+    expect((await more(kit))!.usedToday).toBe(false);
+    for (const e of graded(await kit.services.startMoreWords())) await answer(kit, e);
+    expect(await progress(kit)).toEqual(before);
+    expect((await more(kit))!.usedToday).toBe(true);
+  });
+
+  it("the first answer to each word starts its card, and it comes back by its own day", async () => {
+    const kit = await todaySetup({ events: usedApp() });
+    const { keys } = (await more(kit))!;
+    const lesson = graded(await kit.services.startMoreWords());
+    for (const [i, e] of lesson.entries()) await answer(kit, e, i % 2 === 0);
+    const cardsNow = await kit.repo.nativeKeyCards("nl", keys, DAY0);
+    const started = cardsNow.filter((c) => c.card.schedule);
+    expect(started.map((c) => c.key).sort()).toEqual([...keys].sort());
+    for (const c of started)
+      expect(c.card.schedule!.due).toBeGreaterThanOrEqual(nextStudyDayStart(kit.clock.now()));
+  });
+
+  it("saved words first, then the level's, each word once, and none of the list", async () => {
+    const kit = await todaySetup({
+      ...short,
+      starter: starterList(1, 30),
+      events: [
+        ...usedApp(),
+        dueCards(3),
+        saved(["bank~bench", "gracht", "bank~bank", "brug", "fiets", "haven", "kade", "sluis"]),
+        stateSet("gracht", "known"),
+        answered("brug", AT_9 - MIN),
+      ],
+    });
+    const plan = (await kit.services.today())!.plan;
+    const planned = lemmas(refsOf(plan, "n"));
+    const words = lemmas((await more(kit))!.keys);
+    expect(words).toHaveLength(10);
+    expect(new Set(words).size).toBe(10);
+    expect(words.filter((w) => planned.includes(w))).toEqual([]);
+    const own = ["sluis", "kade", "haven", "fiets", "bank"].filter((w) => !planned.includes(w));
+    expect(own.length).toBeGreaterThan(0);
+    expect(words.slice(0, own.length)).toEqual(own);
+    expect(words.slice(own.length).every((w) => /^w\d+$/.test(w))).toBe(true);
+    expect(planned.length).toBeGreaterThan(0);
+  });
+
+  it("only words that this device can ask, and the next ones take their places", async () => {
+    // Saved words that no one gave English. The voice could say them, but there is nothing to meet.
+    const mute = Array.from({ length: 12 }, (_, i) => `stil${i}`);
+    const added = withoutEnglish(mute, 7000);
+    if (added.type !== "NativeNotesAdded") throw new Error("no notes");
+    const waiting = added.cards.map(({ id, noteId, ord, deck }) => ({
+      id,
+      noteId,
+      ord,
+      deck,
+      position: -id,
+    }));
+    const kit = await todaySetup({
+      ...short,
+      events: [...usedApp(), ...storyText("t1", "Een stil0."), { ...added, cards: waiting }],
+      practice: { ...bare(mute), canHear: async () => true },
+    });
+    expect(refsOf((await kit.services.today())!.plan, "n")).toContain("stil11");
+    const texts = [vi.spyOn(kit.repo, "getTexts"), vi.spyOn(kit.repo, "getText")];
+    const { keys } = (await more(kit))!;
+    for (const read of texts) expect(read).not.toHaveBeenCalled();
+    expect(keys).toHaveLength(10);
+    expect(keys.every((k) => k.startsWith("w"))).toBe(true);
+    expect(graded(await kit.services.startMoreWords()).map((e) => e.key)).toHaveLength(10);
+  });
+
+  it("the slip asks no server and no AI, and makes no lesson", async () => {
+    const kit = await todaySetup({
+      events: usedApp(),
+      practice: { data: neverAsked(), translate: () => Promise.reject(new Error("asked")) },
+    });
+    expect((await more(kit))!.keys).toHaveLength(10);
+    expect(kit.lessonsBuilt()).toBe(0);
+  });
+
+  it.each<[string, TodayOptions, Partial<LivePracticeDeps>]>([
+    ["all on", {}, {}],
+    ["four switches off", { off: [...ALL_SKILLS].filter((k) => k !== "listening") }, {}],
+    ["all off", { off: [...ALL_SKILLS] }, {}],
+    ["no Dutch voice", { noVoice: true }, { canHear: async () => false }],
+    [
+      "both, without the server",
+      { noVoice: true, off: [...ALL_SKILLS].filter((k) => k !== "listening") },
+      bare([]),
+    ],
+  ])("the lesson has one exercise for each word it names: %s", async (_name, opts, deps) => {
+    for (const starterFrom of [1, 3]) {
+      const kit = await todaySetup({
+        profile: { starterFrom },
+        starter: starterList(1, 3000),
+        events: [...usedApp(), saved(["gracht", "brug"])],
+        practice: deps,
+      });
+      expect((await kit.services.today())!.plan.stop).toBe(starterFrom === 1 ? "A1" : "A2");
+      const { keys } = (await more(kit))!;
+      const lesson = await kit.services.startMoreWords(opts);
+      expect(
+        graded(lesson)
+          .map((e) => e.key)
+          .sort(),
+      ).toEqual([...keys].sort());
+      expect(lesson.filter((e) => e.kind === "meet")).toHaveLength(10);
+      expect(lesson.every((e) => e.planRefs === undefined)).toBe(true);
+    }
+  });
+
+  it("a double tap starts one lesson", async () => {
+    const kit = await todaySetup({ events: usedApp() });
+    const built = kit.lessonsBuilt();
+    const [one, two] = await Promise.all([
+      kit.services.startMoreWords(),
+      kit.services.startMoreWords(),
+    ]);
+    expect(two).toBe(one);
+    expect(kit.lessonsBuilt()).toBe(built + 1);
+    await answer(kit, graded(one)[0]!);
+    // A later one is a new lesson.
+    expect(await kit.services.startMoreWords()).not.toBe(one);
+  });
+
+  it("left halfway, the next ten have the words that were not answered", async () => {
+    const kit = await todaySetup({ events: usedApp() });
+    const lesson = graded(await kit.services.startMoreWords());
+    for (const e of lesson.slice(0, 4)) await answer(kit, e);
+    const { keys } = (await more(kit))!;
+    expect(keys).toHaveLength(10);
+    const left = lesson.slice(4).map((e) => e.key);
+    expect([...keys.slice(0, 6)].sort()).toEqual(left.sort());
+  });
+
+  it("a new word started on Review counts as used today", async () => {
+    const kit = await todaySetup({ events: [...usedApp(), dueCards(3)] });
+    const planned = new Set(refsOf((await kit.services.today())!.plan, "n"));
+    const queue = await kit.services.reviewQueue({ kind: "new", count: 200 });
+    const card = queue.cards.find((c) => c.word?.startsWith("w") && !planned.has(c.word))!;
+    expect((await more(kit))!.usedToday).toBe(false);
+    const { reviewId } = await kit.services.answerReview(card.cardId, 3, 2000);
+    expect((await more(kit))!.usedToday).toBe(true);
+    await kit.services.undoReview(card.cardId, reviewId);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("a word that had its card before is no new word, also outside the list", async () => {
+    const later = DAY0 + 20 * 24 * HOUR;
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        cards([{ key: "brug", id: 7000, due: later, lastReview: DAY0 - 9 * 24 * HOUR }]),
+      ],
+    });
+    await kit.services.answerReview(7000, 3, 2000);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("used today is over tomorrow", async () => {
+    const kit = await todaySetup({ events: usedApp() });
+    for (const e of graded(await kit.services.startMoreWords())) await answer(kit, e);
+    expect((await more(kit))!.usedToday).toBe(true);
+    kit.clock.set(nextStudyDayStart(AT_9) + HOUR);
+    expect((await more(kit))!.usedToday).toBe(false);
+  });
+
+  it("fewer than ten are named as they are, and with none left there is no slip", async () => {
+    const few = await todaySetup({ ...short, starter: starterList(1, 13), events: usedApp() });
+    const planned = refsOf((await few.services.today())!.plan, "n");
+    const slip = await more(few);
+    expect(slip?.keys.length ?? 0).toBe(13 - planned.length);
+    expect(graded(await few.services.startMoreWords())).toHaveLength(13 - planned.length);
+    const none = await todaySetup({ starter: [], events: usedApp() });
+    expect(await more(none)).toBeNull();
+    expect(await none.services.startMoreWords()).toEqual([]);
+  });
+
+  it("words in Anki have none", async () => {
+    const kit = await todaySetup({ profile: { mode: "connected" }, events: usedApp() });
+    expect(await more(kit)).toBeNull();
+    expect(await kit.services.startMoreWords()).toEqual([]);
+  });
+
+  it("all ten come back the next day, right or wrong", async () => {
+    const day2 = async (extra: boolean, correct: boolean) => {
+      const kit = await todaySetup({ events: usedApp() });
+      await kit.services.today();
+      const { keys } = (await more(kit))!;
+      if (extra)
+        for (const e of graded(await kit.services.startMoreWords())) await answer(kit, e, correct);
+      const end = nextStudyDayStart(nextStudyDayStart(AT_9));
+      return (await kit.repo.nativeKeyCards("nl", keys, DAY0)).filter(
+        (c) => c.card.schedule && c.card.schedule.due < end,
+      ).length;
+    };
+    expect([await day2(false, true), await day2(true, true), await day2(true, false)]).toEqual([
+      0, 10, 10,
+    ]);
+  });
+});
+
+describe("The grammar topics", () => {
+  const topics = async (kit: TodayKit, place: "today" | "practice") =>
+    (await kit.services.slips(place)).topics;
+  const wrong = (topic: string, n: number, day: number): AppEvent[] =>
+    topicAnswersOn(topic, n, day).map(
+      (e) => ({ ...e, correct: false, grade: "again" }) as AppEvent,
+    );
+  const yesterday = DAY0 - 24 * HOUR;
+
+  it("Today has the topic of the stop with the highest percent", async () => {
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        ...topicAnswersOn("negation", 2, yesterday),
+        ...wrong("negation", 2, yesterday),
+        ...topicAnswersOn("questions", 3, yesterday),
+        ...wrong("questions", 1, yesterday),
+        // Of another stop.
+        ...topicAnswersOn("comparison", 4, yesterday),
+      ],
+    });
+    expect(await topics(kit, "today")).toEqual([
+      { id: "questions", title: grammarTopic("questions")!.title, percent: 75, state: "progress" },
+    ]);
+  });
+
+  it("a mastered topic is in neither", async () => {
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        ...startDayOn(yesterday),
+        ...topicAnswersOn("questions", 20, yesterday),
+      ],
+    });
+    expect((await kit.repo.topicScores("nl", AT_9))["questions"]!.state).toBe("mastered");
+    const ids = [...(await topics(kit, "today")), ...(await topics(kit, "practice"))];
+    expect(ids.map((t) => t.id)).not.toContain("questions");
+  });
+
+  it("the topic of the day's list is not on Today, and Practice may have it", async () => {
+    const kit = await todaySetup({
+      events: [...usedApp(), dueCards(30), ...topicAnswersOn("questions", 3, yesterday)],
+      topicCounts: { questions: 30 },
+      topicSentences: { questions: 30 },
+    });
+    const { plan } = (await kit.services.today())!;
+    expect(plan.steps.map((s) => s.topic)).toContain("questions");
+    const today = await topics(kit, "today");
+    expect(today).toHaveLength(1);
+    expect(today[0]!.id).not.toBe("questions");
+    expect((await topics(kit, "practice"))[0]!.id).toBe("questions");
+  });
+
+  it("Practice has the next three, and a topic without answers has no percent", async () => {
+    const kit = await todaySetup({ events: usedApp() });
+    const { order } = await topicOrder(kit.repo, "nl", "A1", DAY0);
+    const three = await topics(kit, "practice");
+    expect(three.map((t) => t.id)).toEqual(order.slice(0, 3));
+    expect(three.map((t) => [t.percent, t.state])).toEqual(Array(3).fill([null, "new"]));
+  });
+
+  it("words in Anki have them too", async () => {
+    const kit = await todaySetup({ profile: { mode: "connected" }, events: usedApp() });
+    expect(await topics(kit, "practice")).toHaveLength(3);
+    expect(await topics(kit, "today")).toHaveLength(1);
   });
 });
