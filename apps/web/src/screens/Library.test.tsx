@@ -503,6 +503,39 @@ describe("The day's story and news in Library", () => {
     expect(within(soup).queryByText("In your texts")).toBeNull();
   });
 
+  it("says why a daily text can't open, and the page stays (T29)", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    services.openNews = async () => {
+      throw new Error("The news file is gone.");
+    };
+    const { user, history } = setup("/library", services);
+    const daily = await findDaily();
+    await user.click(await within(daily).findByRole("button", { name: /Koud weer dit weekend/ }));
+    expect(await screen.findByText("Could not open it")).toBeVisible();
+    expect(screen.getByText("The news file is gone.")).toBeVisible();
+    expect(history.location.pathname).toBe("/library");
+  });
+
+  it("holds the story while the level loads, and does not change it after (T30)", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const summary = await services.learnerSummary();
+    let give!: () => void;
+    const held = new Promise<void>((done) => (give = done));
+    services.learnerSummary = async () => {
+      await held;
+      return { ...summary, vocabEstimate: 900 };
+    };
+    const shelf = vi.spyOn(services, "newsShelf");
+    setup("/library", services);
+    await screen.findByRole("heading", { name: "Stories for you" });
+    await waitFor(() => expect(shelf).toHaveResolved());
+    expect(noDaily()).toBeNull();
+    act(() => give());
+    const daily = await findDaily();
+    expect(await within(daily).findByRole("button", { name: "De kat van Sem" })).toBeVisible();
+    expect(within(daily).queryByRole("button", { name: "Een kat onder de auto" })).toBeNull();
+  });
+
   it("decides what Today is when it draws, not when the day was fetched", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
