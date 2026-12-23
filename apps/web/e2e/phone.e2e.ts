@@ -449,7 +449,10 @@ for (const size of SIZES) {
       );
       await shot(page, SHOTS, `words-home-${size.width}`);
       await nav.getByRole("link", { name: /^Practice/ }).click();
-      await expect(page.locator(".lesson-hero, .k-empty").first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      // Today's lesson has its card here with Vuurtoren's own cards, as `?day=` has them.
+      await page.goto("/practice?demo&day=normal");
+      await expect(page.getByRole("link", { name: /to practice today.*Open Today/ })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
@@ -1051,8 +1054,9 @@ test.describe("a new word in a lesson at 412px", () => {
         .click();
       await page.getByRole("button", { name: /Close the word panel/ }).click();
     }
-    await page.goto("/practice");
-    await page.getByRole("button", { name: "Start" }).first().click();
+    // The three words are in the day's lesson.
+    await page.goto("/");
+    await page.getByRole("link", { name: "Start lesson" }).click();
     const know = page.getByRole("button", { name: "I know it" });
     const got = page.getByRole("button", { name: /^Got it/ });
     const undo = page.getByRole("button", { name: "Undo" });
