@@ -10,7 +10,7 @@
  */
 import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Volume2 } from "lucide-react";
 import {
   type RefObject,
@@ -33,9 +33,10 @@ import {
   type Rate,
   RateButtons,
   Skeleton,
+  useNativeMode,
+  useNativeModeKnown,
 } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
-import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
@@ -49,6 +50,7 @@ import { useFeel } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import { reviewCounts } from "./reviewCounts.js";
+import { EmptyReview, ReviewEnd, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
 
 /** Answers that can be taken back (newest last). */
@@ -62,6 +64,10 @@ const SENTENCE_PAUSE_MS = 600;
 
 /** How many extra cards one "Continue" asks for. */
 const MORE = { new: 10, learning: 20 } as const;
+
+/** The extra cards a run starts with; the due words come as their own list. */
+const extraOf = (more: "new" | "learning" | "due" | null) =>
+  more === "new" || more === "learning" ? MORE[more] : 0;
 
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
@@ -80,23 +86,21 @@ export function Review() {
   const { more: moreParam, from }: { more?: string; from?: string } = useSearch({
     from: "/review",
   });
-  // Started from Today or Library: close and the end go back there; else to Words.
-  const home =
-    from === "today"
-      ? { to: "/" as const, label: "Back to Today" }
-      : from === "library"
-        ? { to: "/library" as const, label: "Back to Library" }
-        : { to: "/words" as const, label: "Back to Words" };
-  const more: "new" | "learning" | null =
-    moreParam === "new" || moreParam === "learning" ? moreParam : null;
+  const home = reviewHome(from);
+  const more: "new" | "learning" | "due" | null =
+    moreParam === "new" || moreParam === "learning" || moreParam === "due" ? moreParam : null;
   // Extra cards still to give in this session (each answer uses one up).
-  const [extraLeft, setExtraLeft] = useState<number>(more ? MORE[more] : 0);
+  const [extraLeft, setExtraLeft] = useState<number>(extraOf(more));
   const [extraFor, setExtraFor] = useState(more);
   if (extraFor !== more) {
     setExtraFor(more);
-    setExtraLeft(more ? MORE[more] : 0);
+    setExtraLeft(extraOf(more));
   }
-  const extra = more && extraLeft > 0 ? { kind: more, count: extraLeft } : undefined;
+  const extra =
+    more && more !== "due" && extraLeft > 0 ? { kind: more, count: extraLeft } : undefined;
+  // The due words of this run, as their cards. An answered one leaves by itself.
+  const dueIds = useRef<number[]>(null);
+  const [round, setRound] = useState(0);
   // Read when the queue is fetched, not part of its key: a key that changes with every answer
   // showed the loading placeholder between cards (the counter and Show answer blinked).
   const extraRef = useRef(extra);
@@ -106,13 +110,18 @@ export function Review() {
   useLayoutEffect(() => {
     extraRef.current = extra;
   });
-  useFocusMode();
   const queue = useQuery({
-    queryKey: ["review", "queue", more],
-    queryFn: () =>
-      retries.current
-        ? services.reviewQueue(extraRef.current, retries.current)
-        : services.reviewQueue(extraRef.current),
+    queryKey: ["review", "queue", more, round],
+    queryFn: async () => {
+      let asked: Parameters<typeof services.reviewQueue>[0] = extraRef.current;
+      if (more === "due") {
+        const ids = (dueIds.current ??= await services.moreDueCards());
+        asked = { kind: "due", count: ids.length, ids };
+      }
+      return retries.current
+        ? services.reviewQueue(asked, retries.current)
+        : services.reviewQueue(asked);
+    },
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -298,7 +307,7 @@ export function Review() {
         }
         setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
         setAnswerCount((n) => n + 1);
-        if (more && firstAnswer && (more === "learning" || card.isNew)) {
+        if (more && more !== "due" && firstAnswer && (more === "learning" || card.isNew)) {
           const left = Math.max(0, extraLeft - 1);
           extraRef.current = more && left > 0 ? { kind: more, count: left } : undefined;
           setExtraLeft(left);
@@ -449,7 +458,44 @@ export function Review() {
     good: { interval: card.intervals[3] },
     easy: { interval: card.intervals[4] },
   };
+  // No card, and none on its way.
+  const ended =
+    !queue.isPending &&
+    !queue.isError &&
+    !card &&
+    !busy &&
+    !(queue.isFetching && left > 0) &&
+    !error;
+  const empty = ended && answerCount === 0 && waiting === 0;
+  useFocusMode(!empty);
+  // With words in Anki there is nothing to review here.
+  const native = useNativeMode();
+  const modeKnown = useNativeModeKnown();
+  const inAnki = modeKnown && !native;
+  useEffect(() => {
+    if (inAnki) void navigate({ to: "/words", replace: true });
+  }, [inAnki, navigate]);
+  const ways = {
+    from,
+    readAt: queue.dataUpdatedAt,
+    onDue: (ids: number[]) => {
+      dueIds.current = ids;
+      setRound((r) => r + 1);
+    },
+    onNew: () => setExtraLeft(MORE.new),
+    onLearning: () => setExtraLeft(MORE.learning),
+  };
   const lean = swipe.direction ? LEAN[swipe.direction] : undefined;
+
+  if (inAnki) return null;
+  if (empty)
+    return (
+      <EmptyReview
+        {...ways}
+        nextDue={queue.data?.nextDue ?? null}
+        onUndo={canUndo ? () => void takeBack() : undefined}
+      />
+    );
 
   return (
     <LessonFrame
@@ -553,51 +599,21 @@ export function Review() {
           onRetry={() => void refresh()}
         />
       ) : (
-        <section className="review-end" aria-labelledby="review-end-title">
-          <h1 id="review-end-title" className="review-end-title">
-            {waiting > 0 ? "Almost done" : answerCount ? "Done for today" : "Nothing due"}
-          </h1>
-          <p className="review-end-lede">
-            {answerCount ? `${plural(answerCount, "answer")} this session. ` : null}
-            {waiting > 0
-              ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
-              : "More cards are optional."}
-          </p>
-          <div className="review-end-actions">
-            <Link to={home.to} className="k-btn k-btn--primary">
-              {home.label}
-            </Link>
-            <Link
-              to="/review"
-              search={{ more: "new", ...(from ? { from } : {}) }}
-              className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.new)}
-            >
-              Continue with new words
-            </Link>
-            <Link
-              to="/review"
-              search={{ more: "learning", ...(from ? { from } : {}) }}
-              className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.learning)}
-            >
-              Continue with learning words
-            </Link>
-          </div>
-        </section>
+        <ReviewEnd {...ways} answers={answerCount} waiting={waiting} />
       )}
     </LessonFrame>
   );
 }
 
 /** While mounted, the app shows the page alone (no sidebar, tab bar or top bar). */
-function useFocusMode() {
+function useFocusMode(on: boolean) {
   useEffect(() => {
+    if (!on) return;
     document.documentElement.dataset["focus"] = "";
     return () => {
       delete document.documentElement.dataset["focus"];
     };
-  }, []);
+  }, [on]);
 }
 
 function CardView({

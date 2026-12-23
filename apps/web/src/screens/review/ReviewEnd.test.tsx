@@ -1,11 +1,12 @@
 /** Review's ends and its empty page. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { dueLine } from "./ReviewEnd.js";
 
 const mock = () => createMockServices({ latencyMs: 0, synced: true, native: true });
 
@@ -92,5 +93,85 @@ describe("Review's ends", () => {
     const { user } = review(await cardsThen(2));
     await answerAll(user, 2);
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+  });
+});
+
+/** Local time on a day of December 2026 (21 is a Monday). */
+const at = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 11, day, hour, minute).getTime();
+
+const nothing =
+  (nextDue: number | null = null) =>
+  async () => ({ cards: [], due: 0, fresh: 0, remaining: 0, waiting: 0, nextDue });
+
+describe("when the next card comes", () => {
+  it("is a time on the same study day, also after midnight", () => {
+    expect(dueLine(at(21, 15, 40), at(21, 9))).toBe("The next one is due at 15:40.");
+    expect(dueLine(at(22, 0, 30), at(21, 23, 50))).toBe("The next one is due at 00:30.");
+  });
+  it("names the day once the study day is over", () => {
+    expect(dueLine(at(22, 4), at(21, 9))).toBe("The next one is due on Tuesday.");
+    expect(dueLine(at(22, 4, 30), at(22, 3, 30))).toBe("The next one is due on Tuesday.");
+    expect(dueLine(at(27, 12), at(21, 9))).toBe("The next one is due on Sunday.");
+  });
+  it("names the date from seven days on", () => {
+    expect(dueLine(at(28, 12), at(21, 9))).toBe("The next one is due on 28 December.");
+  });
+  it("says nothing without a next card", () => {
+    expect(dueLine(at(21, 8), at(21, 9))).toBeNull();
+  });
+});
+
+describe("Review's empty page", () => {
+  it("says that nothing is due and when the next card comes", async () => {
+    const next = Date.now() + 3 * 86_400_000;
+    review({ reviewQueue: nothing(next) });
+    expect(
+      await screen.findByText(/^No cards are due now\. The next one is due on /),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Review" })).toBeVisible();
+    expect(document.documentElement).not.toHaveAttribute("data-focus");
+  });
+
+  it("goes back where you came from", async () => {
+    review({ reviewQueue: nothing() }, "/review?from=today");
+    expect(await screen.findByRole("link", { name: "Back to Today" })).toBeVisible();
+    cleanup();
+    review({ reviewQueue: nothing() }, "/review?from=library");
+    expect(await screen.findByRole("link", { name: "Back to Words" })).toBeVisible();
+  });
+
+  it("sends to Words with words in Anki", async () => {
+    const { history } = review(createMockServices({ latencyMs: 0 }));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+});
+
+describe("words that are due after the list", () => {
+  const due = "Practice 2 more words that are due";
+
+  it("are offered as cards before new words", async () => {
+    const full = await mock().reviewQueue();
+    const reviewQueue = vi.fn(async (extra?: { kind: string }) =>
+      extra ? full : await nothing()(),
+    );
+    const { user } = review({ reviewQueue, moreDueCards: async () => [1, 2] });
+    const link = await screen.findByRole("link", { name: due });
+    expect(screen.getByText("You then have fewer words in the next days.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Continue with new words" })).toBeNull();
+    await user.click(link);
+    await waitFor(() =>
+      expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "due", count: 2, ids: [1, 2] }),
+    );
+  });
+
+  it("are not waited for, and with none left come the new words", async () => {
+    let answer: (ids: number[]) => void = () => {};
+    const moreDueCards = () => new Promise<number[]>((resolve) => (answer = resolve));
+    review({ reviewQueue: nothing(), moreDueCards });
+    expect(await screen.findByRole("link", { name: "Back to Words" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Continue with new words" })).toBeNull();
+    answer([]);
+    expect(await screen.findByRole("link", { name: "Continue with new words" })).toBeVisible();
   });
 });

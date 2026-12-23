@@ -190,7 +190,7 @@ describe("Review", () => {
       return full;
     });
     setup("/review", { reviewQueue });
-    expect(await screen.findByRole("heading", { name: "Nothing due" })).toBeVisible();
+    expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
     expect(await screen.findByText("de fiets", {}, { timeout: 4000 })).toBeVisible();
     // Back in the foreground: the queue is asked again, the card on screen stays.
     const before = reviewQueue.mock.calls.length;
@@ -202,8 +202,8 @@ describe("Review", () => {
   it("after the day's cards, goes on with new words or learning words on request", async () => {
     const reviewQueue = vi.fn(async () => ({ cards: [], due: 0, fresh: 0, nextDue: null }));
     const { user } = setup("/review", { reviewQueue });
-    expect(await screen.findByRole("heading", { name: "Nothing due" })).toBeVisible();
-    await user.click(screen.getByRole("link", { name: "Continue with new words" }));
+    expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
+    await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 10 }));
     await user.click(screen.getByRole("link", { name: "Continue with learning words" }));
     await waitFor(() =>
