@@ -218,7 +218,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
         // merge can bring the two together.
         if (ids.some((id) => there.get(id)?.key === p.key))
           out.items.add(`${p.key}\u0000${p.skill}`);
-        const did = [...mine, ...(cardsOf.get(p.key) ?? [])].some(notDue);
+        const word = cardsOf.get(p.key) ?? [];
+        const did = [...mine, ...word].some(notDue) || word.some(inDay);
         if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
       } else if (p.type === "k") {
         if (state.get(p.key) === "ignored") out.keys.add(p.key);

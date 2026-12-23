@@ -1459,3 +1459,18 @@ describe("the check of a word marked known", () => {
     expect((await look(kit)).progress).toMatchObject({ total, done: 1 });
   });
 });
+
+describe("a listed word that comes in from Anki, answered there today", () => {
+  it("is done, also when its card is due again today", async () => {
+    const kit = await setup({ events: dueItems(1, DAY0) });
+    expect(itemsOf((await look(kit)).plan)).toContain(ref.item("item0", "recall"));
+    const answeredThere = kit.clock.now() + MIN;
+    await kit.repo.append(
+      cards([{ key: "item0", id: 7000, due: answeredThere + HOUR, lastReview: answeredThere }], {
+        origin: "apkg",
+      }),
+    );
+    kit.clock.set(answeredThere + MIN);
+    expect((await look(kit)).progress.done).toBe(1);
+  });
+});
