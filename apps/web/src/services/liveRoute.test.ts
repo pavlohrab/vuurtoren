@@ -507,6 +507,13 @@ it("two moves on one day leave today's list as it is", async () => {
   expect(await plansMade(kit.repo)).toHaveLength(1);
 });
 
+it("a list of a higher stop goes when the start level goes down the same day", async () => {
+  const kit = await setup({ place: "B1" });
+  expect((await kit.services.today())!.plan.stop).toBe("B1");
+  await kit.saveProfile({ ...kit.profile(), starterFrom: firstLevelOf("A2") });
+  expect((await kit.services.today())!.plan.stop).toBe("A2");
+});
+
 describe("grammar after a stop was left with open topics", () => {
   /** Started at A2 and went on to B1 with every A2 topic open. */
   const movedToB1 = async (events: AppEvent[] = []) => {
@@ -678,10 +685,10 @@ describe("how long the goals still take", () => {
       // 8 of 16 words to start at 8 in 100 days, and 30 days from the first answer to Build.
       words: [3, 7],
       // 12 topics at 5 in 100 days.
-      grammar: [6, 12],
+      grammar: [6, 16],
       // 3,000 words at 1,000 in 8 weeks: the B1 text and the older one tell nothing.
       reading: [4, 9],
-      level: [6, 12],
+      level: [6, 16],
     });
   });
 
@@ -700,7 +707,7 @@ describe("how long the goals still take", () => {
     );
     expect(await times({ place: "A2", events: stuck })).toMatchObject({
       words: null,
-      grammar: [6, 12],
+      grammar: [6, 16],
       level: null,
     });
   });
@@ -713,7 +720,7 @@ describe("how long the goals still take", () => {
     expect(v.state.place).toBe("B1");
     // Nothing was at Write yet, so the words have no time. 18 topics at 5 in 100 days. 5,000
     // words at 4,000 in 8 weeks, now with the B1 text.
-    expect(v.times).toEqual({ words: null, grammar: [9, 18], reading: [1, 4], level: null });
+    expect(v.times).toEqual({ words: null, grammar: [9, 24], reading: [1, 4], level: null });
   });
 
   it("topics mastered before the start day are no pace, and neither are words", async () => {
@@ -731,7 +738,7 @@ describe("how long the goals still take", () => {
     });
     const more = [...early, ...mastered(goalTopics("A1").slice(0, 6))];
     // 12 topics at 6 in 100 days.
-    expect(await times({ place: "A2", events: more })).toMatchObject({ grammar: [5, 10] });
+    expect(await times({ place: "A2", events: more })).toMatchObject({ grammar: [5, 14] });
   });
 
   it("checks of words marked I know it are no new words", async () => {
@@ -750,9 +757,9 @@ describe("how long the goals still take", () => {
   it("words in Anki: the times of grammar and reading, and the level's from these", async () => {
     expect(await times({ place: "A2", events: HISTORY, profile: { mode: "connected" } })).toEqual({
       words: null,
-      grammar: [6, 12],
+      grammar: [6, 16],
       reading: [4, 9],
-      level: [6, 12],
+      level: [6, 16],
     });
   });
 
@@ -760,13 +767,23 @@ describe("how long the goals still take", () => {
     expect(await times({ place: "A2", events: HISTORY, list: [] })).toBeNull();
   });
 
-  it("a goal that is done takes no time", async () => {
+  it("a goal that is done takes no time, and a level that was reached has none", async () => {
     const events = [...startDayOn(ago(100)), ...counted(100, 1)];
     expect(await times({ place: "A2", goalsDone: "A2", events })).toEqual({
       words: [0, 0],
       grammar: [0, 0],
       reading: [0, 0],
-      level: [0, 0],
+      level: null,
+    });
+  });
+
+  it("a reached level whose goal dropped: its time, and none for the level", async () => {
+    const reached: AppEvent = { type: "RouteStopReached", lang: "nl", stop: "A2", at: AT_9 - DAY };
+    expect(await times({ place: "A2", events: [...HISTORY, reached] })).toEqual({
+      words: [3, 7],
+      grammar: [6, 16],
+      reading: [4, 9],
+      level: null,
     });
   });
 
@@ -789,7 +806,7 @@ describe("how long the goals still take", () => {
       // 6 words at 8 in 60 days, and 20 days to Build.
       words: [1, 4],
       // 12 topics at 5 in 60 days, not in 400.
-      grammar: [3, 8],
+      grammar: [3, 10],
       reading: [5, 12],
       level: [5, 12],
     });

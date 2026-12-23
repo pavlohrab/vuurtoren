@@ -84,20 +84,22 @@ export function createLiveRoute(
     const listUsedUp =
       place !== "B2" &&
       (here ? await stopListUsedUp(repo, lang, place, studyDayStart(clock())) : goals[place].done);
+    const times = await routeTimes({
+      repo,
+      lang,
+      now: clock(),
+      goals: goals[place],
+      rungs,
+      scores,
+      texts,
+    });
     return {
       state: routeState({ start, moves, goals, reached }),
       current: goals[place],
       sheet: here && ready && reached[place] !== undefined && !sheets.has(place) ? place : null,
       listUsedUp,
-      times: await routeTimes({
-        repo,
-        lang,
-        now: clock(),
-        goals: goals[place],
-        rungs,
-        scores,
-        texts,
-      }),
+      // A level that was reached stays so, and there is no time to it when a goal drops.
+      times: times && reached[place] !== undefined ? { ...times, level: null } : times,
     };
   }
 

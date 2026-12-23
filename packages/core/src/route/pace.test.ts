@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WordRungRow } from "../practice/ladder.js";
 import { wordsGoal } from "../today/goal.js";
 import {
@@ -28,10 +28,44 @@ describe("goalTimes", () => {
     // words 200 / 5 a day + 20 = 60 days, grammar 6 / 0.12 = 50, reading 1,500 / 53.6 = 28
     expect(goalTimes(base)).toEqual({
       words: [1, 3],
-      grammar: [1, 3],
+      grammar: [1, 4],
       reading: [1, 2],
-      level: [1, 3],
+      level: [1, 4],
     });
+  });
+
+  it("the level has the latest start and the latest end of its goals", () => {
+    // words 100 days, grammar 90, reading 3,000 / 53.6 = 56
+    const words = { unstarted: 0, startedLeft: 40, started: 0, stepDays: 100 };
+    const grammar = { left: 9, mastered: 10 };
+    const reading = { left: 3000, last8Weeks: 3000 };
+    expect(goalTimes({ ...base, words, grammar, reading })).toEqual({
+      words: [2, 5],
+      grammar: [2, 6],
+      reading: [1, 3],
+      level: [2, 6],
+    });
+    const long = { ...words, stepDays: 200 };
+    expect(goalTimes({ ...base, words: long, grammar, reading })!.level).toEqual([5, 10]);
+  });
+
+  it("a goal whose range ends after 48 months has no time, and then the level has none", () => {
+    const at = (stepDays: number, left: number, toRead: number) =>
+      goalTimes({
+        ...base,
+        words: { unstarted: 0, startedLeft: 40, started: 0, stepDays },
+        grammar: { left, mastered: 100 },
+        reading: { left: toRead, last8Weeks: 56 },
+      });
+    expect(at(972, 729, 972)).toMatchObject({
+      words: [25, 48],
+      grammar: [19, 48],
+      reading: [25, 48],
+      level: [25, 48],
+    });
+    expect(at(973, 1, 1)).toMatchObject({ words: null, grammar: [1, 1], level: null });
+    expect(at(1, 730, 1)).toMatchObject({ words: [1, 1], grammar: null, level: null });
+    expect(at(1, 1, 973)).toMatchObject({ reading: null, level: null });
   });
 
   it("nothing before 8 weeks, or with few days", () => {
@@ -78,7 +112,7 @@ describe("goalTimes", () => {
     const reading = { left: 9000, last8Weeks: 3000 };
     expect(goalTimes({ ...base, words: null, reading })).toEqual({
       words: null,
-      grammar: [1, 3],
+      grammar: [1, 4],
       reading: [4, 9],
       level: [4, 9],
     });
@@ -115,6 +149,23 @@ describe("paceStart", () => {
   it("is the day back after more than 8 weeks away, whatever the order of the days", () => {
     const days = [...every(300, 320), ...every(0, 60)];
     expect(paceStart(DAY0, days, DAY0 + 320 * DAY)).toBe(DAY0 + 300 * DAY);
+  });
+
+  it("a break of exactly 8 weeks over the change of the clock does not count as longer", () => {
+    vi.stubEnv("TZ", "Europe/Amsterdam");
+    // The clock goes back in between, so these 56 days have an hour more.
+    const last = new Date(2027, 8, 20, 4).getTime();
+    const back = (day: number) => new Date(2027, 10, day, 4).getTime();
+    const days = [
+      ...every(0, 60),
+      ...every(100, 140),
+      ...every(180, 220),
+      ...every(240, 259),
+      last,
+    ];
+    expect(paceStart(DAY0, days, back(15))).toBe(DAY0);
+    expect(paceStart(DAY0, days, back(16))).toBe(back(16));
+    vi.unstubAllEnvs();
   });
 
   it("is today on the day back itself", () => {

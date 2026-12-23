@@ -11,9 +11,12 @@ const MONTH_DAYS = 30.4;
 export const EIGHT_WEEKS = 56;
 /** Nor before this many days that counted. */
 const FEWEST_DAYS = 20;
-/** The range is the estimate times these. */
+/** The range is the estimate times these. Grammar ends later, since its pace says less. */
 const SHORTEST = 0.8;
 const LONGEST = 1.5;
+const GRAMMAR_LONGEST = 2;
+/** A goal whose range ends after this many months has no time. */
+const MOST_MONTHS = 48;
 
 export interface WordsPace {
   /** Words the goal still needs that were never answered. */
@@ -26,12 +29,30 @@ export interface WordsPace {
   stepDays: number | null;
 }
 
+const months = (days: number, longest: number): MonthRange => [
+  Math.max(1, Math.floor((days * SHORTEST) / MONTH_DAYS)),
+  Math.max(1, Math.ceil((days * longest) / MONTH_DAYS)),
+];
+
 /** `days` as whole months, rounded outward. */
 export function monthRange(days: number): MonthRange {
-  return [
-    Math.max(1, Math.floor((days * SHORTEST) / MONTH_DAYS)),
-    Math.max(1, Math.ceil((days * LONGEST) / MONTH_DAYS)),
-  ];
+  return months(days, LONGEST);
+}
+
+/** The months of a goal that takes `days`; null when that cannot be said, or is too far off. */
+function goalRange(days: number | null, longest = LONGEST): MonthRange | null {
+  if (days === null) return null;
+  if (days === 0) return [0, 0];
+  const range = months(days, longest);
+  return range[1] > MOST_MONTHS ? null : range;
+}
+
+/** The level is there when its last goal is; null when one goal has no range. */
+function levelRange(goals: readonly (MonthRange | null)[]): MonthRange | null {
+  return goals.reduce<MonthRange | null>(
+    (a, b) => a && b && [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+    [0, 0],
+  );
 }
 
 /** The days that `left` takes when `done` took `days`; null when nothing was done. */
@@ -72,19 +93,11 @@ export function goalTimes(
 ): GoalTimes | null {
   if (!studiedEnough(o)) return null;
   const age = daysOf(o);
-  const words = o.words && wordDays(o.words, age);
-  const grammar = atPace(o.grammar.left, o.grammar.mastered, age);
-  const reading = atPace(o.reading.left, o.reading.last8Weeks, EIGHT_WEEKS);
-  const range = (days: number | null): MonthRange | null =>
-    days === null ? null : days === 0 ? [0, 0] : monthRange(days);
-  const all = [...(o.words ? [words] : []), grammar, reading];
-  const level = all.reduce((a, b) => (a === null || b === null ? null : Math.max(a, b)), 0);
-  return {
-    words: range(words),
-    grammar: range(grammar),
-    reading: range(reading),
-    level: range(level),
-  };
+  const words = o.words && goalRange(wordDays(o.words, age));
+  const grammar = goalRange(atPace(o.grammar.left, o.grammar.mastered, age), GRAMMAR_LONGEST);
+  const reading = goalRange(atPace(o.reading.left, o.reading.last8Weeks, EIGHT_WEEKS));
+  const level = levelRange([...(o.words ? [words] : []), grammar, reading]);
+  return { words, grammar, reading, level };
 }
 
 /** The line under the goals of a stop that are not done yet. */
@@ -101,7 +114,8 @@ export function paceStart(startDay: number, counted: readonly number[], today: n
   let start = startDay;
   let last = startDay;
   for (const day of [...counted.filter((d) => d < today), today].sort((a, b) => a - b)) {
-    if (day - last > EIGHT_WEEKS * DAY) start = day;
+    // Whole days: the change of the clock adds an hour.
+    if (Math.round((day - last) / DAY) > EIGHT_WEEKS) start = day;
     last = Math.max(last, day);
   }
   return start;
