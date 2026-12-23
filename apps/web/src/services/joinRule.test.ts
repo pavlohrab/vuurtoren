@@ -5,8 +5,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type LanguageProfile, defaultProfile } from "@app/core";
 import { type VuurtorenRepository, toBase64 } from "@app/db";
+import { createLiveNative } from "./liveNative.js";
 import type { createLiveSync } from "./liveSync.js";
+import { memoryStorage } from "./todayTestKit.js";
 import { HOME, TOKEN, account, closeDevices } from "./twoDevices.test-util.js";
+import { closeAll, collection, deckFile, nodeSqlite } from "./wordsInTestKit.js";
 
 const ANKI: LanguageProfile = {
   ...defaultProfile("nl", [{ deck: "Dutch::Core 2k", modelName: "Basic" }], "connected"),
@@ -15,7 +18,32 @@ const ANKI: LanguageProfile = {
 const OTHER_ANKI = defaultProfile("nl", [{ deck: "Nederlands" }], "connected");
 const NATIVE = defaultProfile("nl");
 
-afterEach(closeDevices);
+afterEach(async () => {
+  await closeDevices();
+  await closeAll();
+});
+
+type Device = Awaited<ReturnType<ReturnType<typeof account>["device"]>>;
+/** The app's own cards on a device, without a language server. */
+function cardsOn(d: Device, clock: { t: number }, nlp: () => Promise<void> = async () => {}) {
+  return createLiveNative({
+    repo: d.repo,
+    storage: memoryStorage(),
+    now: () => clock.t++,
+    plan: async () => null,
+    lang: async () => "nl",
+    profile: async () => (await d.profile())!,
+    saveProfile: d.save,
+    anki: () => Promise.reject(new Error("No Anki here")),
+    nlp: async () => {
+      await nlp();
+      throw new Error("No language server here");
+    },
+    changed: () => {},
+    optimizer: () => Promise.reject(new Error("No optimizer here")),
+    sqlite: nodeSqlite,
+  }).services;
+}
 
 describe("a device that joins takes the account's profile (S67)", () => {
   it("a phone in its first visit does not move the computer's words, not for a moment", async () => {
@@ -280,4 +308,37 @@ describe("a device that joins takes the account's profile (S67)", () => {
       for (const d of [old, tablet, computer]) expect(await d.profile()).toEqual(NATIVE);
     });
   });
+});
+
+describe("a deck file imported while the join comes through (S67)", () => {
+  it.each(["during the import", "between opening the file and Import"] as const)(
+    "%s: the computer's words stay in Anki and the cards are kept",
+    async (when) => {
+      const file = await deckFile(collection({ kat: 2, hond: 2 }));
+      const { device, settle, clock } = account();
+      const computer = await device();
+      await computer.save(ANKI);
+      await computer.start();
+      const phone = await device();
+      await phone.save(NATIVE);
+      let joined = false;
+      const join = async () => {
+        if (joined) return;
+        joined = true;
+        await phone.join();
+      };
+      const live = cardsOn(phone, clock, when === "during the import" ? join : undefined);
+      const { token, decks } = await live.openPackage(file);
+      if (when === "between opening the file and Import") await join();
+      await live.importPackage(
+        token,
+        decks.map((d) => d.name),
+      );
+      expect(joined).toBe(true);
+      await settle(phone, computer);
+      expect(await phone.profile()).toEqual(ANKI);
+      expect(await computer.profile()).toEqual(ANKI);
+      expect((await computer.repo.nativeStats("nl")).cards).toBe(2);
+    },
+  );
 });

@@ -159,7 +159,8 @@ const stripTags = (s: string) => stripHtml(s).trim();
 export function createLiveNative(deps: LiveNativeDeps) {
   const { repo } = deps;
   const now = deps.now ?? Date.now;
-  const opened = new Map<string, AnkiCollection>();
+  /** Deck files being imported, each with where the words lived when it was opened. */
+  const opened = new Map<string, { col: AnkiCollection; here: boolean }>();
   let ownIndex: { lang: string; map: Map<string, ReviewCard["ownSentence"]> } | null = null;
 
   async function params(lang: string): Promise<number[]> {
@@ -329,14 +330,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
    * and then, in one event, say where the route starts and that the words live here. It can stop
    * anywhere. What comes in is stored whole or not at all. Until the last event nothing shows the
    * words of someone who has them in Anki, and the next run, or in Vuurtoren the next start
-   * (`finishWords`), does the rest.
+   * (`finishWords`), does the rest. `here` is where the words lived when the import began: a join
+   * that says Anki meanwhile is not taken back.
    */
   async function bringIn(
     lang: "nl",
     imp: NativeImport,
+    here: boolean,
     onProgress?: (m: string) => void,
   ): Promise<ImportSummary> {
-    const here = profileMode(await deps.profile()) === "native";
     // Cards already here are not new: count the new ones, not the file's.
     const before = (await repo.nativeStats(lang)).cards;
     const { again, kept } = await wordsIn.begin(lang, here);
@@ -378,9 +380,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
   /** The last event of a move: where the route starts, and that the words live here. */
   async function settle(by: "move" | "import"): Promise<void> {
     const level = await startLevel(by);
-    if (level === null && by === "import") return;
+    const profile = await deps.profile();
+    // An import never moves the words: another device's profile can have come in meanwhile.
+    if (by === "import" && (level === null || !wordsHere(profile))) return;
     await deps.saveProfile({
-      ...(await deps.profile()),
+      ...profile,
       ...(level === null ? {} : { starterFrom: level }),
       mode: "native",
     });
@@ -757,7 +761,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const col = await readAnkiPackage(bytes, sqlite.open);
         const token = `${file.name}:${now()}`;
         opened.clear();
-        opened.set(token, col);
+        opened.set(token, { col, here: wordsHere(await deps.profile()) });
         return { token, decks: packageDecks(col) };
       } finally {
         sqlite.dispose();
@@ -875,11 +879,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
     importPackage: (token, decks, onProgress) =>
       inTurn(async () => {
-        const col = opened.get(token);
-        if (!col) throw new Error("Open the file again.");
+        const file = opened.get(token);
+        if (!file) throw new Error("Open the file again.");
         const lang = await deps.lang();
-        const imp = await buildNativeImport(col, decks, await importDeps(lang, "apkg", onProgress));
-        const summary = await bringIn(lang, imp, onProgress);
+        const imp = await buildNativeImport(
+          file.col,
+          decks,
+          await importDeps(lang, "apkg", onProgress),
+        );
+        const summary = await bringIn(lang, imp, file.here, onProgress);
         // Until here the file can be tried again.
         opened.delete(token);
         return summary;
@@ -897,7 +905,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         onProgress?.("Reading your decks in Anki");
         const col = await collectionFromAnki(client, decks, onProgress);
         const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
-        return bringIn(lang, imp, onProgress);
+        return bringIn(lang, imp, wordsHere(profile), onProgress);
       }),
 
     async exportPackage(decks) {
