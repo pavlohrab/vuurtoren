@@ -313,7 +313,7 @@ export async function applyNativeEvent(
             FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS notetype_id,
                          json_extract(value, '$[2]') AS data, json_extract(value, '$[3]') AS key
                     FROM json_each(?)) AS n
-            WHERE native_notes.id = n.id AND native_notes.lang = ?`,
+            WHERE native_notes.id = n.id AND +native_notes.lang = ?`,
           [
             JSON.stringify(
               [...notes.values()].map((n) => [
@@ -327,13 +327,15 @@ export async function applyNativeEvent(
           ],
         );
       const cards = new Map(e.cards.map((c) => [c.id, c]));
+      // The + here and above keeps SQLite off the indexes that start with `lang`. With one of them
+      // it reads the whole JSON list again for each row of the language, not each row by its id.
       if (cards.size)
         await driver.exec(
           `UPDATE native_cards SET deck = c.deck, position = c.position
             FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS deck,
                          json_extract(value, '$[2]') AS position
                     FROM json_each(?)) AS c
-            WHERE native_cards.id = c.id AND native_cards.lang = ?`,
+            WHERE native_cards.id = c.id AND +native_cards.lang = ?`,
           [JSON.stringify([...cards.values()].map((c) => [c.id, c.deck, c.position])), e.lang],
         );
       return;
