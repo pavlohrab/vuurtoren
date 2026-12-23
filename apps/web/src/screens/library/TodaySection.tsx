@@ -2,16 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { TextCover, useToast } from "@app/ui";
+import { useToast } from "@app/ui";
 import { localDate } from "../../services/activity.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
-import type { DailyCard } from "../../services/news.js";
+import { newsTextId, type DailyCard } from "../../services/news.js";
 import { dayMonth } from "../../format.js";
 import { levelFromVocabulary } from "../reader/grammarMarks.js";
 import { useReaderPrefs } from "../reader/readerPrefs.js";
 import { pickStory } from "./dailyPick.js";
-import { CoverArtwork } from "./LibraryTextCover.js";
+import { StoryCover } from "./LibraryTextCover.js";
 import "./daily.css";
 import "./storiesShelf.css";
 
@@ -204,7 +204,6 @@ function StoryCard({
   pending: boolean;
   onOpen: () => void;
 }) {
-  const art = story.coverArtwork;
   return (
     <button
       type="button"
@@ -215,14 +214,15 @@ function StoryCard({
       onClick={onOpen}
     >
       <span className="daily-cover" aria-hidden>
-        <TextCover
+        <StoryCover
+          slug={null}
+          // The news is Dutch only, and so is the id of the text it becomes.
+          textId={story.opened ? newsTextId("nl", story.date, story.slug) : null}
+          own={story.coverArtwork}
           title={story.title}
           kind="paste"
           showLabel={false}
-          {...(art === undefined ? {} : { className: "lib-illustrated-cover" })}
-        >
-          {art === undefined ? null : <CoverArtwork artwork={art} />}
-        </TextCover>
+        />
       </span>
       <span className="daily-story-main">
         <span className="daily-story-title" id="daily-story-title" lang="nl">

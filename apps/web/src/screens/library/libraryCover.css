@@ -100,3 +100,8 @@
     box-shadow: var(--shadow-lift);
   }
 }
+
+/* The chosen picture is still being read: the cover keeps its room and shows nothing yet. */
+.k-cover.lib-cover-waiting > * {
+  visibility: hidden;
+}

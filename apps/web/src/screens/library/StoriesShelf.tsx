@@ -2,12 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef } from "react";
 import { ChevronRight } from "lucide-react";
-import { Skeleton, TextCover, useToast } from "@app/ui";
+import { Skeleton, useToast } from "@app/ui";
 import { storyLine } from "./coverLine.js";
 import { STORY_TYPE } from "./LibraryItem.js";
-import { CoverArtwork, useFinished } from "./LibraryTextCover.js";
+import { StoryCover, useFinished } from "./LibraryTextCover.js";
 import { readingState } from "./shelving.js";
-import { coverArtworkFor } from "../../services/coverArtwork.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readStartLevel, storyRows } from "../../services/stories.js";
@@ -116,24 +115,6 @@ export function StoriesShelf() {
 
 type Row = ReturnType<typeof storyRows>[number];
 
-/** The drawn pictures the mock gives these stories; the others are picked by their words. */
-const MOCK_ART: Record<string, number> = {
-  "de-elfstedentocht": 11,
-  "de-kat-van-iedereen": 12,
-  "de-koe-op-de-toren": 28,
-  "de-laatste-bakker": 3,
-  "de-steenhouwer": 25,
-  "de-vuurtoren-van-texel": 5,
-  "de-witte-wieven": 26,
-  "een-brief-voor-opa": 4,
-  "een-lamp-voor-sam": 21,
-  "het-oude-kasteel": 28,
-  "het-rijexamen": 7,
-  "het-vrouwtje-van-stavoren": 8,
-  "klaas-vaak": 26,
-  "sint-maarten": 32,
-};
-
 /** A level's line: the level in bold, and its count at the right. */
 function Level({ level, start, count }: { level: string; start?: string; count: number }) {
   return (
@@ -161,11 +142,6 @@ function Story({
   const state = text ? readingState(text) : null;
   const reading = state?.kind === "reading" ? state : null;
   const wpm = readingWpm();
-  const art =
-    MOCK_ART[c.slug] ??
-    coverArtworkFor({ id: c.slug, title: c.title, sourceKind: "paste" }, `${c.line} ${c.summary}`)
-      .coverArtwork ??
-    0;
   return (
     <li className="lib-item" data-variant="shelf">
       {/* A story dragged onto one of your shelves joins your texts there. The drag sits on this
@@ -188,16 +164,15 @@ function Story({
           disabled={pending}
           onClick={onOpen}
         >
-          <TextCover
+          <StoryCover
+            slug={c.slug}
+            textId={c.textId}
             title={c.title}
             kind="story"
             look="mounted"
             progress={reading ? reading.page / reading.pages : null}
             finished={finished}
-            className="lib-illustrated-cover"
-          >
-            <CoverArtwork artwork={art} />
-          </TextCover>
+          />
         </button>
       </div>
       <div className="lib-item-meta">

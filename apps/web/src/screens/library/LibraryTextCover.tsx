@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { TextCover, coverKind, type TextCoverProps } from "@app/ui";
 import { useServices } from "../../services/context.js";
-import { storyCoverUrl } from "../../services/storyCovers.js";
+import { coverPicture, type CoverPicture } from "../../services/storyCovers.js";
 import { storySlugOf } from "../../services/stories.js";
 import type { TextListItem } from "../../services/types.js";
 import { textHue } from "./coverLine.js";
@@ -18,24 +18,68 @@ type LibraryTextCoverProps = Pick<
 };
 
 export function LibraryTextCover({ text, shelf, ...props }: LibraryTextCoverProps) {
-  const imageUrl = useCoverUrl(text.coverId) ?? storyCoverUrl(storySlugOf(text.sourceRef)) ?? null;
-  const artwork = imageUrl ? undefined : text.coverArtwork;
+  const picture = coverPicture(
+    useCoverUrl(text.coverId),
+    storySlugOf(text.sourceRef),
+    text.coverArtwork,
+  );
   const mounted = props.look === "mounted";
-  const tone = shelf && !imageUrl && !mounted ? "deep" : undefined;
+  const tone = shelf && !picture.imageUrl && !mounted ? "deep" : undefined;
   const finished = useFinished(text.id, mounted);
 
   return (
-    <TextCover
+    <PictureCover
+      picture={picture}
       title={text.title}
       kind={coverKind(text.sourceKind, text.sourceRef)}
       coverage={text.coverage}
-      imageUrl={imageUrl}
       finished={finished}
       {...(tone ? { tone, hue: textHue(text.id) } : {})}
-      {...(artwork === undefined ? {} : { className: "lib-illustrated-cover" })}
       {...props}
-    >
-      {artwork !== undefined ? <CoverArtwork artwork={artwork} /> : null}
+    />
+  );
+}
+
+/**
+ * The cover of a story or a daily item where there is no row of Your texts at hand: `textId` is
+ * its text once it was opened, for the picture the person chose there.
+ */
+export function StoryCover({
+  slug,
+  textId,
+  own,
+  ...props
+}: Omit<TextCoverProps, "imageUrl" | "children" | "className"> & {
+  slug: string | null;
+  textId: string | null;
+  /** A daily item's own artwork. */
+  own?: number | undefined;
+}) {
+  const services = useServices();
+  const texts = useQuery({
+    queryKey: ["texts"],
+    queryFn: () => services.listTexts(),
+    enabled: textId !== null,
+  });
+  const chosen = useCoverUrl(texts.data?.find((t) => t.id === textId)?.coverId);
+  const loading = textId !== null && texts.isPending;
+  return (
+    <PictureCover picture={coverPicture(loading ? undefined : chosen, slug, own)} {...props} />
+  );
+}
+
+function PictureCover({
+  picture: { imageUrl, artwork, waiting },
+  ...props
+}: Omit<TextCoverProps, "imageUrl" | "children"> & { picture: CoverPicture }) {
+  const className = waiting
+    ? "lib-cover-waiting"
+    : artwork === undefined
+      ? undefined
+      : "lib-illustrated-cover";
+  return (
+    <TextCover {...props} imageUrl={imageUrl} {...(className ? { className } : {})}>
+      {artwork === undefined ? null : <CoverArtwork artwork={artwork} />}
     </TextCover>
   );
 }

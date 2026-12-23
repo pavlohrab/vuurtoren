@@ -149,3 +149,23 @@ describe("Stories for you, the new look", () => {
     expect(done.querySelector(".k-cover-band")).not.toBeNull();
   });
 });
+
+describe("Stories for you, a chosen cover", () => {
+  beforeAll(() => Promise.all([import("../Library.js"), loadStories()]), 30_000);
+
+  it("shows on the shelf too", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:own" }));
+    const services = createMockServices({ latencyMs: 0 });
+    await services.setTextCover("t-weer", new Blob(["x"]));
+    const shelf = services.storyShelf.bind(services);
+    services.storyShelf = async () =>
+      (await shelf()).map((c) => (c.slug === "klaas-vaak" ? { ...c, textId: "t-weer" } : c));
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/library"] })} />,
+    );
+    const button = await klaas();
+    await waitFor(() => expect(button.querySelector("img")).toHaveAttribute("src", "blob:own"));
+    expect(button.querySelector(".lib-cover-artwork")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

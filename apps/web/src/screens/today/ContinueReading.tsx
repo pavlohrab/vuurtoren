@@ -6,16 +6,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
-import { Button, NoticeLine, SectionHead, TextCover } from "@app/ui";
+import { Button, NoticeLine, SectionHead } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import { nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
-import { storyCoverUrl } from "../../services/storyCovers.js";
 import type { TextListItem } from "../../services/types.js";
 import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
-import { LibraryTextCover } from "../library/LibraryTextCover.js";
+import { LibraryTextCover, StoryCover } from "../library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "../library/StoriesShelf.js";
 import { minutesFor } from "../reader/bookMath.js";
 import { Bar } from "./PlateRows.js";
@@ -193,12 +192,13 @@ function Story({
   return (
     <div className="cr">
       <span className="cr-cover" aria-hidden>
-        <TextCover
+        <StoryCover
+          slug={story.slug}
+          textId={story.textId}
           title={story.title}
           kind="story"
           showLabel={false}
           size="sm"
-          imageUrl={storyCoverUrl(story.slug) ?? null}
         />
       </span>
       <div className="cr-text">

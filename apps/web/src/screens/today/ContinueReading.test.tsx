@@ -349,3 +349,12 @@ describe("Today: Continue reading", () => {
     );
   });
 });
+
+describe("Today, the next story's cover", () => {
+  it("is its drawing", async () => {
+    setup({ listTexts: async () => [] });
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    expect(today.querySelector(".lib-cover-artwork")).not.toBeNull();
+    expect(today.querySelector("img")).toBeNull();
+  });
+});

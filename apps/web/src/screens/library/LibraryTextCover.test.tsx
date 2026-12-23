@@ -54,3 +54,38 @@ describe("LibraryTextCover, mounted", () => {
     expect(cover.querySelector(".k-cover-line")).not.toBeNull();
   });
 });
+
+describe("LibraryTextCover, a story that comes with the app", () => {
+  async function story(setup: (s: ReturnType<typeof createMockServices>) => Promise<void>) {
+    const services = createMockServices({ latencyMs: 0 });
+    await setup(services);
+    const found = (await services.listTexts()).find((t) => t.id === "t-weer") as TextListItem;
+    const text = { ...found, sourceRef: "story:klaas-vaak" };
+    const client = new QueryClient();
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <ServicesProvider services={services}>
+          <LibraryTextCover text={text} />
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    return { client, cover: () => container.querySelector<HTMLElement>(".k-cover")! };
+  }
+
+  it("has its drawing", async () => {
+    const { client, cover } = await story(async () => {});
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(cover().querySelector(".lib-cover-artwork")).not.toBeNull();
+    expect(cover().querySelector("img")).toBeNull();
+  });
+
+  it("shows no drawing before the chosen picture", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:own" }));
+    const { cover } = await story((s) => s.setTextCover("t-weer", new Blob(["x"])));
+    expect(cover().querySelector(".lib-cover-artwork")).toBeNull();
+    expect(cover()).toHaveClass("lib-cover-waiting");
+    await waitFor(() => expect(cover().querySelector("img")).toHaveAttribute("src", "blob:own"));
+    expect(cover().querySelector(".lib-cover-artwork")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

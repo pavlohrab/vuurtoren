@@ -141,3 +141,13 @@ describe("TextComplete", () => {
     expect(await screen.findByText("You read all 120 words.")).toBeVisible();
   });
 });
+
+describe("TextComplete, the next story's cover", () => {
+  it("is its drawing", async () => {
+    const c = show();
+    await screen.findByRole("button", { name: "Read next" });
+    const cover = c.querySelector(".text-done-cover")!;
+    expect(cover.querySelector(".lib-cover-artwork")).not.toBeNull();
+    expect(cover.querySelector("img")).toBeNull();
+  });
+});
