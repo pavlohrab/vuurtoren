@@ -274,6 +274,7 @@ export function createLiveServices(
     model,
     dictionary: dictionary.dictionaryFor,
     searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
+    dictionaryHere: dictionary.dictionaryHere,
     composeGlosses,
     data: practiceData,
     translate: dictionary.translateSentences,

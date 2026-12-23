@@ -138,6 +138,13 @@ export interface LivePracticeDeps {
    * from the pack on the device where there is one. Absent: `dictionary`.
    */
   searchDictionary?: (lemmas: string[]) => Promise<Record<string, DictEntries>>;
+  /**
+   * The entries that are on the device, and whether it has a pack; the server is never asked. Absent:
+   * nothing is known to be there.
+   */
+  dictionaryHere?: (
+    lemmas: string[],
+  ) => Promise<{ found: Record<string, DictEntries>; pack: boolean }>;
   /** Meanings (Anki gloss first) and article of a word. */
   composeGlosses: (
     info: WordInfo | null,
@@ -357,7 +364,10 @@ const LEAST_CHOICES = 2;
 const ENOUGH_CHOICES = 6;
 /** Words per dictionary call when looking for them (the device drops all after 2,000). */
 const LOOKUP_BATCH = 500;
-/** How long a lesson of named words waits for the other words' data: they only give wrong choices. */
+/**
+ * How long a lesson of named words waits for the other words' data, which only give wrong choices, and
+ * how long a lesson of chosen kinds waits for the server in all.
+ */
 const CHOICES_MS = 5000;
 
 /**
@@ -923,6 +933,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
   }
 
+  /** The dictionary within `limit`. When it is over, only what is on the device. */
+  const lookWithin = (limit: TimeLimit) => async (lemmas: string[]) =>
+    (await limit.wait<Record<string, DictEntries> | null>(() => deps.dictionary(lemmas), null)) ??
+    (await deps.dictionaryHere?.(lemmas))?.found ??
+    {};
+
   /** A described word without sentences and forms. */
   const wordAlone = ({
     key,
@@ -954,8 +970,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     entries: readonly { key: string; info: WordInfo | null }[],
     model?: LearnerModel,
     read?: readonly AnalysedText[],
-    /** Look for sentences up to this length: a longer one from a text is not enough. */
-    short?: number,
+    {
+      short,
+      limit,
+      bare = false,
+    }: {
+      /** Look for sentences up to this length: a longer one from a text is not enough. */
+      short?: number | undefined;
+      /** The server is asked within it, and what it did not say by then is left out. */
+      limit?: TimeLimit;
+      /** The server is not asked for forms and sentences. */
+      bare?: boolean;
+    } = {},
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
     const learner = model ?? (await deps.model());
     const texts = read ?? (await analysedTexts());
@@ -969,20 +995,28 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const siblings = (key: string, lemma: string) =>
       (meanings.get(lemma) ?? []).filter((k) => k !== key);
 
-    const base = await describeWords(entries, occ);
+    const base = await describeWords(entries, occ, limit ? lookWithin(limit) : undefined);
+    const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
+      if (bare) return {} as T;
+      return limit ? limit.wait(request, {} as T) : request();
+    };
     const isShort = (x: ExampleSentence) =>
       short === undefined || x.text.split(/\s+/).filter(Boolean).length <= short;
 
     const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
-      deps.data.forms(
-        lang,
-        base.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
+      ask(() =>
+        deps.data.forms(
+          lang,
+          base.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
+        ),
       ),
       seenForms(texts),
-      deps.data.sentences(
-        lang,
-        base.filter((b) => (b.o?.sentences.filter(isShort).length ?? 0) < 2).map((b) => b.lemma),
-        { limit: 2, maxWords: short ?? 14 },
+      ask(() =>
+        deps.data.sentences(
+          lang,
+          base.filter((b) => (b.o?.sentences.filter(isShort).length ?? 0) < 2).map((b) => b.lemma),
+          { limit: 2, maxWords: short ?? 14 },
+        ),
       ),
       repo.generatedSentences(lang),
     ]);
@@ -1563,15 +1597,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * The English for sentences that have none (mostly ones from your texts), from the offline
    * translator. A sentence still without English is not used for building (algorithms.md 5.7.4).
    */
-  async function addTranslations(words: WordData[], most = MAX_TRANSLATE): Promise<void> {
-    if (!deps.translate) return;
+  async function addTranslations(
+    words: WordData[],
+    { most = MAX_TRANSLATE, limit }: { most?: number; limit?: TimeLimit } = {},
+  ): Promise<void> {
+    const { translate } = deps;
+    if (!translate) return;
     const missing = [
       ...new Set(
         words.flatMap((w) => w.sentences.filter((x) => !x.translation).map((x) => x.text)),
       ),
     ].slice(0, most);
     if (missing.length === 0) return;
-    const got = await deps.translate(missing).catch(() => new Map<string, string>());
+    const none = new Map<string, string>();
+    const ask = () => translate(missing).catch(() => none);
+    const got = await (limit ? limit.wait(ask, none) : ask());
     for (const w of words)
       for (const x of w.sentences) {
         const t = !x.translation ? got.get(x.text) : undefined;
@@ -1730,6 +1770,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** Cards of five pairs. They need no sentences and no forms. */
   async function pairsLesson(
+    limit: TimeLimit,
     batches: ReturnType<typeof wordBatches>,
     size: number,
     model: LearnerModel,
@@ -1740,7 +1781,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     let cards: Exercise[] = [];
     for (const batch of batches) {
       const occ = await occurrences(new Set(batch.map((b) => b.key)), model, texts);
-      for (const d of await describeWords(batch, occ)) {
+      for (const d of await describeWords(batch, occ, lookWithin(limit))) {
         const word = wordAlone(d);
         if (d.pos === "NOUN" && (d.article === "de" || d.article === "het"))
           word.article = d.article;
@@ -1755,7 +1796,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * A lesson by choice of these kinds (PracticeOptions.kinds). It follows no rung (S22) and its
    * exercises name no card and no plan item. A word that fits no exercise gives its place to the next
-   * one, until the lesson is full or every started word was tried.
+   * one, until the lesson is full or every started word was tried. All that it asks the server stays
+   * within one time limit; after it the lesson is made from what is on the device.
    */
   async function lessonOfKinds(
     asked: readonly ExerciseKind[],
@@ -1772,22 +1814,24 @@ export function createLivePractice(deps: LivePracticeDeps) {
       analysedTexts(),
     ]);
     const rng = createRng(now);
+    const limit = timeLimit(CHOICES_MS);
     const session = { size, kinds, newItems: 0, now };
     // Pairs grade nothing, so a word whose check waits may be on a card.
     if (kinds.every((k) => k === "pairs"))
-      return pairsLesson(wordBatches(order, size), size, model, texts, now);
+      return pairsLesson(limit, wordBatches(order, size), size, model, texts, now);
     const batches = wordBatches(
       order.filter((w) => !waiting.has(w.key)),
       size,
     );
 
     const short = kinds.some((k) => SHORT.has(k)) ? SHORT_WORDS : undefined;
+    // "de or het?" needs the article only.
+    const bare = kinds.every((k) => k === "gender");
     const words: WordData[] = [];
     const exercises: Exercise[] = [];
     for (const batch of batches) {
-      const built = await buildWordData(lang, batch, model, texts, short);
-      // "de or het?" needs no sentence.
-      if (opts.aiSentences && words.length === 0 && kinds.some((k) => k !== "gender"))
+      const built = await buildWordData(lang, batch, model, texts, { short, limit, bare });
+      if (opts.aiSentences && words.length === 0 && !bare)
         opts.onAISentences?.(await fillWithAI(lang, built.words, built.aiByKey, size));
       markVariety(deps.storage, lang, built.words);
       markSentences(built.words, model, practised);
@@ -1795,7 +1839,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       for (let i = 0; i < built.words.length && exercises.length < size; i += TRANSLATE_WORDS) {
         const next = built.words.slice(i, i + TRANSLATE_WORDS);
         // All of them: a word is passed over for good when its sentence has no English here.
-        await addTranslations(next, Infinity);
+        if (!bare) await addTranslations(next, { most: Infinity, limit });
         const taken = new Set(exercises.map((e) => splitMeaningKey(e.key).lemma));
         const open = new Set(next.filter((w) => !taken.has(splitMeaningKey(w.key).lemma)));
         const othersOnly = new Set(words.filter((w) => !open.has(w)).map((w) => w.key));
@@ -1805,7 +1849,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (exercises.length === size) break;
     }
     for (const e of exercises) ofKinds.add(e.id);
-    return padWordChoices(exercises, words, lang);
+    return limit.wait(() => padWordChoices(exercises, words, lang), exercises);
   }
 
   async function startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {

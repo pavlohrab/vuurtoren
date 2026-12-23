@@ -28,6 +28,7 @@ import {
   todaySetup,
   topicAnswered,
   usedApp,
+  waited,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -551,5 +552,88 @@ describe("what an answer changes", () => {
     }
     for (const e of await lesson(right, "say")) await answer(right, e);
     expect(await read(missed)).toEqual(await read(right));
+  });
+});
+
+describe("a language server that does not answer", () => {
+  afterEach(() => void vi.useRealTimers());
+  /** When the client gives a request up (NlpClient), and what a lesson waits for all of them. */
+  const GIVEN_UP = 120_000;
+  const LIMIT = 5000;
+  /** Every request of the lesson is counted and is given up after two minutes. */
+  async function hanging(o: Words & Kit, here = true) {
+    const base = practiceOf(o);
+    const asked = { dictionary: 0, forms: 0, sentences: 0, translate: 0, similar: 0 };
+    const none = async (of: keyof typeof asked) => {
+      asked[of]++;
+      await new Promise((done) => setTimeout(done, GIVEN_UP));
+      return {};
+    };
+    const kit = await setup({
+      ...o,
+      practice: {
+        dictionary: () => none("dictionary"),
+        // What the pack on the device has.
+        ...(here
+          ? {
+              dictionaryHere: async (lemmas: string[]) => ({
+                found: await base.dictionary!(lemmas),
+                pack: true,
+              }),
+            }
+          : {}),
+        translate: async () => {
+          await none("translate");
+          return new Map();
+        },
+        data: {
+          degraded: () => true,
+          forms: () => none("forms"),
+          sentences: () => none("sentences"),
+          similar: () => none("similar"),
+        },
+        ...o.practice,
+      },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    return { kit, asked };
+  }
+
+  it.each(["gender", "dictation", "pairs"] as const)(
+    "%s opens within one limit from what is on the device",
+    async (kind) => {
+      const { kit } = await hanging({ words: started(12) });
+      const { ms, result } = await waited(() => lesson(kit, kind));
+      expect(ms).toBeLessThanOrEqual(LIMIT);
+      expect(result).toHaveLength(kind === "pairs" ? 2 : 10);
+    },
+  );
+
+  it.each(["scramble", "say", "gender"] as const)(
+    "%s waits once for 200 words that cannot be asked, not once a batch",
+    async (kind) => {
+      const { kit } = await hanging({ words: started(200), pos: "verb" });
+      const { ms, result } = await waited(() => lesson(kit, kind));
+      expect(ms).toBeLessThanOrEqual(LIMIT);
+      expect(result).toEqual([]);
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(4);
+    },
+  );
+
+  it("no dictionary at all: it opens too", async () => {
+    const { kit } = await hanging({ words: started(12) }, false);
+    const { ms, result } = await waited(() => lesson(kit, "dictation"));
+    expect(ms).toBeLessThanOrEqual(LIMIT);
+    expect(result).toHaveLength(10);
+  });
+
+  it("de or het asks for no sentences, forms or translations", async () => {
+    const base = practiceOf({});
+    const { kit, asked } = await hanging({
+      words: started(12),
+      practice: { dictionary: base.dictionary! },
+    });
+    expect(await lesson(kit, "gender")).toHaveLength(10);
+    expect(asked).toEqual({ dictionary: 0, forms: 0, sentences: 0, translate: 0, similar: 0 });
   });
 });

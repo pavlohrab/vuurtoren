@@ -3,7 +3,17 @@ import { type AppEvent, contentHash } from "@app/db";
 import { type NlpClient, type PracticeData, createPracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveDictionary } from "./liveDictionary.js";
-import { AT_9, DAY, DAY0, answered, cards, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  answered,
+  cards,
+  closeAll,
+  todaySetup,
+  usedApp,
+  waited,
+} from "./todayTestKit.js";
 
 afterEach(closeAll);
 
@@ -384,19 +394,6 @@ describe("a named word and a language server that does not answer", () => {
   const LIMIT = 5000;
   const CHOICES: Skill[] = ["recognition"];
 
-  /** Runs `work` on fake time and says how long it waited for its timers. */
-  async function waited<T>(work: () => Promise<T>): Promise<{ ms: number; result: T }> {
-    const from = performance.now();
-    let end: { ms: number } | null = null;
-    const running = work().finally(() => (end = { ms: performance.now() - from }));
-    running.catch(() => undefined);
-    while (!end) {
-      // The database is not on fake time: let it finish before the time moves on.
-      for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
-      if (!end) await vi.advanceTimersToNextTimerAsync();
-    }
-    return { ms: (end as { ms: number }).ms, result: await running };
-  }
   const after = <T>(ms: number, answer: () => T) =>
     new Promise<T>((resolve, reject) =>
       setTimeout(() => {

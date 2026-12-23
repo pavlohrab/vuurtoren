@@ -31,6 +31,7 @@ import { type AppEvent, type SqlDriver, type VuurtorenRepository, createReposito
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
+import { vi } from "vitest";
 import { type LiveDictionary, composeGlosses } from "./liveDictionary.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLiveNative } from "./liveNative.js";
@@ -452,6 +453,20 @@ export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Prom
     await kit.services.answerReview(id, correct ? 3 : 1, 2000);
   }
 }
+/** Runs `work` on fake time (vi.useFakeTimers) and says how long it waited for its timers. */
+export async function waited<T>(work: () => Promise<T>): Promise<{ ms: number; result: T }> {
+  const from = performance.now();
+  let end: { ms: number } | null = null;
+  const running = work().finally(() => (end = { ms: performance.now() - from }));
+  running.catch(() => undefined);
+  while (!end) {
+    // The database is not on fake time: let it finish before the time moves on.
+    for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+    if (!end) await vi.advanceTimersToNextTimerAsync();
+  }
+  return { ms: (end as { ms: number }).ms, result: await running };
+}
+
 /** Both devices get each other's events. */
 export async function sync(a: TodayKit, b: TodayKit): Promise<void> {
   const from = async (k: TodayKit) =>
