@@ -1,6 +1,7 @@
 /**
  * What floats over the foot of the reader's page: the notes, and under them Show grammar's chip.
- * It takes no room, so no line moves. A toast stands above it (--reader-bottom).
+ * It takes no room, so no line moves. A toast stands above it (--reader-bottom), and above the
+ * reader's foot (--reader-foot).
  */
 import { useEffect, useRef } from "react";
 import type { ReaderMode } from "@app/ui";
@@ -37,15 +38,25 @@ export function ReaderBottom({
     const el = body.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const seen = new ResizeObserver(() => {
-      const top = el.getBoundingClientRect().top;
-      const height = el.offsetHeight ? Math.max(0, window.innerHeight - top) : 0;
-      root.style.setProperty("--reader-bottom", `${Math.ceil(height)}px`);
-    });
+    const foot = el.closest(".reader-page")?.querySelector<HTMLElement>(".book-chrome");
+    /** How far the top of `e` is from the window's bottom. */
+    const reach = (e: HTMLElement | null | undefined) =>
+      e?.offsetHeight
+        ? `${Math.ceil(Math.max(0, window.innerHeight - e.getBoundingClientRect().top))}px`
+        : "0px";
+    const measure = () => {
+      root.style.setProperty("--reader-bottom", reach(el));
+      root.style.setProperty("--reader-foot", reach(foot));
+    };
+    const seen = new ResizeObserver(measure);
     seen.observe(el);
+    if (foot) seen.observe(foot);
+    window.addEventListener("resize", measure);
     return () => {
       seen.disconnect();
+      window.removeEventListener("resize", measure);
       root.style.removeProperty("--reader-bottom");
+      root.style.removeProperty("--reader-foot");
     };
   }, []);
   return (

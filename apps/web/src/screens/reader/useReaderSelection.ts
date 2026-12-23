@@ -211,23 +211,38 @@ export function useReaderSelection({
       .add({ textId, kind: "highlight", color, ...range })
       .catch((e: unknown) => toast("The highlight could not be saved.", errorText(e)));
   };
+  /** The selection as it is when a save ends, and whether a note is being saved. */
+  const selNow = useRef(sel);
+  useEffect(() => {
+    selNow.current = sel;
+  });
+  const savingNote = useRef(false);
   /**
    * Note on a fresh selection: saved as a yellow highlight that carries the note, and the new
-   * highlight's bar opens on it, showing the note.
+   * highlight's bar opens on it, showing the note. The pane stays open until then, so what was
+   * typed stays when it could not be saved.
    */
   const noteSel = (note: string) => {
-    if (!sel || !data) return;
+    if (!sel || !data || savingNote.current) return;
+    savingNote.current = true;
     const range = selRange(sel, data.tokens, data.text.content, plans ?? []);
     const { first, last } = sel;
     const side = selBarSide.current;
-    doneSel();
     annotations
       .add({ textId, kind: "highlight", color: "yellow", ...(note ? { note } : {}), ...range })
       .then(
-        // Unless another bar opened meanwhile. Where the selection's bar was, on the same side.
-        (annId) => setHlHeld((cur) => cur ?? { annId, i: first, last, side }),
+        (annId) => {
+          // Closed, or another selection made meanwhile: what is open now stays.
+          if (selNow.current !== sel) return;
+          doneSel();
+          // Where the selection's bar was, on the same side.
+          setHlHeld((cur) => cur ?? { annId, i: first, last, side });
+        },
         (e: unknown) => toast("The highlight could not be saved.", errorText(e)),
-      );
+      )
+      .finally(() => {
+        savingNote.current = false;
+      });
   };
   /** A tap on a note mark: the highlight's bar, with its note. */
   const openNote = (h: PlacedHighlight) => {

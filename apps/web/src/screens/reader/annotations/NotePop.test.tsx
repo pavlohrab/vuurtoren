@@ -385,29 +385,29 @@ describe("Notes in the reader", () => {
     expect(before(rowOf(bar), noteBox())).toBe(true);
   });
 
-  it("a bar near the view's bottom opens over the words; Note grows it over its row, and Save keeps the side", async () => {
+  it("a bar near the view's bottom opens over the words with its pane under its row, and Save keeps the side", async () => {
     await open([]);
     await holdOn(wordAt(150, 175));
     const bar = await screen.findByRole("dialog", { name: "Selection" });
     expect(bar).toHaveClass("sel-bar--above");
     await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
-    // The row stays next to the words: the pane opens on the far side.
+    // The pane is always under the row (the mock).
     expect(bar).toHaveClass("sel-bar--above");
-    expect(before(noteBox(), rowOf(bar))).toBe(true);
+    expect(before(rowOf(bar), noteBox())).toBe(true);
     await userEvent.type(noteBox(), "Boven");
     await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
-    // The new highlight's bar takes the same side, its note over the row.
+    // The new highlight's bar takes the same side, its note under the row.
     const hl = await screen.findByRole("dialog", { name: "Highlight" });
     expect(hl).toHaveClass("sel-bar--above");
     const shown = within(hl).getByText("Boven");
-    expect(before(shown, rowOf(hl))).toBe(true);
+    expect(before(rowOf(hl), shown)).toBe(true);
     // Edit note puts the pane where the note was; Cancel puts the note back.
     await userEvent.click(within(hl).getByRole("button", { name: "Edit note" }));
     expect(hl).toHaveClass("sel-bar--above");
-    expect(before(noteBox(), rowOf(hl))).toBe(true);
+    expect(before(rowOf(hl), noteBox())).toBe(true);
     await userEvent.click(within(hl).getByRole("button", { name: "Cancel" }));
     expect(hl).toHaveClass("sel-bar--above");
-    expect(before(within(hl).getByText("Boven"), rowOf(hl))).toBe(true);
+    expect(before(rowOf(hl), within(hl).getByText("Boven"))).toBe(true);
   });
 
   it("a highlight's bar under the words has its note and its pane under the row", async () => {
@@ -429,6 +429,111 @@ describe("Notes in the reader", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Highlight in green" }));
     expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
     expect(boxes()).toEqual([]);
+  });
+
+  it("a new note that could not be saved says so, and what was typed stays", async () => {
+    const { services } = await open([]);
+    const add = vi.spyOn(services, "addAnnotation");
+    add.mockRejectedValueOnce(new Error("The disk is full."));
+    await holdOn(word("Utrecht"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    await userEvent.type(noteBox(), "Een stad");
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    expect(noteBox()).toHaveValue("Een stad");
+    // Save again, now that it works: one highlight with the note.
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    const hl = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(hl).getByText("Een stad")).toBeInTheDocument();
+    expect((await services.annotations!(TEXT)).map((a) => a.note)).toEqual(["Een stad"]);
+  });
+
+  it("Save pressed twice saves one highlight", async () => {
+    const { services } = await open([]);
+    const real = services.addAnnotation!.bind(services);
+    let go = () => {};
+    const add = vi.spyOn(services, "addAnnotation").mockImplementation(async (a) => {
+      await new Promise<void>((r) => (go = r));
+      return real(a);
+    });
+    await holdOn(word("Utrecht"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Note" }));
+    await userEvent.type(noteBox(), "Een stad");
+    await userEvent.dblClick(within(bar).getByRole("button", { name: "Save" }));
+    go();
+    await screen.findByRole("dialog", { name: "Highlight" });
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("an edited note that could not be saved says so, and what was typed stays", async () => {
+    const { services } = await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    vi.spyOn(services, "setAnnotationNote").mockRejectedValueOnce(new Error("The disk is full."));
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Edit note" }));
+    await userEvent.type(noteBox(), " en lief");
+    await userEvent.click(within(bar).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    expect(noteBox()).toHaveValue("Mooi en lief");
+    // Cancel: the note as it is saved.
+    await userEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
+    expect(within(bar).getByText("Mooi")).toBeInTheDocument();
+  });
+
+  it("another color that could not be saved says so, and the highlight keeps the one it had", async () => {
+    const { services } = await open([{ quote: "mijn zus op" }]);
+    vi.spyOn(services, "setAnnotationColor").mockRejectedValueOnce(new Error("The disk is full."));
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Highlight in green" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+    await waitFor(() => expect(boxes()).toEqual(["yellow", "yellow", "yellow"]));
+  });
+
+  it("an Undo that could not be saved says so", async () => {
+    const { services } = await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    vi.spyOn(services, "restoreAnnotation").mockRejectedValueOnce(new Error("The disk is full."));
+    await holdOn(word("zus"));
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Remove the highlight" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("The highlight could not be saved.")).toBeInTheDocument();
+  });
+
+  it("the highlight whose bar is open has an edge, and loses it with the bar (RD-23)", async () => {
+    await open([{ quote: "mijn zus op" }, { quote: "Utrecht", color: "blue" }]);
+    const held = () =>
+      [...document.querySelectorAll<HTMLElement>(".reader-turn .hl-box[data-held]")].map(
+        (b) => b.dataset["c"],
+      );
+    expect(held()).toEqual([]);
+    await holdOn(word("zus"));
+    await screen.findByRole("dialog", { name: "Highlight" });
+    await waitFor(() => expect(held()).toEqual(["yellow", "yellow", "yellow"]));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(held()).toEqual([]));
+  });
+
+  it("an open bar has the focus itself: no color looks chosen on a fresh selection", async () => {
+    await open([]);
+    await holdOn(word("Utrecht"));
+    const bar = await screen.findByRole("dialog", { name: "Selection" });
+    await waitFor(() => expect(document.activeElement).toBe(bar));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+      within(bar).getByRole("button", { name: "Highlight in yellow" }),
+    );
+  });
+
+  it("a note takes the direction of what is written in it", async () => {
+    await open([{ quote: "mijn zus op", note: "Mooi" }]);
+    await userEvent.click(marks()[0]!);
+    const bar = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(within(bar).getByText("Mooi")).toHaveAttribute("dir", "auto");
+    await userEvent.click(within(bar).getByRole("button", { name: "Edit note" }));
+    expect(noteBox()).toHaveAttribute("dir", "auto");
   });
 
   it("each mark is named from its quote and comes after the text, in reading order", async () => {

@@ -350,6 +350,10 @@
   column-gap: 12px;
   padding: 6px 6px 6px 14px;
 }
+/* With one line of words the action is level with it. */
+:root:has([data-look="0.5"]) .k-toast[data-state]:not(:has(.k-toast-desc)) .k-toast-action {
+  grid-row: 1;
+}
 :root:has([data-look="0.5"]) .k-toast[data-state] .k-toast-title {
   font-weight: 400;
 }

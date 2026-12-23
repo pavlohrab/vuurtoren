@@ -727,3 +727,120 @@ test.describe("phone 412px, Book", () => {
     await expect(selBar(page)).toBeVisible();
   });
 });
+
+/** The least distance (px) the toast keeps to the reader's foot. */
+const TOAST_GAP = 16;
+
+for (const [name, use] of [
+  ["phone 412px", { viewport: PHONES[1], ...TOUCH }],
+  ["computer 1440px", { viewport: COMPUTER }],
+] as const)
+  test.describe(`${name}: the bars and the toast in the new look`, () => {
+    test.use(use);
+    const input: Input = name.startsWith("phone") ? "touch" : "mouse";
+
+    test("the toast stands over the page bar", async ({ page }) => {
+      await openStory(page, { pages: "turn" });
+      const [a, b, c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      await highlight(page, input, a, c);
+      await hold(page, input, b);
+      await press(hlBar(page).getByRole("button", { name: "Remove the highlight" }), input);
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expect
+        .poll(async () => {
+          const toast = (await page.locator(".k-toast").boundingBox())!;
+          const foot = (await page.locator(".book-chrome").boundingBox())!;
+          return Math.round(foot.y - (toast.y + toast.height));
+        })
+        .toBe(TOAST_GAP);
+      // Its words are level with Undo.
+      const [words, undo] = await Promise.all(
+        [page.locator(".k-toast-title"), page.getByRole("button", { name: "Undo" })].map(
+          async (l) => (await l.boundingBox())!,
+        ),
+      );
+      const middle = (r: { y: number; height: number }) => r.y + r.height / 2;
+      expect(Math.abs(middle(words!) - middle(undo!))).toBeLessThanOrEqual(1);
+    });
+
+    test("a tap goes through a closing bar", async ({ page }) => {
+      await openStory(page, { pages: "turn", turn: "none" });
+      const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      await select(page, input, a, c);
+      await expect(selBar(page)).toBeVisible();
+      // What is under the bar's middle on the frames while it fades out.
+      await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>(".sel-bar")!;
+        const r = bar.getBoundingClientRect();
+        const seen: { closing: boolean; hit: boolean }[] = [];
+        Object.assign(window, { __hits: seen });
+        const frame = () => {
+          if (!bar.isConnected) return;
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          seen.push({ closing: bar.dataset["state"] === "closed", hit: bar.contains(hit) });
+          requestAnimationFrame(frame);
+        };
+        frame();
+      });
+      await page.keyboard.press("Escape");
+      await expect(selBar(page)).toHaveCount(0);
+      const hits = await page.evaluate(
+        () => (window as unknown as { __hits: { closing: boolean; hit: boolean }[] }).__hits,
+      );
+      const closing = hits.filter((h) => h.closing);
+      expect(closing.length).toBeGreaterThan(0);
+      expect(closing.filter((h) => h.hit)).toEqual([]);
+    });
+
+    test("the bar has the reading theme in Night", async ({ page }) => {
+      await openStory(page, { pages: "turn", theme: "night" });
+      const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      await select(page, input, a, c);
+      await press(selBar(page).getByRole("button", { name: "Note", exact: true }), input);
+      const colors = await selBar(page).evaluate((bar) => {
+        const of = (s: string) => getComputedStyle(bar.querySelector(s)!);
+        return {
+          bar: getComputedStyle(bar).backgroundColor,
+          ink: getComputedStyle(bar).color,
+          pressed: of('.sel-bar-act[aria-expanded="true"]').backgroundColor,
+          field: of("textarea").backgroundColor,
+          text: of("textarea").color,
+        };
+      });
+      expect(colors).toEqual({
+        bar: "rgb(22, 20, 18)",
+        ink: "rgb(201, 192, 179)",
+        pressed: "rgb(22, 20, 18)",
+        field: "rgb(22, 20, 18)",
+        text: "rgb(201, 192, 179)",
+      });
+    });
+
+    test("the bar over a selection is as wide as in the mock, its targets a finger wide", async ({
+      page,
+    }) => {
+      await openStory(page, { pages: "turn" });
+      const [a, , c] = (await wordsOnScreen(page)) as [Word, Word, Word];
+      await select(page, input, a, c);
+      await expect(selBar(page)).toBeVisible();
+      await page.waitForTimeout(300);
+      const box = (await selBar(page).boundingBox())!;
+      const [first, last, note] = await Promise.all(
+        ["Highlight in yellow", "Highlight in purple", "Note"].map(
+          async (n) =>
+            (await selBar(page).getByRole("button", { name: n, exact: true }).boundingBox())!,
+        ),
+      );
+      expect(first!.y).toBe(last!.y);
+      expect(first!.height).toBeGreaterThanOrEqual(44);
+      expect(note!.height).toBeGreaterThanOrEqual(44);
+      if (input === "touch") {
+        expect(box.width).toBe(360);
+        expect(first!.width).toBeGreaterThanOrEqual(44);
+        expect(note!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
+      } else {
+        expect(box.width).toBe(440);
+        expect(note!.y).toBe(first!.y);
+      }
+    });
+  });

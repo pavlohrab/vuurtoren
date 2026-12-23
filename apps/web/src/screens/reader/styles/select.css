@@ -57,7 +57,11 @@
 /* One box per line of a highlight, from its first character to its last on that line. */
 .hl-box {
   position: absolute;
-  border-radius: 2px;
+}
+/* The one whose bar is open. */
+.hl-box[data-held] {
+  outline: 1.5px solid var(--tower);
+  outline-offset: 1px;
 }
 .hl-box[data-c="yellow"] {
   background: var(--hl-yellow);
@@ -101,18 +105,6 @@
     inset 0 -2px 0 var(--accent),
     inset 0 0 0 1.5px var(--accent);
 }
-/* A highlight's own color on its bar. */
-.sel-swatch[aria-pressed="true"] span {
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
-/* Remove: an icon alone, quieter than the words. */
-.sel-bar-remove {
-  justify-content: center;
-  width: 44px;
-  padding: 0;
-  color: var(--ink-muted);
-}
-
 /* The selection (annotations/SelectionLayer.tsx): a box the size of the text area holds its tint
    and its handles, so they never cover the bars when the text scrolls it away. Under the word
    card and the bars. */
@@ -161,41 +153,45 @@
 .sel-handle[data-sel-handle="end"]::after {
   bottom: -11px;
 }
-/* The selection bar: the colors, then Note and Translate, on one row on a computer. */
+/* The bar over a selection, and a highlight's: on a computer one row, the five colors and then the
+   actions. It sits on the text, so it wears the reading theme. */
 .sel-bar {
   width: min(440px, calc(100vw - 16px));
   padding: 0;
-  font-family: var(--font-ui);
-  font-size: 14px;
   overflow: hidden;
+  font: 400 15px/1.4 var(--font-ui);
+  /* It has the focus itself when it opens (focusBar). */
+  outline: none;
 }
 .sel-bar-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: stretch;
 }
 .sel-bar-colors {
   display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  padding: 0 var(--s-1);
+  border-right: 1px solid var(--line);
 }
 .sel-swatch {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 40px;
+  width: 40px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
 .sel-swatch span {
-  width: 21px;
-  height: 21px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
   transition: transform var(--dur-fast) var(--ease-out);
+}
+/* A highlight's own color on its bar. */
+.sel-swatch[aria-pressed="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--tower);
 }
 .sel-swatch[data-c="yellow"] span {
   background: var(--hl-yellow);
@@ -215,64 +211,73 @@
 .sel-bar-act {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 var(--s-3);
+  padding: 0 12px;
   border: 0;
-  border-left: 1px solid var(--hairline);
   background: none;
   color: var(--ink);
-  font: inherit;
-  font-weight: 500;
+  font: 500 14px/1.2 var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
 }
-.sel-bar-act[aria-expanded="true"] {
-  background: var(--surface-2);
+.sel-bar-act + .sel-bar-act {
+  border-left: 1px solid var(--line);
 }
 .sel-bar-act svg {
   width: 16px;
   height: 16px;
   color: var(--ink-muted);
 }
+/* Its pane is open. */
+.sel-bar-act[aria-expanded="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 600;
+}
+/* Remove: an icon alone. */
+.sel-bar-remove {
+  width: 52px;
+  padding: 0;
+}
+.sel-bar :is(.sel-swatch, .sel-bar-act):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 @media (hover: hover) and (pointer: fine) {
   .sel-swatch:hover span {
     transform: scale(1.08);
   }
-  .sel-bar-act:hover {
+  .sel-bar-act:not([aria-expanded="true"]):hover {
     background: var(--surface-2);
   }
 }
-/* A phone: the five colors take the first row (44px each), Note and Translate share the
-   second. */
+/* A finger on a wide screen. */
+@media (pointer: coarse) {
+  .sel-swatch {
+    width: 44px;
+  }
+}
+/* A phone: the five colors have a row of their own, Note and Translate share the one under it. */
 @media (max-width: 699px), (max-height: 559px) {
   .sel-bar {
     width: min(360px, calc(100vw - 16px));
   }
   .sel-bar-colors {
     flex: 1 0 100%;
-    justify-content: space-between;
-    padding: 0 var(--s-2);
-    border-bottom: 1px solid var(--hairline);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
   .sel-swatch {
-    width: 44px;
-    height: 44px;
-  }
-  .sel-swatch span {
-    width: 24px;
-    height: 24px;
+    flex: 1 1 0;
+    min-width: 44px;
   }
   .sel-bar-act {
-    flex: 1 1 auto;
-    justify-content: center;
+    flex: 1 1 0;
   }
-  .sel-bar-act:first-of-type {
-    border-left: 0;
-  }
-  /* Remove keeps its 44px, as on a computer. */
   .sel-bar-remove {
-    flex: none;
+    flex: 0 0 52px;
   }
 }
 /* Translate (annotations/TranslatePop.tsx): the English under the bar's row. A tap on a word
@@ -280,12 +285,11 @@
 .sel-bar-pane {
   max-height: min(40vh, 320px);
   overflow-y: auto;
-  padding: var(--s-3);
-  border-top: 1px solid var(--hairline);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
 }
 .tr-en {
   margin: 0;
-  font-size: 15px;
   /* 24 px lines: an English word on the line under another is still a 24 px target away. */
   line-height: 1.6;
 }
@@ -378,9 +382,9 @@
   width: 60%;
 }
 .tr-hint {
-  margin: var(--s-2) 0 0;
+  margin: 8px 0 0;
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 /* With Translate or the note's pane open the bar keeps the side it had: it is no taller than
    the room there (SelectionBar sets --bar-room), and the English or the note scrolls inside it. */
@@ -396,40 +400,42 @@
   flex: 0 1 auto;
   min-height: 0;
 }
-/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, on the far side
-   of the bar's row from the words (over the row when the bar is above them, under it below). */
+/* Notes (annotations/NotePop.tsx): the note as typed and the pane that writes it, under the bar's
+   row. A long one scrolls. */
 .sel-bar-note {
   margin: 0;
   max-height: min(30vh, 200px);
   overflow-y: auto;
-  padding: var(--s-3) var(--s-3) var(--s-2);
-  border-bottom: 1px solid var(--hairline);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* The hairline goes between the note (or its pane) and the row, on whichever side the row is. */
-.sel-bar--above .note-pane {
-  border-top: 0;
-  border-bottom: 1px solid var(--hairline);
+.note-pane {
+  display: flex;
+  flex-direction: column;
 }
-.sel-bar--below .sel-bar-note {
-  border-bottom: 0;
-  border-top: 1px solid var(--hairline);
+:root .sel-bar .note-pane .k-textarea.k-textarea {
+  flex: 0 1 88px;
+  height: 88px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font: 400 15px/1.45 var(--font-ui);
+  resize: none;
 }
-.note-pane .k-textarea {
-  display: block;
-  min-height: 76px;
+:root .sel-bar .note-pane .k-textarea:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
 }
 .note-pane-row {
   display: flex;
+  flex: none;
   justify-content: flex-end;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
+  gap: 12px;
+  margin-top: 12px;
 }
-@media (max-width: 699px), (max-height: 559px) {
-  .note-pane-row .k-btn {
-    height: 44px;
-  }
+:root .sel-bar .note-pane .k-btn--ghost {
+  padding-inline: 12px;
 }
 /* A highlight with a note has its mark (HighlightLayer): Lucide sticky-note in the accent, right
    after the highlight's last character and raised like a footnote mark, in the gap between the

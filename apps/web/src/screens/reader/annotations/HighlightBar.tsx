@@ -1,6 +1,6 @@
 /**
  * The bar a hold on a highlight opens: its five colors (its own pressed), Note (Edit note when it
- * has one), and Remove, with its note, if it has one, on the far side of that row from the words.
+ * has one), and Remove, with its note, if it has one, under that row.
  * It sits above the word held to open it, or below it when there is no room above for it with
  * its note's pane (a highlight can run over two pages), and keeps that side while it is open.
  */
@@ -10,7 +10,14 @@ import { Pencil, Trash2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId } from "react";
 import { useNoteButton } from "./NotePop.js";
 import type { Sel } from "./selection.js";
-import { selBox, Swatches, useNoteRoom, useOpenSide, usePageBoundary } from "./SelectionBar.js";
+import {
+  focusBar,
+  selBox,
+  Swatches,
+  useNoteRoom,
+  useOpenSide,
+  usePageBoundary,
+} from "./SelectionBar.js";
 import { wordEl } from "./wordIndex.js";
 
 export function HighlightBar(props: {
@@ -57,12 +64,11 @@ export function HighlightBar(props: {
     side === "top" ? "sel-bar--above" : "sel-bar--below",
     room !== null && "sel-bar--fit",
   ];
-  // The note as typed (plain text, never Markdown), or the pane that writes it: on the far side
-  // of the row from the words, so the row stays where it is when one takes the other's place.
+  // The note as typed (plain text, never Markdown), or the pane that writes it.
   const extra = props.noting ? (
     props.children
   ) : a?.note ? (
-    <p id={noteId} className="sel-bar-note">
+    <p id={noteId} className="sel-bar-note" dir="auto">
       {a.note}
     </p>
   ) : null;
@@ -81,8 +87,7 @@ export function HighlightBar(props: {
       style={style}
     >
       {page.node}
-      {side === "top" ? extra : null}
-      <div className="sel-bar-row">
+      <div ref={focusBar} className="sel-bar-row">
         <Swatches current={a?.color ?? "yellow"} onColor={props.onColor} />
         <button
           ref={noteRef}
@@ -105,7 +110,7 @@ export function HighlightBar(props: {
           <Trash2 aria-hidden />
         </button>
       </div>
-      {side === "top" ? null : extra}
+      {extra}
     </AnchoredPopover>
   );
 }

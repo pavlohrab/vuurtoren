@@ -67,6 +67,8 @@ const READER_TOKENS = [
   "--hl-blue",
   "--hl-pink",
   "--hl-purple",
+  "--sheet",
+  "--tower",
 ];
 
 describe("reading themes", () => {
@@ -85,6 +87,8 @@ describe("reading themes", () => {
       expect(contrast(t.learnInk, t.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t.ink, t.learnSoft)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t.accentInk, t.accent)).toBeGreaterThanOrEqual(4.5);
+      // The edge of a chosen color, on the bar over a selection.
+      expect(contrast(t.tower, t.surface)).toBeGreaterThanOrEqual(3);
       for (const line of [t.learn, t.known, t.grammar, t.accent])
         expect(contrast(line, t.bg), `${name} ${line}`).toBeGreaterThanOrEqual(3);
       // The grammar dots stay apart from the word-state colours.

@@ -286,10 +286,9 @@
   }
 }
 .contents-empty {
-  max-width: 40ch;
+  max-width: calc(40ch - 32px);
   overflow-wrap: anywhere;
-  margin: 0;
-  padding: 16px;
+  margin: 16px;
   font-size: 16px;
   line-height: 1.5;
 }

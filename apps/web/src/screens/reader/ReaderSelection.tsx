@@ -131,8 +131,10 @@ export function ReaderSelection({
             id={notePaneId}
             a={hlOpen.a}
             onSave={(note) => {
-              annotations.setNote(hlOpen.a, note);
-              setNotingHl(null);
+              // Open until it is saved: what was typed stays when it could not be.
+              void annotations.setNote(hlOpen.a, note).then((saved) => {
+                if (saved) setNotingHl((cur) => (cur === hlHeld ? null : cur));
+              });
             }}
             onClose={() => setNotingHl(null)}
           />

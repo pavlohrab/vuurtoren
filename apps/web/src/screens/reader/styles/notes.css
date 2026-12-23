@@ -32,7 +32,11 @@
 }
 /* A toast stands above them. */
 :root:has(.reader-bottom) .k-toast-viewport {
-  bottom: max(calc(16px + var(--safe-bottom, 0px)), calc(var(--reader-bottom, 0px) + 8px));
+  bottom: max(
+    calc(16px + var(--safe-bottom, 0px)),
+    calc(16px + var(--reader-foot, 0px)),
+    calc(8px + var(--reader-bottom, 0px))
+  );
 }
 /* The choices of a note sit a finger apart. */
 .reader-hard .k-noteline-body {

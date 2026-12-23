@@ -18,10 +18,11 @@ export function NotePop(props: {
     ref.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className="sel-bar-pane note-pane" {...(props.id ? { id: props.id } : {})}>
+    <div className="sel-bar-pane note-pane" data-look="0.5" {...(props.id ? { id: props.id } : {})}>
       <textarea
         ref={ref}
         className="k-textarea"
+        dir="auto"
         aria-label="Note"
         placeholder="Write a note"
         defaultValue={props.a?.note ?? ""}

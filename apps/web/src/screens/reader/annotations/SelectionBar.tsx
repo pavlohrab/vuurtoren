@@ -160,9 +160,9 @@ export function openSide(
 const PHONE = "(max-width: 699px), (max-height: 559px)";
 /**
  * A bar's height with its note's pane open, in px: its row (two on a phone) and the pane (the
- * note box, Cancel and Save), as reader.css draws them.
+ * note box, Cancel and Save), as select.css draws them.
  */
-export const barNeed = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 156;
+export const barNeed = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 171;
 /** The least a bar with its note's pane takes: its row and the pane with a short note box. */
 const barLeast = () => (window.matchMedia?.(PHONE).matches ? 89 : 44) + 110;
 
@@ -283,6 +283,13 @@ export function usePageBoundary(
     : null;
   return { box: book ? box : null, node };
 }
+
+/**
+ * For the row of an opening bar: the bar takes the focus itself, before the popover gives it to the
+ * first color, whose ring would look like a chosen color.
+ */
+export const focusBar = (row: HTMLDivElement | null) =>
+  row?.closest<HTMLElement>(".sel-bar")?.focus({ preventScroll: true });
 
 /** The five highlight colors; `current` shows pressed. */
 export function Swatches(props: {
@@ -413,9 +420,7 @@ export function SelectionBar(props: {
     props.away && "sel-bar--away",
     room !== null && "sel-bar--fit",
   ];
-  // The row stays next to the words: the note's pane opens on the far side of it.
   const pane = props.translating || props.noting ? props.children : null;
-  const paneFirst = noting && barSide === "top";
   const noteRef = useNoteButton(!!props.noting, !!sel);
   return (
     <AnchoredPopover
@@ -432,8 +437,7 @@ export function SelectionBar(props: {
       style={style}
     >
       {page.node}
-      {paneFirst ? pane : null}
-      <div className="sel-bar-row">
+      <div ref={focusBar} className="sel-bar-row">
         <Swatches onColor={props.onColor} />
         <button
           ref={noteRef}
@@ -460,7 +464,7 @@ export function SelectionBar(props: {
           Translate
         </button>
       </div>
-      {paneFirst ? null : pane}
+      {pane}
     </AnchoredPopover>
   );
 }

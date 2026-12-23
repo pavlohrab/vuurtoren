@@ -228,7 +228,10 @@ for (const size of SIZES)
         await expect(row.locator(".hl-note")).toHaveText("Derde notitie");
         await press(row, input);
         await expect.poll(() => boxesInView(page)).toBeGreaterThan(0);
-        if (at) expect(await bookPage(page)).toBe(at);
+        // On a computer Contents stays open beside the text and makes its pages narrower, so there
+        // are more of them; closed, the count is the one it was.
+        if (input === "mouse") await page.getByRole("button", { name: "Close Contents" }).click();
+        if (at) await expect.poll(() => bookPage(page)).toBe(at);
         await page.screenshot({
           path: test.info().outputPath(`${size.use.viewport.width}-${pages}-jumped.png`),
         });

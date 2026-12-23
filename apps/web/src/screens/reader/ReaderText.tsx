@@ -31,7 +31,7 @@ export function ReaderText({
   grammar: { spotlights, currentHitTokens, markLabels },
   openMark,
   onMarkClick,
-  selection: { setTurnEl, placedHighlights, pairMarks, highlighted, openNote, hlLayoutKey },
+  selection: { setTurnEl, placedHighlights, hlOpen, pairMarks, highlighted, openNote, hlLayoutKey },
   find: { searchTint, searchMark },
   audio,
   onTokenClick,
@@ -71,6 +71,7 @@ export function ReaderText({
         {/* First, so a page turn's copy of the page keeps it (the words after a screen go). */}
         <HighlightLayer
           highlights={placedHighlights}
+          held={hlOpen?.a.annId ?? null}
           pairs={pairMarks}
           found={searchTint}
           match={searchMark}
