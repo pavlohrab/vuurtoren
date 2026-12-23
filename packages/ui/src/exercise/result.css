@@ -126,6 +126,9 @@
 .k-lesson:has(> .ex-strip) .k-lesson-column {
   padding-bottom: 14px;
 }
+.k-lesson [data-result] {
+  scroll-margin-block: 10px;
+}
 .k-lesson > .ex-strip {
   flex: 0 1000 auto;
   min-height: min(var(--whole, 8.5em), 12.5em, 45%);
