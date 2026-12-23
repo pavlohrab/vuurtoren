@@ -6,19 +6,25 @@ import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 
+/** The learner's place, as the bar of a lesson says it: "1 of 10". */
+const place = (page: Page) => page.getByRole("progressbar", { name: "This lesson" });
+
 test("G11: the lesson count rolls to the next number (412)", async ({ page }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.addInitScript(() =>
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
   );
   const choice = await demoLesson(page);
-  await expect(page.getByText(/^1 of \d+$/)).toHaveCount(1);
-  await choice.click();
+  await expect(place(page)).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
+  const toGo = page.locator(".k-lesson-nums > :last-child .k-sr");
+  const before = Number(await toGo.textContent());
   await finishAll(page);
-  await holdRoll(page, ".practice-count", 150, () => page.locator(".ex-continue").click());
+  await holdRoll(page, ".k-lesson-nums > :last-child", 150, () => choice.click());
   await still(page, info, "g11-count-412");
   await finishAll(page);
-  await expect(page.getByText(/^2 of \d+$/)).toHaveCount(1);
+  await expect(toGo).toHaveText(String(before - 1));
+  await page.locator(".ex-continue").click();
+  await expect(place(page)).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
 });
 
 /** Practice's Movement setting, before the page loads. */
@@ -71,17 +77,29 @@ for (const w of WIDTHS) {
     await movement(page, true);
     const choice = await demoLesson(page);
     await finishAll(page);
-    const bar = page.locator(".practice-top .ex-progress-bar");
-    await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "on");
-    await expect(bar).toHaveCSS("transition-property", "transform");
-    await expect(bar).toHaveCSS("transition-duration", "0.3s");
-    const width = await bar.evaluate((el) => getComputedStyle(el).width);
+    const bar = page.locator(".k-lesson-bar");
+    /** The part of the bar that is filled. */
+    const fill = () =>
+      bar.evaluate((el) => {
+        const { transitionProperty, transitionDuration, width, transform } = getComputedStyle(
+          el,
+          "::before",
+        );
+        return {
+          move: [transitionProperty, transitionDuration],
+          width,
+          share: new DOMMatrix(transform).a,
+        };
+      });
+    await expect(bar).toHaveAttribute("data-motion", "on");
+    const { move, width } = await fill();
+    expect(move).toEqual(["transform", "0.3s"]);
     await holdNext(page, ".practice-card .ex-strip", 150, () => choice.click());
-    const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    const mid = (await fill()).share;
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
     // The bar moves by scale: its box keeps its width.
-    expect(await bar.evaluate((el) => getComputedStyle(el).width)).toBe(width);
+    expect((await fill()).width).toBe(width);
     await still(page, info, `g9-step-${w}`);
     await finishAll(page);
   });
@@ -91,11 +109,11 @@ test("G9: with Movement off nothing in the lesson moves on an answer (412)", asy
   await page.setViewportSize({ width: 412, height: 915 });
   await movement(page, false);
   await demoLesson(page);
-  await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "off");
+  await expect(page.locator(".k-lesson-bar")).toHaveAttribute("data-motion", "off");
   await expect(page.getByRole("button", { name: "1 canal" })).toBeVisible();
   await finishAll(page);
   // Key 1 answers without a press, so only what the answer starts is counted.
-  const moved = await animationsDuring(page, ".practice-card, .practice-top", 600, () =>
+  const moved = await animationsDuring(page, ".practice-card, .k-lesson-head", 600, () =>
     page.keyboard.press("1"),
   );
   await expect(page.locator(".ex-strip--right")).toBeVisible();
@@ -255,7 +273,9 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
-    test("a lesson's End session and count are not under the top bar", async ({ page }) => {
+    test("a lesson's × and counts are on top, with no bar of the app over them", async ({
+      page,
+    }) => {
       test.setTimeout(120_000);
       await fakeNlp(page);
       await fakeAnki(page);
@@ -274,9 +294,9 @@ for (const size of SIZES) {
       await page.getByRole("button", { name: /Close the word panel/ }).click();
       await page.goto("/practice");
       await page.getByRole("button", { name: "Start" }).first().click();
-      const end = page.getByRole("button", { name: "End session" });
+      const end = page.getByRole("button", { name: "Close the lesson" });
       await expect(end).toBeVisible();
-      await expect(page.locator(".practice-count")).toBeVisible();
+      await expect(page.locator(".k-lesson-nums")).toBeVisible();
       // A new route fades in through a view transition, and while it runs the page takes no tap.
       // Start changes the route twice, and the lesson can show before the second fade ends.
       await expect
@@ -284,7 +304,7 @@ for (const size of SIZES) {
           page.evaluate(() => document.documentElement.matches(":active-view-transition")),
         )
         .toBe(false);
-      for (const loc of [end, page.locator(".practice-count")]) {
+      for (const loc of [end, page.locator(".k-lesson-nums")]) {
         const hit = await loc.evaluate((el) => {
           const r = el.getBoundingClientRect();
           const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -295,6 +315,81 @@ for (const size of SIZES) {
     });
   });
 }
+
+/**
+ * Three kinds of exercise in the demo: a choice, a field, and de or het. The built demo has its words
+ * in Anki, so it has no lesson of the day: LessonPage.test.tsx has that one.
+ */
+async function threeKinds(page: Page): Promise<void> {
+  await page.goto("/?demo");
+  await page.goto("/practice?words=gracht,brug,schuur&start=1&demo");
+  await expect(page.locator(".practice-card .ex-choice").first()).toBeVisible({ timeout: 20_000 });
+}
+
+for (const { width, height, touch } of [
+  { width: 412, height: 915, touch: true },
+  { width: 360, height: 780, touch: true },
+  { width: 320, height: 640, touch: true },
+  { width: 1440, height: 900, touch: false },
+  { width: 1280, height: 800, touch: false },
+  { width: 1024, height: 768, touch: false },
+  { width: 1440, height: 540, touch: false },
+]) {
+  test.describe(`a lesson at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("each task 228 px from the top, and nothing runs off", async ({ page }) => {
+      await movement(page, false);
+      await threeKinds(page);
+      const card = page.locator(".practice-card");
+      const ask = page.locator(".ex-ask");
+      for (const said of ["1 of 3", "2 of 3", "3 of 3"]) {
+        await expect(place(page)).toHaveAttribute("aria-valuetext", said);
+        expect((await ask.boundingBox())!.y).toBeCloseTo(228, 0);
+        const over = await page.locator(".k-lesson-scroll").evaluate((el) => ({
+          x: el.scrollWidth - el.clientWidth,
+          top: el.scrollTop,
+        }));
+        expect(over).toEqual({ x: 0, top: 0 });
+        const field = card.locator("input");
+        if (await field.count()) {
+          await field.fill("brug");
+          await field.press("Enter");
+        } else await card.locator(".ex-choice").first().click();
+        await page.waitForTimeout(350);
+        await card.locator(".ex-continue").click();
+        await page.waitForTimeout(350);
+      }
+    });
+  });
+}
+
+test.describe("a lesson with the keyboard open at 412 x 915", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("the field and Check are in view", async ({ page }, info) => {
+    await movement(page, false);
+    await threeKinds(page);
+    await page.locator(".practice-card .ex-choice").first().click();
+    await page.waitForTimeout(350);
+    await page.locator(".ex-continue").click();
+    const field = page.locator(".practice-card input");
+    await expect(field).toBeVisible();
+    // What the keyboard leaves of the window, as in ai-error.e2e.ts.
+    await page.setViewportSize({ width: 412, height: 520 });
+    await field.focus();
+    await field.fill("brug");
+    for (const part of [field, page.getByRole("button", { name: /^Check/ })]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      const hit = await part.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      expect(hit).toBe(true);
+    }
+    await still(page, info, "lesson-fill-keyboard");
+  });
+});
 
 /* ---------- The parts that a lesson and Review share, on the gallery (/elements) ---------- */
 

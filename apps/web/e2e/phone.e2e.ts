@@ -1058,7 +1058,8 @@ test.describe("a new word in a lesson at 412px", () => {
     const undo = page.getByRole("button", { name: "Undo" });
     const next = page.getByRole("button", { name: /^Continue/ });
     const word = page.locator(".ex-meet-word");
-    const bar = page.getByRole("progressbar", { name: "Session progress" });
+    const marked = page.getByRole("status").filter({ hasText: "marked just now" });
+    const bar = page.getByRole("progressbar", { name: "This lesson" });
     /** "1 of 5": the count and what the bar says. */
     const place = () => bar.getAttribute("aria-valuetext");
     for (const card of ["first", "second"]) {
@@ -1073,10 +1074,10 @@ test.describe("a new word in a lesson at 412px", () => {
       const shown = (await word.textContent())!;
       const before = (await place())!;
       await shot(page, SHOTS, `meet-${card}`);
+      // The next question takes no tap in the first 300 ms after it came.
+      await page.waitForTimeout(300);
       await know.tap();
-      await expect(page.getByRole("status").filter({ hasText: "marked just now" })).toHaveText(
-        "Known, marked just now",
-      );
+      await expect(marked).toHaveText("Known, marked just now");
       await expect(next).toBeFocused();
       expect(await uncovered(next)).toBe(true);
       expect(await uncovered(undo)).toBe(true);
@@ -1085,8 +1086,11 @@ test.describe("a new word in a lesson at 412px", () => {
       await expect(got).toBeVisible();
       await expect(know).toBeFocused();
       await know.tap();
+      await expect(marked).toBeVisible();
       await expect(word).toHaveText(shown);
-      expect(await place()).toBe(before);
+      // The marked word is out of the counts at once, and its card stays until Continue.
+      const [at, of] = before.split(" of ").map(Number) as [number, number];
+      expect(await place()).toBe(`${at} of ${of - 1}`);
       // Continue takes no press in the first 300 ms after the mark.
       await page.waitForTimeout(300);
       await next.tap();

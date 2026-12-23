@@ -1552,6 +1552,10 @@
   border: 0;
   padding: 0;
 }
+/* Check, Got it and I know it are the large button: 48 px, as before the frame. */
+:root [data-look="0.5"] .practice-card .ex-foot :is(.ex-check, .ex-known) {
+  min-height: 48px;
+}
 /* It takes the focus when it comes, so that Tab and a screen reader start there. It is no control. */
 .practice-card .ex-ask:focus {
   outline: none;
