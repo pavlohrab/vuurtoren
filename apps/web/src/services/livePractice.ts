@@ -655,15 +655,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The words that have something to count, or only `only`, with the rung each counts at. */
   async function rungRows(only?: string): Promise<WordRungRow[]> {
     const lang = await deps.lang();
-    const [rows, infos, marked, startDay, starter] = await Promise.all([
+    const [rows, infos, moved, marked, startDay, starter] = await Promise.all([
       repo.practiceAnswers(lang, only),
       only === undefined ? repo.words(lang, { statesOnly: true }) : repo.wordsByKeys(lang, [only]),
+      repo.nativeWordsNow(lang),
       knownCredit(repo, lang),
       repo.startDay(lang),
       deps.starter?.words() ?? [],
     ]);
-    // A word of the learner model that is known has a known card, or is marked.
-    const known = new Set(infos.filter((w) => w.state === "known").map((w) => w.key));
+    // A word of the learner model that is known has a known card, or is marked. A merged name reads
+    // as the word that stayed, which has its own entry.
+    const known = new Set(
+      infos.flatMap((w) => (w.state === "known" && !moved.has(w.key) ? [w.key] : [])),
+    );
     const answers = new Map<string, EloAnswer[]>();
     for (const a of toEloAnswers(rows, KNOWN_KINDS)) {
       if (a.fromTopic) continue;

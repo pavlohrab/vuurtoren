@@ -1734,4 +1734,16 @@ describe("one credit rung for every word count", () => {
     expect(await rowOf(kit, stayed)).toMatchObject({ credit: 1 });
     expect(await kit.services.creditRung(went)).toBe(1);
   });
+
+  it("counts a merged word once, also when its note answers to both names", async () => {
+    const kit = await setup([
+      todayKit.cards([
+        { key: "fiets", id: 7000, due: DAY0 + 40 * DAY, lastReview: DAY0 - DAY, stability: 60 },
+        { key: "fietsen", id: 7001 },
+      ]),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.credit])).toEqual([["fiets", 1]]);
+  });
 });

@@ -38,7 +38,14 @@ import { MIGRATIONS, PROJECTION_TABLES } from "./schema.js";
 import { newInImport } from "./second-import.js";
 import { openVault, syncOnce } from "./sync/engine.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
-import type { AppEvent, NativeCardChange, NativeWordNote, SqlDriver, WordMerge } from "./types.js";
+import type {
+  AppEvent,
+  NativeCardChange,
+  NativeWordNote,
+  SqlDriver,
+  WordInfo,
+  WordMerge,
+} from "./types.js";
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 1, 12);
@@ -1783,6 +1790,77 @@ describe("a merge and the tables Today reads", () => {
     const after = await tables(d);
     expect([after.days, after.active]).toEqual([before.days, before.active]);
     await checked(d);
+  });
+});
+
+describe("what is kept by word goes to the word that stayed", () => {
+  const NEAR: Seed = { ...ANKI, key: "fietsen" };
+  const set = (key: string, state: "known" | "ignored" | "learning"): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state,
+  });
+  /** Both notes, then `events`, then the merge into "fiets". */
+  async function merged(...events: AppEvent[]) {
+    clock = T0;
+    const d = await device("one");
+    for (const s of [STARTER, NEAR]) await d.repo.append(added(s));
+    for (const e of events) await d.repo.append(e);
+    await d.repo.append(await merge(d.repo, 5, [20]));
+    return d.repo;
+  }
+  /** pKnown fades with the clock, which moves at every look. */
+  const rounded = (w: WordInfo | null) => w && { ...w, pKnown: Math.round(w.pKnown * 1e6) / 1e6 };
+  const read = async (repo: VuurtorenRepository) => ({
+    stayed: rounded(await repo.word("nl", "fiets")),
+    went: rounded(await repo.word("nl", "fietsen")),
+    all: (await repo.words("nl")).map((w) => rounded(w)!),
+  });
+  /** As read now, and the same after a rebuild. */
+  async function words(repo: VuurtorenRepository) {
+    const got = await read(repo);
+    await repo.rebuild();
+    expect(await read(repo)).toEqual(got);
+    return got;
+  }
+
+  it("the practice evidence of both words is added up", async () => {
+    const answers = [
+      exercise("fietsen", T0 - 3 * DAY),
+      exercise("fietsen", T0 - 2 * DAY),
+      exercise("fiets", T0 - DAY, "recall", false),
+    ];
+    const got = await words(await merged(...answers));
+    // The old name reads as the word it is now.
+    expect(got.went).toMatchObject({ state: got.stayed!.state, pKnown: got.stayed!.pKnown });
+    // As if every answer had been to the one word.
+    const one = await words(await merged(...answers.map((e) => ({ ...e, key: "fiets" }))));
+    expect(got.stayed!.pKnown).toBeCloseTo(one.stayed!.pKnown);
+    expect(got.stayed!.state).toBe(one.stayed!.state);
+  });
+
+  it.each(["known", "ignored"] as const)("a word marked %s stays so", async (state) => {
+    const repo = await merged(set("fietsen", state));
+    const got = await words(repo);
+    expect(got.stayed!.state).toBe(state);
+    expect(got.went!.state).toBe(state);
+    expect((await repo.wordsByKeys("nl", ["fiets"])).map((w) => w.state)).toEqual([state]);
+    expect((await repo.learnerModel("nl")).get("fiets")!.state).toBe(state);
+  });
+
+  it("the newest state of the two words holds, also one set or cleared later", async () => {
+    const repo = await merged(set("fiets", "learning"), set("fietsen", "known"));
+    expect((await words(repo)).stayed!.state).toBe("known");
+    await repo.append(set("fiets", "ignored"));
+    expect((await words(repo)).stayed!.state).toBe("ignored");
+    // From a device that did not know of the merge.
+    await repo.append(set("fietsen", "known"));
+    expect((await words(repo)).stayed!.state).toBe("known");
+    const before = await merged();
+    const card = (await words(before)).stayed!.state;
+    await repo.append({ type: "WordStateCleared", lang: "nl", key: "fiets" });
+    expect((await words(repo)).stayed!.state).toBe(card);
   });
 });
 
