@@ -11,7 +11,7 @@ export function usePlace(
   usual: number,
   there: boolean,
   none = false,
-): { ref: RefObject<HTMLDivElement | null>; height: number } {
+): [ref: RefObject<HTMLDivElement | null>, height: number] {
   const key = `vuurtoren.practice.place.${name}`;
   const ref = useRef<HTMLDivElement>(null);
   const [height] = useState(() => {
@@ -23,5 +23,5 @@ export function usePlace(
     const now = none ? 0 : (ref.current?.getBoundingClientRect().height ?? 0);
     if (none || now > 0) writeLocal(key, String(now));
   }, [key, there, none]);
-  return { ref, height };
+  return [ref, height];
 }

@@ -134,11 +134,21 @@ export function PracticeGroups({
   const hasWords = !!(more || mistakes || met);
   // By the size of the screen, as the slips stand differently on it. Usual: three slips.
   const at = wide ? "wide" : "phone";
-  const room = usePlace(`words.${at}`, wide ? 266 : 285, !!slips && !error, !hasWords);
-  const later = usePlace(`tomorrow.${at}`, 0, wide && !!tomorrow, !tomorrow?.length);
+  const [wordsRef, wordsHeight] = usePlace(
+    `words.${at}`,
+    wide ? 266 : 285,
+    !!slips && !error,
+    !hasWords,
+  );
+  const [laterRef, laterHeight] = usePlace(
+    `tomorrow.${at}`,
+    0,
+    wide && !!tomorrow,
+    !tomorrow?.length,
+  );
   const pairs: ChosenLesson = { kinds: ["pairs"] };
   const words =
-    error || hasWords || (!slips && room.height > 0) ? (
+    error || hasWords || (!slips && wordsHeight > 0) ? (
       <Group
         title="Words"
         action={
@@ -150,7 +160,7 @@ export function PracticeGroups({
         {error ? (
           <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
         ) : slips ? (
-          <div className="k-slips" ref={room.ref}>
+          <div className="k-slips" ref={wordsRef}>
             {more
               ? slip("more", "More new words", more.keys, more.words, "more", {
                   big: `+${more.keys.length}`,
@@ -178,10 +188,10 @@ export function PracticeGroups({
               : null}
           </div>
         ) : (
-          <Skeleton style={{ width: "100%", height: room.height, borderRadius: 0 }} />
+          <Skeleton style={{ width: "100%", height: wordsHeight, borderRadius: 0 }} />
         )}
         {wide ? (
-          <div ref={later.ref} style={tomorrow ? undefined : { height: later.height }}>
+          <div ref={laterRef} style={tomorrow ? undefined : { height: laterHeight }}>
             <BackTomorrow words={tomorrow ?? []} />
           </div>
         ) : null}

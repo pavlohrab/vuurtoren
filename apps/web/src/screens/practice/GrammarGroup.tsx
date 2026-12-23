@@ -40,12 +40,12 @@ export function GrammarTopics({
   const check = useTopicReady(weakTopic);
 
   const there = !!topics && weak !== undefined && !scores.isPending;
-  const room = usePlace(
+  const [ref, height] = usePlace(
     `topics.${place}`,
     place === "wide" ? 194 : 211,
     there && !(weakTopic && check.isPending),
   );
-  if (!there) return <Skeleton style={{ width: "100%", height: room.height, borderRadius: 0 }} />;
+  if (!there) return <Skeleton style={{ width: "100%", height, borderRadius: 0 }} />;
 
   const slip = (id: string, title: string, percent: number | null, line: string, at: Fresh) => (
     <Slip
@@ -65,7 +65,7 @@ export function GrammarTopics({
   const score = weakTopic ? scores.data?.[weakTopic.id] : undefined;
   const percent = score?.answers ? score.percent : null;
   return (
-    <div ref={room.ref}>
+    <div ref={ref}>
       <div className="k-slips pg-topics">
         {topics
           // The weak one is not named twice.
