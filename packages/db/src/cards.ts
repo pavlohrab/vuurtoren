@@ -500,6 +500,8 @@ export async function applyNativeEvent(
           ],
         );
       const cards = new Map(e.cards.map((c) => [c.id, c]));
+      // The + here and above keeps SQLite off the indexes that start with `lang`. With one of them
+      // it reads the whole JSON list again for each row of the language, not each row by its id.
       if (cards.size)
         await driver.exec(
           `UPDATE native_cards SET deck = c.deck, position = c.position

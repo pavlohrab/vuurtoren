@@ -267,6 +267,7 @@ export function createLiveServices(
     grammarAhead,
     askableRefs,
     englishAsked,
+    counting,
     countTopics,
     invalidate: invalidatePractice,
     ...practice
@@ -296,6 +297,7 @@ export function createLiveServices(
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
     optimizer: workerOptimizer,
     evidence,
+    dayCounted: () => today.dayCounted(),
     // Forms seen in the bundled stories, for blanks without the language server.
     storyTokens: async () => (await loadStories()).map((s) => s.tokens),
   });
@@ -356,6 +358,7 @@ export function createLiveServices(
       grammarAhead,
       askableRefs,
       englishAsked,
+      counting,
       countTopics,
       freshCount: practice.freshCount,
     },

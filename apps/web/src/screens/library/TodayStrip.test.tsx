@@ -255,6 +255,37 @@ describe("Today: the Today strip", () => {
 });
 
 describe("Today row while counts load", () => {
+  it("shows the cards at once; the number of exercises follows", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const { learned, bySkill, newAvailable, lastSession } = await base.practiceOverview();
+    const rest = { learned, bySkill, newAvailable, lastSession };
+    let made = () => {};
+    const lesson = new Promise<void>((resolve) => (made = resolve));
+    setup(
+      {
+        practiceOverview: async (_ask, watch) => {
+          watch?.onPart?.({ ...rest, waitingBySkill: { recognition: 12 }, counting: true });
+          await lesson;
+          return { ...rest, due: 7 };
+        },
+      },
+      { native: true },
+    );
+    const today = await screen.findByRole("group", { name: "Today" });
+    expect(within(today).getByRole("link", { name: /^\d+ cards? today$/ })).toBeVisible();
+    // The tile is there and works; only its number is not said yet.
+    expect(within(today).getByRole("link", { name: "exercises today" })).toBeVisible();
+    expect(within(today).queryByText("12")).toBeNull();
+    made();
+    expect(await within(today).findByRole("link", { name: "7 exercises today" })).toBeVisible();
+  });
+
+  it("shows the cards when the exercises can't be counted", async () => {
+    setup({ practiceOverview: () => new Promise(() => {}) }, { native: true });
+    const today = await screen.findByRole("group", { name: "Today" });
+    expect(within(today).getByRole("link", { name: /^\d+ cards? today$/ })).toBeVisible();
+  });
+
   it("shows no 'No cards today' or 'No exercises today' before the counts are in", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     let asked = false;

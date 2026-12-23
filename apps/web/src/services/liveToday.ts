@@ -91,6 +91,8 @@ export interface LiveTodayDeps {
     ): Promise<Set<ItemRef>>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
+    /** Resolves when the lesson that Practice makes for its own count is there. */
+    counting?(): Promise<void>;
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
@@ -743,7 +745,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const progress = planProgress(plan, stand.done, size, not);
     const counting = changes || asked || [...lessons.values()].some((l) => l.exercises === null);
     // After this look: nobody waits for a lesson to see the page.
-    if (waiting) setTimeout(() => void grammar.make().catch(() => undefined), 0);
+    if (waiting) setTimeout(() => void makeLessons().catch(() => undefined), 0);
     if (progress.finished && progress.total > 0)
       void noteFinished(lang, plan).catch(() => undefined);
     return {
@@ -829,11 +831,23 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return null;
   };
 
-  /** Resolves when nothing of the day is being counted: a look then has all numbers. */
-  async function todayCounted(): Promise<void> {
+  /** Makes the day's lessons, after the one that Practice is making for its count. */
+  async function makeLessons(): Promise<void> {
+    await deps.practice.counting?.();
+    await grammar.make();
+  }
+
+  /** The day's count is over. Practice waits for it before it makes a lesson for its own count. */
+  async function dayCounted(): Promise<void> {
     await countingTopics;
     await grammar.make();
     await englishAsked();
+  }
+
+  /** Resolves when nothing of the day is being counted: a look then has all numbers. */
+  async function todayCounted(): Promise<void> {
+    await deps.practice.counting?.();
+    await dayCounted();
   }
 
   /** The plan and its refs not done yet, for Review; null without a plan. */
@@ -893,6 +907,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     today: (opts?: Pick<TodayOptions, "noVoice">) => waitingFor("first", () => today(opts)),
     startToday,
     todayCounted,
+    dayCounted,
     doneFacts,
     listNow: () => waitingFor("normal", listNow),
     doneDays,
