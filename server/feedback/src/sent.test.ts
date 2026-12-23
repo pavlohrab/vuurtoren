@@ -968,6 +968,17 @@ describe("two runs at the same moment", () => {
     await stays(id);
   });
 
+  it("a slow first press leaves nothing of what a later press confirmed", async () => {
+    await report(ANNA);
+    day(1);
+    await report(ANNA);
+    await confirmSender(f.env, ANNA, START + DAY);
+    // The first press asked about the first report only, and is written down last.
+    await confirmSender(f.env, ANNA, START);
+    await run(1.04);
+    expect([count("reports"), count("sent"), count("deleting")]).toEqual([0, 0, 0]);
+  });
+
   it("one that is finishing does not take away what Pavlo confirms at that moment", async () => {
     await cutShort();
     const finishing = gate();

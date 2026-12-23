@@ -344,7 +344,9 @@ export async function confirmSender(env: Env, device: string, newest: number): P
   const newer = "SELECT 1 FROM reports r WHERE r.reply_to = ?1 AND r.created > ?2";
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO deleting (who, created) VALUES (?, ?) ON CONFLICT (who) DO UPDATE SET created = excluded.created",
+      // An older press can arrive last. What a newer one confirmed still goes.
+      `INSERT INTO deleting (who, created) VALUES (?, ?)
+       ON CONFLICT (who) DO UPDATE SET created = MAX(created, excluded.created)`,
     ).bind(who, newest),
     env.DB.prepare(
       `UPDATE topics SET closing = ?3 WHERE device = ?1 AND closing IS NULL AND NOT EXISTS (${newer})`,
