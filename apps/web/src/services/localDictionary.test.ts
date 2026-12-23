@@ -28,6 +28,17 @@ describe("the dictionary pack on the device", () => {
     expect(gloss).toHaveBeenCalledWith("nl", ["koffiekopje"]);
   });
 
+  it("gives what the pack knows when the server's time is over", async () => {
+    const { dict, gloss } = setup({ huis }, () => new Promise(() => undefined));
+    const stop = new AbortController();
+    const found = dict.dictionaryFor(["huis", "koffiekopje"], stop.signal);
+    await vi.waitFor(() => expect(gloss).toHaveBeenCalledTimes(1));
+    stop.abort();
+    expect(await found).toEqual({ huis });
+    expect(await dict.dictionaryFor(["huis", "koffiekopje"], stop.signal)).toEqual({ huis });
+    expect(gloss).toHaveBeenCalledTimes(1);
+  });
+
   it("for the Words lists: the pack only, once per lemma", async () => {
     const local = vi.fn(async (w: string[]) =>
       Object.fromEntries(w.map((x) => [x, x === "huis" ? huis : []])),

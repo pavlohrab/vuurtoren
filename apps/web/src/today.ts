@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "./services/context.js";
 import { plural } from "./format.js";
+import { usePracticeOverview } from "./screens/practiceOverview.js";
 
 /** `cards` null: cards are reviewed in Anki, so only exercises count. */
 export function todayLine(cards: number | null, exercises: number): string {
@@ -35,7 +36,10 @@ export function cardsToday(r: {
   return r.due + r.fresh + (r.waiting ?? 0);
 }
 
-/** Today's cards and exercises, from the same queries the screens already use. */
+/**
+ * Today's cards and exercises, from the same queries the screens already use. The exercises can
+ * take seconds to count: until then `exercises` is undefined, and nothing waits for it.
+ */
 export function useToday() {
   const services = useServices();
   const native = useNativeMode();
@@ -46,21 +50,18 @@ export function useToday() {
     staleTime: 60_000,
     enabled: native,
   });
-  const practice = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    staleTime: 60_000,
-  });
+  const practice = usePracticeOverview();
   const r = review.data;
   const cards = native && r ? cardsToday(r) : null;
-  const exercises = practice.data?.due ?? 0;
-  const ready = known && !!practice.data && (!native || !!r);
+  const exercises = practice.data?.due;
+  const ready = known && (!native || !!r);
   return {
     ready,
     native,
     cards,
     exercises,
-    line: todayLine(cards, exercises),
+    // Without the exercises only what is certain: never "nothing due".
+    line: exercises === undefined && !cards ? "Today" : todayLine(cards, exercises ?? 0),
     limit: limitNote(native ? r?.deferred : undefined),
   };
 }

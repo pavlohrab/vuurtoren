@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Count, EmptyState, formatNumber as fmt, Skeleton } from "@app/ui";
+import { usePracticeOverview } from "./practiceOverview.js";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
 import { PageHeader, SectionHeader } from "../shell/PageHeader.js";
@@ -445,12 +446,7 @@ const SKILL_LABEL = {
 
 /** Practice: what is due and what is learned, the skills in a disclosure. */
 function PracticeSection() {
-  const services = useServices();
-  const q = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-  });
-  const p = q.data;
+  const p = usePracticeOverview({ live: true }).data;
   if (!p) return null;
   const skills = Object.keys(SKILL_LABEL) as (keyof typeof SKILL_LABEL)[];
   const top = Math.max(1, ...skills.map((k) => p.bySkill[k]));
@@ -459,7 +455,15 @@ function PracticeSection() {
       <SectionHeader id="progress-practice-h" title="Practice" />
       <div className="stat-grid">
         <Link to="/practice" className="stat stat--link">
-          <div className="stat-value">{fmt(p.due)}</div>
+          <div className="stat-value">
+            {p.due === undefined ? (
+              <span className="k-skeleton" style={{ width: "1.5em" }}>
+                {"\u00a0"}
+              </span>
+            ) : (
+              fmt(p.due)
+            )}
+          </div>
           <div className="stat-label">
             Exercises due <ArrowRight size={12} aria-hidden />
           </div>

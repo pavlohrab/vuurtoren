@@ -227,13 +227,22 @@ function TodayRow() {
         to="/practice"
         search={{ from: "read" }}
         className="today-tile"
-        {...(exercises > 0 ? { "data-due": "" } : {})}
+        {...(exercises ? { "data-due": "" } : {})}
       >
         <span className="today-tile-n">
-          {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
+          {exercises === undefined ? (
+            // Still being counted: the place of a number like 10.
+            <span className="k-skeleton" style={{ color: "transparent" }} aria-hidden>
+              10
+            </span>
+          ) : exercises > 0 ? (
+            fmt(exercises)
+          ) : (
+            <Check size={20} aria-hidden />
+          )}
         </span>{" "}
         <span className="today-tile-l">
-          {exercises > 0
+          {exercises !== 0
             ? exercises === 1
               ? "exercise today"
               : "exercises today"

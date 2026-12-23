@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
+import { type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
   NotReadyText,
@@ -51,7 +51,7 @@ import {
   androidStopListening,
 } from "../platform/androidListen.js";
 import { useServices } from "../services/context.js";
-import type { PracticeOverview } from "../services/types.js";
+import type { CountedOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { useBackClose } from "../shell/backStack.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
@@ -60,7 +60,6 @@ import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
-import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "./practiceSession.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
@@ -69,27 +68,44 @@ import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
+import { readStartOptions, saveStartOptions, SIZES, SKILLS } from "./practiceOptions.js";
+import { usePracticeOverview } from "./practiceOverview.js";
 import { useWideDesk } from "./words/WordsHome.js";
 import { UpLink } from "../shell/UpLink.js";
 
-export { countLessonToday };
+export { countLessonToday, readStartOptions };
 
-export const SKILLS: { skill: Skill; label: string; long: string }[] = [
-  { skill: "recognition", label: "Recognition", long: "Recognize a word" },
-  { skill: "recall", label: "Recall", long: "Recall a word" },
-  { skill: "form", label: "Forms", long: "Verb and word forms" },
-  { skill: "gender", label: "Gender", long: "de or het" },
-  { skill: "listening", label: "Listening", long: "Listening" },
-];
-/** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
-const SIZES = [5, 10, 15];
+const sumOf = (bySkill: Partial<Record<Skill, number>>, skills: Skill[]) =>
+  skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0);
 
-function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
-  const bySkill = overview?.dueBySkill;
-  return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
+/** Exercises in the lesson of due words; undefined until it is counted. */
+function dueFor(overview: CountedOverview | undefined, skills: Skill[]): number | undefined {
+  if (overview?.due === undefined) return undefined;
+  return overview.dueBySkill ? sumOf(overview.dueBySkill, skills) : overview.due;
+}
+/** Is there a lesson of due words? Before it is counted: is anything due? */
+function hasDue(overview: CountedOverview | undefined, skills: Skill[]): boolean {
+  return (dueFor(overview, skills) ?? sumOf(overview?.waitingBySkill ?? {}, skills)) > 0;
 }
 
-function practiceForecast(overview: PracticeOverview, head?: string): string {
+/** The place of a line that is still being counted, so nothing below it moves when it comes. */
+function Place({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" style={{ visibility: "hidden" }}>
+      {children}
+    </span>
+  );
+}
+/** The place of a number that is still being counted. */
+function NumberPlace() {
+  return (
+    <span className="k-skeleton" style={{ width: "6rem" }} aria-hidden>
+      {"\u00a0"}
+    </span>
+  );
+}
+
+function practiceForecast(overview: CountedOverview, head?: string): string {
   const today =
     head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
   const only = head === "";
@@ -103,11 +119,12 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
 
 /** Before starting: what comes later and the daily limit. The card above says today's count, and
  * the Done card says tomorrow's, so `done` drops it here. */
-function PracticeToday({ overview, done = false }: { overview: PracticeOverview; done?: boolean }) {
+function PracticeToday({ overview, done = false }: { overview: CountedOverview; done?: boolean }) {
   const today = useToday();
-  const shown: PracticeOverview = { ...overview };
+  const shown: CountedOverview = { ...overview };
   if (done) delete shown.tomorrow;
-  const later = practiceForecast(shown, "");
+  const waits = !done && overview.counting && overview.tomorrow === undefined;
+  const later = waits ? <Place>10 exercises tomorrow</Place> : practiceForecast(shown, "");
   if (!later && !today.limit) return null;
   return (
     <p className="k-hint practice-note">
@@ -116,20 +133,6 @@ function PracticeToday({ overview, done = false }: { overview: PracticeOverview;
       {today.limit}
     </p>
   );
-}
-
-function usePracticeOverview() {
-  const services = useServices();
-  return useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    refetchInterval: ({ state }) => {
-      if (!state.data) return false;
-      const now = Date.now();
-      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
-      return Math.max(1000, next - now + 100);
-    },
-  });
 }
 
 type Phase =
@@ -383,31 +386,6 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
   );
 }
 
-const OPTIONS_KEY = "vuurtoren.practice.options";
-
-interface StartOptions {
-  skills: Skill[];
-  size: number;
-  ai: boolean;
-}
-
-/** The options last used on this device (all skills, 20 exercises, AI sentences on). */
-export function readStartOptions(): StartOptions {
-  const fallback: StartOptions = { skills: SKILLS.map((s) => s.skill), size: 10, ai: true };
-  const raw = readLocalJSON(OPTIONS_KEY);
-  if (!raw || typeof raw !== "object") return fallback;
-  const r = raw as Partial<Record<keyof StartOptions, unknown>>;
-  const known = new Set<string>(SKILLS.map((s) => s.skill));
-  const skills = Array.isArray(r.skills)
-    ? r.skills.filter((x): x is Skill => typeof x === "string" && known.has(x))
-    : [];
-  return {
-    skills: skills.length ? skills : fallback.skills,
-    size: typeof r.size === "number" && SIZES.includes(r.size) ? r.size : fallback.size,
-    ai: typeof r.ai === "boolean" ? r.ai : fallback.ai,
-  };
-}
-
 /** One line on the chosen options, shown next to the closed "Options". */
 function optionsSummary(skills: Skill[], size: number, ai: boolean): string {
   const names =
@@ -442,7 +420,9 @@ function StartView({
   const aiReady = useAIReady();
   const [initial] = useState(readStartOptions);
   const [aiFill, setAIFill] = useState(initial.ai);
-  const overview = usePracticeOverview();
+  const [skills, setSkills] = useState<Skill[]>(initial.skills);
+  const [size, setSize] = useState(initial.size);
+  const overview = usePracticeOverview({ options: { size, skills }, live: true });
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -454,10 +434,8 @@ function StartView({
     queryFn: () => services.lessonSources?.(readLastText()) ?? null,
     enabled: !focus,
   });
-  const [skills, setSkills] = useState<Skill[]>(initial.skills);
-  const [size, setSize] = useState(initial.size);
   useEffect(() => {
-    writeLocalJSON(OPTIONS_KEY, { skills, size, ai: aiFill });
+    saveStartOptions({ skills, size, ai: aiFill });
   }, [skills, size, aiFill]);
   const o = overview.data;
   const stories = useStoryShelf();
@@ -466,12 +444,20 @@ function StartView({
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
+  // Undefined while the lesson is still made: Start works all the same.
   const due = dueFor(o, effective);
-  const startReviews = !focus && due > 0;
+  const startReviews = !focus && hasDue(o, effective);
+  const offCounted = !o?.counting || o.dueSkillOff !== undefined;
+  const skillOff = offCounted
+    ? (o?.dueSkillOff ?? 0)
+    : sumOf(
+        o?.waitingBySkill ?? {},
+        SKILLS.map((s) => s.skill).filter((s) => !effective.includes(s)),
+      );
 
   // ?start=1 (the command palette's "Start practice"): start once, then drop the flag so
   // "Practise again" from the summary shows this view instead of starting by itself.
-  const canStart = !!o && (due > 0 || o.newAvailable > 0);
+  const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -528,6 +514,7 @@ function StartView({
   if (
     o &&
     o.due === 0 &&
+    !skillOff &&
     o.newAvailable === 0 &&
     !focus &&
     sourcesKnown &&
@@ -633,6 +620,7 @@ function StartView({
       </div>
     </details>
   );
+  const skillOffLine = `${plural(skillOff, "more exercise")} ${skillOff === 1 ? "needs" : "need"} a skill that’s off or a Dutch voice.`;
   const startLabel = loading
     ? "Preparing…"
     : focus
@@ -656,10 +644,9 @@ function StartView({
                 of exercise today.
               </p>
             ) : null}
-            {o && o.due > due ? (
+            {skillOff ? (
               <p className="k-hint practice-note">
-                {plural(o.due - due, "more exercise")} {o.due - due === 1 ? "needs" : "need"} a
-                skill that’s off or a Dutch voice.
+                {offCounted ? skillOffLine : <Place>{skillOffLine}</Place>}
               </p>
             ) : null}
             {error ? (
@@ -681,28 +668,36 @@ function StartView({
                   Done for today
                 </h2>
                 <span className="lesson-hero-sub">
-                  {o.tomorrow
-                    ? `${plural(o.tomorrow, "exercise")} tomorrow.`
-                    : "Nothing is due tomorrow."}
+                  {o.counting && o.tomorrow === undefined ? (
+                    <NumberPlace />
+                  ) : o.tomorrow ? (
+                    `${plural(o.tomorrow, "exercise")} tomorrow.`
+                  ) : (
+                    "Nothing is due tomorrow."
+                  )}
                 </span>
               </section>
-            ) : o && (o.due > 0 || o.newAvailable > 0) ? (
+            ) : o && (o.due !== 0 || o.newAvailable > 0) ? (
               <LessonHero
                 title={startReviews ? "Today’s exercises" : "Your new words"}
                 sub={
-                  loading
-                    ? "Preparing…"
-                    : startReviews
-                      ? // A lesson holds at most `size` of them (algorithms.md 5.7.8).
-                        plural(Math.min(due, size), "exercise")
-                      : `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  loading ? (
+                    "Preparing…"
+                  ) : !startReviews ? (
+                    `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  ) : due === undefined ? (
+                    <NumberPlace />
+                  ) : (
+                    // A lesson holds at most `size` of them (algorithms.md 5.7.8).
+                    plural(Math.min(due, size), "exercise")
+                  )
                 }
                 label={startLabel}
                 disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
             ) : null}
-            {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
+            {(src?.page && o && (o.due !== 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
             weak ||
@@ -727,11 +722,11 @@ function StartView({
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
                   />
-                ) : src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
+                ) : src?.page && o && (o.due !== 0 || o.newAvailable > 0) ? (
                   <LessonCard
                     icon={<Dumbbell size={18} aria-hidden />}
                     title="Your new words"
-                    sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
+                    sub={loading ? "Preparing…" : `${o.due ?? 0} due · ${o.newAvailable} new`}
                     label={startLabel}
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
@@ -847,7 +842,7 @@ function StartView({
               {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
               {focus.length > 8 ? "…" : ""}
             </>
-          ) : o ? (
+          ) : o?.due !== undefined ? (
             `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
           ) : (
             "Short exercises from words you are learning."
@@ -1273,7 +1268,7 @@ function LessonHero({
   onClick,
 }: {
   title: string;
-  sub: string;
+  sub: ReactNode;
   label: string;
   disabled?: boolean;
   onClick: () => void;
@@ -1568,16 +1563,21 @@ function NextSteps({
   practised: string[];
 }) {
   const services = useServices();
-  const overview = usePracticeOverview();
-  const plan = overview.isFetching ? undefined : overview.data;
-  const remaining = dueFor(plan, reviewSkills ?? SKILLS.map(({ skill }) => skill));
-  const continueDue = remaining > 0 ? onContinueDue : undefined;
+  const overview = usePracticeOverview({ live: true });
+  // Counted after this lesson: the parts of the new count, not the number from before it.
+  const plan = overview.isFetching && !overview.data?.counting ? undefined : overview.data;
+  const asked = reviewSkills ?? SKILLS.map(({ skill }) => skill);
+  const remaining = dueFor(plan, asked);
+  const continueDue = hasDue(plan, asked) ? onContinueDue : undefined;
+  const waits = plan?.counting && plan.tomorrow === undefined;
   // The Continue button says what is ready; the line keeps only what comes later.
   const status = !plan
     ? ""
-    : plan.due === 0 && !plan.laterToday
-      ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
-      : practiceForecast(plan, continueDue ? "" : undefined);
+    : waits && plan.due !== 0
+      ? ""
+      : plan.due === 0 && !plan.laterToday
+        ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
+        : practiceForecast(plan, continueDue ? "" : undefined);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
@@ -1607,10 +1607,17 @@ function NextSteps({
         <p className="k-hint practice-note" role="status">
           {status}
         </p>
+      ) : waits ? (
+        <p className="k-hint practice-note">
+          <Place>10 exercises tomorrow</Place>
+        </p>
       ) : null}
       {continueDue ? (
         <Button variant="primary" onClick={continueDue}>
-          Continue · {plural(remaining, "exercise")} left today
+          Continue
+          {remaining === undefined
+            ? null
+            : ` · ${plural(remaining, "exercise")}${plan?.more ? "" : " left today"}`}
         </Button>
       ) : null}
       <Button variant={next || continueDue ? "secondary" : "primary"} onClick={onAgain}>
