@@ -5,11 +5,15 @@
 import {
   ArrowLeft,
   ArrowRight,
+  BookText,
   Check,
+  ClipboardCheck,
+  GraduationCap,
   MoreHorizontal,
   Pencil,
   Plus,
   Search,
+  Settings as SettingsIcon,
   Share2,
   Trash2,
   Volume2,
@@ -35,6 +39,13 @@ import {
   DropdownMenu,
   EmptyState,
   Input,
+  Meter,
+  NoticeLine,
+  Plate,
+  RowLink,
+  SectionHead,
+  SettingRow,
+  Slip,
   LessonFrame,
   LessonTop,
   type LessonTopProps,
@@ -231,6 +242,13 @@ const allButTheTabs = () => [
   ...[...document.body.children].filter((n) => !n.querySelector(".shell")),
 ];
 
+const MORE: [string, ReactNode][] = [
+  ["Grammar", <BookText key="g" size={18} />],
+  ["Exam", <ClipboardCheck key="e" size={18} />],
+  ["Courses", <GraduationCap key="c" size={18} />],
+  ["Settings", <SettingsIcon key="s" size={18} />],
+];
+
 function MenuSheet() {
   const [open, setOpen] = useState(false);
   return (
@@ -248,13 +266,9 @@ function MenuSheet() {
         label="Sample menu"
       >
         <ul className="k-list" data-look="0.5">
-          {["Grammar", "Exam", "Courses", "Settings"].map((item) => (
-            <li key={item}>
-              <button type="button" className="k-row" onClick={() => setOpen(false)}>
-                <span className="k-row-main">
-                  <span className="k-row-title">{item}</span>
-                </span>
-              </button>
+          {MORE.map(([label, icon]) => (
+            <li key={label}>
+              <RowLink icon={icon} label={label} end={null} onOpen={() => setOpen(false)} />
             </li>
           ))}
         </ul>
@@ -1032,12 +1046,131 @@ function Notices() {
   );
 }
 
+function PlateAndSlips() {
+  const [opened, setOpened] = useState("");
+  const [sounds, setSounds] = useState(true);
+  return (
+    <>
+      <Part name="Plate">
+        <Plate label="Your lesson">
+          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Today's lesson</h3>
+          <p style={{ color: "var(--ink-muted)", margin: "6px 0 16px" }}>10 cards that are due</p>
+          <Button variant="primary" size="lg">
+            Start lesson
+          </Button>
+        </Plate>
+      </Part>
+      <Part name="Slips">
+        <div className="k-slips">
+          <Slip
+            title="Words you met while reading"
+            big="30"
+            words={["vers", "halen", "huren"]}
+            onOpen={() => setOpened("Words you met while reading")}
+          />
+          <Slip
+            title="Your mistakes this week"
+            big="6"
+            words={["de afspraak", "verhuizen", "het gesprek"]}
+            onOpen={() => setOpened("Your mistakes this week")}
+          />
+          <Slip
+            title="Adjective endings (the -e rule)"
+            line="Grammar, 55% right"
+            meter={55}
+            onOpen={() => setOpened("Adjective endings (the -e rule)")}
+          />
+          <Slip title="More new words" big="+10" words={[LONG]} busy onOpen={() => {}} />
+          <Slip
+            title="Your mistakes with separable verbs this week"
+            words={["de buurman"]}
+            error={
+              <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => {} }}>
+                The lesson could not be prepared.
+              </NoticeLine>
+            }
+            onOpen={() => setOpened("Your mistakes with separable verbs this week")}
+          />
+        </div>
+        <p className="k-hint" role="status">
+          {opened ? `Opened: ${opened}` : "No slip opened yet"}
+        </p>
+      </Part>
+      <Part name="Section head">
+        <SectionHead
+          title="Optional"
+          id="head-link"
+          action={
+            <button type="button" className="k-link k-link--sm">
+              All words <ArrowRight size={16} aria-hidden />
+            </button>
+          }
+        />
+        <SectionHead
+          title="Your texts"
+          id="head-menu"
+          action={<TextMenu name="Menu of Your texts" />}
+        />
+      </Part>
+      <Part name="Row link">
+        <ul className="k-list">
+          <li>
+            <RowLink label="Grammar" onOpen={() => {}} />
+          </li>
+          <li>
+            <RowLink
+              icon={<BookText size={18} />}
+              label="Courses"
+              line="Unit 3 of 12"
+              end="BETA"
+              onOpen={() => {}}
+            />
+          </li>
+        </ul>
+      </Part>
+      <Part name="Setting row">
+        <div>
+          <SettingRow
+            label="Sounds"
+            line="A short sound after an answer."
+            htmlFor="gallery-sounds"
+            control={
+              <Switch
+                id="gallery-sounds"
+                checked={sounds}
+                onCheckedChange={setSounds}
+                aria-describedby="gallery-sounds-line"
+              />
+            }
+          />
+          <SettingRow label="Reviews a day" control={<span>100</span>} />
+        </div>
+      </Part>
+      <Part name="Meter">
+        <Meter value={55} label="Adjective endings" />
+      </Part>
+      <Part name="Notice line">
+        <div>
+          <NoticeLine>Talk needs a connection to your AI provider.</NoticeLine>
+          <NoticeLine action={{ label: "Open Your devices", onAct: () => {} }} onClose={() => {}}>
+            Sync stopped at 10:42. What you do is saved on this phone.
+          </NoticeLine>
+          <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => {} }}>
+            The lesson could not be prepared.
+          </NoticeLine>
+        </div>
+      </Part>
+    </>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
       <PageHead focusOnOpen={false} title="Elements" line="The shared parts of 0.5.0." />
       <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
         <Springs />
+        <PlateAndSlips />
         <SortCard />
         <ReviewCard />
         <Lessons />

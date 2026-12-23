@@ -1,0 +1,229 @@
+/* The parts of a page: Plate.tsx, Slip.tsx, SectionHead.tsx, RowLink.tsx, SettingRow.tsx,
+   Meter.tsx and NoticeLine.tsx. They are used on pages with data-look="0.5" only. */
+
+/* ---------- Plate ---------- */
+.k-plate {
+  min-width: 0;
+  padding: 22px 22px 14px;
+  border: 2px solid var(--tower);
+  background: var(--sheet);
+  box-shadow: var(--chart-rule);
+}
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .k-plate {
+    padding: 26px 28px 16px;
+  }
+}
+
+/* ---------- Slips ---------- */
+/* Two in a row, and one alone takes the row. A slip is never narrower than its longest word, so
+   at large text two stop fitting and each takes a row. */
+.k-slips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.k-slip-cell {
+  display: flex;
+  flex: 1 1 calc(50% - 5px);
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+.k-slip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 108px;
+  padding: 12px 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 16px/1.45 var(--font-ui);
+  text-align: left;
+  overflow-wrap: break-word;
+  hyphens: manual;
+  cursor: pointer;
+}
+.k-slip:active:not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-slip:hover:not([aria-disabled="true"]) {
+    border-color: var(--tower);
+  }
+}
+.k-slip-head,
+.k-slip-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.k-slip-t {
+  font: 600 16px/1.25 var(--font-display);
+}
+.k-slip-n {
+  font: 800 20px/1 var(--font-title);
+}
+.k-slip-w {
+  font: 400 16px/1.35 var(--font-reading);
+}
+.k-slip-line {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.k-slip .k-meter {
+  margin-top: 2px;
+}
+/* Busy: the spinner lies over the faded words, so the slip keeps its size. */
+.k-slip[aria-busy="true"] {
+  cursor: progress;
+}
+.k-slip[aria-busy="true"] > :not(.k-spinner) {
+  opacity: 0.35;
+}
+.k-slip > .k-spinner {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+}
+
+/* ---------- Meter ---------- */
+.k-meter {
+  display: block;
+  height: 4px;
+  background: var(--line-strong);
+}
+.k-meter > i {
+  display: block;
+  height: 100%;
+  background: var(--known);
+}
+@media (forced-colors: active) {
+  .k-meter {
+    border: 1px solid CanvasText;
+  }
+  .k-meter > i {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+/* ---------- Section head ---------- */
+.k-section-head.k-section-head--page {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.k-section-head--page > .k-section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A "…" is taller than the title's line and does not push the section down. */
+.k-section-head--page > .k-btn--icon {
+  align-self: center;
+  margin-block: -12px;
+}
+
+/* ---------- Rows ---------- */
+/* Under look050's own rows, which are 60 px. */
+:root [data-look="0.5"] .k-row.k-rowlink {
+  min-height: 52px;
+}
+.k-row-ic {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 18px;
+  color: var(--ink-muted);
+}
+.k-row-end {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+/* ---------- Setting row ---------- */
+.k-setting {
+  position: relative;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.k-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.k-setting-row > .k-control-label {
+  flex: 1 1 8rem;
+}
+/* The label covers the row, so a tap anywhere on it reaches the control, and the control lies
+   over the label. */
+.k-setting label.k-control-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.k-setting-control {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.k-setting-line {
+  max-width: 44ch;
+  margin: 6px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Notice line ---------- */
+.k-noteline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 13px;
+}
+/* Under the page head's rule there is one rule already. */
+.k-pagehead + .k-noteline:not([data-tone="problem"]) {
+  border-top: 0;
+}
+.k-noteline[data-tone="problem"] {
+  border-top: 2px solid var(--danger);
+}
+.k-noteline-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.k-noteline > .k-btn--icon {
+  flex: none;
+  margin-block: -10px;
+  margin-right: -10px;
+}
+/* The close button has no edge on a computer either. */
+:root [data-look="0.5"] .k-noteline > .k-btn.k-btn--icon.k-btn--ghost {
+  border-color: transparent;
+}

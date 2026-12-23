@@ -1,0 +1,215 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Meter } from "./Meter.js";
+import { NoticeLine } from "./NoticeLine.js";
+import { Plate } from "./Plate.js";
+import { RowLink } from "./RowLink.js";
+import { SectionHead } from "./SectionHead.js";
+import { SettingRow } from "./SettingRow.js";
+import { Slip } from "./Slip.js";
+import { Switch } from "./Switch.js";
+
+/** A style sheet's text without its comments. Tests run from packages/ui. */
+const css = (name: string) =>
+  readFileSync(
+    resolve(name === "audio.css" ? "../../apps/web/src/audio" : "src", name),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("Plate", () => {
+  it("is a section, or a named group", () => {
+    const { container, rerender } = render(<Plate>x</Plate>);
+    expect(container.querySelector("section.k-plate")).toBeInTheDocument();
+    rerender(
+      <Plate as="div" label="Your lesson">
+        x
+      </Plate>,
+    );
+    expect(screen.getByRole("group", { name: "Your lesson" })).toHaveClass("k-plate");
+  });
+});
+
+describe("Slip", () => {
+  it("a slip is one button with everything in its name", () => {
+    render(
+      <Slip
+        title="Your mistakes this week"
+        big="6"
+        words={["de gracht", "het raam", "lopen"]}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /Your mistakes this week.*6.*de gracht/ }),
+    ).toBeInTheDocument();
+  });
+  it("opens on a press", async () => {
+    const onOpen = vi.fn();
+    render(<Slip title="More new words" onOpen={onOpen} />);
+    await userEvent.click(screen.getByRole("button"));
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+  it("tags its Dutch words and draws a meter that is not a part of its name", () => {
+    const { container } = render(
+      <Slip
+        title="The present tense"
+        words={["lopen"]}
+        line="Grammar, 40% right"
+        meter={40}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("lopen").closest("[lang]")).toHaveAttribute("lang", "nl");
+    expect(container.querySelector(".k-meter")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+  });
+  it("when busy says so, takes no press and keeps its name", async () => {
+    const onOpen = vi.fn();
+    render(<Slip title="More new words" busy onOpen={onOpen} />);
+    const slip = screen.getByRole("button", { name: "More new words" });
+    expect(slip).toHaveAttribute("aria-busy", "true");
+    expect(slip).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(slip);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("shows its error outside the button", () => {
+    render(
+      <Slip
+        title="More new words"
+        error={<button type="button">Try again</button>}
+        onOpen={vi.fn()}
+      />,
+    );
+    const [slip, again] = screen.getAllByRole("button");
+    expect(slip).not.toContainElement(again!);
+  });
+});
+
+describe("SectionHead", () => {
+  it("is an h2 with the id and its action", () => {
+    render(<SectionHead title="Optional" id="optional" action={<a href="#x">Grammar</a>} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Optional" })).toHaveAttribute(
+      "id",
+      "optional",
+    );
+    expect(screen.getByRole("link", { name: "Grammar" })).toBeInTheDocument();
+  });
+});
+
+describe("RowLink", () => {
+  it("is one button with its label first, with an arrow or its own end", async () => {
+    const onOpen = vi.fn();
+    const { container, rerender } = render(
+      <RowLink icon={<svg />} label="Grammar" line="18 topics" onOpen={onOpen} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Grammar.*18 topics/ }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(container.querySelector(".k-row-ic")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector(".k-row-go")).toBeInTheDocument();
+    rerender(<RowLink label="Grammar" end={<span>BETA</span>} onOpen={onOpen} />);
+    expect(container.querySelector(".k-row-go")).not.toBeInTheDocument();
+    expect(screen.getByText("BETA")).toBeInTheDocument();
+    // More's rows end in nothing.
+    rerender(<RowLink label="Grammar" end={null} onOpen={onOpen} />);
+    expect(container.querySelector(".k-row-go")).not.toBeInTheDocument();
+    expect(container.querySelector(".k-row-end")).not.toBeInTheDocument();
+  });
+});
+
+describe("SettingRow", () => {
+  it("names its control by the label and ties the line to the id", () => {
+    render(
+      <SettingRow
+        label="Sounds"
+        line="A short sound after an answer."
+        htmlFor="sounds"
+        control={<Switch id="sounds" checked onCheckedChange={vi.fn()} />}
+      />,
+    );
+    expect(screen.getByRole("switch", { name: "Sounds" })).toBeInTheDocument();
+    expect(screen.getByText("A short sound after an answer.")).toHaveAttribute("id", "sounds-line");
+  });
+  it("without a control to name, the label is plain text", () => {
+    const { container } = render(<SettingRow label="Theme" control={<span>Dark</span>} />);
+    expect(container.querySelector("label")).not.toBeInTheDocument();
+    expect(screen.getByText("Theme")).toHaveClass("k-control-label");
+  });
+});
+
+describe("Meter", () => {
+  it("a meter says its value", () => {
+    render(<Meter value={55} label="Adjective endings" />);
+    expect(screen.getByRole("meter", { name: "Adjective endings" })).toHaveAttribute(
+      "aria-valuenow",
+      "55",
+    );
+  });
+  it("keeps its value between 0 and 100", () => {
+    render(<Meter value={140} label="Words" />);
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
+  });
+});
+
+describe("NoticeLine", () => {
+  it("a problem line has its action, and no close button without onClose", () => {
+    render(
+      <NoticeLine tone="problem" action={{ label: "Try again", onAct: vi.fn() }}>
+        The lesson could not be prepared.
+      </NoticeLine>,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("The lesson could not be prepared.");
+  });
+  it("acts, and closes by a button named Close", async () => {
+    const onAct = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <NoticeLine action={{ label: "Open Your devices", onAct }} onClose={onClose}>
+        Sync stopped at 10:42.
+      </NoticeLine>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open Your devices" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onAct).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the findings of the look review", () => {
+  it("5: the menu sheet's list has no line at its top and its end", () => {
+    expect(css("sheet.css")).toMatch(/\.k-sheet--menu \.k-list \{[^}]*border-top: 0/);
+    expect(css("sheet.css")).toMatch(
+      /\.k-sheet--menu \.k-list > li:last-child \{[^}]*border-bottom: 0/,
+    );
+  });
+  it("6: a menu sheet's rows are 52 px and have a place for an icon", () => {
+    expect(css("sheet.css")).toMatch(/\.k-sheet--menu \.k-list \.k-row \{[^}]*min-height: 52px/);
+    expect(css("pageParts.css")).toMatch(/\.k-row-ic \{[^}]*width: 18px/);
+  });
+  it("7: the dialog's sentence is in ink", () =>
+    expect(css("styles.css")).toMatch(/\.k-dialog-desc \{\s*color: var\(--ink\);/));
+  it("8: a setting row's label has weight 500", () =>
+    expect(css("controls.css")).toMatch(/\.k-switch-box\) \.k-control-label[^}]*font-weight: 500/));
+  it("9: the head's and the section's icon button has no edge", () =>
+    expect(css("pageHead.css")).toMatch(
+      /:is\(\.k-pagehead-action, \.k-section-head\)[^{]*\{\s*border-color: transparent/,
+    ));
+  it("10: the playing sign does not fade", () => {
+    expect(css("audio.css")).not.toMatch(/play-pulse[^}]*opacity/);
+    expect(css("audio.css")).toMatch(/scale\(1\.08\)/);
+  });
+  it("11: a long label and a count wrap", () => {
+    expect(css("controls.css")).toMatch(
+      /\.k-control-label \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere/,
+    );
+    expect(css("controls.css")).toMatch(/\.k-count number-flow-react \{[^}]*white-space: normal/);
+  });
+  it("12: a field that is off is gray in forced colors", () =>
+    expect(css("controls.css")).toMatch(
+      /forced-colors: active[\s\S]*:disabled:disabled \{\s*border-color: GrayText;\s*color: GrayText;/,
+    ));
+});

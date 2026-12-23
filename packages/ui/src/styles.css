@@ -24,6 +24,7 @@
 @import "./stepSlider.css";
 @import "./pageHead.css";
 @import "./lessonFrame.css";
+@import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
 
@@ -804,7 +805,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   margin-bottom: 4px;
 }
 .k-dialog-desc {
-  color: var(--ink-muted);
+  color: var(--ink);
   margin: 0 0 var(--s-4);
 }
 /* Dialog actions: right-aligned, the primary last, Cancel as ghost. */

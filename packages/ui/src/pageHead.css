@@ -67,3 +67,11 @@
     font-size: 44px;
   }
 }
+/* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
+:root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
+:root
+  [data-look="0.5"]
+  :is(.k-pagehead-action, .k-section-head)
+  .k-btn.k-btn--icon.k-btn--secondary {
+  border-color: transparent;
+}
