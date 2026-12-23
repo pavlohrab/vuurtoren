@@ -795,7 +795,8 @@ function WordPane({
   const [hs, he] = entry.sentenceHighlight ?? [0, 0];
   const s = entry.sentence?.trim() ? entry.sentence : "";
   const reviews = (entry.anki.reviews ?? []).slice(-10);
-  const first = entry.anki.reviews?.[0]?.at;
+  // The reviews come newest first; `since` is the first answer, also one no longer listed.
+  const first = entry.anki.since ?? entry.anki.reviews?.at(-1)?.at;
   const days = first ? Math.max(1, Math.round((now - first) / DAY_MS)) : null;
   const sub = [frequencyLabel(entry.zipf), band !== "–" ? `about ${band}` : null]
     .filter(Boolean)

@@ -155,4 +155,15 @@ describe("Words on a computer: a studied word's pane", () => {
     );
     expect(pane).toHaveTextContent(/Learning for \d+ days?\./);
   });
+
+  it("counts the days from the first answer, not from the latest", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const history = createMemoryHistory({
+      initialEntries: ["/words/all?layout=list&state=learning"],
+    });
+    render(<App services={services} history={history} />);
+    const pane = await screen.findByRole("complementary", { name: "The chosen word" });
+    // The demo's answers are 2, 6 and 9 days old, newest first.
+    await waitFor(() => expect(pane).toHaveTextContent("Learning for 9 days."));
+  });
 });
