@@ -15,6 +15,11 @@ export interface LessonFrameProps {
   /** The line with × and the bar, and the counts under it (LessonTop). */
   top: ReactNode;
   children: ReactNode;
+  /**
+   * An id of what `children` show: a card or an exercise. When it changes, the frame goes back to
+   * its top. It stays the same while an answer or a result sheet comes to the same content.
+   */
+  contentKey?: string | number;
   /** The bar that stays at the bottom (PinnedBar). */
   bottom?: ReactNode;
   /** The result (ResultSheet). It takes the bar's place while it shows. */
@@ -78,6 +83,10 @@ export function LessonFrame(p: LessonFrameProps) {
   const middle = useRef<HTMLDivElement>(null);
   /** Where the question stands in the room, in px from its top. */
   const top = useRef<number | null>(null);
+  // The frame stays from card to card, and so would its scroll.
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [p.contentKey]);
   useLayoutEffect(() => {
     const zone = scroll.current;
     const el = middle.current;

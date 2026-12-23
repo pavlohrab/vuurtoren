@@ -881,7 +881,7 @@ function LessonExample({ state: first, onLeave }: { state: LessonState; onLeave:
     <LessonFrame
       label={LESSONS[first]}
       {...(card
-        ? { place: "center", held: state === "answer", swipe: swipe.handlers }
+        ? { place: "center", held: state === "answer", swipe: swipe.handlers, contentKey: at }
         : { place: "task" })}
       onLeave={onLeave}
       top={

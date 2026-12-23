@@ -1133,7 +1133,7 @@ button.k-row {
 }
 @media (hover: hover) and (pointer: fine) {
   a.k-row:hover .k-row-go,
-  button.k-row:hover .k-row-go {
+  button.k-row:hover:not([aria-disabled]) .k-row-go {
     transform: translateX(2px);
     color: var(--accent);
   }

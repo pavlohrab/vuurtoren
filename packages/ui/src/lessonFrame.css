@@ -97,6 +97,12 @@
   touch-action: pan-y;
 }
 
+/* The answered card flies off over the frame and under a sheet. Its copy is outside the frame.
+   With no frame on the page it keeps its own place, under the tabs. */
+body:has(.k-lesson) .k-swipe-copy {
+  z-index: 45;
+}
+
 /* ---------- ×, the bar and Undo ---------- */
 .k-lesson-line {
   display: flex;
@@ -220,6 +226,12 @@
 .k-result-actions {
   flex: none;
   padding-top: 14px;
+}
+/* After a right answer the sheet is light green. On it the muted ink has under 4.5:1. */
+.k-result[data-tone="right"] {
+  --ink-muted: var(--ink);
+  border-top-color: color-mix(in srgb, var(--success) 45%, var(--line-strong));
+  background: color-mix(in srgb, var(--success) 14%, var(--surface-2));
 }
 /* Continue is green after a right answer, in the green of the answer's own mark. */
 .k-result[data-tone="right"] .k-btn--primary {
@@ -355,6 +367,9 @@ kbd.k-key {
   }
   .k-result {
     border: 1px solid var(--line-strong);
+  }
+  .k-result[data-tone="right"] {
+    border-color: color-mix(in srgb, var(--success) 45%, var(--line-strong));
   }
 }
 /* A phone on its side has no room to keep above the task. */

@@ -443,9 +443,189 @@ for (const colorScheme of ["light", "dark"] as const)
     };
     const right = await fill("A right answer");
     expect([right.fill, right.text]).toEqual([right.green, right.paper]);
+    // Decision 243: the sheet is light green too. A muted line is added, since a sheet may hold one.
+    const sheet = await page.locator(".k-result").evaluate(SHEET_COLORS);
+    expect(sheet.own).toEqual(sheet.green);
+    for (const ratio of sheet.texts) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(sheet.button).toBeGreaterThanOrEqual(3);
     const wrong = await fill("A wrong answer");
     expect(wrong.fill).toBe(wrong.amber);
+    const plain = await page.locator(".k-result").evaluate(SHEET_COLORS);
+    expect(plain.own).toEqual(plain.plain);
   });
+
+/**
+ * In the page: the sheet's own colors, the ones of decision 243 and the plain ones, the contrast
+ * of each of its texts, and of its button against the sheet.
+ */
+function SHEET_COLORS(sheet: Element) {
+  const muted = sheet.querySelector(".k-result-text")!.appendChild(document.createElement("p"));
+  muted.className = "k-hint";
+  muted.textContent = "muted";
+  const probe = sheet.appendChild(document.createElement("i"));
+  const colors = (background: string, edge: string) => {
+    probe.style.cssText = `background: ${background}; border-top: 1px solid ${edge}`;
+    const s = getComputedStyle(probe);
+    return [s.backgroundColor, s.borderTopColor];
+  };
+  const green = colors(
+    "color-mix(in srgb, var(--success) 14%, var(--surface-2))",
+    "color-mix(in srgb, var(--success) 45%, var(--line-strong))",
+  );
+  const plain = colors("var(--surface-2)", "var(--line-strong)");
+  probe.remove();
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const light = (color: string) => {
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const style = getComputedStyle(sheet);
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  const button = sheet.querySelector(".k-btn--primary")!;
+  const fill = getComputedStyle(button).backgroundColor;
+  const texts = [...sheet.querySelectorAll(".k-result-text *")].map((el) =>
+    ratio(getComputedStyle(el).color, style.backgroundColor),
+  );
+  texts.push(ratio(getComputedStyle(button).color, fill));
+  const own = [style.backgroundColor, style.borderTopColor];
+  const sides = [style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+  muted.remove();
+  return { own, green, plain, sides, texts, button: ratio(fill, style.backgroundColor) };
+}
+
+test("the frame: on a computer the green sheet's edge is green all round", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openFrame(page, "A right answer");
+  const sheet = await page.locator(".k-result").evaluate(SHEET_COLORS);
+  expect(sheet.sides).toEqual([sheet.green[1], sheet.green[1], sheet.green[1]]);
+});
+
+test("a disabled row's arrow does not move under the mouse", async ({ page }) => {
+  await openFrame(page, "A task");
+  await page.keyboard.press("Escape");
+  const rows = page.locator("button.k-rowlink");
+  const off = rows.and(page.locator("[aria-disabled]:not([aria-busy])"));
+  await off.first().hover();
+  await finishAll(page);
+  await expect(off.first().locator(".k-row-go")).toHaveCSS("transform", "none");
+  const on = rows.and(page.locator(":not([aria-disabled])")).filter({ has: page.locator("svg") });
+  await on.first().hover();
+  await finishAll(page);
+  await expect(on.first().locator(".k-row-go")).not.toHaveCSS("transform", "none");
+});
+
+/** The frame's scroll, in px from its top. */
+const scrolled = (frame: Locator) =>
+  frame.locator(".k-lesson-scroll").evaluate((el) => el.scrollTop);
+const toEnd = (frame: Locator) =>
+  frame.locator(".k-lesson-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+
+/** A swipe with the mouse, far enough to decide. */
+async function swipeRight(page: Page, frame: Locator) {
+  const at = await box(frame.locator(".k-lesson-scroll"));
+  const [x, y] = [at.x + at.width / 2 - 60, at.y + at.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 150, y, { steps: 6 });
+  await page.mouse.up();
+}
+
+for (const { width, height, large } of [
+  { width: 412, height: 915, large: false },
+  { width: 320, height: 640, large: true },
+])
+  test(`the next card starts at its top, and an answer moves nothing (${width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const frame = await openFrame(page, "Review, a card");
+    if (large) await doubleText(page);
+    else await page.addStyleTag({ content: "[data-swipe-card='xy'] { min-height: 1400px }" });
+    const card = frame.locator("[data-swipe-card]");
+    const next = async (act: () => Promise<void>) => {
+      await page.waitForTimeout(350);
+      await act();
+      await expect(frame.locator("[data-answer]")).toHaveCount(0);
+      await expect(card).toHaveCSS("transform", "none");
+      expect(await scrolled(frame)).toBe(0);
+    };
+
+    await toEnd(frame);
+    const before = await scrolled(frame);
+    expect(before).toBeGreaterThan(40);
+    await page.waitForTimeout(350);
+    await frame.getByRole("button", { name: /Show answer/ }).click();
+    await expect(frame.locator("[data-answer]")).toBeAttached();
+    expect(await scrolled(frame)).toBe(before);
+    await next(() => frame.getByRole("button", { name: /^Good/ }).click());
+
+    // A swipe on the question: `held` is false before and after it.
+    await toEnd(frame);
+    expect(await scrolled(frame)).toBeGreaterThan(40);
+    await next(() => swipeRight(page, frame));
+  });
+
+test("a result sheet that opens does not move the task (320, 200%)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const frame = await openFrame(page, "A task");
+  await doubleText(page);
+  await toEnd(frame);
+  const before = await scrolled(frame);
+  expect(before).toBeGreaterThan(40);
+  await page.waitForTimeout(350);
+  await frame.getByRole("button", { name: /Check/ }).click();
+  await expect(frame.locator(".k-result")).toBeVisible();
+  await finishAll(page);
+  expect(await scrolled(frame)).toBe(before);
+});
+
+for (const { width, height } of [
+  { width: 412, height: 915 },
+  { width: 1440, height: 900 },
+])
+  test(`the answered card flies off over the frame (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const frame = await openFrame(page, "Review, the answer");
+    // The copy takes no press and is inert, so it is made findable as it comes onto the page.
+    await page.evaluate(() => {
+      const w = window as unknown as { __onTop?: boolean };
+      new MutationObserver((_, seen) => {
+        const copy = document.querySelector<HTMLElement>(".k-swipe-copy");
+        if (!copy) return;
+        seen.disconnect();
+        copy.inert = false;
+        copy.style.pointerEvents = "auto";
+        const r = copy.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        w.__onTop = copy.contains(hit);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await swipeRight(page, frame);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __onTop?: boolean }).__onTop))
+      .toBe(true);
+  });
+
+test("with no frame a flying card keeps its place under the tabs", async ({ page }) => {
+  await openFrame(page, "A task");
+  await page.keyboard.press("Escape");
+  const layer = await page.evaluate(() => {
+    const copy = document.body.appendChild(document.createElement("div"));
+    copy.className = "k-swipe-copy";
+    const at = getComputedStyle(copy).zIndex;
+    copy.remove();
+    return at;
+  });
+  expect(layer).toBe("auto");
+});
 
 test("the frame: under reduced motion the sheet fades and the bar jumps", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
