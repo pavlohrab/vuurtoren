@@ -654,11 +654,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
   let ladderCache: { lang: string; at: number; built: Promise<Map<string, number[]>> } | null =
     null;
   /** The words that have something to count, or only `only`, with the rung each counts at. */
-  async function rungRows(only?: string): Promise<WordRungRow[]> {
+  async function rungRows(only?: readonly string[]): Promise<WordRungRow[]> {
     const lang = await deps.lang();
     const [rows, infos, moved, marked, startDay, starter] = await Promise.all([
-      repo.practiceAnswers(lang, only),
-      only === undefined ? repo.words(lang, { statesOnly: true }) : repo.wordsByKeys(lang, [only]),
+      only === undefined
+        ? repo.practiceAnswers(lang)
+        : Promise.all(only.map((key) => repo.practiceAnswers(lang, key))).then((of) => of.flat()),
+      only === undefined
+        ? repo.words(lang, { statesOnly: true })
+        : repo.wordsByKeys(lang, [...only]),
       repo.nativeWordsNow(lang),
       knownCredit(repo, lang),
       repo.startDay(lang),
@@ -681,7 +685,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const key = starterKey(w);
       ranks.set(key, Math.min(w.rank, ranks.get(key) ?? Infinity));
     }
-    const keys = only === undefined ? new Set([...answers.keys(), ...marked, ...known]) : [only];
+    const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
     return [...keys].map((key) => {
       const of = answers.get(key) ?? [];
       return {
@@ -696,9 +700,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
   }
 
+  /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
   async function wordRung(key: string): Promise<Rung> {
-    const word = (await repo.nativeWordsNow(await deps.lang())).get(key) ?? key;
-    return (await rungRows(word))[0]!.credit;
+    const lang = await deps.lang();
+    const word = (await repo.nativeWordsNow(lang)).get(key) ?? key;
+    const meanings = word.includes("~") ? [] : await repo.meaningWords(lang, [word]);
+    const rows = await rungRows([word, ...meanings.map((w) => w.key)]);
+    return Math.max(...rows.map((r) => r.credit)) as Rung;
   }
 
   async function practiceLadder(key?: string): Promise<PracticeLadder> {

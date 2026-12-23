@@ -54,6 +54,18 @@ describe("rungCounts", () => {
   });
 });
 
+describe("rungCounts of a word with several meanings", () => {
+  it("counts the word once, at its best meaning", () => {
+    const rows = [
+      row("bank", 0),
+      row("bank~bench", 1),
+      row("bank~money", 2, 10, true),
+      row("huis~home", 3),
+    ];
+    expect(rungCounts(rows)).toEqual([2, 2, 1, 1]);
+  });
+});
+
 describe("levelKnown", () => {
   it("meaning rows count as their word once", () => {
     expect(levelKnown([row("bank~bench", 1, 300), row("bank~bank", 2, 300)], "A1")).toBe(1);

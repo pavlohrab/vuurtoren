@@ -1716,6 +1716,16 @@ describe("one credit rung for every word count", () => {
     expect(await kit.services.creditRung("w9")).toBe(0);
   });
 
+  it("gives a word the best credit of its meanings", async () => {
+    const kit = await setup([
+      todayKit.cards([{ key: "bank", id: 7000 }]),
+      knownCard("bank~bench", 7001),
+    ]);
+    expect(await kit.services.creditRung("bank")).toBe(1);
+    expect(await kit.services.creditRung("bank~bench")).toBe(1);
+    expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
+  });
+
   it("counts an answer to a word that was merged away for the word that stayed", async () => {
     const kit = await setup([
       todayKit.cards([
