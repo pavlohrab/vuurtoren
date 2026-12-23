@@ -50,6 +50,38 @@ const ENTRIES: [string, string, ...string[]][] = [
   ["ruime", "verb", "singular present subjunctive of ruimen"],
   ["koel", "adj", "cool"],
   ["koeler", "noun", "cooler"],
+  ["maar", "adv", "only, just"],
+  ["maar", "conj", "but"],
+  ["maar", "verb", "inflection of maren: first-person singular present indicative"],
+  ["maren", "verb", "to announce, to make known"],
+  ["niet", "adv", "not"],
+  ["niet", "noun", "staple (wire fastener)"],
+  ["niet", "verb", "inflection of nieten: first/second/third-person singular present indicative"],
+  ["nieten", "verb", "to staple"],
+  ["verliefd", "adj", "in love"],
+  ["verliefd", "verb", "past participle of verlieven"],
+  ["verlieven", "verb", "to fall in love"],
+  ["verliefde", "verb", "inflection of verlieven: singular past indicative"],
+  ["een", "article", "a, an"],
+  ["een", "num", "one"],
+  ["een", "noun", "one (digit or figure 1)"],
+  ["één", "num", "alternative form of een (“one”)"],
+  ["één", "noun", "alternative form of een (“one”)"],
+  ["deze", "det", "this"],
+  ["deze", "pron", "this (one)"],
+  ["dit", "det", "neuter singular of deze (“this”)"],
+  ["dit", "pron", "neuter singular of deze; this, this here"],
+  ["in", "prep", "in"],
+  ["in", "adv", "in, inside"],
+  ["erin", "adv", "pronominal adverb form of in + het"],
+  ["daarin", "adv", "pronominal adverb form of in + dat"],
+  ["Zweden", "name", "Sweden"],
+  ["Zweden", "noun", "plural of Zweed"],
+  ["Zweed", "noun", "Swede"],
+  ["wonen", "verb", "to live (in a certain place)"],
+  ["woont", "verb", "inflection of wonen: second/third-person singular present indicative"],
+  ["belt", "noun", "a heap, hill"],
+  ["belt", "verb", "inflection of bellen: second/third-person singular present indicative"],
 ];
 /** Forms with no entry of their own. */
 const FORMS: [string, string][] = [
@@ -115,6 +147,9 @@ describe("a form without the language server", () => {
     ["boeken", "De boeken zijn oud.", "boek"],
     ["loop", "Ik loop naar huis.", "lopen"],
     ["loop", "Nu loop ik naar huis.", "lopen"],
+    ["woont", "Hij woont hier.", "wonen"],
+    ["belt", "Hij belt zijn moeder op.", "opbellen"],
+    ["verliefde", "Een verliefde man.", "verliefd"],
   ])("%s in “%s” is the card of %s", async (form, sentence, word) => {
     const { live } = await app([word]);
     const entry = await live.inspectForm(form, sentence);
@@ -142,6 +177,20 @@ describe("a form without the language server", () => {
     ["ruime", "Een ruime kamer.", "ruimen"],
     ["koelers", "Twee koelers.", "koel"],
     ["democratie", "Een democratie.", "government"],
+    // A small word beside a pronoun is no verb.
+    ["maar", "Maar ik heb geen tijd.", "maren"],
+    ["niet", "Dat weet ik niet.", "nieten"],
+    // The pronoun before it does not open the clause.
+    ["verliefd", "Ben jij verliefd?", "verlieven"],
+    // A participle is not what follows a subject.
+    ["verliefd", "Als jij verliefd bent.", "verlieven"],
+    // Senses that name another word and are not a form of it.
+    ["één", "Ik heb er één.", "een"],
+    ["dit", "Dit is mooi.", "deze"],
+    ["erin", "Wat zit erin?", "in"],
+    ["daarin", "Daarin zit een kat.", "in"],
+    // A capital inside the sentence: the name.
+    ["zweden", "Ze komt uit Zweden.", "zweed"],
   ])("%s in “%s” does not become %s", async (form, sentence, wrong) => {
     const { live } = await app([wrong]);
     expect((await live.inspectForm(form, sentence)).key).toBe(form);
