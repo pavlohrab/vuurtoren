@@ -78,7 +78,7 @@ export function Today() {
       return (
         <NoticeLine
           tone="problem"
-          action={{ label: "Try again", onAct: () => void today.refetch() }}
+          action={{ label: "Try again", onAct: today.retry }}
         >
           {NEW_TEXTS.todayFailed}
         </NoticeLine>

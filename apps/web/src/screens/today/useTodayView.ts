@@ -34,6 +34,8 @@ export function useTodayView() {
   // is not always enough; after a few the page waits for its next show.
   const open = isOpen(view);
   const [shows, setShows] = useState(0);
+  // The looks are used up and the day is still unsure.
+  const [spent, setSpent] = useState(false);
   useEffect(() => {
     if (!open) return;
     let here = true;
@@ -47,9 +49,12 @@ export function useTodayView() {
         await qc.invalidateQueries({ queryKey: TODAY_KEY });
         if (!here) return;
       }
+      const left = qc.getQueryData<TodayView | null>(TODAY_KEY);
+      if (left && unsure(left)) setSpent(true);
     })();
     return () => {
       here = false;
+      setSpent(false);
     };
   }, [open, shows, services, qc]);
 
@@ -80,14 +85,20 @@ export function useTodayView() {
     };
   }, [qc, dayEnd]);
 
-  const failed = query.isError && view === undefined;
+  // With nothing kept of an unsure day, the end of the looks is said like a failed read.
+  const failed =
+    (query.isError && view === undefined && !query.isFetching) || (spent && shown === undefined);
   return {
     /** Null without a list (words in Anki); undefined while there is nothing to show of the day. */
     view: shown,
     failed,
     loading: !failed && shown === undefined,
     first: useFirst(query.isFetchedAfterMount),
-    refetch: query.refetch,
+    /** Reads the day again, with all its looks. */
+    retry: () => {
+      setShows((n) => n + 1);
+      void query.refetch();
+    },
   };
 }
 

@@ -276,6 +276,30 @@ describe("the day is read again", () => {
   });
 });
 
+describe("a day that stays unsure", () => {
+  const unsureOf = async (): Promise<TodayView> => ({ ...(await viewOf("normal")), next: null });
+  const card = () => document.querySelector(".td-cols [data-waiting].td-plate, .td-plate[data-waiting]");
+
+  it("after the last look: the line with Try again, which shows the card loading", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = await unsureOf();
+    renderApp("/", { ...demo({ day: "normal" }), today: async () => view });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(screen.queryByText(NEW_TEXTS.todayFailed)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(screen.getByText(NEW_TEXTS.todayFailed)).toBeVisible();
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText(NEW_TEXTS.todayFailed)).toBeNull();
+    expect(screen.getByText("Loading Today")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(18000));
+    expect(screen.getByText(NEW_TEXTS.todayFailed)).toBeVisible();
+  });
+
+});
+
 describe("a day marked old while the page was away", () => {
   it("shows the card loading, not the old lesson, until it is read", async () => {
     const view = await viewOf("normal");
@@ -293,6 +317,22 @@ describe("a day marked old while the page was away", () => {
     expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull();
     await act(async () => say(later));
     expect(await screen.findByText("Done for today")).toBeVisible();
+  });
+  it("after a failed read, coming back shows the card loading, not the failed line", async () => {
+    const view = await viewOf("normal");
+    let next: () => Promise<TodayView> = async () => view;
+    const app = renderApp("/", { ...demo({ day: "normal" }), today: () => next() });
+    await start();
+    next = async () => Promise.reject(new Error("x"));
+    await app.hideAndShow();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    act(() => app.history.push("/library"));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    next = () => new Promise<never>(() => {});
+    act(() => app.history.push("/"));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    expect(screen.queryByText(NEW_TEXTS.todayFailed)).toBeNull();
+    expect(screen.getByText("Loading Today")).toBeInTheDocument();
   });
 });
 
