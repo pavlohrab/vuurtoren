@@ -17,11 +17,11 @@ count as reviews too. If you review in Anki, Anki keeps its own schedule.
 
 ## New words
 
-You choose the most minutes a day in **Settings → Cards and new words → Minutes a day, at most**,
-from 5 to 45. It starts at 20. The words that are due and your new words share these minutes, so a
-day with many due words brings fewer new ones. Of every 10 new words, about 3 come from your level
-and the others from the words you saved while reading, as long as you have enough of them. With your
-words in Anki this setting is not there.
+In **Settings → Cards and new words → Minutes a day, at most** you choose how long you want to study
+a day: 5, 10, 15, 20, 30 or 45 minutes. It starts at 20. Due words, new words and grammar share
+these minutes, so a day with many due words brings fewer new ones. Reading is not counted in them.
+Of every 10 new words, about 3 come from your level and the others from the words you saved while
+reading, as long as you have enough of them. With your words in Anki this setting is not there.
 
 If you don't use your own decks, Vuurtoren gives you about 5000 of the most common Dutch words, each
 with an example sentence, and starts with the most common ones.
@@ -63,8 +63,8 @@ A word you have already reviewed keeps its one card.
 ## Words you have twice
 
 When you bring in an Anki deck, a word you already had becomes one card with the reviews of both.
-Words that only look alike, like _fiets_ and _fietsen_, you decide one by one in **Settings → Your
-words → Merge your words**.
+Words that only look alike, like _fiets_ and _fietsen_, you decide one by one in **Settings → Cards and
+new words → Merge your words**.
 
 ## English → Dutch
 

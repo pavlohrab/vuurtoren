@@ -5,7 +5,7 @@
 import type { Minutes, StopLevel } from "@app/core";
 
 /** Where an estimate starts from: no Dutch yet, or the level the learner has. */
-export type MinutesStart = "zero" | "A2" | "B1";
+export type MinutesStart = "zero" | "A2" | "B1" | "B2";
 
 type Months = readonly [goals: StopLevel, from: number, to: number];
 
@@ -49,6 +49,7 @@ const MONTHS: Record<MinutesStart, Partial<Record<Minutes, readonly Months[]>>> 
     30: [["B1", 14, 27]],
     45: [["B1", 7, 14]],
   },
+  B2: {},
 };
 
 const NOT_READING = "Reading is not counted in the minutes.";
@@ -65,6 +66,6 @@ export function minutesText(start: MinutesStart, minutes: Minutes): string {
 }
 
 export function minutesStart(stop: StopLevel): MinutesStart {
-  if (stop === "B1" || stop === "B2") return "B1";
+  if (stop === "B1" || stop === "B2") return stop;
   return stop === "A2" ? "A2" : "zero";
 }

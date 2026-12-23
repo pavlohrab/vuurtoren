@@ -358,7 +358,6 @@ const DAY_LOAD = [
   { value: "0", label: "Minimum" },
 ];
 
-/** Lighter days: weekdays with fewer reviews; due dates spread away from them. */
 /** English → Dutch cards for the words you learn, off at first. */
 function ReverseCards() {
   const services = useServices();
@@ -394,6 +393,7 @@ function ReverseCards() {
   );
 }
 
+/** Lighter days: weekdays with fewer reviews; due dates spread away from them. */
 function ReviewWeek() {
   const services = useServices();
   const qc = useQueryClient();

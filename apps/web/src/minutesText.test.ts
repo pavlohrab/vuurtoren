@@ -42,12 +42,21 @@ describe("the line under Minutes a day", () => {
     );
   });
 
+  it("a start at B2 has no estimate at any step, and hears nothing about B1", () => {
+    const none = (m: number) =>
+      `We have no good estimate of how long B2 takes at ${m} minutes a day. Reading is not counted in the minutes.`;
+    expect(MINUTES.map((m) => minutesText(minutesStart("B2"), m))).toEqual([
+      "5 minutes a day helps you keep the words you know. Reading is not counted in the minutes.",
+      ...[10, 15, 20, 30, 45].map(none),
+    ]);
+  });
+
   it("starts the estimate at the stop the learner starts at", () => {
     expect((["A1", "A2", "B1", "B2"] as const).map(minutesStart)).toEqual([
       "zero",
       "A2",
       "B1",
-      "B1",
+      "B2",
     ]);
   });
 });
