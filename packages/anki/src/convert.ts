@@ -1,8 +1,9 @@
 /**
- * Make an Anki word note a Vuurtoren word note (Settings → Your words). The note keeps its id, so its cards and their reviews stay. A word of
- * the starter list becomes the same note Vuurtoren makes for it (meaning, article, sentence,
- * recordings) and goes into its level; a rarer word gets the dictionary's meaning and goes
- * to Rarer words. The note's pictures are kept, on the back. Pure but for the clip ids.
+ * Make an Anki word note a Vuurtoren word note, when words move in and in Settings → Your words. The
+ * note keeps its id, so its cards and their reviews stay. A word of the starter list becomes the
+ * same note Vuurtoren makes for it (meaning, article, sentence, recordings) and goes into its
+ * level; a rarer word gets the dictionary's meaning and goes to Rarer words. The note's pictures
+ * are kept, on the back, and everything else it said is kept in `more`. Pure but for the clip ids.
  */
 import {
   DEFAULT_DECK_OPTIONS,
@@ -10,11 +11,26 @@ import {
   type NativeCard,
   type NativeNote,
   type NativeNotetype,
+  type MoreContent,
+  contentOf,
   escapeHtml,
+  newContent,
+  notYet,
+  sameText,
+  splitMeaningKey,
   stripHtml,
 } from "@app/core";
+import { cleanField } from "./clean.js";
 import { VUURTOREN_NOTETYPE } from "./native.js";
-import { type StarterWord, starterDeck, starterLevelOfRank, starterNote } from "./starter.js";
+import {
+  type StarterWord,
+  starterDeck,
+  starterKeys,
+  starterLevelOfRank,
+  starterNote,
+  starterSecondNote,
+  starterSecondPlace,
+} from "./starter.js";
 import { clipId, wordClipText } from "./audio.js";
 
 /** Where words beyond the starter list go. */
@@ -25,43 +41,134 @@ export function picturesOf(fields: readonly string[]): string {
   return fields.flatMap((f) => f.match(/<img\b[^>]*>/gi) ?? []).join(" ");
 }
 
+/** What `others` have that `keep` (filled in already) says differently or does not have. */
+export function furtherContent(keep: NativeNote, others: readonly NativeNote[]): MoreContent {
+  const has = keep.fields.map(cleanField);
+  return newContent(
+    keep,
+    others.map((n) => {
+      // Vuurtoren's own word type has no other fields than the ones of `contentOf` and the source.
+      if (n.notetypeId === VUURTOREN_NOTETYPE.id)
+        return { ...contentOf(n), fields: n.more?.fields ?? [] };
+      const word = splitMeaningKey(n.key ?? "").lemma;
+      // "het bank" beside "de bank" is something the learner wrote, so it stays as text.
+      const article = keep.article === n.article ? n.article : undefined;
+      const known = [
+        ...has,
+        word,
+        article ? `${article} ${word}` : "",
+        ...(n.aliases ?? []),
+        n.gloss,
+        n.sentence,
+        n.sentenceTranslation,
+      ];
+      const texts = notYet(known, n.fields.map(cleanField), sameText);
+      return { ...contentOf(n), fields: [...(n.more?.fields ?? []), ...texts] };
+    }),
+  );
+}
+
+/** A meaning Vuurtoren has for a word, and the key of its card. */
+export interface KeyedMeaning {
+  key: string;
+  gloss: string;
+}
+
+const plainEnglish = (s: string) =>
+  sameText(s.replace(/\([^)]*\)|[()[\]]/g, " ")).replace(/^(?:(?:an?|the|to) )+/, "");
+
+/** A meaning whole, then its parts: "to lean, rest" is "lean, rest", "lean" and "rest". */
+const waysToSay = (gloss: string) =>
+  [gloss, ...gloss.split(/[,;/]/)].map(plainEnglish).filter(Boolean);
+
+/**
+ * The key a note's card belongs under: that of the meaning of ours its English says, else the
+ * word's own, since we can't tell other words for a meaning ("bike") from another meaning. The
+ * word's own meaning comes first when several fit.
+ */
+export function keyOfMeaning(note: NativeNote, meanings: readonly KeyedMeaning[]): string {
+  const word = splitMeaningKey(note.key ?? "").lemma;
+  const says = waysToSay(note.gloss ?? "");
+  const fits = (m: KeyedMeaning) => waysToSay(m.gloss).some((w) => says.includes(w));
+  if (meanings.some((m) => m.key === word && fits(m))) return word;
+  const others = meanings.filter((m) => m.key !== word);
+  const whole = others.find((m) => says[0] && waysToSay(m.gloss)[0] === says[0]);
+  return (whole ?? others.find(fits))?.key ?? word;
+}
+
 export interface Converted {
   note: NativeNote;
   deck: string;
+  /** Its place in the new queue. */
+  position: number;
+}
+
+/** `made` in place of `old`, which keeps its id and tags and everything `made` does not say. */
+function inPlaceOf(old: NativeNote, made: NativeNote): NativeNote {
+  const note: NativeNote = {
+    ...made,
+    id: old.id,
+    tags: old.tags,
+    fields: [...made.fields, picturesOf(old.fields)],
+  };
+  const aliases = notYet([note.key], old.aliases ?? []);
+  if (aliases.length) note.aliases = aliases;
+  const more = furtherContent(note, [old]);
+  if (Object.keys(more).length) note.more = more;
+  return note;
 }
 
 /**
  * The Vuurtoren note for `note`: from the starter word when there is one, else from the
- * dictionary's meaning. Null when neither knows the word.
+ * dictionary's meaning. With `meaning`, for that other meaning of the word (`keyOfMeaning`). Null
+ * when we do not know the word.
  */
 export async function convertWordNote(
   note: NativeNote,
   starter: StarterWord | undefined,
   dict: { gloss: string; article?: string; zipf?: number } | undefined,
+  meaning?: KeyedMeaning,
 ): Promise<Converted | null> {
-  const picture = picturesOf(note.fields);
-  const keep = { id: note.id, tags: note.tags };
-  if (starter) {
-    const made = await starterNote(starter, note.tags);
+  if (starter?.second && meaning?.key === starterKeys(starter)[1]) {
+    const { level, position } = starterSecondPlace(starter);
+    const made = await starterSecondNote(starter, note.tags);
+    return { note: inPlaceOf(note, made), deck: starterDeck(level), position };
+  }
+  if (starter && !meaning) {
     return {
-      note: { ...made, ...keep, fields: [...made.fields, picture] },
+      note: inPlaceOf(note, await starterNote(starter, note.tags)),
       deck: starterDeck(starterLevelOfRank(starter.rank)),
+      position: convertedPosition(starter.rank, undefined),
     };
   }
-  if (!dict?.gloss || !note.key) return null;
-  const word = note.key;
-  const headword = dict.article && !dict.article.includes("/") ? `${dict.article} ${word}` : word;
+  const key = meaning?.key ?? note.key;
+  const gloss = meaning?.gloss ?? dict?.gloss;
+  if (!gloss || !key) return null;
+  const word = splitMeaningKey(key).lemma;
+  const article = starter?.article ?? dict?.article;
   const made: NativeNote = {
-    ...keep,
+    id: note.id,
     notetypeId: VUURTOREN_NOTETYPE.id,
-    fields: [escapeHtml(headword), escapeHtml(dict.gloss), "", "", "", picture],
-    key: note.key,
-    gloss: dict.gloss,
-    audio: await clipId("word", wordClipText(word, dict.article)),
+    fields: [
+      escapeHtml(article && !article.includes("/") ? `${article} ${word}` : word),
+      escapeHtml(gloss),
+      "",
+      "",
+      "",
+    ],
+    tags: note.tags,
+    key,
+    gloss,
+    audio: await clipId("word", wordClipText(word, article)),
   };
-  if (dict.article) made.article = dict.article;
-  if (dict.zipf) made.zipf = dict.zipf;
-  return { note: made, deck: RARER_DECK };
+  if (article) made.article = article;
+  // Another meaning of a common word is not a rarer word.
+  if (!meaning && dict?.zipf) made.zipf = dict.zipf;
+  return {
+    note: inPlaceOf(note, made),
+    deck: RARER_DECK,
+    position: convertedPosition(undefined, dict?.zipf),
+  };
 }
 
 /**

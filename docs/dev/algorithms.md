@@ -435,12 +435,12 @@ Vuurtoren reads your Anki decks, but it only writes to Anki when you press a but
 
 The buttons are in `packages/anki/src/actions.ts` and `packages/anki/src/note.ts`.
 
-| Button                    | Shown when                          | What happens in Anki                                                                                                                                                                                        | Tag                  |
-| ------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| **Add to Anki**           | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck. | `vuurtoren` (+ `nl`) |
-| **Learn next in Anki**    | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                             | `vuurtoren::reading` |
-| **Mark known**            | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known.                                 | `vuurtoren::known`   |
-| **Follow your Anki card** | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                         | none                 |
+| Button                    | Shown when                          | What happens in Anki                                                                                                                                                                                                                                                          | Tag                  |
+| ------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| **Add to Anki**           | the word is not in your decks       | A note of type **Vuurtoren Word** (fields: Word, Gloss, Sentence with the word in bold, SentenceTranslation, Source) in the target deck, `Vuurtoren::Nederlands` by default. No duplicate within that deck.                                                                   | `vuurtoren` (+ `nl`) |
+| **Learn next in Anki**    | the card is new (even if suspended) | The card is unsuspended and moved to the front of its deck's new queue. Other cards are not shifted, which would force a full sync. Needs AnkiConnect's v1 API.                                                                                                               | `vuurtoren::reading` |
+| **Mark known**            | any state, or not in Anki           | (Adds the note first if needed.) Unsuspends the card and sets its interval to a random 21–35 days (`setDueDate "21-35!"`), so it reads back as mature, and therefore known. A card due later than 21 days keeps its date, and a longer interval is not shortened (`"21-35"`). | `vuurtoren::known`   |
+| **Follow your Anki card** | after a manual mark                 | Nothing in Anki. Only the app-side mark is removed.                                                                                                                                                                                                                           | none                 |
 
 Vuurtoren **never** answers cards, writes review history or changes FSRS parameters, and it touches cards you study only through Mark known. Practice, blank and book-exercise results stay in Vuurtoren, where they feed the learner model (section 3.7).
 
@@ -866,7 +866,7 @@ The aim is about 98% known words<sup>19</sup>.
 
 #### 5.7.5 Words you know, and your cards
 
-- **I know it** gives the card a mature schedule, so the word counts as known. It comes up rarely, as a check, and starts at building. A miss in that check lowers θ but never touches the card.
+- **I know it** gives the card a mature schedule, so the word counts as known. The card is due in 21 to 35 days, or on its own date when that is later, and its memory is not weakened (`neverSooner`). The same rule is applied again when the event is replayed, to the card with the answers from your other devices. It comes up rarely, as a check, and starts at building. A miss in that check lowers θ but never touches the card.
 - **A word with a card never gets "pick the meaning"**, because that's the card's job. Practice trains the word in sentences, saying it, its forms and its sound instead. Writing a new word in a sentence taught more than reading it in three sentences, when each task took as long as it needed<sup>46</sup>.
 - **With the app's own cards**, a due card with a word is asked as an exercise in the day's lesson, and the first answer grades the card (7.5.1). Exercises you choose yourself don't.
 
@@ -991,7 +991,19 @@ Cards in a filtered deck are imported into their home deck. A review card's due 
 
 **Vocabulary fields** are found with the same detection as in connected mode (section 3.1), per deck and note type. When the language server is unreachable, field names decide (`Woord`/`Word`/`Front` for the word, `Betekenis`/`Meaning`/`Back` for the meaning, `Zin`/`Sentence`/`Example` for the sentence). Headwords become keys with the server's term analysis (section 3.2), or with `wordKey` without it. Notes of other types are imported and reviewed, but do not feed the learner model.
 
-Notes and cards keep their Anki ids. A card that is already held keeps its state and history when the same deck is imported again. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
+Notes and cards keep their Anki ids. Images up to 2 MB and sounds up to 8 MB are kept, and the import reports any it could not keep.
+
+**A second import** (`newInImport` in `packages/db/src/second-import.ts`) adds new notes and cards as the first one does. For a card that is already held, or that went into another card, it writes only the answers Vuurtoren does not have yet (`NativeReviewsAdded`). An answer with the same second and rating counts once. A card without a new answer or another hold is left alone, so the same file or an older one changes nothing. All of an import is stored in one write.
+
+- When Anki has every answer the card had in Vuurtoren, the card takes Anki's schedule and due date.
+- Otherwise the memory is replayed from the answers of both, and the due date comes from the side that was answered last.
+- "I know it" holds until the word is answered in Anki after it. Then the due date is Anki's.
+- A card put on hold in Anki since the last import goes on hold here, and one taken off hold there comes back. A file in which no card has a schedule or a hold changes no hold. It stays as it is when it was changed in Vuurtoren since that import (its hold, "I know it", "Learn it again"), or answered in Vuurtoren later than the newest answer in Anki. An Undo of "I know it" is weighed by its time, like an answer. A card that the English to Dutch setting holds and Anki put on hold since stays on hold when the setting is turned on again. A card made of several is on hold when all of its studied cards in Anki are (`packages/db/src/cards-hold.ts`). Two files of a card with the same answers can't be told apart by age, so the one imported last decides.
+- An answer you undid in Vuurtoren comes back when Anki has it too.
+- After "Learn it again", only answers given in Anki after it count for the schedule. Older ones are added to the history, and the card stays new.
+- A deleted card gets nothing from another device's import. It comes back only when you import its deck again.
+
+Each device works the schedule out from its own log in the same order, so an import on one device and an answer on another end the same on both. An app older than 0.5.0 keeps the event and passes it on, and applies it after its update.
 
 <a id="99-starter-words"></a>
 
@@ -1092,6 +1104,8 @@ In native mode, an answer you give outside the review screen can answer the word
 
 - A card gets at most one answer a day this way, also when you answered it on the review screen first. A lesson can also answer new and learning cards, a blank only review cards. Suspended cards are left alone.
 - A second go, another example and practice you choose yourself grade no card.
+- When two cards of a word become one, the word is counted and asked through the card that stays. An answer in a lesson that was already open goes to that card too, unless the card has its answer of the day. When that card is not due yet, a wrong answer is Again, as in a reader blank.
+- A word can get a started card after the day's list was made, for example from a deck file. When that card is due, the word's planned exercise answers it.
 - These answers are reviews (source `practice` or `cloze`), so the optimizer trains on them.
 - Reading a word without a lookup is not recall, and neither is a lookup, so neither moves a review date. A lookup still makes a new word `seen` (3.6) and counts for Practice (5.7.2).
 

@@ -17,6 +17,7 @@ import {
   withAppEvidence,
 } from "@app/core";
 import { applyNativeEvent } from "./cards.js";
+import { removable, wordsNow } from "./cards-merge.js";
 import { applyCourseEvent, courseLang } from "./course.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
@@ -286,10 +287,12 @@ const MARK_KNOWN = "ON CONFLICT(lang, key) DO UPDATE SET at = max(at, excluded.a
 async function setKnownMark(
   driver: SqlDriver,
   lang: string,
-  key: string,
+  word: string,
   known: boolean,
   at: number,
 ): Promise<void> {
+  // The word may have been merged into another one that this device did not know of.
+  const key = (await wordsNow(driver, lang, word)).get(word) ?? word;
   if (known)
     await driver.exec(`INSERT INTO known_marks (lang, key, at) VALUES (?,?,?) ${MARK_KNOWN}`, [
       lang,
@@ -307,7 +310,9 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
   if (e.type === "NativeCardsChanged" && (e.reason === "known" || e.reason === "undo")) {
     const cards = JSON.stringify(e.changes.map((c) => c.cardId));
     const keys = `SELECT n.key FROM native_cards c JOIN native_notes n ON n.id = c.note_id
-      WHERE c.id IN (SELECT value FROM json_each(?)) AND n.key IS NOT NULL`;
+      WHERE n.key IS NOT NULL AND c.id IN
+        (SELECT coalesce((SELECT to_card FROM native_card_moves m
+                           WHERE m.lang = c.lang AND m.card = value), value) FROM json_each(?))`;
     if (e.reason === "undo")
       await driver.exec(`DELETE FROM known_marks WHERE lang = ? AND key IN (${keys})`, [
         e.lang,
@@ -325,12 +330,16 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
     for (const c of e.cards) {
       const key = keyOf.get(c.noteId);
       if (!c.schedule || !key) continue;
-      const held = await driver.exec("SELECT 1 AS x FROM native_cards WHERE id = ?", [c.id]);
+      const held = await driver.exec(
+        `SELECT 1 AS x FROM native_cards WHERE id = ?1
+          UNION ALL SELECT 1 FROM native_card_moves WHERE lang = ?2 AND card = ?1`,
+        [c.id, e.lang],
+      );
       if (held.length === 0) await setKnownMark(driver, e.lang, key, true, at);
     }
   } else if (e.type === "NativeNotesRemoved") {
     // Merging a word held twice removes one note; the word and its mark stay.
-    const ids = JSON.stringify(e.noteIds);
+    const ids = JSON.stringify(await removable(driver, e));
     const gone = "(SELECT value FROM json_each(?))";
     await driver.exec(
       `DELETE FROM known_marks WHERE lang = ?
@@ -339,6 +348,20 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
                          WHERE lang = ? AND id NOT IN ${gone} AND key IS NOT NULL)`,
       [e.lang, ids, e.lang, ids],
     );
+  }
+}
+
+/** The marks of words that went in a merge go to the words that stayed, the newest time of both. */
+async function moveMarks(driver: SqlDriver, lang: string): Promise<void> {
+  const words = await wordsNow(driver, lang);
+  if (!words.size) return;
+  const marks = await driver.exec(
+    "SELECT key, at FROM known_marks WHERE lang = ? AND key IN (SELECT value FROM json_each(?))",
+    [lang, JSON.stringify([...words.keys()])],
+  );
+  for (const { key, at } of marks) {
+    await driver.exec("DELETE FROM known_marks WHERE lang = ? AND key = ?", [lang, String(key)]);
+    await setKnownMark(driver, lang, String(key), true, Number(at));
   }
 }
 
@@ -755,6 +778,8 @@ export async function applyOne(
     case "NativeNotesRevised":
     case "NativeNoteMeaningSet":
     case "NativeNotesConverted":
+    case "NativeCardsMerged":
+    case "NativeReviewsAdded":
     case "NativeDeckOptionsSet":
     case "CardReviewed":
     case "CardReviewUndone":
@@ -764,6 +789,7 @@ export async function applyOne(
       const review = await applyNativeEvent(driver, ctx, e);
       if (e.type === "CardReviewed") facts.push({ lang: e.lang, at: e.at });
       if (review) facts.push(review);
+      if (e.type === "NativeCardsMerged") await moveMarks(driver, e.lang);
       return;
     }
     // Applied in HLC order (an older event arriving replays the log), so plain writes give the

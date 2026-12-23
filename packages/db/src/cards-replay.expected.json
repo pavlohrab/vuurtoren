@@ -15,7 +15,11 @@
       "schedule": "{\"due\":1772367000011,\"stability\":4.47549292,\"difficulty\":7.02698957,\"scheduledDays\":0,\"learningSteps\":0,\"reps\":3,\"lapses\":1,\"state\":3,\"lastReview\":1772366400011}",
       "due": 1772367000011,
       "suspended": 0,
-      "position": 0
+      "position": 0,
+      "held": 0,
+      "joined": null,
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 102,
@@ -26,7 +30,11 @@
       "schedule": "{\"due\":1783598400000,\"stability\":33,\"difficulty\":6,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
       "due": 1783598400000,
       "suspended": 0,
-      "position": 0
+      "position": 0,
+      "held": 0,
+      "joined": null,
+      "again_at": null,
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 103,
@@ -37,7 +45,11 @@
       "schedule": null,
       "due": null,
       "suspended": 0,
-      "position": 7.5
+      "position": 7.5,
+      "held": 0,
+      "joined": null,
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 104,
@@ -48,7 +60,11 @@
       "schedule": "{\"due\":1772625600000,\"stability\":170.01059752,\"difficulty\":1,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
       "due": 1772625600000,
       "suspended": 0,
-      "position": 3
+      "position": 3,
+      "held": 0,
+      "joined": null,
+      "again_at": null,
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     },
     {
       "id": 105,
@@ -59,7 +75,11 @@
       "schedule": null,
       "due": null,
       "suspended": 1,
-      "position": 4
+      "position": 4,
+      "held": 0,
+      "joined": null,
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"here\":true}"
     },
     {
       "id": 106,
@@ -70,7 +90,11 @@
       "schedule": "{\"due\":1772194200000,\"stability\":2.3065,\"difficulty\":2.11810397,\"scheduledDays\":0,\"learningSteps\":1,\"reps\":1,\"lapses\":0,\"state\":1,\"lastReview\":1772193600000}",
       "due": 1772194200000,
       "suspended": 0,
-      "position": 9
+      "position": 9,
+      "held": 0,
+      "joined": null,
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 107,
@@ -81,7 +105,11 @@
       "schedule": "{\"due\":1783598400000,\"stability\":50.5,\"difficulty\":4.25,\"scheduledDays\":170,\"learningSteps\":0,\"reps\":2,\"lapses\":0,\"state\":2,\"lastReview\":1768910400000}",
       "due": 1783598400000,
       "suspended": 0,
-      "position": 11
+      "position": 11,
+      "held": 0,
+      "joined": null,
+      "again_at": null,
+      "in_anki": null
     },
     {
       "id": 109,
@@ -92,7 +120,11 @@
       "schedule": null,
       "due": null,
       "suspended": 0,
-      "position": 8
+      "position": 8,
+      "held": 0,
+      "joined": null,
+      "again_at": 1772366400011,
+      "in_anki": null
     },
     {
       "id": 113,
@@ -103,7 +135,11 @@
       "schedule": null,
       "due": null,
       "suspended": 0,
-      "position": 2.5
+      "position": 2.5,
+      "held": 0,
+      "joined": null,
+      "again_at": 1772366400005,
+      "in_anki": "{\"at\":0,\"cards\":{},\"known\":true}"
     }
   ],
   "native_decks": [

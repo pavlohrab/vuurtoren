@@ -965,10 +965,10 @@ describe("the upgrade from 0.4.8", () => {
     expect(rebuilds).toBe(1);
     const left = "SELECT key FROM meta WHERE key IN ('replay_pending', 'unapplied_events')";
     expect(await driver.exec(left)).toEqual([]);
-    expect(PROJECTION_VERSION).toBe(19);
+    expect(PROJECTION_VERSION).toBe(22);
     expect(await driver.exec("PRAGMA user_version")).toEqual([{ user_version: SCHEMA_VERSION }]);
     expect(await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'")).toEqual([
-      { value: "19" },
+      { value: "22" },
     ]);
     expect((await repo.practiceAnswers("nl")).map((a) => [a.key, a.kind, a.result])).toEqual([
       ["kat", "meaning-choice", 1],
@@ -1050,12 +1050,13 @@ describe("the upgrade from 0.4.8", () => {
       const list = whole.statements;
       const migration = list.indexOf(MIGRATIONS[23]![0]!);
       const migrated24 = list.indexOf("PRAGMA user_version = 24");
-      const migrated = list.indexOf("PRAGMA user_version = 25");
+      const migrated25 = list.indexOf("PRAGMA user_version = 25");
+      const last = list.indexOf(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
-      expect([migration, migrated24, migrated, firstDelete].every((n) => n > 0)).toBe(true);
+      expect([migration, migrated24, migrated25, last, firstDelete].every((n) => n > 0)).toBe(true);
       // Every statement of the migrations, then every 3rd up to the last one of the rebuild.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
-        (n) => (n >= migration && n <= migrated + 1) || (n > migrated && n % 3 === 0),
+        (n) => (n >= migration && n <= last + 1) || (n > last && n % 3 === 0),
       );
       stops.push(list.length - 1);
       for (const stop of stops) {
@@ -1064,7 +1065,9 @@ describe("the upgrade from 0.4.8", () => {
         expect(halfway.tables["events"], `log after a stop at ${stop}`).toEqual(
           before.tables["events"],
         );
-        expect(halfway.version).toBe(stop <= migrated24 + 1 ? 23 : stop <= migrated + 1 ? 24 : 25);
+        expect(halfway.version).toBe(
+          stop <= migrated24 + 1 ? 23 : stop <= migrated25 + 1 ? 24 : stop <= last + 1 ? 25 : 26,
+        );
         const driver = await createNodeDriver(path);
         await (await start(driver)).repo.close();
         expect(await read(path), `after a stop at ${stop}: ${list[stop]}`).toEqual(wanted);

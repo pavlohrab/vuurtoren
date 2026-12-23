@@ -418,6 +418,39 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
   ],
   [
+    // Notes and cards that were merged into others (NativeCardsMerged), each with the one that
+    // stayed, so that later events about them reach it.
+    `CREATE TABLE native_note_moves (
+       lang TEXT NOT NULL,
+       note INTEGER NOT NULL,
+       to_note INTEGER NOT NULL,
+       -- The word of the note that went, for what is kept by word (exercises, marks, the day's plan).
+       key TEXT,
+       PRIMARY KEY (lang, note)
+     )`,
+    `CREATE INDEX native_note_moves_key ON native_note_moves (lang, key)`,
+    `CREATE INDEX native_note_moves_to ON native_note_moves (lang, to_note)`,
+    `CREATE TABLE native_card_moves (
+       lang TEXT NOT NULL,
+       card INTEGER NOT NULL,
+       to_card INTEGER NOT NULL,
+       PRIMARY KEY (lang, card)
+     )`,
+    `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
+    // The English to Dutch setting put the card on hold, so the setting may take it off again. A
+    // card suspended in Anki has 0.
+    `ALTER TABLE native_cards ADD COLUMN held INTEGER NOT NULL DEFAULT 0`,
+    // The cards that became this one, when their answers do not tell all of it (JSON, JoinedPart in
+    // cards-merge.ts): an Undo of an answer from before the merge starts from them.
+    `ALTER TABLE native_cards ADD COLUMN joined TEXT`,
+    // When the card was last made new again ("Learn it again"): answers from before that do not
+    // count, also when an import brings them later.
+    `ALTER TABLE native_cards ADD COLUMN again_at INTEGER`,
+    // Whether Anki had the card on hold at the last import, and what was done with it here since
+    // (JSON, InAnki in cards-hold.ts).
+    `ALTER TABLE native_cards ADD COLUMN in_anki TEXT`,
+  ],
+  [
     // What Today reads instead of every answer (studyTables.ts): the study days a word was right on
     // at a rung, with the time it had enough of them, the score of a grammar topic, and what each
     // study day held. `ms` and `items` are the answer times and items of its lessons, for the pace.
@@ -516,6 +549,8 @@ export const PROJECTION_TABLES = [
   "native_cards",
   "native_reviews",
   "native_media",
+  "native_note_moves",
+  "native_card_moves",
   "fsrs_params",
 ] as const;
 
@@ -540,6 +575,23 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
 }
 
 /**
+ * Development databases from before 0.5.0 can have the merge tables as migration 24, which is the
+ * one of the day's plan now. They go back to 23; the replay fills both again.
+ */
+async function beforeBothBranches(driver: SqlDriver, version: number): Promise<number> {
+  if (version !== 24) return version;
+  const own = await driver.exec(
+    "SELECT name FROM sqlite_master WHERE name IN ('native_note_moves', 'native_card_moves')",
+  );
+  if (own.length === 0) return version;
+  await driver.transaction(async () => {
+    for (const { name } of own) await driver.exec(`DROP TABLE ${String(name)}`);
+    await driver.exec("PRAGMA user_version = 23");
+  });
+  return 23;
+}
+
+/**
  * Bring the database to the latest schema. Idempotent: already-applied migrations are
  * skipped, so it is safe to call on every open. Throws if the DB is from a newer version.
  */
@@ -549,7 +601,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  for (let v = current; v < SCHEMA_VERSION; v++) {
+  for (let v = await beforeBothBranches(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);
       // PRAGMA cannot be parameterised; v is an integer we control.

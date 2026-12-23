@@ -5,6 +5,7 @@
  * (reader, Words, Talk, courses, MCP) goes through one command layer.
  */
 import {
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   type NativeCard,
   escapeHtml,
@@ -81,6 +82,7 @@ export interface NativeCardsChangedEvent {
   type: "NativeCardsChanged";
   lang: string;
   reason: "known" | "first";
+  notSooner?: true;
   changes: {
     cardId: number;
     schedule?: ReturnType<typeof knownSchedule>;
@@ -155,14 +157,24 @@ export interface NativeWordRemovedEvent {
   type: "NativeNotesRemoved";
   lang: string;
   noteIds: number[];
+  merged?: number[];
 }
 
-/** Undo right after Add to my words: the note goes, with its card. */
+/**
+ * The note goes, with its card. `merged`: the notes merged into it, which an older app still shows;
+ * without them a merged word stays.
+ */
 export async function removeNativeWord(
   record: RecordEvent<NativeWordRemovedEvent>,
-  req: { lang: string; noteId: number },
+  req: { lang: string; noteId: number; merged?: readonly number[] },
 ): Promise<void> {
-  await record({ type: "NativeNotesRemoved", lang: req.lang, noteIds: [req.noteId] });
+  const merged = req.merged ?? [];
+  await record({
+    type: "NativeNotesRemoved",
+    lang: req.lang,
+    noteIds: [req.noteId, ...merged],
+    ...(merged.length ? { merged: [...merged] } : {}),
+  });
 }
 
 /** Add to Anki (connected) or Add to my words (native), by the profile's mode. */
@@ -178,7 +190,14 @@ export async function addWord(
 /** Mark known in native mode: the cards get a mature interval (or the word is added as known). */
 export async function markNativeKnown(
   record: RecordEvent<NativeCardsChangedEvent | NativeWordAddedEvent>,
-  req: { lang: string; key: string; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    cardIds: number[];
+    add?: AddWordRequest;
+    /** Each card's schedule now; a new card has none. */
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
   now: number = Date.now(),
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
   if (req.cardIds.length === 0) {
@@ -194,9 +213,10 @@ export async function markNativeKnown(
     type: "NativeCardsChanged",
     lang: req.lang,
     reason: "known",
+    notSooner: true,
     changes: req.cardIds.map((cardId) => ({
       cardId,
-      schedule: knownSchedule(undefined, now),
+      schedule: knownSchedule(req.schedules?.get(cardId), now),
       suspended: false,
     })),
   });
@@ -225,7 +245,14 @@ export async function markKnown(
   record: RecordEvent<
     MarkedKnownEvent | NoteAddedEvent | NativeCardsChangedEvent | NativeWordAddedEvent
   >,
-  req: { lang: string; key: string; noteIds: number[]; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    noteIds: number[];
+    cardIds: number[];
+    add?: AddWordRequest;
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
   if (native) return markNativeKnown(record, req);
   return markWordKnown(await anki(), record, req);

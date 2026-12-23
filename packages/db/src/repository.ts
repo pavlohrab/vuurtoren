@@ -45,6 +45,7 @@ import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { type StudyFact, studyQueries, writeStudyTables } from "./studyTables.js";
 import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
+import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -207,6 +208,12 @@ export interface VuurtorenRepository extends Repository {
    */
   importEvents(events: SyncEvent[], opts?: { deferReplay?: boolean }): Promise<ImportResult>;
   /**
+   * Sync, a device that joins: the account's language profiles replace this device's own. For
+   * each language with a profile from one of `devices`, this device's profiles after `sentId`
+   * (never sent) leave the log, and the newest profile left is the one in force.
+   */
+  takeJoinedProfiles(devices: string[], sentId?: string): Promise<JoinedProfiles>;
+  /**
    * Drop what later events made useless: Anki snapshots older than the newest of their
    * language, and the contents and analyses of deleted texts. The projections do not change.
    */
@@ -214,6 +221,16 @@ export interface VuurtorenRepository extends Repository {
   /** This device's sync bookkeeping (cursors), never synced; null before the first sync. */
   syncState(): Promise<unknown>;
   setSyncState(state: unknown): Promise<void>;
+}
+
+/** What `takeJoinedProfiles` did. */
+interface JoinedProfiles {
+  /** Languages that have a profile from one of the devices. */
+  found: number;
+  /** This device's own profiles that left the log. */
+  replaced: number;
+  /** This device's own profiles not sent yet, in languages without one from the devices. */
+  unsent: number;
 }
 
 /** What `importEvents` did. */
@@ -229,9 +246,9 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before, word_rung, topic_score, study_day.
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due.
  */
-export const PROJECTION_VERSION = 19;
+export const PROJECTION_VERSION = 22;
 
 /** Wrap every query function in the repository's mutex. */
 function serialised<T extends Record<string, (...a: never[]) => Promise<unknown>>>(
@@ -495,6 +512,7 @@ export async function createRepository(
     lang: string,
     keys?: string[],
     statesOnly = false,
+    own = false,
   ): Promise<Map<string, WordInfo>> {
     // One JSON parameter instead of one per key: no SQLite variable limit for large batches.
     const k = keys === undefined ? "" : " AND key IN (SELECT value FROM json_each(?))";
@@ -510,9 +528,11 @@ export async function createRepository(
     )[0];
     // No profile yet: Vuurtoren's own cards, like profileMode, unless Anki was used before
     // profiles existed (synced or written to; that learner stays connected).
-    const native = profileRow
-      ? profileMode(json<LanguageProfile>(profileRow["profile"])) === "native"
-      : !(await usedAnki(lang));
+    const native =
+      own ||
+      (profileRow
+        ? profileMode(json<LanguageProfile>(profileRow["profile"])) === "native"
+        : !(await usedAnki(lang)));
     if (native) {
       // Native mode: Vuurtoren's own cards are the record; Anki snapshots and notes added to Anki
       // from connected days are left aside.
@@ -696,11 +716,11 @@ export async function createRepository(
         })),
       ),
 
-    learnerModel: (lang) =>
+    learnerModel: (lang, opts) =>
       serial(async () => {
         const model: LearnerModel = new Map();
         const meanings: [string, { state: WordState; pKnown: number }][] = [];
-        for (const [key, w] of await loadWords(lang, undefined, true)) {
+        for (const [key, w] of await loadWords(lang, undefined, true, opts?.own)) {
           model.set(key, { state: w.state, pKnown: w.pKnown });
           // A meaning key (`bank~bench`) also speaks for its word below.
           if (key.includes("~")) meanings.push([key.slice(0, key.indexOf("~")), w]);
@@ -767,34 +787,45 @@ export async function createRepository(
       ),
 
     practiceAnswers: (lang, key) =>
-      serial(async () =>
-        (
+      serial(async () => {
+        const words = await wordsNow(driver, lang);
+        // Of one word: also the answers to the words merged into it.
+        const now = key === undefined ? undefined : (words.get(key) ?? key);
+        const names =
+          now === undefined
+            ? []
+            : [now, ...[...words].flatMap(([from, to]) => (to === now ? [from] : []))];
+        return (
           await driver.exec(
             `SELECT key, kind, result, at, point, topic, from_topic FROM practice_answers
-             WHERE lang = ?${key === undefined ? "" : " AND key = ?"} ORDER BY at, key, kind`,
-            key === undefined ? [lang] : [lang, key],
+              WHERE lang = ?${now === undefined ? "" : " AND key IN (SELECT value FROM json_each(?))"}
+              ORDER BY at, key, kind`,
+            now === undefined ? [lang] : [lang, JSON.stringify(names)],
           )
         ).map((r) => ({
-          key: String(r["key"]),
+          key: words.get(String(r["key"])) ?? String(r["key"]),
           kind: String(r["kind"]),
           result: Number(r["result"]),
           at: Number(r["at"]),
           ...(r["point"] ? { point: String(r["point"]) } : {}),
           ...(r["topic"] ? { topic: String(r["topic"]) } : {}),
           ...(Number(r["from_topic"]) === 1 ? { fromTopic: true as const } : {}),
-        })),
-      ),
+        }));
+      }),
 
     practiceItems: (lang, keys) =>
       serial(async () => {
+        const words = await wordsNow(driver, lang);
+        const names = keys && [...withMerged(words, keys)];
         // All states as one text: thousands of rows take long to come over from the worker.
         const [row] = await driver.exec(
           `SELECT '[' || group_concat(state, ',' ORDER BY key, skill) || ']' AS states
              FROM practice_items
-            WHERE lang = ?${keys ? " AND key IN (SELECT value FROM json_each(?))" : ""}`,
-          keys ? [lang, JSON.stringify(keys)] : [lang],
+            WHERE lang = ?${names ? " AND key IN (SELECT value FROM json_each(?))" : ""}`,
+          names ? [lang, JSON.stringify(names)] : [lang],
         );
-        return row?.["states"] == null ? [] : json<ItemState[]>(row["states"]);
+        const states = row?.["states"] == null ? [] : json<ItemState[]>(row["states"]);
+        return itemsNow(words, states);
       }),
 
     practiceDue: (lang) =>
@@ -911,8 +942,9 @@ export async function createRepository(
       }),
 
     answersBetween: (lang, since, until) =>
-      serial(async () =>
-        (
+      serial(async () => {
+        const words = await wordsNow(driver, lang);
+        return (
           await driver.exec(
             `SELECT a.key, a.at, a.topic, a.from_topic, a.plan_refs,
                     json_extract(e.payload, '$.skill') AS skill, json_extract(e.payload, '$.ms') AS ms
@@ -924,7 +956,7 @@ export async function createRepository(
           const refs =
             r["plan_refs"] == null ? [] : json<unknown[]>(r["plan_refs"]).filter(isItemRef);
           return {
-            key: String(r["key"]),
+            key: words.get(String(r["key"])) ?? String(r["key"]),
             skill: String(r["skill"]) as Skill,
             at: Number(r["at"]),
             ms: Number(r["ms"] ?? 0),
@@ -932,8 +964,8 @@ export async function createRepository(
             ...(r["topic"] == null ? {} : { topic: String(r["topic"]) }),
             ...(refs.length ? { planRefs: refs } : {}),
           };
-        }),
-      ),
+        });
+      }),
 
     answerDays: (lang, before, n) => serial(() => answerDays(driver, lang, before, n)),
 
@@ -1343,6 +1375,41 @@ export async function createRepository(
         return result;
       }),
 
+    takeJoinedProfiles: (devices, sentId = "") =>
+      serial(() =>
+        driver.transaction(async () => {
+          const rows = (
+            await driver.exec(
+              "SELECT * FROM events WHERE type = 'LanguageProfileSet' ORDER BY hlc, id",
+            )
+          )
+            .map(toSync)
+            .flatMap((e) =>
+              e.event.type === "LanguageProfileSet" && canApply(e.event.type, e.v)
+                ? [{ ...e, profile: e.event.profile }]
+                : [],
+            );
+          const langs = new Set(
+            rows.filter((e) => devices.includes(e.deviceId)).map((e) => e.profile.lang),
+          );
+          const own = rows.filter((e) => e.deviceId === deviceId && e.id > sentId);
+          const replaced = own.filter((e) => langs.has(e.profile.lang));
+          for (const e of replaced) await driver.exec("DELETE FROM events WHERE id = ?", [e.id]);
+          for (const lang of new Set(replaced.map((e) => e.profile.lang))) {
+            const newest = rows.findLast((e) => e.profile.lang === lang && !replaced.includes(e))!;
+            await driver.exec(
+              "INSERT OR REPLACE INTO language_profiles (lang, profile, updated_hlc) VALUES (?,?,?)",
+              [lang, JSON.stringify(newest.profile), newest.hlc],
+            );
+          }
+          return {
+            found: langs.size,
+            replaced: replaced.length,
+            unsent: own.length - replaced.length,
+          };
+        }),
+      ),
+
     compact: () =>
       serial(async () => {
         const result = await driver.transaction(async () => {
@@ -1373,16 +1440,20 @@ export async function createRepository(
                        FROM json_each(payload, '$.notes') n) AS notes,
                     (SELECT json_group_array(json_extract(c.value, '$.id'))
                        FROM json_each(payload, '$.cards') c) AS cards,
+                    (SELECT json_group_array(json_extract(c.value, '$.noteId'))
+                       FROM json_each(payload, '$.cards') c) AS cardNotes,
                     json_extract(payload, '$.noteIds') AS removedIds
                FROM events WHERE type IN ('NativeNotesAdded', 'NativeNotesRemoved')
               ORDER BY hlc, id`,
           );
           const notesSeen = new Set<number>();
-          const cardsSeen = new Set<number>();
+          /** Cards added, each with its note: they go when the note does. */
+          const cardsSeen = new Map<number, number>();
           for (const r of adds) {
             if (r["type"] === "NativeNotesRemoved") {
-              for (const n of JSON.parse(String(r["removedIds"] ?? "[]")) as number[])
-                notesSeen.delete(n);
+              const gone = new Set(JSON.parse(String(r["removedIds"] ?? "[]")) as number[]);
+              for (const n of gone) notesSeen.delete(n);
+              for (const [c, n] of cardsSeen) if (gone.has(n)) cardsSeen.delete(c);
               continue;
             }
             const notes = JSON.parse(String(r["notes"] ?? "[]")) as number[];
@@ -1400,7 +1471,8 @@ export async function createRepository(
               continue;
             }
             for (const n of notes) notesSeen.add(n);
-            for (const c of cards) cardsSeen.add(c);
+            const cardNotes = JSON.parse(String(r["cardNotes"] ?? "[]")) as number[];
+            cards.forEach((c, i) => cardsSeen.set(c, cardNotes[i]!));
           }
           // Starter revisions written again: an older app wrote the same revision every session.
           // A note's entry changes nothing when the same entry came before it and no other event

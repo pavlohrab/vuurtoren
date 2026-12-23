@@ -142,6 +142,12 @@ const secondRank = (w: Pick<StarterWord, "rank">) => w.rank + STARTER_LEVEL_SIZE
 const secondLevel = (w: Pick<StarterWord, "rank">) =>
   Math.min(starterLevelOfRank(secondRank(w)), STARTER_LEVELS);
 
+/** Where the card of a starter word's second meaning goes. */
+export const starterSecondPlace = (w: Pick<StarterWord, "rank">) => ({
+  level: secondLevel(w),
+  position: secondRank(w),
+});
+
 /** Every key a starter word's cards have: the word's, and its second meaning's. */
 export const starterKeys = (w: StarterWord): string[] =>
   w.second ? [starterKey(w), meaningKey(starterKey(w), w.second.sense)] : [starterKey(w)];

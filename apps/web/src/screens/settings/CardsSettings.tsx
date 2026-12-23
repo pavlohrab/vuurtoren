@@ -1,6 +1,6 @@
 /**
- * Settings → Your words, the cards part. Connected mode: one action, "Move from Anki to
- * Vuurtoren". Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
+ * Settings → Your words, the cards part. Connected mode: "Move from Anki to Vuurtoren", or the same
+ * from a deck file. Native mode: what Vuurtoren holds, importing a deck file, each deck's target retention,
  * and FSRS tuning ("Optimise now").
  */
 import { starterBand, starterLevelOf } from "@app/anki";
@@ -9,7 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import { DEFAULT_DECK_OPTIONS, type DeckOptions, defaultProfile } from "@app/core";
 import { Button, Input, Select, Skeleton, Spinner, useToast } from "@app/ui";
-import { plural, relativeTime } from "../../format.js";
+import { plural, relativeTime, savedBefore } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { saveFile } from "../../saveFile.js";
 import type { DeckWithLoad, ImportSummary, NativeDeckSummary } from "../../services/nativeTypes.js";
@@ -22,8 +22,14 @@ const AFFECTED = ["languageProfile", "learner", "review", "words", "texts", "hom
 
 function summaryText(s: ImportSummary): string {
   const had = s.alreadyHad ?? 0;
-  if (had >= s.cards && s.cards > 0)
-    return `You already have all ${plural(s.cards, "card")} of this file: nothing changed.`;
+  const file = s.backup ? ` ${savedBefore(s.backup)}` : "";
+  const merged = s.merged
+    ? ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.${file}`
+    : "";
+  if (had >= s.cards && s.cards > 0) {
+    const all = `You already have all ${plural(s.cards, "card")} of this file`;
+    return s.changed ? `${all}.${merged}` : `${all}: nothing changed.`;
+  }
   const parts = [
     `${plural(s.cards - had, "card")} from ${plural(s.notes, "note")}`,
     `${plural(s.reviews, "past review")}`,
@@ -31,14 +37,19 @@ function summaryText(s: ImportSummary): string {
   if (s.media) parts.push(`${plural(s.media, "media file")}`);
   let text = `Imported ${parts.join(", ")}. ${plural(s.vocabNotes, "note")} ${s.vocabNotes === 1 ? "was" : "were"} added to your word list.`;
   if (had) text += ` ${plural(had, "card")} you already had stayed as they were.`;
-  if (s.merged)
-    text += ` ${plural(s.merged, "word")} you had twice ${s.merged === 1 ? "is" : "are"} one card now.`;
+  text += merged;
   if (s.skippedMedia) text += ` ${plural(s.skippedMedia, "media file")} could not be kept.`;
   return text;
 }
 
 export function CardsSettings({ native }: { native: boolean }) {
-  return native ? <NativeCards /> : <MoveFromAnki />;
+  if (native) return <NativeCards />;
+  return (
+    <>
+      <MoveFromAnki />
+      <ImportPackage moves />
+    </>
+  );
 }
 
 function MoveFromAnki() {
@@ -595,9 +606,11 @@ function ExportPackage({ decks }: { decks: string[] }) {
   );
 }
 
-export function ImportPackage() {
+/** `moves`: the words are in Anki, so the import also moves the reviews into Vuurtoren. */
+export function ImportPackage({ moves = false }: { moves?: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
+  const toast = useToast();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<string | null>(null);
   const open = useMutation({
@@ -606,7 +619,9 @@ export function ImportPackage() {
   });
   const run = useMutation({
     mutationFn: () => services.importPackage(open.data!.token, [...chosen], setProgress),
-    onSuccess: async () => {
+    onSuccess: async (summary) => {
+      // This part of Settings is replaced by the native one: the result goes to a toast.
+      if (moves) toast("Your reviews now happen in Vuurtoren", summaryText(summary));
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
     },
   });
@@ -672,6 +687,11 @@ export function ImportPackage() {
               </span>
             </label>
           ))}
+          {moves ? (
+            <p style={{ margin: 0 }}>
+              If your words are still in Anki, the import also moves your reviews into Vuurtoren.
+            </p>
+          ) : null}
           <div className="row">
             <Button
               variant="primary"

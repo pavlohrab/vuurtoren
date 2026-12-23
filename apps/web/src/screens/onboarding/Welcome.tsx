@@ -28,12 +28,13 @@ import {
   PROFILE_LANGUAGES,
   type ProfileSource,
   defaultProfile,
+  profileMode,
   rootDeck,
 } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { Button, Spinner, Logo, TextCover } from "@app/ui";
 import { storyCoverUrl } from "../../services/storyCovers.js";
-import { plural } from "../../format.js";
+import { plural, savedBefore } from "../../format.js";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
@@ -46,6 +47,7 @@ import { DictionaryPack } from "../settings/DictionaryPack.js";
 import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
+import { packPlace } from "../../dictionary/device.js";
 import {
   type StoryLevel,
   firstStoryFor,
@@ -212,6 +214,17 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const askServer = phone && (draft.step === "server" || (!!sync.data && !sync.data.place));
+  // A phone that joined a computer with words in Anki takes them from there, and Anki brings the
+  // new ones, so no starter words are added. A deck file
+  // imported here would say that they live in Vuurtoren, on every device, so none is offered.
+  const account = useQuery({
+    queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
+    queryFn: () => services.languageProfile(),
+    enabled: phone && !!sync.data?.place,
+  });
+  const joinedAnki = phone && !!account.data && profileMode(account.data) === "connected";
+  // Until the first sync has brought the account's profile, where the words live isn't known.
+  const noDeckFile = joinedAnki || (phone && !!sync.data?.place && !sync.data.last);
   const start: Step[] = [
     ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
     ...(askServer ? (["server"] as const) : []),
@@ -219,7 +232,7 @@ export function Welcome() {
   // No Anki: the default decks are fine to start with (Settings changes them), so no deck step.
   // With the 500 words, their screen is the last one: Start reading sits on it.
   const steps: Step[] = phoneAnki
-    ? [...start, "apkg", "starter", "convert", "known"]
+    ? [...start, ...(noDeckFile ? [] : (["apkg"] as const)), "starter", "convert", "known"]
     : native
       ? [...start, "starter"]
       : draft.usesAnki === null
@@ -250,6 +263,8 @@ export function Welcome() {
   const rank = ORDER.indexOf(draft.step);
   const next = () => go(steps.find((s) => ORDER.indexOf(s) > rank) ?? "first");
   const back = () => go(steps.findLast((s) => ORDER.indexOf(s) < rank) ?? steps[0]!);
+  // Left at the deck file and joined meanwhile.
+  if (noDeckFile && draft.step === "apkg") setDraft({ step: "starter" });
 
   const [server, setServer] = useState<"none" | "paired" | "on">("none");
   const onServerState = useCallback((s: "none" | "paired" | "on") => setServer(s), []);
@@ -298,6 +313,10 @@ export function Welcome() {
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
     mutationFn: async (opts: { native?: boolean }) => {
+      // A phone that has joined and comes back to the Anki question keeps the synced profile: a
+      // save here would be the newer one and move the words on every device (S67).
+      if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
+        return;
       const own = opts.native ?? native;
       // Native from the start, or connected until the move has imported the decks.
       const profile: LanguageProfile = {
@@ -358,10 +377,14 @@ export function Welcome() {
           services.syncNow().catch(() => {}),
           new Promise((done) => setTimeout(done, 15_000)),
         ]);
+      const profile = await services.languageProfile();
+      // Words in Anki: cards made here would be sent there and never shown.
+      if (phone && profile && profileMode(profile) === "connected") return null;
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
-          from: 1,
+          // A synced profile keeps its first new level (S67).
+          from: profile?.starterFrom ?? 1,
         },
         (done, total) => setAdded({ done, total }),
       );
@@ -634,6 +657,7 @@ export function Welcome() {
                   <p role="status">
                     Imported {move.data.cards} cards from {move.data.notes} notes, with{" "}
                     {move.data.reviews} past reviews. Your reviews now happen in Vuurtoren.
+                    {move.data.backup ? ` ${savedBefore(move.data.backup)}` : ""}
                   </p>
                 ) : move.isError ? (
                   <p role="alert" className="error-text">
@@ -799,11 +823,20 @@ export function Welcome() {
 
             {draft.step === "starter" ? (
               <>
-                <h1 ref={heading} tabIndex={-1}>
-                  You start with the 500 most common words
-                </h1>
-                <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
-                {starter.isPending ? (
+                {joinedAnki ? (
+                  // No words are added: only the dictionary and the recordings are offered.
+                  <h1 ref={heading} tabIndex={-1} className="k-sr">
+                    Dictionary {packPlace()}
+                  </h1>
+                ) : (
+                  <>
+                    <h1 ref={heading} tabIndex={-1}>
+                      You start with the 500 most common words
+                    </h1>
+                    <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
+                  </>
+                )}
+                {starter.isPending && !joinedAnki ? (
                   <p role="status">
                     <Spinner label="Adding words" />{" "}
                     {added
@@ -818,7 +851,13 @@ export function Welcome() {
                 ) : null}
                 {/* A phone: the dictionary comes down now, and one yes or no for the recordings. */}
                 <DictionaryPack autoStart onlyProblems />
-                <RecordingsPack ask />
+                <RecordingsPack
+                  ask
+                  // Beside words in Anki nothing else may be left here: Not now goes on.
+                  onNotNow={
+                    joinedAnki ? () => void (starter.isPending || starter.mutate()) : undefined
+                  }
+                />
               </>
             ) : null}
 

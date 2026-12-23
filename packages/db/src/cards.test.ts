@@ -5,6 +5,7 @@ import {
   type NativeNotetype,
   answerCard,
   defaultProfile,
+  knownSchedule,
   nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
@@ -773,6 +774,52 @@ describe("native card store", () => {
     expect((await repo.nativeCard("nl", 61))?.notetype.templates).toHaveLength(2);
   });
 
+  it("English → Dutch: says which cards the setting put on hold", async () => {
+    const { repo } = await newRepo();
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "anki",
+      notetypes: [WORD],
+      notes: [5, 6].map((id) => ({
+        id,
+        notetypeId: WORD.id,
+        fields: ["kat"],
+        tags: [],
+        key: "kat",
+      })),
+      cards: [
+        { id: 51, noteId: 5, ord: 1, deck: "D", position: 0 },
+        { id: 61, noteId: 6, ord: 1, deck: "D", position: 0, suspended: true },
+      ],
+    });
+    const change = (reason: "reverse" | "known" | "undo", suspended: boolean, cardIds = [51, 61]) =>
+      repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason,
+        changes: cardIds.map((cardId) => ({ cardId, suspended })),
+      });
+    const cards = async () => (await repo.nativeReverse("nl")).cards;
+    const both = [
+      { id: 51, suspended: true, held: true },
+      { id: 61, suspended: true },
+    ];
+    // Another device can write the change for a card that is on hold already.
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    // "I know it" and its Undo leave it as it was.
+    await change("known", false);
+    await change("undo", true);
+    expect(await cards()).toEqual(both);
+    await repo.rebuild();
+    expect(await cards()).toEqual(both);
+    await change("reverse", false, [51]);
+    expect(await cards()).toEqual([{ id: 51, suspended: false }, both[1]]);
+  });
+
   it("rebuilds to the same tables", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
@@ -1403,6 +1450,42 @@ describe("native cards on two devices", () => {
     expect(await driver.exec("SELECT count(*) AS c FROM native_notes")).toEqual(before);
   });
 
+  it("compaction keeps the English to Dutch card of a word removed and added again", async () => {
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "dev1" });
+    const add = (cardId: number, ord: number): AppEvent => ({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [WORD],
+      notes: [{ id: 1, notetypeId: WORD.id, fields: ["w1", "", ""], tags: [], key: "w1" }],
+      cards: [{ id: cardId, noteId: 1, ord, deck: "Dutch", position: ord }],
+    });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    await repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [1] });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    const at = Date.UTC(2026, 11, 1);
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 1011,
+      rating: 3,
+      at,
+      durationMs: 1000,
+      schedule: answerCard(undefined, 3, at, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+      }),
+    });
+    const before = await repo.nativeCollection("nl", []);
+    expect(before.cards).toHaveLength(2);
+    await repo.compact();
+    await repo.rebuild();
+    expect(await repo.nativeCollection("nl", [])).toEqual(before);
+  });
+
   it("compaction drops starter revisions written again, keeps one that applies over a change", async () => {
     const driver = await createNodeDriver();
     let t = T0;
@@ -1587,5 +1670,63 @@ describe("making imported words Vuurtoren words", () => {
       "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
       "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
     ]);
+  });
+});
+
+describe("I know it never brings a card back sooner", () => {
+  const later: CardSchedule = {
+    ...mature,
+    due: T0 + 365 * DAY,
+    stability: 400,
+    scheduledDays: 405,
+  };
+  const mark = knownSchedule(undefined, T0, () => 0.5);
+  const known = (notSooner: boolean): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "known",
+    ...(notSooner ? { notSooner: true as const } : {}),
+    changes: [101, 102].map((cardId) => ({ cardId, schedule: mark, suspended: false })),
+  });
+  /** Card 101 due in a year, card 102 new; then the mark, worked out from neither. */
+  async function marked(notSooner: boolean) {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    await repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "undo",
+      changes: [{ cardId: 101, schedule: later }],
+    });
+    await repo.append(known(notSooner));
+    const cards = async () =>
+      Promise.all([101, 102].map(async (id) => (await repo.nativeCard("nl", id))!.card.schedule));
+    return { repo, cards };
+  }
+
+  it("keeps the later date of the card as it is, also after a rebuild", async () => {
+    const { repo, cards } = await marked(true);
+    const expected = [
+      {
+        ...mark,
+        due: later.due,
+        stability: 400,
+        scheduledDays: 365,
+        difficulty: later.difficulty,
+        reps: later.reps + 1,
+        lapses: later.lapses,
+      },
+      mark,
+    ];
+    expect(await cards()).toEqual(expected);
+    await repo.rebuild();
+    expect(await cards()).toEqual(expected);
+  });
+
+  it("applies an event of 0.4.9 as it was written", async () => {
+    const { repo, cards } = await marked(false);
+    expect(await cards()).toEqual([mark, mark]);
+    await repo.rebuild();
+    expect(await cards()).toEqual([mark, mark]);
   });
 });

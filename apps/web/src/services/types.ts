@@ -372,7 +372,15 @@ export interface PracticeOptions {
 /** What an "I know it" changed, to take it back: the note it added, or the cards' earlier state. */
 export type KnownUndo =
   | { noteId: number }
-  | { cards: { cardId: number; schedule: CardSchedule | null; suspended: boolean }[] };
+  | {
+      cards: {
+        cardId: number;
+        schedule: CardSchedule | null;
+        suspended: boolean;
+        /** The cards merged into this one by then (NativeCardChange.merged). */
+        merged?: number[];
+      }[];
+    };
 
 /** A phone paired with its computer: ready to add texts through it, or what stands in the way. */
 export type ComputerState = { ready: true } | { ready: false; message: string };

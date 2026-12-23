@@ -229,8 +229,28 @@ export function scheduleFromInterval(
 }
 
 /**
+ * The rule of "I know it": the mark beside the card as it is never brings the card back sooner
+ * than it was due, and never weakens its memory.
+ */
+export function neverSooner(prev: CardSchedule | undefined, mark: CardSchedule): CardSchedule {
+  if (!prev) return mark;
+  const due = Math.max(prev.due, mark.due);
+  const lastReview = Math.max(prev.lastReview, mark.lastReview);
+  return {
+    ...mark,
+    due,
+    lastReview,
+    scheduledDays: Math.round((due - lastReview) / DAY_MS),
+    stability: Math.max(prev.stability, mark.stability),
+    difficulty: prev.difficulty,
+    reps: prev.reps + 1,
+    lapses: prev.lapses,
+  };
+}
+
+/**
  * Give a card a mature interval (Mark known): due in 21–35 days, stability to match, as if it
- * had been answered Good now.
+ * had been answered Good now. A card due later than that keeps its date (`neverSooner`).
  */
 export function knownSchedule(
   prev: CardSchedule | undefined,
@@ -238,15 +258,15 @@ export function knownSchedule(
   random: () => number = Math.random,
 ): CardSchedule {
   const days = 21 + Math.floor(random() * 15);
-  return {
+  return neverSooner(prev, {
     due: now + days * DAY_MS,
-    stability: Math.max(days, prev?.stability ?? 0),
-    difficulty: prev?.difficulty ?? 5,
+    stability: days,
+    difficulty: 5,
     scheduledDays: days,
     learningSteps: 0,
-    reps: (prev?.reps ?? 0) + 1,
-    lapses: prev?.lapses ?? 0,
+    reps: 1,
+    lapses: 0,
     state: 2,
     lastReview: now,
-  };
+  });
 }

@@ -80,10 +80,13 @@ export function VoiceTest({ rate }: { rate: number }) {
 export function RecordingsPack({
   autoStart = false,
   ask = false,
+  onNotNow,
 }: {
   autoStart?: boolean;
   /** Onboarding: one plain question, Download or Not now. */
   ask?: boolean;
+  /** Not now leaves the screen: the question stays until it has. */
+  onNotNow?: (() => void) | undefined;
 }) {
   const [dismissed, setDismissed] = useState(false);
   const pack = currentDevice().bridge?.audio ?? null;
@@ -188,7 +191,13 @@ export function RecordingsPack({
                   : `Download the recordings (~${size})`}
             </Button>
             {ask ? (
-              <Button variant="ghost" onClick={() => setDismissed(true)}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (onNotNow) onNotNow();
+                  else setDismissed(true);
+                }}
+              >
                 Not now
               </Button>
             ) : null}

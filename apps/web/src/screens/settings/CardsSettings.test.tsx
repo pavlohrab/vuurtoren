@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 
+const MOVES = "If your words are still in Anki, the import also moves your reviews into Vuurtoren.";
+
 function setup(native: boolean) {
   const services = createMockServices({ latencyMs: 0, synced: true, native });
   const history = createMemoryHistory({ initialEntries: ["/settings?section=language"] });
@@ -29,6 +31,96 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     await waitFor(() =>
       expect(within(nav).getByRole("link", { name: /^Words/ })).toHaveAttribute("href", "/words"),
     );
+  });
+
+  it("takes a deck file from someone with words in Anki, and the words live here then", async () => {
+    const { services, user } = setup(false);
+    expect(await screen.findByRole("heading", { name: "Import a deck file" })).toBeVisible();
+    await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
+    const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
+    // Said before it happens.
+    const line = screen.getByText(MOVES);
+    expect(line).toBeVisible();
+    expect(line.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await user.click(button);
+    expect(await screen.findByText("Your reviews now happen in Vuurtoren")).toBeVisible();
+    expect((await services.languageProfile())?.mode).toBe("native");
+    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+  });
+
+  it("says 'nothing changed' only when nothing did", async () => {
+    const all = {
+      notes: 3,
+      cards: 3,
+      reviews: 4,
+      vocabNotes: 3,
+      media: 0,
+      skippedMedia: 0,
+      alreadyHad: 3,
+      words: 3,
+      other: 0,
+      dueADay: 0,
+    };
+    const { services, user } = setup(true);
+    const run = vi.spyOn(services, "importPackage");
+    const again = async (summary: Awaited<ReturnType<typeof services.importPackage>>) => {
+      run.mockResolvedValue(summary);
+      await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
+      const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
+      expect(screen.queryByText(MOVES)).toBeNull();
+      await user.click(button);
+      return (await screen.findByText(/^You already have all 3 cards/)).textContent;
+    };
+    expect(await again({ ...all, merged: 0, changed: false })).toBe(
+      "You already have all 3 cards of this file: nothing changed.",
+    );
+    expect(await again({ ...all, merged: 1, changed: true })).toBe(
+      "You already have all 3 cards of this file. 1 word you had twice is one card now.",
+    );
+  });
+
+  it("names the saved file after the words that were joined", async () => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "importPackage").mockResolvedValue({
+      notes: 3,
+      cards: 3,
+      reviews: 4,
+      vocabNotes: 3,
+      media: 0,
+      skippedMedia: 0,
+      merged: 1,
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+      words: 3,
+      other: 0,
+      dueADay: 0,
+    });
+    await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
+    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    expect(await screen.findByText(/^Imported 3 cards/)).toHaveTextContent(
+      "1 word you had twice is one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
+  });
+
+  it("Find words you have twice names the saved file", async () => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "mergeWords").mockResolvedValue({
+      merged: 2,
+      pairs: [],
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+    });
+    await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
+    expect(await screen.findByText(/you had twice/)).toHaveTextContent(
+      "2 words you had twice are one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
+  });
+
+  it("counts the reviews of both cards of a pair as kept", async () => {
+    const { services, user } = setup(true);
+    const { pairs } = await services.mergeWords();
+    const pair = { ...pairs[0]!, drop: { ...pairs[0]!.drop, reviews: 4 } };
+    vi.spyOn(services, "mergeWords").mockResolvedValue({ merged: 0, pairs: [pair] });
+    await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
+    expect(await screen.findByText(/27 reviews kept/)).toBeVisible();
   });
 
   it("has no hint under New words a day", async () => {

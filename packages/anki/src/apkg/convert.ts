@@ -67,6 +67,8 @@ export interface NativeImportDeps {
   onProgress?: (message: string) => void;
   /** Answer time used for cards whose history is missing. */
   now?: number;
+  /** Called between the cards, so that long histories don't hold up the screen. */
+  breathe?: () => Promise<void>;
 }
 
 /** The events of one import (each a NativeNotesAdded) and what it brought. */
@@ -283,7 +285,7 @@ export async function buildNativeImport(
   }
   deps.onProgress?.("Replaying the review history");
   const now = deps.now ?? Date.now();
-  const nativeCards: NativeCard[] = cards.map((c, i) => {
+  const nativeCard = (c: (typeof cards)[number], i: number): NativeCard => {
     const deck = deckById.get(c.deckId);
     const card: NativeCard = {
       id: c.id,
@@ -307,7 +309,12 @@ export async function buildNativeImport(
     }
     card.schedule = s;
     return card;
-  });
+  };
+  const nativeCards: NativeCard[] = [];
+  for (const [i, c] of cards.entries()) {
+    await deps.breathe?.();
+    nativeCards.push(nativeCard(c, i));
+  }
   const cardIds = new Set(cards.map((c) => c.id));
   const reviews = col.reviews.filter((r) => cardIds.has(r.cardId)).map(toCardReview);
 

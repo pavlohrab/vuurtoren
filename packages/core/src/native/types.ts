@@ -98,6 +98,17 @@ export interface NativeNote {
   sentenceAudio?: string;
   /** wordfreq Zipf frequency of a word beyond the starter list (Rarer words), when known. */
   zipf?: number;
+  /** What other cards of the word had that differs from the note's own, kept when they became one. */
+  more?: {
+    glosses?: string[];
+    sentences?: { text: string; translation?: string }[];
+    /** `<img>` tags, as Anki writes them. */
+    pictures?: string[];
+    /** Clip ids (`word-…`, `sentence-…`) and Anki's `[sound:…]` tags. */
+    audio?: string[];
+    /** Other Anki fields, as text. */
+    fields?: string[];
+  };
 }
 
 /**

@@ -111,8 +111,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             // case no animation runs).
             forceMount
             open={t.open}
-            // A toast with a button stays a little longer, so there is time to press it.
-            {...(t.action ? { duration: 7000 } : {})}
+            // A toast with a button or a long text stays longer, so there is time to press or read it.
+            {...(t.action || t.title.length + (t.description?.length ?? 0) > 100
+              ? { duration: 7000 }
+              : {})}
             onOpenChange={(open) => {
               if (open) return;
               close(t.id);

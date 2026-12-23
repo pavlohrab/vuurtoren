@@ -396,7 +396,8 @@ export async function writeAnkiPackage(
       const mid = typeIds.get(n.notetypeId);
       if (mid === undefined) continue;
       noteIds.add(n.id);
-      for (const f of n.fields) for (const m of mediaRefs(f)) used.add(m);
+      const more = [...(n.more?.pictures ?? []), ...(n.more?.audio ?? [])];
+      for (const f of [...n.fields, ...more]) for (const m of mediaRefs(f)) used.add(m);
       const sfld = stripHtml(n.fields[0] ?? "").trim();
       await db.exec("INSERT INTO notes VALUES (?,?,?,?,0,?,?,?,?,0,'')", [
         n.id,

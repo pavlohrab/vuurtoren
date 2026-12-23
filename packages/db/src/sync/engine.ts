@@ -143,6 +143,8 @@ export interface SyncProblem {
 interface SyncState {
   /** The vault this state belongs to (`vaultId`): another vault starts over. */
   vault: string;
+  /** This device never finished joining: its profiles wait for the account's (`takeJoinedProfiles`). */
+  joining?: true;
   /** Last own event id sent. */
   sent?: string;
   /** Last event id imported, per other device. */
@@ -521,7 +523,11 @@ export async function listDevices(
     .sort((a, b) => Number(b.self) - Number(a.self) || b.at - a.at);
 }
 
-/** One sync: send what is new here, then bring in what is new elsewhere. */
+/**
+ * One sync: send what is new here, then bring in what is new elsewhere. The first sync of a device
+ * goes the other way around: the account's language profile takes the place of its own, which is
+ * then never sent, so no other device sees it.
+ */
 export async function syncOnce(
   repo: VuurtorenRepository,
   store: SyncStore,
@@ -552,6 +558,8 @@ export async function syncOnce(
     });
   }
   const state: SyncState = fresh ? { vault: vaultId(vault), received: {} } : saved;
+  // Pairing again keeps the old state, so it is no first sync.
+  if (!saved || saved.joining) state.joining = true;
   const me = repo.deviceId;
   // Joining sync data started again from another device, which wrote this device's events for it:
   // go on after its last file there, not from the start (the importers would skip the
@@ -568,169 +576,195 @@ export async function syncOnce(
   };
   const retries = (state.retries ??= {});
 
-  // Send: blobs first, so a device that reads a segment finds what it refers to. Blobs known
-  // to be in the place are remembered; the place's blobs are listed only for one that is not.
   const known = new Set(state.blobs ?? []);
-  let listed: Set<string> | null = null;
-  const segmentBytes = limits.segmentBytes;
-  let sent = 0;
-  for (;;) {
-    const page = await repo.exportEvents(state.sent, limits.segmentEvents);
-    if (page.length === 0) break;
-    let events: SyncEvent[] = [];
-    let bytes = 0;
-    for (const e of page) {
-      const size = jsonBytes(e);
-      if (events.length > 0 && bytes + size > segmentBytes) break;
-      events.push(e);
-      bytes += size;
-    }
-    const last = events[events.length - 1]!.id;
-    if (bytes > MAX_FILE_BYTES) {
-      // One change bigger than any place takes: an empty file keeps the files in a row.
-      leaveOut({
-        what: last,
-        error: "This change is too big to sync. It stays on this device.",
-        leftOut: true,
-      });
-      events = [];
-    }
-    progress(`Sending ${sent + events.length} changes`);
-    for (const id of new Set(events.flatMap((e) => blobRefs(e.event)))) {
-      if (known.has(id)) continue;
-      const name = `${await hiddenName(key, id)}.kbl`;
-      listed ??= new Set(await store.list(BLOBS));
-      if (!listed.has(name)) {
-        const blob = await repo.getBlob(id);
-        if (!blob) continue;
-        const path = `${BLOBS}/${name}`;
-        const sealed = await packBlob(key, path, blob.type, blob.bytes);
-        if (sealed.length > MAX_FILE_BYTES) continue;
-        await store.put(path, sealed);
-        listed.add(name);
-      }
-      known.add(id);
-    }
-    const path = `${deviceDir(me)}/${last}.kev`;
-    await store.put(
-      path,
-      await pack(key, path, { format: 2, device: me, after: state.sent ?? "", last, events }),
-    );
-    state.sent = last;
-    state.blobs = [...known].slice(-KNOWN_BLOBS);
-    sent += events.length;
-    await repo.setSyncState(state);
-  }
-  const name = opts.deviceName.trim().slice(0, NAME_MAX) || "A device";
   const told = state.announced;
   const replaces = [...new Set(opts.replaces ?? [])].filter(
     (id) => DEVICE_ID.test(id) && id !== me,
   );
   const sameReplaces = (told?.replaces ?? []).join() === replaces.join();
-  if (
-    sent > 0 ||
-    !told ||
-    told.name !== name ||
-    !sameReplaces ||
-    Math.abs(now() - told.at) >= ANNOUNCE_MS
-  ) {
-    const path = `${deviceDir(me)}/device.kev`;
-    const info = replaces.length ? { name, at: now(), replaces } : { name, at: now() };
-    await store.put(path, await seal(key, encode(info), path));
-    state.announced = { name, at: now(), ...(replaces.length ? { replaces } : {}) };
-    await repo.setSyncState(state);
-  }
-  await sendBundles(repo, store, key, state, leaveOut, now());
-
-  // Receive: every new file of every device, imported without a replay; one replay at the
-  // end when some events were older than the log's end.
-  let received = 0;
-  let rebuilt: boolean;
-  const missing = missingOf(state, now());
-  const noteFailed = (failed: { id: string; error: string }[]) => {
-    for (const f of failed) {
-      leaveOut({ what: f.id, error: `A change could not be applied: ${f.error}`, leftOut: true });
-    }
-  };
-  try {
-    for (const dev of await store.list(DEVICES)) {
-      if (dev === me || !DEVICE_ID.test(dev)) continue;
-      let cursor = state.received[dev] ?? "";
-      for (const fileName of toImport(await store.list(deviceDir(dev)), cursor)) {
-        const seg = segments([fileName])[0]!;
-        if (seg.lastId <= cursor) continue;
-        const path = `${deviceDir(dev)}/${fileName}`;
-        const bytes = await store.get(path);
-        // Folded away since the listing: what replaced it comes next time.
-        if (!bytes) break;
-        let file: ReturnType<typeof checkFile>;
-        try {
-          file = checkFile(await unpack(key, path, bytes), dev, seg);
-        } catch (err) {
-          if (err instanceof NewerFileError) {
-            problems.push({ what: path, error: err.message, leftOut: false });
-            break;
-          }
-          // Tried again on the next syncs (it may still be arriving); after an hour, left out.
-          const r = (retries[path] = {
-            error: message(err),
-            since: retries[path]?.since ?? now(),
-          });
-          if (now() - r.since < RETRY_FOR_MS) {
-            problems.push({ what: path, error: r.error, leftOut: false });
-            break;
-          }
-          delete retries[path];
-          leaveOut({ what: path, error: r.error, leftOut: true });
-          cursor = seg.lastId;
-          state.received[dev] = cursor;
-          await repo.setSyncState(state);
-          continue;
+  let sent = 0;
+  const send = async () => {
+    // Send: blobs first, so a device that reads a segment finds what it refers to. Blobs known
+    // to be in the place are remembered; the place's blobs are listed only for one that is not.
+    let listed: Set<string> | null = null;
+    const segmentBytes = limits.segmentBytes;
+    for (;;) {
+      const page = await repo.exportEvents(state.sent, limits.segmentEvents);
+      if (page.length === 0) break;
+      let events: SyncEvent[] = [];
+      let bytes = 0;
+      for (const e of page) {
+        const size = jsonBytes(e);
+        if (events.length > 0 && bytes + size > segmentBytes) break;
+        events.push(e);
+        bytes += size;
+      }
+      const last = events[events.length - 1]!.id;
+      if (bytes > MAX_FILE_BYTES) {
+        // One change bigger than any place takes: an empty file keeps the files in a row.
+        leaveOut({
+          what: last,
+          error: "This change is too big to sync. It stays on this device.",
+          leftOut: true,
+        });
+        events = [];
+      }
+      progress(`Sending ${sent + events.length} changes`);
+      for (const id of new Set(events.flatMap((e) => blobRefs(e.event)))) {
+        if (known.has(id)) continue;
+        const name = `${await hiddenName(key, id)}.kbl`;
+        listed ??= new Set(await store.list(BLOBS));
+        if (!listed.has(name)) {
+          const blob = await repo.getBlob(id);
+          if (!blob) continue;
+          const path = `${BLOBS}/${name}`;
+          const sealed = await packBlob(key, path, blob.type, blob.bytes);
+          if (sealed.length > MAX_FILE_BYTES) continue;
+          await store.put(path, sealed);
+          listed.add(name);
         }
-        if (file.after > cursor) {
-          // A file before this one has not arrived yet. A later folded part may cover it;
-          // else this one waits, and after a day it is taken anyway.
-          const r = (retries[path] = {
-            error: "Waiting for an earlier file of this device.",
-            since: retries[path]?.since ?? now(),
-          });
-          if (now() - r.since < GAP_WAIT_MS) {
-            problems.push({ what: path, error: r.error, leftOut: false });
+        known.add(id);
+      }
+      const path = `${deviceDir(me)}/${last}.kev`;
+      await store.put(
+        path,
+        await pack(key, path, { format: 2, device: me, after: state.sent ?? "", last, events }),
+      );
+      state.sent = last;
+      state.blobs = [...known].slice(-KNOWN_BLOBS);
+      sent += events.length;
+      await repo.setSyncState(state);
+    }
+    const name = opts.deviceName.trim().slice(0, NAME_MAX) || "A device";
+    if (
+      sent > 0 ||
+      !told ||
+      told.name !== name ||
+      !sameReplaces ||
+      Math.abs(now() - told.at) >= ANNOUNCE_MS
+    ) {
+      const path = `${deviceDir(me)}/device.kev`;
+      const info = replaces.length ? { name, at: now(), replaces } : { name, at: now() };
+      await store.put(path, await seal(key, encode(info), path));
+      state.announced = { name, at: now(), ...(replaces.length ? { replaces } : {}) };
+      await repo.setSyncState(state);
+    }
+    await sendBundles(repo, store, key, state, leaveOut, now());
+  };
+
+  let received = 0;
+  let rebuilt = false;
+  /** A file is there and could not be taken yet, so more of its device is to come. */
+  let waiting = false;
+  const missing = missingOf(state, now());
+  const receive = async () => {
+    // Receive: every new file of every device, imported without a replay; one replay at the
+    // end when some events were older than the log's end.
+    const noteFailed = (failed: { id: string; error: string }[]) => {
+      for (const f of failed) {
+        leaveOut({ what: f.id, error: `A change could not be applied: ${f.error}`, leftOut: true });
+      }
+    };
+    try {
+      for (const dev of await store.list(DEVICES)) {
+        if (dev === me || !DEVICE_ID.test(dev)) continue;
+        let cursor = state.received[dev] ?? "";
+        for (const fileName of toImport(await store.list(deviceDir(dev)), cursor)) {
+          const seg = segments([fileName])[0]!;
+          if (seg.lastId <= cursor) continue;
+          const path = `${deviceDir(dev)}/${fileName}`;
+          const bytes = await store.get(path);
+          // Folded away since the listing: what replaced it comes next time.
+          if (!bytes) {
+            waiting = true;
+            break;
+          }
+          let file: ReturnType<typeof checkFile>;
+          try {
+            file = checkFile(await unpack(key, path, bytes), dev, seg);
+          } catch (err) {
+            if (err instanceof NewerFileError) {
+              waiting = true;
+              problems.push({ what: path, error: err.message, leftOut: false });
+              break;
+            }
+            // Tried again on the next syncs (it may still be arriving); after an hour, left out.
+            const r = (retries[path] = {
+              error: message(err),
+              since: retries[path]?.since ?? now(),
+            });
+            if (now() - r.since < RETRY_FOR_MS) {
+              waiting = true;
+              problems.push({ what: path, error: r.error, leftOut: false });
+              break;
+            }
+            delete retries[path];
+            leaveOut({ what: path, error: r.error, leftOut: true });
+            cursor = seg.lastId;
+            state.received[dev] = cursor;
+            await repo.setSyncState(state);
             continue;
           }
-          leaveOut({
-            what: path,
-            error: "Some changes of this device never arrived; the later ones were taken.",
-            leftOut: true,
-          });
+          if (file.after > cursor) {
+            // A file before this one has not arrived yet. A later folded part may cover it;
+            // else this one waits, and after a day it is taken anyway.
+            const r = (retries[path] = {
+              error: "Waiting for an earlier file of this device.",
+              since: retries[path]?.since ?? now(),
+            });
+            if (now() - r.since < GAP_WAIT_MS) {
+              waiting = true;
+              problems.push({ what: path, error: r.error, leftOut: false });
+              continue;
+            }
+            leaveOut({
+              what: path,
+              error: "Some changes of this device never arrived; the later ones were taken.",
+              leftOut: true,
+            });
+          }
+          delete retries[path];
+          const events = file.events.filter((e) => e.id > cursor);
+          progress(`Receiving ${received + events.length} changes`);
+          for (const e of events) {
+            for (const id of blobRefs(e.event)) if (!(id in missing)) missing[id] = now();
+          }
+          const r = await repo.importEvents(events, { deferReplay: true });
+          received += r.added;
+          noteFailed(r.failed);
+          cursor = file.last;
+          state.received[dev] = cursor;
+          // The files these events need are saved with the checkpoint: a sync that stops before
+          // fetching them still fetches them next time (a cover that failed once came back never).
+          state.missing = missing;
+          await repo.setSyncState(state);
         }
-        delete retries[path];
-        const events = file.events.filter((e) => e.id > cursor);
-        progress(`Receiving ${received + events.length} changes`);
-        for (const e of events) {
-          for (const id of blobRefs(e.event)) if (!(id in missing)) missing[id] = now();
+        // Files waited on that what was read since has passed.
+        for (const path of Object.keys(retries)) {
+          const m = path.startsWith(`${deviceDir(dev)}/`) && SEGMENT.exec(path.split("/").pop()!);
+          if (m && m[1]! <= cursor) delete retries[path];
         }
-        const r = await repo.importEvents(events, { deferReplay: true });
-        received += r.added;
-        noteFailed(r.failed);
-        cursor = file.last;
-        state.received[dev] = cursor;
-        // The files these events need are saved with the checkpoint: a sync that stops before
-        // fetching them still fetches them next time (a cover that failed once came back never).
-        state.missing = missing;
-        await repo.setSyncState(state);
       }
-      // Files waited on that what was read since has passed.
-      for (const path of Object.keys(retries)) {
-        const m = path.startsWith(`${deviceDir(dev)}/`) && SEGMENT.exec(path.split("/").pop()!);
-        if (m && m[1]! <= cursor) delete retries[path];
-      }
+    } finally {
+      // The one replay of this sync, also when it stopped early.
+      const r = await repo.importEvents([]);
+      rebuilt = r.rebuilt;
+      noteFailed(r.failed);
     }
-  } finally {
-    // The one replay of this sync, also when it stopped early.
-    const r = await repo.importEvents([]);
-    rebuilt = r.rebuilt;
-    noteFailed(r.failed);
+  };
+
+  if (state.joining) {
+    await receive();
+    const profiles = await repo.takeJoinedProfiles(Object.keys(state.received), state.sent);
+    // The account's profile can be in a file that waits: this device's own is not sent till then.
+    if (!waiting || (profiles.found > 0 && profiles.unsent === 0)) {
+      delete state.joining;
+      await repo.setSyncState(state);
+    }
+    if (!state.joining || profiles.unsent === 0) await send();
+  } else {
+    await send();
+    await receive();
   }
 
   // A file that arrives on its own (its event came in an earlier sync) counts, so its screen

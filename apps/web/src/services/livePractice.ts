@@ -40,6 +40,7 @@ import { type StarterWord, starterBand, starterLevelOf } from "@app/anki";
 import type {
   GeneratedSentence,
   GeneratedSentenceSet,
+  NativeKeyCard,
   StoredText,
   VuurtorenRepository,
   WordInfo,
@@ -99,6 +100,7 @@ import type { AISentenceReport } from "./aiTypes.js";
 import type { SentenceFill, SentenceNeed, UseResult } from "./liveAI.js";
 import type { TopicMaterial } from "./liveGrammar.js";
 import type { PracticeData } from "@app/nlp-client";
+import { firstNewCard } from "./firstNewCard.js";
 import { fetchTexts } from "./textBatch.js";
 import { AICheckError, ServerUnreachableError } from "./errors.js";
 import type {
@@ -181,7 +183,11 @@ export interface LivePracticeDeps {
       ms: number,
       card: { id: number; since: number },
     ) => Promise<unknown>;
-    introduce: (key: string, grade: "good" | "hard") => Promise<unknown>;
+    introduce: (
+      key: string,
+      grade: "good" | "hard",
+      card?: { id: number; since: number },
+    ) => Promise<unknown>;
   };
 }
 /** Most words per session that get AI sentences. */
@@ -359,6 +365,16 @@ function scheduledItems(
 ): ItemState[] {
   const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
   return withoutCards(items, carded).filter((i) => eligible.has(i.key));
+}
+
+/** The words a lesson names, each once: a word that was merged into another one is that one. */
+function namedWords(keys: readonly string[], moved: ReadonlyMap<string, string>): Set<string>;
+function namedWords(
+  keys: readonly string[] | undefined,
+  moved: ReadonlyMap<string, string>,
+): Set<string> | null;
+function namedWords(keys: readonly string[] | undefined, moved: ReadonlyMap<string, string>) {
+  return keys ? new Set(keys.map((k) => moved.get(k) ?? k)) : null;
 }
 
 /** What the texts tell about a word: lemma, part of speech, frequency, usable sentences. */
@@ -550,14 +566,29 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
   }
 
+  /** The words to practice: a word that was merged into another one is asked as that one. */
+  async function practiceWords(
+    lang: string,
+    o?: { statesOnly: true },
+  ): Promise<{ infos: WordInfo[]; moved: ReadonlyMap<string, string> }> {
+    const [all, moved] = await Promise.all([repo.words(lang, o), repo.nativeWordsNow(lang)]);
+    return { infos: moved.size ? all.filter((w) => !moved.has(w.key)) : all, moved };
+  }
+
   async function plannedItems(lang: string, items: ItemState[], now: number) {
     const day = studyDayStart(now);
     const end = nextStudyDayStart(now);
     const unanswered = items.filter((i) => (i.lastReview ?? -Infinity) < day);
+    const kept = await dayPlan(lang, day, async () =>
+      unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
+    );
+    // A merge since then: the word that stayed has the items.
+    const moved = await repo.nativeWordsNow(lang);
     const ids = new Set(
-      await dayPlan(lang, day, async () =>
-        unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
-      ),
+      kept.map((id) => {
+        const [key, skill] = id.split("\u0000") as [string, Skill];
+        return itemId(moved.get(key) ?? key, skill);
+      }),
     );
     return unanswered
       .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end)
@@ -580,10 +611,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function practiceOverview(): Promise<PracticeOverview> {
     const lang = await deps.lang();
     const now = clock();
-    const [items, infos, log, carded] = await Promise.all([
+    const [items, { infos }, log, carded] = await Promise.all([
       loadItems(lang),
       // Keys and states are all the overview needs: no notes' text (3.7 MB on 5,000 words).
-      repo.words(lang, { statesOnly: true }),
+      practiceWords(lang, { statesOnly: true }),
       repo.practiceLog(lang, 1),
       cardWords(lang),
     ]);
@@ -937,20 +968,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
-    const [infos, items, model, rows, reviewed, stair, tuned, carded] = await Promise.all([
-      repo.words(lang),
-      loadItems(lang),
-      deps.model(),
-      repo.practiceAnswers(lang),
-      repo.cardReviewedKeys(lang, studyDayStart(now)).catch(() => []),
-      repo.staircase(lang).catch(() => null),
-      tuning.params(lang),
-      // The plan's own refs say what it asks.
-      plan ? NO_WORDS : cardWords(lang),
-    ]);
+    const [{ infos, moved }, items, model, rows, reviewed, stair, tuned, carded] =
+      await Promise.all([
+        practiceWords(lang),
+        loadItems(lang),
+        deps.model(),
+        repo.practiceAnswers(lang),
+        repo.cardReviewedKeys(lang, studyDayStart(now)).catch(() => []),
+        repo.staircase(lang).catch(() => null),
+        tuning.params(lang),
+        // The plan's own refs say what it asks.
+        plan ? NO_WORDS : cardWords(lang),
+      ]);
     const today = new Set(reviewed);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
-    const focus = opts.keys ? new Set(opts.keys) : null;
+    const focus = namedWords(opts.keys, moved);
     const eligible = new Set(infos.filter(keepsSchedule).map((w) => w.key));
     // Words that are only wrong choices. In a lesson of named words these are all the other words,
     // so that one word alone still has choices; else the words with a card. A named word is asked,
@@ -1204,6 +1236,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ];
   }
 
+  /** The new card that the first answer to a word starts, as it was when its lesson was made. */
+  const starting = new Map<string, number>();
+
   async function wordLesson(
     lang: string,
     refs: readonly ItemRef[],
@@ -1215,9 +1250,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const cards = new Map(
       cardIds.length > 0 ? (await repo.nativeCardFacts(lang, cardIds)).map((c) => [c.id, c]) : [],
     );
+    const words = parsed.flatMap((p) => (p.type === "x" || p.type === "n" ? [p.key] : []));
+    const wordCards = new Map<string, NativeKeyCard[]>();
+    for (const c of await repo.nativeKeyCards(lang, words, plan.day))
+      wordCards.set(c.key, [...(wordCards.get(c.key) ?? []), c]);
+    for (const [key, list] of wordCards) {
+      const card = firstNewCard(list);
+      if (card) starting.set(key, card.card.id);
+    }
     const items = parsed.flatMap((p): PlanItem[] => {
-      // A word with no started card gets it with its first answer (introduce does no other one).
-      if (p.type === "x") return [{ key: p.key, skill: p.skill, startsCard: true }];
+      if (p.type === "x") {
+        // The word got a started card since the list was made (an import, a merge): when that is
+        // due, the exercise is its answer of the day (S9).
+        const due = wordCards
+          .get(p.key)
+          ?.find(({ card: c }) => c.schedule && !c.suspended && c.schedule.due < plan.dayEnd);
+        if (due) return [{ key: p.key, skill: p.skill, cardId: due.card.id }];
+        // A word with no started card gets it with its first answer (introduce does no other one).
+        return [{ key: p.key, skill: p.skill, startsCard: true }];
+      }
       // A new word has one schedule, whatever kind its first exercise is, and so has a card word.
       if (p.type === "n") return [{ key: p.key, skill: "recognition", startsCard: true }];
       if (p.type !== "c") return [];
@@ -1360,10 +1411,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const lang = await deps.lang();
     const now = clock();
     const week = now - 7 * DAY_MS;
-    const [rows, texts, infos, items, carded] = await Promise.all([
+    const [rows, texts, { infos, moved }, items, carded] = await Promise.all([
       repo.practiceAnswers(lang),
       lastText ? repo.listTexts() : Promise.resolve([]),
-      repo.words(lang),
+      practiceWords(lang),
       loadItems(lang),
       cardWords(lang),
     ]);
@@ -1371,7 +1422,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     let page: LessonSources["page"] = null;
     const text = texts.find((t) => t.id === lastText);
     if (text) {
-      const keys = (await repo.lookedUpKeys(lang, text.id)).filter((k) => !ignored.has(k));
+      const tapped = namedWords(await repo.lookedUpKeys(lang, text.id), moved);
+      const keys = [...tapped].filter((k) => !ignored.has(k));
       if (keys.length) page = { textId: text.id, title: text.title, keys: keys.slice(-PAGE_WORDS) };
     }
     // Grammar topic answers count for the topic only: no mistakes pile, no weak point.
@@ -1458,8 +1510,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (!skills || !choice) return startLesson(opts, lang, now);
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
-    const [infos, items, model, carded] = await Promise.all([
-      repo.words(lang),
+    const [{ infos, moved }, items, model, carded] = await Promise.all([
+      practiceWords(lang),
       loadItems(lang),
       deps.model(),
       cardWords(lang),
@@ -1470,7 +1522,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
     // "Practise these words": only the given words, due or not (scheduling is unchanged: the
     // copies below are only marked due so the session builder offers them).
-    const focus = opts.keys ? new Set(opts.keys) : null;
+    const focus = namedWords(opts.keys, moved);
     const cap = Math.min(120, Math.max(60, size * 3));
     const choose = (from: WordInfo[], states: ItemState[], n: number) =>
       chooseWords(from, states, skills, n, now, rng);
@@ -2026,18 +2078,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function cardAnswer(
     lang: string,
     { key, cardId, startsCard, askedRung, repeat }: Exercise,
+    /** The new card its answer starts, when the word had one. */
+    starts: number | undefined,
     correct: boolean,
     ms: number,
   ): Promise<(() => Promise<unknown>) | null> {
     const evidence = deps.evidence?.();
     if (!evidence || repeat) return null;
-    if (startsCard) return () => evidence.introduce(key, correct ? "good" : "hard");
+    // The lesson can be of the day before: an answer on that day has done the card already.
+    const since = Math.min(handedOut.day || Infinity, studyDayStart(clock()));
+    if (startsCard) {
+      const card = starts === undefined ? undefined : { id: starts, since };
+      return () => evidence.introduce(key, correct ? "good" : "hard", card);
+    }
     if (cardId === undefined || askedRung === undefined) return null;
     // A right answer needs no look at the word's history.
     const passed = correct ? 0 : await passedForCard(lang, key);
     const grade = cardGrade({ correct, asked: askedRung, passed });
-    // The lesson can be of the day before: an answer on that day has done the card already.
-    const since = Math.min(handedOut.day || Infinity, studyDayStart(clock()));
     return () => evidence.exercise(key, grade, ms, { id: cardId, since });
   }
 
@@ -2099,17 +2156,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(checked.note ? { note: checked.note } : {}),
       };
     }
-    if (!itemCache.has(lang)) await loadItems(lang);
-    const prev = itemCache.get(lang)!.get(itemId(exercise.key, exercise.skill));
+    // A merge can come in while the lesson is open: the answer is for the word that stayed.
+    const key = (await repo.nativeWordsNow(lang)).get(exercise.key) ?? exercise.key;
+    if (!itemCache.has(lang) || key !== exercise.key) await loadItems(lang);
+    const prev = itemCache.get(lang)!.get(itemId(key, exercise.skill));
     const inUse = lessonParams?.lang === lang ? lessonParams.params : tuning.params(lang);
     const params = (await inUse).get(exercise.skill);
     const next =
       exercise.repeat && prev
         ? prev
-        : notBefore(
-            review(prev, exercise.key, exercise.skill, grade, now, params),
-            nextStudyDayStart(now),
-          );
+        : notBefore(review(prev, key, exercise.skill, grade, now, params), nextStudyDayStart(now));
     // "Use it": your other words in the sentence count a little (those you are learning or
     // know); the asked word is the answer itself.
     let extra: { point?: GrammarPoint; used?: string[]; misused?: string[] } = {};
@@ -2117,7 +2173,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const model = await deps.model();
       const mine = (k: string) => {
         const st = model.get(k)?.state;
-        return k !== exercise.key && (st === "learning" || st === "known");
+        return k !== key && (st === "learning" || st === "known");
       };
       const right = [...new Set(used.keys.filter(mine))];
       const wrong = [...new Set(used.wrongKeys.filter(mine))];
@@ -2132,16 +2188,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
     rememberSentence(
       deps.storage,
       lang,
-      exercise.key,
+      key,
       exercise.prompt.sentence ?? "",
       checked.correct,
       grade,
     );
-    const gradeCard = await cardAnswer(lang, exercise, checked.correct, attempt.ms);
+    const gradeCard = await cardAnswer(
+      lang,
+      { ...exercise, key },
+      starting.get(exercise.key),
+      checked.correct,
+      attempt.ms,
+    );
     await repo.append({
       type: "ExerciseAnswered",
       lang,
-      key: exercise.key,
+      key,
       skill: exercise.skill,
       kind: exercise.kind,
       grade,
@@ -2151,7 +2213,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       state: next,
       ...extra,
     });
-    itemCache.get(lang)!.set(itemId(exercise.key, exercise.skill), next);
+    itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
     ladderCache = null;
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
@@ -2183,6 +2245,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** Forget the cached practice items and parameters (another device answered or tuned). */
     invalidate: () => {
       itemCache.clear();
+      ladderCache = null;
       tuning.invalidate();
     },
   };

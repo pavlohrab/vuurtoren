@@ -12,6 +12,8 @@ export const TAG_READING = "vuurtoren::reading";
 export const TAG_KNOWN = "vuurtoren::known";
 /** Anki's day syntax: "21-35!" sets the interval (not just the due date) to 21–35 days. */
 export const KNOWN_DUE_DATE = "21-35!";
+/** Without "!" a review card keeps its interval: for a card whose interval is longer already. */
+const KNOWN_DUE_ONLY = "21-35";
 export type CardType = "new" | "learning" | "review" | "relearning";
 
 export interface CardState {
@@ -171,8 +173,8 @@ export async function learnNext(
 }
 
 /**
- * "Mark known": give every card an interval of 21–35 days (so it reads back as mature),
- * unsuspend suspended ones and tag their notes `vuurtoren::known`. Works on cards in any state;
+ * "Mark known": give every card an interval of 21–35 days (so it reads back as mature), unless it
+ * is due later than 21 days already; never shorten a longer interval; unsuspend suspended ones and tag their notes `vuurtoren::known`. Works on cards in any state;
  * it is the user's explicit statement that they know the word.
  *
  * @returns ids of the cards that were updated.
@@ -186,7 +188,20 @@ export async function markKnownInAnki(
   const ids = cards.map((c) => c.cardId);
   const suspended = cards.filter((c) => c.queue === -1).map((c) => c.cardId);
   if (suspended.length > 0) await anki.invoke("unsuspend", { cards: suspended });
-  await anki.invoke("setDueDate", { cards: ids, days: KNOWN_DUE_DATE });
+  // Only a review card has a date in days, and Anki's search knows today. After the unsuspend,
+  // as the search leaves suspended cards out.
+  const dated = cards.filter((c) => c.type === 2 || c.type === 3).map((c) => c.cardId);
+  const later = new Set(
+    dated.length
+      ? await anki.invoke<number[]>("findCards", { query: `cid:${dated.join(",")} prop:due>20` })
+      : [],
+  );
+  const sooner = cards.filter((c) => !later.has(c.cardId));
+  for (const [days, some] of [
+    [KNOWN_DUE_DATE, sooner.filter((c) => c.interval <= 21)],
+    [KNOWN_DUE_ONLY, sooner.filter((c) => c.interval > 21)],
+  ] as const)
+    if (some.length) await anki.invoke("setDueDate", { cards: some.map((c) => c.cardId), days });
   await anki.invoke("addTags", { notes: notesOf(cards), tags: TAG_KNOWN });
   return { updated: ids };
 }

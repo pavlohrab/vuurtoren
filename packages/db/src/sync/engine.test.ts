@@ -2,6 +2,7 @@
 import { gzipSync } from "fflate";
 import { argon2id } from "hash-wasm";
 import { describe, expect, it } from "vitest";
+import { defaultProfile } from "@app/core";
 import { toBase64 } from "../base64.js";
 import { createNodeDriver } from "../node.js";
 import { type ImportResult, type VuurtorenRepository, createRepository } from "../repository.js";
@@ -119,6 +120,37 @@ describe("sync engine", () => {
     const c = await device("cccccccccccc", T0 + 99_000);
     expect(await syncOnce(c, store, key, { deviceName: "Tablet" })).toMatchObject({ received: 10 });
     expect((await c.word("nl", "w9"))?.state).toBe("known");
+  });
+
+  it("a device that joins never sends the profile the account's replaces, only the others", async () => {
+    const store = memoryStore();
+    const [a, b] = [await device("aaaaaaaaaaaa", T0), await device("bbbbbbbbbbbb", T0 + 60_000)];
+    const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+    const profile = (lang: string, mode: "native" | "connected") => ({
+      type: "LanguageProfileSet" as const,
+      profile: defaultProfile(lang, [], mode),
+    });
+    await a.append(profile("nl", "connected"));
+    await syncOnce(a, store, key, { deviceName: "Laptop" });
+    await b.append(profile("nl", "native"));
+    await b.append(profile("de", "native"));
+    expect(await syncOnce(b, store, key, { deviceName: "Phone" })).toMatchObject({
+      sent: 1,
+      received: 1,
+    });
+    expect((await b.exportEvents()).map((e) => e.event)).toEqual([profile("de", "native")]);
+    expect((await b.languageProfile("nl"))?.mode).toBe("connected");
+    // The same from the log alone.
+    await b.rebuild();
+    expect((await b.languageProfile("nl"))?.mode).toBe("connected");
+    // Joined: from now on its own profile counts, also in new sync data.
+    await b.append(profile("nl", "native"));
+    const again = memoryStore();
+    const other = await openVault(again, PASS, true, LIGHT_ARGON2);
+    await syncOnce(a, again, other.key, { deviceName: "Laptop" });
+    await syncOnce(b, again, other.key, { deviceName: "Phone" });
+    await syncOnce(a, again, other.key, { deviceName: "Laptop" });
+    for (const d of [a, b]) expect((await d.languageProfile("nl"))?.mode).toBe("native");
   });
 
   it("starts over when the place holds another vault", async () => {

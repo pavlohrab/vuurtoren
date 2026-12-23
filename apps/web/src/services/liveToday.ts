@@ -176,10 +176,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
       for (const i of await repo.practiceItems(lang, words))
         itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
     }
-    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.day;
-    /** Answered shortly before the day, and not due in it any more. */
+    /** Also an answer of today that came in with a deck: it is no answer of the day's window. */
+    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.dayEnd;
+    /** Answered shortly before the day or in it, and not due in it any more. */
     const notDue = (s: Practiced) =>
       started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
+    /** Missed in Anki today: due again there, but a word gets one answer a day. */
+    const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
     const out = {
       ...facts,
       items: new Set(facts.items),
@@ -193,10 +196,14 @@ export function createLiveToday(deps: LiveTodayDeps) {
         // Merged away, deleted, taken out of the reviews, or its word ignored since.
         if (!card || card.suspended || (card.key && state.get(card.key) === "ignored"))
           out.cards.add(p.cardId);
-        else if (card.schedule && notDue(card.schedule)) out.cards.add(p.cardId);
+        else if (card.schedule && (notDue(card.schedule) || inDay(card.schedule)))
+          out.cards.add(p.cardId);
       } else if (p.type === "x") {
         const mine = (itemsOfWord.get(p.key) ?? []).filter((i) => i.skill === p.skill);
-        // The word's card stands for its exercises (S9).
+        // The word's card stands for its exercises (S9), also when it is on the list itself: a
+        // merge can bring the two together.
+        if (ids.some((id) => there.get(id)?.key === p.key))
+          out.items.add(`${p.key}\u0000${p.skill}`);
         const did = [...mine, ...(cardsOf.get(p.key) ?? [])].some(notDue);
         if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
       } else if (p.type === "n") {
@@ -354,7 +361,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const now = await currentPlan();
     if (!now) return null;
     const facts = await doneFacts(now.lang, now.plan);
-    return { plan: now.plan, open: itemsOf(now.plan).filter((r) => !isDone(r, facts)) };
+    const refs = [...new Set(itemsOf(now.plan))];
+    return { plan: now.plan, open: refs.filter((r) => !isDone(r, facts)) };
   }
 
   let countedDay = 0;

@@ -126,6 +126,12 @@ describe("today's progress", () => {
     expect(nextLesson(normalDay, f, 10)).toMatchObject({ index: 3, planned: 10 });
     expect(nextLesson(normalDay, f, 10)!.refs).toHaveLength(6);
   });
+  it("a ref that stands twice, after a merge of two words, is asked once and does both", () => {
+    const p = planOf({ words: 0, grammar: [] });
+    const twice = { ...p, steps: [{ kind: "words" as const, items: ["c:1", "c:2", "c:1"] }] };
+    expect(nextLesson(twice, none, 10)).toMatchObject({ refs: ["c:1", "c:2"], planned: 3 });
+    expect(planProgress(twice, factsWith("c:1"), 10)).toMatchObject({ total: 3, done: 2 });
+  });
   it("a step of 14 is one lesson of 14", () => {
     expect(sizes(planOf({ words: 14, grammar: [] }), 10)).toEqual([["words", 14]]);
   });

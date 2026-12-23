@@ -2,18 +2,22 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LanguageProfile } from "@app/core";
+import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 
 // The dictionary line is its own component; here only where it is shown matters.
+// Once installed it shows nothing on these screens.
+const dictionary = vi.hoisted(() => ({ installed: false }));
 vi.mock("../settings/DictionaryPack.js", () => ({
   DictionaryPackKeeper: () => null,
-  DictionaryPack: (p: { onlyProblems?: boolean }) => (
-    <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
-  ),
+  DictionaryPack: (p: { onlyProblems?: boolean }) =>
+    p.onlyProblems && dictionary.installed ? null : (
+      <p data-testid="dictionary-pack">{p.onlyProblems ? "problems only" : "always"}</p>
+    ),
 }));
 
 vi.mock("../../platform/index.js", async (load) => {
@@ -510,6 +514,9 @@ describe("onboarding", () => {
       vocabNotes: 10,
       media: 0,
       skippedMedia: 0,
+      words: 10,
+      other: 0,
+      dueADay: 0,
     }));
     const ankiConversion = vi.fn(async () => ({
       words: 1240,
@@ -542,6 +549,44 @@ describe("onboarding", () => {
       await screen.findByRole("heading", { name: /You know about|You start at A1/ }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Start reading" })).toBeVisible();
+  });
+
+  it("a move names the file saved before words were joined", async () => {
+    const moveFromAnki = vi.fn(async () => ({
+      notes: 10,
+      cards: 20,
+      reviews: 300,
+      vocabNotes: 10,
+      media: 0,
+      skippedMedia: 0,
+      words: 10,
+      other: 0,
+      dueADay: 0,
+      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+    }));
+    const ankiConversion = vi.fn(async () => ({
+      words: 1240,
+      levels: 1130,
+      rarer: 110,
+      stay: 180,
+    }));
+    const { user, saveLanguageProfile } = setup({ moveFromAnki, ankiConversion });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ })).toBeChecked();
+    await user.click(cont());
+    expect(await screen.findByText(/Anki is connected/)).toBeVisible();
+    await user.click(cont());
+    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
+    await user.click(cont());
+    await user.click(await screen.findByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();
+    expect(saveLanguageProfile.mock.calls[0]![0].mode).toBe("connected");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText(/Imported 20 cards from 10 notes/)).toBeVisible();
+    expect(moveFromAnki).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Imported 20 cards from 10 notes/)).toHaveTextContent(
+      "Your reviews now happen in Vuurtoren. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    );
   });
 
   it("move them into Vuurtoren with no Dutch decks ends in Vuurtoren's own cards", async () => {
@@ -625,5 +670,276 @@ describe("onboarding", () => {
     );
     expect(await screen.findByRole("navigation", { name: "Main" })).toBeVisible();
     expect(history.location.pathname).toBe("/words");
+  });
+});
+
+describe("a phone that joined in its first visit (S67)", () => {
+  const real = currentDevice();
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+
+  it("keeps the account's profile when it goes back to the Anki question", async () => {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    // Words in Vuurtoren: beside words in Anki no starter words are added at all.
+    const account: LanguageProfile = { ...defaultProfile("nl"), starterFrom: 3 };
+    const base = createMockServices({ latencyMs: 0 });
+    const saveLanguageProfile = vi.fn(async () => {});
+    const addStarterLevels = vi.fn(async () => ({ added: 0, skipped: 5000 }));
+    const { user } = setup(
+      {
+        languageProfile: async () => account,
+        saveLanguageProfile,
+        addStarterLevels,
+        syncNow: () => base.syncStatus(),
+        syncStatus: async () => ({
+          ...(await base.syncStatus()),
+          place: { kind: "server", label: "my computer" },
+        }),
+      },
+      "/welcome",
+    );
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    // The first new level is part of the profile too.
+    await waitFor(() =>
+      expect(addStarterLevels).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 3 }),
+        expect.any(Function),
+      ),
+    );
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("a phone that joins in its first visit, with the real sync and profile code (S67)", () => {
+  const real = currentDevice();
+  afterEach(async () => {
+    vi.mocked(currentDevice).mockImplementation(() => real);
+    dictionary.installed = false;
+    await closeDevices();
+  });
+  const SOURCE = defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected").sources[0]!;
+  const LINK =
+    "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+
+  /** A phone at the first question, beside a computer that syncs already (when there is one). */
+  async function phoneBeside(computer?: Partial<LanguageProfile>, joined = false) {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    const { device } = account();
+    if (computer) {
+      const other = await device();
+      await other.save({ ...defaultProfile("nl"), ...computer });
+      await other.start();
+    }
+    const phone = await device();
+    const base = createMockServices({ latencyMs: 0 });
+    const join = () => phone.sync.setUpSync(PLACE, "join", PASS, "Phone");
+    // Joined in an earlier run of the app.
+    if (joined) await join();
+    const addStarterLevels = vi.fn(async () => base.addStarterLevels({ levels: [1] }));
+    const view = setup({
+      languageProfile: phone.profile,
+      saveLanguageProfile: phone.save,
+      syncStatus: async () => ({ ...(await phone.sync.syncStatus()), scan: true }),
+      syncNow: () => phone.sync.syncNow(),
+      pendingConnectLink: async () => (computer ? LINK : null),
+      // What a scanned code of the computer does: the phone joins at once.
+      connectServer: join,
+      addStarterLevels,
+    });
+    return { ...view, profile: phone.profile, phone, addStarterLevels };
+  }
+
+  const heading = (name: string) => screen.findByRole("heading", { name });
+  const WORDS = "You start with the 500 most common words";
+  // Beside words in Anki the step only gets the dictionary: no title, a name for screen readers.
+  const DICTIONARY = "Dictionary on this phone";
+  type View = Awaited<ReturnType<typeof phoneBeside>>;
+  async function connect({ user }: View) {
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    await screen.findByText(/Sync is on/);
+    await user.click(cont());
+  }
+  async function startReading({ user, history }: View, step = WORDS) {
+    await heading(step);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(history.location.pathname).not.toBe("/welcome"));
+  }
+
+  /** The whole first visit of a phone without Anki that joins the computer. */
+  async function joinAsPhone({
+    computer,
+    step = WORDS,
+  }: {
+    computer: Partial<LanguageProfile>;
+    step?: string;
+  }) {
+    const view = await phoneBeside(computer);
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await connect(view);
+    await startReading(view, step);
+    return view;
+  }
+
+  /** The whole first visit of a phone that joins nothing. */
+  async function finishAsPhone() {
+    const view = await phoneBeside();
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await view.user.click(await screen.findByRole("button", { name: "Not now" }));
+    await startReading(view);
+    return view;
+  }
+
+  it("a phone that joins a computer with words in Anki does not move them", async () => {
+    const { profile } = await joinAsPhone({
+      computer: { mode: "connected", sources: [SOURCE] },
+      step: DICTIONARY,
+    });
+    expect(await profile()).toMatchObject({ mode: "connected", sources: [SOURCE] });
+  });
+
+  it("a phone on its own keeps its words in Vuurtoren", async () => {
+    const { profile } = await finishAsPhone();
+    expect((await profile())!.mode).toBe("native");
+  });
+
+  // Anki brings the new words there (197): cards made here would be sent and never shown.
+  it.each([
+    ["", { mode: "connected" }],
+    [", also with a profile from before the two modes", { mode: undefined }],
+  ])("beside words in Anki the step adds no starter words and promises none%s", async (_, says) => {
+    const view = await phoneBeside({ ...(says as Partial<LanguageProfile>), sources: [SOURCE] });
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await connect(view);
+    expect(await heading(DICTIONARY)).toHaveClass("k-sr");
+    expect(screen.queryByRole("heading", { name: WORDS })).toBeNull();
+    expect(screen.queryByText(/They come to Words as cards/)).toBeNull();
+    expect(screen.getByTestId("dictionary-pack")).toBeInTheDocument();
+    await startReading(view, DICTIONARY);
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
+  });
+
+  it("beside words in Vuurtoren the step adds the starter words", async () => {
+    const view = await joinAsPhone({ computer: { mode: "native" } });
+    expect(view.addStarterLevels).toHaveBeenCalledTimes(1);
+  });
+
+  // A file imported here would say that the words live in Vuurtoren, on every device.
+  it("Yes to Anki beside a computer with words in Anki: no deck file to import", async () => {
+    const view = await phoneBeside({ mode: "connected", sources: [SOURCE] });
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await connect(view);
+    expect(await heading(DICTIONARY)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
+    // Back passes it too. A joined phone has no Connect your phone step to go back to.
+    await view.user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await heading("Do you use Anki?")).toBeVisible();
+  });
+
+  // Paired, and the account's profile is not here yet: the file waits for it.
+  it("Yes to Anki with a first sync that failed: no deck file meanwhile", async () => {
+    const view = await phoneBeside({ mode: "connected", sources: [SOURCE] });
+    // The computer's events don't come down.
+    view.phone.line.before = (method, path) => {
+      if (method === "GET" && /devices\/a+\/(?!device)/.test(path)) {
+        throw new TypeError("Failed to fetch");
+      }
+    };
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await view.user.click(await screen.findByRole("button", { name: "Connect" }));
+    await screen.findByText(/Sync is on/);
+    expect((await view.phone.sync.syncStatus()).last).toBeNull();
+    await view.user.click(cont());
+    expect(await heading(WORDS)).toBeVisible();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
+  });
+
+  it("left at the deck file after joining: coming back goes on past it", async () => {
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "apkg", usesAnki: true }));
+    await phoneBeside({ mode: "connected", sources: [SOURCE] }, true);
+    expect(await heading(DICTIONARY)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
+  });
+
+  it("Yes to Anki beside a computer with words in Vuurtoren: the deck file is offered", async () => {
+    const view = await phoneBeside({ mode: "native" });
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await connect(view);
+    expect(await screen.findByLabelText("Choose a file")).toBeInTheDocument();
+  });
+
+  // Both parts of the dictionary step go away when done: it must never be left with only Next.
+  const ASK = "Download recordings of the words?";
+  /** At the step after the server one, the dictionary in and the recordings still to answer. */
+  async function atRecordings(computer?: Partial<LanguageProfile>) {
+    dictionary.installed = true;
+    const view = await phoneBeside(computer);
+    let installed = false;
+    const audio = {
+      status: async () => ({ installed, bytes: 1000, download: 1000, received: 0 }),
+      install: async () => {
+        installed = true;
+        return "release" as const;
+      },
+      remove: async () => {},
+    };
+    vi.mocked(currentDevice).mockReturnValue({
+      ...real,
+      kind: "android",
+      bridge: { audio } as unknown as NonNullable<typeof real.bridge>,
+    });
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    if (computer) await connect(view);
+    else await view.user.click(await screen.findByRole("button", { name: "Not now" }));
+    await heading(computer ? DICTIONARY : WORDS);
+    await screen.findByText(ASK);
+    return view;
+  }
+  const inAnki: Partial<LanguageProfile> = { mode: "connected", sources: [SOURCE] };
+  const notNow = () => screen.getByRole("button", { name: "Not now" });
+
+  it("beside words in Anki, Not now at the recordings goes on to the next step", async () => {
+    const view = await atRecordings(inAnki);
+    await view.user.click(notNow());
+    expect(await heading("Your first story is ready")).toBeVisible();
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
+  });
+
+  it("Not now with a slow sync: the question stays until the next step, and runs once", async () => {
+    const view = await atRecordings(inAnki);
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const real = view.phone.sync.syncNow.bind(view.phone.sync);
+    const syncNow = vi.spyOn(view.phone.sync, "syncNow").mockImplementation(async () => {
+      await held;
+      return real();
+    });
+    await view.user.click(notNow());
+    expect(screen.getByText(ASK)).toBeVisible();
+    await view.user.click(notNow());
+    expect(syncNow).toHaveBeenCalledTimes(1);
+    release();
+    expect(await heading("Your first story is ready")).toBeVisible();
+  });
+
+  it("beside words in Anki, the recordings downloaded: the step never shows only Next", async () => {
+    const view = await atRecordings(inAnki);
+    let empty = 0;
+    const watch = new MutationObserver(() => {
+      if (!document.getElementById("audio-pack-h")) empty++;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await view.user.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText(/The recordings are on this phone/)).toBeVisible();
+    watch.disconnect();
+    expect(empty).toBe(0);
+  });
+
+  it("a phone on its own: Not now stays on the step", async () => {
+    const view = await atRecordings();
+    await view.user.click(notNow());
+    expect(screen.queryByText(ASK)).toBeNull();
+    expect(screen.getByRole("heading", { name: WORDS })).toBeVisible();
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
   });
 });

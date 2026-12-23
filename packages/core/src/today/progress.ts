@@ -106,7 +106,7 @@ export function planProgress(plan: DayPlan, facts: DoneFacts, size: number): Pla
 
 export interface NextLesson {
   step: StepKind;
-  /** The slot's undone refs. */
+  /** The slot's undone refs, each once (a merge of two words can leave a ref twice). */
   refs: ItemRef[];
   /** 1-based, in lesson order. */
   index: number;
@@ -119,7 +119,7 @@ export interface NextLesson {
 export function openLessons(plan: DayPlan, facts: DoneFacts, size: number): NextLesson[] {
   const slots = lessonSlots(plan, size);
   return slots.flatMap((slot, i) => {
-    const refs = slot.refs.filter((r) => !isDone(r, facts));
+    const refs = [...new Set(slot.refs)].filter((r) => !isDone(r, facts));
     if (refs.length === 0) return [];
     return [{ step: slot.step, refs, index: i + 1, of: slots.length, planned: slot.refs.length }];
   });

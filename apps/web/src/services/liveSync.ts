@@ -478,9 +478,20 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let applied = 0;
     // Also counts texts that became readable (an analysis bundle came in, no new events).
     let received = 0;
+    /** Profiles of this device that the account's took the place of (its first sync). */
+    let replaced = 0;
     // Count what is imported as it happens: a sync can fail after some files came in.
     const counting = new Proxy(repo, {
       get(target, prop, receiver) {
+        if (prop === "takeJoinedProfiles")
+          return async (...args: Parameters<VuurtorenRepository["takeJoinedProfiles"]>) => {
+            const r = await target.takeJoinedProfiles(...args);
+            replaced += r.replaced;
+            // At once, not after the sending: a screen that saves the profile it has cached would
+            // bring the old one back.
+            if (r.replaced > 0) deps.changed();
+            return r;
+          };
         if (prop !== "importEvents") return Reflect.get(target, prop, receiver) as unknown;
         return async (...args: Parameters<VuurtorenRepository["importEvents"]>) => {
           const r = await target.importEvents(...args);
@@ -525,10 +536,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       save(next);
       // What came in moved the head too; a change made during the sync may not have gone out.
       const after = (await repo.head()).seq;
-      syncedAt = after === before + applied ? after : before;
+      // An event that left the log can lower the head: then the next look sends again.
+      syncedAt = replaced > 0 ? null : after === before + applied ? after : before;
       lastFailed = false;
       waitUntil = 0;
-      return { status: status(next), applied, changed: applied > 0 || received > 0 };
+      return { status: status(next), applied, changed: applied + replaced > 0 || received > 0 };
     } catch (caught) {
       lastFailed = true;
       waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
@@ -540,7 +552,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
       // The place did not say again that its data is another: it is only out of reach for now.
       if (!stopped && saved.stopped === "otherData") delete next.stopped;
       save(next);
-      throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
+      throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), {
+        applied: applied + replaced,
+      });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
     }

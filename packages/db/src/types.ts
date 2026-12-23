@@ -35,6 +35,7 @@ import type {
   UnitWord,
   WordState,
 } from "@app/core";
+import type { HoldState } from "./cards-hold.js";
 
 /** Minimal SQL driver so the same schema runs on sqlite-wasm (web), node:sqlite (tests), Tauri (later). */
 export interface SqlDriver {
@@ -485,8 +486,32 @@ export type AppEvent =
   /**
    * Native mode: notes taken back out, with their cards and reviews: Undo right after Add to my
    * words. An older app skips it (canApply).
+   *
+   * A note that took in others stays, unless `merged` names all of them: an older app does not
+   * know of the merge and may remove what it sees as a copy. Those notes are in `noteIds` too, so
+   * the word also goes from an app that still shows them.
    */
-  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[] }
+  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[]; merged?: number[] }
+  /**
+   * Native mode: notes of the same word made one, with the answers and the content of all of them.
+   * It holds the result worked out on one device. An older app skips it (canApply) and keeps the
+   * cards apart.
+   */
+  | { type: "NativeCardsMerged"; lang: string; merges: WordMerge[] }
+  /**
+   * Native mode: answers given in Anki since the cards came in, from a second import. It holds only
+   * the answers that the importing device did not have. A card that went into another one passes
+   * them on, and one that is gone stays gone. An older app skips it (canApply).
+   */
+  | {
+      type: "NativeReviewsAdded";
+      lang: string;
+      origin: "apkg" | "anki";
+      reviews: CardReview[];
+      schedules: ImportedSchedule[];
+      /** Whether these cards are on hold in Anki. Without it, or for a card not in it, nothing changes. */
+      holds?: ImportedHold[];
+    }
   /**
    * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
    * (merging words held twice). Only empty parts are filled, as the note is when it applies;
@@ -574,8 +599,18 @@ export type AppEvent =
       /** "reverse": English → Dutch cards suspended or back (Settings → Your words). */
       reason: "known" | "first" | "memory" | "reading" | "undo" | "reverse";
       changes: NativeCardChange[];
+      /**
+       * Reason "undo": "Learn it again". Its answers up to now say nothing about the card any more,
+       * also those that an import brings later. An older app ignores it.
+       */
+      again?: true;
       /** Reason "memory": the FSRS parameters the memory was replayed with. */
       params?: number[];
+      /**
+       * Reason "known": the mark is applied to the card as it is then and never brings it back
+       * sooner. Events without it (0.4.9) are applied as written.
+       */
+      notSooner?: true;
     }
   /**
    * Native mode: FSRS parameters trained on the learner's reviews (or the defaults). Log loss
@@ -640,6 +675,12 @@ export interface NativeCardChange {
    * `lastReview` and those parameters are in use.
    */
   memory?: { stability: number; difficulty: number; lastReview: number };
+  /**
+   * The cards merged into this one that `memory` or an undo's `schedule` counts in. On a card that
+   * took in others too (or without this, from an older app), such a change is from before the
+   * merge and does not replace what the merge made.
+   */
+  merged?: number[];
 }
 
 /** An open word suggestion (see `suggestedWords`). */
@@ -717,6 +758,8 @@ export const EVENT_VERSIONS = {
   NativeNotesFilled: 1,
   NativeNotesRevised: 1,
   NativeNotesConverted: 1,
+  NativeCardsMerged: 1,
+  NativeReviewsAdded: 1,
   NativeDeckOptionsSet: 1,
   CardReviewed: 1,
   CardReviewUndone: 1,
@@ -868,11 +911,75 @@ export interface NativeNoteFill {
   aliases?: string[];
 }
 
+/** Cards of one direction that become one (NativeCardsMerged). */
+export interface CardMerge {
+  card: number;
+  /** The cards whose answers go to `card`. */
+  from: number[];
+  /**
+   * `card` and then each of `from` as they were when this was worked out; null for a new card. When
+   * one of them is different by the time the event applies (an answer, an Undo, a mark, a tuning),
+   * `schedule` is worked out again.
+   */
+  before: ({ lastReview: number; due: number; stability: number } | null)[];
+  /** The schedule of `card` after it; null when it is new. */
+  schedule: CardSchedule | null;
+  /** On hold after it: only when all of the studied cards were, or all when none was studied. */
+  suspended: boolean;
+}
+
+/** What Anki has for a card with new answers (NativeReviewsAdded). */
+export interface ImportedSchedule {
+  card: number;
+  /** The memory from its answers in Anki, and the due date that Anki gave it. */
+  schedule: CardSchedule;
+  /**
+   * Set when Anki has every answer that the card here had: the card as it was, null for a new one,
+   * and its number of answers. While it is still so, `schedule` holds as it is. Otherwise the
+   * schedule is worked out from the answers of both.
+   */
+  before?: { lastReview: number; due: number; stability: number; answers: number } | null;
+}
+
+/** The hold of a card in Anki (NativeReviewsAdded). */
+export interface ImportedHold {
+  card: number;
+  suspended: boolean;
+  /** Its newest answer in Anki; absent for a new card. What an older file says is not applied. */
+  last?: number;
+}
+
+/** A card that goes to the note that stays, which has no card of that direction. */
+export interface CardMove {
+  card: number;
+  note: number;
+}
+
+/** One word held by two or more notes: the note that stays, and what it gets. */
+export interface WordMerge {
+  keep: number;
+  from: number[];
+  fill: NativeNoteFill;
+  /** What the others say differently and `keep` does not have yet, to add to its own `more`. */
+  more: NonNullable<NativeNote["more"]>;
+  /** Tags of the others that `keep` does not have. */
+  tags?: string[];
+  cards: CardMerge[];
+  moves: CardMove[];
+}
+
+/** The notes and cards that took in others: which ones went into each. */
+export interface NativeMerged {
+  notes: Map<number, number[]>;
+  cards: Map<number, number[]>;
+}
+
 /** English → Dutch cards: the words that could get one, and the ones there are. */
 export interface NativeReverse {
   /** A learned word of Vuurtoren's own type without its English → Dutch card, and its first card. */
   missing: { note: NativeNote; cardId: number; deck: string; position: number }[];
-  cards: { id: number; suspended: boolean }[];
+  /** `held`: the setting put it on hold, not the learner in Anki. */
+  cards: { id: number; suspended: boolean; held?: true }[];
 }
 
 /** A word's note with how it came in and its answers (nativeWordNotes, for merging). */
@@ -1198,8 +1305,11 @@ export interface Repository {
     includeCoverSample?: boolean;
   }): Promise<(TextSummary & { coverSample?: string })[]>;
   getText(id: string): Promise<StoredText | null>;
-  /** Merged learner model for a language: Anki snapshot overlaid with app word-state events. */
-  learnerModel(lang: string): Promise<LearnerModel>;
+  /**
+   * Merged learner model for a language: Anki snapshot overlaid with app word-state events. With
+   * `own`, from Vuurtoren's own cards whatever the profile says, for words that are moving in.
+   */
+  learnerModel(lang: string, opts?: { own?: boolean }): Promise<LearnerModel>;
   word(lang: string, key: string): Promise<WordInfo | null>;
   words(
     lang: string,
@@ -1401,6 +1511,10 @@ export interface Repository {
   nativeFresh(
     lang: string,
   ): Promise<{ id: number; key: string | null; deck: string; position: number }[]>;
+  /** Native mode: the words that went in a merge, each with the word that stayed. */
+  nativeWordsNow(lang: string): Promise<ReadonlyMap<string, string>>;
+  /** Native mode: the card itself, or the one it was merged into. */
+  nativeCardNow(lang: string, cardId: number): Promise<number>;
   /** Native mode: the cards `ids` that are still there, or every card that was answered. */
   nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]>;
   nativePlannedQueue(
@@ -1432,11 +1546,23 @@ export interface Repository {
   nativeReviews(lang: string): Promise<CardReview[]>;
   /**
    * Native mode: the note types, notes, cards, review history and media of some decks (and
-   * their subdecks); every deck when `decks` is empty. For an export.
+   * their subdecks); every deck when `decks` is empty. `reviews: false` leaves the history out.
    */
-  nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
+  nativeCollection(
+    lang: string,
+    decks: string[],
+    opts?: { reviews?: boolean },
+  ): Promise<NativeCollection>;
+  /** Native mode: the word notes of an Anki note type that can still become Vuurtoren words. */
+  nativeUnconverted(lang: string): Promise<{ id: number; key: string }[]>;
+  /** Native mode: the notes whose key another note has too. `ordinary`: of Vuurtoren's own type. */
+  nativeSameKey(lang: string): Promise<{ id: number; key: string; ordinary: boolean }[]>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** Native mode: which notes and cards were merged into the ones there are. */
+  nativeMerged(lang: string): Promise<NativeMerged>;
+  /** Native mode: which cards are on hold, and what the last import and the learner did to that. */
+  nativeHolds(lang: string): Promise<ReadonlyMap<number, HoldState>>;
   /** How many notes the language has and the highest note id: changes when notes come or go. */
   nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */

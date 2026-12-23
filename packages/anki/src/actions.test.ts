@@ -147,6 +147,31 @@ describe("markKnownInAnki", () => {
     ]);
   });
 
+  it("leaves a card that is due later than 21 days, and never shortens its interval", async () => {
+    const { anki, col, calls } = setup([
+      card({ id: 11, note: 1, type: 2, queue: 2, interval: 365, due: 200 }),
+      card({ id: 12, note: 1, type: 2, queue: -1, interval: 90, due: 60 }),
+      card({ id: 21, note: 2, type: 2, queue: 2, interval: 365, due: 3 }),
+      card({ id: 31, note: 3, type: 2, queue: 2, interval: 4, due: 3 }),
+      card({ id: 41, note: 4 }),
+    ]);
+    const res = await markKnownInAnki(anki, [11, 12, 21, 31, 41]);
+    expect(res).toEqual({ updated: [11, 12, 21, 31, 41] });
+    expect(calls("setDueDate").map((c) => c.params)).toEqual([
+      { cards: [31, 41], days: "21-35!" },
+      { cards: [21], days: "21-35" },
+    ]);
+    expect(col.cards.map((c) => [c.id, c.due >= 21, c.interval])).toEqual([
+      [11, true, 365],
+      [12, true, 90],
+      [21, true, 365],
+      [31, true, 21],
+      [41, true, 21],
+    ]);
+    expect(col.cards.find((c) => c.id === 12)!.queue).not.toBe(-1);
+    expect(calls("addTags")[0]?.params).toEqual({ notes: [1, 2, 3, 4], tags: TAG_KNOWN });
+  });
+
   it("does not touch Anki for no cards", async () => {
     const { anki, col } = setup([]);
     expect(await markKnownInAnki(anki, [])).toEqual({ updated: [] });

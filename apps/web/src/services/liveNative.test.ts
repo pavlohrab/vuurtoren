@@ -1,14 +1,7 @@
 /** Native services over a real repository: the move from Anki, a deck file, reviews, tuning. */
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
-import {
-  AnkiConnectClient,
-  type CreateSqlite,
-  type OpenSqlite,
-  addStarterWords,
-  readAnkiPackage,
-  starterKey,
-} from "@app/anki";
+import { AnkiConnectClient, addStarterWords, readAnkiPackage, starterKey } from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
@@ -53,31 +46,10 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { nodeSqlite } from "./wordsInTestKit.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 5, 1, 12);
-
-const sqlite = () => ({
-  open: (async (bytes) => {
-    const db = new DatabaseSync(":memory:");
-    db.deserialize(bytes);
-    return {
-      all: async (sql: string) => db.prepare(sql).all() as Record<string, unknown>[],
-      close: async () => db.close(),
-    };
-  }) satisfies OpenSqlite,
-  create: (async () => {
-    const db = new DatabaseSync(":memory:");
-    return {
-      exec: async (sql: string, params: readonly (string | number | null)[] = []) => {
-        db.prepare(sql).run(...params);
-      },
-      bytes: async () => new Uint8Array(db.serialize()),
-      close: async () => db.close(),
-    };
-  }) satisfies CreateSqlite,
-  dispose: () => undefined,
-});
 
 /** An Anki with one deck of two notes; the first was learned 60 days ago and reviewed since. */
 function fakeAnki() {
@@ -202,6 +174,19 @@ afterEach(async () => {
   await closeAll();
 });
 
+/** The deck of `fakeAnki` as 0.4.x moved it in: Anki's own notes, not made Vuurtoren words. */
+async function movedWith04x() {
+  const first = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+  await first.live.moveFromAnki();
+  const added = (await repo!.exportEvents())
+    .map((e) => e.event)
+    .filter((e) => e.type === "NativeNotesAdded");
+  await repo!.close();
+  const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "native"));
+  await repo!.appendAll(added);
+  return s;
+}
+
 /** Today's plan as Review reads it, with the settings as they come. */
 const planFor = (
   r: VuurtorenRepository,
@@ -251,7 +236,7 @@ async function setup(
     nlp: async () => nlp,
     changed: () => undefined,
     optimizer: optimizer ?? (async () => Promise.reject(new Error("no optimizer"))),
-    sqlite,
+    sqlite: nodeSqlite,
     reviewWeek: async () => reviewWeek,
     ...(audioClip ? { audioClip } : {}),
     now: () => t,
@@ -312,7 +297,7 @@ async function addHistory() {
 }
 
 /** A deck file with one new card: de kat, cat, and a picture. */
-function oneWordDeck() {
+function oneWordDeck(word = "de kat") {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE col (crt INTEGER, models TEXT, decks TEXT, dconf TEXT)");
   db.exec("CREATE TABLE notes (id INTEGER, mid INTEGER, flds TEXT, tags TEXT)");
@@ -348,7 +333,7 @@ function oneWordDeck() {
     JSON.stringify({ 1: { id: 1, name: "Words", conf: 1, dyn: 0 } }),
     JSON.stringify({ 1: { new: { delays: [1, 10], perDay: 20 } } }),
   );
-  db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run("de kat\x1fcat");
+  db.prepare("INSERT INTO notes VALUES (1, 5, ?, '')").run(`${word}\x1fcat`);
   db.prepare("INSERT INTO cards VALUES (11, 1, 1, 0, 0, 0, 1, 0, 0, 0)").run();
   return zipSync({
     "collection.anki2": db.serialize(),
@@ -394,11 +379,127 @@ describe("native services", () => {
     const known = await app.inspectWord("fiets");
     expect(known.state).toBe("known");
     await app.relearnWord!(known);
+    // Said in the event, so that older answers from a later import do not count.
+    const written = (await repo!.exportEvents()).map((e) => e.event);
+    expect(written.findLast((e) => e.type === "NativeCardsChanged")).toMatchObject({ again: true });
     const again = await app.inspectWord("fiets");
     expect(again.state).not.toBe("known");
     expect(again.anki.status).toBe("new");
     // The card, not studied yet, is "unknown" in the real classification and still says so.
     expect(inYourWords(again)).toBe("In your words · new");
+    vi.unstubAllGlobals();
+  });
+
+  it("I know it keeps a word due in a year and moves one due in three days; Undo and a rebuild", async () => {
+    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await live.moveFromAnki();
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    const card = async () => (await repo!.nativeCard("nl", 10))!.card.schedule!;
+    for (const inDays of [365, 3]) {
+      const before = { ...(await card()), due: Date.now() + inDays * DAY, stability: inDays };
+      await repo!.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "undo",
+        changes: [{ cardId: 10, schedule: before }],
+      });
+      const { undo } = await app.markKnown(await app.inspectWord("huis"));
+      const after = await card();
+      const days = (after.due - after.lastReview) / DAY;
+      if (inDays === 365) {
+        expect([after.due, after.stability]).toEqual([before.due, 365]);
+      } else {
+        expect(days).toBeGreaterThanOrEqual(21);
+        expect(days).toBeLessThanOrEqual(35);
+      }
+      expect(after.scheduledDays).toBe(Math.round(days));
+      // The event holds the kept date too, for an app that applies it as written.
+      const written = (await repo!.exportEvents()).at(-1)!.event;
+      expect(written).toMatchObject({ reason: "known", changes: [{ schedule: after }] });
+      await repo!.rebuild();
+      expect(await card()).toEqual(after);
+      await app.undoKnown!(undo!);
+      expect(await card()).toEqual(before);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("I know it, Undo, Learn it again, tuning and Remove work on a merged word", async () => {
+    const optimizer = vi.fn<RunOptimizer>(async (seqs) => ({
+      params: DEFAULT_FSRS_PARAMS.map((w, i) => (i < 4 ? w * 2 : w)),
+      reviews: seqs.length,
+      logLoss: 0.3,
+      rmse: 0.02,
+      previousLogLoss: 0.35,
+      previousRmse: 0.04,
+      improved: true,
+    }));
+    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"), optimizer);
+    await live.moveFromAnki();
+    const { notetypes, notes } = await repo!.nativeCollection("nl", []);
+    await repo!.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes,
+      decks: [],
+      notes: [{ ...notes.find((n) => n.id === 1)!, id: 900 }],
+      cards: [{ id: 9000, noteId: 900, ord: 0, deck: "Dutch", position: 0 }],
+    });
+    const schedule = (await repo!.nativeCard("nl", 10))!.card.schedule!;
+    await repo!.append({
+      type: "NativeCardsMerged",
+      lang: "nl",
+      merges: [
+        {
+          keep: 1,
+          from: [900],
+          fill: {},
+          more: {},
+          cards: [
+            {
+              card: 10,
+              from: [9000],
+              before: [
+                {
+                  lastReview: schedule.lastReview,
+                  due: schedule.due,
+                  stability: schedule.stability,
+                },
+                null,
+              ],
+              schedule,
+              suspended: false,
+            },
+          ],
+          moves: [],
+        },
+      ],
+    });
+    const now = async () => (await repo!.nativeCard("nl", 10))!.card.schedule;
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+
+    const { undo } = await app.markKnown(await app.inspectWord("huis"));
+    expect(await now()).not.toEqual(schedule);
+    await app.undoKnown!(undo!);
+    expect(await now()).toEqual(schedule);
+
+    await addHistory();
+    await live.autoTune();
+    const tuned = (await now())!;
+    expect(tuned.stability).not.toBe(schedule.stability);
+    expect(tuned.due).toBe(schedule.due);
+
+    await app.relearnWord!(await app.inspectWord("huis"));
+    expect(await now()).toBeUndefined();
+
+    await app.removeWord!(1);
+    expect(await repo!.nativeCard("nl", 10)).toBeNull();
+    // An app that skips the merge still shows the other note, so the removal names it too.
+    const last = (await repo!.exportEvents()).at(-1)!.event;
+    expect(last).toMatchObject({ type: "NativeNotesRemoved", noteIds: [1, 900], merged: [900] });
     vi.unstubAllGlobals();
   });
 
@@ -417,14 +518,19 @@ describe("native services", () => {
     expect(model.get("fiets")?.state).toBe("unknown");
     // The card keeps its Anki ids.
     expect((await repo!.nativeCard("nl", 10))?.note.id).toBe(1);
+    // Both are words of the levels, and the deck's own options stay with it.
     const decks = await live.nativeDecks();
-    expect(decks[0]).toMatchObject({ name: "Dutch", total: 2, fresh: 1 });
-    expect(decks[0]?.options.newPerDay).toBe(15);
+    expect(decks.filter((d) => d.total).map((d) => [d.name, d.total, d.fresh])).toEqual([
+      ["Vuurtoren · Woorden 1–500", 1, 0],
+      ["Vuurtoren · Woorden 1001–1500", 1, 1],
+    ]);
+    expect(decks.find((d) => d.name === "Dutch")?.options.newPerDay).toBe(15);
   });
 
   it("imports a deck file, reviews with intervals, and undoes an answer", async () => {
     const { live, tick } = await setup(defaultProfile("nl"));
-    const apkg = oneWordDeck();
+    // A word no list has, and no dictionary to ask: its card stays as the file has it.
+    const apkg = oneWordDeck("de blaaskat");
     const { token, decks } = await live.openPackage(new File([apkg], "words.apkg"));
     expect(decks).toEqual([{ name: "Words", notes: 1, cards: 1, reviews: 0 }]);
     expect(await live.importPackage(token, ["Words"])).toMatchObject({ cards: 1, media: 1 });
@@ -432,7 +538,7 @@ describe("native services", () => {
     const q = await live.reviewQueue();
     expect(q).toMatchObject({ due: 0, fresh: 1 });
     const card = q.cards[0]!;
-    expect(card).toMatchObject({ layout: "vocab", word: "de kat", gloss: "cat", isNew: true });
+    expect(card).toMatchObject({ layout: "vocab", word: "de blaaskat", gloss: "cat", isNew: true });
     // It came from a deck file, so the review shows its deck.
     expect(card.fromAnki).toBe(true);
     expect(card.intervals).toEqual({ 1: "1m", 2: "1d", 3: "1d", 4: expect.stringMatching(/d$/) });
@@ -459,8 +565,7 @@ describe("native services", () => {
   });
 
   it("makes Anki words Vuurtoren words: same cards and reviews, into the levels", async () => {
-    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
-    await live.moveFromAnki();
+    const { live } = await movedWith04x();
     const before = await repo!.nativeCard("nl", 10);
     expect(await live.ankiConversion()).toMatchObject({
       words: 2,
@@ -560,14 +665,13 @@ describe("native services", () => {
   });
 
   it("exports moved cards with their history to an .apkg that reads back", async () => {
-    const { live } = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
-    await live.moveFromAnki();
+    const { live } = await movedWith04x();
     const q = await live.reviewQueue();
     await live.answerReview(q.cards[0]!.cardId, 3, 2500);
     const { bytes, fileName, summary } = await live.exportPackage([]);
     expect(fileName).toMatch(/^Vuurtoren-\d{4}-\d\d-\d\d\.apkg$/);
     expect(summary).toMatchObject({ notes: 2, cards: 2, reviews: 6 });
-    const col = await readAnkiPackage(bytes, sqlite().open);
+    const col = await readAnkiPackage(bytes, nodeSqlite().open);
     expect(col.decks.map((d) => d.name)).toContain("Dutch");
     expect(col.cards.map((c) => c.id).sort()).toEqual([10, 20]);
     expect(col.reviews).toHaveLength(6);
@@ -769,7 +873,7 @@ describe("starter words", () => {
       nlp: async () => nlp,
       changed: () => undefined,
       optimizer: async () => Promise.reject(new Error("no optimizer")),
-      sqlite,
+      sqlite: nodeSqlite,
       now: () => NOW,
     }).services;
   /** The stored check, changed by `edit`. */
@@ -960,7 +1064,7 @@ describe("starter words", () => {
     });
     const { bytes, summary } = await live.exportPackage(["Vuurtoren · Woorden 1–500"]);
     expect(summary.media).toBe(1);
-    const col = await readAnkiPackage(bytes, sqlite().open);
+    const col = await readAnkiPackage(bytes, nodeSqlite().open);
     const de = col.notes.find((n) => n.fields[0]?.startsWith("de["))!;
     expect(de.fields[0]).toBe("de[sound:word-600ccd1b71569232.mp3]");
     expect(col.notes.filter((n) => n.fields.join("").includes("[sound:"))).toHaveLength(1);
@@ -971,16 +1075,17 @@ describe("a card answered today waits for the next day", () => {
   const MIN = 60_000;
   const tomorrow = nextStudyDayStart(NOW);
 
-  async function setupBeforeMove() {
-    const s = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+  async function withCard<S>(s: S) {
     const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card;
     return { ...s, card };
   }
 
-  /** The deck moved from Anki: card 10 is in review, card 20 is new. */
+  const setupBeforeMove = async () =>
+    withCard(await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected")));
+
+  /** The deck moved from Anki: card 10 is in review, card 20 is new and in no level. */
   async function moved() {
-    const s = await setupBeforeMove();
-    await s.live.moveFromAnki();
+    const s = await withCard(await movedWith04x());
     /** The queue as the Review screen asks for it after answering `ids` in this run. */
     const run = async (ids: number[]) =>
       s.live.reviewQueue(undefined, { day: studyDayStart(s.at()), ids });
