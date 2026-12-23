@@ -727,6 +727,37 @@ describe("what Today said and what Start asks", () => {
       }
     });
 
+    it("Start waits for one limit at most, and the next lesson not again within a minute", async () => {
+      const never = () => new Promise<never>((done) => setTimeout(done, 10 * MIN));
+      const own = [...six, ...Array.from({ length: 6 }, (_, i) => `meer${i}`)];
+      const english = await bare(empty).dictionary!(own);
+      const kit = await setup({
+        events: [...usedApp(), ...dueItems(own.length, DAY0 - DAY, own)],
+        settings: { lessonSize: 5 },
+        practice: {
+          dictionary: never,
+          searchDictionary: never,
+          dictionaryHere: async () => ({ found: english, pack: false }),
+          data: { degraded: () => false, forms: never, similar: never, sentences: never },
+        },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      try {
+        const start = () => waited(async () => (await kit.services.startToday())!);
+        const first = await start();
+        expect(first.ms).toBeLessThanOrEqual(15_000);
+        for (const e of graded(first.result.exercises)) await answer(kit, e);
+        const next = await start();
+        expect(next.ms).toBeLessThanOrEqual(1000);
+        expect(graded(next.result.exercises).length).toBeGreaterThan(0);
+        // After a minute the server gets its time again.
+        kit.clock.set(AT_9 + 2 * MIN);
+        expect((await start()).ms).toBeGreaterThan(10_000);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("the day is not done while the server may still answer", async () => {
       const { kit, say } = await asking();
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

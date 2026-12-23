@@ -67,7 +67,7 @@ import { startedWords } from "./startedWords.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
-import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, serverLimits, timeLimit } from "./timeLimit.js";
 import { topicOrder } from "./topicOrder.js";
 import { type PlanRead, checkWaits, lastAnswers } from "./todayInput.js";
 import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
@@ -600,6 +600,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   } | null = null;
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
+  const serverLimit = serverLimits(clock);
   const tuning = createPracticeTuning({
     repo,
     ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
@@ -1137,7 +1138,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const asked = deps.searchDictionary(missing).then(end, end);
     askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined) };
     if (isFirst)
-      firstEnglish = timeLimit(SILENT_MS)
+      firstEnglish = serverLimit(SILENT_MS)
         .wait(() => asked, undefined)
         .finally(() => (firstEnglish = null));
     return found;
@@ -1483,7 +1484,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         });
         const asked = lesson.filter((e) => !UNGRADED.has(e.kind));
         if (asked.length >= size || left.length <= pool) return lesson;
-        more ??= timeLimit(CHOICES_MS);
+        more ??= serverLimit(CHOICES_MS);
         // The others of this pool have nothing to ask.
         const had = new Set(asked.map((e) => itemId(e.key, e.skill)));
         left = left.filter((i, at) => at >= pool || had.has(itemId(i.key, i.skill)));
@@ -1527,7 +1528,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (pool.every((key) => others.has(key))) return [];
     const byKey = new Map(infos.map((w) => [w.key, w]));
     const texts = await analysedTexts();
-    const look = later ?? timeLimit(FIRST_LOOK_MS);
+    const look = later ?? serverLimit(FIRST_LOOK_MS);
     // After named words the others come later, within a time limit (moreChoices).
     const isAlong = (key: string) => focus !== null && others.has(key);
     const { words, aiByKey } = await buildWordData(
@@ -1607,7 +1608,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const again = new Set(nothing().flatMap((w) => (handed?.allowAgain(w.key) ? [w.key] : [])));
     if (again.size > 0) await lookAgain(nothing().filter((w) => again.has(w.key)));
     const own = words.filter((w) => !others.has(w.key));
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    const limit = later ?? (focus ? serverLimit(CHOICES_MS) : look);
     if (focus) {
       const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
       // They have no signals, so the lesson does not ask them.
@@ -1659,7 +1660,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         return startLesson(opts, lang, now, {
           ...(byName ? { named: byName } : {}),
           skip: past,
-          later: later ?? timeLimit(CHOICES_MS),
+          later: later ?? serverLimit(CHOICES_MS),
         });
       }
     }
@@ -2167,7 +2168,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.staircase(lang).catch(() => null),
     ]);
     const rng = createRng(now);
-    const limit = timeLimit(CHOICES_MS);
+    const limit = serverLimit(CHOICES_MS);
     const session = { size, kinds, newItems: 0, now };
     // Pairs grade nothing, so a word whose check waits may be on a card.
     if (kinds.every((k) => k === "pairs"))
@@ -2286,7 +2287,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : sessionStates;
 
     const texts = await analysedTexts();
-    const look = later ?? timeLimit(FIRST_LOOK_MS);
+    const look = later ?? serverLimit(FIRST_LOOK_MS);
     // As in a lesson: after named words the others come later, within a time limit.
     const isAlong = (w: WordInfo) => focus !== null && others.has(w.key);
     const { words, aiByKey } = await buildWordData(
@@ -2304,7 +2305,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    const limit = later ?? (focus ? serverLimit(CHOICES_MS) : look);
     if (focus) {
       const along = chosen.filter(isAlong);
       words.push(
@@ -2339,7 +2340,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (none.length > 0 && own.some((w) => isDue.has(w.key) && !tried.has(w.key)))
         return lessonOfSkills(opts, skills, lang, now, {
           skip: new Set([...skip, ...none]),
-          later: later ?? timeLimit(CHOICES_MS),
+          later: later ?? serverLimit(CHOICES_MS),
         });
     }
     const padded = () => padWordChoices(exercises, words, lang);
@@ -3144,6 +3145,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     askableRefs,
     /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
     englishAsked: () => firstEnglish,
+    /** A limit for a wait on the server, short after a silence. */
+    serverLimit,
     /** The question to the server that has no answer yet, also when nothing waits for it any more. */
     englishOpen: () => askingEnglish,
     grammarAhead,

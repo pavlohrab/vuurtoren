@@ -169,7 +169,7 @@ export interface TodayServices {
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
   /**
    * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
-   * each of the parts for 10 seconds at most.
+   * them for about 10 seconds, and then for a minute not again.
    */
   todayCounted(): Promise<void>;
 }

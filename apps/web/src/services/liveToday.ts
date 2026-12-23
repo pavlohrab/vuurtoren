@@ -52,7 +52,7 @@ import {
 } from "./todayInput.js";
 import { type GrammarLesson, createTodayGrammar } from "./todayGrammar.js";
 import { topicOrder } from "./topicOrder.js";
-import { SILENT_MS, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
 import { type Practiced, answersOnDay, withoutGone, withoutStuck } from "./todayDone.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
@@ -93,6 +93,8 @@ export interface LiveTodayDeps {
     englishAsked?(): Promise<void> | null;
     /** The question for English that has no answer yet, also when no number waits for it any more. */
     englishOpen?(): OpenQuestion | null;
+    /** A limit for a wait on the server, short when it was silent less than a minute ago. */
+    serverLimit?(ms: number): TimeLimit;
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
@@ -162,6 +164,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
   }
   const clock = deps.now ?? Date.now;
+  const serverLimit = deps.practice.serverLimit ?? timeLimit;
 
   /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
@@ -264,6 +267,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
         : null;
     },
     ahead: deps.practice.grammarAhead,
+    limit: serverLimit,
     notAsked: notAskedOn,
   });
   type GrammarLessons = ReadonlyMap<PlanStep, GrammarLesson>;
@@ -889,7 +893,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       });
       // An answer that comes later is for the next look, as this list has its numbers by then.
       asked.catch(() => undefined);
-      await timeLimit(SILENT_MS).wait(() => asked, undefined);
+      await serverLimit(SILENT_MS).wait(() => asked, undefined);
       if (counted) await currentPlan("other");
     };
     const mine = count()

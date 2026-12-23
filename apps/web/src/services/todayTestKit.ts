@@ -461,6 +461,7 @@ export async function todaySetup(o: Kit = {}) {
       askableRefs: practice.askableRefs,
       englishAsked: practice.englishAsked,
       englishOpen: practice.englishOpen,
+      serverLimit: practice.serverLimit,
       ...(o.serverCounts
         ? {
             countTopics: async () => {

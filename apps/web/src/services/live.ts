@@ -268,6 +268,7 @@ export function createLiveServices(
     askableRefs,
     englishAsked,
     englishOpen,
+    serverLimit,
     countTopics,
     invalidate: invalidatePractice,
     ...practice
@@ -358,6 +359,7 @@ export function createLiveServices(
       askableRefs,
       englishAsked,
       englishOpen,
+      serverLimit,
       countTopics,
       freshCount: practice.freshCount,
     },
