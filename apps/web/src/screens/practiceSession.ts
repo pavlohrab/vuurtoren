@@ -574,8 +574,8 @@ export function usePracticeSession(
   };
 
   /**
-   * The recogniser misheard "Say this sentence": save it again as right, show it as right, and
-   * take back the second go that the miss added.
+   * The recogniser misheard "Say this sentence": save a right answer in the place of the miss, show
+   * it as right, and take back the second go that the miss added.
    */
   const saidRight = async () => {
     if (!current || s.busy) return;
@@ -587,6 +587,7 @@ export function usePracticeSession(
         answer: current.answer,
         hintsUsed: 0,
         ms: Date.now() - shownAt.current,
+        saidRight: true,
       });
       dispatch({ type: "said-right", step, exercise: current, result });
     } catch (e) {

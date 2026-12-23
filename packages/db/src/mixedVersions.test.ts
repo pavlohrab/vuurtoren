@@ -291,6 +291,52 @@ describe("a card both devices answered", () => {
   });
 });
 
+describe('"I said it right" on a 0.4.9 device', () => {
+  it("counts both answers, loses nothing, and is right after the update", async () => {
+    let t = NOON;
+    const now = () => t++;
+    const old = await openRepository049(now);
+    const current = await createRepository(await createNodeDriver(), { deviceId: "new", now });
+    const card = async (repo: OldRepository) => (await repo.nativeCard("nl", 101))!.card.schedule!;
+    const ratings = async (repo: OldRepository) =>
+      (await repo.nativeReviews("nl")).map((r) => r.rating);
+    const inLesson = (rating: CardRating) => ({
+      ...review(101, rating, NOON, held),
+      via: "practice" as const,
+      notBefore: nextStudyDayStart(NOON),
+    });
+    const word = { ...answer, key: "kat", skill: "recall", kind: "say", at: NOON, state } as const;
+    await current.append(notes);
+    const miss = await current.append({ ...word, correct: false, grade: "again" });
+    const wrong = await current.append(inLesson(2));
+    t = NOON + 60_000;
+    await current.appendAll([
+      { ...word, corrects: [miss.id] },
+      { ...inLesson(3), corrects: wrong.id },
+    ]);
+
+    const log = await current.exportEvents();
+    for (let i = 0; i < 2; i++) {
+      if (i) await old.repo.rebuild();
+      else await expect(old.repo.importEvents(log)).resolves.toMatchObject({ failed: [] });
+      expect(await ratings(old.repo)).toEqual([2, 3]);
+      expect((await old.repo.practiceAnswers("nl")).map((a) => a.result)).toEqual([0, 1]);
+      expect((await card(old.repo)).due).toBeGreaterThan(NOON + 86_400_000);
+    }
+    expect(await ratings(current)).toEqual([3]);
+
+    // The old device answers the card as it sees it.
+    t = NOON + 20 * 86_400_000;
+    await old.repo.append(review(101, 3, t, await card(old.repo)));
+    await current.importEvents(await old.repo.exportEvents());
+    expect(await ratings(current)).toEqual([3, 3]);
+    const updated = await createRepository(old.driver, { deviceId: "old", now });
+    expect(await ratings(updated)).toEqual([3, 3]);
+    expect(await card(updated)).toEqual(await card(current));
+    expect(await updated.practiceAnswers("nl")).toEqual(await current.practiceAnswers("nl"));
+  });
+});
+
 describe("the update from 0.4.9", () => {
   it("keeps a practiced word's card, its due date and its answers", async () => {
     let t = NOON;

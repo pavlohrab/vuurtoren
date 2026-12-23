@@ -71,3 +71,11 @@ export async function paramsOf(driver: SqlDriver, lang: string): Promise<FsrsPar
   const r = (await driver.exec("SELECT data FROM fsrs_params WHERE lang = ?", [lang]))[0];
   return r ? json<FsrsParamsRecord>(r["data"]) : null;
 }
+
+/** Whether the card's date was moved to an earlier one than its last answer gave. */
+export const movedSooner = (s: CardSchedule): boolean =>
+  s.state === 2 && s.due < s.lastReview + s.scheduledDays * 86_400_000;
+
+/** The schedule, due no later than `held`. */
+export const notLater = (s: CardSchedule | null, held: CardSchedule): CardSchedule | null =>
+  s && s.due > held.due ? { ...s, due: held.due } : s;

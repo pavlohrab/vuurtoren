@@ -348,6 +348,12 @@ export type AppEvent =
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+      /**
+       * "I said it right": the ids of the misses this answer stands in for, the first one and those
+       * of Try again. They count nowhere any more. `at` is the time of the first one. An older app
+       * counts all of them.
+       */
+      corrects?: string[];
     }
   | {
       /**
@@ -582,6 +588,12 @@ export type AppEvent =
        * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
        */
       notBefore?: number;
+      /**
+       * "I said it right": the id of the lesson's review this one replaces, in its place and at its
+       * time. Answers given to the card since then count after it. Only a review with `via`
+       * "practice" is replaced. An older app counts both.
+       */
+      corrects?: string;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
@@ -1483,6 +1495,8 @@ export interface Repository {
    * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
    */
   wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
+  /** The time of the last exercise answered; null when there is none. */
+  lastAnswerAt(lang: string): Promise<number | null>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**

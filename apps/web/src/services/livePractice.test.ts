@@ -819,7 +819,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         ],
         words: [],
       }),
-      evidence: () => ({ exercise, introduce: exercise }),
+      evidence: () => ({ exercise, introduce: exercise, correct: exercise }),
     });
     const exs = await practice.startTopicPractice({
       detects: ["inversion"],
@@ -858,6 +858,29 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     expect(answers).toEqual([
       expect.objectContaining({ key: "fiets", result: 1, fromTopic: true }),
     ]);
+  });
+
+  it("a topic answer that was misheard counts once in the score, as right", async () => {
+    const { repo, practice, ex, exercise } = await topicSetup();
+    expect((await practice.answerExercise(ex, attempt("fout"))).correct).toBe(false);
+    const fixed = await practice.answerExercise(ex, { ...attempt(ex.answer), saidRight: true });
+    expect(fixed.correct).toBe(true);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toMatchObject({
+      answers: 1,
+      right: 1,
+    });
+    expect(exercise).not.toHaveBeenCalled();
+  });
+
+  it("a second go of a topic that was misheard still counts for no score", async () => {
+    const { repo, practice, ex } = await topicSetup();
+    const again = { ...ex, id: `${ex.id}-again`, repeat: true as const };
+    await practice.answerExercise(again, attempt("fout"));
+    await practice.answerExercise(again, { ...attempt(ex.answer), saidRight: true });
+    expect((await repo.practiceAnswers("nl")).map((a) => [a.result, a.topic])).toEqual([
+      [1, undefined],
+    ]);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toBeUndefined();
   });
 
   it("a topic miss is not in the mistakes pile", async () => {
