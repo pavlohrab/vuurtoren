@@ -482,13 +482,21 @@ export function locateWord(
   return null;
 }
 
-/** Usable example sentences of the analysed texts, grouped by the practised keys. */
+/** At most `short` words long, and always so without a limit. */
+const isShort = (text: string, short: number | undefined): boolean =>
+  short === undefined || text.split(/\s+/).filter(Boolean).length <= short;
+
+/**
+ * Usable example sentences of the analysed texts, grouped by the practised keys: three for a word.
+ * With `short`, three of at most that many words and three longer ones.
+ */
 function sentencesFromTexts(
   tokens: AnalyzedToken[],
   content: string,
   model: LearnerModel,
   wanted: Set<string>,
   into: Map<string, Occurrence>,
+  short?: number,
 ): void {
   const spans = new Map<number, { start: number; end: number; words: number }>();
   for (const t of tokens) {
@@ -506,16 +514,11 @@ function sentencesFromTexts(
     const occ = into.get(key) ?? { lemma: t.lemma, pos: t.pos, zipf: t.zipf, sentences: [] };
     into.set(key, occ);
     const s = spans.get(t.sent);
-    if (
-      !s ||
-      occ.sentences.length >= SENTENCES_PER_WORD ||
-      s.words < MIN_SENTENCE_WORDS ||
-      s.words > MAX_SENTENCE_WORDS
-    ) {
-      continue;
-    }
+    if (!s || s.words < MIN_SENTENCE_WORDS || s.words > MAX_SENTENCE_WORDS) continue;
     const text = content.slice(s.start, s.end);
     if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
+    const alike = occ.sentences.filter((x) => isShort(x.text, short) === isShort(text, short));
+    if (alike.length >= SENTENCES_PER_WORD) continue;
     const sentence: ExampleSentence = {
       text,
       target: [t.start - s.start, t.end - s.start],
@@ -907,9 +910,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     keys: Set<string>,
     model: LearnerModel,
     texts: readonly AnalysedText[],
+    short?: number,
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
-    for (const text of texts) sentencesFromTexts(text.tokens, text.content, model, keys, out);
+    for (const text of texts)
+      sentencesFromTexts(text.tokens, text.content, model, keys, out, short);
     return out;
   }
 
@@ -975,7 +980,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       limit,
       bare = false,
     }: {
-      /** Look for sentences up to this length: a longer one from a text is not enough. */
+      /** Look for sentences up to this length too, in the texts and on the server. */
       short?: number | undefined;
       /** The server is asked within it, and what it did not say by then is left out. */
       limit?: TimeLimit;
@@ -985,7 +990,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
     const learner = model ?? (await deps.model());
     const texts = read ?? (await analysedTexts());
-    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts);
+    const occ = await occurrences(new Set(entries.map((e) => e.key)), learner, texts, short);
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -1000,9 +1005,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (bare) return {} as T;
       return limit ? limit.wait(request, {} as T) : request();
     };
-    const isShort = (x: ExampleSentence) =>
-      short === undefined || x.text.split(/\s+/).filter(Boolean).length <= short;
-
     const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       ask(() =>
         deps.data.forms(
@@ -1011,10 +1013,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ),
       ),
       seenForms(texts),
+      // A short sentence of a text may have no English, so with `short` every word is asked for.
       ask(() =>
         deps.data.sentences(
           lang,
-          base.filter((b) => (b.o?.sentences.filter(isShort).length ?? 0) < 2).map((b) => b.lemma),
+          base
+            .filter((b) => short !== undefined || (b.o?.sentences.length ?? 0) < 2)
+            .map((b) => b.lemma),
           { limit: 2, maxWords: short ?? 14 },
         ),
       ),

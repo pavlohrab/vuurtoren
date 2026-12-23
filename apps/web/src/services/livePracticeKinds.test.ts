@@ -99,6 +99,45 @@ const setup = (o: Words & Kit = {}) =>
     events: [...(o.words ?? []), ...(o.events ?? [])],
   });
 
+/** Adds a read text. Each sentence ends in a full stop. */
+async function addText(kit: TodayKit, textId: string, content: string) {
+  await kit.repo.append({
+    type: "TextImported",
+    textId,
+    title: textId,
+    lang: "nl",
+    source: { kind: "paste" },
+    content,
+  });
+  let sent = 0;
+  const tokens = [...content.matchAll(/[\p{L}\p{N}]+|\./gu)].map(
+    ({ 0: text, index }, i): AnalyzedToken => ({
+      i,
+      text,
+      lemma: text,
+      alt_lemmas: [],
+      pos: text === "." ? "PUNCT" : "NOUN",
+      morph: "",
+      dep: "",
+      head: i,
+      sent: text === "." ? sent++ : sent,
+      start: index,
+      end: index + text.length,
+      is_word: text !== ".",
+      is_propn: false,
+      is_num: false,
+      particle_of: null,
+      zipf: 5,
+    }),
+  );
+  await kit.repo.saveTextAnalysis({
+    textId,
+    contentHash: contentHash(content),
+    tokens,
+    analyzerVersion: "v1",
+  });
+}
+
 const KINDS = ["gender", "scramble", "cloze-typed", "dictation", "say"] as const;
 const lesson = (kit: TodayKit, kind: ExerciseKind, size = 10) =>
   kit.services.startPractice({ kinds: [kind], size });
@@ -179,46 +218,31 @@ describe("a lesson of one kind", () => {
       const content = NAMES.slice(0, 3)
         .flatMap((w) => [long(w, 2), long(w, 3)])
         .join(" ");
-      await kit.repo.append({
-        type: "TextImported",
-        textId: "t1",
-        title: "Haven",
-        lang: "nl",
-        source: { kind: "paste" },
-        content,
-      });
-      let sent = 0;
-      const tokens = [...content.matchAll(/[\p{L}\p{N}]+|\./gu)].map(
-        ({ 0: text, index }, i): AnalyzedToken => ({
-          i,
-          text,
-          lemma: text,
-          alt_lemmas: [],
-          pos: text === "." ? "PUNCT" : "NOUN",
-          morph: "",
-          dep: "",
-          head: i,
-          sent: text === "." ? sent++ : sent,
-          start: index,
-          end: index + text.length,
-          is_word: text !== ".",
-          is_propn: false,
-          is_num: false,
-          particle_of: null,
-          zipf: 5,
-        }),
-      );
-      await kit.repo.saveTextAnalysis({
-        textId: "t1",
-        contentHash: contentHash(content),
-        tokens,
-        analyzerVersion: "v1",
-      });
+      await addText(kit, "t1", content);
       expect((await lesson(kit, kind)).map((e) => e.answer)).toEqual(
         NAMES.slice(0, 3).map((w) => `Wij zien ${w} vandaag niet.`),
       );
     },
   );
+
+  it("say: two short sentences without English, and the server has one with English", async () => {
+    const kit = await setup({ words: started(1) });
+    await addText(kit, "t1", "Daar staat woord0 al. Hier staat woord0 ook.");
+    expect((await lesson(kit, "say")).map((e) => e.answer)).toEqual([
+      "Wij zien woord0 vandaag niet.",
+    ]);
+  });
+
+  it("scramble: a short sentence after three long ones is found without a server", async () => {
+    const kit = await setup({ words: started(1), hasSentence: () => false });
+    const long = [2, 3, 4].map(
+      (n) => `Toen wij ${n} jaar daar woonden zagen wij elke dag woord0 bij de haven.`,
+    );
+    await addText(kit, "t1", [...long, "Daar staat nu woord0 weer."].join(" "));
+    expect((await lesson(kit, "scramble")).map((e) => e.answer)).toEqual([
+      "Daar staat nu woord0 weer.",
+    ]);
+  });
 
   it("has 10 exercises by default", async () => {
     const { services } = await setup({ words: started(30) });
