@@ -792,7 +792,10 @@ export async function syncOnce(
 
   if (state.joining) {
     await receive();
-    const profiles = await repo.takeJoinedProfiles(Object.keys(state.received), state.sent);
+    // A device's file of refused events can be taken while its first file still waits.
+    const refusedOf = (state.refusedTaken ?? []).map((path) => path.split("/").at(-2)!);
+    const taken = [...Object.keys(state.received), ...refusedOf];
+    const profiles = await repo.takeJoinedProfiles(taken, state.sent);
     // The account's profile can be in a file that waits: this device's own is not sent till then.
     if (!waiting || (profiles.found > 0 && profiles.unsent === 0)) {
       delete state.joining;

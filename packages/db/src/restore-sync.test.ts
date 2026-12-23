@@ -695,4 +695,59 @@ describe("the events of 0.5.0 in a restored backup", () => {
     await sync(r);
     for (const d of [c, r]) expect((await d.repo.languageProfile("nl"))?.mode).toBe("connected");
   });
+
+  /** `r` sent its refused events, with `event`, and its first file still waits its day for `c`. */
+  async function joins(event: AppEvent) {
+    const a = await device("aaaaaaaaaaaa");
+    await mark(a, "fiets");
+    await sync(a);
+    await a.repo.append(event);
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr", prepare049);
+    await sync049(r);
+    await sync(r);
+    const c = await device("cccccccccccc");
+    await c.repo.append({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "native"),
+    });
+    await mark(c, "boom");
+    return { r, c };
+  }
+  const mode = async (d: Device) => (await d.repo.languageProfile("nl"))?.mode;
+
+  it("a joining device takes the profile of a refused file at once, while the first file waits", async () => {
+    const { r, c } = await joins({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "connected"),
+    });
+    const first = await sync(c);
+    expect(first.problems).toMatchObject([{ leftOut: false }]);
+    expect(first).toMatchObject({ sent: 1 });
+    expect(await mode(c)).toBe("connected");
+    await sync(r);
+    expect((await r.repo.word("nl", "boom"))?.state).toBe("known");
+    expect(await mode(r)).toBe("connected");
+  });
+
+  it("a refused file without a profile, or a damaged one, lets no profile of a joining device through", async () => {
+    for (const damaged of [false, true]) {
+      store = memoryStore();
+      key = (await openVault(store, "lange zinnen lezen", true, LIGHT_ARGON2)).key;
+      const { r, c } = await joins({
+        type: "WordStateSet",
+        lang: "nl",
+        key: "huis",
+        state: "known",
+      });
+      const path = [...store.files.keys()].find((p) => p.includes("refused"))!;
+      if (damaged) store.files.set(path, store.files.get(path)!.slice(0, 40));
+      expect(await sync(c)).toMatchObject({ sent: 0 });
+      // A damaged file is left out after an hour, and then counts as taken.
+      clock += 3_600_001;
+      expect(await sync(c)).toMatchObject({ sent: 0 });
+      expect(await c.repo.syncState()).toMatchObject({ joining: true, refusedTaken: [path] });
+      await sync(r);
+      expect(await r.repo.languageProfile("nl")).toBeNull();
+    }
+  });
 });
