@@ -795,7 +795,7 @@ export interface AppServices
    * last, mistakes of the last week, and the grammar point you miss most. `lastText` is the
    * text the reader opened last on this device.
    */
-  lessonSources?(lastText: string | null): Promise<LessonSources>;
+  lessonSources?(): Promise<LessonSources>;
   /**
    * Grade an answer, schedule the (word, skill) pair and record it. `left` aborts when the
    * learner leaves the lesson: an AI check then writes nothing.
@@ -886,10 +886,6 @@ interface DueWord extends WordInfo {
 
 /** What Practice offers to start from (services.lessonSources). */
 export interface LessonSources {
-  /** The text you read last and the words you tapped in it (newest last, at most 15). */
-  page: { textId: string; title: string; keys: string[] } | null;
-  /** Words you answered wrong in the last 7 days. */
-  mistakes: string[];
   /** The grammar point you missed most this week (two misses or more), as a grammar page id. */
   weak: { topic: string; misses: number } | null;
   /** Words whose practice comes back by tomorrow evening (and isn't due yet). */

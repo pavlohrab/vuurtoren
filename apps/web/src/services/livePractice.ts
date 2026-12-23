@@ -389,8 +389,6 @@ const SHORT: ReadonlySet<ExerciseKind> = new Set(["scramble", "listen-build", "d
 const SHORT_WORDS = 8;
 /** Words whose English is asked for at a time in a lesson of chosen kinds. */
 const TRANSLATE_WORDS = 20;
-/** At most this many tapped words make the "this text" lesson. */
-const PAGE_WORDS = 15;
 /** The grammar topic that also asks the starter nouns. */
 const GENDER_TOPIC = "de-het";
 /** The grammar page of each grammar point (for "practise the one you miss most"). */
@@ -2279,33 +2277,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
       }
   }
 
-  /** The lessons to start from: this text's words, the week's mistakes, a weak grammar point. */
-  async function lessonSources(lastText: string | null): Promise<LessonSources> {
+  /** What Practice shows besides its lessons: a weak grammar point, and tomorrow's words. */
+  async function lessonSources(): Promise<LessonSources> {
     const lang = await deps.lang();
     const now = clock();
     const week = now - 7 * DAY_MS;
     const loaded = loadItems(lang);
-    const [rows, texts, { infos, moved }, items, { out }] = await Promise.all([
+    const [rows, { infos }, items, { out }] = await Promise.all([
       repo.practiceAnswers(lang),
-      lastText ? repo.listTexts() : Promise.resolve([]),
       practiceWords(lang),
       loaded,
       keptOut(lang, loaded),
     ]);
-    const ignored = new Set(infos.filter((w) => w.state === "ignored").map((w) => w.key));
-    let page: LessonSources["page"] = null;
-    const text = texts.find((t) => t.id === lastText);
-    if (text) {
-      const tapped = namedWords(await repo.lookedUpKeys(lang, text.id), moved);
-      const keys = [...tapped].filter((k) => !ignored.has(k));
-      if (keys.length) page = { textId: text.id, title: text.title, keys: keys.slice(-PAGE_WORDS) };
-    }
     // Grammar topic answers count for the topic only: no mistakes pile, no weak point.
     const answers = toEloAnswers(rows, KNOWN_KINDS).filter((a) => !a.fromTopic);
-    // Words whose newest answer this week was wrong.
-    const newest = new Map<string, number>();
-    for (const a of answers) if (a.at >= week) newest.set(a.key, a.result);
-    const mistakes = [...newest].filter(([k, r]) => r < 0.5 && !ignored.has(k)).map(([k]) => k);
     const [point, misses] = [...missesByPoint(answers, week)].sort((a, b) => b[1] - a[1])[0] ?? [];
     const weak =
       point && misses !== undefined && misses >= 2
@@ -2315,7 +2300,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const tomorrow = [
       ...new Set(tomorrowItems(live, await dueNow(lang, live, now), now).map((i) => i.key)),
     ];
-    return { page, mistakes, weak, tomorrow };
+    return { weak, tomorrow };
   }
 
   /** A missed exercise's second go, from the lesson or the topic session that is running. */

@@ -12,7 +12,6 @@ import {
 import { useLeaveLesson } from "./lesson/leave.js";
 import { Session } from "./lesson/Session.js";
 import { Summary } from "./lesson/Summary.js";
-import { BackTomorrow } from "./practice/BackTomorrow.js";
 import { NamedWords } from "./practice/NamedWords.js";
 import { PracticeOptions } from "./practice/PracticeOptions.js";
 import {
@@ -29,19 +28,18 @@ import { answersSaved } from "./answerSaves.js";
 import { useTodayView } from "./today/useTodayView.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronRight, MessagesSquare } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { type Skill } from "@app/core";
-import { grammarTopic } from "@app/content";
-import { useTopicReady } from "./grammar/GrammarCommon.js";
 import { clearLesson } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
+import { useNativeMode, useNativeModeKnown } from "@app/ui";
+import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
-import { readLastText } from "../lastText.js";
 import { countLessonToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
@@ -343,7 +341,6 @@ function StartView({
   const appState = useBrowserAppState();
   const quiet = appState === "alone" || appState === "unknown";
   const wide = useWideDesk();
-  const navigate = useNavigate();
   const aiReady = useAIReady();
   const [initial] = useState(readStartOptions);
   const [aiFill, setAIFill] = useState(initial.ai);
@@ -367,7 +364,7 @@ function StartView({
   });
   const sources = useQuery({
     queryKey: ["practice", "sources"],
-    queryFn: () => services.lessonSources?.(readLastText()) ?? null,
+    queryFn: () => services.lessonSources?.() ?? null,
     enabled: !focus,
   });
   useEffect(() => {
@@ -401,21 +398,17 @@ function StartView({
     );
 
   const src = sources.data;
-  // The weak grammar topic's card only when its session would have its five exercises.
-  const weakTopic = src?.weak ? grammarTopic(src.weak.topic) : undefined;
-  const weakCheck = useTopicReady(weakTopic);
-  const weak =
-    weakCheck.data === true && src?.weak ? { ...src.weak, title: weakTopic!.title } : null;
-  const weakSub = src?.weak
-    ? `Grammar · ${plural(src.weak.misses, "miss", "misses")} this week`
-    : "";
-  // While the check runs, an invisible copy holds the card's place (nothing below moves when it
-  // comes). A no takes the place away.
-  const weakChecking = !!weakTopic && weakCheck.isPending;
+  // Words in Anki show no day and no new words. The last visit says it before the mode is known.
+  const native = useNativeMode();
+  const known = useNativeModeKnown();
+  const hadNone = useHadNoList();
+  const anki = day.view === null || (!day.view && (known ? !native : hadNone));
+  const unknown = !anki && !day.view && !known;
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
     <PracticeOptions
-      wide={wide}
+      // The mock folds them; on the page of named words a computer has them open.
+      wide={!!focus && wide}
       effective={effective}
       size={size}
       aiReady={aiReady}
@@ -440,105 +433,68 @@ function StartView({
         <PageHeader
           title="Practice"
           lede={
-            day.view === null
-              ? "Practice anything you like here."
-              : "Practice anything you like here. Your lessons for today are on Today."
+            <>
+              Practice anything you like here.
+              {anki ? null : (
+                <span {...(unknown ? { style: { visibility: "hidden" as const } } : {})}>
+                  {" "}
+                  Your lessons for today are on Today.
+                </span>
+              )}
+            </>
           }
         />
-        <div className="practice-start">
-          <div className="practice-form practice-main">
-            {day.view === null ? null : <DayRow view={day.view} />}
-            {o?.degraded && !quiet ? (
-              <p className="k-hint practice-note">
-                Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds
-                of exercise today.
-              </p>
-            ) : null}
-            {/* A lesson of the options (?start=1), which the address starts. */}
-            {loading ? <p className="k-hint practice-note">Preparing…</p> : null}
-            {error ? (
-              <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
-            ) : null}
-            <PracticeGroups slips={slips.data} onStart={onChoose} busy={busy} failed={failed} />
-            {weak || weakChecking ? (
-              <div className="lessons" role="group" aria-labelledby="lessons-also-h">
-                <h2 id="lessons-also-h" className="lessons-h">
-                  Also
-                </h2>
-                {weak ? (
-                  <LessonCard
-                    icon={<MessagesSquare size={18} aria-hidden />}
-                    title={weak.title}
-                    sub={weakSub}
-                    onClick={() =>
-                      void navigate({
-                        to: "/grammar/$topic/practice",
-                        params: { topic: weak.topic },
-                      })
-                    }
-                  />
-                ) : (
-                  <div
-                    className="lesson-card-wait"
-                    aria-hidden="true"
-                    style={{ visibility: "hidden" }}
-                  >
-                    <LessonCard
-                      icon={<MessagesSquare size={18} aria-hidden />}
-                      title={weakTopic!.title}
-                      sub={weakSub}
-                      onClick={() => undefined}
-                    />
-                  </div>
+        <div className={wide ? "practice-start pg-cols" : "practice-form practice-main"}>
+          <PracticeGroups
+            wide={wide}
+            slips={slips.data && anki ? { ...slips.data, more: null } : slips.data}
+            weak={sources.isPending ? undefined : (src?.weak ?? null)}
+            tomorrow={src?.tomorrow ?? []}
+            onStart={onChoose}
+            busy={busy}
+            failed={failed}
+            head={
+              <>
+                {anki || (day.failed && !day.view) ? null : (
+                  <DayRow view={day.view ?? undefined} unseen={unknown} />
                 )}
-              </div>
-            ) : null}
-            <LadderBlock />
-            {/* Lessons today and the stages in full are on Progress. */}
-            <Link to="/progress" search={{ from: "practice" }} className="practice-progress-link">
-              Progress <ChevronRight size={16} aria-hidden />
-            </Link>
-            {wide ? null : options}
-          </div>
-          {wide ? (
-            <aside className="practice-aside" aria-label="About your practice">
-              <BackTomorrow src={src} />
-              <section className="practice-box">{options}</section>
-              <section className="practice-box">
-                <h2 className="practice-box-h">Keys in a lesson</h2>
-                <dl className="practice-keys">
-                  <dt>
-                    <kbd className="ex-key">1</kbd>–<kbd className="ex-key">9</kbd>
-                  </dt>
-                  <dd>pick an answer or a tile</dd>
-                  <dt>
-                    <kbd className="ex-key">D</kbd>, <kbd className="ex-key">H</kbd>
-                  </dt>
-                  <dd>de or het</dd>
-                  <dt>
-                    <kbd className="ex-key">Enter</kbd>
-                  </dt>
-                  <dd>check, then go on</dd>
-                  <dt>
-                    <kbd className="ex-key">Space</kbd>
-                  </dt>
-                  <dd>hear the Dutch again</dd>
-                  <dt>
-                    <kbd className="ex-key">?</kbd>
-                  </dt>
-                  <dd>a hint</dd>
-                  <dt>
-                    <kbd className="ex-key">⌫</kbd>
-                  </dt>
-                  <dd>take back the last tile</dd>
-                  <dt>
-                    <kbd className="ex-key">Esc</kbd>
-                  </dt>
-                  <dd>stop the lesson</dd>
-                </dl>
-              </section>
-            </aside>
-          ) : null}
+                {o?.degraded && !quiet ? (
+                  <p className="k-hint practice-note">
+                    Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer
+                    kinds of exercise today.
+                  </p>
+                ) : null}
+                {/* A lesson of the options (?start=1), which the address starts. */}
+                {loading ? <p className="k-hint practice-note">Preparing…</p> : null}
+                {error ? (
+                  <ErrorNotice
+                    error={error}
+                    title="The lesson could not be prepared."
+                    onRetry={go}
+                  />
+                ) : null}
+              </>
+            }
+            foot={
+              <>
+                <LadderBlock />
+                {/* Lessons today and the stages in full are on Progress. */}
+                <Link
+                  to="/progress"
+                  search={{ from: "practice" }}
+                  className="practice-progress-link"
+                >
+                  Progress <ChevronRight size={16} aria-hidden />
+                </Link>
+              </>
+            }
+            end={
+              <>
+                {options}
+                {wide ? <LessonKeys /> : null}
+              </>
+            }
+          />
         </div>
       </>
     );
@@ -559,25 +515,41 @@ function StartView({
   );
 }
 
-function LessonCard({
-  icon,
-  title,
-  sub,
-  onClick,
-}: {
-  icon: ReactNode;
-  title: string;
-  sub: string;
-  onClick: () => void;
-}) {
+/** The keys of a lesson, on a computer. */
+function LessonKeys() {
   return (
-    <button type="button" className="lesson-card" onClick={onClick}>
-      <span className="lesson-icon">{icon}</span>
-      <span className="lesson-text">
-        <b>{title}</b>
-        <small>{sub}</small>
-      </span>
-      <ChevronRight size={18} className="lesson-go" aria-hidden />
-    </button>
+    <section className="practice-box">
+      <h2 className="practice-box-h">Keys in a lesson</h2>
+      <dl className="practice-keys">
+        <dt>
+          <kbd className="ex-key">1</kbd>–<kbd className="ex-key">9</kbd>
+        </dt>
+        <dd>pick an answer or a tile</dd>
+        <dt>
+          <kbd className="ex-key">D</kbd>, <kbd className="ex-key">H</kbd>
+        </dt>
+        <dd>de or het</dd>
+        <dt>
+          <kbd className="ex-key">Enter</kbd>
+        </dt>
+        <dd>check, then go on</dd>
+        <dt>
+          <kbd className="ex-key">Space</kbd>
+        </dt>
+        <dd>hear the Dutch again</dd>
+        <dt>
+          <kbd className="ex-key">?</kbd>
+        </dt>
+        <dd>a hint</dd>
+        <dt>
+          <kbd className="ex-key">⌫</kbd>
+        </dt>
+        <dd>take back the last tile</dd>
+        <dt>
+          <kbd className="ex-key">Esc</kbd>
+        </dt>
+        <dd>stop the lesson</dd>
+      </dl>
+    </section>
   );
 }

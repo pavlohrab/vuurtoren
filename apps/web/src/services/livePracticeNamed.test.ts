@@ -153,7 +153,7 @@ describe("a lesson of named words that have a card (review of Task 39)", () => {
     const named = SORTS[sort].slice(0, n);
     const kit = await missed(named);
     if (plan) await kit.services.today();
-    expect((await kit.services.lessonSources!(null)).mistakes.sort()).toEqual([...named].sort());
+    expect((await kit.services.slips("practice")).mistakes?.keys.sort()).toEqual([...named].sort());
     const lesson = await kit.services.startPractice({ keys: named });
     // All of them, and no neighbour: those only give wrong choices.
     expect(asked(lesson)).toEqual([...named].sort());

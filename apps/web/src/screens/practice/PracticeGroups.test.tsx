@@ -1,10 +1,11 @@
 /** The Practice page: the day's row, and the slips and rows that start a lesson. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Exercise, UNGRADED } from "@app/core";
 import { App } from "../../App.js";
+import { demo, renderApp } from "../today/testKit.js";
 import { createMockServices } from "../../services/mock.js";
 import {
   type Kit,
@@ -38,12 +39,7 @@ afterEach(async () => {
 function open(more: Partial<AppServices> = {}) {
   const services = {
     ...createMockServices({ latencyMs: 0, native: true, day: "normal" }),
-    lessonSources: async () => ({
-      page: null,
-      mistakes: ["fiets", "brug"],
-      weak: null,
-      tomorrow: [],
-    }),
+    lessonSources: async () => ({ weak: null, tomorrow: [] }),
     ...more,
   } as AppServices;
   const history = createMemoryHistory({ initialEntries: ["/practice"] });
@@ -315,5 +311,120 @@ describe("Practice, slips and rows", () => {
     expect(screen.queryByText("Open Today")).toBeNull();
     expect(screen.queryByText("More new words")).toBeNull();
     expect(document.body.textContent).not.toContain("Your lessons for today are on Today");
+  });
+});
+
+const topic = (id: string, percent: number | null) => ({
+  id,
+  title: id,
+  percent,
+  state: percent === null ? ("new" as const) : ("progress" as const),
+});
+
+const weakDeHet = (ready: () => Promise<boolean>): Partial<AppServices> => {
+  const day = createMockServices({ latencyMs: 0, native: true, day: "normal" });
+  return {
+    lessonSources: async () => ({ weak: { topic: "de-het", misses: 3 }, tomorrow: [] }),
+    slips: async (place) => ({
+      ...(await day.slips(place)),
+      topics: [topic("separable-verbs", 69), topic("perfect", 64), topic("subordinate", null)],
+    }),
+    grammarScores: async () => ({
+      "de-het": {
+        state: "in-progress",
+        answers: 20,
+        window: 20,
+        right: 11,
+        percent: 55,
+        lastAt: 1,
+        refreshDue: false,
+        refreshOn: null,
+        inProgressSince: null,
+      },
+    }),
+    topicPracticeReady: ready,
+  };
+};
+
+const grammar = () => screen.findByRole("region", { name: "Grammar" });
+
+describe("Practice, Grammar", () => {
+  it("has three topics with their numbers and the weak one with its misses", async () => {
+    const start = vi.fn(async () => []);
+    const { user, history } = open({ ...weakDeHet(async () => true), startPractice: start });
+    const group = await grammar();
+    expect(within(group).getByRole("link", { name: /All grammar topics/ })).toBeVisible();
+    await within(group).findByRole("link", { name: /3 misses this week, 55% right/ });
+    const links = within(group).getAllByRole("link");
+    // All grammar topics, three topics, the weak one.
+    expect(links).toHaveLength(5);
+    expect(links[1]).toHaveTextContent("69% right");
+    expect(links[3]).toHaveTextContent("Not practiced yet");
+    await user.click(links[4]!);
+    await waitFor(() => expect(history.location.pathname).toBe("/grammar/de-het"));
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("keeps the weak topic's place while it is checked", async () => {
+    open(weakDeHet(never));
+    const group = await grammar();
+    await waitFor(() => expect(group.querySelector(".pg-wait")).not.toBeNull());
+    const wait = group.querySelector<HTMLElement>(".pg-wait")!;
+    expect(wait).toHaveAttribute("aria-hidden", "true");
+    expect(wait.style.visibility).toBe("hidden");
+    expect(within(group).queryByRole("link", { name: /3 misses/ })).toBeNull();
+  });
+});
+
+describe("Practice, the rest of the page", () => {
+  it("Back tomorrow on a computer has 8 words and how many more", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("min-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const tomorrow = "een twee drie vier vijf zes zeven acht negen tien elf".split(" ");
+    open({ lessonSources: async () => ({ weak: null, tomorrow }) });
+    expect(await screen.findByText("een, twee, drie, vier, vijf, zes, zeven, acht")).toBeVisible();
+    expect(screen.getByText("and 3 more")).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
+  it("words in Anki: nothing of the day shows, not even before the mode is known", async () => {
+    const seen: string[] = [];
+    const look = () => {
+      for (const el of document.querySelectorAll<HTMLElement>(".pg-day, .practice-lessons")) {
+        if (!el.closest('[style*="hidden"]')) seen.push(el.textContent ?? "");
+      }
+      if (document.body.textContent?.includes("More new words")) seen.push("More new words");
+    };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    renderApp("/practice", demo({ mode: "connected" }));
+    look();
+    await screen.findByRole("button", { name: /Words you met while reading/ });
+    watch.disconnect();
+    expect(seen).toEqual([]);
+  });
+
+  it("a day with nothing to do says what Today says, not 0 to practice", async () => {
+    const day = demo({ day: "normal" });
+    const view = (await day.today())!;
+    renderApp("/practice", {
+      ...day,
+      today: async () => ({
+        ...view,
+        next: null,
+        counting: false,
+        progress: { ...view.progress, total: 0, done: 0, finished: true, lessons: 0 },
+      }),
+    });
+    expect(
+      await screen.findByRole("link", { name: /No exercises today.*Open Today/ }),
+    ).toBeVisible();
+    expect(document.body.textContent).not.toContain("0 to practice");
   });
 });

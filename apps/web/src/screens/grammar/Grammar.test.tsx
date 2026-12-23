@@ -861,8 +861,6 @@ describe("Practice shows only with 5 items", () => {
       (s: AppServices): AppServices => ({
         ...s,
         lessonSources: async () => ({
-          page: null,
-          mistakes: [],
           weak: { topic: "de-het", misses: 3 },
           tomorrow: [],
         }),
@@ -870,8 +868,8 @@ describe("Practice shows only with 5 items", () => {
       });
     setup("/practice", weak(true));
     // The card itself, not the invisible copy that holds its place while the check runs.
-    const card = { name: /Grammar · 3 misses this week/ };
-    expect(await screen.findByRole("button", card)).toBeVisible();
+    const card = { name: /3 misses this week/ };
+    expect(await screen.findByRole("link", card, { timeout: 5000 })).toBeVisible();
     cleanup();
     const ready = vi.fn(async () => false);
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
@@ -888,8 +886,7 @@ describe("Practice shows only with 5 items", () => {
     await act(async () => {
       await ready.mock.results[0]!.value;
     });
-    expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
-    expect(screen.queryByRole("button", card)).toBeNull();
+    expect(screen.queryByRole("link", card)).toBeNull();
   });
 });
 
@@ -898,24 +895,25 @@ describe("Practice: the weak-topic card", () => {
     setup("/practice", (s) => ({
       ...s,
       lessonSources: async () => ({
-        page: null,
-        mistakes: [],
         weak: { topic: "de-het", misses: 3 },
         tomorrow: [],
       }),
       topicPracticeReady: () => new Promise<boolean>(() => undefined),
     }));
-    const also = await screen.findByRole("group", { name: "Also" });
-    const wait = await waitFor(() => {
-      const w = also.querySelector(".lesson-card-wait");
-      expect(w).not.toBeNull();
-      return w as HTMLElement;
-    });
-    // An invisible copy of the card, out of reach for keyboard and screen reader.
+    const group = await screen.findByRole("region", { name: "Grammar" });
+    const wait = await waitFor(
+      () => {
+        const w = group.querySelector<HTMLElement>(".pg-wait");
+        expect(w).not.toBeNull();
+        return w!;
+      },
+      { timeout: 5000 },
+    );
+    // An invisible copy of the slip, out of reach for keyboard and screen reader.
     expect(wait).toHaveAttribute("aria-hidden", "true");
     expect(wait.style.visibility).toBe("hidden");
-    expect(wait.querySelector(".lesson-card")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /Grammar · 3 misses this week/ })).toBeNull();
+    expect(wait.querySelector(".k-slip")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /3 misses this week/ })).toBeNull();
   });
 });
 
