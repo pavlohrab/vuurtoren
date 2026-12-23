@@ -422,16 +422,17 @@ describe("a corrected review", () => {
 
   it("works with the card as another device had answered it before the lesson", async () => {
     const make = async (id: string, corrected: boolean) => {
-      const a = await (corrected ? misheard(id) : rightFirst(id));
+      const heard = corrected ? await misheard(id) : null;
+      const a = heard ?? (await rightFirst(id));
       const b = await device(`${id}2`, AT - MIN);
       await b.repo.importEvents((await a.repo.exportEvents()).slice(0, 1));
       const other = review(3, AT - MIN);
       delete other.via;
       b.at(AT - MIN);
       await b.repo.append(other);
-      if ("reviewed" in a) {
+      if (heard) {
         a.at(AT + MIN);
-        await a.repo.appendAll([rightAnswer([a.first]), rightReview(a.reviewed)]);
+        await a.repo.appendAll([rightAnswer([heard.first]), rightReview(heard.reviewed)]);
       }
       await sync(b, a);
       return same(a);

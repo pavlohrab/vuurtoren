@@ -431,7 +431,8 @@ describe("a card that went into another one", () => {
     expect(await rebuilt(kit, id)).toEqual(before);
   });
 
-  it("takes a mark from before it into account", async () => {
+  // With 0 the date of the marked card is before that of "fiets", with 0.5 after it.
+  it.each([0, 0.5])("takes a mark from before it into account (%s)", async (random) => {
     const make = async (missed: boolean) => {
       const kit = await kitOf([DUE], {
         events: [cards([{ key: "boom", id: 40, due: DAY0 + 3 * DAY, stability: 4 }])],
@@ -444,7 +445,7 @@ describe("a card that went into another one", () => {
         type: "NativeCardsChanged",
         lang: "nl",
         reason: "known",
-        changes: [{ cardId: 40, schedule: knownSchedule(schedule, kit.clock.now(), () => 0.5) }],
+        changes: [{ cardId: 40, schedule: knownSchedule(schedule, kit.clock.now(), () => random) }],
       });
       wait(kit, 5000);
       await joinWords(kit.repo, "fiets", "boom");
