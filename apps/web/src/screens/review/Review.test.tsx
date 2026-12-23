@@ -211,6 +211,47 @@ describe("Review", () => {
     );
   });
 
+  it("an undo in a round of new words gives its place back, and the next answer takes it", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const fresh = full.cards.slice(0, 3).map((c) => ({ ...c, isNew: true }));
+    const done: number[] = [];
+    const reviewQueue = vi.fn(async (extra?: { count: number }) => {
+      const cards = fresh.filter((c) => !done.includes(c.cardId));
+      return { ...full, cards, remaining: extra?.count ?? 0, waiting: 0, nextDue: null };
+    });
+    const { user } = setup("/review?more=new", {
+      reviewQueue: reviewQueue as AppServices["reviewQueue"],
+      answerReview: async (cardId) => {
+        done.push(cardId);
+        return { reviewId: `r${cardId}` };
+      },
+      undoReview: async () => {
+        done.pop();
+      },
+    });
+    const goodOn = async () => {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    };
+    expect(await screen.findByText("10 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+    );
+    await user.keyboard("z");
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+  });
+
   it("the first card of Continue with new words is just there, as the first of a visit", async () => {
     const full = await createMockServices({
       latencyMs: 0,

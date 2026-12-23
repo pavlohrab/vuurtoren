@@ -56,6 +56,8 @@ import "./review.css";
 interface Answered {
   cardId: number;
   reviewId: string;
+  /** It used up one of the extra cards, so an undo gives that place back. */
+  counted: boolean;
 }
 
 /** The pause between a card's word and its sentence. */
@@ -106,6 +108,8 @@ export function Review() {
   // The cards answered this session: kept while the app is open, so leaving the review (Feedback,
   // Back) and coming back still brings the missed ones back after their short wait.
   const retries = useRef<Retries>(keptRetries());
+  // Extra cards taken back by an undo: their next answer uses a place again.
+  const returned = useRef(new Set<number>());
   useLayoutEffect(() => {
     extraRef.current = extra;
   });
@@ -304,11 +308,14 @@ export function Review() {
           void qc.invalidateQueries({ queryKey: ["review", "overview"] });
           return;
         }
-        setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
+        const uses = firstAnswer || returned.current.delete(answered);
+        const counted =
+          !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
+        setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId, counted }]);
         setAnswerCount((n) => n + 1);
-        if (more && more !== "due" && firstAnswer && (more === "learning" || card.isNew)) {
+        if (counted) {
           const left = Math.max(0, extraLeft - 1);
-          extraRef.current = more && left > 0 ? { kind: more, count: left } : undefined;
+          extraRef.current = left > 0 ? { kind: more, count: left } : undefined;
           setExtraLeft(left);
         }
         await refresh();
@@ -353,6 +360,11 @@ export function Review() {
         setUndo((u) => u.slice(0, -1));
         setAnswerCount((n) => Math.max(0, n - 1));
       }
+      if (own?.counted && more && more !== "due") {
+        returned.current.add(own.cardId);
+        extraRef.current = { kind: more, count: extraLeft + 1 };
+        setExtraLeft(extraLeft + 1);
+      }
       setFirst(last.cardId);
       setTurn((t) => t + 1);
       await refresh();
@@ -362,7 +374,7 @@ export function Review() {
     } finally {
       setBusy(false);
     }
-  }, [undo, busy, services, refresh, stored, qc]);
+  }, [undo, busy, services, refresh, stored, more, extraLeft, qc]);
 
   const waiting = queue.data?.waiting ?? 0;
   // To go: the cards ready now. A missed card comes back once and counts under "to retry" until
