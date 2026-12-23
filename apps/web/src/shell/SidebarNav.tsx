@@ -14,7 +14,7 @@ import {
   Settings as SettingsIcon,
   TrendingUp,
 } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, type RefObject } from "react";
 import { Button, Logo } from "@app/ui";
 import { NEW_TEXTS } from "../texts050.js";
 import { SUPPORT_URL } from "../support.js";
@@ -38,6 +38,13 @@ export interface SidebarNavProps {
   /** The page has no top bar, so the foot holds the sync line, Collapse, the palette and theme. */
   foot: boolean;
   onCollapse: () => void;
+  /** Under 1200 px: a column of signs, which opens with its labels over the page. */
+  signs: boolean;
+  over: boolean;
+  onOver: () => void;
+  /** A place was chosen. */
+  onChoice: () => void;
+  sidebar: RefObject<HTMLElement | null>;
   onPalette: () => void;
   theme: string;
   themeIcon: ReactNode;
@@ -54,13 +61,38 @@ export const SidebarNav = memo(function SidebarNav({
   left,
   foot,
   onCollapse,
+  signs,
+  over,
+  onOver,
+  onChoice,
+  sidebar,
   onPalette,
   theme,
   themeIcon,
   onTheme,
 }: SidebarNavProps) {
+  const expand = (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      className="side-collapse"
+      aria-label="Expand the sidebar"
+      aria-expanded={over}
+      onClick={onOver}
+    >
+      <PanelLeft size={16} />
+    </Button>
+  );
   return (
-    <nav className="sidebar" aria-label="Main">
+    <nav
+      ref={sidebar}
+      className="sidebar"
+      aria-label="Main"
+      onClick={(e) => {
+        if ((e.target as Element).closest("a, .nav-link")) onChoice();
+      }}
+    >
       {collapsed ? null : (
         <ResizeHandle size={size} grows="right" label="Sidebar width" onResizing={onResizing} />
       )}
@@ -124,16 +156,20 @@ export const SidebarNav = memo(function SidebarNav({
             <DegradedIndicator />
           </div>
           <div className="side-foot">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon
-              className="side-collapse"
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              onClick={onCollapse}
-            >
-              <PanelLeft size={16} />
-            </Button>
+            {signs ? (
+              expand
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon
+                className="side-collapse"
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={onCollapse}
+              >
+                <PanelLeft size={16} />
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -156,6 +192,8 @@ export const SidebarNav = memo(function SidebarNav({
             </Button>
           </div>
         </>
+      ) : signs ? (
+        <div className="side-foot">{expand}</div>
       ) : null}
     </nav>
   );

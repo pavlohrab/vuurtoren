@@ -43,3 +43,16 @@ export function useIsComputer(reader: boolean): boolean {
     },
   );
 }
+
+/** Under 1200 px a computer's sidebar is a column of signs. */
+const NARROW = "(max-width: 1199px)";
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    useCallback((changed: () => void) => {
+      const query = matchMedia(NARROW);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    }, []),
+    () => matchMedia(NARROW).matches,
+  );
+}

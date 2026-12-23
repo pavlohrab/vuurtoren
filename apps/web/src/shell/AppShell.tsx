@@ -53,10 +53,11 @@ import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
+import { useSidebarOver } from "./useSidebarOver.js";
 import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
-import { useIsComputer } from "./isComputer.js";
+import { useIsComputer, useNarrow } from "./isComputer.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -119,6 +120,7 @@ export function AppShell() {
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
   const inReader = READER_PATH.test(pathname);
   const phone = !useIsComputer(inReader);
+  const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
   const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
@@ -394,6 +396,15 @@ export function AppShell() {
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && !NO_MENUS.includes(path);
   const bare = MOVED.includes(path);
+  // The column of signs, which opens over the page. The reader keeps its own frame.
+  const signs = menus && !phone && narrow && !inReader;
+  const sidebar = useRef<HTMLElement>(null);
+  const {
+    over,
+    close: closeOver,
+    toggle: toggleOver,
+  } = useSidebarOver(signs && !paletteOpen, sidebar);
+  const covered = over === "open";
 
   return (
     <NativeModeContext.Provider value={native}>
@@ -406,6 +417,7 @@ export function AppShell() {
               data-frame={phone ? "phone" : "computer"}
               data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
               data-inspector={showInspector ? "open" : "closed"}
+              {...(over === "closed" ? {} : { "data-over": over })}
               {...(menus ? {} : { "data-menus": "off" })}
               {...(resizing ? { "data-resizing": "" } : {})}
               style={
@@ -418,7 +430,7 @@ export function AppShell() {
               }
             >
               {/* The first Tab stop: past the sidebar to the page. */}
-              <a className="skip-link" href="#content">
+              <a className="skip-link" href="#content" inert={covered}>
                 Skip to the page
               </a>
               {!menus ? null : phone ? (
@@ -452,6 +464,11 @@ export function AppShell() {
                   left={path === "/" ? null : left}
                   foot={bare}
                   onCollapse={toggleSidebar}
+                  signs={signs}
+                  over={covered}
+                  onOver={toggleOver}
+                  onChoice={closeOver}
+                  sidebar={sidebar}
                   onPalette={openPalette}
                   theme={theme}
                   themeIcon={THEME_ICON[theme]}
@@ -459,7 +476,9 @@ export function AppShell() {
                 />
               )}
 
-              <div className="main" {...(bare ? { "data-bare": "" } : {})}>
+              {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
+
+              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
