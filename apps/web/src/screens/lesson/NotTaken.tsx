@@ -73,6 +73,7 @@ export function UncheckedPanel({
   go,
   continueLabel,
   onContinue,
+  onSettings,
   motion,
   keys,
 }: {
@@ -81,6 +82,8 @@ export function UncheckedPanel({
   go?: SettingsPlace | undefined;
   continueLabel: ReactNode;
   onContinue: () => void;
+  /** The Settings button is pressed: Back comes back to the lesson. */
+  onSettings: () => void;
   motion: boolean;
   keys: boolean;
 }) {
@@ -102,7 +105,7 @@ export function UncheckedPanel({
           <Button variant="secondary" onClick={onContinue}>
             {continueLabel}
           </Button>
-          {go ? <SettingsButton go={go} /> : null}
+          {go ? <SettingsButton go={go} onGo={onSettings} /> : null}
           <Button variant="primary" size="lg" type="submit" form={`ex-form-${exerciseId}`}>
             Check {keys ? <EnterKey /> : null}
           </Button>

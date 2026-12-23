@@ -27,11 +27,11 @@ import { usePracticeOverview } from "./practiceOverview.js";
 import { plural } from "../format.js";
 import { useTodayView } from "./today/useTodayView.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Skill } from "@app/core";
-import { cameBackFromTopic, clearLesson, rememberTopicEntry } from "./practiceReturn.js";
+import { cameBackToLesson, clearLesson, rememberLessonEntry } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
@@ -92,14 +92,14 @@ function PracticeSession({
   /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
 }) {
-  // Only a lesson left for a grammar page goes on where it was: Back brings its own entry.
+  // Only a lesson left through its own link goes on where it was: Back brings its own entry.
   const focusKey = focus?.join(",") ?? "";
   const entry = useRouterState({ select: (s) => s.location.state.__TSR_key });
   const [phase, setPhase] = useState<Phase>(() =>
-    cameBackFromTopic(entry) ? resumed(focusKey) : { name: "start" },
+    cameBackToLesson(entry) ? resumed(focusKey) : { name: "start" },
   );
   // Once: left another way after that, the lesson is over.
-  useEffect(() => rememberTopicEntry(undefined), []);
+  useEffect(() => rememberLessonEntry(undefined), []);
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
   const quiet = useNoServer();
@@ -222,9 +222,22 @@ function PracticeSession({
       }),
       replace: true,
     });
-  const leave = useLeaveLesson();
   // The address opened the lesson (?start=1, or one that goes on), not Start on this page.
   const [opened, setOpened] = useState(() => phase.name === "session");
+  // Practice in the menu leads from a lesson's end to this page, also where the address stays.
+  const router = useRouter();
+  const ended = phase.name === "summary";
+  useEffect(() => {
+    if (!ended) return;
+    return router.subscribe("onBeforeNavigate", ({ toLocation: { pathname, search, hash } }) => {
+      const { words, start } = search as { words?: string; start?: string };
+      // With a hash it is "Skip to the page", which stays here.
+      if (pathname !== "/practice" || words || start || hash) return;
+      setOpened(false);
+      setPhase({ name: "start" });
+    });
+  }, [ended, router]);
+  const leave = useLeaveLesson();
   const saved = useLessonSaved();
   const finish = (answered: Answered[], skipped: number) => {
     clearLesson();

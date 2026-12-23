@@ -42,7 +42,7 @@ import { useBackClose } from "../../shell/backStack.js";
 import { useNoMenus } from "../../shell/pages.js";
 import { useShell } from "../../shell/ShellContext.js";
 import { lessonCounts } from "../lessonCounts.js";
-import { rememberPracticeReturn, rememberTopicEntry } from "../practiceReturn.js";
+import { rememberPracticeReturn, rememberLessonEntry } from "../practiceReturn.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -223,7 +223,7 @@ export function Session({
         onOpen: () => {
           // Back on the topic comes back here, to this exercise.
           const { pathname, search, state } = router.state.location;
-          rememberTopicEntry(state.__TSR_key);
+          rememberLessonEntry(state);
           rememberPracticeReturn(
             page.id,
             search as Record<string, string>,
@@ -271,6 +271,7 @@ export function Session({
             go={checkFailed.go}
             continueLabel={last ? "Finish" : "Continue"}
             onContinue={goOnUnchecked}
+            onSettings={() => rememberLessonEntry(router.state.location.state)}
             motion={moving(feel)}
             keys={feel.keysForAnswers}
           />
