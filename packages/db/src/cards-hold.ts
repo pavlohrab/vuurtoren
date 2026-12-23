@@ -89,7 +89,7 @@ export function changesHold(card: HoldState, files: readonly ImportedHold[]): bo
 }
 
 /** The hold of a card after an import, or undefined when the file is an older one. */
-export function holdAfter(
+function holdAfter(
   card: HoldState,
   files: readonly ImportedHold[],
   at: number,
