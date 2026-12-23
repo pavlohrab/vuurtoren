@@ -55,35 +55,58 @@ export function stopGoals(
   return { stop, words, grammar, reading, done };
 }
 
-/**
- * The route. The learner is at the highest stop they started at or moved to, so it never goes back.
- * `reached` has the first time each stop was seen with its goals done.
- */
-export function routeState(input: {
+/** Where the learner started, the moves on, and the first time each stop was seen done. */
+export interface RouteSteps {
   start: StopLevel;
-  moves: readonly { to: StopLevel; at: number }[];
-  goals: Record<StopLevel, StopGoals>;
+  moves: readonly { from: StopLevel; to: StopLevel; at: number }[];
   reached: Partial<Record<StopLevel, number>>;
-}): RouteState {
-  const { start, moves, goals, reached } = input;
-  const from = STOPS.indexOf(start);
-  const at = Math.max(from, ...moves.map((m) => STOPS.indexOf(m.to)));
+}
 
-  const statusOf = (i: number): StopStatus => {
-    if (i < from) return "skipped";
-    if (i < at) return reached[STOPS[i]!] === undefined ? "left" : "reached";
+/**
+ * The stop where the learner is: the highest one they started at or moved to, so a move never takes
+ * it back. Before the first move a lower start level does.
+ */
+export function placeOf({ start, moves }: Pick<RouteSteps, "start" | "moves">): StopLevel {
+  return STOPS[Math.max(...[start, ...moves.map((m) => m.to)].map((s) => STOPS.indexOf(s)))]!;
+}
+
+/**
+ * What a stop behind the learner is. A stop they reached or moved on from stays so when the start
+ * level goes up later.
+ */
+function behind(stop: StopLevel, { start, moves, reached }: RouteSteps) {
+  if (reached[stop] !== undefined) return "reached";
+  const passed = STOPS.indexOf(stop) >= STOPS.indexOf(start) || moves.some((m) => m.from === stop);
+  return passed ? "left" : "skipped";
+}
+
+/** The stops the learner moved on from before their goals were done, the first one first. */
+export function leftStops(steps: RouteSteps): StopLevel[] {
+  return STOPS.slice(0, STOPS.indexOf(placeOf(steps))).filter((s) => behind(s, steps) === "left");
+}
+
+/** The route: every stop, what it is to the learner, and its goals. */
+export function routeState(
+  input: RouteSteps & { goals: Record<StopLevel, StopGoals> },
+): RouteState {
+  const { start, goals, reached } = input;
+  const place = placeOf(input);
+  const at = STOPS.indexOf(place);
+
+  const statusOf = (stop: StopLevel, i: number): StopStatus => {
+    if (i < at) return behind(stop, input);
     if (i === at) return "current";
+    if (i > at + 1) return "later";
     // With words in Anki a stop is never reached, and its goals open the next one all the same.
-    const before = STOPS[i - 1]!;
-    return reached[before] !== undefined || goals[before].done ? "open" : "later";
+    return reached[place] !== undefined || goals[place].done ? "open" : "later";
   };
 
   return {
-    place: STOPS[at]!,
+    place,
     start,
     stops: STOPS.map((stop, i) => ({
       stop,
-      status: statusOf(i),
+      status: statusOf(stop, i),
       reachedAt: reached[stop] ?? null,
       goals: goals[stop],
     })),

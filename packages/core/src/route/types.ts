@@ -24,7 +24,7 @@ export interface StopGoals {
 }
 
 /**
- * - `skipped`: below the stop where the learner started.
+ * - `skipped`: below the stop where the learner started, never reached and never moved on from.
  * - `reached`: behind the learner, with its goals done at some time.
  * - `left`: behind the learner, and its goals were never seen done. They stay open.
  * - `current`: where the learner is.

@@ -4,7 +4,7 @@ import { topicScore } from "../practice/grammarScore.js";
 import type { WordRungRow } from "../practice/ladder.js";
 import { wordsGoal } from "../today/goal.js";
 import type { StopLevel } from "../today/types.js";
-import { READING_WORDS, STOP_NAMES, routeState, stopGoals } from "./goals.js";
+import { READING_WORDS, STOP_NAMES, leftStops, routeState, stopGoals } from "./goals.js";
 import type { TextRead } from "./reading.js";
 import { STOPS, type StopGoals } from "./types.js";
 
@@ -232,13 +232,13 @@ describe("the route", () => {
   });
 
   it("placement at B1 skips A1 and A2", () => {
-    const o = { start: "B1", moves: [{ to: "B2", at: T1 }] } as const;
+    const o = { start: "B1", moves: [{ from: "B1", to: "B2", at: T1 }] } as const;
     expect(statuses(o)).toEqual(["skipped", "skipped", "left", "current"]);
     expect(statuses({ ...o, reached: { B1: T1 } })[2]).toBe("reached");
   });
 
   it("a stop left before its goals were done keeps them open, and is reached later", () => {
-    const o = { ...base, moves: [{ to: "B1", at: T1 }] } as const;
+    const o = { ...base, moves: [{ from: "A2", to: "B1", at: T1 }] } as const;
     expect(routeState(o).stops[1]).toEqual({
       stop: "A2",
       status: "left",
@@ -257,8 +257,8 @@ describe("the route", () => {
 
   it("the place is the highest stop, whatever the order of the moves", () => {
     const moves = [
-      { to: "B1", at: T2 },
-      { to: "A2", at: T1 },
+      { from: "A2", to: "B1", at: T2 },
+      { from: "A1", to: "A2", at: T1 },
     ] as const;
     expect(routeState({ ...base, start: "A1", moves }).place).toBe("B1");
     expect(routeState({ ...base, start: "A1", moves: [...moves].reverse() }).place).toBe("B1");
@@ -266,7 +266,7 @@ describe("the route", () => {
   });
 
   it("at the last stop everything is behind you, reached or not", () => {
-    const moves = [{ to: "B2", at: T2 }] as const;
+    const moves = [{ from: "B1", to: "B2", at: T2 }] as const;
     const r = routeState({ ...base, start: "A1", moves, reached: { A1: T1, B2: T2 } });
     expect(r.stops.map((s) => s.status)).toEqual(["reached", "left", "left", "current"]);
     expect(r.stops[3]!.reachedAt).toBe(T2);
@@ -275,6 +275,35 @@ describe("the route", () => {
   it("words in Anki: goals done open the next stop, and the stop is not reached", () => {
     const o = { goals: { ...goals, A2: { ...goalsOf("A2", true), words: null } } };
     expect(statuses(o)).toEqual(["skipped", "current", "open", "later"]);
-    expect(statuses({ ...o, moves: [{ to: "B1", at: T1 }] })[1]).toBe("left");
+    expect(statuses({ ...o, moves: [{ from: "A2", to: "B1", at: T1 }] })[1]).toBe("left");
+  });
+
+  it("a higher start level takes nothing away: reached stays reached, left stays left", () => {
+    const moves = [
+      { from: "A1", to: "A2", at: T1 },
+      { from: "A2", to: "B1", at: T2 },
+    ] as const;
+    const raised = routeState({ ...base, start: "B2", moves, reached: { A1: T1 } });
+    expect(raised.stops.map((s) => s.status)).toEqual(["reached", "left", "skipped", "current"]);
+    expect(raised.stops[0]!.reachedAt).toBe(T1);
+    expect(leftStops({ start: "B2", moves, reached: { A1: T1 } })).toEqual(["A2"]);
+    // Reached, and never moved on from.
+    expect(statuses({ start: "B1", reached: { A1: T1 } })).toEqual([
+      "reached",
+      "skipped",
+      "current",
+      "later",
+    ]);
+  });
+
+  it("only the next stop is open, whatever is done further on", () => {
+    const done = { goals: withA2(true), start: "A1" } as const;
+    expect(statuses(done)).toEqual(["current", "later", "later", "later"]);
+    expect(statuses({ start: "A1", reached: { A2: T1 } })).toEqual([
+      "current",
+      "later",
+      "later",
+      "later",
+    ]);
   });
 });
