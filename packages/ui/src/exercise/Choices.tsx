@@ -1,0 +1,72 @@
+import type { Exercise } from "@app/core";
+import { cn } from "../cn.js";
+import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { type Mode, SpeakButton } from "./shared.js";
+
+interface ChoicesProps {
+  e: Exercise;
+  mode: Mode;
+  choices: readonly string[];
+  answered: boolean;
+  submitted: ExerciseCardProps["submitted"];
+  submit: (answer: string) => void;
+  onSpeak: ExerciseCardProps["onSpeak"];
+  say: (text: string, rate?: number) => void;
+}
+
+/** The answers to pick from, de or het among them. */
+export function Choices({
+  e,
+  mode,
+  choices,
+  answered,
+  submitted,
+  submit,
+  onSpeak,
+  say,
+}: ChoicesProps) {
+  return (
+    <div
+      className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
+      role="group"
+      aria-label="Answers"
+    >
+      {choices.map((c, i) => {
+        const state = !answered
+          ? undefined
+          : c === e.answer
+            ? "right"
+            : c === submitted
+              ? "wrong"
+              : "idle";
+        const choice = (
+          <button
+            key={c}
+            type="button"
+            className={cn("ex-choice", state && `ex-choice--${state}`)}
+            disabled={answered}
+            onClick={() => submit(c)}
+          >
+            <kbd className="ex-key">{i + 1}</kbd>
+            <span className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}>
+              {c}
+            </span>
+          </button>
+        );
+        return e.kind === "word-choice" && onSpeak ? (
+          <div key={c} className="ex-choice-with-audio">
+            {choice}
+            <SpeakButton onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)} word={c} />
+          </div>
+        ) : (
+          choice
+        );
+      })}
+    </div>
+  );
+}
+
+/** Choices are Dutch words for the reverse and cloze exercises; English meanings otherwise. */
+function dutchChoice(e: Exercise): boolean {
+  return e.kind !== "meaning-choice";
+}

@@ -22,10 +22,11 @@ import { Button } from "./Button.js";
 import type { MicPlace } from "./microphone.js";
 import { SayIt } from "./SayIt.js";
 import { flipFrom as flyFrom } from "./motion.js";
-import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
+import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
+import { Result } from "./exercise/Result.js";
 import {
   bare,
   fold,
@@ -34,6 +35,7 @@ import {
   SpeakButton,
   useTabbed,
 } from "./exercise/shared.js";
+import { AnswerFoot, Typed } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
 
@@ -222,17 +224,7 @@ export function ExerciseCard({
       const n = at === "last" ? cur.length - 1 : at;
       return cur.filter((_, m) => m !== n);
     });
-  /** The word for a right answer, a different one now and then. */
-  const praise =
-    streak >= 5
-      ? `${streak} right in a row`
-      : PRAISE[(e.id.length + e.id.charCodeAt(e.id.length - 1)) % PRAISE.length]!;
   const missed = !!feedback && !feedback.correct;
-  // A typed answer a letter or two off is "Almost".
-  const typedMiss =
-    missed && (mode === "typed" || mode === "dictation") && !!submitted && e.kind !== "use";
-  const off = typedMiss ? editDistance(norm(submitted), norm(e.answer)) : 99;
-  const almost = typedMiss && off > 0 && off <= 2;
   /** The speaker pulses while the card says something. */
   const [saying, setSaying] = useState(false);
   const sayTimer = useRef<number | undefined>(undefined);
@@ -664,48 +656,16 @@ export function ExerciseCard({
       ) : null}
 
       {mode === "choice" || mode === "gender" ? (
-        <div
-          className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
-          role="group"
-          aria-label="Answers"
-        >
-          {choices.map((c, i) => {
-            const state = !answered
-              ? undefined
-              : c === e.answer
-                ? "right"
-                : c === submitted
-                  ? "wrong"
-                  : "idle";
-            const choice = (
-              <button
-                key={c}
-                type="button"
-                className={cn("ex-choice", state && `ex-choice--${state}`)}
-                disabled={answered}
-                onClick={() => submit(c)}
-              >
-                <kbd className="ex-key">{i + 1}</kbd>
-                <span
-                  className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}
-                >
-                  {c}
-                </span>
-              </button>
-            );
-            return e.kind === "word-choice" && onSpeak ? (
-              <div key={c} className="ex-choice-with-audio">
-                {choice}
-                <SpeakButton
-                  onClick={() => say(c === e.answer ? (e.prompt.speak ?? c) : c)}
-                  word={c}
-                />
-              </div>
-            ) : (
-              choice
-            );
-          })}
-        </div>
+        <Choices
+          e={e}
+          mode={mode}
+          choices={choices}
+          answered={answered}
+          submitted={submitted}
+          submit={submit}
+          onSpeak={onSpeak}
+          say={say}
+        />
       ) : null}
 
       {mode === "scramble" ? (
@@ -821,345 +781,71 @@ export function ExerciseCard({
       ) : null}
 
       {mode === "typed" || mode === "dictation" ? (
-        <form className="ex-typed" id={`ex-form-${e.id}`} onSubmit={onTypedSubmit}>
-          {hintText ? (
-            <p className="ex-letters ex-dutch" lang="nl" aria-live="polite">
-              {hintText}
-            </p>
-          ) : null}
-          {blocksShown && e.prompt.blocks ? (
-            <p className="ex-blocks" aria-live="polite">
-              <span className="ex-blocks-k">Words you could use:</span>{" "}
-              {e.prompt.blocks.map((b) => (
-                <span key={b} className="ex-block ex-dutch" lang="nl">
-                  {b}
-                </span>
-              ))}
-            </p>
-          ) : null}
-          <input
-            ref={inputRef}
-            className="k-input ex-input ex-dutch"
-            lang="nl"
-            aria-label="Your answer"
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            value={text}
-            readOnly={answered || checking}
-            onChange={(ev) => setText(ev.target.value)}
-            onKeyDown={(ev) => {
-              if (checking) return;
-              if (ev.key === "?") {
-                ev.preventDefault();
-                revealHint();
-              } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {
-                // Submit explicitly rather than relying on implicit form submission.
-                ev.preventDefault();
-                ev.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-        </form>
+        <Typed
+          e={e}
+          onTypedSubmit={onTypedSubmit}
+          hintText={hintText}
+          blocksShown={blocksShown}
+          inputRef={inputRef}
+          text={text}
+          setText={setText}
+          answered={answered}
+          checking={checking}
+          revealHint={revealHint}
+        />
       ) : null}
       {!answered ? notice : null}
 
       {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
-        <div className="ex-foot">
-          {mode === "scramble" ? (
-            <Button
-              variant="secondary"
-              className="ex-hint-btn"
-              onClick={nextTile}
-              aria-label="Place the next word"
-            >
-              Hint <kbd className="ex-key">?</kbd>
-            </Button>
-          ) : e.kind !== "use" ? (
-            <Button
-              variant="secondary"
-              className="ex-hint-btn"
-              onClick={revealHint}
-              aria-label={lastStep ? "Show the answer" : "Reveal a letter"}
-            >
-              {hintLabel} <kbd className="ex-key">?</kbd>
-            </Button>
-          ) : e.prompt.blocks && !blocksShown && !starterUsed ? (
-            // The lighter help first: a few words to build with. It counts as help.
-            <Button
-              variant="secondary"
-              className="ex-hint-btn"
-              onClick={() => {
-                setBlocksShown(true);
-                setHints((h) => Math.max(h, 1));
-                inputRef.current?.focus();
-              }}
-            >
-              Give me some words
-            </Button>
-          ) : e.prompt.starter && !starterUsed ? (
-            // A step before writing alone: the start of a sentence to finish. Taking it counts as
-            // help, so the answer counts less than one written alone.
-            <Button
-              variant="secondary"
-              className="ex-hint-btn"
-              onClick={() => {
-                setText(`${e.prompt.starter} `);
-                setStarterUsed(true);
-                setHints((h) => h + 1);
-                inputRef.current?.focus();
-              }}
-            >
-              Help me start
-            </Button>
-          ) : null}
-          {mode === "scramble" ? (
-            // On a computer the band says how the tiles work.
-            <p className="ex-foot-keys k-keyhint">
-              Click a tile or press its number. <kbd className="ex-key">⌫</kbd> takes one back.
-            </p>
-          ) : null}
-          {mode === "scramble" ? (
-            <Button
-              variant="primary"
-              className="ex-check"
-              disabled={picked.length === 0}
-              onClick={() => submit(scrambleAnswer())}
-            >
-              Check{" "}
-              <kbd className="ex-key" aria-hidden>
-                Enter
-              </kbd>
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              className="ex-check"
-              type="submit"
-              form={`ex-form-${e.id}`}
-              disabled={checking || !text.trim()}
-            >
-              {checking ? <span role="status">Checking your sentence…</span> : "Check"}{" "}
-              <kbd className="ex-key" aria-hidden>
-                Enter
-              </kbd>
-            </Button>
-          )}
-        </div>
+        <AnswerFoot
+          e={e}
+          mode={mode}
+          nextTile={nextTile}
+          revealHint={revealHint}
+          lastStep={lastStep}
+          hintLabel={hintLabel}
+          blocksShown={blocksShown}
+          starterUsed={starterUsed}
+          setBlocksShown={setBlocksShown}
+          setStarterUsed={setStarterUsed}
+          setHints={setHints}
+          setText={setText}
+          inputRef={inputRef}
+          picked={picked}
+          submit={submit}
+          scrambleAnswer={scrambleAnswer}
+          checking={checking}
+          text={text}
+        />
       ) : null}
 
       {feedback ? (
-        <div
-          className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
-          data-writing-feedback={e.kind === "use" ? "" : undefined}
-          role="status"
-          aria-live="polite"
-          ref={e.kind === "use" ? writingFeedback : undefined}
-        >
-          <p className="ex-verdict">
-            {feedback.correct ? (
-              // A tick that pops and draws itself.
-              <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
-                <circle cx="20" cy="20" r="20" />
-                <path d="M12 21 l6 6 l11 -13" />
-              </svg>
-            ) : (
-              // A soft × that wobbles in, never a buzzer.
-              <svg className="ex-x" viewBox="0 0 28 28" aria-hidden>
-                <circle cx="14" cy="14" r="12.5" />
-                <path d="M10 10 l8 8 M18 10 l-8 8" />
-              </svg>
-            )}
-            {feedback.correct && !betterSentence
-              ? praise
-              : almost || (feedback.correct && betterSentence)
-                ? "Almost"
-                : "Not quite"}
-          </p>
-          <p className="ex-strip-dutch ex-dutch" lang="nl">
-            {onSpeak ? (
-              <SpeakButton
-                onClick={() => say(resultSpeech)}
-                {...(spoken.sentence ? { label: "Play the sentence" } : { word: resultSpeech })}
-              />
-            ) : null}
-            <span>
-              {typedMiss && resultDutch === e.answer ? (
-                // The answer is the whole line: show it once, letter by letter.
-                <LetterDiff answer={e.answer} given={submitted ?? ""} />
-              ) : submitted &&
-                ((!feedback.correct &&
-                  (mode === "scramble" || mode === "dictation" || mode === "say")) ||
-                  betterSentence) ? (
-                <MarkedSentence answer={resultDutch} given={submitted} />
-              ) : onWord ? (
-                <WordText
-                  text={resultDutch}
-                  onWord={(form, el) => onWord(form, e.prompt.sentence ?? resultDutch, el)}
-                />
-              ) : (
-                resultDutch
-              )}
-            </span>
-            {onSpeak ? (
-              <kbd className="ex-key ex-space-key" aria-hidden>
-                Space
-              </kbd>
-            ) : null}
-          </p>
-          {typedMiss && resultDutch !== e.answer ? (
-            <p className="ex-dutch" lang="nl">
-              <LetterDiff answer={e.answer} given={submitted ?? ""} />
-            </p>
-          ) : !typedMiss &&
-            resultDutch !== e.answer &&
-            !feedback.correct &&
-            e.kind !== "use" &&
-            // "het jaar" above has the answer.
-            e.kind !== "gender" ? (
-            <p>
-              Answer:{" "}
-              <strong className="ex-dutch" lang="nl">
-                {e.answer}
-              </strong>
-            </p>
-          ) : null}
-          {missed && comesBack ? (
-            <p className="ex-back">↻ It comes back at the end of the lesson</p>
-          ) : null}
-          {e.prompt.translation ? <p className="ex-translation">{e.prompt.translation}</p> : null}
-          {feedback.note ? <p>{feedback.note}</p> : null}
-          {e.explanation ? (
-            <p className="ex-explanation">
-              {e.explanation}
-              {topic && !feedback.correct ? (
-                <>
-                  {" "}
-                  <button type="button" className="ex-topic" onClick={topic.onOpen}>
-                    More about {topic.title}
-                  </button>
-                </>
-              ) : null}
-            </p>
-          ) : null}
-          {e.metIn ? (
-            <p className="ex-metin">
-              Where you met it:{" "}
-              <span className="ex-dutch" lang="nl">
-                {e.metIn.text}
-              </span>
-            </p>
-          ) : null}
-          {e.kind === "say" && !feedback.correct && (onTryAgain || onSaidRight) ? (
-            <div className="ex-actions">
-              {onTryAgain ? (
-                <Button variant="secondary" onClick={onTryAgain}>
-                  Try again
-                </Button>
-              ) : null}
-              {onSaidRight ? (
-                <Button variant="ghost" onClick={onSaidRight}>
-                  I said it right
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-          {feedback.correct ? (
-            <span className="ex-sparks" aria-hidden>
-              {Array.from({ length: 10 }, (_, i) => (
-                <i
-                  key={i}
-                  style={
-                    {
-                      "--x": `${Math.round(Math.cos((i / 9) * Math.PI + Math.PI) * 110)}px`,
-                      "--y": `${-50 - ((i * 37) % 80)}px`,
-                      "--d": `${0.12 + ((i * 7) % 5) * 0.04}s`,
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-            </span>
-          ) : null}
-          {onAnother ? (
-            <Button variant="ghost" className="ex-another" onClick={onAnother}>
-              Another example
-            </Button>
-          ) : null}
-          <Button variant="primary" className="ex-continue" onClick={onContinue}>
-            {missed && continueLabel === "Continue" ? "Got it" : continueLabel}{" "}
-            <kbd className="ex-key" aria-hidden>
-              Enter
-            </kbd>
-          </Button>
-        </div>
+        <Result
+          e={e}
+          feedback={feedback}
+          mode={mode}
+          streak={streak}
+          missed={missed}
+          submitted={submitted}
+          betterSentence={betterSentence}
+          writingFeedback={writingFeedback}
+          onSpeak={onSpeak}
+          say={say}
+          resultSpeech={resultSpeech}
+          spoken={spoken}
+          resultDutch={resultDutch}
+          onWord={onWord}
+          comesBack={comesBack}
+          topic={topic}
+          onTryAgain={onTryAgain}
+          onSaidRight={onSaidRight}
+          onAnother={onAnother}
+          onContinue={onContinue}
+          continueLabel={continueLabel}
+        />
       ) : null}
     </section>
   );
-}
-
-/** The right sentence with the words that differ from the learner's underlined, place by place. */
-function MarkedSentence({ answer, given }: { answer: string; given: string }) {
-  const theirs = given.split(/\s+/).filter(Boolean).map(fold);
-  const words = answer.split(/(\s+)/);
-  let n = -1;
-  return (
-    <>
-      {words.map((w, i) => {
-        if (/^\s+$/.test(w) || !w) return w;
-        n++;
-        return fold(w) === theirs[n] ? (
-          <span key={i}>{w}</span>
-        ) : (
-          <u key={i} className="ex-diff">
-            {w}
-          </u>
-        );
-      })}
-    </>
-  );
-}
-
-/** The right word letter by letter: green where it was right, red where it wasn't. */
-function LetterDiff({ answer, given }: { answer: string; given: string }) {
-  return (
-    <span className="ex-diff ex-letter-diff" aria-label={`Answer: ${answer}`}>
-      {[...answer].map((ch, k) => (
-        <span
-          key={k}
-          className={given[k]?.toLowerCase() === ch.toLowerCase() ? "ok" : "no"}
-          style={{ animationDelay: `${0.3 + k * 0.05}s` }}
-        >
-          {/* Each letter is its own box when it moves: a plain space would collapse. */}
-          {ch === " " ? " " : ch}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Lower case, no spaces at the ends: for "how far off" a typed answer is. */
-const norm = (x: string | null | undefined) => (x ?? "").trim().toLowerCase();
-
-/** Letters to add, drop, change or swap to get from `a` to `b` (a swap counts once). */
-function editDistance(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++) {
-      const c = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + c);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
-        v = Math.min(v, d[i - 2]![j - 2]! + 1);
-      d[i]![j] = v;
-    }
-  return d[a.length]![b.length]!;
-}
-
-const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;
-
-/** Choices are Dutch words for the reverse and cloze exercises; English meanings otherwise. */
-function dutchChoice(e: Exercise): boolean {
-  return e.kind !== "meaning-choice";
 }
 
 export interface ExerciseProgressProps {
