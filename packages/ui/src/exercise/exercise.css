@@ -329,8 +329,9 @@
   min-width: 0;
   color: var(--ink-muted);
 }
+/* Marked as Dutch for a screen reader, in the title's own letters. */
 :root .k-lesson .ex-ask [lang="nl"] {
-  font-family: var(--font-reading);
+  font-family: inherit;
 }
 .ex-slot {
   width: 74px;
