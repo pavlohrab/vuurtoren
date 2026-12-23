@@ -1,16 +1,23 @@
-/* The line for a hard text and the line of Cloze (element 13's notice line). They float over the
-   top of the text and take no room, so no line moves when one comes or goes. */
-.reader-notes {
+/* What floats over the foot of the page (ReaderBottom): the line for a hard text, the line of
+   Cloze (element 13's notice line) and under them Show grammar's chip. It takes no room, so no
+   line moves when one comes or goes. The word card and the sheets lie over it. */
+.reader-bottom {
   position: relative;
-  z-index: 5;
+  z-index: 17;
   flex: none;
   height: 0;
 }
-.reader-notes-body {
+.reader-bottom-body {
   position: absolute;
-  top: 8px;
+  bottom: 0;
   left: 16px;
   right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reader-notes {
+  width: 100%;
   max-width: 42rem;
   margin-inline: auto;
   background: var(--bg);
@@ -18,16 +25,25 @@
 }
 .reader-notes .k-noteline {
   margin: 0;
+}
+/* The look's own rule for a notice takes the sides off. */
+:root .reader-notes[data-look] .k-noteline {
   padding-inline: 16px;
+}
+/* A toast stands above them. */
+:root:has(.reader-bottom) .k-toast-viewport {
+  bottom: max(calc(16px + var(--safe-bottom, 0px)), calc(var(--reader-bottom, 0px) + 8px));
 }
 /* The choices of a note sit a finger apart. */
 .reader-hard .k-noteline-body {
   column-gap: 20px;
 }
 @media (max-width: 699px), (max-height: 559px) {
-  /* Under the margin row, where the text starts. */
-  .reader-page[data-book] > .reader-notes .reader-notes-body {
-    top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+  /* Above the phone's own bar. */
+  .reader-bottom-body {
+    bottom: var(--safe-bottom, 0px);
+    left: 8px;
+    right: 8px;
   }
 }
 

@@ -26,6 +26,25 @@ const READING_KEYS = new Set([
 export const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/**
+ * Show grammar's ‹ › moved the text: the phone's bars stay until a touch, the wheel or a key that
+ * is not on the chip. Its caller sets it.
+ */
+export function useKeptBars() {
+  const kept = useRef(false);
+  useEffect(() => {
+    const drop = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest(".gfocus"))) kept.current = false;
+    };
+    const events = ["pointerdown", "wheel", "keydown"] as const;
+    for (const name of events) window.addEventListener(name, drop, true);
+    return () => {
+      for (const name of events) window.removeEventListener(name, drop, true);
+    };
+  }, []);
+  return kept;
+}
+
 /** The bar, its ⋯ and its bookmark button (null without bookmarks on this device). */
 export interface BarRefs {
   barRef: RefObject<HTMLElement | null>;
@@ -168,11 +187,15 @@ export function useBars({
       }, CONTROLS_IDLE_MS);
     };
     later();
-    const bar = barRef.current;
-    bar?.addEventListener("pointerdown", later);
+    // A touch on the bar, or on Show grammar's chip, which goes with it.
+    const touched = (e: Event) => {
+      const on = e.target;
+      if (on instanceof Element && (barRef.current?.contains(on) || on.closest(".gfocus"))) later();
+    };
+    window.addEventListener("pointerdown", touched);
     return () => {
       window.clearTimeout(timer);
-      bar?.removeEventListener("pointerdown", later);
+      window.removeEventListener("pointerdown", touched);
     };
   }, [flow, bare, toolsInUse]);
   // On a computer the bar's reading tools fade after a few seconds of reading and come back on

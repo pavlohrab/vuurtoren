@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { SegmentPlan } from "@app/core";
 import { Button, NoticeLine, PageHead, type ReaderMode, Skeleton } from "@app/ui";
@@ -33,6 +33,25 @@ function Back({ className }: { className: string }) {
   );
 }
 
+/** Bars where the text comes; after 5 seconds also the way back. */
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="reader-page">
+      <div className="stack reader-loading" data-look="0.5">
+        <Skeleton style={{ height: 24 }} />
+        <Skeleton style={{ height: 24 }} />
+        <Skeleton style={{ height: 24, width: "70%" }} />
+        {slow ? <Back className="k-link" /> : null}
+      </div>
+    </div>
+  );
+}
+
 /** What shows when the text cannot be read yet, or at all. */
 export function ReaderStates({
   reading,
@@ -48,6 +67,8 @@ export function ReaderStates({
   errorDetails: string | undefined;
 }) {
   const data = reading.data;
+  /** Word help was asked for again: its button keeps its place while it runs. */
+  const [retried, setRetried] = useState(false);
   // A failed background refetch keeps the text on screen; only a failed first load is a state.
   const failed = reading.isError && !data;
   if (failed && waiting) {
@@ -79,15 +100,7 @@ export function ReaderStates({
     );
   }
   if (failed || reading.isPending || (data && !plan && data.plans.length > 0)) {
-    return (
-      <div className="reader-page">
-        <div className="stack reader-loading">
-          <Skeleton style={{ height: 24 }} />
-          <Skeleton style={{ height: 24 }} />
-          <Skeleton style={{ height: 24, width: "70%" }} />
-        </div>
-      </div>
-    );
+    return <Loading />;
   }
   if (data?.analysisPending) {
     return (
@@ -97,15 +110,22 @@ export function ReaderStates({
             title={<span lang={data.text.lang}>{data.text.title}</span>}
             back={<Back className="reader-state-back" />}
           />
-          {reading.isFetching ? (
-            <NoticeLine>Preparing word help…</NoticeLine>
-          ) : (
-            <NoticeLine
-              action={{ label: "Try word help again", onAct: () => void reading.refetch() }}
-            >
-              Word help is unavailable for now.
-            </NoticeLine>
-          )}
+          <NoticeLine
+            {...(reading.isFetching && !retried
+              ? {}
+              : {
+                  action: {
+                    label: "Try word help again",
+                    onAct: () => {
+                      if (reading.isFetching) return;
+                      setRetried(true);
+                      void reading.refetch();
+                    },
+                  },
+                })}
+          >
+            {reading.isFetching ? "Preparing word help…" : "Word help is unavailable for now."}
+          </NoticeLine>
           <div lang={data.text.lang} className="reader-plain-content">
             {data.text.content}
           </div>

@@ -155,24 +155,23 @@ export function useReaderGrammar({
     [marks],
   );
   const openMarkData = openMark ? marks.get(openMark.sent) : undefined;
-  // Focus topic: its hits on the pages near the reader (`grammarPages`), in text order (for the
-  // highlighting and ‹ ›).
+  // Focus topic: its hits in the whole text, in text order (for the highlighting and ‹ ›).
   const focusHits = useMemo(
-    () =>
-      focusTopic
-        ? hitsForTopic(hits, focusTopic).filter((h) => h.tokens.some((i) => pageTokens.has(i)))
-        : [],
-    [focusTopic, hits, pageTokens],
+    () => (focusTopic ? hitsForTopic(hits, focusTopic) : []),
+    [focusTopic, hits],
   );
   const spotlights = useMemo(() => {
-    const shown = focusTopic ? focusHits : (openMarkData?.hits ?? []);
+    // The pages near the reader are marked, and the place ‹ › lead to wherever it is.
+    const shown = focusTopic
+      ? focusHits.filter((h, k) => k === hitIndex || h.tokens.some((i) => pageTokens.has(i)))
+      : (openMarkData?.hits ?? []);
     if (shown.length === 0) return undefined;
     const label = focusTopic?.title ?? openMarkData?.topic.title ?? "";
     const out = new Map<number, string>();
     for (const h of shown) for (const i of h.tokens) out.set(i, label);
     return out;
-  }, [focusTopic, focusHits, openMarkData]);
-  // The pages near the reader change as they read: the hit jumped to stays the same one.
+  }, [focusTopic, focusHits, openMarkData, hitIndex, pageTokens]);
+  // Fresh hits can come while one is jumped to: it stays the same one.
   const [hitsWere, setHitsWere] = useState(focusHits);
   if (plan && hitsWere !== focusHits) {
     setHitsWere(focusHits);

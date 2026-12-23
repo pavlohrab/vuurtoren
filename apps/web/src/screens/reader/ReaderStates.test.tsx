@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../../services/mock.js";
@@ -97,5 +97,63 @@ describe("Simplify this part (M6)", () => {
     expect(screen.getByText("De koe is hier.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Hide" }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+const simplify = (aiSimplify: () => Promise<never>) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider services={{ ...createMockServices({ latencyMs: 0 }), aiSimplify }}>
+        <SimplifyPage text="De koe staat daar." onClose={() => {}} />
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
+
+describe("a slow text and a retry", () => {
+  it("offers the way back once a text takes longer than 5 seconds", () => {
+    vi.useFakeTimers();
+    states({ isPending: true });
+    act(() => vi.advanceTimersByTime(4900));
+    expect(screen.queryByRole("link")).toBeNull();
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByRole("link", { name: "Back to Library" })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("Try again keeps its place and the focus while it runs, over no 'Simplified part'", async () => {
+    let calls = 0;
+    simplify(async () => {
+      if (calls++ === 0) throw new Error("x");
+      return new Promise<never>(() => {});
+    });
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("Simplified part")).toBeNull();
+    await userEvent.click(again);
+    await screen.findByText("Simplifying this part…");
+    expect(again).toBeInTheDocument();
+    expect(again).toHaveFocus();
+    expect(again).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(again);
+    expect(calls).toBe(2);
+  });
+
+  it("Try word help again keeps its place and the focus while it runs", async () => {
+    const refetch = vi.fn();
+    const at = (isFetching: boolean) => (
+      <ReaderStates
+        reading={reading({ data: view({ analysisPending: true }), isFetching, refetch })}
+        plan={undefined}
+        waiting={false}
+        errorDetails={undefined}
+      />
+    );
+    const { rerender } = render(at(false));
+    const again = screen.getByRole("button", { name: "Try word help again" });
+    await userEvent.click(again);
+    rerender(at(true));
+    expect(screen.getByText("Preparing word help…")).toBeInTheDocument();
+    expect(again).toHaveFocus();
+    await userEvent.click(again);
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -168,3 +168,26 @@ describe("the chip once it is closed (F21)", () => {
     vi.useRealTimers();
   });
 });
+
+describe("the chip and a place at the foot", () => {
+  it("goes above a line it would cover, and stays put otherwise", () => {
+    const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+    let line = box(100, 120);
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains("gfocus") ? box(700, 746) : line;
+    });
+    const page = document.body.appendChild(document.createElement("div"));
+    page.innerHTML = '<div class="k-reader"><span class="k-tok--spot-current">op</span></div>';
+    chip();
+    const bar = screen.getByRole("group", { name: "Show grammar" });
+    expect(bar.style.translate).toBe("");
+    // The line ‹ › led to is at the foot: the bar stands 8 px above it.
+    line = box(720, 740);
+    act(() => void document.dispatchEvent(new Event("scroll")));
+    expect(bar.style.translate).toBe("0px -34px");
+    rect.mockRestore();
+    page.remove();
+  });
+});

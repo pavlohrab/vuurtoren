@@ -1,10 +1,6 @@
 /* Show grammar chip: the topic, "2/4" or "none", ‹ › and ×. One ruled row that floats over the
-   top of the text (RD-41, RD-42), so no line moves when it comes, goes or changes. */
+   foot of the page (ReaderBottom), so no line moves when it comes, goes or changes. */
 .gfocus {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 16px;
-  right: 16px;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -19,7 +15,7 @@
 @keyframes gfocus-in {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(6px);
   }
 }
 /* Closed, it fades out (F21); FocusChip's caller takes it off after as long. */
@@ -41,9 +37,14 @@
 @media (min-width: 700px) {
   .gfocus {
     width: max-content;
-    max-width: calc(100% - 32px);
+    max-width: 100%;
     margin-inline: auto;
   }
+}
+/* The chip goes with the bars, and in focus mode. */
+:root[data-book-bare] .gfocus,
+:root[data-reading-focus] .gfocus {
+  display: none;
 }
 .gfocus-topic {
   flex: 0 1 auto;

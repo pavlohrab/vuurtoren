@@ -1,5 +1,5 @@
 import { ChevronLeft, Maximize2, MoreHorizontal, PanelLeft, TableOfContents } from "lucide-react";
-import { type ComponentProps, type MouseEvent, type RefObject, useRef } from "react";
+import { type ComponentProps, type MouseEvent, type RefObject } from "react";
 import { type HelpLevel, helpLevel } from "@app/core";
 import { Button, type ReaderMode, Tabs } from "@app/ui";
 import type { AppServices } from "../../services/types.js";
@@ -7,7 +7,6 @@ import { useShell } from "../../shell/ShellContext.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { Ribbon } from "./annotations/Ribbon.js";
 import { ModeMenu } from "./ModeMenu.js";
-import { FocusChip, useLeaving } from "./ReaderGrammar.js";
 import { type MenuView, ReaderMenu } from "./ReaderMenu.js";
 import type { ReaderPrefs } from "./readerPrefs.js";
 import { ReadingSettings } from "./ReadingSettings.js";
@@ -98,6 +97,7 @@ export function ReaderBar({
   onMarkNotRead,
   onShortcuts,
   ribbon,
+  fromChipRef,
 }: BarRefs & {
   textId: string;
   title: string;
@@ -149,14 +149,12 @@ export function ReaderBar({
   onShortcuts: () => void;
   /** Null without bookmarks on this device. */
   ribbon: RibbonState | null;
-}) {
   /** The picker was opened by the chip's topic: closing it gives the focus back there. */
-  const fromChip = useRef(false);
-  const { value: topic, count, current, canStep } = grammar;
-  const chip = useLeaving(topic ? { topic, count, current, canStep } : null);
+  fromChipRef: RefObject<boolean>;
+}) {
   const backToChip = (e: Event) => {
-    if (!fromChip.current) return;
-    fromChip.current = false;
+    if (!fromChipRef.current) return;
+    fromChipRef.current = false;
     // Not after "Stop showing grammar": the chip is gone, and ⋯ takes the focus.
     const topic = document.querySelector<HTMLElement>(".gfocus:not([data-leaving]) .gfocus-topic");
     if (!topic) return;
@@ -201,19 +199,6 @@ export function ReaderBar({
           </span>
         </div>
       </div>
-      {chip.shown ? (
-        <FocusChip
-          leaving={chip.gone}
-          {...chip.shown}
-          onStep={grammar.onStep}
-          onClear={() => grammar.onChange(null)}
-          onChange={() => {
-            fromChip.current = true;
-            onMenuView("grammar");
-            onMenuOpen(true);
-          }}
-        />
-      ) : null}
       <span className="rbar-modes">
         <Tabs
           aria-label="Reading mode"

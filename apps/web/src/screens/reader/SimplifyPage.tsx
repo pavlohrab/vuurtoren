@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { SegmentPlan } from "@app/core";
 import { Button, Sheet, Spinner } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -14,6 +15,8 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
   const services = useServices();
   const simplify = useMutation({ mutationFn: () => services.aiSimplify(text) });
   const started = useRef(false);
+  /** Try again was pressed: it keeps its place, and the focus, while it runs. */
+  const [retried, setRetried] = useState(false);
   const { mutate } = simplify;
   useEffect(() => {
     if (started.current) return;
@@ -24,12 +27,22 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
     <section className="stack reader-simplify" aria-label="Simplify this part">
       <div className="row">
         {simplify.isPending ? <Spinner label="Simplifying" /> : null}
-        <span className="k-hint">
-          {simplify.isPending ? "Simplifying this part…" : "Simplified part"}
-        </span>
+        {simplify.isError ? null : (
+          <span className="k-hint">
+            {simplify.isPending ? "Simplifying this part…" : "Simplified part"}
+          </span>
+        )}
         <span style={{ flex: 1 }} />
-        {simplify.isError ? (
-          <Button variant="ghost" onClick={() => simplify.mutate()}>
+        {simplify.isError || (retried && simplify.isPending) ? (
+          <Button
+            variant="ghost"
+            aria-disabled={simplify.isPending}
+            onClick={() => {
+              if (simplify.isPending) return;
+              setRetried(true);
+              simplify.mutate();
+            }}
+          >
             Try again
           </Button>
         ) : null}
@@ -51,7 +64,7 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
               gap: 16,
             }}
           >
@@ -76,16 +89,41 @@ export function SimplifyPage({ text, onClose }: { text: string; onClose: () => v
 
 const TITLE = "Simplify this part";
 
+/** The part Simplify shows. It stays open while the pages turn. */
+export function useSimplify() {
+  const [open, setOpen] = useState(false);
+  /** The part asked for last: what shows also while it closes. */
+  const [part, setPart] = useState(0);
+  const close = useCallback(() => setOpen(false), []);
+  const show = useCallback((n: number) => {
+    setPart(n);
+    setOpen(true);
+  }, []);
+  return { open, part, show, close };
+}
+
 /** Over the page, not in its flow: a sheet on a phone, a panel at the right on a computer. */
 export function SimplifyOver({
-  open,
-  text,
-  onClose,
+  simplify: { open, part, close },
+  content,
+  plans,
 }: {
-  open: boolean;
-  text: string;
-  onClose: () => void;
+  simplify: ReturnType<typeof useSimplify>;
+  content: string;
+  plans: readonly SegmentPlan[];
 }) {
+  const segment = plans[part]?.segment;
+  return (
+    <Over
+      key={part}
+      open={open}
+      text={content.slice(segment?.charStart, segment?.charEnd)}
+      onClose={close}
+    />
+  );
+}
+
+function Over({ open, text, onClose }: { open: boolean; text: string; onClose: () => void }) {
   const [computer] = useState(() => globalThis.matchMedia?.("(min-width: 1100px)").matches);
   if (computer) return open ? <SimplifyPanel text={text} onClose={onClose} /> : null;
   return (

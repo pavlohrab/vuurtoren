@@ -6,7 +6,7 @@ import { type FlowAnchor } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
 import { useCardWords, useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
-import { phoneWide, useBars } from "./reader/useBars.js";
+import { phoneWide, useBars, useKeptBars } from "./reader/useBars.js";
 import { useFlowPlan } from "./reader/useFlowPlan.js";
 import { useReaderSettings } from "./reader/useReaderSettings.js";
 import { useFocusMode, useFullScreen } from "./reader/useFocusMode.js";
@@ -29,9 +29,10 @@ import { ReaderCard } from "./reader/ReaderCard.js";
 import { ReaderFinish } from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
+import { ReaderBottom } from "./reader/ReaderBottom.js";
 import { ReaderPanel } from "./reader/ReaderPanel.js";
 import { ReaderSelection } from "./reader/ReaderSelection.js";
-import { ClozeEmpty, HardTextNote, ReaderStates } from "./reader/ReaderStates.js";
+import { ReaderStates } from "./reader/ReaderStates.js";
 import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { headingMap, relabelKey, textDifficulty } from "@app/core";
@@ -41,7 +42,7 @@ import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { prefsStyle, useReaderPrefs } from "./reader/readerPrefs.js";
 import "./reader/reader.css";
-import { SimplifyOver } from "./reader/SimplifyPage.js";
+import { SimplifyOver, useSimplify } from "./reader/SimplifyPage.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
 import { useStableHandler } from "../useStableHandler.js";
@@ -292,8 +293,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [menuView, setMenuView] = useState<MenuView>("menu");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [simplifyAt, setSimplifyAt] = useState<number | null>(null);
-  useBackClose(simplifyAt !== null, () => setSimplifyAt(null));
+  const simplify = useSimplify();
+  const chipPicker = useRef(false);
+  useBackClose(simplify.open, simplify.close);
   const { barRef } = barRefs;
   const exitsRef = useFullScreen({ readingFocus, setReadingFocus, flow, barRef });
 
@@ -308,7 +310,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const searchKeyRef = useRef<() => void>(() => {});
   // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
   const layers: ReaderLayer[] = [
-    { id: "simplify", open: simplifyAt !== null, close: () => setSimplifyAt(null) },
+    { id: "simplify", open: simplify.open, close: simplify.close },
     {
       id: "grammar",
       open: selected === null && focusTopic !== null,
@@ -447,6 +449,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     (key, change) => setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f)),
   );
 
+  const steppedRef = useKeptBars();
+  const stepGrammar = (dir: 1 | -1) => {
+    steppedRef.current = true;
+    grammar.stepHit(dir);
+  };
+
   const goTo = (n: number) => {
     resetSegmentState();
     setSegment(n);
@@ -471,7 +479,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
-      if (phoneWide()) setBare(true);
+      if (phoneWide() && !steppedRef.current) setBare(true);
     }
     setBookAt({ screen, screens });
     setAt(anchor);
@@ -487,7 +495,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // The same word again (a small scroll): the place did not move.
     if (a.char === at?.char) return;
     // Scrolling on puts the controls away on a phone, as a page turn does.
-    if (phoneWide() && !byLift) setBare(true);
+    if (phoneWide() && !byLift && !steppedRef.current) setBare(true);
     savePlaceSoon(a.char);
   };
   /** Where the focus goes as Contents opens: the row where the reader is, or the search field. */
@@ -630,14 +638,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     !data.text.sourceRef?.startsWith("story:")
   )
     setHardOffered(true);
-  const helpNote =
-    hardOffered && mode !== "gloss" && !hardSeen ? (
-      <HardTextNote onMode={setMode} onClose={closeHard} />
-    ) : null;
-  const clozeNote =
-    mode === "cloze" && !clozeSeen && flowPlans.every((p) => p.clozes.length === 0) ? (
-      <ClozeEmpty onClose={() => setClozeSeen(true)} />
-    ) : null;
   const pageBody = (
     <ReaderText
       textId={textId}
@@ -698,7 +698,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           count: grammar.screenHits.length,
           current: grammar.hitOnScreen < 0 ? null : grammar.hitOnScreen,
           canStep: grammar.focusHits.length > 0,
-          onStep: grammar.stepHit,
+          onStep: stepGrammar,
         }}
         readingFocus={readingFocus}
         onReadingFocus={canFocus ? setReadingFocus : null}
@@ -716,7 +716,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         menuView={menuView}
         onMenuView={setMenuView}
         onShowAnswers={blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined}
-        onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
+        onSimplify={aiReady ? () => simplify.show(current) : undefined}
         onEditDetails={() => setDetailsOpen(true)}
         onMarkNotRead={
           services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
@@ -738,6 +738,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         }
         onShortcuts={() => setShortcutsOpen(true)}
         ribbon={ribbon}
+        fromChipRef={chipPicker}
       />
       <div
         ref={pageRef}
@@ -754,15 +755,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onClose={() => setDetailsOpen(false)}
         />
         {readingFocus ? <FocusExits ref={exitsRef} onLeave={() => setReadingFocus(false)} /> : null}
-        {/* Over the top of the text, so no line moves when one comes or goes. */}
-        {(book || flowStart) && (helpNote || clozeNote) ? (
-          <div className="reader-notes" data-look="0.5">
-            <div className="reader-notes-body">
-              {helpNote}
-              {clozeNote}
-            </div>
-          </div>
-        ) : null}
         {book ? (
           <BookPages
             pageKey={`flow-${epoch}`}
@@ -818,12 +810,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             {pageBody}
           </ScrollFlow>
         ) : null}
-        <SimplifyOver
-          key={current}
-          open={simplifyAt === current}
-          text={data.text.content.slice(plan.segment.charStart, plan.segment.charEnd)}
-          onClose={() => setSimplifyAt(null)}
-        />
+        <SimplifyOver simplify={simplify} content={data.text.content} plans={plans!} />
         <ReaderSelection textId={textId} annotations={annotations} selection={selection} />
         <MarkPop
           openMark={openMark}
@@ -851,6 +838,29 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           bookAt={bookAt}
           ticks={contents.ticks}
           onJump={(n) => bookRef.current?.go(n)}
+        />
+        <ReaderBottom
+          help={
+            (book || flowStart) && hardOffered && mode !== "gloss" && !hardSeen
+              ? { onMode: setMode, onClose: closeHard }
+              : null
+          }
+          cloze={
+            (book || flowStart) &&
+            mode === "cloze" &&
+            !clozeSeen &&
+            flowPlans.every((p) => p.clozes.length === 0)
+              ? { onClose: () => setClozeSeen(true) }
+              : null
+          }
+          topic={focusTopic}
+          grammar={grammar}
+          onStep={stepGrammar}
+          onPick={() => {
+            chipPicker.current = true;
+            setMenuView("grammar");
+            setMenuOpen(true);
+          }}
         />
         {inspectorEl ? (
           <ReaderCard

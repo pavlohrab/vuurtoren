@@ -189,22 +189,34 @@ export function FocusChip({
   onClear: () => void;
   onChange: () => void;
 }) {
-  // The chip floats over the top of the text: it stands under the line ‹ › led to, when it
-  // would cover it.
+  // The chip floats over the foot of the page: it goes above the line ‹ › led to, when it would
+  // cover it. The notes over it go up with it.
   const chip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = chip.current;
     if (!el) return;
-    el.style.removeProperty("translate");
-    if (current === null) return;
-    const box = el.getBoundingClientRect();
-    // All of the lines it is on: a place can run over two.
-    const lines = [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
-      hit.getBoundingClientRect(),
-    );
-    if (!lines.some((r) => r.top < box.bottom && r.bottom > box.top)) return;
-    const bottom = Math.max(...lines.map((r) => r.bottom));
-    el.style.setProperty("translate", `0 ${Math.ceil(bottom - box.top) + 8}px`);
+    const stack = el.closest<HTMLElement>(".reader-bottom-body") ?? el;
+    const place = () => {
+      stack.style.removeProperty("translate");
+      if (current === null) return;
+      const box = stack.getBoundingClientRect();
+      // All of the lines it is on: a place can run over two.
+      const lines = [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
+        hit.getBoundingClientRect(),
+      );
+      if (!lines.some((r) => r.top < box.bottom && r.bottom > box.top)) return;
+      const top = Math.min(...lines.map((r) => r.top));
+      stack.style.setProperty("translate", `0 ${Math.floor(top - box.bottom) - 8}px`);
+    };
+    place();
+    // Again while the text moves to it.
+    document.addEventListener("scroll", place, true);
+    document.addEventListener("transitionend", place, true);
+    return () => {
+      document.removeEventListener("scroll", place, true);
+      document.removeEventListener("transitionend", place, true);
+      stack.style.removeProperty("translate");
+    };
   });
   return (
     <div
