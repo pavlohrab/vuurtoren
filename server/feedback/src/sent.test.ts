@@ -592,6 +592,20 @@ describe("the reports that Telegram refused", () => {
     expect(f.telegram.calls.slice(before).filter((c) => String(c.body.text).includes(LOST))).toEqual([]);
   });
 
+  it("one that keeps failing: Pavlo is told once, after three days", async () => {
+    f.telegram.refused.add("sendMessage");
+    const id = await report(ANNA);
+    f.telegram.refused.clear();
+    f.db.prepare("UPDATE reports SET body = 'broken' WHERE id = ?").run(id);
+    const told = () => texts().filter((t) => t.startsWith("For three days"));
+    for (let h = 1; h < 72; h += 6) await run(h / 24);
+    expect(told()).toEqual([]);
+    for (let h = 80; h < 200; h += 8) await run(h / 24);
+    expect(told()).toEqual([
+      `For three days we could not send 1 report to Telegram. We try again every hour. You can read it at Cloudflare, in the D1 database, in the table reports:\n${id}`,
+    ]);
+  });
+
   it("one that throws stops neither the deletion nor the others", async () => {
     f.telegram.refused.add("sendMessage");
     const bad = await report(ANNA);

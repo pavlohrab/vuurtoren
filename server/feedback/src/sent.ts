@@ -532,8 +532,8 @@ const noRight = (env: Env, chat: string) =>
       : "The bot can't delete old messages in a private chat, so they stay here until you delete them. In a group it can.";
 
 /**
- * Tells Pavlo what could not be deleted: a missing right at once, the rest after three days. Each
- * thing is told once, and everything that waits is told together.
+ * Tells Pavlo what could not be deleted or sent: a missing right at once, the rest after three days.
+ * Each thing is told once, and everything that waits is told together.
  */
 async function tell(env: Env & { used: Used }): Promise<void> {
   // Telegram answered again, or not at all.
@@ -542,8 +542,10 @@ async function tell(env: Env & { used: Used }): Promise<void> {
 
   const { results } = await env.DB.prepare(
     `SELECT what, since, told FROM state WHERE what LIKE 'message:%' OR what LIKE 'topic:%' OR what LIKE 'right:%'
-     OR what IN ('telegram', 'files') ORDER BY since`,
-  ).all<{ what: string; since: number; told: number | null }>();
+     OR what IN ('telegram', 'files') OR (what LIKE 'unsent:%' AND since <= ?) ORDER BY since`,
+  )
+    .bind(Date.now() - 3 * DAY)
+    .all<{ what: string; since: number; told: number | null }>();
   const say = async (text: string, what: string[]) => {
     if (!room(env, 1, 2)) return;
     const answer = await send(
@@ -597,5 +599,14 @@ async function tell(env: Env & { used: Used }): Promise<void> {
       `For three days we could not delete the pictures, voice notes and logs of ${count(old?.n ?? 0, "report", "reports")} at Cloudflare. We try again every hour.`,
     );
   }
+  const unsent = has("unsent:").map((what) => what.slice(7));
+  if (unsent.length)
+    parts.push(
+      [
+        `For three days we could not send ${count(unsent.length, "report", "reports")} to Telegram. We try again every hour. You can read ${unsent.length === 1 ? "it" : "them"} at Cloudflare, in the D1 database, in the table reports:`,
+        ...unsent.slice(0, 20),
+        ...(unsent.length > 20 ? [`and ${unsent.length - 20} more`] : []),
+      ].join("\n"),
+    );
   await say(parts.join("\n\n"), rest.map((r) => r.what));
 }
