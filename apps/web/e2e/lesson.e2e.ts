@@ -415,6 +415,19 @@ test("the frame: Esc leaves and the focus goes back", async ({ page }) => {
   await expect(page.getByRole("button", { name: "A right answer" })).toBeFocused();
 });
 
+test("the answered card keeps its size as it flies away", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const frame = await openFrame(page, "Review, the answer");
+  const sizes = await frame.evaluate((el) => {
+    const card = el.querySelector<HTMLElement>('[data-swipe-card="xy"]')!;
+    const of = (c: HTMLElement) => [c.offsetWidth, c.offsetHeight, getComputedStyle(c).fontSize];
+    const before = of(card);
+    el.querySelector<HTMLElement>(".k-rate")!.click();
+    return { before, copy: of(document.querySelector<HTMLElement>(".k-swipe-copy")!) };
+  });
+  expect(sizes.copy).toEqual(sizes.before);
+});
+
 for (const colorScheme of ["light", "dark"] as const)
   test(`the frame: Continue is green after a right answer only, ${colorScheme}`, async ({
     page,

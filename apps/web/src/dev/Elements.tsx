@@ -150,7 +150,8 @@ function useCard(axes: "x" | "xy", words = WORDS, onNext?: () => void) {
     axes,
     enabled: true,
     riseOpacity: axes === "xy",
-    copyHost: () => document.body,
+    // Inside an open frame, so that the thrown card keeps the frame's text and sizes.
+    copyHost: () => document.querySelector<HTMLElement>(".k-lesson") ?? document.body,
     onDecide(dir, via) {
       rising.current = via !== "key";
       setLast(`${dir}, by ${via}`);
