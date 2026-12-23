@@ -49,6 +49,9 @@
 }
 .k-card-acts > .k-btn {
   flex: 1 1 9rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 /* Beside the filled button, I know it takes only its own width. */
 .k-card-acts > .k-btn:first-child:not(:only-child) ~ .k-btn[data-act="know"],
@@ -73,7 +76,7 @@
   }
 }
 .k-card-word[data-pop] {
-  animation: k-card-pop var(--dur) var(--ease-out);
+  animation: k-card-pop var(--spring-pop-d) var(--spring-pop);
 }
 @media (prefers-reduced-motion: reduce) {
   .k-card-word[data-pop] {

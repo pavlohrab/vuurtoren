@@ -41,7 +41,9 @@ function said(p: Partial<Params>) {
 
 const KNOW = "know:I know it";
 
-const ROWS: [string, Partial<Params>, unknown[]][] = [
+type Row = [string, Partial<Params>, unknown[]];
+
+const ROWS: Row[] = [
   [
     "no card",
     { meaning: "to live", deck: "Vuurtoren::Core 2k" },
@@ -150,9 +152,30 @@ const ROWS: [string, Partial<Params>, unknown[]][] = [
     ["Known, marked by you", ["relearn:Learn it again"]],
   ],
   [
-    "marked known in Anki from the app, not by hand",
-    { native: false, entry: word(card("review", { markedKnown: true }), { state: "known" }) },
-    ["Known, marked by you", []],
+    "just marked known, with the entry the app has by then",
+    {
+      canUndo: "known",
+      entry: word(card("review", { markedKnown: true, overridden: true }), { state: "known" }),
+    },
+    ["Known, marked just now", ["undo:Undo"]],
+  ],
+  [
+    "a new card has no deck to choose",
+    { entry: word(card("new")), deck: "Core 2k" },
+    ["New card", ["*learn:Learn wonen", KNOW]],
+  ],
+  [
+    "set by hand, the Anki card gone",
+    {
+      native: false,
+      entry: word({ markedKnown: true, overridden: true }, { state: "known" }),
+    },
+    ["Known, set by hand", ["*add:Add to Anki", "followAnki:Follow your Anki card"]],
+  ],
+  [
+    "studied by its meanings, set by hand to something else",
+    { entry: word({ overridden: true }, { studiedMeanings: studied, state: "learning" }) },
+    ["You study “to live” and “to stay”", ["followPractice:Follow your practice here"]],
   ],
   [
     "studied by its meanings",
@@ -162,7 +185,12 @@ const ROWS: [string, Partial<Params>, unknown[]][] = [
   [
     "met",
     { entry: word({}, { state: "seen" }), meaning: "to live", deck: "Core 2k" },
-    ["Met while reading", ["*add:Learn wonen", KNOW], "New cards go to Core 2k"],
+    ["Met while reading", ["*add:Learn “to live”", KNOW], "New cards go to Core 2k"],
+  ],
+  [
+    "met, no meaning",
+    { entry: word({}, { state: "seen" }) },
+    ["Met while reading", ["*add:Add to my words", KNOW]],
   ],
   ["ignored", { entry: word({}, { state: "ignored" }) }, ["Ignored", ["unignore:Stop ignoring"]]],
   [
@@ -188,14 +216,26 @@ const ROWS: [string, Partial<Params>, unknown[]][] = [
     ["Card not available", ["*learn:Learn wonen", KNOW], "off"],
   ],
   ["loading", { entry: null }, ["Loading the word", []]],
-  [
-    "failed",
-    { entry: null, error: true },
+  ...[
+    "Failed to fetch",
+    "NetworkError when attempting to fetch resource.",
+    "Load failed",
+    "NLP service unreachable at http://box:8000 (TypeError: Failed to fetch)",
+  ].map((message): Row => [
+    `failed, no connection: ${message}`,
+    { entry: null, error: new Error(message) },
     [
       "This word didn't load because there is no connection. Press Try again.",
       ["*retry:Try again"],
     ],
-  ],
+  ]),
+  ...[new Error("database is locked"), new Error("NLP /analyze: HTTP 500 boom"), "boom"].map(
+    (error): Row => [
+      `failed for another reason: ${String(error)}`,
+      { entry: null, error },
+      ["This word didn't load. Press Try again.", ["*retry:Try again"]],
+    ],
+  ),
 ];
 
 describe("wordCardState", () => {

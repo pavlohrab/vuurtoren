@@ -1,4 +1,4 @@
-import { type InspectorEntry, oneMeaning } from "@app/core";
+import { type InspectorEntry, lostConnection, oneMeaning } from "@app/core";
 import { deckName } from "./AddToAnki.js";
 
 /**
@@ -53,7 +53,8 @@ export function wordCardState({
   deck,
 }: {
   entry: InspectorEntry | null;
-  error: boolean;
+  /** What was thrown when the word was asked for, or nothing while there is no fault. */
+  error: unknown;
   /** The words are in Vuurtoren, not in Anki. */
   native: boolean;
   busy: boolean;
@@ -64,8 +65,9 @@ export function wordCardState({
 }): CardFooterState {
   if (!entry) {
     if (!error) return { line: "Loading the word", acts: [], pending: true };
+    const why = lostConnection(error instanceof Error ? error.message : String(error));
     return {
-      line: "This word didn't load because there is no connection. Press Try again.",
+      line: `This word didn't load${why ? " because there is no connection" : ""}. Press Try again.`,
       acts: [{ act: "retry", label: "Try again", main: true }],
       disabled: busy,
       busy,
@@ -92,9 +94,16 @@ export function wordCardState({
     return of("Known, marked by you", "Known", [{ act: "relearn", label: "Learn it again" }]);
   if (state === "ignored")
     return of("Ignored", "Ignored", [{ act: "unignore", label: "Stop ignoring" }]);
+  const follow: Act | null = anki.overridden
+    ? native
+      ? { act: "followPractice", label: "Follow your practice here" }
+      : { act: "followAnki", label: "Follow your Anki card" }
+    : null;
   const studied = status === "absent" ? entry.studiedMeanings : undefined;
-  if (studied?.length)
-    return of(`You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`, undefined, []);
+  if (studied?.length) {
+    const line = `You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`;
+    return of(line, undefined, follow ? [follow] : []);
+  }
 
   const unavailable = status === "unavailable";
   const inProgress = status === "learning" || status === "review";
@@ -113,15 +122,9 @@ export function wordCardState({
     acts.push({ act: "learn", label, main: true });
   } else if (status === "absent" || unavailable) {
     const add = native ? "Add to my words" : "Add to Anki";
-    acts.push({ act: "add", label: met ? learn : (named ?? add), main: true });
+    acts.push({ act: "add", label: named ?? add, main: true });
   }
   if (!anki.markedKnown && !(inProgress && state === "known")) acts.push(KNOW);
-  const follow: Act | null = anki.overridden
-    ? native
-      ? { act: "followPractice", label: "Follow your practice here" }
-      : { act: "followAnki", label: "Follow your Anki card" }
-    : null;
-
   if (unavailable) {
     const line = native
       ? "Card not available"
@@ -132,22 +135,29 @@ export function wordCardState({
   }
   if (follow) acts.push(follow);
 
+  const setKnown = anki.overridden && state === "known";
   if (status === "absent") {
-    const line = !native ? "Not in Anki" : met ? "Met while reading" : "Not in your words";
+    // Known by hand says so even when the card is gone.
+    const line = setKnown
+      ? "Known, set by hand"
+      : !native
+        ? "Not in Anki"
+        : met
+          ? "Met while reading"
+          : "Not in your words";
     const made = acts.some((a) => a.act === "add");
     return {
-      ...of(line, undefined, acts),
+      ...of(line, setKnown ? "Known" : undefined, acts),
       ...(made && deck ? { hint: `New cards go to ${deckName(deck)}` } : {}),
     };
   }
-  if (anki.overridden && state === "known") return of("Known, set by hand", "Known", acts);
+  if (setKnown) return of("Known, set by hand", "Known", acts);
   if (status === "new") {
     const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
     return of(`New card${buried}`, "New card", acts);
   }
   if (status === "suspended" || anki.detail?.includes("suspended"))
     return of("Suspended", "Suspended", acts);
-  if (state === "known" && anki.markedKnown) return of("Known, marked by you", "Known", acts);
   const word = state === "known" ? "Known" : "Learning";
   const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
   return of(due ? `${word}, ${due}` : word, word, acts);

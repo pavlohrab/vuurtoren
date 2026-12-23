@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "./Button.js";
 import { useMotion } from "./motion.js";
 import type { CardAct, CardFooterState } from "./wordCardState.js";
@@ -13,6 +13,12 @@ const TALLEST = [
     acts: ["Learn “to make oneself scarce”", "I know it"],
     under: "New cards go to",
   },
+  // A quote of one long word breaks at another width than a quote of several.
+  {
+    line: "Not in your words",
+    acts: ["Learn “incomprehensibleness”", "I know it"],
+    under: "New cards go to",
+  },
   { line: "Suspended", acts: ["Turn the card on and learn next", "I know it"] },
   {
     line: "This word didn't load because there is no connection. Press Try again.",
@@ -21,7 +27,7 @@ const TALLEST = [
 ];
 
 const HELD = TALLEST.map(({ line, acts, under }) => (
-  <div key={line} className="k-card-cell k-card-held" aria-hidden="true">
+  <div key={acts[0]} className="k-card-cell k-card-held" aria-hidden="true">
     <p className="k-card-state" data-text={line} />
     <div className="k-card-acts">
       {acts.map((label) => (
@@ -55,8 +61,38 @@ export function WordCardFooter({
     const pop = seen.stateKey === stateKey && !seen.pending;
     setSeen({ stateKey, line, pending: state.pending, pop });
   }
+  // A press may take its button away, and the focus with it: then it goes to the first one.
+  const foot = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ button: HTMLButtonElement; stateKey: string } | null>(null);
+  useEffect(() => {
+    // Once the person goes somewhere else, the focus is theirs.
+    const left = (e: Event) => {
+      if (!foot.current?.contains(e.target as Node)) pressed.current = null;
+    };
+    document.addEventListener("focusin", left);
+    document.addEventListener("pointerdown", left);
+    return () => {
+      document.removeEventListener("focusin", left);
+      document.removeEventListener("pointerdown", left);
+    };
+  }, []);
+  useEffect(() => {
+    const press = pressed.current;
+    // Loading has no buttons yet: wait for them.
+    if (!press || state.busy || (state.pending && !acts.length)) return;
+    if (press.stateKey !== stateKey) {
+      pressed.current = null;
+      return;
+    }
+    const at = document.activeElement;
+    // Still on its button: nothing is lost yet.
+    if (at === press.button) return;
+    pressed.current = null;
+    if (!at || at === document.body)
+      foot.current?.querySelector<HTMLButtonElement>("button[data-act]:not(:disabled)")?.focus();
+  });
   return (
-    <div className="k-card-foot" aria-busy={state.busy || undefined}>
+    <div ref={foot} className="k-card-foot" aria-busy={state.busy || undefined}>
       {HELD}
       <div className="k-card-cell">
         <p className="k-card-state" role="status">
@@ -86,7 +122,10 @@ export function WordCardFooter({
                 variant={a.main ? "primary" : "secondary"}
                 data-act={a.act}
                 disabled={state.disabled}
-                onClick={() => onAct(a.act)}
+                onClick={(e) => {
+                  pressed.current = { button: e.currentTarget, stateKey };
+                  onAct(a.act);
+                }}
               >
                 {a.label}
               </Button>

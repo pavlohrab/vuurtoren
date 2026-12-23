@@ -1314,12 +1314,13 @@ const FOOTERS: [string, FooterCase][] = [
   ["Card not available", { entry: footerCard("unavailable") }],
   ["Busy", { busy: true, meaning: "to live", deck: "Core 2k" }],
   ["Loading", { entry: null }],
-  ["Failed", { entry: null, error: true }],
+  ["Failed", { entry: null, error: new Error("database is locked") }],
+  ["Failed, no connection", { entry: null, error: new Error("Failed to fetch") }],
 ];
 const footerState = (p: FooterCase) =>
   wordCardState({
     entry: FOOTER_WORD,
-    error: false,
+    error: null,
     native: true,
     busy: false,
     canUndo: null,
