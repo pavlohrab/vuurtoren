@@ -92,10 +92,13 @@
   align-items: flex-start;
   justify-content: space-between;
   column-gap: 12px;
+  /* On the line, so there is a gap over the buttons also when Word details drops under. */
+  margin-bottom: 10px;
 }
 .k-card-line > .k-card-state {
   flex: 1 1 8em;
   min-width: 0;
+  margin-bottom: 0;
 }
 .k-card-details {
   position: relative;
@@ -419,7 +422,7 @@
     grid-row: span 2;
     align-content: start;
   }
-  .k-sheet .k-card-line > .k-card-state {
+  .k-sheet .k-card-line {
     margin-bottom: 0;
   }
   .k-sheet .k-card-under {
