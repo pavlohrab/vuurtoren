@@ -62,7 +62,7 @@ import { useKeepPlace } from "./keepPlace.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
+import { isNewWords, MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -411,7 +411,8 @@ export function AppShell() {
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && !NO_MENUS.includes(path);
-  const bare = MOVED.includes(path);
+  const newWords = useRouterState({ select: (s) => isNewWords(path, s.location.search) });
+  const bare = MOVED.includes(path) || newWords;
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;
   const sidebar = useRef<HTMLElement>(null);
@@ -500,7 +501,7 @@ export function AppShell() {
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {inReader || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
+                {inReader || newWords || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (

@@ -23,6 +23,13 @@ export const MOVED: readonly string[] = ["/", "/library", READER];
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
 export const OWN_SYNC_LINE: readonly string[] = ["/library"];
 
+/**
+ * The new Words, at /words?next=1 until it is the only one: in the new look and with its own line
+ * for a stopped sync, as the lists above say of their pages.
+ */
+export const isNewWords = (path: string, search: object): boolean =>
+  path === "/words" && "next" in search;
+
 /** A path as the lists above have it: no trailing slash, and one name for every text. */
 export const pageOf = (pathname: string): string =>
   /^\/read\/[^/]+\/?$/.test(pathname) ? READER : pathname.replace(/(.)\/$/, "$1");

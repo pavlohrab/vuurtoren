@@ -6,7 +6,7 @@
  */
 import { cardsToday, useToday } from "../../today.js";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, useSyncExternalStore } from "react";
 import { formatNumber as fmt, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
@@ -17,6 +17,7 @@ import { usePageHeader } from "../../shell/ShellContext.js";
 import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
 import { type LevelFilter, currentLevel, levelLabel } from "./levels.js";
 import { currentDevice } from "../../platform/index.js";
+import { WordsPage } from "./WordsPage.js";
 import "./wordsHome.css";
 import { starterBand } from "@app/anki";
 
@@ -46,6 +47,9 @@ export function useWideDesk(): boolean {
 export function WordsHome() {
   usePageHeader("Words");
   const wide = useWideDesk();
+  // The new page, at /words?next=1 only until it is complete.
+  const search: { next?: unknown } = useSearch({ strict: false });
+  if (search.next !== undefined) return <WordsPage />;
   // On a wide computer window Words is one screen: the list with Today beside it.
   if (wide) return <Navigate to="/words/all" search={{ layout: "list" }} replace />;
   return (
