@@ -230,8 +230,13 @@ function PracticeSession({
             onContinueDue={() => {
               if (focus) void navigate({ to: "/practice", search: { start: "1" } });
               else {
-                const { size, skills, ai, noVoice } = lastOptions;
-                void start(size, skills, ai, true, noVoice);
+                const { size, skills, ai } = lastOptions;
+                // As it was counted: the options of a lesson that was left do not say it.
+                const noVoice =
+                  lastOptions.noVoice ||
+                  voiceNow(client.getQueryData<boolean>(["dutch-voice"])) === false;
+                const asked = noVoice ? skills.filter((s) => s !== "listening") : skills;
+                void start(size, asked, ai, true, noVoice);
               }
             }}
             {...(focus

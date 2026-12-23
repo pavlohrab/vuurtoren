@@ -483,6 +483,34 @@ describe("Practice session", () => {
       expect.objectContaining({ dueOnly: true, noVoice: true }),
     ]);
   });
+  it("a lesson left for a grammar page goes on without a Dutch voice, as it was counted", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const e = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
+    const startPractice = vi.fn<AppServices["startPractice"]>(async () => [e]);
+    const practiceOverview = vi.fn<AppServices["practiceOverview"]>(async () => ({
+      ...(await base.practiceOverview()),
+      due: 1,
+      dueBySkill: { recognition: 1 },
+    }));
+    const history = createMemoryHistory({ initialEntries: ["/practice"] });
+    render(<App services={{ ...base, startPractice, practiceOverview }} history={history} />);
+    const user = userEvent.setup();
+    await begin(user);
+    await screen.findByText("1 of 1");
+    await history.push("/grammar");
+    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
+    await history.push("/practice");
+    await screen.findByText("1 of 1");
+    await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
+    );
+    expect(startPractice).toHaveBeenCalledTimes(2);
+    const { size, skills, noVoice } = practiceOverview.mock.lastCall![0]!;
+    expect(noVoice).toBe(true);
+    expect(startPractice.mock.lastCall![0]).toMatchObject({ size, skills, noVoice, dueOnly: true });
+  });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
     stubSpeech([{ lang: "nl-NL" }]);
