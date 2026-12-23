@@ -264,6 +264,7 @@ export function createLiveServices(
   const {
     buildWordData,
     lessonFromRefs,
+    grammarAhead,
     countTopics,
     invalidate: invalidatePractice,
     ...practice
@@ -347,7 +348,7 @@ export function createLiveServices(
     lang,
     settings,
     profile: profile.current,
-    practice: { lessonFromRefs, countTopics, freshCount: practice.freshCount },
+    practice: { lessonFromRefs, grammarAhead, countTopics, freshCount: practice.freshCount },
     starterWords: loadStarterWords,
     firstStory: async (stop) => {
       const shelf = await stories.services.storyShelf();
@@ -476,6 +477,7 @@ export function createLiveServices(
     ...native.services,
     today: today.today,
     startToday: today.startToday,
+    todayCounted: today.todayCounted,
     ...createTodayServices({
       ...todayDeps,
       list: today,

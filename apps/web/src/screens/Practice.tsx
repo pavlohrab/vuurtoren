@@ -202,7 +202,7 @@ function PracticeSession({
           name: "session",
           exercises: live.exercises,
           listening: live.listening,
-          resume: { index: live.index, answered: live.answered, skipped: live.skipped },
+          resume: live,
         }
       : { name: "start" };
   });

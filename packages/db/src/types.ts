@@ -1294,12 +1294,23 @@ export interface HeldPlan {
   late: number | null;
 }
 
+/** An answer given to a card in Vuurtoren. */
+export interface CardAnswer {
+  cardId: number;
+  at: number;
+  rating: number;
+  ms: number;
+  via?: "practice" | "cloze";
+}
+
 /** An answer to an exercise, with what it is about. */
 export interface GivenAnswer {
   key: string;
   skill: Skill;
   at: number;
   ms: number;
+  /** The answer was wrong. */
+  wrong?: true;
   fromTopic?: true;
   topic?: string;
   planRefs?: ItemRef[];
@@ -1517,6 +1528,11 @@ export interface Repository {
   doneDays(lang: string): Promise<number[]>;
   /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
   reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
+  /**
+   * The answers given to cards in Vuurtoren from `since` up to `until`, oldest first. `via` says
+   * that a lesson or a reader blank gave it, not the Review screen.
+   */
+  cardAnswers(lang: string, since: number, until: number): Promise<CardAnswer[]>;
   /** The plan refs carried by answers given from `since` up to `until`. */
   planRefsAnswered(lang: string, since: number, until: number): Promise<Set<ItemRef>>;
   /**

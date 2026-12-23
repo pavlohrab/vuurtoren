@@ -4,6 +4,7 @@ import {
   type DoneFacts,
   type ItemRef,
   isDone,
+  isIgnored,
   parseRef,
   studyDayHere,
 } from "@app/core";
@@ -79,12 +80,12 @@ export function withoutGone(
     cards: new Set(facts.cards),
     planRefs: new Set(facts.planRefs),
   };
+  const ignored = (key: string) => isIgnored(key, (k) => now.state(k) === "ignored");
   for (const { p } of open) {
     if (p.type === "c") {
       const card = now.card(p.cardId);
       // Merged away, deleted, taken out of the reviews, or its word ignored since.
-      if (!card || card.suspended || (card.key && now.state(card.key) === "ignored"))
-        out.cards.add(p.cardId);
+      if (!card || card.suspended || (card.key && ignored(card.key))) out.cards.add(p.cardId);
       else if (card.last && (notDue(card.last) || inDay(card.last))) out.cards.add(p.cardId);
     } else if (p.type === "x") {
       const mine = now.itemsOf(p.key).filter((i) => i.skill === p.skill);
@@ -92,14 +93,13 @@ export function withoutGone(
       const did = [...mine, ...word].some(notDue) || word.some(inDay);
       // The word's card stands for its exercises (S9), also when it is on the list itself: a
       // merge can bring the two together.
-      if (cardKeys.has(p.key) || did || now.state(p.key) === "ignored")
-        out.items.add(`${p.key}\u0000${p.skill}`);
+      if (cardKeys.has(p.key) || did || ignored(p.key)) out.items.add(`${p.key}\u0000${p.skill}`);
     } else if (p.type === "k") {
       // A check is of the mark: without it there is none to do.
-      if (now.state(p.key) === "ignored" || !now.marked(p.key)) out.keys.add(p.key);
+      if (ignored(p.key) || !now.marked(p.key)) out.keys.add(p.key);
     } else if (p.type === "n") {
       const did = [...now.itemsOf(p.key), ...now.cardsOf(p.key)].some(started);
-      if (did || ["ignored", "known"].includes(now.state(p.key) ?? "")) out.keys.add(p.key);
+      if (did || ignored(p.key) || now.state(p.key) === "known") out.keys.add(p.key);
     }
   }
   const left = open.filter(({ r }) => !isDone(r, out));

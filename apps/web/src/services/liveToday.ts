@@ -2,7 +2,7 @@
  * Today (spec S2 to S14, S26, S64): the day's plan, made at the first look of the day and kept as
  * a synced event, how much of it is done, and the lesson that comes next.
  */
-import type { StarterWord } from "@app/anki";
+import { type StarterWord, starterBand, starterKeys, starterLevelOfRank } from "@app/anki";
 import type { KeyValueStorage } from "@app/ai";
 import {
   type DayPlan,
@@ -10,23 +10,31 @@ import {
   type Exercise,
   type ItemRef,
   type LanguageProfile,
+  type NotInLessons,
   type PlanStep,
   type StopLevel,
   UNGRADED,
   answerRefs,
   buildDayPlan,
   isDone,
+  lessonHolds,
+  lessonSlots,
+  measuredMinutes,
   minutesFor,
   nextStudyDayStart,
   openLessons,
   parseRef,
   planProgress,
+  ref,
+  reviewRefs,
+  splitMeaningKey,
   studyDayHere,
   studyDayStart,
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { type AppEvent, type HeldPlan, type VuurtorenRepository, takeTurn } from "@app/db";
+import type { GrammarAhead } from "./livePractice.js";
 import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
@@ -36,6 +44,7 @@ import {
   orElse,
   windowOf,
 } from "./todayInput.js";
+import { type GrammarLesson, createTodayGrammar } from "./todayGrammar.js";
 import { topicOrder } from "./topicOrder.js";
 import { type Practiced, answersOnDay, withoutGone } from "./todayDone.js";
 import type { TodayOptions } from "./todayTypes.js";
@@ -62,6 +71,12 @@ export interface LiveTodayDeps {
       opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
+    /** A grammar lesson of the plan, made before it is opened. Without it the day has none. */
+    grammarAhead?(
+      refs: readonly ItemRef[],
+      plan: DayPlan,
+      avoid: ReadonlySet<string>,
+    ): Promise<GrammarAhead>;
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
@@ -134,13 +149,15 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
-    const [answers, reviewed, marks] = await Promise.all([
+    const [answers, reviews, marks] = await Promise.all([
       repo.answersBetween(lang, plan.day, plan.dayEnd),
-      repo.reviewedCardIds(lang, plan.day, plan.dayEnd),
+      repo.cardAnswers(lang, plan.day, plan.dayEnd),
       repo.knownMarks(lang),
     ]);
     const words = answers.filter((a) => !a.fromTopic);
+    const reviewed = [...new Set(reviews.map((r) => r.cardId))];
     const cards = await repo.nativeCardFacts(lang, reviewed);
+    noteWordless(plan.day, cards);
     const reviewedKeys = new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
     const items = new Set(words.map((a) => `${a.key}\u0000${a.skill}`));
     // A word planned as an exercise before it had a card is done by the card's review.
@@ -150,6 +167,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
     return {
       answers,
+      reviews,
+      /** The word of each card that was answered. */
+      cardKeys: new Map(cards.map((c) => [c.id, c.key])),
       facts: {
         items,
         keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
@@ -178,8 +198,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   }
 
   /** Remembers which refs of a lesson no exercise stands for. Not an answer, and on this device only. */
-  function noteNotAsked(day: number, refs: readonly ItemRef[], exercises: readonly Exercise[]) {
-    const asked = new Set(exercises.filter((e) => !UNGRADED.has(e.kind)).flatMap(answerRefs));
+  function noteNotAsked(day: number, refs: readonly ItemRef[], asked: ReadonlySet<ItemRef>) {
     const before = notAskedOn(day);
     const now = new Set(before);
     for (const r of refs) {
@@ -196,6 +215,153 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
   }
 
+  /**
+   * The cards of today's plan without a word, as far as they were read: they are answered on
+   * Review, so no lesson asks them.
+   */
+  let wordless: { day: number; refs: Set<ItemRef> } = { day: 0, refs: new Set() };
+  function wordlessOn(day: number): Set<ItemRef> {
+    if (wordless.day !== day) wordless = { day, refs: new Set() };
+    return wordless.refs;
+  }
+  function noteWordless(day: number, cards: readonly { id: number; key: string | null }[]) {
+    for (const c of cards) if (c.key === null) wordlessOn(day).add(ref.card(c.id));
+  }
+
+  const grammar = createTodayGrammar({
+    now: clock,
+    day: async () => {
+      const lang = await deps.lang();
+      const plan = (await repo.planAt(lang, clock()))?.plan;
+      return plan
+        ? { plan, answers: await repo.answersBetween(lang, plan.day, plan.dayEnd) }
+        : null;
+    },
+    ahead: deps.practice.grammarAhead,
+    notAsked: notAskedOn,
+  });
+  type GrammarLessons = ReadonlyMap<PlanStep, GrammarLesson>;
+
+  /** Keeps what no exercise stands for, so that the day can end without it. */
+  function noteGrammar(plan: DayPlan, lessons: GrammarLessons): void {
+    for (const { exercises, asks, out } of lessons.values())
+      if (exercises) noteNotAsked(plan.day, [...asks, ...out], new Set(asks));
+  }
+
+  /** What no lesson asks: grammar past a lesson's length, and the cards without a word. */
+  const notInLessons = (plan: DayPlan, lessons: GrammarLessons): Required<NotInLessons> => ({
+    out: new Set([...lessons.values()].flatMap((l) => l.out)),
+    review: wordlessOn(plan.day),
+  });
+
+  /**
+   * Whether no lesson here can ask this word, so that it is not in a lesson's number. This is the one
+   * place that says which words can be asked.
+   */
+  function cannotAsk(day: number): (r: ItemRef) => boolean {
+    const none = notAskedOn(day);
+    return (r) => none.has(r) && parseRef(r).type !== "g";
+  }
+
+  /** What was answered of the plan: a mark "I know it" is no answer. */
+  const answeredOf = (facts: DoneFacts): DoneFacts => ({ ...facts, marked: new Set() });
+
+  /**
+   * What a lesson's slot had before this Start: its refs with an answer, and those whose first
+   * answer of the day was right. On Review that is Hard and up. In a lesson the exercise says it:
+   * a miss there can grade the card Hard.
+   */
+  function beforeOf(refs: readonly ItemRef[], given: Awaited<ReturnType<typeof givenFacts>>) {
+    const answered = answeredOf(given.facts);
+    const had = [...new Set(refs)].filter((r) => isDone(r, answered));
+    const all = [
+      ...given.answers.map((a) => ({ at: a.at, right: !a.wrong, refs: answerRefs(a) })),
+      ...given.reviews.map((v) => {
+        const key = given.cardKeys.get(v.cardId) ?? null;
+        const done = reviewRefs({ cardId: v.cardId, key, first: true });
+        // The card is saved right after the exercise of its word.
+        const exercise =
+          v.via === "practice"
+            ? given.answers.findLast((a) => a.key === key && !a.fromTopic && a.at <= v.at)
+            : undefined;
+        return { at: v.at, right: exercise ? !exercise.wrong : v.rating >= 2, refs: done };
+      }),
+      // At one time the exercise's own answer comes before the card's.
+    ].sort((a, b) => a.at - b.at);
+    const right = had.filter((r) => all.find((a) => a.refs.includes(r))?.right);
+    return { done: had.length, right: right.length };
+  }
+
+  /** The starter words of a stop, and their second meanings. */
+  async function levelWords(stop: StopLevel): Promise<Set<string>> {
+    const all = await orElse(async () => deps.starterWords(), []);
+    return new Set(
+      all.filter((w) => starterBand(starterLevelOfRank(w.rank)) === stop).flatMap(starterKeys),
+    );
+  }
+
+  /**
+   * What each lesson holds: what was answered of it, and what is still to ask. The next lesson is
+   * the first with something to ask.
+   */
+  async function lessonsOf(
+    lang: string,
+    plan: DayPlan,
+    size: number,
+    given: DoneFacts,
+    done: DoneFacts,
+    lessons: GrammarLessons,
+  ): Promise<Pick<TodayView, "holds" | "next">> {
+    const answered = answeredOf(given);
+    const cannot = cannotAsk(plan.day);
+    const not = notInLessons(plan, lessons);
+    const slots = lessonSlots(plan, size, not).map((slot) => {
+      const refs = [...new Set(slot.refs)];
+      const open = refs.filter((r) => !isDone(r, done) && !cannot(r));
+      const had = refs.filter((r) => isDone(r, answered));
+      const step = grammarStep(plan, slot);
+      const counted = !step || lessons.get(step)!.exercises !== null;
+      return { open, had, counted };
+    });
+    const fresh = slots.flatMap(({ open, had }) =>
+      [...had, ...open].flatMap((r) => {
+        const p = parseRef(r);
+        return p.type === "n" ? [p.key] : [];
+      }),
+    );
+    const level = fresh.length > 0 ? await levelWords(plan.stop) : new Set<string>();
+    const listed = fresh.filter((key) => level.has(key));
+    if (listed.length > 0)
+      // A word saved while reading has a card before the others.
+      for (const { key, card } of await repo.nativeKeyCards(lang, listed, plan.day))
+        if (card.position < 0) level.delete(key);
+    const from = { stop: plan.stop, levelWords: level };
+    const at = slots.findIndex((s) => s.open.length > 0);
+    const review = itemsOf(plan).filter((r) => not.review.has(r) && !isDone(r, done)).length;
+    return {
+      holds: slots.map(({ open, had, counted }) =>
+        counted ? lessonHolds([...had, ...open], from) : null,
+      ),
+      next:
+        at < 0
+          ? review > 0
+            ? { review }
+            : null
+          : {
+              index: at + 1,
+              of: slots.length,
+              left: slots[at]!.counted ? slots[at]!.open.length : null,
+              done: slots[at]!.had.length,
+            },
+    };
+  }
+
+  /** The step of a grammar lesson. */
+  const grammarStep = (plan: DayPlan, lesson: { step: PlanStep["kind"]; refs: ItemRef[] }) =>
+    lesson.step === "grammar"
+      ? plan.steps.find((s) => s.kind === "grammar" && s.items.includes(lesson.refs[0]!))
+      : undefined;
+
   /** The facts, with what needs no answer any more counted as done (`withoutGone`). */
   async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
     const open = itemsOf(plan)
@@ -204,13 +370,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (open.length === 0) return facts;
     const ids = open.flatMap(({ p }) => (p.type === "c" ? [p.cardId] : []));
     const there = new Map((await repo.nativeCardFacts(lang, ids)).map((c) => [c.id, c]));
+    noteWordless(plan.day, [...there.values()]);
     const keys = open.flatMap(({ p }) => ("key" in p ? [p.key] : []));
     const cardKeys = [...there.values()].flatMap((c) => (c.key ? [c.key] : []));
+    // With the word before the `~`: ignored, it takes its meanings along.
+    const asked = [...keys, ...cardKeys].flatMap((key) => [key, splitMeaningKey(key).lemma]);
     const state = new Map(
-      (await repo.wordsByKeys(lang, [...new Set([...keys, ...cardKeys])])).map((w) => [
-        w.key,
-        w.state,
-      ]),
+      (await repo.wordsByKeys(lang, [...new Set(asked)])).map((w) => [w.key, w.state]),
     );
     const words = open.flatMap(({ p }) => (p.type === "x" || p.type === "n" ? [p.key] : []));
     const cardsOf = new Map<string, Practiced[]>();
@@ -350,6 +516,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
       starterWords: deps.starterWords,
       firstStory: deps.firstStory,
     });
+    // A card without a word has the key "".
+    for (const c of input.cards) if (c.key === "") wordlessOn(input.day).add(c.ref);
     return { ...buildDayPlan(input), lessonSize: input.lessonSize };
   }
 
@@ -422,12 +590,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return mine;
   }
 
-  /** The topic of the lesson a grammar step had when that took another topic's place (S14). */
-  const nameOf = (step: PlanStep, answers: Awaited<ReturnType<typeof givenFacts>>["answers"]) =>
+  /** The topic of the lesson a grammar step has, also when that took another topic's place (S14). */
+  const nameOf = (
+    step: PlanStep,
+    answers: Awaited<ReturnType<typeof givenFacts>>["answers"],
+    lessons: GrammarLessons,
+  ) =>
     step.kind !== "grammar"
       ? YOUR_WORDS
       : topicTitle(
           answers.find((a) => a.topic && a.planRefs?.some((r) => step.items.includes(r)))?.topic ??
+            lessons.get(step)?.topic ??
             step.topic,
         );
 
@@ -435,13 +608,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const now = await currentPlan();
     if (!now) return null;
     const { lang, plan } = now;
-    const { answers, facts } = await givenFacts(lang, plan);
+    const { answers, reviews, facts } = await givenFacts(lang, plan);
     const size = lessonSizeOf(await deps.settings());
+    const { lessons, waiting } = grammar.look(plan, answers);
+    noteGrammar(plan, lessons);
     // A plan made from the log a moment ago holds nothing that is gone.
     const fresh = now.first && notAskedOn(plan.day).size === 0;
     const done = fresh ? facts : await withGone(lang, plan, facts);
-    const progress = planProgress(plan, done, size);
+    const progress = planProgress(plan, done, size, notInLessons(plan, lessons));
     countLater(lang, plan);
+    // After this look: nobody waits for a lesson to see the page.
+    if (waiting) setTimeout(() => void grammar.make().catch(() => undefined), 0);
     if (progress.finished && progress.total > 0)
       void noteFinished(lang, plan).catch(() => undefined);
     return {
@@ -450,9 +627,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
       size,
       minutes: minutesFor(progress.total, plan.pace),
       minutesLeft: minutesFor(progress.left, plan.pace),
-      stepNames: plan.steps.map((s) => nameOf(s, answers)),
-      spentMinutes: 0,
-      holds: [],
+      counting: [...lessons.values()].some((l) => l.exercises === null),
+      stepNames: plan.steps.map((s) => nameOf(s, answers, lessons)),
+      // A lesson's answer to a card has its time in the exercise already.
+      spentMinutes: measuredMinutes(
+        [...answers, ...reviews.filter((r) => r.via !== "practice")].map((a) => a.ms),
+      ),
+      ...(await lessonsOf(lang, plan, size, facts, done, lessons)),
     };
   }
 
@@ -461,16 +642,37 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!now) return null;
     const { lang, plan } = now;
     const size = lessonSizeOf(await deps.settings());
-    for (const lesson of openLessons(plan, await doneFacts(lang, plan), size)) {
+    const given = await givenFacts(lang, plan);
+    const lessons = grammar.lessonsOf(plan, given.answers);
+    noteGrammar(plan, lessons);
+    const done = await withGone(lang, plan, given.facts);
+    const not = notInLessons(plan, lessons);
+    for (const lesson of openLessons(plan, done, size, not)) {
+      const before = beforeOf(lessonSlots(plan, size, not)[lesson.index - 1]!.refs, given);
+      const step = grammarStep(plan, lesson);
+      if (step) {
+        const { exercises, topic } = lessons.get(step)!;
+        if (exercises === null) {
+          // Not made yet, and nothing said its number. Then the day is read again.
+          await grammar.make();
+          return nextLesson(opts);
+        }
+        grammar.open(plan, step);
+        return { lesson, stepName: topicTitle(topic), exercises, before };
+      }
       const exercises = await deps.practice.lessonFromRefs(lesson.refs, plan, opts);
-      noteNotAsked(plan.day, lesson.refs, exercises);
+      const asked = exercises.filter((e) => !UNGRADED.has(e.kind)).flatMap(answerRefs);
+      noteNotAsked(plan.day, lesson.refs, new Set(asked));
       // Nothing to ask here: the lesson waits, and the next one opens.
-      if (exercises.length === 0) continue;
-      const stepName = lesson.step === "grammar" ? topicTitle(exercises[0]!.topic) : YOUR_WORDS;
-      return { lesson, stepName, exercises, before: { done: 0, right: 0 } };
+      if (exercises.length > 0) return { lesson, stepName: YOUR_WORDS, exercises, before };
     }
     return null;
   };
+
+  /** Resolves when no lesson of the day is being made: a look then has all numbers. */
+  async function todayCounted(): Promise<void> {
+    await grammar.make();
+  }
 
   /** The plan and its refs not done yet, for Review; null without a plan. */
   async function openRefs(): Promise<{ plan: DayPlan; open: ItemRef[] } | null> {
@@ -515,6 +717,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   return {
     today: () => waitingFor("first", today),
     startToday,
+    todayCounted,
     doneFacts,
     listNow: () => waitingFor("normal", listNow),
     doneDays,

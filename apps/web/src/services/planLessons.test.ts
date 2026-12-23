@@ -15,6 +15,7 @@ import type { AppEvent } from "@app/db";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { countLine, lessonsLine, nextLine } from "../todayText.js";
 import { ServerUnreachableError } from "./errors.js";
 import {
   AT_9,
@@ -536,6 +537,40 @@ describe("an item that cannot be asked", () => {
     expect(await kit.services.startToday()).toBeNull();
     expect((await look(kit)).progress).toMatchObject({ done: 0, finished: false });
   });
+
+  it("cards without a word are in the day's count, in no lesson, and end the day on Review", async () => {
+    const wordless = [100, 101, 102].map((id) => ({ key: null, id, due: DAY0 - DAY }));
+    const kit = await setup({
+      starter: [],
+      events: [...usedApp(), cards(wordless), ...dueItems(4, DAY0)],
+    });
+    const first = await look(kit);
+    expect(first.progress).toMatchObject({ total: 7, lessons: 1, lessonsLeft: 1 });
+    expect(first.next).toEqual({ index: 1, of: 1, left: 4, done: 0 });
+    for (const e of graded((await start(kit)).exercises)) await answer(kit, e);
+    for (const [i, id] of [100, 101, 102].entries()) {
+      const v = await look(kit);
+      expect(v.next).toEqual({ review: 3 - i });
+      expect(v.progress).toMatchObject({ total: 7, done: 4 + i, lessons: 1, lessonsLeft: 0 });
+      expect(await kit.services.startToday()).toBeNull();
+      await kit.services.answerReview(id, 3, 2000);
+    }
+    const done = await look(kit);
+    expect([done.next, done.progress.finished, done.progress.done]).toEqual([null, true, 7]);
+  });
+
+  it("only the cards of the list wait on Review, also when it was made again with fewer", async () => {
+    const wordless = Array.from({ length: 40 }, (_, i) => ({
+      key: null,
+      id: 100 + i,
+      due: DAY0 - DAY,
+    }));
+    const kit = await setup({ starter: [], events: [...usedApp(), cards(wordless)] });
+    expect((await look(kit)).next).toEqual({ review: 40 });
+    await kit.services.saveSettings({ minutesPerDay: 5 });
+    const v = await look(kit);
+    expect([v.progress.left, v.next]).toEqual([10, { review: 10 }]);
+  });
 });
 
 describe("the day's grammar lesson", () => {
@@ -553,7 +588,7 @@ describe("the day's grammar lesson", () => {
       expect((await look(kit)).progress.done).toBe(i);
       await answer(kit, e, i > 0);
     }
-    expect((await look(kit)).progress).toMatchObject({ done: 8, finished: true });
+    expect((await look(kit)).progress).toMatchObject({ total: 5, done: 5, finished: true });
     expect(await kit.repo.practiceItems("nl")).toEqual([]);
   });
 
@@ -579,11 +614,12 @@ describe("the day's grammar lesson", () => {
     expect(exercises.map((e) => e.topic)).toEqual(Array(6).fill("imperative"));
     expect(stepName).toBe(grammarTopic("imperative")!.title);
     expect(exercises.flatMap((e) => e.planRefs ?? [])).toEqual(gRefs("negation", 8));
-    // Left halfway it goes on with the topic it began, although its own has sentences now.
+    // Left halfway it goes on with the topic it began, although its own has sentences now, and
+    // with the rest of its 6 exercises.
     for (const e of exercises.slice(0, 2)) await answer(kit, e);
     kit.sentences["negation"] = 40;
     kit.sentences["imperative"] = 40;
-    expect((await start(kit)).exercises.map((e) => e.topic)).toEqual(Array(6).fill("imperative"));
+    expect((await start(kit)).exercises.map((e) => e.topic)).toEqual(Array(4).fill("imperative"));
   });
 
   it("two lessons of a day never have one topic", async () => {
@@ -601,7 +637,11 @@ describe("the day's grammar lesson", () => {
     expect(new Set(topics).size).toBe(2);
     // A topic that is in the day as its own lesson is no stand-in for another one.
     const other = await withPlan(two, { topicSentences: { "modal-verbs": 40 } });
-    expect((await start(other)).lesson.index).toBe(2);
+    // The first lesson can ask nothing, so it is no lesson of the day.
+    expect(await start(other)).toMatchObject({
+      lesson: { index: 1, of: 1 },
+      stepName: grammarTopic("modal-verbs")!.title,
+    });
   });
 
   it("without the server takes a topic that builds here, and asks the server once", async () => {
@@ -632,14 +672,27 @@ describe("the day's grammar lesson", () => {
       { events: dueItems(20, DAY0) },
     );
     for (const e of graded((await start(kit)).exercises)) await answer(kit, e);
-    const next = await start(kit);
-    expect(next.lesson).toMatchObject({ step: "words", index: 3 });
+    // It is not in the lessons of the day as long as it has nothing to ask.
+    expect((await start(kit)).lesson).toMatchObject({ step: "words", index: 2, of: 2 });
     kit.sentences["negation"] = 9;
+    kit.clock.set(AT_9 + 11 * MIN);
+    await look(kit);
+    await kit.services.todayCounted();
+    expect((await look(kit)).next).toMatchObject({ index: 2, of: 3, left: 8 });
     expect((await start(kit)).lesson).toMatchObject({ step: "grammar", index: 2 });
-    kit.sentences["negation"] = 0;
+  });
+
+  it("does not keep the day open when no topic builds", async () => {
+    const kit = await withPlan(
+      steps(
+        { items: Array.from({ length: 10 }, (_, i) => ref.item(`item${i}`, "recall")) },
+        { topic: "negation", items: gRefs("negation", 8) },
+      ),
+      { events: dueItems(10, DAY0) },
+    );
     for (const e of graded((await start(kit)).exercises)) await answer(kit, e);
-    expect((await look(kit)).progress).toMatchObject({ finished: true, total: 28 });
-    expect((await kit.repo.answersBetween("nl", DAY0, DAY0 + DAY)).length).toBe(20);
+    expect(await kit.services.startToday()).toBeNull();
+    expect((await look(kit)).progress).toMatchObject({ finished: true, total: 10, done: 10 });
   });
 
   it("is not done by a word exercise on its topic, nor by practice of the topic by choice", async () => {
@@ -657,6 +710,179 @@ describe("the day's grammar lesson", () => {
     expect(chosen[0]!.planRefs).toBeUndefined();
     await answer(kit, chosen[0]!);
     expect((await look(kit)).progress.done).toBe(0);
+  });
+});
+
+describe("the number of a grammar lesson", () => {
+  const words = Array.from({ length: 10 }, (_, i) => ref.item(`item${i}`, "recall"));
+  const plan = steps({ items: words }, { topic: "negation", items: gRefs("negation", 8) });
+  const events = dueItems(10, DAY0);
+  /** What Today says once the lesson is made. */
+  const counted = async (kit: TodayKit) => {
+    await look(kit);
+    await kit.services.todayCounted();
+    return look(kit);
+  };
+  const usedSentences = (kit: TodayKit) => kit.storage.getItem("vuurtoren.topicUsed");
+  const doWords = async (kit: TodayKit) => {
+    for (const e of graded((await start(kit)).exercises)) await answer(kit, e);
+  };
+
+  it("is not said before it is known, and then it is the number of the lesson", async () => {
+    const kit = await withPlan(plan, { events, topicSentences: { negation: 5 } });
+    const first = await look(kit);
+    expect(first.counting).toBe(true);
+    expect(first.holds.map((h) => h && [h.exercises, h.grammar])).toEqual([[10, 0], null]);
+    // The lesson of words is known at once.
+    expect(first.next).toEqual({ index: 1, of: 2, left: 10, done: 0 });
+    expect([countLine(first), lessonsLine(first), nextLine(first)]).toEqual([null, null, null]);
+
+    const v = await counted(kit);
+    expect(v.counting).toBe(false);
+    expect(v.holds[1]).toMatchObject({ grammar: 5 });
+    expect(v.progress).toMatchObject({ total: 15, left: 15, lessons: 2 });
+    expect(v.progress.steps[1]).toMatchObject({ total: 5, done: 0, lessons: 1 });
+    expect(countLine(v)).toBe("15 to practice today");
+
+    await doWords(kit);
+    expect((await look(kit)).next).toEqual({ index: 2, of: 2, left: 5, done: 0 });
+    const { exercises, lesson } = await start(kit);
+    expect([exercises.length, lesson.planned, lesson.refs.length]).toEqual([5, 5, 5]);
+    for (const [i, e] of exercises.entries()) {
+      await answer(kit, e);
+      const now = await look(kit);
+      expect(now.progress).toMatchObject({ total: 15, left: 4 - i });
+      expect(now.holds[1]).toMatchObject({ grammar: 5 });
+    }
+    expect((await look(kit)).progress.finished).toBe(true);
+    // The other device reads it from the answers.
+    const other = await setup({ deviceId: "z", starter: [] });
+    await sync(kit, other);
+    const there = await look(other);
+    expect([there.counting, there.progress.total, there.progress.done]).toEqual([false, 15, 15]);
+  });
+
+  it("marks its sentences as shown at Start, not when it is counted", async () => {
+    const kit = await withPlan(steps(plan.steps[1] as never), { topicSentences: { negation: 40 } });
+    await counted(kit);
+    expect(usedSentences(kit)).toBeNull();
+    const { exercises } = await start(kit);
+    expect(Object.keys(JSON.parse(usedSentences(kit)!).negation)).toHaveLength(8);
+    // A second go takes a sentence the lesson does not have.
+    const again = (await kit.services.comeBack(exercises[0]!))!;
+    expect(exercises.map((e) => e.answer)).not.toContain(again.answer);
+  });
+
+  it("says the topic that takes the place of its own", async () => {
+    const kit = await withPlan(plan, { events, topicSentences: { imperative: 6 } });
+    const v = await counted(kit);
+    expect(v.stepNames).toEqual(["Your words", grammarTopic("imperative")!.title]);
+    expect(v.holds[1]).toMatchObject({ grammar: 6 });
+  });
+
+  it("without the server it is in no number, and it comes back in full with the server", async () => {
+    const kit = await withPlan(plan, { events, topicSentences: { negation: 40 }, offline: true });
+    const v = await counted(kit);
+    expect(v.progress).toMatchObject({ total: 10, lessons: 1, lessonsLeft: 1 });
+    expect(v.holds).toHaveLength(1);
+    expect(v.next).toMatchObject({ index: 1, of: 1, left: 10 });
+    kit.server.offline = false;
+    kit.clock.set(AT_9 + 2 * MIN);
+    // Asked again after this look, and used from the next one on.
+    await counted(kit);
+    expect((await look(kit)).progress).toMatchObject({ total: 18, lessons: 2 });
+    await doWords(kit);
+    expect((await start(kit)).exercises).toHaveLength(8);
+  });
+
+  it("Start opens what the last look said, also when a longer lesson was made since", async () => {
+    let few = true;
+    const kit = await withPlan(steps(plan.steps[1] as never), {
+      practice: {
+        topicMaterial: async () => ({
+          words: [],
+          sentences: Array.from({ length: few ? 5 : 40 }, (_, i) => ({
+            text: `Wij zien nummer ${i} niet.`,
+            translation: `no ${i}`,
+            marks: [[0, 3]] as [number, number][],
+            source: "tatoeba" as const,
+            key: "wij",
+          })),
+          ...(few ? { unreachable: true } : {}),
+        }),
+      },
+    });
+    expect((await counted(kit)).next).toMatchObject({ left: 5 });
+    few = false;
+    kit.clock.set(AT_9 + 2 * MIN);
+    expect((await look(kit)).next).toMatchObject({ left: 5 });
+    await kit.services.todayCounted();
+    expect((await start(kit)).exercises).toHaveLength(5);
+    // Opened, it stays as it is.
+    expect((await look(kit)).next).toMatchObject({ left: 5 });
+  });
+
+  it("a lesson of 5 left halfway has the rest of the 5 after the app starts again", async () => {
+    const storage = memoryStorage();
+    const o = { storage, topicSentences: { negation: 5 } };
+    const kit = await withPlan(steps(plan.steps[1] as never), o);
+    for (const e of (await start(kit)).exercises.slice(0, 2)) await answer(kit, e);
+    const again = await setup({
+      storage,
+      deviceId: "z",
+      starter: [],
+      topicSentences: { negation: 40 },
+    });
+    await sync(kit, again);
+    const v = await counted(again);
+    expect(v.next).toEqual({ index: 1, of: 1, left: 3, done: 2 });
+    expect(v.progress).toMatchObject({ total: 5, done: 2 });
+    for (const e of (await start(again)).exercises) await answer(again, e);
+    expect((await look(again)).progress).toMatchObject({ total: 5, done: 5, finished: true });
+    expect(await again.services.startToday()).toBeNull();
+  });
+
+  it("is made once at a time, asks no AI, and is not used on another day", async () => {
+    let running = 0;
+    let most = 0;
+    let give: (() => void)[] = [];
+    const fill = vi.fn();
+    const two = steps(
+      { topic: "negation", items: gRefs("negation", 5) },
+      { topic: "modal-verbs", items: gRefs("modal-verbs", 5) },
+    );
+    const kit = await withPlan(two, {
+      practice: {
+        aiSentences: { ready: () => true, fill },
+        topicMaterial: async (detects) => {
+          most = Math.max(most, ++running);
+          await new Promise<void>((done) => give.push(done));
+          running--;
+          return {
+            words: [],
+            sentences: Array.from({ length: 5 }, (_, i) => ({
+              text: `Wij zien ${detects[0]} nummer ${i} niet.`,
+              translation: `no ${i}`,
+              marks: [[0, 3]] as [number, number][],
+              source: "tatoeba" as const,
+              key: "wij",
+            })),
+          };
+        },
+      },
+    });
+    for (let i = 0; i < 3; i++) expect((await look(kit)).counting).toBe(true);
+    await vi.waitFor(() => expect(give).toHaveLength(1));
+    const opening = kit.services.startToday({ aiSentences: true });
+    // The day ends while the first lesson is made: the second one is not made any more.
+    kit.clock.set(AT_9 + DAY);
+    give.forEach((done) => done());
+    give = [];
+    await kit.services.todayCounted();
+    expect([most, give.length]).toEqual([1, 0]);
+    // The new day has no plan with grammar, so there is no lesson of yesterday.
+    expect(await opening).toBeNull();
+    expect(fill).not.toHaveBeenCalled();
   });
 });
 
@@ -700,9 +926,9 @@ describe("a missed exercise of a grammar lesson", () => {
     expect(back.answer).toBe(exercises[4]!.answer);
     expect(back.id).toBe(`${exercises[4]!.id}-again`);
     await answer(kit, exercises[4]!, false);
-    expect((await look(kit)).progress.done).toBe(4);
+    expect((await look(kit)).progress.done).toBe(1);
     await answer(kit, back);
-    expect((await look(kit)).progress.done).toBe(4);
+    expect((await look(kit)).progress.done).toBe(1);
   });
 
   it("does not change the pace of the next days", async () => {

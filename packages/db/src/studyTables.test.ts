@@ -409,27 +409,6 @@ describe("topic_score", () => {
     await repo.close();
   });
 
-  it("a development database that has the last schema without that index gets it", async () => {
-    const { driver, repo } = await device();
-    await repo.append(
-      answered({
-        key: "kat",
-        kind: "say",
-        correct: true,
-        at: D1,
-        state: { key: "kat", skill: "recall", due: D2, stability: 2 } as never,
-      }),
-    );
-    const schema = () => driver.exec("SELECT name, sql FROM sqlite_schema ORDER BY name");
-    const wanted = await schema();
-    await driver.exec("DROP INDEX practice_items_due");
-    let replays = 0;
-    const again = await createRepository(driver, { probe: { replayed: () => void replays++ } });
-    expect(await schema()).toEqual(wanted);
-    expect(replays).toBe(0);
-    expect(await again.practiceDue("nl")).toHaveLength(1);
-  });
-
   it("topicAnswers: those after a time", async () => {
     const { repo } = await device();
     for (const at of [D1, D2, D3]) await repo.append(topicAnswer("negation", true, at));

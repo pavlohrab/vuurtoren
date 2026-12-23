@@ -267,6 +267,9 @@ export async function answerDays(
  * The marks "I know it" of `keys` and what took them away, oldest first. From the log, since
  * `known_marks` keeps only the newest mark a word has now. That one comes first: the log has no
  * entry of its own for a word added as known.
+ *
+ * It lists the events that `setKnownMark` and `applyNativeMarks` in projections.ts handle. A new
+ * event that sets or removes a mark goes in both places.
  */
 async function markChanges(
   driver: SqlDriver,

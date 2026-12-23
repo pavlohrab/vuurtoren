@@ -5,6 +5,7 @@ import {
   type ItemRef,
   FUNCTION_WORDS,
   type LanguageProfile,
+  UNGRADED,
   defaultProfile,
   isDone,
   knownSchedule,
@@ -521,6 +522,117 @@ describe("what is done", () => {
     expect([t.plan, t.progress.done]).toEqual([plan, 3]);
   });
 
+  it("a word ignored as a whole is not asked in its meanings, and the day still ends", async () => {
+    const ignore = (key: string): AppEvent => ({
+      type: "WordStateSet",
+      lang: "nl",
+      key,
+      state: "ignored",
+    });
+    const kit = await setup({
+      starter: [],
+      events: [
+        ...usedApp(),
+        ...dueItems(3, DAY0, ["bank~bench", "kat~pet", "vis"]),
+        cards([{ key: "bank~money", id: 100, due: DAY0 - DAY }]),
+        saved(["bank~wood"]),
+        ignore("bank"),
+      ],
+    });
+    const { plan } = await look(kit);
+    expect(itemsOf(plan).sort()).toEqual([
+      ref.item("kat~pet", "recall"),
+      ref.item("vis", "recall"),
+    ]);
+    // Ignored after the list was made: done, and the answer to the other word ends the day.
+    await kit.repo.append(ignore("kat"));
+    expect((await look(kit)).progress).toMatchObject({ total: 2, done: 1 });
+    await answerRef(kit, ref.item("vis", "recall"));
+    expect((await look(kit)).progress).toMatchObject({ finished: true, left: 0 });
+  });
+
+  it("each lesson of the day says what it holds, also when it is done", async () => {
+    const kit = await setup({ events: [...usedApp(), dueCards(12)] });
+    const v = await look(kit);
+    expect(v.holds).toHaveLength(v.progress.lessons);
+    await answerRef(kit, v.plan.steps[0]!.items[0]!);
+    expect((await look(kit)).holds).toEqual(v.holds);
+  });
+
+  it("a word saved while reading is not from the level, also when the list has it", async () => {
+    const fromA1 = async (events: AppEvent[]) =>
+      (
+        await look(await setup({ starter: starterList(1, 20), events: [...usedApp(), ...events] }))
+      ).holds.map((h) => h!.from);
+    expect(await fromA1([])).toEqual(["A1", "A1"]);
+    expect(await fromA1([saved(["w1"])])).toEqual([null, "A1"]);
+  });
+
+  it("the minutes you spent, an answer counted once", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), dueCards(4)] });
+    for (const e of (await kit.services.startToday())!.exercises)
+      if (!UNGRADED.has(e.kind)) await answer(kit, e, true, 60_000);
+    expect((await look(kit)).spentMinutes).toBe(4);
+  });
+
+  it("the minutes of a card answered on Review count too", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), dueCards(2)] });
+    await look(kit);
+    await kit.services.answerReview(100, 3, 60_000);
+    expect((await look(kit)).spentMinutes).toBe(1);
+  });
+
+  it("before holds the answers of the slot", async () => {
+    const kit = await setup({ events: [...usedApp(), dueCards(10)] });
+    const refs = (await kit.services.startToday())!.lesson.refs;
+    for (const [i, r] of refs.slice(0, 6).entries()) await answerRef(kit, r, i !== 2);
+    expect((await kit.services.startToday())!.before).toEqual({ done: 6, right: 5 });
+  });
+
+  it("before reads the first answer of the day, also of an exercise", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), ...dueItems(4, DAY0)] });
+    const [first, second] = (await kit.services.startToday())!.exercises.filter(
+      (e) => !UNGRADED.has(e.kind),
+    );
+    await answer(kit, first!, false);
+    await answer(kit, first!, true);
+    await answer(kit, second!, true);
+    expect((await kit.services.startToday())!.before).toEqual({ done: 2, right: 1 });
+  });
+
+  it.each([0, 5])(
+    "a card missed in a lesson is not right after it opens again (%i ms)",
+    async (ms) => {
+      const kit = await setup({ starter: [], events: [...usedApp(), dueCards(5)] });
+      const asked = (await kit.services.startToday())!.exercises.filter(
+        (e) => !UNGRADED.has(e.kind),
+      );
+      // On a device the card is saved a moment after the answer.
+      const append = kit.repo.append.bind(kit.repo);
+      vi.spyOn(kit.repo, "append").mockImplementation(async (e) => {
+        const saved = await append(e);
+        kit.clock.set(kit.clock.now() + ms);
+        return saved;
+      });
+      for (const [i, e] of asked.slice(0, 4).entries()) await answer(kit, e, i !== 1);
+      const reviews = await kit.repo.cardAnswers("nl", DAY0, DAY0 + DAY);
+      // The miss grades the card Hard, which is right on Review.
+      expect(reviews.map((r) => r.rating).sort()).toEqual([2, 3, 3, 3]);
+      expect((await kit.services.startToday())!.before).toEqual({ done: 4, right: 3 });
+    },
+  );
+
+  it("a mark I know it is no answer of the lesson", async () => {
+    const kit = await setup({ starter: starterList(1, 20), events: usedApp() });
+    const { lesson } = (await kit.services.startToday())!;
+    const [marked, first] = lesson.refs.map((r) => r.slice(2));
+    await kit.repo.append({ type: "WordStateSet", lang: "nl", key: marked!, state: "known" });
+    await answerRef(kit, ref.newWord(first!));
+    const start = (await kit.services.startToday())!;
+    expect(start.lesson.refs).not.toContain(ref.newWord(marked!));
+    expect(start.before).toEqual({ done: 1, right: 1 });
+  });
+
   it("a planned card that was deleted or taken out does not keep the day open", async () => {
     const kit = await setup({ starter: [], events: [dueCards(3)] });
     expect((await look(kit)).progress).toMatchObject({ total: 3, done: 0 });
@@ -928,10 +1040,14 @@ describe("the day's grammar", () => {
       deps: {
         practice: {
           freshCount: async (id) => (id === "modal-verbs" ? 90 : 0),
-          lessonFromRefs: async (refs) =>
-            refs.map(
-              (r) => ({ id: r, kind: "scramble", topic: "negation", fromTopic: true }) as never,
+          lessonFromRefs: async () => [],
+          grammarAhead: async (refs) => ({
+            exercises: refs.map(
+              (r) => ({ id: r, kind: "scramble", topic: "negation", planRefs: [r] }) as never,
             ),
+            unreachable: false,
+            opened: () => undefined,
+          }),
         },
       },
     });
