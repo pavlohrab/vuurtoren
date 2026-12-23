@@ -22,6 +22,7 @@ jobs:
       - run: pnpm knip
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm exec vitest run --root server/feedback && pnpm exec tsc -p server/feedback
       - run: pnpm build
       - name: The build has no element gallery
         run: test -d apps/web/dist/assets && ! grep -rlF data-gallery apps/web/dist
