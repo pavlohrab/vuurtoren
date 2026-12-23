@@ -691,14 +691,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The words that have something to count, or only `only`, with the rung each counts at. */
   async function rungRows(only?: readonly string[]): Promise<WordRungRow[]> {
     const lang = await deps.lang();
-    const [rows, infos, moved, marked, startDay, starter] = await Promise.all([
+    const moved = await repo.nativeWordsNow(lang);
+    /** The word of a key, by the name it has now: `bank` of `bank~bench`. */
+    const wordOf = (key: string): string => {
+      const { lemma } = splitMeaningKey(key);
+      return moved.get(lemma) ?? lemma;
+    };
+    const [rows, infos, marked, startDay, starter] = await Promise.all([
       only === undefined
         ? repo.practiceAnswers(lang)
         : Promise.all(only.map((key) => repo.practiceAnswers(lang, key))).then((of) => of.flat()),
       only === undefined
         ? repo.words(lang, { statesOnly: true })
-        : repo.wordsByKeys(lang, [...only]),
-      repo.nativeWordsNow(lang),
+        : repo.wordsByKeys(lang, [...new Set(only.flatMap((key) => [key, wordOf(key)]))]),
       knownCredit(repo, lang),
       repo.startDay(lang),
       deps.starter?.words() ?? [],
@@ -727,19 +732,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const word = splitMeaningKey(to).lemma;
       if (went !== undefined) ranks.set(word, Math.min(went, ranks.get(word) ?? Infinity));
     }
+    // An ignored word is in no count and no goal, and neither are its meanings.
+    const ignored = new Set(infos.flatMap((w) => (w.state === "ignored" ? [w.key] : [])));
     const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
-    return [...keys].map((key) => {
-      const of = answers.get(key) ?? [];
-      return {
-        key,
-        rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
-        credit: creditRung(of, key, startDay, {
-          marked: marked.has(key),
-          cardKnown: known.has(key),
-        }),
-        use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
-      };
-    });
+    return [...keys]
+      .filter((key) => !ignored.has(key) && !ignored.has(wordOf(key)))
+      .map((key) => {
+        const of = answers.get(key) ?? [];
+        return {
+          key,
+          rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
+          credit: creditRung(of, key, startDay, {
+            marked: marked.has(key),
+            cardKnown: known.has(key),
+          }),
+          use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
+        };
+      });
   }
 
   /** The rung of one meaning, or of a word: the best one of the word and its meanings. */
@@ -748,7 +757,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const word = (await repo.nativeWordsNow(lang)).get(key) ?? key;
     const meanings = word.includes("~") ? [] : await repo.meaningWords(lang, [word]);
     const rows = await rungRows([word, ...meanings.map((w) => w.key)]);
-    return Math.max(...rows.map((r) => r.credit)) as Rung;
+    return Math.max(0, ...rows.map((r) => r.credit)) as Rung;
   }
 
   async function practiceLadder(key?: string): Promise<PracticeLadder> {

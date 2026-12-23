@@ -33,10 +33,12 @@ import {
   type WordFacts,
   applyOne,
   composeWord,
+  countWords,
   writeTextAnalysis,
   writeTextExtras,
   writeTextGrammar,
 } from "./projections.js";
+import { readRanges, textsSeen } from "./counted.js";
 import { courseQueries } from "./course.js";
 import { nativeQueries, nativeWordEntries, nativeWordStates } from "./cards.js";
 import { projectGeneratedSentences } from "./generated.js";
@@ -46,13 +48,22 @@ import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from
 import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
-import { OWN_REVIEWS, answerDays, planAt, plansOfDays, practiceHistory } from "./today.js";
-import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
+import {
+  OWN_REVIEWS,
+  answerDays,
+  lastUsed,
+  planAt,
+  plansOfDays,
+  practiceHistory,
+  wordsPracticed,
+} from "./today.js";
+import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
+  ReadRange,
   SeenRange,
   TextSeen,
   AnnotationKind,
@@ -172,7 +183,15 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
    * is absent, from every device, oldest first. Offsets are UTF-16 units into the content.
    */
   seenRanges(textId?: string): Promise<SeenRange[]>;
-  /** The texts of a language with seen ranges, by id. */
+  /**
+   * The ranges read of a language, also in texts that are deleted or marked as not read, oldest
+   * first. With `since`, those of the texts read since then.
+   */
+  readRanges(lang: string, since?: number): Promise<ReadRange[]>;
+  /**
+   * The texts of a language with seen ranges, by id, deleted ones too. What was read before a Mark
+   * as not read is left out.
+   */
   textsSeen(lang: string): Promise<TextSeen[]>;
   /**
    * The pages of a text counted as read (ReadingProgress not passed unseen) since its last Mark
@@ -221,7 +240,8 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   takeJoinedProfiles(devices: string[], sentId?: string): Promise<JoinedProfiles>;
   /**
    * Drop what later events made useless: Anki snapshots older than the newest of their
-   * language, and the contents and analyses of deleted texts. The projections do not change.
+   * language, and the contents and analyses of deleted texts (their words and characters stay
+   * known). The projections do not change.
    */
   compact(): Promise<{ removed: number; emptied: number }>;
   /** This device's sync bookkeeping (cursors), never synced; null before the first sync. */
@@ -252,7 +272,7 @@ export interface ImportResult {
 }
 
 /**
- * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 24: an answer and a review that stand in for a miss (corrects).
+ * Bump when a projection's meaning changes. 2: reading_progress.last_segment = next segment to read. 3: write-action events. 4: anki_words sentences, practice_items. 5: course tables. 6: text_grammar. 7: language_profiles. 8: word_evidence. 9: text_meta (edited details, covers). 10: native cards. 11: text analyses are a per-device cache (text_tokens.analyzed_at), kept by rebuilds. 12: word_lookups.last_at, practice_answers. 13: text_meta.credit. 14: texts.outline. 15: annotations. 16: seen ranges (text_seen), texts.char_count, reading_progress.legacy_segment and ranged. 17: read_pages. 18: practice_answers.topic, from_topic. 19: start_days, today_plans, known_marks, last_active, talk_langs, practice_answers.plan_refs and topic from the kind, native_reviews.not_before. 20: native_note_moves, native_card_moves. 21: both together (a second go in a topic session has no topic). 22: word_rung, topic_score, study_day, practice_items.due. 23: counted_texts, counted_ranges. 24: an answer and a review that stand in for a miss (corrects).
  */
 export const PROJECTION_VERSION = 24;
 
@@ -743,40 +763,19 @@ export async function createRepository(
     seenRanges: (textId) =>
       read(async () =>
         (
-          await driver.exec(
-            `SELECT text_id, start, "end", at FROM seen_ranges
-              ${textId === undefined ? "" : "WHERE text_id = ?"}
-              ORDER BY at, text_id, start, "end"`,
+          (await packedRows(
+            driver,
+            'text_id, start, "end", at',
+            'at, text_id, start, "end"',
+            `FROM seen_ranges ${textId === undefined ? "" : "WHERE text_id = ?"}`,
             textId === undefined ? [] : [textId],
-          )
-        ).map((r) => ({
-          textId: String(r["text_id"]),
-          start: Number(r["start"]),
-          end: Number(r["end"]),
-          at: Number(r["at"]),
-        })),
+          )) as [string, number, number, number][]
+        ).map(([id, start, end, at]) => ({ textId: id, start, end, at })),
       ),
 
-    textsSeen: (lang) =>
-      read(async () => {
-        const rows = (await packedRows(
-          driver,
-          "t.id, m.level, t.source_ref, t.word_count, t.char_count, s.share, s.finished_at",
-          "t.id",
-          `FROM text_seen s JOIN texts t ON t.id = s.text_id
-             LEFT JOIN text_meta m ON m.text_id = t.id WHERE t.lang = ?`,
-          [lang],
-        )) as [string, string | null, string | null, number, number, number, number | null][];
-        return rows.map(([textId, level, sourceRef, words, chars, share, finishedAt]) => ({
-          textId,
-          level,
-          sourceRef,
-          words,
-          chars,
-          share,
-          finishedAt,
-        }));
-      }),
+    readRanges: (lang, since) => read(() => readRanges(driver, lang, since)),
+
+    textsSeen: (lang) => read(() => textsSeen(driver, lang)),
 
     readPages: (textId) =>
       read(async () =>
@@ -959,7 +958,7 @@ export async function createRepository(
           lang,
           await driver.exec(
             `SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ?
-              ${days ? "AND EXISTS (SELECT 1 FROM json_each(?) d WHERE abs(d.value - day) < 43200000)" : ""}
+              ${days ? "AND EXISTS (SELECT 1 FROM json_each(?) d WHERE abs(d.value - day) <= 43200000)" : ""}
               ORDER BY day`,
             [lang, sinceDay, ...(days ? [JSON.stringify(days)] : [])],
           ),
@@ -1001,6 +1000,8 @@ export async function createRepository(
         return rows.map(([topic, result, at]) => ({ topic, correct: result > 0, at }));
       }),
 
+    lastUsed: (lang) => read(() => lastUsed(driver, lang)),
+
     knownMarks: (lang) =>
       read(async () =>
         (
@@ -1009,6 +1010,36 @@ export async function createRepository(
           ])
         ).map((r) => ({ key: String(r["key"]), at: Number(r["at"]) })),
       ),
+
+    ignoredMarks: (lang) =>
+      read(async () => {
+        const rows = await driver.exec(
+          // Of the states of one word under its names the newest counts, as in `loadWords`.
+          `SELECT key, updated_hlc FROM word_overrides o WHERE lang = ?1 AND state = 'ignored'
+              AND NOT EXISTS (SELECT 1 FROM (${WORDS_NOW}) w
+                JOIN word_overrides n ON n.lang = ?1 AND n.key = w.key
+               WHERE w."to" = o.key AND n.state <> 'ignored' AND n.updated_hlc > o.updated_hlc)
+            ORDER BY key`,
+          [lang, lang],
+        );
+        return rows.map((r) => ({
+          key: String(r["key"]),
+          at: parseHlc(String(r["updated_hlc"])).ms,
+        }));
+      }),
+
+    doneDays: (lang) =>
+      read(async () => {
+        const [row] = await driver.exec(
+          `SELECT json_group_array(substr(key, length(?1) + 1)) AS days FROM settings
+            WHERE key >= ?1 AND key < ?1 || ';' AND value = 'true'`,
+          [`done:${lang}:`],
+        );
+        return json<string[]>(row?.["days"] ?? "[]")
+          .map(Number)
+          .filter(Number.isFinite)
+          .sort((a, b) => a - b);
+      }),
 
     reviewedCardIds: (lang, since, until) =>
       read(async () =>
@@ -1065,6 +1096,8 @@ export async function createRepository(
           };
         });
       }),
+
+    wordsPracticed: (lang, since, until) => read(() => wordsPracticed(driver, lang, since, until)),
 
     answerDays: (lang, before, n) => read(() => answerDays(driver, lang, before, n)),
 
@@ -1694,9 +1727,12 @@ export async function createRepository(
             );
             for (const r of imports) {
               // The log is append-only (no UPDATE): the row is replaced, same id and clock.
+              const was = json<{ content: string }>(r["payload"]);
               const payload = JSON.stringify({
-                ...json<Record<string, unknown>>(r["payload"]),
+                ...was,
                 content: "",
+                words: countWords(was.content),
+                chars: was.content.length,
               });
               await driver.exec("DELETE FROM events WHERE id = ?", [String(r["id"])]);
               await driver.exec(

@@ -1,5 +1,12 @@
 /** What of a day's list is done (spec 5.5), for the day itself and for a day that is over. */
-import { type DayPlan, type DoneFacts, type ItemRef, isDone, parseRef } from "@app/core";
+import {
+  type DayPlan,
+  type DoneFacts,
+  type ItemRef,
+  isDone,
+  parseRef,
+  studyDayHere,
+} from "@app/core";
 import type { VuurtorenRepository } from "@app/db";
 
 /** Longer ago than this, a word answered before the day was planned early on purpose (S13). */
@@ -24,6 +31,18 @@ export interface Standing {
   /** The last answers of a word on its cards, and in its exercises. */
   cardsOf(key: string): readonly Practiced[];
   itemsOf(key: string): readonly (Practiced & { skill: string })[];
+}
+
+/** The graded answers and reviews of a study day, also of one that began in another time zone. */
+export async function answersOnDay(
+  repo: VuurtorenRepository,
+  lang: string,
+  day: number,
+): Promise<number> {
+  const here = studyDayHere(day);
+  return (await repo.studyDays(lang, here - 86_400_000))
+    .filter((d) => studyDayHere(d.day) === here)
+    .reduce((n, d) => n + d.answers + d.reviews, 0);
 }
 
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
@@ -115,7 +134,8 @@ const lastBefore = <T extends Practiced>(answers: readonly T[], end: number): T 
 /**
  * What is done of each of `plans`, as it stood when its day ended: an answer of a later day changes
  * nothing. In as many reads for many plans as for one. What a device could not ask is known on that
- * device only, so it stays open here and every device gives the same days.
+ * device only, so it stays open here; the device that saw its list finished wrote that down
+ * (`noteDone` in liveToday.ts).
  */
 export async function doneAtEnd(
   repo: VuurtorenRepository,
@@ -127,17 +147,13 @@ export async function doneAtEnd(
   const planCards = [...new Set(parsed.flatMap((p) => (p.type === "c" ? [p.cardId] : [])))];
   const keys = [...new Set(parsed.flatMap((p) => ("key" in p ? [p.key] : [])))];
   const since = Math.min(...plans.map((p) => p.day));
-  const [cardFacts, keyCards, marks] = await Promise.all([
+  const [cardFacts, keyCards, ignored] = await Promise.all([
     repo.nativeCardFacts(lang, planCards),
     repo.nativeKeyCards(lang, keys, since),
-    repo.knownMarks(lang),
+    repo.ignoredMarks(lang),
   ]);
   const cardIds = [...new Set([...planCards, ...keyCards.map((c) => c.card.id)])];
-  const cardKeys = cardFacts.flatMap((c) => (c.key ? [c.key] : []));
-  const [words, history] = await Promise.all([
-    repo.wordsByKeys(lang, [...new Set([...keys, ...cardKeys])]),
-    repo.practiceHistory(lang, { cards: cardIds, keys, since }),
-  ]);
+  const history = await repo.practiceHistory(lang, { cards: cardIds, keys, since });
 
   const facts = new Map(cardFacts.map((c) => [c.id, c]));
   const current = new Map<number, Practiced>();
@@ -162,14 +178,11 @@ export async function doneAtEnd(
     [...group(keyCards, (c) => c.key)].map(([k, list]) => [k, list.map((c) => c.card.id)]),
   );
   const answersOf = group(history.answers, (a) => a.key);
-  const state = new Map(words.map((w) => [w.key, w.state]));
-  const markedAt = new Map(marks.map((m) => [m.key, m.at]));
+  const ignoredAt = new Map(ignored.map((m) => [m.key, m.at]));
   const changesOf = group(history.marks, (m) => m.key);
   /** The word was marked when the day ended; undefined when the log does not say. */
   const markAtEnd = (key: string, end: number) =>
     changesOf.get(key)?.findLast((m) => m.at < end)?.known;
-  const markedBefore = (key: string, end: number) =>
-    markAtEnd(key, end) ?? (markedAt.get(key) ?? Infinity) < end;
 
   return plans.map((plan) => {
     const end = plan.dayEnd;
@@ -195,19 +208,22 @@ export async function doneAtEnd(
       keys: done,
       cards: new Set(mine.flatMap((p) => (p.type === "c" && reviewed(p.cardId) ? [p.cardId] : []))),
       planRefs: new Set(history.planRefs.filter(inDay).flatMap((a) => a.refs)),
-      marked: new Set(words.filter((key) => markedBefore(key, end))),
+      marked: new Set(words.filter((key) => markAtEnd(key, end))),
     };
     const last = (id: number) => lastBefore(schedules.get(id) ?? [], end);
     return withoutGone(plan, given, {
       card: (id) => {
         const c = facts.get(id);
-        return c && { key: c.key, suspended: c.suspended, last: last(id) };
+        // When a card was put on hold is not known: it may have been later.
+        return c && { key: c.key, suspended: false, last: last(id) };
       },
-      state: (key) => {
-        const s = state.get(key);
-        // Known by an answer or a mark of a later day says nothing about this one.
-        return s === "known" && !markedBefore(key, end) ? undefined : s;
-      },
+      // Marked on a later day, or known by an answer, says nothing about this one.
+      state: (key) =>
+        (ignoredAt.get(key) ?? Infinity) < end
+          ? "ignored"
+          : markAtEnd(key, end)
+            ? "known"
+            : undefined,
       // A check is only planned for a marked word, so without a word in the log it still was.
       marked: (key) => markAtEnd(key, end) ?? true,
       cardsOf: (key) => (cardsOfKey.get(key) ?? []).flatMap((id) => last(id) ?? []),

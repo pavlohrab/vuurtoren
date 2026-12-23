@@ -170,6 +170,9 @@ export type AppEvent =
        * headings, never guess.
        */
       outline?: OutlineEntry[];
+      /** The words and characters of a deleted text whose content `compact` emptied. */
+      words?: number;
+      chars?: number;
     }
   | {
       /**
@@ -889,7 +892,13 @@ export interface SeenRange {
   at: number;
 }
 
-/** A text with seen ranges, from every device. */
+/** A range that was read, with the words and characters its text had. */
+export interface ReadRange extends SeenRange {
+  words: number;
+  chars: number;
+}
+
+/** A text with seen ranges, from every device. It can be deleted since. */
 export interface TextSeen {
   textId: string;
   level: string | null;
@@ -897,7 +906,7 @@ export interface TextSeen {
   words: number;
   /** UTF-16 units, as the ranges count them. */
   chars: number;
-  /** The share of its characters that was seen. */
+  /** The share of its characters that was seen, since the last Mark as not read. */
   share: number;
   /** When its ranges first covered 90% of its characters. */
   finishedAt: number | null;
@@ -1297,9 +1306,20 @@ export interface PracticeHistory {
   planRefs: { at: number; refs: ItemRef[] }[];
   /**
    * When each word was marked "I know it" (`known`), and when that mark went: by Undo, a missed
-   * check or another state. A word added as known has no entry for its first mark.
+   * check or another state. The newest mark a word still has comes before all of these, as the one
+   * entry of a word added as known.
    */
   marks: { key: string; at: number; known: boolean }[];
+}
+
+/** The newest use of each part that the learner opens by choice, on any device. */
+export interface LastUsed {
+  /** `part` as in `ExamAttempt`: "lezen" and so on. */
+  exam: { part: string; at: number } | null;
+  /** When the last conversation began. */
+  talk: number | null;
+  /** The last answer in a topic session that was not the day's own grammar. */
+  topic: { topic: string; at: number } | null;
 }
 
 /** A card without its text. No `schedule`: never answered. */
@@ -1415,7 +1435,7 @@ export interface Repository {
   planAt(lang: string, now: number): Promise<HeldPlan | null>;
   /**
    * The plans that hold for the days from `sinceDay` on, oldest first. With `days`, only those of
-   * these days, also when the day began in another time zone (less than 12 hours apart).
+   * these days, also when the day began in another time zone (at most 12 hours apart).
    */
   todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
   /** How cards and words were practiced, to tell how they stood on a day that is over. */
@@ -1444,8 +1464,17 @@ export interface Repository {
     lang: string,
     after?: number,
   ): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /** The last exam attempt, conversation and grammar topic, each with its time. */
+  lastUsed(lang: string): Promise<LastUsed>;
   /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
   knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /** Words that are ignored, with the time they were. */
+  ignoredMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * The days whose list was seen finished on any device (SettingChanged `done:<lang>:<day>`), by
+   * the start each had there, oldest first.
+   */
+  doneDays(lang: string): Promise<number[]>;
   /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
   reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
   /** The plan refs carried by answers given from `since` up to `until`. */
@@ -1458,6 +1487,11 @@ export interface Repository {
   lastActiveAt(lang: string, before?: number): Promise<number | null>;
   /** The answers given from `since` up to `until`, by time and then event id. */
   answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /**
+   * The words with a graded answer or a card review in Vuurtoren from `since` up to `until`, in
+   * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
+   */
+  wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
   /** The study days with an answer before `before`, newest first, at most `n`. */
   answerDays(lang: string, before: number, n: number): Promise<number[]>;
   /**

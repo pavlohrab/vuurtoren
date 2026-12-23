@@ -21,31 +21,32 @@ const BAND_END: readonly [StopLevel, number][] = [
   ["B2", Infinity],
 ];
 
-/**
- * The words at least at Understand, Build and Write, and those used right. A word with several
- * meanings is one word, at the best credit of them.
- */
-export function rungCounts(rows: readonly WordRungRow[]): [number, number, number, number] {
-  const words = new Map<string, { credit: Rung; use: boolean }>();
-  for (const { key, credit, use } of rows) {
-    const { lemma } = splitMeaningKey(key);
+const bandOf = (rank: number): StopLevel => BAND_END.find(([, end]) => rank <= end)![0];
+
+/** The words of the rows: the meanings of a word are that word once, at the best of them. */
+export function byWord(rows: readonly WordRungRow[]) {
+  const words = new Map<string, { level: StopLevel | null; credit: Rung; use: boolean }>();
+  // By rank, so that a word stands in the level of its lowest one.
+  for (const r of [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))) {
+    const { lemma } = splitMeaningKey(r.key);
     const had = words.get(lemma);
     words.set(lemma, {
-      credit: had && had.credit > credit ? had.credit : credit,
-      use: use || !!had?.use,
+      level: had ? had.level : r.rank === null ? null : bandOf(r.rank),
+      credit: had && had.credit > r.credit ? had.credit : r.credit,
+      use: r.use || !!had?.use,
     });
   }
-  const all = [...words.values()];
+  return [...words.values()];
+}
+
+/** The words at least at Understand, Build and Write, and those used right. */
+export function rungCounts(rows: readonly WordRungRow[]): [number, number, number, number] {
+  const all = byWord(rows);
   const atLeast = (rung: Rung) => all.filter((w) => w.credit >= rung).length;
   return [atLeast(1), atLeast(2), atLeast(3), all.filter((w) => w.use).length];
 }
 
-/** The starter words of a band at Understand or above; the meanings of a word are that word once. */
+/** The starter words of a band at Understand or above. */
 export function levelKnown(rows: readonly WordRungRow[], level: StopLevel): number {
-  const words = rows.flatMap((r) => {
-    if (r.credit < 1 || r.rank === null) return [];
-    const band = BAND_END.find(([, end]) => r.rank! <= end)![0];
-    return band === level ? [splitMeaningKey(r.key).lemma] : [];
-  });
-  return new Set(words).size;
+  return byWord(rows).filter((w) => w.level === level && w.credit >= 1).length;
 }

@@ -1,5 +1,4 @@
 /** The stories and news to read. */
-import { studyDayStart } from "@app/core";
 import { minutesFor } from "../screens/reader/bookMath.js";
 import { pickStory } from "../screens/library/dailyPick.js";
 import { readingWpm } from "../textPages.js";
@@ -12,25 +11,8 @@ const KNOWN_FROM = 0.9;
 const NEWS_AT_MOST = 2;
 
 export function createTodayShelf(deps: TodayDataDeps): Pick<TodayDataServices, "todayShelf"> {
-  /** The share known of each text, worked out once per study day. */
-  let kept = { day: 0, shares: new Map<string, Promise<number>>() };
-
-  function knownShare(date: string, slug: string): Promise<number> {
-    const day = studyDayStart((deps.now ?? Date.now)());
-    if (kept.day !== day) kept = { day, shares: new Map() };
-    const { shares } = kept;
-    const id = `${date}/${slug}`;
-    let share = shares.get(id);
-    if (!share) {
-      share = deps.coverageOf(date, slug);
-      shares.set(id, share);
-      share.catch(() => shares.delete(id));
-    }
-    return share;
-  }
-
   async function entry(kind: ShelfEntry["kind"], card: DailyCard): Promise<ShelfEntry | null> {
-    const known = await knownShare(card.date, card.slug);
+    const known = await deps.coverageOf(card.date, card.slug);
     if (known < KNOWN_FROM) return null;
     const { date, slug, title, level, words, sources, opened } = card;
     const minutes = minutesFor(words, readingWpm());

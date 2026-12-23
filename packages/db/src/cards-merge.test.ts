@@ -1563,6 +1563,32 @@ describe("a merge and the day's plan", () => {
     expect(await missed.repo.knownMarks("nl")).toEqual([]);
   });
 
+  it("a word ignored before is ignored no more after another state under its other name", async () => {
+    const set = (key: string, state: "ignored" | "learning"): AppEvent => ({
+      type: "WordStateSet",
+      lang: "nl",
+      key,
+      state,
+    });
+    const ignored = async (r: VuurtorenRepository) => ({
+      marks: (await r.ignoredMarks("nl")).map((m) => m.key),
+      state: (await r.word("nl", "fiets"))?.state === "ignored",
+    });
+    const learning = await mixed(
+      (b) => b.append(set("fietsen", "learning")),
+      [STARTER, NEAR],
+      mergeOn,
+      {
+        shared: (a) => a.append(set("fiets", "ignored")),
+      },
+    );
+    expect(await ignored(learning.repo)).toEqual({ marks: [], state: false });
+    const again = await mixed((b) => b.append(set("fiets", "ignored")), [STARTER, NEAR], mergeOn, {
+      shared: (a) => a.append(set("fietsen", "learning")),
+    });
+    expect(await ignored(again.repo)).toEqual({ marks: ["fiets"], state: true });
+  });
+
   it("a mark stays when the removal of the merged word is held back, and goes with the word", async () => {
     const { repo } = await mixed(
       (b) => b.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [5] }),

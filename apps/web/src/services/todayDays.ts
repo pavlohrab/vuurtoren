@@ -1,21 +1,22 @@
 /** The texts read and the days that counted (spec S30, S30b, S35). */
 import {
   type DayMark,
-  type DayPlan,
+  FINISH_SHARE,
+  type SeenParts,
   type StopLevel,
   type TextRead,
-  addRange,
   dayCounts,
   daysInRow,
   planProgress,
   runDisplay,
+  seenParts,
   studyDayHere,
   studyDayStart,
 } from "@app/core";
-import type { SeenRange, TextSeen, VuurtorenRepository } from "@app/db";
+import type { ReadRange, SeenRange, TextSeen, VuurtorenRepository } from "@app/db";
 import { loadShelf, storySlugOf } from "./stories.js";
 import { doneAtEnd } from "./todayDone.js";
-import { lessonSizeOf } from "./todayInput.js";
+import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
 const DAY_MS = 86_400_000;
@@ -48,7 +49,32 @@ async function levelsOf(texts: readonly TextSeen[]): Promise<Map<string, StopLev
   return own;
 }
 
-const totalOf = (plan: DayPlan) => plan.steps.reduce((n, s) => n + s.items.length, 0);
+/** The start of the study day `n` dates after `day`. */
+export function addDays(day: number, n: number): number {
+  const d = new Date(day);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+}
+
+/** How many dates `to` is after `from`, both the start of a study day: one can last 23 hours. */
+export const daysBetween = (from: number, to: number): number => Math.round((to - from) / DAY_MS);
+
+/** The answers and pages of each study day from `since` on, by its start here. */
+export async function studiedDays(
+  repo: VuurtorenRepository,
+  lang: string,
+  since: number,
+): Promise<Map<number, { answers: number; pages: number }>> {
+  const days = new Map<number, { answers: number; pages: number }>();
+  // A day of another time zone can begin up to 12 hours earlier.
+  for (const s of await repo.studyDays(lang, since - DAY_MS / 2)) {
+    const day = studyDayHere(s.day);
+    if (day < since) continue;
+    const d = days.get(day) ?? { answers: 0, pages: 0 };
+    days.set(day, { answers: d.answers + s.answers + s.reviews, pages: d.pages + s.pages });
+  }
+  return days;
+}
 
 /** What was read on each study day. */
 interface ReadDay {
@@ -58,24 +84,44 @@ interface ReadDay {
   finished: boolean;
 }
 
-/** The ranges oldest first, so that words count on the day they were first seen. */
-function readByDay(texts: readonly TextSeen[], ranges: readonly SeenRange[]): Map<number, ReadDay> {
+/**
+ * The ranges oldest first, so that words count on the day they were first seen, and a text on the
+ * day it was first finished. A text read again after Mark as not read is no new one.
+ */
+function readByDay(ranges: readonly ReadRange[]): Map<number, ReadDay> {
   const days = new Map<number, ReadDay>();
-  const dayOf = (at: number): ReadDay => {
-    const day = studyDayStart(at);
+  const texts = new Map<string, SeenParts>();
+  for (const r of ranges) {
+    const day = studyDayStart(r.at);
     let d = days.get(day);
     if (!d) days.set(day, (d = { words: 0, finished: false }));
-    return d;
-  };
-  const byId = new Map(texts.map((t) => [t.textId, { ...t, union: [] as [number, number][] }]));
-  for (const r of ranges) {
-    const t = byId.get(r.textId);
-    if (!t) continue;
-    const d = dayOf(r.at);
-    if (t.chars > 0) d.words += (t.words * addRange(t.union, r, t.chars)) / t.chars;
+    let text = texts.get(r.textId);
+    if (!text) texts.set(r.textId, (text = seenParts()));
+    const before = text.share();
+    d.words += r.words * text.add(r, r.chars);
+    d.finished ||= before < FINISH_SHARE && text.share() >= FINISH_SHARE;
   }
-  for (const t of texts) if (t.finishedAt !== null) dayOf(t.finishedAt).finished = true;
   return days;
+}
+
+/** The copies of one built-in story as one text: the most that was seen, the first finish. */
+function onePerStory(texts: readonly TextSeen[]): TextSeen[] {
+  const out = new Map<string, TextSeen>();
+  for (const t of texts) {
+    const slug = storySlugOf(t.sourceRef);
+    const id = slug ? `story ${slug}` : `text ${t.textId}`;
+    const had = out.get(id);
+    if (!had) {
+      out.set(id, t);
+      continue;
+    }
+    const finishes = [had, t].flatMap((x) => x.finishedAt ?? []);
+    out.set(id, {
+      ...(t.share > had.share ? t : had),
+      finishedAt: finishes.length > 0 ? Math.min(...finishes) : null,
+    });
+  }
+  return [...out.values()];
 }
 
 export function createTodayDays(
@@ -85,7 +131,7 @@ export function createTodayDays(
   const clock = deps.now ?? Date.now;
 
   const textsRead = async (): Promise<TextRead[]> => {
-    const texts = await repo.textsSeen(await deps.lang());
+    const texts = onePerStory(await repo.textsSeen(await deps.lang()));
     const levels = await levelsOf(texts);
     return texts.map(({ textId, words, share, finishedAt }) => ({
       textId,
@@ -96,75 +142,83 @@ export function createTodayDays(
     }));
   };
 
-  /** The study days from `since` on, and whether each counts; with the list of today. */
+  /**
+   * The study days from `since` on, and whether each counts; with the list of today. From the start
+   * day on, a day that counts is written down here, and a day written down counts (S30).
+   */
   async function daysSince(since: number, today: number) {
     const lang = await deps.lang();
-    const [settings, startDay, stored, texts, ranges] = await Promise.all([
+    const [settings, startDay, stored, ranges, written, list] = await Promise.all([
       deps.settings(),
       repo.startDay(lang),
-      // A day of another time zone can begin up to 12 hours earlier.
-      repo.studyDays(lang, since - DAY_MS / 2),
-      repo.textsSeen(lang),
-      seenSince(repo),
+      studiedDays(repo, lang, since),
+      repo.readRanges(lang, since),
+      deps.list.doneDays(lang),
+      deps.list.listNow(),
     ]);
-    const size = lessonSizeOf(settings);
     // Not written yet, or by a clock that ran ahead: this is the day the learner starts.
     const start = Math.min(today, startDay === null ? today : studyDayHere(startDay));
-    const read = readByDay(texts, ranges);
+    const read = readByDay(ranges);
     const days = new Map<number, { answers: number; pages: number }>();
-    for (const day of [today, ...read.keys()]) days.set(day, { answers: 0, pages: 0 });
-    for (const s of stored) {
-      const day = studyDayHere(s.day);
-      const d = days.get(day) ?? { answers: 0, pages: 0 };
-      days.set(day, {
-        answers: d.answers + s.answers + s.reviews,
-        pages: d.pages + s.pages,
-      });
-    }
+    for (const day of [today, ...read.keys(), ...written]) days.set(day, { answers: 0, pages: 0 });
+    for (const [day, d] of stored) days.set(day, d);
     const all = [...days]
       .filter(([day]) => day >= since)
       .map(([day, { answers, pages }]) => {
         const r = read.get(day);
         const facts = {
           answers,
-          size,
+          size: day === today && list ? lessonSizeOn(list.plan, settings) : lessonSizeOf(settings),
           finishedText: r?.finished ?? false,
           wordsRead: Math.round(r?.words ?? 0),
         };
         // Before the start day a day with practice, a review or reading counts (R14.5).
         const counts =
-          day < start
+          written.has(day) ||
+          (day < start
             ? answers > 0 || pages > 0 || r !== undefined
-            : dayCounts({ ...facts, plan: null });
+            : dayCounts({ ...facts, plan: null }) ||
+              (answers > 0 && day === today && !!list?.finished));
         return { day, facts, counts };
       });
 
-    // The list matters only for a day with fewer answers than a lesson. Today's is always read, for
-    // what the day needs.
-    const open = all.filter(
-      ({ day, facts, counts }) => day === today || (day >= start && !counts && facts.answers > 0),
+    const unwritten = all.filter(({ day }) => day >= start && day <= today && !written.has(day));
+    // The plans of days that are over: for the day to write, and for what a list gave to a day
+    // without enough answers of its own.
+    const open = new Map(
+      unwritten.flatMap((d) =>
+        d.day !== today && (d.counts || d.facts.answers > 0) ? [[d.day, d]] : [],
+      ),
     );
+    /** The day as its plan has it, which may have begun in another time zone. */
+    const planDays = new Map<number, number>();
+    if (list) planDays.set(studyDayHere(list.plan.day), list.plan.day);
     const plans = (
-      await repo.todayPlans(
-        lang,
-        Math.min(...open.map((d) => d.day)) - DAY_MS / 2,
-        open.map((d) => d.day),
-      )
-    ).map((plan) => ({ plan, day: studyDayHere(plan.day), total: totalOf(plan) }));
-    const small = plans.filter((p) => p.total > 0 && p.total < size);
+      open.size === 0
+        ? []
+        : await repo.todayPlans(lang, Math.min(...open.keys()) - DAY_MS / 2, [...open.keys()])
+    ).flatMap((plan) => {
+      const day = studyDayHere(plan.day);
+      planDays.set(day, plan.day);
+      const d = open.get(day);
+      if (d) d.counts ||= dayCounts({ ...d.facts, size: lessonSizeOn(plan, settings), plan: null });
+      return d && !d.counts ? [{ plan, d }] : [];
+    });
     const done = await doneAtEnd(
       repo,
       lang,
-      small.map((p) => p.plan),
+      plans.map((p) => p.plan),
     );
-    const byDay = new Map(all.map((d) => [d.day, d]));
-    for (const [i, { plan, day }] of small.entries()) {
-      const d = byDay.get(day);
-      if (!d || day < start) continue;
-      d.counts ||= dayCounts({ ...d.facts, plan: planProgress(plan, done[i]!, size) });
-    }
-    const list = small.findLast((p) => p.day === today)?.total;
-    return { days: all, size: list ?? size, settings };
+    for (const [i, { plan, d }] of plans.entries())
+      d.counts ||= dayCounts({ ...d.facts, plan: planProgress(plan, done[i]!, 1) });
+
+    deps.list.noteDone(
+      lang,
+      unwritten.flatMap((d) => (d.counts ? [planDays.get(d.day) ?? d.day] : [])),
+    );
+    const need = all.find((d) => d.day === today)!.facts.size;
+    const size = list && list.total > 0 && list.total < need ? list.total : need;
+    return { days: all, size, settings };
   }
 
   return {
@@ -183,11 +237,10 @@ export function createTodayDays(
       // The whole history: a run that began before the days shown is still that long.
       const { current, best, marks } = daysInRow(all, today);
       const on = settings.daysInARow;
-      const from = new Date(today);
-      from.setDate(from.getDate() - (days - 1));
+      const from = addDays(today, 1 - days);
       const shown: Record<number, DayMark> = {};
       for (const [day, mark] of marks)
-        if (day >= from.getTime()) shown[day] = mark === "free" && !on ? "missed" : mark;
+        if (day >= from) shown[day] = mark === "free" && !on ? "missed" : mark;
       return {
         ...(on ? { current, best } : {}),
         marks: shown,

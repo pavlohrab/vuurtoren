@@ -58,6 +58,7 @@ import type { LiveProfile } from "./liveProfile.js";
 import type { LiveTexts } from "./liveTexts.js";
 import type { AddOptions } from "./profileTypes.js";
 import { suggestionEntry } from "./suggestions.js";
+import { sentenceSpans } from "../sentence.js";
 import { newsRefOf } from "./news.js";
 import { storySlugOf } from "./stories.js";
 import { pickTextWords } from "./textWordSet.js";
@@ -74,17 +75,6 @@ import type {
 const INSPECT_TIMEOUT_MS = 3000;
 /** The review asks for many notes at once, so it waits a little longer than one word does. */
 const REVIEW_TIMEOUT_MS = 5000;
-
-/** Character range [start, end) of every sentence, by sentence number. */
-function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
-  const spans = new Map<number, [number, number]>();
-  for (const t of tokens) {
-    const s = spans.get(t.sent);
-    if (s) s[1] = t.end;
-    else spans.set(t.sent, [t.start, t.end]);
-  }
-  return spans;
-}
 
 /**
  * The keys of the meanings a word's own card holds: every dictionary sense that a part of the

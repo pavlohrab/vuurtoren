@@ -1220,6 +1220,7 @@ export function nativeQueries(driver: SqlDriver) {
     },
 
     async nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]> {
+      if (ids?.length === 0) return [];
       const rows = (await packedRows(
         driver,
         "c.id, n.key, c.deck, c.suspended, json(c.schedule)",

@@ -1,4 +1,5 @@
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from "lucide-react";
@@ -7,6 +8,7 @@ import { Chip, EmptyState, Skeleton } from "@app/ui";
 import { WriteStoryLink, useAIReady } from "../StoryForm.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { useServices } from "../../services/context.js";
+import { rememberPart } from "../../services/todayFacts.js";
 import type { TopicExamples } from "../../services/types.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { Markdown, inline } from "../Markdown.js";
@@ -83,6 +85,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const services = useServices();
   const topic = grammarTopic(topicId);
   usePageHeader(topic?.title ?? "Grammar");
+  useEffect(() => rememberPart({ kind: "grammar", topic: topicId }), [topicId]);
   const examples = useQuery({
     queryKey: ["grammar", "examples", topicId],
     queryFn: () => services.grammarExamples(topic?.detects ?? [], { limit: 8 }),

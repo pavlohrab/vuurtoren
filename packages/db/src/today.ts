@@ -3,6 +3,7 @@ import {
   type DayPlan,
   type ItemRef,
   type Skill,
+  UNGRADED,
   answerRefs,
   choosePlan,
   parseRef,
@@ -10,11 +11,19 @@ import {
   readablePlan,
   ref,
   reviewRefs,
+  splitMeaningKey,
   studyDayStart,
 } from "@app/core";
 import { BEFORE_MERGE, WORDS_NOW, withMerged, wordsNow } from "./cards-merge.js";
 import { packedRows } from "./driver-core.js";
-import type { HeldPlan, PracticeHistory, Repository, SqlDriver, SqlValue } from "./types.js";
+import type {
+  HeldPlan,
+  LastUsed,
+  PracticeHistory,
+  Repository,
+  SqlDriver,
+  SqlValue,
+} from "./types.js";
 
 /** Writes the start day once per language: the study day of `now`, when none is there yet. */
 export async function ensureStartDay(repo: Repository, lang: string, now: number): Promise<void> {
@@ -256,7 +265,8 @@ export async function answerDays(
 
 /**
  * The marks "I know it" of `keys` and what took them away, oldest first. From the log, since
- * `known_marks` keeps only the newest mark a word has now.
+ * `known_marks` keeps only the newest mark a word has now. That one comes first: the log has no
+ * entry of its own for a word added as known.
  */
 async function markChanges(
   driver: SqlDriver,
@@ -285,6 +295,8 @@ async function markChanges(
         AND json_extract(e.payload, '$.reason') IN ('known', 'undo')
         AND json_extract(e.payload, '$.lang') = ?1
         AND n.key IN (SELECT key FROM names)
+     UNION ALL
+     SELECT '', at, key, 1 FROM known_marks WHERE lang = ?1 AND key IN (SELECT key FROM names)
       ORDER BY 1`,
     [lang, JSON.stringify([...withMerged(words, keys)])],
   );
@@ -341,4 +353,50 @@ export async function practiceHistory(
     planRefs: refs.map(([at, list]) => ({ at, refs: list.filter(isItemRef) })),
     marks: await markChanges(driver, lang, words, of.keys),
   };
+}
+
+/** See `Repository.lastUsed`. */
+export async function lastUsed(driver: SqlDriver, lang: string): Promise<LastUsed> {
+  const newest = async (sql: string) => (await driver.exec(sql, [lang]))[0];
+  const exam = await newest(
+    `SELECT json_extract(payload, '$.part') AS part, json_extract(payload, '$.at') AS at FROM events
+      WHERE type = 'ExamAttempt' AND json_extract(payload, '$.lang') = ?
+      ORDER BY 2 DESC, id DESC LIMIT 1`,
+  );
+  const talk = await newest(
+    `SELECT max(created_at) AS at FROM events
+      WHERE type = 'ConversationStarted' AND json_extract(payload, '$.lang') = ?`,
+  );
+  const topic = await newest(
+    `SELECT topic, at FROM practice_answers
+      WHERE lang = ? AND from_topic = 1 AND topic IS NOT NULL AND plan_refs IS NULL
+      ORDER BY at DESC, id DESC LIMIT 1`,
+  );
+  return {
+    exam: exam ? { part: String(exam["part"]), at: Number(exam["at"]) } : null,
+    talk: talk?.["at"] == null ? null : Number(talk["at"]),
+    topic: topic ? { topic: String(topic["topic"]), at: Number(topic["at"]) } : null,
+  };
+}
+
+/** See `Repository.wordsPracticed`. */
+export async function wordsPracticed(
+  driver: SqlDriver,
+  lang: string,
+  since: number,
+  until: number,
+): Promise<string[]> {
+  const words = await wordsNow(driver, lang);
+  const rows = await driver.exec(
+    `SELECT key FROM practice_answers
+      WHERE lang = ?1 AND at >= ?2 AND at < ?3 AND from_topic = 0
+        AND kind NOT IN (SELECT value FROM json_each(?4))
+     UNION
+     SELECT n.key FROM ${OWN_REVIEWS}
+       JOIN native_cards c ON c.id = r.card_id JOIN native_notes n ON n.id = c.note_id
+      WHERE r.lang = ?1 AND r.at >= ?2 AND r.at < ?3 AND r.rating > 0 AND n.key IS NOT NULL`,
+    [lang, since, until, JSON.stringify([...UNGRADED])],
+  );
+  const now = (key: string) => words.get(key) ?? key;
+  return [...new Set(rows.map((r) => now(splitMeaningKey(now(String(r["key"]))).lemma)))].sort();
 }

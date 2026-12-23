@@ -22,6 +22,16 @@ function setup(path: string, configured = true, patch: Partial<AppServices> = {}
 }
 
 describe("Converse", () => {
+  it("is the part used last when it opens", async () => {
+    localStorage.removeItem("vuurtoren.lastPart");
+    setup("/talk");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null")).toMatchObject({
+        kind: "talk",
+      }),
+    );
+  });
+
   it("asks for a provider when none is configured", async () => {
     setup("/converse", false);
     expect(await screen.findByText(/Add an AI provider/)).toBeInTheDocument();

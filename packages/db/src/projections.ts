@@ -19,6 +19,7 @@ import {
 import { applyNativeEvent } from "./cards.js";
 import { removable, wordsNow } from "./cards-merge.js";
 import { applyCourseEvent, courseLang } from "./course.js";
+import { deletedLang, keepBefore, keepDeleted, keepLate, keepReset } from "./counted.js";
 import { insertMany } from "./driver-core.js";
 import { contentHash } from "./hash.js";
 import { compareHlc, parseHlc } from "./ids.js";
@@ -483,6 +484,10 @@ export async function applyOne(
   switch (e.type) {
     case "TextImported": {
       const hash = contentHash(e.content);
+      // A text emptied by `compact` says how long it was.
+      const words = e.content === "" ? (e.words ?? 0) : countWords(e.content);
+      const chars = e.content === "" ? (e.chars ?? 0) : e.content.length;
+      await keepBefore(driver, e.textId, chars);
       await driver.exec(
         `INSERT INTO texts (id, title, lang, source_kind, source_ref, content, content_hash, word_count, created_at, outline, char_count)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)
@@ -499,10 +504,10 @@ export async function applyOne(
           e.source.ref ?? (e.source.kind === "ai" ? e.source.topic : null),
           e.content,
           hash,
-          countWords(e.content),
+          words,
           ctx.createdAt,
           e.outline ? JSON.stringify(e.outline) : null,
-          e.content.length,
+          chars,
         ],
       );
       // Tokens and grammar hits computed for different content are stale.
@@ -529,6 +534,7 @@ export async function applyOne(
       await applyTextMeta(driver, ctx.hlc, e.textId, { cover: e.blobId ?? null });
       return;
     case "TextDeleted":
+      await keepDeleted(driver, e.textId);
       for (const t of [
         "texts",
         "text_meta",
@@ -687,8 +693,13 @@ export async function applyOne(
       return;
     case "ReadingProgress": {
       // Progress for a deleted/unknown text is dropped (keeps replays free of orphans).
+      // Read before the delete was known, it still counts for its day.
       const rows = await driver.exec("SELECT lang FROM texts WHERE id = ?", [e.textId]);
-      if (rows.length === 0) return;
+      if (rows.length === 0) {
+        const lang = e.unseen ? null : await deletedLang(driver, e.textId);
+        if (lang !== null) facts.push({ lang, at: ctx.createdAt, pages: 1 });
+        return;
+      }
       // The event records the segment that was just finished; the projection stores the NEXT
       // segment to read (finished + 1), so resuming never re-reads a finished segment. A text
       // is finished when last_segment >= its segment count (the UI clamps to the last one).
@@ -724,7 +735,11 @@ export async function applyOne(
     }
     case "TextRangeSeen": {
       const rows = await driver.exec("SELECT char_count, lang FROM texts WHERE id = ?", [e.textId]);
-      if (rows.length === 0) return;
+      if (rows.length === 0) {
+        const lang = await keepLate(driver, e);
+        if (lang !== null) facts.push({ lang, at: e.at });
+        return;
+      }
       facts.push({ lang: String(rows[0]!["lang"]), at: e.at });
       await driver.exec('INSERT INTO seen_ranges (text_id, start, "end", at) VALUES (?,?,?,?)', [
         e.textId,
@@ -779,6 +794,7 @@ export async function applyOne(
       return;
     }
     case "ReadingReset":
+      await keepReset(driver, e.textId);
       // Unread again: later pages read raise it as usual. (Applied in log order on a rebuild.)
       await driver.exec("DELETE FROM reading_progress WHERE text_id = ?", [e.textId]);
       await driver.exec("DELETE FROM read_pages WHERE text_id = ?", [e.textId]);
