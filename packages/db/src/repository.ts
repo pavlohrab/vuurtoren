@@ -22,6 +22,7 @@ import {
   compareHlc,
   createHlc,
   createUlidGenerator,
+  formatHlc,
   isHlc,
   isUlid,
   parseHlc,
@@ -218,6 +219,11 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   readonly deviceId: string;
   /** Sync: this device's events after `afterId` (all when absent), oldest first, at most `limit`. */
   exportEvents(afterId?: string, limit?: number, device?: string): Promise<SyncEvent[]>;
+  /**
+   * Sync: the events whose clock names another device than the event does, after `afterId`,
+   * oldest first. A restore in 0.4.9 and older left them so, and the other devices refused them.
+   */
+  refusedEvents(afterId?: string, limit?: number): Promise<SyncEvent[]>;
   /**
    * Every device that has events in this log (this one included), so starting sync again can write
    * each device's events under its own name.
@@ -474,6 +480,17 @@ export async function createRepository(
     undefined,
     typeof own?.["id"] === "string" ? own["id"] : undefined,
   );
+
+  /**
+   * An event as it leaves this device: its clock names its own device, else the others refuse
+   * it. Only the log of a backup restored with 0.4.9 or older holds events where it does not.
+   */
+  const toSend = (r: Row): SyncEvent => {
+    const e = toSync(r);
+    return isHlc(e.hlc)
+      ? { ...e, hlc: formatHlc({ ...parseHlc(e.hlc), deviceId: e.deviceId }) }
+      : e;
+  };
 
   /**
    * After study days were written: when the device has moved to another time zone since the start,
@@ -1506,7 +1523,18 @@ export async function createRepository(
             `SELECT * FROM events WHERE device_id = ? AND id > ? ORDER BY id LIMIT ?`,
             [device, afterId ?? "", Math.max(1, Math.floor(limit))],
           )
-        ).map(toSync),
+        ).map(toSend),
+      ),
+
+    refusedEvents: (afterId, limit = 10_000) =>
+      read(async () =>
+        (
+          await driver.exec(
+            // The device id of a clock starts at its 23rd character (`formatHlc`).
+            `SELECT * FROM events WHERE id > ? AND substr(hlc, 23) <> device_id ORDER BY id LIMIT ?`,
+            [afterId ?? "", Math.max(1, Math.floor(limit))],
+          )
+        ).map(toSend),
       ),
 
     eventDevices: () =>

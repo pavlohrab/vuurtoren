@@ -132,7 +132,7 @@ describe("how far you are in a text", () => {
     const s = createMockServices({ latencyMs: 0, synced: true });
     open("/", { ...s, listTexts: async () => [book] });
     const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(today).findByText("17 min left")).toBeVisible();
+    expect(await within(today).findByText(/17 minutes left/)).toBeVisible();
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
     cleanup();
     open("/library", { ...s, listTexts: async () => [book] });

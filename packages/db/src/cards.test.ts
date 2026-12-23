@@ -140,6 +140,35 @@ describe("native card store", () => {
     expect((await repo.nativeDecks("nl", T0)).map((d) => d.name)).toContain("Dutch");
   });
 
+  it("making imported words ordinary finds each note and card by its id, not by reading the list for each one", async () => {
+    const driver = await createNodeDriver();
+    const plans: string[] = [];
+    const repo = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/^UPDATE native_(notes SET notetype_id|cards SET deck)/.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    await repo.append(imported);
+    if (imported.type !== "NativeNotesAdded") throw new Error("not reached");
+    await repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [WORD],
+      decks: [],
+      notes: imported.notes,
+      cards: [{ id: 101, deck: "A1", position: 5 }],
+    });
+    expect((await repo.nativeCard("nl", 101))?.card.deck).toBe("A1");
+    expect(plans.filter((p) => p.includes("native_"))).toEqual([
+      "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
+      "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
+    ]);
+  });
+
   it("Undo after I know it: the cards get their earlier state back (new again, or as they were)", async () => {
     const { repo } = await newRepo();
     await repo.append(imported);

@@ -1,5 +1,5 @@
 import { parseRef } from "./refs.js";
-import type { DayPlan, DoneFacts, ItemRef, PlanStep, StepKind } from "./types.js";
+import type { DayPlan, DoneFacts, ItemRef, StepKind } from "./types.js";
 
 /** Done rules of spec 5.5, read against the facts of the plan's window. */
 export function isDone(r: ItemRef, facts: DoneFacts): boolean {
@@ -46,8 +46,24 @@ export interface NotInLessons {
   review?: ReadonlySet<ItemRef>;
 }
 
+/** A step with null in the places of refs that stand earlier in the plan. */
+interface OnceStep {
+  kind: StepKind;
+  items: (ItemRef | null)[];
+}
+
+/**
+ * The steps with each ref once. A merge of two words can leave a ref twice, which is one item. Its
+ * second place stays empty, so that no other item moves to another lesson.
+ */
+function eachOnce(plan: DayPlan): OnceStep[] {
+  const seen = new Set<ItemRef>();
+  const once = (r: ItemRef) => (seen.has(r) ? null : (seen.add(r), r));
+  return plan.steps.map(({ kind, items }) => ({ kind, items: items.map(once) }));
+}
+
 /** A grammar topic is one lesson at every lesson size. A lesson with nothing to ask is none. */
-function stepSlots(step: PlanStep, size: number, not: NotInLessons): LessonSlot[] {
+function stepSlots(step: OnceStep, size: number, not: NotInLessons): LessonSlot[] {
   const { kind, items } = step;
   const count = kind === "grammar" ? 1 : lessonCount(items.length, size);
   // Cut before anything is left out, so that no item moves to another lesson.
@@ -55,15 +71,16 @@ function stepSlots(step: PlanStep, size: number, not: NotInLessons): LessonSlot[
     step: kind,
     refs: items
       .slice(i * size, i === count - 1 ? items.length : (i + 1) * size)
-      .filter((r) => !not.out?.has(r) && !not.review?.has(r)),
+      .flatMap((r) => (r === null || not.out?.has(r) || not.review?.has(r) ? [] : [r])),
   })).filter((s) => s.refs.length > 0);
 }
 
 /** The day's lessons in lesson order: one of words and one of grammar in turn, words first. */
 export function lessonSlots(plan: DayPlan, size: number, not: NotInLessons = {}): LessonSlot[] {
-  const slotsOf = (steps: PlanStep[]) => steps.flatMap((s) => stepSlots(s, size, not));
-  const words = slotsOf(plan.steps.filter((s) => s.kind !== "grammar"));
-  const grammar = slotsOf(plan.steps.filter((s) => s.kind === "grammar"));
+  const steps = eachOnce(plan);
+  const slotsOf = (some: OnceStep[]) => some.flatMap((s) => stepSlots(s, size, not));
+  const words = slotsOf(steps.filter((s) => s.kind !== "grammar"));
+  const grammar = slotsOf(steps.filter((s) => s.kind === "grammar"));
   const turns = Array.from({ length: Math.max(words.length, grammar.length) }, (_, i) => i);
   return turns.flatMap((i) => [...words.slice(i, i + 1), ...grammar.slice(i, i + 1)]);
 }
@@ -103,8 +120,8 @@ export function planProgress(
   size: number,
   not: NotInLessons = {},
 ): PlanProgress {
-  const steps = plan.steps.map((s) => {
-    const items = s.items.filter((r) => !not.out?.has(r));
+  const steps = eachOnce(plan).map((s) => {
+    const items = s.items.flatMap((r) => (r === null || not.out?.has(r) ? [] : [r]));
     return {
       kind: s.kind,
       total: items.length,
@@ -128,7 +145,7 @@ export function planProgress(
 
 export interface NextLesson {
   step: StepKind;
-  /** The slot's undone refs, each once (a merge of two words can leave a ref twice). */
+  /** The slot's undone refs. */
   refs: ItemRef[];
   /** 1-based, in lesson order. */
   index: number;
@@ -146,7 +163,7 @@ export function openLessons(
 ): NextLesson[] {
   const slots = lessonSlots(plan, size, not);
   return slots.flatMap((slot, i) => {
-    const refs = [...new Set(slot.refs)].filter((r) => !isDone(r, facts));
+    const refs = slot.refs.filter((r) => !isDone(r, facts));
     if (refs.length === 0) return [];
     return [{ step: slot.step, refs, index: i + 1, of: slots.length, planned: slot.refs.length }];
   });

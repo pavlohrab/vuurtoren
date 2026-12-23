@@ -153,7 +153,7 @@ const STEPS: Step[] = [
   },
   {
     // Today, after the story: where "on top" is.
-    target: ".today-continue",
+    target: ".td-reading",
     route: "/",
     title: "Today",
     text: "The story you're reading is at the top. Below, more stories and your own texts.",

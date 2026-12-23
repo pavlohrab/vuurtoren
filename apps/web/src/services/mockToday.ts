@@ -103,6 +103,15 @@ const slip = (of: readonly Word[]) => ({
   words: of.slice(0, 3).map(([, shown]) => shown),
 });
 
+/** As many of the demo's exercises as the card says, some of them twice when it has fewer. */
+const fill = (of: readonly Exercise[], n: number): Exercise[] =>
+  list(n, (i) => {
+    const e = of[i % of.length]!;
+    return i < of.length ? e : { ...e, id: `${e.id}-${Math.floor(i / of.length) + 1}` };
+  });
+/** Exercises that need the Dutch voice. */
+const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
+
 const TOPICS = [
   ["adjective-inflection", 55],
   ["subordinate-clauses", 64],
@@ -241,7 +250,7 @@ export function createMockToday(
       };
     },
     todayCounted: () => wait(),
-    async startToday() {
+    async startToday(opts) {
       await wait();
       if (!here()) return null;
       const p = plan();
@@ -250,7 +259,10 @@ export function createMockToday(
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
-        exercises: await deps.lesson(lesson.step),
+        exercises: fill(
+          (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
+          lesson.refs.length,
+        ),
         before: {
           done: lessonsOf(p).next!.done,
           right: lessonsOf(p).next!.done,

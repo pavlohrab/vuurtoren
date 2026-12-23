@@ -13,8 +13,9 @@ import { PageHeader } from "../../shell/PageHeader.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
 import { readToday } from "../lessonToday.js";
-import { dueFor, practiceForecast, usePracticeOverview } from "../practice/overview.js";
-import { SKILLS } from "../practice/PracticeOptions.js";
+import { dueFor, hasDue, Place, practiceForecast } from "../practice/overview.js";
+import { usePracticeOverview } from "../practiceOverview.js";
+import { SKILLS } from "../practiceOptions.js";
 import type { Answered } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 
@@ -135,8 +136,6 @@ export function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolea
 interface SummaryProps {
   /** A topic session: its title, under "Practice done". */
   topicTitle?: string;
-  /** Exercises left open when the lesson was ended early. */
-  left?: number;
   /** Where the lesson began: text:<id> leads back to the text, library to Library. */
   origin?: string | undefined;
   /** How long the lesson took. */
@@ -168,7 +167,6 @@ export function Summary({
   inspector,
   ms,
   origin,
-  left = 0,
   topicTitle,
 }: SummaryProps) {
   const native = useNativeMode();
@@ -250,18 +248,9 @@ export function Summary({
                 ? "No exercises were answered."
                 : again.length
                   ? `${plural(again.length, "word")} to practice again`
-                  : left > 0
-                    ? "No mistakes"
-                    : "Every word right"}
+                  : "Every word right"}
             </p>
           )}
-          {left > 0 ? (
-            <p className="done-left">
-              {topicTitle
-                ? `You stopped with ${plural(left, "exercise")} left.`
-                : `${plural(left, "exercise")} left in this lesson`}
-            </p>
-          ) : null}
         </div>
       </header>
       {back ? <BackLink back={back} /> : null}
@@ -330,16 +319,21 @@ function NextSteps({
   practised: string[];
 }) {
   const services = useServices();
-  const overview = usePracticeOverview();
-  const plan = overview.isFetching ? undefined : overview.data;
-  const remaining = dueFor(plan, reviewSkills ?? SKILLS.map(({ skill }) => skill));
-  const continueDue = remaining > 0 ? onContinueDue : undefined;
+  const overview = usePracticeOverview({ live: true });
+  // Counted after this lesson: the parts of the new count, not the number from before it.
+  const plan = overview.isFetching && !overview.data?.counting ? undefined : overview.data;
+  const asked = reviewSkills ?? SKILLS.map(({ skill }) => skill);
+  const remaining = dueFor(plan, asked);
+  const continueDue = hasDue(plan, asked) ? onContinueDue : undefined;
+  const waits = plan?.counting && plan.tomorrow === undefined;
   // The Continue button says what is ready; the line keeps only what comes later.
   const status = !plan
     ? ""
-    : plan.due === 0 && !plan.laterToday
-      ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
-      : practiceForecast(plan, continueDue ? "" : undefined);
+    : waits && plan.due !== 0
+      ? ""
+      : plan.due === 0 && !plan.laterToday
+        ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
+        : practiceForecast(plan, continueDue ? "" : undefined);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
@@ -369,10 +363,17 @@ function NextSteps({
         <p className="k-hint practice-note" role="status">
           {status}
         </p>
+      ) : waits ? (
+        <p className="k-hint practice-note">
+          <Place>10 exercises tomorrow</Place>
+        </p>
       ) : null}
       {continueDue ? (
         <Button variant="primary" onClick={continueDue}>
-          Continue · {plural(remaining, "exercise")} left today
+          Continue
+          {remaining === undefined
+            ? null
+            : ` · ${plural(remaining, "exercise")}${plan?.more ? "" : " left today"}`}
         </Button>
       ) : null}
       <Button variant={next || continueDue ? "secondary" : "primary"} onClick={onAgain}>

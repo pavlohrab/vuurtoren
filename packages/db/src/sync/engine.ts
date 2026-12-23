@@ -9,6 +9,7 @@
  *   vuurtoren/vault.json                         the data key under the passphrase and recovery locks
  *   vuurtoren/devices/<device>/<lastId>.kev      events of one device, oldest first
  *   vuurtoren/devices/<device>/<lastId>.base.kev a part of the device's folded events
+ *   vuurtoren/devices/<device>/<lastId>.refused.kev  events the other devices refused, sent again
  *   vuurtoren/devices/<device>/device.kev        the device's name and when it last wrote
  *   vuurtoren/blobs/<hmac>.kbl                   an image or sound
  *   vuurtoren/devices/<device>/analyses/<hmac>.kan  a text's analysis, as this device made it
@@ -104,6 +105,8 @@ const KNOWN_BLOBS = 1000;
 const PROBLEMS_KEPT = 50;
 const NAME_MAX = 64;
 const SEGMENT = /^([0-7][0-9A-HJKMNP-TV-Z]{25})(\.base)?\.kev$/;
+/** Not a name of `SEGMENT`, so 0.4.9 and older leave the file alone. */
+const REFUSED = /^[0-7][0-9A-HJKMNP-TV-Z]{25}\.refused\.kev$/;
 const DEVICE_ID = /^[0-9A-Za-z_]{1,64}$/;
 
 interface SegmentFile {
@@ -164,6 +167,14 @@ interface SyncState {
   retries?: Record<string, { error: string; since: number }>;
   /** What was left out, newest last. */
   problems?: SyncProblem[];
+  /**
+   * The device that sent again what the other devices refused, if there was any (`sendRefused`).
+   * A backup takes this along, so a device restored from it looks once more. `true` is from a
+   * test build.
+   */
+  refusedSent?: string | true;
+  /** The other devices' files of refused events taken here, by path. */
+  refusedTaken?: string[];
   /** Per text, the bundle sent from or taken into this device (`bundleStamp`). */
   bundles?: Record<string, string>;
   /**
@@ -584,6 +595,12 @@ export async function syncOnce(
   const sameReplaces = (told?.replaces ?? []).join() === replaces.join();
   let sent = 0;
   const send = async () => {
+    if (state.refusedSent !== me) {
+      await sendRefused(repo, store, key, state.sent ?? "", limits);
+      state.refusedSent = me;
+      await repo.setSyncState(state);
+    }
+
     // Send: blobs first, so a device that reads a segment finds what it refers to. Blobs known
     // to be in the place are remembered; the place's blobs are listed only for one that is not.
     let listed: Set<string> | null = null;
@@ -669,7 +686,8 @@ export async function syncOnce(
       for (const dev of await store.list(DEVICES)) {
         if (dev === me || !DEVICE_ID.test(dev)) continue;
         let cursor = state.received[dev] ?? "";
-        for (const fileName of toImport(await store.list(deviceDir(dev)), cursor)) {
+        const names = await store.list(deviceDir(dev));
+        for (const fileName of toImport(names, cursor)) {
           const seg = segments([fileName])[0]!;
           if (seg.lastId <= cursor) continue;
           const path = `${deviceDir(dev)}/${fileName}`;
@@ -744,6 +762,25 @@ export async function syncOnce(
           const m = path.startsWith(`${deviceDir(dev)}/`) && SEGMENT.exec(path.split("/").pop()!);
           if (m && m[1]! <= cursor) delete retries[path];
         }
+        for (const name of names.filter((n) => REFUSED.test(n))) {
+          const path = `${deviceDir(dev)}/${name}`;
+          if (state.refusedTaken?.includes(path)) continue;
+          const events = await readRefused(store, key, path, retries, problems, leaveOut, now());
+          if (!events) {
+            waiting = true;
+            continue;
+          }
+          for (const e of events) {
+            for (const id of blobRefs(e.event)) if (!(id in missing)) missing[id] = now();
+          }
+          // Events held already (the old device sent them itself) are skipped.
+          const r = await repo.importEvents(events, { deferReplay: true });
+          received += r.added;
+          noteFailed(r.failed);
+          (state.refusedTaken ??= []).push(path);
+          state.missing = missing;
+          await repo.setSyncState(state);
+        }
       }
     } finally {
       // The one replay of this sync, also when it stopped early.
@@ -755,7 +792,10 @@ export async function syncOnce(
 
   if (state.joining) {
     await receive();
-    const profiles = await repo.takeJoinedProfiles(Object.keys(state.received), state.sent);
+    // A device's file of refused events can be taken while its first file still waits.
+    const refusedOf = (state.refusedTaken ?? []).map((path) => path.split("/").at(-2)!);
+    const taken = [...Object.keys(state.received), ...refusedOf];
+    const profiles = await repo.takeJoinedProfiles(taken, state.sent);
     // The account's profile can be in a file that waits: this device's own is not sent till then.
     if (!waiting || (profiles.found > 0 && profiles.unsent === 0)) {
       delete state.joining;
@@ -799,6 +839,84 @@ export async function syncOnce(
     await repo.setSyncState(state);
   }
   return { sent, received, rebuilt, devices, problems };
+}
+
+/**
+ * Send again, once, what the other devices refused. A backup restored with 0.4.9 or older sent its
+ * events with the old device's name in their clocks. The other devices refused them and read on,
+ * and an id before what they have read never comes again as an ordinary file, so these go in files
+ * of their own, in this device's folder. This device's events after `sent` go the ordinary way.
+ */
+async function sendRefused(
+  repo: VuurtorenRepository,
+  store: SyncStore,
+  key: SyncKey,
+  sent: string,
+  limits: SyncLimits,
+): Promise<void> {
+  const me = repo.deviceId;
+  let after = "";
+  for (;;) {
+    const page = await repo.refusedEvents(after, limits.segmentEvents);
+    if (page.length === 0) return;
+    const events: SyncEvent[] = [];
+    let bytes = 0;
+    let last = after;
+    for (const e of page) {
+      const size = jsonBytes(e);
+      if (events.length > 0 && bytes + size > limits.segmentBytes) break;
+      last = e.id;
+      if (size > MAX_FILE_BYTES || (e.deviceId === me && e.id > sent)) continue;
+      events.push(e);
+      bytes += size;
+    }
+    if (events.length > 0) {
+      const path = `${deviceDir(me)}/${last}.refused.kev`;
+      await store.put(path, await pack(key, path, { format: 2, device: me, after, last, events }));
+    }
+    after = last;
+  }
+}
+
+/**
+ * The events of a file of `sendRefused`, or null when it is tried again on the next sync. One that
+ * does not open for an hour is left out (no events); one of a newer format is waited on.
+ */
+async function readRefused(
+  store: SyncStore,
+  key: SyncKey,
+  path: string,
+  retries: NonNullable<SyncState["retries"]>,
+  problems: SyncProblem[],
+  leaveOut: (p: SyncProblem) => void,
+  at: number,
+): Promise<SyncEvent[] | null> {
+  const bytes = await store.get(path);
+  if (!bytes) return null;
+  try {
+    const file = await unpack(key, path, bytes);
+    if (typeof file.format === "number" && file.format > 2) {
+      throw new NewerFileError("This file was written by a newer Vuurtoren. Update Vuurtoren.");
+    }
+    if (file.format !== 2 || !Array.isArray(file.events)) throw new Error("This file is damaged.");
+    delete retries[path];
+    return file.events.filter((e) => !!e && typeof e === "object" && !!e.event);
+  } catch (err) {
+    if (err instanceof NewerFileError) {
+      delete retries[path];
+      problems.push({ what: path, error: err.message, leftOut: false });
+      return null;
+    }
+    const since = retries[path]?.since ?? at;
+    if (at - since < RETRY_FOR_MS) {
+      retries[path] = { error: message(err), since };
+      problems.push({ what: path, error: message(err), leftOut: false });
+      return null;
+    }
+    delete retries[path];
+    leaveOut({ what: path, error: message(err), leftOut: true });
+    return [];
+  }
 }
 
 /**
@@ -913,6 +1031,8 @@ export async function seedSyncData(
     if (after || dev === me) filled++;
   }
   state.blobs = [...known].slice(-KNOWN_BLOBS);
+  // Every event went out just now, with its own device in its clock.
+  state.refusedSent = me;
   await repo.setSyncState(state);
   return { devices: filled, events: total };
 }
@@ -937,6 +1057,18 @@ async function bundleName(key: SyncKey, textId: string, hash: string): Promise<s
 }
 
 /**
+ * Remove a bundle this device sent. A restored backup also lists the ones the device it was made
+ * on sent, in that device's folder: where the place does not let this device remove one, it stays.
+ */
+async function removeSent(store: SyncStore, path: string): Promise<void> {
+  try {
+    await store.remove(path);
+  } catch (err) {
+    if (!isForbidden(err)) throw err;
+  }
+}
+
+/**
  * Send the bundles of texts this device analysed (or whose grammar or extras it added) since it
  * last sent them. A bundle this device took from another is not sent back.
  */
@@ -954,7 +1086,7 @@ async function sendBundles(
   const live = new Set((await repo.listTexts()).map((t) => t.id));
   for (const [textId, path] of Object.entries(sent)) {
     if (live.has(textId)) continue;
-    await store.remove(path);
+    await removeSent(store, path);
     delete sent[textId];
     delete done[textId];
     await repo.setSyncState(state);
@@ -981,7 +1113,7 @@ async function sendBundles(
     await store.put(path, await seal(key, gzipSync(json, { level: 6 }), path));
     // The text changed since: its old bundle (another name) goes.
     const old = sent[s.textId];
-    if (old && old !== path) await store.remove(old);
+    if (old && old !== path) await removeSent(store, old);
     sent[s.textId] = path;
     done[s.textId] = bundleStamp(s);
     await repo.setSyncState(state);

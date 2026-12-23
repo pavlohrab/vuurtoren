@@ -1,7 +1,6 @@
 /* The page Today: the lesson card with its beam. Sizes are those of the mock (today-nat-0). */
 .td-plate,
-.td-reading,
-:root .td-page .today-continue {
+.td-reading {
   max-width: 704px;
 }
 .td-plate + .td-reading,
@@ -28,13 +27,6 @@
     grid-template-columns: minmax(0, 704px) minmax(376px, 1fr);
     gap: 40px;
     align-items: start;
-  }
-}
-
-/* On the narrowest phones "Continue" at 200% text does not fit beside the cover: it goes under it. */
-@media (max-width: 359px) {
-  .td-page .today-go {
-    grid-column: 1 / -1;
   }
 }
 

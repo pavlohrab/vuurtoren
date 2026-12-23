@@ -164,7 +164,7 @@
   gap: var(--s-2);
   margin-top: var(--s-3);
 }
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .review-end-actions > * {
     flex: 1 1 100%;
     min-height: 48px;

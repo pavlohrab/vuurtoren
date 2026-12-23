@@ -139,11 +139,24 @@ describe("today's progress", () => {
     expect(nextLesson(normalDay, f, 10)).toMatchObject({ index: 3, planned: 10 });
     expect(nextLesson(normalDay, f, 10)!.refs).toHaveLength(6);
   });
-  it("a ref that stands twice, after a merge of two words, is asked once and does both", () => {
+  it("a ref that stands twice, after a merge of two words, is one item", () => {
     const p = planOf({ words: 0, grammar: [] });
     const twice = { ...p, steps: [{ kind: "words" as const, items: ["c:1", "c:2", "c:1"] }] };
-    expect(nextLesson(twice, none, 10)).toMatchObject({ refs: ["c:1", "c:2"], planned: 3 });
-    expect(planProgress(twice, factsWith("c:1"), 10)).toMatchObject({ total: 3, done: 2 });
+    expect(nextLesson(twice, none, 10)).toMatchObject({ refs: ["c:1", "c:2"], planned: 2 });
+    expect(planProgress(twice, factsWith("c:1"), 10)).toMatchObject({ total: 2, done: 1 });
+    expect(planProgress(twice, factsWith("c:1"), 10).steps).toMatchObject([{ total: 2, done: 1 }]);
+  });
+  it("a ref that stands again in a later lesson counts in the first, and no other ref moves", () => {
+    const items = ["c:1", "c:2", "c:3", "c:1", "c:4", "c:5"];
+    const twice = {
+      ...planOf({ words: 0, grammar: [] }),
+      steps: [{ kind: "words" as const, items }],
+    };
+    expect(lessonSlots(twice, 3).map((s) => s.refs)).toEqual([
+      ["c:1", "c:2", "c:3"],
+      ["c:4", "c:5"],
+    ]);
+    expect(planProgress(twice, none, 3)).toMatchObject({ total: 5, lessons: 2 });
   });
   it("a step of 14 is one lesson of 14", () => {
     expect(sizes(planOf({ words: 14, grammar: [] }), 10)).toEqual([["words", 14]]);

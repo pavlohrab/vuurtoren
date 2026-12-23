@@ -22,6 +22,7 @@ export function Around({ services, children }: { services: AppServices; children
   const shell = useMemo<ShellState>(
     () => ({
       setHeader: () => {},
+      holdMenusOff: () => () => {},
       mode: "read",
       setMode: () => {},
       toolbarEl: null,

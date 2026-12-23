@@ -13,6 +13,8 @@ interface TypedProps {
   setText: (text: string) => void;
   answered: boolean;
   checking: boolean;
+  /** `?` gives a hint. */
+  keys: boolean;
   revealHint: () => void;
 }
 
@@ -27,6 +29,7 @@ export function Typed({
   setText,
   answered,
   checking,
+  keys,
   revealHint,
 }: TypedProps) {
   return (
@@ -59,7 +62,7 @@ export function Typed({
         onChange={(ev) => setText(ev.target.value)}
         onKeyDown={(ev) => {
           if (checking) return;
-          if (ev.key === "?") {
+          if (keys && ev.key === "?") {
             ev.preventDefault();
             revealHint();
           } else if (ev.key === "Enter" && !ev.nativeEvent.isComposing && !answered) {

@@ -1,7 +1,15 @@
 /** The lists of pages the shell treats differently, and the tab each page belongs to. */
+import { useLayoutEffect } from "react";
+import { useShell } from "./ShellContext.js";
 
 /** No tab bar, top bar or sidebar. */
 export const NO_MENUS: readonly string[] = ["/lesson", "/review"];
+
+/** No menus while the caller is mounted: a lesson that runs on a page that has them. */
+export function useNoMenus(): void {
+  const { holdMenusOff } = useShell();
+  useLayoutEffect(() => holdMenusOff(), [holdMenusOff]);
+}
 
 /**
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the

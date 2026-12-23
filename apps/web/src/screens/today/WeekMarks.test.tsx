@@ -91,3 +91,12 @@ it("on a day back, only the days that counted and today are there", async () => 
   await waitFor(() => expect(marksOf(l)).toEqual(["today"]));
   expect(lettersOf(l).filter(Boolean)).toEqual([weekday(0)[0]]);
 });
+
+it("on a day back, no missed day shows before the day is read", async () => {
+  const services = demo({ day: "back" });
+  services.today = () => new Promise<never>(() => {});
+  renderApp("/", services);
+  const l = await screen.findByRole("link", { name: "Open Progress" });
+  await waitFor(() => expect(marksOf(l).at(-1)).toBe("today"));
+  expect(marksOf(l)).not.toContain("missed");
+});

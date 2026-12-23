@@ -1,13 +1,15 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
+import { NEW_TEXTS } from "../../texts050.js";
+import { demo, renderApp } from "./testKit.js";
 import { libraryCoverage } from "../Progress.js";
-import { shelfRows } from "./shelving.js";
-import { reviewMinutes } from "./TodayStrip.js";
+import { shelfRows } from "../library/shelving.js";
+import { nextStory, storyToStart } from "../../services/stories.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
 
 function setup(patch: Partial<AppServices> = {}, opts: { native?: boolean } = {}) {
@@ -38,11 +40,6 @@ const text = (over: Partial<TextListItem>): TextListItem => ({
 });
 
 describe("Today helpers", () => {
-  it("times the reviews: four cards a minute, at least a minute", () => {
-    expect(reviewMinutes(24)).toBe(6);
-    expect(reviewMinutes(1)).toBe(1);
-  });
-
   it("continues the text opened last while unfinished, never a finished one; else the next", () => {
     const a = text({ id: "a", coverage: 0.8 });
     const b = text({ id: "b", coverage: 0.95 });
@@ -108,7 +105,7 @@ describe("Today helpers", () => {
   });
 });
 
-describe("Today: the Today strip", () => {
+describe("Today: Continue reading", () => {
   it("opens on Today with the text to continue and one primary action", async () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
@@ -136,7 +133,7 @@ describe("Today: the Today strip", () => {
     });
     const today = await screen.findByRole("region", { name: "Continue reading" });
     expect(await within(today).findByText("Continue reading")).toBeVisible();
-    expect(within(today).getByText("2 min left")).toBeVisible();
+    expect(within(today).getByText(/2 minutes left/)).toBeVisible();
   });
 
   it("shows the text opened last, not started yet, before the reading plans are made", async () => {
@@ -146,9 +143,9 @@ describe("Today: the Today strip", () => {
       listTexts: (opts) =>
         opts?.quick ? Promise.resolve([{ ...opened, coverage: null }]) : new Promise(() => {}),
     });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByText("3 min")).toBeVisible();
+    const today = await screen.findByRole("region", { name: "Next to read" });
+    expect(await within(today).findByRole("link", { name: "Start reading" })).toBeVisible();
+    expect(within(today).getByText("3 minutes")).toBeVisible();
   });
 
   it("waits for the plans when the text to start is the one the learner knows best", async () => {
@@ -167,7 +164,101 @@ describe("Today: the Today strip", () => {
     expect(within(today).queryByText("Next to read")).toBeNull();
     answer([a, b]);
     expect(await within(today).findByText("Next to read")).toBeVisible();
-    expect(within(today).getByRole("link", { name: "Tekst B" })).toBeVisible();
+    expect(within(today).getByRole("heading", { level: 3, name: "Tekst B" })).toBeVisible();
+  });
+
+  it("the cover of a text read to 55% has the line at 55%", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 11, pages: 20 });
+    setup({ listTexts: async () => [book] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    await within(today).findByText("Continue reading");
+    const line = today.querySelector<HTMLElement>(".cr-line")!;
+    expect(line.style.getPropertyValue("--done")).toBe("55%");
+  });
+
+  it("the cover is a link that a screen reader does not hear", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 2, pages: 5 });
+    setup({ listTexts: async () => [book] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    await within(today).findByText("Continue reading");
+    const cover = today.querySelector('a[aria-hidden="true"]')!;
+    expect(cover).toHaveAttribute("href", "/read/b");
+    expect(cover).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("with no story left: the line and the way to Library", async () => {
+    setup({ listTexts: async () => [], storyShelf: async () => [] });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    expect(await within(today).findByText(NEW_TEXTS.noStory)).toBeVisible();
+    expect(within(today).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
+  });
+
+  it("every story of the level opened: a story of the next one, not Nothing open", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    for (let c = storyToStart(covers); c; c = storyToStart(covers)) c.textId = "opened";
+    const next = nextStory(covers)!;
+    setup({ listTexts: async () => [], storyShelf: async () => covers });
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    expect(await within(today).findByRole("heading", { level: 3, name: next.title })).toBeVisible();
+    expect(within(today).queryByText(NEW_TEXTS.noStory)).toBeNull();
+  });
+
+  it("the next story's first line comes with the shelf, not with all the stories", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    const shelf = covers.map((c) => ({ ...c, line: "Zin van de plank." }));
+    setup({ listTexts: async () => [], storyShelf: async () => shelf });
+    expect(await screen.findByText("Zin van de plank.")).toBeVisible();
+  });
+
+  it("the loading card keeps room for the title shown last", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 2, pages: 5 });
+    setup({ listTexts: async () => [book] });
+    await screen.findByRole("heading", { level: 3, name: "Het boek" });
+    cleanup();
+    const never = () => new Promise<never>(() => {});
+    setup({ listTexts: never });
+    await screen.findByRole("region", { name: "Continue reading" });
+    expect(document.querySelector(".td-reading [data-waiting] .cr-t")).toHaveTextContent(
+      "Het boek",
+    );
+  });
+
+  it("a list of stories that fails is not Nothing open, and can be tried again", async () => {
+    const mock = createMockServices({ latencyMs: 0 });
+    let broken = true;
+    setup({
+      listTexts: async () => [],
+      storyShelf: async () => {
+        if (broken) throw new Error("x");
+        return mock.storyShelf();
+      },
+    });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    const again = await within(today).findByRole(
+      "button",
+      { name: "Try again" },
+      { timeout: 4000 },
+    );
+    expect(within(today).getByText(NEW_TEXTS.storiesFailed)).toBeVisible();
+    expect(within(today).queryByText(NEW_TEXTS.noStory)).toBeNull();
+    broken = false;
+    await userEvent.click(again);
+    expect(await within(today).findByRole("button", { name: "Start reading" })).toBeVisible();
+  });
+
+  it("without a saved place the line is the first of the page you are on", async () => {
+    const book = text({ id: "b", title: "Het boek", lastSegment: 1, pages: 2 });
+    const content = "Eerste zin. Tweede zin.";
+    const getReading = async () =>
+      ({
+        text: { content },
+        plans: [{ segment: { charStart: 0 } }, { segment: { charStart: 12 } }],
+      }) as unknown as NonNullable<Awaited<ReturnType<AppServices["getReading"]>>>;
+    setup({ listTexts: async () => [book], getReading });
+    expect(await screen.findByText("Tweede zin.")).toBeVisible();
   });
 
   it("on an iPhone in Safari: add it to the Home Screen, once", async () => {
@@ -185,13 +276,68 @@ describe("Today: the Today strip", () => {
   });
 
   it("offers a story at the learner's level when there is nothing to continue", async () => {
-    const { history } = setup({ listTexts: async () => [] });
-    const today = await screen.findByRole("region", { name: "Continue reading" });
-    expect(
-      await within(today).findByText(/A story at your level · about [ABC][12]/),
-    ).toBeInTheDocument();
+    const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
+    const { history } = setup({ listTexts: async () => [done] });
+    const today = await screen.findByRole("region", { name: "A story at your level" });
+    expect(today).toHaveTextContent(/[ABC][12], \d+ minutes?/);
     await userEvent.click(within(today).getByRole("button", { name: /Start reading/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("on the first day the story is the first one, with its first line", async () => {
+    setup({ listTexts: async () => [] });
+    const today = await screen.findByRole("region", { name: "Your first story" });
+    await waitFor(() => expect(today.querySelector(".cr-q")?.textContent).toMatch(/\S.*[.!?…]/));
+  });
+
+  it("the open text, with where you are", async () => {
+    const book = text({ id: "b", level: "A2", wordCount: 800, lastSegment: 1, pages: 2 });
+    setup({ listTexts: async () => [book] });
+    const s = await screen.findByRole("region", { name: "Continue reading" });
+    await waitFor(() => expect(s).toHaveTextContent(/A2, \d+ minutes left/));
+    expect(s.textContent).not.toContain("·");
+    expect(within(s).getByRole("link", { name: /Continue/ })).toBeVisible();
+  });
+
+  it("the first unread line is the one at the reader's place, and the screen reader has one link", async () => {
+    const book = text({
+      id: "b",
+      title: "Het boek",
+      lastSegment: 1,
+      pages: 2,
+      place: { segment: 1, char: 5 },
+    });
+    const services = createMockServices({ latencyMs: 0 });
+    const view = (await services.getReading("t-utrecht"))!;
+    setup({
+      listTexts: async () => [book],
+      getReading: async () => ({
+        ...view,
+        text: { ...view.text, content: "Een. Twee. Drie staat hier. Vier.", place: book.place! },
+      }),
+    });
+    const today = await screen.findByRole("region", { name: "Continue reading" });
+    expect(await within(today).findByText("Twee.")).toHaveAttribute("lang", "nl");
+    expect(within(today).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("is filled when reading stands first and on a done day, and quiet under a lesson", async () => {
+    const link = async () =>
+      within(
+        await screen.findByRole("region", { name: /^(Continue reading|Next to read)$/ }),
+      ).findByRole("link", { name: /^(Continue|Start reading)/ });
+    renderApp("/", demo({ day: "normal" }));
+    await screen.findByRole("link", { name: "Start lesson" });
+    expect(await link()).toHaveClass("k-link");
+    cleanup();
+    renderApp("/", { ...demo({ day: "normal" }), todayFirst: async () => "reading" });
+    await screen.findByRole("link", { name: "Start lesson" });
+    expect(await link()).toHaveClass("k-btn--primary");
+    expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
+    cleanup();
+    renderApp("/", demo({ day: "done" }));
+    await screen.findByRole("heading", { name: "Done for today" });
+    expect(await link()).toHaveClass("k-btn--primary");
   });
 
   it("asks to finish setting up while there is no language profile", async () => {

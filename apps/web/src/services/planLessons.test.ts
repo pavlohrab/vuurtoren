@@ -734,6 +734,25 @@ describe("the day's grammar lesson", () => {
     expect((await start(kit)).lesson).toMatchObject({ step: "grammar", index: 2 });
   });
 
+  it("is counted after the lesson that Practice counts, and Start does not wait", async () => {
+    let over = () => {};
+    const counting = new Promise<void>((done) => (over = done));
+    const kit = await withPlan(
+      steps(
+        { items: [ref.item("item0", "recall")] },
+        { topic: "negation", items: gRefs("negation", 8) },
+      ),
+      { events: dueItems(1, DAY0), topicSentences: { negation: 9 }, counting: () => counting },
+    );
+    expect((await look(kit)).counting).toBe(true);
+    await new Promise((done) => setTimeout(done, 100));
+    expect((await look(kit)).counting).toBe(true);
+    expect((await start(kit)).lesson).toMatchObject({ step: "words" });
+    over();
+    await kit.services.todayCounted();
+    expect((await look(kit)).counting).toBe(false);
+  });
+
   it("does not keep the day open when no topic builds", async () => {
     const kit = await withPlan(
       steps(

@@ -36,9 +36,9 @@ import {
 } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
-import type { PracticeData } from "@app/nlp-client";
+import type { NlpClient, PracticeData } from "@app/nlp-client";
 import { vi } from "vitest";
-import { type LiveDictionary, composeGlosses } from "./liveDictionary.js";
+import { type LiveDictionary, composeGlosses, createLiveDictionary } from "./liveDictionary.js";
 import { createLearnerCache } from "./liveLearner.js";
 import { createLiveNative } from "./liveNative.js";
 import { type LivePracticeDeps, createLivePractice } from "./livePractice.js";
@@ -313,6 +313,10 @@ export interface Kit {
   driver?: (d: SqlDriver) => SqlDriver;
   deps?: Partial<LiveTodayDeps>;
   practice?: Partial<LivePracticeDeps>;
+  /** The server's dictionary, on a device without a pack: the app's own code asks and keeps it. */
+  gloss?: LivePracticeDeps["dictionary"];
+  /** The lesson that Practice makes for its count. Default: that of these services. */
+  counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
   topicSentences?: Record<string, number>;
   /** The language server is away: no topic has a sentence. */
@@ -370,6 +374,14 @@ export async function todaySetup(o: Kit = {}) {
     Object.fromEntries(
       lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
     );
+  const { gloss } = o;
+  const dictionary = createLiveDictionary({
+    repo,
+    lang: async () => "nl",
+    nlp: async () =>
+      ({ gloss: async (_l: string, w: string[]) => (gloss ?? pack)(w) }) as unknown as NlpClient,
+    alone: async () => true,
+  });
   const practice = createLivePractice({
     repo,
     storage,
@@ -419,6 +431,15 @@ export async function todaySetup(o: Kit = {}) {
         })),
       };
     },
+    ...(gloss
+      ? {
+          dictionary: dictionary.dictionaryFor,
+          searchDictionary: (lemmas) => dictionary.dictionaryOnDevice(lemmas, { orServer: true }),
+          dictionaryHere: dictionary.dictionaryHere,
+        }
+      : {}),
+    dayCounted: () => today.dayCounted(),
+    dayListed: (o) => today.dayListed(o),
     ...o.practice,
   });
   const saveProfile = async (p: LanguageProfile) => {
@@ -443,6 +464,9 @@ export async function todaySetup(o: Kit = {}) {
       grammarAhead: practice.grammarAhead,
       askableRefs: practice.askableRefs,
       englishAsked: practice.englishAsked,
+      englishOpen: practice.englishOpen,
+      serverLimit: practice.serverLimit,
+      counting: o.counting ?? practice.counting,
       ...(o.serverCounts
         ? {
             countTopics: async () => {
@@ -474,10 +498,18 @@ export async function todaySetup(o: Kit = {}) {
       throw new Error("no files");
     },
   });
+  const learner = createLearnerCache(repo, async () => "nl");
+  /** What a sync that brought something drops (`dropCaches` in live.ts). */
+  const dropCaches = () => {
+    learner.invalidate();
+    dictionary.clearGlosses();
+    native.invalidate();
+    practice.invalidate();
+  };
   const { inspectWord, markKnown, undoKnown } = createLiveWords({
     repo,
     lang: async () => "nl",
-    learner: createLearnerCache(repo, async () => "nl"),
+    learner,
     dictionary: { dictionaryFor: async () => ({}) } as unknown as LiveDictionary,
     texts: { view: async () => null } as unknown as LiveTexts,
     profile: async () => profile,
@@ -532,6 +564,7 @@ export async function todaySetup(o: Kit = {}) {
     sentences,
     server,
     saveProfile,
+    dropCaches,
     profile: () => profile,
     lessonsBuilt: () => built,
   };
@@ -612,7 +645,7 @@ export async function sync(a: TodayKit, b: TodayKit): Promise<void> {
     [b, ofA],
   ] as const) {
     await k.repo.importEvents(events.filter((e) => e.deviceId !== k.repo.deviceId));
-    k.practice.invalidate();
+    k.dropCaches();
   }
 }
 

@@ -170,7 +170,7 @@
 }
 
 /* ---------- Phones: a smaller cover, the card without its first sentence ---------- */
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .daily {
     margin-bottom: var(--s-6);
   }

@@ -59,7 +59,8 @@ export function Today() {
   useEffect(() => {
     if (today.view !== undefined) writeLocal(NONE_KEY, today.view === null ? "1" : null);
   }, [today.view]);
-  const anki = !view && ((known && !native) || (hadNone && today.loading));
+  const anki =
+    !view && !today.failed && ((known && !native) || (hadNone && (today.loading || !known)));
   // Without a list (words in Anki) the way you are on comes from the route.
   const route = useQuery({
     queryKey: ["route"],
@@ -70,7 +71,7 @@ export function Today() {
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
   const lessonFirst = today.first !== "reading";
-  // One filled button: the lesson's, else the book's.
+  // One filled button: the lesson's, else the book's, also with words in Anki.
   const lessonFilled = lessonFirst && (today.loading || sections.includes("LessonPlate"));
 
   const card = (part: ReactNode): ReactNode => {
@@ -94,7 +95,7 @@ export function Today() {
     NothingToday: () => card(<NothingToday view={view} />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
-      <ContinueReading quiet={!anki && lessonFilled} waiting={!anki && today.first === null} />
+      <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
     ),
     Coast: () => <Coast view={view} />,
     Optional: () => <Optional view={view} />,
@@ -106,7 +107,7 @@ export function Today() {
         // The app opens here: the first Tab is the link to the page's content.
         focusOnOpen={false}
         line={stop ? `On your way to ${stop}` : <Bar width="132px" />}
-        action={<WeekMarks view={view} />}
+        action={<WeekMarks view={today.view} />}
       />
       <div className="td-cols">
         <div>

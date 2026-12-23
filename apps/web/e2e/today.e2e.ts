@@ -114,7 +114,7 @@ for (const size of SIZES) {
           const places: string[] = [];
           (window as { places?: string[] }).places = places;
           const look = () => {
-            const card = document.querySelector(".td-reading > .today-continue");
+            const card = document.querySelector(".td-reading > .cr");
             if (!card) return;
             const { top, bottom } = card.getBoundingClientRect();
             const at = [top, bottom].map((y) => Math.round(y + window.scrollY)).join(" to ");
@@ -128,7 +128,7 @@ for (const size of SIZES) {
         });
         const open = async () => {
           await page.goto(demo);
-          const reading = page.getByRole("region", { name: "Continue reading" });
+          const reading = page.getByRole("region", { name: /^(Continue reading|Next to read)$/ });
           await expect(
             reading.getByRole("link", { name: /^(Continue|Start reading)/ }),
           ).toBeVisible();

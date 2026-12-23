@@ -938,7 +938,11 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
 
   it("an old topic scramble answer keeps its item", async () => {
     backend();
-    const { repo } = await setup();
+    // The other words of fiets's sentence are known, so its exercise can be made (and counts).
+    const known = ["mijn", "staat", "in", "de", "schuur"].map(
+      (k): [string, string, string, WordState] => [k, k, "de", "known"],
+    );
+    const { repo } = await setup([...WORDS, ...known]);
     const at = Date.now() - 2 * 86_400_000;
     // Made before this release: a topic scramble answered as a word, with a schedule.
     await repo.append({
