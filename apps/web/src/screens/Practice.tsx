@@ -425,11 +425,6 @@ function StartView({
     live: true,
     enabled: !settings.isPending,
   });
-  const review = useQuery({
-    queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
-    staleTime: 60_000,
-  });
   const voice = useDutchVoice();
   // Today's own day, so the row never says another number.
   const day = useTodayView();

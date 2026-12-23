@@ -5,7 +5,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
-import { AT_9, DAY0, closeAll, dueCards, todaySetup, usedApp } from "../../services/todayTestKit.js";
+import {
+  AT_9,
+  DAY0,
+  closeAll,
+  dueCards,
+  todaySetup,
+  usedApp,
+} from "../../services/todayTestKit.js";
 import type { AppServices } from "../../services/types.js";
 import { forgetRetries } from "./reviewRetries.js";
 
@@ -63,6 +70,13 @@ async function answerCards({ user, answered }: Run, n: number) {
     await user.keyboard("3");
     await waitFor(() => expect(answered.length).toBe(before + 1));
     await waitFor(() => expect(shownWord()).not.toBe(word));
+    // A key is not taken while the answer is being saved: Undo is ready again after that.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
+    );
   }
 }
 

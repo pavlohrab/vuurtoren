@@ -111,7 +111,9 @@ export function createTodayMore(
       );
       // The card that is due, where the word names one: a word can have a second card.
       return now.due
-        .flatMap((e) => (e.ref.startsWith("c:") ? Number(e.ref.slice(2)) : (cardOf.get(e.key) ?? [])))
+        .flatMap((e) =>
+          e.ref.startsWith("c:") ? Number(e.ref.slice(2)) : (cardOf.get(e.key) ?? []),
+        )
         .slice(0, MORE);
     },
     startMoreDue: (opts) =>

@@ -162,15 +162,18 @@ describe("Review's empty page", () => {
 });
 
 describe("Review goes on", () => {
-  it.each(["new", "learning"])("Continue with %s words reads again the second time", async (kind) => {
-    const reviewQueue = vi.fn(nothing());
-    const { user } = review({ reviewQueue, moreDueCards: async () => [] });
-    const name = `Continue with ${kind} words`;
-    await user.click(await screen.findByRole("link", { name }));
-    await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
-    await user.click(await screen.findByRole("link", { name }));
-    await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(3));
-  });
+  it.each(["new", "learning"])(
+    "Continue with %s words reads again the second time",
+    async (kind) => {
+      const reviewQueue = vi.fn(nothing());
+      const { user } = review({ reviewQueue, moreDueCards: async () => [] });
+      const name = `Continue with ${kind} words`;
+      await user.click(await screen.findByRole("link", { name }));
+      await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
+      await user.click(await screen.findByRole("link", { name }));
+      await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(3));
+    },
+  );
 
   it("Try again after an undo that failed takes the message away", async () => {
     const undoReview = () => Promise.reject(new Error("no"));
