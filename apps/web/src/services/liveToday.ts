@@ -34,6 +34,7 @@ import {
   windowOf,
 } from "./todayInput.js";
 import { topicOrder } from "./topicOrder.js";
+import { type Practiced, withoutGone } from "./todayDone.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
 
@@ -41,8 +42,6 @@ import type { Settings, TodayServices, TodayView } from "./types.js";
 const YOUR_WORDS = "Your words";
 /** The first look of a day waits this long for the sync at the app's start. */
 const SYNC_WAIT_MS = 2000;
-/** Longer ago than this, a word answered before the day was planned early on purpose (S13). */
-const LATELY_MS = 5 * 86_400_000;
 /** The study day the sentences of topics were last counted for, per device. */
 const COUNTED_KEY = "vuurtoren.topicsCounted";
 /** The refs of today's plan that this device found no exercise for. */
@@ -75,12 +74,6 @@ export interface LiveTodayDeps {
   startDay?: () => Promise<void>;
   storage?: KeyValueStorage;
   now?: () => number;
-}
-
-/** When a word was last answered and is due, on its card or in an exercise. */
-interface Practiced {
-  due: number;
-  lastReview?: number | undefined;
 }
 
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
@@ -163,11 +156,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
   }
 
-  /**
-   * The facts, with what needs no answer any more counted as done, so that a day can end: a card or
-   * word that is gone, what another device did before the day while this plan did not know it, and,
-   * when nothing else is left, the items that cannot be asked here.
-   */
+  /** The facts, with what needs no answer any more counted as done (`withoutGone`). */
   async function withGone(lang: string, plan: DayPlan, facts: DoneFacts): Promise<DoneFacts> {
     const open = itemsOf(plan)
       .filter((r) => !isDone(r, facts))
@@ -192,52 +181,20 @@ export function createLiveToday(deps: LiveTodayDeps) {
       for (const i of await repo.practiceItems(lang, words))
         itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
     }
-    /** Also an answer of today that came in with a deck: it is no answer of the day's window. */
-    const started = (s: Practiced) => s.lastReview != null && s.lastReview < plan.dayEnd;
-    /** Answered shortly before the day or in it, and not due in it any more. */
-    const notDue = (s: Practiced) =>
-      started(s) && plan.day - s.lastReview! <= LATELY_MS && s.due >= plan.dayEnd;
-    /** Missed in Anki today: due again there, but a word gets one answer a day. */
-    const inDay = (s: Practiced) => started(s) && s.lastReview! >= plan.day;
-    const out = {
-      ...facts,
-      items: new Set(facts.items),
-      keys: new Set(facts.keys),
-      cards: new Set(facts.cards),
-      planRefs: new Set(facts.planRefs),
-    };
-    for (const { p } of open) {
-      if (p.type === "c") {
-        const card = there.get(p.cardId);
-        // Merged away, deleted, taken out of the reviews, or its word ignored since.
-        if (!card || card.suspended || (card.key && state.get(card.key) === "ignored"))
-          out.cards.add(p.cardId);
-        else if (card.schedule && (notDue(card.schedule) || inDay(card.schedule)))
-          out.cards.add(p.cardId);
-      } else if (p.type === "x") {
-        const mine = (itemsOfWord.get(p.key) ?? []).filter((i) => i.skill === p.skill);
-        // The word's card stands for its exercises (S9), also when it is on the list itself: a
-        // merge can bring the two together.
-        if (ids.some((id) => there.get(id)?.key === p.key))
-          out.items.add(`${p.key}\u0000${p.skill}`);
-        const did = [...mine, ...(cardsOf.get(p.key) ?? [])].some(notDue);
-        if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
-      } else if (p.type === "n") {
-        const did = [...(itemsOfWord.get(p.key) ?? []), ...(cardsOf.get(p.key) ?? [])].some(
-          started,
-        );
-        if (did || ["ignored", "known"].includes(state.get(p.key) ?? "")) out.keys.add(p.key);
-      }
-    }
-    const left = open.filter(({ r }) => !isDone(r, out));
-    const stuck = notAskedOn(plan.day);
-    if (left.every(({ r }) => stuck.has(r)))
-      for (const { r, p } of left) {
-        if (p.type === "x") out.items.add(`${p.key}\u0000${p.skill}`);
-        else if (p.type === "g") out.planRefs.add(r);
-        else if (p.type !== "c") out.keys.add(p.key);
-      }
-    return out;
+    return withoutGone(
+      plan,
+      facts,
+      {
+        card: (id) => {
+          const c = there.get(id);
+          return c && { key: c.key, suspended: c.suspended, last: c.schedule };
+        },
+        state: (key) => state.get(key),
+        cardsOf: (key) => cardsOf.get(key) ?? [],
+        itemsOf: (key) => itemsOfWord.get(key) ?? [],
+      },
+      notAskedOn(plan.day),
+    );
   }
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {

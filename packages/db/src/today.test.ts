@@ -1234,6 +1234,112 @@ describe("what the day's plan is made from and read by", () => {
     ]);
   });
 
+  it("how the cards and words of past plans were practiced", async () => {
+    const repo = await memRepo();
+    const g = ref.grammar("er", 0);
+    const state = (key: string, lastReview: number, due: number) =>
+      ({ key, skill: "recall", lastReview, due }) as never;
+    await repo.append(
+      added([
+        { note: 10, key: "kat" },
+        { note: 20, key: "hond" },
+      ]),
+    );
+    await repo.append(reviewed(11, DAY + 1));
+    await repo.append(reviewed(11, DAY + DAYMS, false));
+    await repo.append(reviewed(21, DAY + 2));
+    const say = (key: string, t: number, over = {}) =>
+      answered({ key, kind: "word-choice", correct: true, at: t, ...over });
+    await repo.append(say("vis", DAY + 3, { state: state("vis", DAY + 3, DAY + 9 * DAYMS) }));
+    await repo.append(say("boom", DAY + 4));
+    await repo.append(say("in", DAY + 5, { fromTopic: true, topic: "er", planRefs: [g] }));
+    await repo.append(say("in", DAY - 1, { fromTopic: true, topic: "er", planRefs: [g] }));
+    const read = () => repo.practiceHistory("nl", { cards: [11], keys: ["vis", "in"], since: DAY });
+    const { due, lastReview } = card(11, 10, true).schedule!;
+    const live = await read();
+    expect(live).toEqual({
+      reviews: [
+        { cardId: 11, at: DAY + 1, own: true },
+        { cardId: 11, at: DAY + DAYMS, own: true, before: { due, lastReview } },
+      ],
+      answers: [
+        {
+          key: "vis",
+          skill: "recall",
+          at: DAY + 3,
+          after: { due: DAY + 9 * DAYMS, lastReview: DAY + 3 },
+        },
+      ],
+      planRefs: [{ at: DAY + 5, refs: [g] }],
+    });
+    await repo.rebuild();
+    expect(await read()).toEqual(live);
+  });
+
+  it("the plans of some days only, in as many reads for many days as for one", async () => {
+    let reads = 0;
+    const base = await createNodeDriver();
+    const driver: SqlDriver = { ...base, exec: (sql, p) => (reads++, base.exec(sql, p)) };
+    let t = NOW;
+    const repo = await createRepository(driver, { deviceId: "d", now: () => t++ });
+    const days = Array.from({ length: 30 }, (_, i) => DAY + i * DAYMS);
+    // Two plans a day, and an answer that gives each even day to the first one.
+    for (const [i, day] of days.entries()) {
+      await repo.append(planned(day, planOf([ref.newWord(`a${i}`)])));
+      if (i % 2 === 0)
+        await repo.append(
+          answered({ key: `a${i}`, kind: "meaning-choice", correct: true, at: day + HOUR }),
+        );
+      await repo.append(planned(day, planOf([ref.newWord(`b${i}`)])));
+    }
+    const held = (i: number) => [ref.newWord(`${i % 2 === 0 ? "a" : "b"}${i}`)];
+    const items = (plans: DayPlan[]) => plans.map((p) => p.steps[0]!.items);
+    const count = async (days?: number[]) => {
+      reads = 0;
+      const plans = items(await repo.todayPlans("nl", DAY, days));
+      return { reads, plans };
+    };
+    const one = await count([days[4]!]);
+    expect(one.plans).toEqual([held(4)]);
+    const all = await count();
+    expect(all.plans).toEqual(days.map((_, i) => held(i)));
+    expect(all.reads).toBe(one.reads);
+    // A day of another time zone is the same day.
+    expect((await count([days[4]! + 7 * HOUR, days[6]!])).plans).toEqual([held(4), held(6)]);
+  });
+
+  it("the texts with seen ranges", async () => {
+    const repo = await memRepo();
+    const text = (textId: string, lang: string): AppEvent => ({
+      type: "TextImported",
+      textId,
+      title: textId,
+      lang,
+      source: { kind: "paste", ref: `ref-${textId}` },
+      content: "woord ".repeat(100),
+    });
+    for (const [id, lang] of [
+      ["t1", "nl"],
+      ["t2", "nl"],
+      ["t3", "de"],
+    ] as const)
+      await repo.append(text(id, lang));
+    await repo.append({ type: "TextMetaUpdated", textId: "t1", patch: { level: "A2" } });
+    for (const textId of ["t1", "t3"])
+      await repo.append({ type: "TextRangeSeen", textId, start: 0, end: 300, at: DAY });
+    expect(await repo.textsSeen("nl")).toEqual([
+      {
+        textId: "t1",
+        level: "A2",
+        sourceRef: "ref-t1",
+        words: 100,
+        chars: 600,
+        share: 0.5,
+        finishedAt: null,
+      },
+    ]);
+  });
+
   it("the newest study days with answers", async () => {
     const repo = await memRepo();
     for (const t of [DAY - 40 * DAYMS, DAY - 2 * DAYMS, DAY - 2 * DAYMS + HOUR, DAY + HOUR])

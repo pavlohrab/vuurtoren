@@ -233,9 +233,11 @@ export async function todaySetup(o: Kit = {}) {
       levels: [...new Set(starter.map((w) => starterLevelOfRank(w.rank)))],
       held: new Map(),
     });
-  // An event with a time of its own (`tapped`) is appended at that time.
+  // An event with a time of its own (`tapped`, `jumpedAndFinished`) is appended at that time.
   const timed = (e: AppEvent) =>
-    e.type === "WordLookedUp" ? (e as { at?: number }).at : undefined;
+    ["WordLookedUp", "ReadingPlace", "ReadingProgress"].includes(e.type)
+      ? (e as { at?: number }).at
+      : undefined;
   if (o.events) {
     await repo.appendAll(o.events.filter((e) => timed(e) === undefined));
     for (const e of o.events) {

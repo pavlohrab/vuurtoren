@@ -39,6 +39,9 @@ function startOf(date: number): number {
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 4).getTime();
 }
 
+/** The start here of a study day that may have begun in another time zone, for the same date. */
+export const studyDayHere = (day: number): number => startOf(dateOf(day));
+
 /** The week of a date, Monday to Sunday. Date 0, 1 January 1970, was a Thursday. */
 const weekOf = (date: number) => Math.floor((date + 3) / 7);
 

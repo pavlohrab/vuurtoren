@@ -875,6 +875,20 @@ export interface SeenRange {
   at: number;
 }
 
+/** A text with seen ranges, from every device. */
+export interface TextSeen {
+  textId: string;
+  level: string | null;
+  sourceRef: string | null;
+  words: number;
+  /** UTF-16 units, as the ranges count them. */
+  chars: number;
+  /** The share of its characters that was seen. */
+  share: number;
+  /** When its ranges first covered 90% of its characters. */
+  finishedAt: number | null;
+}
+
 /** A highlight or bookmark, as projected from the Annotation events. */
 export interface Annotation {
   annId: string;
@@ -1250,6 +1264,25 @@ export interface StudyDay {
   pages: number;
 }
 
+/** When something is due, and its last answer. */
+export interface Due {
+  due: number;
+  lastReview: number;
+}
+
+/** What was practiced of some cards and words, oldest first. */
+export interface PracticeHistory {
+  /**
+   * `own`: given in Vuurtoren. `before`: the schedule the answer found, absent for a new card, an
+   * answer from Anki and one from before a merge.
+   */
+  reviews: { cardId: number; at: number; own: boolean; before?: Due }[];
+  /** Exercise answers, not those of grammar topics. `after`: the schedule the answer left. */
+  answers: { key: string; skill: Skill; at: number; after?: Due }[];
+  /** The plan refs that answers carried. */
+  planRefs: { at: number; refs: ItemRef[] }[];
+}
+
 /** A card without its text. No `schedule`: never answered. */
 export interface NativeCardFacts {
   id: number;
@@ -1361,8 +1394,21 @@ export interface Repository {
   todayPlan(lang: string, day: number): Promise<DayPlan | null>;
   /** The plan whose window holds `now`; of two, the one with an answer, then the latest day. */
   planAt(lang: string, now: number): Promise<HeldPlan | null>;
-  /** The plans that hold for the days from `sinceDay` on, oldest first. */
-  todayPlans(lang: string, sinceDay: number): Promise<DayPlan[]>;
+  /**
+   * The plans that hold for the days from `sinceDay` on, oldest first. With `days`, only those of
+   * these days, also when the day began in another time zone (less than 12 hours apart).
+   */
+  todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
+  /** How cards and words were practiced, to tell how they stood on a day that is over. */
+  practiceHistory(
+    lang: string,
+    of: {
+      cards: readonly number[];
+      keys: readonly string[];
+      /** For `planRefs`; the reviews and answers are all there. */
+      since: number;
+    },
+  ): Promise<PracticeHistory>;
   /** The plans of the `n` newest planned days before `day`, oldest first. */
   lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
   /**

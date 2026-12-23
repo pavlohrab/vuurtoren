@@ -44,7 +44,7 @@ import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from
 import { packedRows } from "./driver-core.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
-import { OWN_REVIEWS, answerDays, planAt, plansOfDays } from "./today.js";
+import { OWN_REVIEWS, answerDays, planAt, plansOfDays, practiceHistory } from "./today.js";
 import { itemsNow, withMerged, wordsNow } from "./cards-merge.js";
 import { migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
@@ -52,6 +52,7 @@ import { canApply, eventVersion } from "./types.js";
 import type {
   Annotation,
   SeenRange,
+  TextSeen,
   AnnotationKind,
   AnkiWordEntry,
   AppEvent,
@@ -169,6 +170,8 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
    * is absent, from every device, oldest first. Offsets are UTF-16 units into the content.
    */
   seenRanges(textId?: string): Promise<SeenRange[]>;
+  /** The texts of a language with seen ranges, by id. */
+  textsSeen(lang: string): Promise<TextSeen[]>;
   /**
    * The pages of a text counted as read (ReadingProgress not passed unseen) since its last Mark
    * as not read, from every device, in order. A page passed unseen counts once it is read.
@@ -687,6 +690,27 @@ export async function createRepository(
         })),
       ),
 
+    textsSeen: (lang) =>
+      read(async () => {
+        const rows = (await packedRows(
+          driver,
+          "t.id, m.level, t.source_ref, t.word_count, t.char_count, s.share, s.finished_at",
+          "t.id",
+          `FROM text_seen s JOIN texts t ON t.id = s.text_id
+             LEFT JOIN text_meta m ON m.text_id = t.id WHERE t.lang = ?`,
+          [lang],
+        )) as [string, string | null, string | null, number, number, number, number | null][];
+        return rows.map(([textId, level, sourceRef, words, chars, share, finishedAt]) => ({
+          textId,
+          level,
+          sourceRef,
+          words,
+          chars,
+          share,
+          finishedAt,
+        }));
+      }),
+
     readPages: (textId) =>
       read(async () =>
         (
@@ -861,17 +885,21 @@ export async function createRepository(
 
     planAt: (lang, at) => read(() => planAt(driver, lang, at)),
 
-    todayPlans: (lang, sinceDay) =>
+    todayPlans: (lang, sinceDay, days) =>
       read(async () =>
         plansOfDays(
           driver,
           lang,
           await driver.exec(
-            "SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ? ORDER BY day",
-            [lang, sinceDay],
+            `SELECT day, hlc, plan FROM today_plans WHERE lang = ? AND day >= ?
+              ${days ? "AND EXISTS (SELECT 1 FROM json_each(?) d WHERE abs(d.value - day) < 43200000)" : ""}
+              ORDER BY day`,
+            [lang, sinceDay, ...(days ? [JSON.stringify(days)] : [])],
           ),
         ),
       ),
+
+    practiceHistory: (lang, of) => read(() => practiceHistory(driver, lang, of)),
 
     lastPlansBefore: (lang, day, n) =>
       read(async () =>

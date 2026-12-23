@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayCounts, daysInRow, runDisplay, weekMarks, type DayMark } from "./streak.js";
+import {
+  dayCounts,
+  daysInRow,
+  runDisplay,
+  studyDayHere,
+  weekMarks,
+  type DayMark,
+} from "./streak.js";
 
 const DAY = 86_400_000;
 /** The start of a study day, 4:00 local time. */
@@ -209,5 +216,13 @@ describe("the number on Progress", () => {
       [dec(9), "counted"],
     ]);
     expect(runDisplay(1, m, dec(9))).toEqual({ kind: "month", days: 1, month: 11 });
+  });
+});
+
+it("a study day that began in another time zone is the same date here", () => {
+  const there = inZone("America/New_York", () => dec(10));
+  inZone("Europe/Amsterdam", () => {
+    expect(there).not.toBe(dec(10));
+    expect([studyDayHere(there), studyDayHere(dec(10))]).toEqual([dec(10), dec(10)]);
   });
 });

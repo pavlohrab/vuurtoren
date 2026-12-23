@@ -63,6 +63,8 @@ describe("the contract of Today's data", () => {
     expect(await s.storyEnd("t1")).toEqual({ knows90: false, levelLine: false });
     expect(await s.todayCounts()).toEqual({ counts: false, answers: 0, size: LESSON_SIZE });
     expect(await s.todayHistory()).toEqual({
+      current: 0,
+      best: 0,
       marks: {},
       display: { kind: "month", days: 0, month: 5 },
     });
