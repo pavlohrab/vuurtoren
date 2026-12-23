@@ -42,6 +42,7 @@ import type {
   AppEvent,
   GeneratedSentence,
   GeneratedSentenceSet,
+  HeldPlan,
   NativeCardFacts,
   NativeKeyCard,
   StoredText,
@@ -51,6 +52,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
+import { serverAnswered } from "./liveDictionary.js";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
 import { knownCredit, missedCheck } from "./liveToday.js";
@@ -192,8 +194,11 @@ export interface LivePracticeDeps {
   };
   /** Resolves when nothing of the day's list is being counted. */
   dayCounted?: () => Promise<void>;
-  /** Makes the day's list when there is none. Waits for no count, and for a sync only a moment. */
-  dayListed?: () => Promise<void>;
+  /**
+   * Makes the day's list when there is none. Waits for no count, and for a sync only a moment. With
+   * `again` also when a sync brought something since, as a look at Today does.
+   */
+  dayListed?: (o?: { again?: boolean }) => Promise<void>;
   now?: () => number;
   /**
    * The bundled stories' analysis: forms seen there fill in where the language server gives none
@@ -755,12 +760,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { infos: moved.size ? all.filter((w) => !moved.has(w.key)) : all, moved };
   }
 
-  async function plannedItems(lang: string, items: ItemState[], now: number) {
+  /** The day's list is still to be made. */
+  const listComes = async (held: HeldPlan | null): Promise<boolean> =>
+    !held && deps.dayListed !== undefined && ((await deps.nativeMode?.()) ?? false);
+
+  /** The items due today and not answered. They stay for the day, or until its list is made again. */
+  async function plannedItems(
+    lang: string,
+    items: ItemState[],
+    now: number,
+    held: HeldPlan | null,
+  ) {
     const day = studyDayStart(now);
     const end = nextStudyDayStart(now);
-    const unanswered = items.filter((i) => (i.lastReview ?? -Infinity) < day);
-    const kept = await dayPlan(lang, day, async () =>
-      unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
+    const open = items.filter((i) => (i.lastReview ?? -Infinity) < day && i.due < end);
+    const kept = await dayPlan(
+      lang,
+      day,
+      async () => open.map((i) => itemId(i.key, i.skill)),
+      (await listComes(held)) ? null : held?.id,
     );
     // A merge since then: the word that stayed has the items.
     const moved = await repo.nativeWordsNow(lang);
@@ -770,10 +788,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
         return itemId(moved.get(key) ?? key, skill);
       }),
     );
-    return unanswered
-      .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end)
+    const planned = open
+      .filter((i) => ids.has(itemId(i.key, i.skill)))
       .map((i) => ({ ...i, due: Math.min(i.due, now) }));
+    // The others came with a sync since then.
+    return { planned, late: open.length > planned.length };
   }
+
+  const dueNow = async (lang: string, items: ItemState[], now: number) =>
+    (await plannedItems(lang, items, now, await repo.planAt(lang, now))).planned;
+
+  const noList = () => new Error("The day's list could not be made.");
 
   function tomorrowItems(items: ItemState[], planned: ItemState[], now: number) {
     const [, afterTomorrow] = practiceDayLimits(now);
@@ -798,9 +823,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       keptOut(lang, loaded),
     ]);
     const live = scheduledItems(items, infos, out);
-    const planned = await plannedItems(lang, live, now);
-    const plan = (await repo.planAt(lang, now))?.plan ?? null;
-    return { items, infos, carded, live, planned, plan };
+    const held = await repo.planAt(lang, now);
+    const { planned, late } = await plannedItems(lang, live, now, held);
+    return { items, infos, carded, live, planned, late, held, plan: held?.plan ?? null };
   }
   type Due = Pick<Awaited<ReturnType<typeof readDue>>, "infos" | "planned" | "plan">;
 
@@ -911,6 +936,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const now = clock();
     const [first, lastAnswer] = await Promise.all([readDue(lang, now), repo.lastAnswerAt(lang)]);
     let read = first;
+    /** The day's list was made, or made again, since the due words were read. */
+    const isOther = async () => (await repo.planAt(lang, now))?.id !== read.held?.id;
+    if (read.held && read.late && deps.dayListed) {
+      await deps.dayListed({ again: true }).catch(() => undefined);
+      watch.signal?.throwIfAborted();
+      if (await isOther()) read = await readDue(lang, now);
+    }
     const { items, carded } = read;
     let { infos, live, planned, plan } = read;
     tuneLater(lang);
@@ -935,7 +967,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     };
     let drawn = false;
     // The day's list may still be made, after a sync that runs. The lesson goes by its rules.
-    if (!plan && planned.length > 0 && deps.dayCounted) {
+    if (!plan && deps.dayCounted && (planned.length > 0 || (await listComes(null)))) {
       watch.onPart?.({ ...part, counting: true });
       await watch.when?.();
       drawn = true;
@@ -959,7 +991,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const inLesson = skills ? planned.filter((i) => skills.includes(i.skill)) : planned;
     const lesson = await dueLesson("today", ask, lang, read, now, true);
     const today = await made(lesson, true);
+    if (await isOther()) return practiceOverview(ask, watch);
     const due = today.length;
+    // Without the list a lesson can be empty that is not with it: the number is not known.
+    if (due === 0 && inLesson.length > 0 && (await listComes(read.held))) throw noList();
     part = {
       ...part,
       due,
@@ -989,6 +1024,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       plan: plan && { ...plan, day: morning, dayEnd },
     };
     const then = await made(await dueLesson("tomorrow", ask, lang, next, morning, true));
+    if (await isOther()) return practiceOverview(ask, watch);
     return { ...part, due, tomorrow: then.length };
   }
 
@@ -1215,7 +1251,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** The dictionary within `limit`. When it is over, only what is on the device. */
   const lookWithin = (limit: TimeLimit) => async (lemmas: string[]) =>
-    (await limit.wait<Record<string, DictEntries> | null>(() => deps.dictionary(lemmas), null)) ??
+    (await limit.wait<Record<string, DictEntries> | null>(
+      () => deps.dictionary(lemmas),
+      null,
+      serverAnswered,
+    )) ??
     (await deps.dictionaryHere?.(lemmas))?.found ??
     {};
 
@@ -1377,7 +1417,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined), isFirst };
     if (isFirst)
       firstEnglish = serverLimit(SILENT_MS)
-        .wait<unknown>(() => question, undefined)
+        .wait<Record<string, DictEntries> | null>(() => question, null, serverAnswered)
         .then(
           () => undefined,
           () => undefined,
@@ -1600,7 +1640,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const describe = async (from: readonly WordInfo[], occ: ReadonlyMap<string, Occurrence>) => {
       const entries = from.map((info) => ({ key: info.key, info }));
       const described = await describeWords(entries, occ, (lemmas) =>
-        limit.wait(() => look(lemmas), {}),
+        limit.wait(() => look(lemmas), {}, serverAnswered),
       );
       return described.map(wordAlone);
     };
@@ -1695,7 +1735,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : out;
     const checks = plan?.checks ?? new Set([...(focus ?? [])].filter((k) => waiting.has(k)));
     const live = scheduledItems(items, infos, out);
-    const planned = ahead?.items ?? (await plannedItems(lang, live, now));
+    const planned = ahead?.items ?? (await dueNow(lang, live, now));
     const heard = byName
       ? !byName.noVoice && (await canHear())
       : !opts.skills || opts.skills.includes("listening");
@@ -2252,7 +2292,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : null;
     const live = scheduledItems(items, infos, out);
     const tomorrow = [
-      ...new Set(tomorrowItems(live, await plannedItems(lang, live, now), now).map((i) => i.key)),
+      ...new Set(tomorrowItems(live, await dueNow(lang, live, now), now).map((i) => i.key)),
     ];
     return { page, mistakes, weak, tomorrow };
   }
@@ -2487,9 +2527,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** The lesson of due words that was counted, or a new one when they changed since. */
   async function openDueLesson(opts: PracticeOptions, lang: string): Promise<Exercise[]> {
     // The lesson goes by the rules of the day's list. Without them it can be empty.
+    let failed: unknown;
     if (deps.dayListed && !(await repo.planAt(lang, clock())))
       await deps.dayListed().catch((e: unknown) => {
         console.warn("The lesson starts without the day's list:", e);
+        failed = e ?? noList();
       });
     const now = clock();
     const ask: LessonAsk = {
@@ -2497,8 +2539,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(opts.skills ? { skills: opts.skills } : {}),
       ...(opts.noVoice ? { noVoice: true } : {}),
     };
-    const lesson = await dueLesson("today", ask, lang, await readDue(lang, now), now);
+    const read = await readDue(lang, now);
+    const lesson = await dueLesson("today", ask, lang, read, now);
     const { exercises, words, input } = await lesson.run();
+    if (!exercises.some(isGraded) && (await listComes(read.held))) throw failed ?? noList();
     if (input) lastLesson = input;
     if (opts.aiSentences && words.length > 0) {
       const size = Math.max(1, opts.size ?? (input ? LESSON_WORDS : DEFAULT_SIZE));
@@ -2526,8 +2570,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       keptOut(lang, loaded),
     ]);
     const kept = withoutCards(items, out);
-    const planned =
-      ahead?.items ?? (await plannedItems(lang, scheduledItems(items, infos, out), now));
+    const planned = ahead?.items ?? (await dueNow(lang, scheduledItems(items, infos, out), now));
     const sessionStates = opts.dueOnly ? planned : kept;
     if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
     // "Practise these words": only the given words, due or not (scheduling is unchanged: the

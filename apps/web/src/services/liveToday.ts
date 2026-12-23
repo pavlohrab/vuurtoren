@@ -870,9 +870,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     await grammar.make();
   }
 
-  /** The day's list is there. Start on Practice waits for it, as the one on Today does. */
-  async function dayListed(): Promise<void> {
-    await waitingFor("first", () => currentPlan("start"));
+  /**
+   * The day's list is there. Start on Practice waits for it, as the one on Today does. With `again`
+   * it is made again when a look at Today would do that, for the count of Practice.
+   */
+  async function dayListed({ again = false } = {}): Promise<void> {
+    if (again) await waitingFor("normal", () => currentPlan("today"));
+    else await waitingFor("first", () => currentPlan("start"));
   }
 
   /** The day's count is over. Practice waits for it before it makes a lesson for its own count. */

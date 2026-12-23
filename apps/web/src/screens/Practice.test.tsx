@@ -572,6 +572,68 @@ describe("Practice session", () => {
     return { base, services };
   };
 
+  it("counts again by itself when a sync brings due words while the page is open", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let synced = false;
+    const services: AppServices = {
+      ...base,
+      practiceOverview: async () => {
+        const due = synced ? 9 : 5;
+        return { ...(await base.practiceOverview()), due, dueBySkill: { recognition: due } };
+      },
+      autoSync: async (why) => why === "focus" && (synced = true),
+    };
+    delete services.lessonSources;
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const lesson = () => screen.getByRole("heading", { name: "Today’s exercises" }).parentElement!;
+    await screen.findByRole("heading", { name: "Today’s exercises" });
+    await waitFor(() => expect(lesson()).toHaveTextContent("5 exercises"));
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(lesson()).toHaveTextContent("9 exercises"));
+  });
+
+  it("a lesson that can't be made gives the error and another try, and no empty lesson", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let fails = true;
+    const services: AppServices = {
+      ...base,
+      // Without the day's list the number is not known: the count ends with an error.
+      practiceOverview: async (_ask, watch) => {
+        const o = await base.practiceOverview();
+        if (!fails) return o;
+        const part = { ...o, counting: true, waitingBySkill: { recognition: 5 } };
+        for (const k of ["due", "dueBySkill", "tomorrow"] as const)
+          delete (part as Partial<PracticeOverview>)[k];
+        watch?.onPart?.(part);
+        throw new Error("The day's list could not be made.");
+      },
+      startPractice: vi.fn(async () => {
+        if (fails) throw new Error("The day's list could not be made.");
+        return MOCK_EXERCISES;
+      }),
+    };
+    delete services.lessonSources;
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const user = userEvent.setup();
+    await begin(user);
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    fails = false;
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() =>
+      expect(screen.queryByText("The lesson could not be prepared.")).not.toBeInTheDocument(),
+    );
+    expect(services.startPractice).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dueOnly: true }),
+    );
+    expect(services.startPractice).toHaveBeenCalledTimes(2);
+  });
+
   it("an empty Practice points to the next story to read", async () => {
     const { base, services } = emptyServices(true);
     const story = storyToStart(await base.storyShelf())!;

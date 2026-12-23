@@ -240,7 +240,11 @@ export async function planAt(
       WHERE rowid > (SELECT max(rowid) FROM events WHERE hlc = ?) AND created_at < ?`,
     [held.hlc, held.plan.day],
   );
-  return { plan: held.plan, late: late?.["seq"] == null ? null : Number(late["seq"]) };
+  return {
+    plan: held.plan,
+    id: held.hlc,
+    late: late?.["seq"] == null ? null : Number(late["seq"]),
+  };
 }
 
 /** The study days with an answer before `before`, newest first, at most `n`. */

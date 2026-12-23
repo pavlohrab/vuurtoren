@@ -439,7 +439,7 @@ export async function todaySetup(o: Kit = {}) {
         }
       : {}),
     dayCounted: () => today.dayCounted(),
-    dayListed: () => today.dayListed(),
+    dayListed: (o) => today.dayListed(o),
     ...o.practice,
   });
   const saveProfile = async (p: LanguageProfile) => {

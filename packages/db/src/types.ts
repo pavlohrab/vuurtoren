@@ -1287,6 +1287,8 @@ export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 /** A plan that holds, and what came in after it was made. */
 export interface HeldPlan {
   plan: DayPlan;
+  /** Which plan it is: another one when it was made again. */
+  id: string;
   /**
    * The place in this device's log of the newest event from before the plan's day that arrived
    * after the plan, or null: the plan was made without it.

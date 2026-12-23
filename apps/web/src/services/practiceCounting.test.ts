@@ -349,6 +349,142 @@ describe("more due than a lesson", () => {
   });
 });
 
+/** How long `work` waits on fake time. */
+const elapsed = async <T>(work: () => Promise<T>) => {
+  const from = performance.now();
+  let ms: number | null = null;
+  const running = work().finally(() => (ms = performance.now() - from));
+  while (ms === null) {
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    if (ms === null) await vi.advanceTimersByTimeAsync(100);
+  }
+  return { ms: ms as number, result: await running };
+};
+
+describe("when the first words have nothing to ask and a next try finds others", () => {
+  // Due in the order that the database gives them too.
+  const sorted = [...WORDS].sort();
+  /** The words that the AI is asked about are those of the lesson, so of the last try. */
+  const learner = (bare: number, extra: Partial<LivePracticeDeps>) => {
+    const english = async (lemmas: string[]) =>
+      nouns(lemmas.filter((l) => !sorted.slice(0, bare).includes(l)));
+    return make(
+      [
+        ...due(sorted.slice(0, bare), "gender").map((w) => ({ ...w, bare: true })),
+        ...due(sorted.slice(bare, bare + 15), "gender"),
+      ],
+      {
+        // A voice could ask any word.
+        canHear: async () => false,
+        dictionary: english,
+        dictionaryHere: async (lemmas) => ({ found: await english(lemmas), pack: true }),
+        ...extra,
+      },
+    );
+  };
+  const tries = async (
+    bare: number,
+    extra: (db: VuurtorenRepository) => Promise<void>,
+    ask: object,
+  ) => {
+    const fill = vi.fn<(lang: string, needs: { key: string }[]) => Promise<object>>(async () => ({
+      sentences: [],
+      accepted: 0,
+      rejected: 0,
+      requested: 0,
+    }));
+    const { db, practice, start } = await learner(bare, {
+      aiSentences: { ready: () => true, fill: fill as never },
+    });
+    await extra(db);
+    const o = await practice.practiceOverview({ ...ALL, ...ask });
+    const lesson = await start({ ...ask, aiSentences: true });
+    return { o, lesson, asked: (fill.mock.calls[0]?.[1] ?? []).map((n) => n.key) };
+  };
+  const plan = async (db: VuurtorenRepository) => {
+    const day = studyDayStart(now);
+    const dayEnd = nextStudyDayStart(now);
+    await db.append({
+      type: "TodayPlanned",
+      lang: "nl",
+      day,
+      dayEnd,
+      plan: { day, dayEnd, stop: "A2", pace: 1, minutes: 10, steps: [] } as never,
+    });
+  };
+  const none = async () => undefined;
+
+  // As many words without anything to ask as the first try takes.
+  const kinds: [string, number, typeof plan, object][] = [
+    ["by the day's list", 40, plan, {}],
+    ["without a list", 40, none, {}],
+    ["with chosen skills", 60, none, { skills: ["gender", "form"] }],
+  ];
+  it.each(kinds)("the lesson %s keeps the words of that try", async (_name, bare, extra, ask) => {
+    const { o, lesson, asked } = await tries(bare, extra, ask);
+    expect([o.due, lesson.length]).toEqual([10, 10]);
+    expect(lesson.map((e) => e.key)).toEqual(expect.arrayContaining(asked));
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it.each(kinds)(
+    "the lesson %s waits for a server that falls silent then, and the next lesson does not",
+    async (_name, bare, extra, ask) => {
+      let calls = 0;
+      const { db, start } = await learner(bare, {
+        data: {
+          forms: async () => (calls++ === 0 ? {} : never()),
+          sentences: async () => ({}),
+          similar: async () => ({}),
+          degraded: () => false,
+        },
+      });
+      await extra(db);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      const first = await elapsed(() => start(ask));
+      expect(first.result).toHaveLength(10);
+      expect(first.ms).toBeGreaterThan(4000);
+      expect(first.ms).toBeLessThanOrEqual(6000);
+      const next = await elapsed(() => start({ ...ask, size: 5 }));
+      expect(next.result).toHaveLength(5);
+      expect(next.ms).toBeLessThanOrEqual(1000);
+    },
+  );
+});
+
+describe("a lesson with chosen skills and a silent server", () => {
+  const ask = { size: 10, skills: ["gender", "form"] as Skill[] };
+  const silent = { forms: never, sentences: never, similar: never, degraded: () => false };
+  const learner = () =>
+    make(due(WORDS.slice(0, 12), "gender"), {
+      dictionary: never,
+      dictionaryHere: async (lemmas) => ({ found: nouns(lemmas), pack: true }),
+      translate: never,
+      data: silent,
+    });
+
+  it("the count ends within its limit and says that the server is away", async () => {
+    const { practice } = await learner();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { ms, result } = await elapsed(() => practice.practiceOverview(ask));
+    expect(ms).toBeLessThanOrEqual(16_000);
+    expect(result).toMatchObject({ due: 10, degraded: true });
+  });
+
+  it("the server is waited for once, and not again at the next lesson", async () => {
+    const { practice } = await learner();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const start = (size: number) =>
+      elapsed(() => practice.startPractice({ ...ask, size, dueOnly: true }));
+    const first = await start(10);
+    expect(first.ms).toBeGreaterThan(10_000);
+    expect(first.result).toHaveLength(10);
+    const next = await start(5);
+    expect(next.ms).toBeLessThanOrEqual(1000);
+    expect(next.result).toHaveLength(5);
+  });
+});
+
 describe("the kept lesson", () => {
   const ids = (xs: Exercise[]) => xs.map((e) => e.id);
 
